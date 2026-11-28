@@ -75,7 +75,7 @@ export const bundleOutputFiles = [
   "dist/sandbox-libraries/pptxgen.bundle.js",
   "dist/sandbox-libraries/jszip.min.js",
   "dist/sandbox-libraries/extension-runtime.js",
-  "dist/quick-script-docs/runtime/files.md",
+  "dist/quick-script-docs/runtime/artifacts.md",
   "dist/extension-assets/atlassian/docs/jira-workflows.md",
   "dist/extension-assets/atlassian/icon.svg",
   "dist/extension-assets/diagram/bundle.js",
