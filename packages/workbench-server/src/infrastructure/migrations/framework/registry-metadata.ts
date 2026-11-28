@@ -74,7 +74,7 @@ export const MIGRATION_METADATA: readonly MigrationRegistryEntry[] =
       step: { id: "0007-user-configuration-trust" },
       checksum:
         "a6ff05c2cf99fe7abff2d03bcfd6355100f1a90b386368d62eb3d70f9fb0b261",
-      stage: "draft",
-      rerunOnChange: true,
+      stage: "released",
+      releasedIn: "0.43.0",
     },
   ]);
