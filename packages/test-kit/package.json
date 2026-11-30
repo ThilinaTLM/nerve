@@ -1,6 +1,6 @@
 {
   "name": "@nervekit/test-kit",
-  "version": "0.43.0",
+  "version": "0.43.1",
   "private": true,
   "description": "Shared Node test support: temp dirs, wait loops, manual timers and fetch stubs. Used as a devDependency only.",
   "author": "ThilinaTLM",

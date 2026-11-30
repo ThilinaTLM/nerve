@@ -1,6 +1,6 @@
 {
   "name": "@nervekit/primitives",
-  "version": "0.43.0",
+  "version": "0.43.1",
   "private": true,
   "description": "Dependency-free runtime primitives shared by Nerve packages: serial queues, single-flight, sleep and debounced tasks.",
   "author": "ThilinaTLM",
