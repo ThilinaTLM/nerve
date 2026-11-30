@@ -510,6 +510,7 @@ export const gitActions: GitPanelActions = {
   createWorktree: () => true,
   removeWorktree: () => true,
   openDiff: noop,
+  openFile: noop,
   mutateFile: noop,
   mutateFileScope: noop,
   createStash: noop,

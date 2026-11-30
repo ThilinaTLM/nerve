@@ -32,6 +32,7 @@ import {
   toggleDock,
 } from "$lib/app/shell/shell-layout.svelte";
 import { createWorkbenchGitPanelAdapter } from "$lib/features/git";
+import { openFilePane } from "$lib/features/filesystem";
 import BrowserNotificationPrompt from "$lib/application/notifications/BrowserNotificationPrompt.svelte";
 import CriticalErrorDialog from "$lib/application/notifications/CriticalErrorDialog.svelte";
 import {
@@ -109,11 +110,12 @@ function panelViewEnabled(viewIds: readonly string[]): boolean {
 
 const gitPanelEnabled = $derived(panelViewEnabled(["git", "pull-requests"]));
 const pullRequestsPanelEnabled = $derived(panelViewEnabled(["pull-requests"]));
-const gitPanel = createWorkbenchGitPanelAdapter(
-  () => workspaceSelectors.activeProject,
-  () => gitPanelEnabled,
-  () => pullRequestsPanelEnabled,
-);
+const gitPanel = createWorkbenchGitPanelAdapter({
+  activeProject: () => workspaceSelectors.activeProject,
+  enabled: () => gitPanelEnabled,
+  pullRequestsEnabled: () => pullRequestsPanelEnabled,
+  openFile: openFilePane,
+});
 
 let lastTabKey: string | undefined;
 $effect(() => {

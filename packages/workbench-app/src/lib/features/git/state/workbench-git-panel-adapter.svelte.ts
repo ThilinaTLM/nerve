@@ -106,11 +106,23 @@ const emptyPullRequestsOverview: GitPanelModel["pullRequestsOverview"] = {
   refreshing: false,
 };
 
-export function createWorkbenchGitPanelAdapter(
-  activeProject: () => Project | undefined,
-  enabled: () => boolean = () => true,
-  pullRequestsEnabled: () => boolean = enabled,
-): { readonly model: GitPanelModel; readonly actions: GitPanelActions } {
+export type WorkbenchGitPanelAdapterOptions = {
+  activeProject: () => Project | undefined;
+  enabled: () => boolean;
+  pullRequestsEnabled: () => boolean;
+  /** Opens a project-relative file in a file tab (owned by the filesystem feature). */
+  openFile: (input: { projectId: string; path: string }) => unknown;
+};
+
+export function createWorkbenchGitPanelAdapter({
+  activeProject,
+  enabled,
+  pullRequestsEnabled,
+  openFile,
+}: WorkbenchGitPanelAdapterOptions): {
+  readonly model: GitPanelModel;
+  readonly actions: GitPanelActions;
+} {
   const adapter = {
     get model(): GitPanelModel {
       const project = activeProject();
@@ -454,6 +466,14 @@ export function createWorkbenchGitPanelAdapter(
           path: file.path,
           renamedFrom: file.renamedFrom,
           area,
+        });
+    },
+    openFile: (repository, file) => {
+      const project = activeProject();
+      if (project)
+        void openFile({
+          projectId: project.id,
+          path: repository === "." ? file.path : `${repository}/${file.path}`,
         });
     },
     mutateFile: (repository, file, action) => {

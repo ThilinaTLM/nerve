@@ -17,7 +17,7 @@ import CloudDownloadIcon from "@lucide/svelte/icons/cloud-download";
 import FileIcon from "@lucide/svelte/icons/file";
 import FileCodeIcon from "@lucide/svelte/icons/file-code";
 import FileTextIcon from "@lucide/svelte/icons/file-text";
-import PencilIcon from "@lucide/svelte/icons/pencil";
+import NotebookPenIcon from "@lucide/svelte/icons/notebook-pen";
 import PlusIcon from "@lucide/svelte/icons/plus";
 import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
 import SquarePenIcon from "@lucide/svelte/icons/square-pen";
@@ -82,7 +82,7 @@ const longLabel =
 
 const menuItems: ContextMenuItem[] = [
   { type: "item", label: "Open", icon: FileIcon },
-  { type: "item", label: "Rename", icon: PencilIcon, shortcut: "F2" },
+  { type: "item", label: "Rename", icon: NotebookPenIcon, shortcut: "F2" },
   { type: "separator" },
   { type: "item", label: "Delete", icon: Trash2Icon, destructive: true },
 ];
@@ -232,7 +232,7 @@ const splitAreas = [
 </script>
 
 {#snippet rowActions()}
-  <PanelToolbarButton icon={PencilIcon} label="Rename" dense />
+  <PanelToolbarButton icon={NotebookPenIcon} label="Rename" dense />
   <PanelToolbarButton icon={Trash2Icon} label="Delete" dense />
 {/snippet}
 

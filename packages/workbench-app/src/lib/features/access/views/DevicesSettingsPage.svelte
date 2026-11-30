@@ -5,7 +5,7 @@ import {
   PageList,
 } from "@nervekit/ui-kit/components/composites/page";
 import Fingerprint from "@lucide/svelte/icons/fingerprint";
-import Pencil from "@lucide/svelte/icons/pencil";
+import NotebookPen from "@lucide/svelte/icons/notebook-pen";
 import Plus from "@lucide/svelte/icons/plus";
 import QrCodeIcon from "@lucide/svelte/icons/qr-code";
 import ShieldAlert from "@lucide/svelte/icons/shield-alert";
@@ -117,7 +117,7 @@ const now = Date.now();
           {/snippet}
           {#snippet actions()}
             <IconAction
-              icon={Pencil}
+              icon={NotebookPen}
               label="Rename device"
               onclick={() => {
                 renaming = device;

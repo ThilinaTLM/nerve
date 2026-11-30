@@ -288,6 +288,9 @@ export function createGitPanelActions(
     openDiff: (repository, file, area) => {
       if (available()) return host.openDiff(repository, file, area);
     },
+    openFile: (repository, file) => {
+      if (available()) return host.openFile(repository, file);
+    },
     mutateFile: (repository, file, action) => {
       if (available() && model().capabilities.mutateFiles.enabled)
         return host.mutateFile(repository, file, action);

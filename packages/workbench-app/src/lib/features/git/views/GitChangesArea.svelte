@@ -5,6 +5,7 @@ import ArrowUpFromLine from "@lucide/svelte/icons/arrow-up-from-line";
 import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import Eye from "@lucide/svelte/icons/eye";
+import FileText from "@lucide/svelte/icons/file-text";
 import Trash2 from "@lucide/svelte/icons/trash-2";
 import X from "@lucide/svelte/icons/x";
 import type { GitChangeArea, GitFileChange } from "@nervekit/contracts/git";
@@ -54,6 +55,7 @@ type Props = {
   selectedRepo: string;
   capabilities: GitPanelCapabilities;
   onOpenDiff: (repo: string, file: GitFileChange, area: GitChangeArea) => void;
+  onOpenFile: (repo: string, file: GitFileChange) => void;
   onMutateFile: (
     repo: string,
     file: GitFileChange,
@@ -86,6 +88,7 @@ let {
   selectedRepo,
   capabilities,
   onOpenDiff,
+  onOpenFile,
   onMutateFile,
   onMutateScope,
   onCreateStash,
@@ -173,6 +176,13 @@ function fileMenu(area: GitChangeArea, file: GitFileChange): ContextMenuItem[] {
       label: "View",
       icon: Eye,
       onSelect: () => onOpenDiff(selectedRepo, file, area),
+    },
+    {
+      label: "Open file",
+      icon: FileText,
+      // Deleted files have no working-tree copy to open.
+      disabled: file.index === "D" || file.worktree === "D",
+      onSelect: () => onOpenFile(selectedRepo, file),
     },
     {
       label: area === "staged" ? "Unstage" : "Stage",
