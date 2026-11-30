@@ -10,7 +10,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="packages/website/src/assets/screenshots/desktop/conversation-dark.webp">
-  <img src="packages/website/src/assets/screenshots/desktop/conversation-light.webp" alt="The Nerve workbench: a conversation with sub-agents, the prompt composer, and the Git changes panel">
+  <img src="packages/website/src/assets/screenshots/desktop/conversation-light.webp" alt="The Nerve desktop workbench with a tool-call transcript, subagent assignments, prompt composer, and Git changes panel">
 </picture>
 
 ## Get started
