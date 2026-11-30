@@ -13,7 +13,11 @@ import type {
   SetConversationAgentProfileRequest,
 } from "@nervekit/contracts/agent-configuration";
 import type { ModelSelection, ThinkingLevel } from "@nervekit/contracts/models";
-import type { AutoCompactionSettings } from "@nervekit/contracts/settings";
+import type {
+  AutoCompactionSettings,
+  CacheWarmingMode,
+  ToolOutputClearingMode,
+} from "@nervekit/contracts/settings";
 import type { ToolDefinition } from "@nervekit/tools/catalog";
 import type { TurnPreparationInput } from "./ports.js";
 import type { CreateConversationInput } from "./conversations/conversation.service.js";
@@ -60,6 +64,9 @@ export interface CompactionConfigurationCapture {
   model: ModelSelection;
   reasoningLevel: ThinkingLevel;
   settings: AutoCompactionSettings;
+  /** Context management that shares the compaction capture: cache refreshes and output clearing. */
+  cacheWarming: CacheWarmingMode;
+  toolOutputClearing: ToolOutputClearingMode;
   isCurrent(): boolean;
 }
 

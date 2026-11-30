@@ -9,17 +9,15 @@ import ArrowRight from "@lucide/svelte/icons/arrow-right";
 import type { ModelSelection, ThinkingLevel } from "@nervekit/contracts/models";
 import type { LeadSettingsOverrides } from "@nervekit/contracts/agent-configuration";
 import {
-  cacheWarmingSettingsSchema,
+  defaultCacheWarmingSettings,
   defaultSettings,
-  type CacheWarmingSettings,
+  defaultToolOutputClearingSettings,
 } from "@nervekit/contracts/settings";
-import SelectField from "@nervekit/ui-kit/components/composites/select-field";
-import {
-  FieldRow,
-  ToggleRow,
-} from "@nervekit/ui-kit/components/composites/page";
-import type { SettingsChange } from "../settings-change";
+import SelectField, {
+  type SelectItem,
+} from "@nervekit/ui-kit/components/composites/select-field";
 import { cacheWarmingModeOptions } from "./cache-warming-options";
+import { toolOutputClearingModeOptions } from "./tool-output-clearing-options";
 import { Input } from "@nervekit/ui-kit/components/ui/input";
 import { Skeleton } from "@nervekit/ui-kit/components/ui/skeleton";
 import { Switch } from "@nervekit/ui-kit/components/ui/switch";
@@ -55,35 +53,14 @@ let {
   projectName,
   models = [],
   authProviders = [],
-  settingsDraft,
-  onSettingsChange,
 }: {
   /** The open project; without one the page has a single (User) column. */
   projectId?: string;
   projectName?: string;
   models?: ModelInfo[];
   authProviders?: AuthProviderMetadata[];
-  /** Home settings; the user-only sections (prompt cache) edit it. */
-  settingsDraft: Settings;
-  onSettingsChange?: SettingsChange;
+  settingsDraft?: Settings;
 } = $props();
-function setCacheWarming(
-  patch: Partial<Record<keyof CacheWarmingSettings, unknown>>,
-) {
-  const parsed = cacheWarmingSettingsSchema.safeParse({
-    ...settingsDraft.cacheWarming,
-    ...patch,
-  });
-  if (!parsed.success) return;
-  const cacheWarming: CacheWarmingSettings = parsed.data;
-  if (
-    cacheWarming.enabled === settingsDraft.cacheWarming.enabled &&
-    cacheWarming.mode === settingsDraft.cacheWarming.mode
-  )
-    return;
-  settingsDraft.cacheWarming = cacheWarming;
-  onSettingsChange?.({ cacheWarming }, { immediate: true });
-}
 const layered = $derived(!!projectId && !!projectName);
 /** The project's column is shown next to User (header switch); otherwise the page is User-only. */
 const columns = $derived(layered && projectColumns.general);
@@ -122,7 +99,6 @@ type Defaults = {
   thinkingLevel: ThinkingLevel;
   permissionRuleSetId: string;
 };
-type Compaction = Settings["compaction"];
 function display(settings: LeadSettingsOverrides, startProfile?: string) {
   return {
     startProfile,
@@ -135,6 +111,11 @@ function display(settings: LeadSettingsOverrides, startProfile?: string) {
         defaultSettings.defaultPermissionRuleSetId,
     },
     compaction: { ...defaultSettings.compaction, ...settings.compaction },
+    cacheWarming: { ...defaultCacheWarmingSettings, ...settings.cacheWarming },
+    toolOutputClearing: {
+      ...defaultToolOutputClearingSettings,
+      ...settings.toolOutputClearing,
+    },
   };
 }
 const prefs = { user: userPrefs, project: projectPrefs } as const;
@@ -170,14 +151,29 @@ type Key =
   | "permission"
   | "auto"
   | "strategy"
-  | "percent";
+  | "percent"
+  | "warm"
+  | "warmMode"
+  | "clear"
+  | "clearMode";
 const pointers: Record<Exclude<Key, "model">, string> = {
   startProfile: "/defaultAgentProfile",
   permission: "/permissionRuleSetId",
   auto: "/compaction/auto",
   strategy: "/compaction/profile",
   percent: "/compaction/customTriggerPercent",
+  warm: "/cacheWarming/enabled",
+  warmMode: "/cacheWarming/mode",
+  clear: "/toolOutputClearing/enabled",
+  clearMode: "/toolOutputClearing/mode",
 };
+/** Settings groups edited one field per row; the row's key names the field's pointer. */
+type Group = "compaction" | "cacheWarming" | "toolOutputClearing";
+type GroupKey = Exclude<Key, "startProfile" | "model" | "permission">;
+const groupOf = (key: GroupKey) => pointers[key].split("/")[1] as Group;
+const fieldOf = (key: GroupKey) => pointers[key].split("/")[2];
+const valueAt = (v: Display, key: GroupKey): unknown =>
+  (v[groupOf(key)] as Record<string, unknown>)[fieldOf(key)];
 function isSet(layer: Layer, key: Key): boolean {
   const overrides = agent.editor(layer).overrides;
   switch (key) {
@@ -189,12 +185,12 @@ function isSet(layer: Layer, key: Key): boolean {
       );
     case "permission":
       return overrides.permissionRuleSetId !== undefined;
-    case "auto":
-      return overrides.compaction?.auto !== undefined;
-    case "strategy":
-      return overrides.compaction?.profile !== undefined;
-    case "percent":
-      return overrides.compaction?.customTriggerPercent !== undefined;
+    default:
+      return (
+        (overrides[groupOf(key)] as Record<string, unknown> | undefined)?.[
+          fieldOf(key)
+        ] !== undefined
+      );
   }
 }
 type Display = ReturnType<typeof display>;
@@ -207,12 +203,8 @@ function cmp(key: Key, v: Display): string {
       return `${v.defaults.model ? modelKey(v.defaults.model) : ""}|${v.defaults.thinkingLevel}`;
     case "permission":
       return v.defaults.permissionRuleSetId;
-    case "auto":
-      return String(v.compaction.auto);
-    case "strategy":
-      return v.compaction.profile;
-    case "percent":
-      return String(v.compaction.customTriggerPercent);
+    default:
+      return String(valueAt(v, key));
   }
 }
 async function clear(layer: Layer, key: Key): Promise<void> {
@@ -301,25 +293,20 @@ function setPermission(layer: Layer, permissionRuleSetId: string) {
     (l) => agent.editor(l).save({ permissionRuleSetId }),
   );
 }
-function setCompaction(
-  layer: Layer,
-  key: "auto" | "strategy" | "percent",
-  compaction: Partial<Compaction>,
-) {
+/** Sets the one field a group row edits. */
+function setField(layer: Layer, key: GroupKey, value: unknown) {
+  const group = groupOf(key);
+  const patch = { [fieldOf(key)]: value };
   void set(
     layer,
     key,
-    patched(layer, (v) => ({
-      ...v,
-      compaction: { ...v.compaction, ...compaction },
-    })),
-    (l) => agent.editor(l).save({ compaction }),
+    patched(layer, (v) => ({ ...v, [group]: { ...v[group], ...patch } })),
+    (l) => agent.editor(l).save({ [group]: patch } as LeadSettingsOverrides),
   );
 }
 function setPercent(layer: Layer, value: string) {
   const n = Number(value);
-  if (Number.isInteger(n) && n >= 60 && n <= 90)
-    setCompaction(layer, "percent", { customTriggerPercent: n });
+  if (Number.isInteger(n) && n >= 60 && n <= 90) setField(layer, "percent", n);
 }
 
 const usableModels = $derived(
@@ -344,11 +331,6 @@ function modelText(d: Defaults): string {
 }
 function ruleSetText(id: string) {
   return ruleSets.find((r) => r.id === id)?.name ?? id;
-}
-function strategyText(profile: Compaction["profile"]) {
-  return (
-    compactionProfileItems.find((p) => p.value === profile)?.label ?? profile
-  );
 }
 /** Reset affordances of a value row: User → built-in default, project → User. */
 function resets(key: Key, text: (v: Display) => string) {
@@ -383,13 +365,15 @@ async function clearMatching(key: Key) {
   )
     await clear("project", key);
 }
-const autoAnywhere = $derived(
-  !!userValues?.compaction.auto ||
-    (columns && !!projectValues?.compaction.auto),
-);
+/** Whether a column shows the value; a dependent row appears when either does. */
+const anywhere = (test: (v: Display) => boolean) =>
+  (!!userValues && test(userValues)) ||
+  (columns && !!projectValues && test(projectValues));
+const autoAnywhere = $derived(anywhere((v) => v.compaction.auto));
+const clearAnywhere = $derived(anywhere((v) => v.toolOutputClearing.enabled));
+const warmAnywhere = $derived(anywhere((v) => v.cacheWarming.enabled));
 const customAnywhere = $derived(
-  userValues?.compaction.profile === "custom" ||
-    (columns && projectValues?.compaction.profile === "custom"),
+  anywhere((v) => v.compaction.profile === "custom"),
 );
 const error = $derived(
   userState.error ??
@@ -474,23 +458,70 @@ const reasoningConflict = $derived(
   </div>
 {/snippet}
 
-{#snippet strategySelect(layer: Layer, v: Display, disabled: boolean)}
+{#snippet toggleRow(key: GroupKey, label: string, description?: string)}
+  <LayerRow
+    {label}
+    {description}
+    projectName={columns ? projectName : undefined}
+    overriddenIn={overridden(key)}
+    {...resets(key, (v) => (valueAt(v, key) ? "On" : "Off"))}
+  >
+    {#snippet user()}<Switch
+        disabled={userState.saving}
+        checked={!!valueAt(userValues!, key)}
+        aria-label={label}
+        onCheckedChange={(on) => setField("user", key, on)}
+      />{/snippet}
+    {#snippet project()}<Switch
+        disabled={locked || projectState.saving}
+        checked={!!valueAt(projectValues ?? userValues!, key)}
+        aria-label={`${label} in this project`}
+        onCheckedChange={(on) => setField("project", key, on)}
+      />{/snippet}
+  </LayerRow>
+{/snippet}
+
+{#snippet selectRow(
+  key: GroupKey,
+  label: string,
+  items: SelectItem[],
+  description?: string,
+)}
+  <LayerRow
+    {label}
+    {description}
+    projectName={columns ? projectName : undefined}
+    overriddenIn={overridden(key)}
+    {...resets(
+      key,
+      (v) =>
+        items.find((item) => item.value === valueAt(v, key))?.label ??
+        String(valueAt(v, key)),
+    )}
+  >
+    {#snippet user()}{@render select("user", key, label, items)}{/snippet}
+    {#snippet project()}{@render select("project", key, label, items)}{/snippet}
+  </LayerRow>
+{/snippet}
+
+{#snippet select(
+  layer: Layer,
+  key: GroupKey,
+  label: string,
+  items: SelectItem[],
+)}
   <div class="w-full">
     <SelectField
-      disabled={disabled || agent.editor(layer).saving}
-      items={compactionProfileItems.map((item) => ({
-        value: item.value,
-        label: item.label,
-        detail: item.detail,
-      }))}
-      value={v.compaction.profile}
-      ariaLabel={layer === "user"
-        ? "Compaction strategy"
-        : `Compaction strategy in this project`}
-      onValueChange={(profile) =>
-        setCompaction(layer, "strategy", {
-          profile: profile as Compaction["profile"],
-        })}
+      disabled={(layer === "project" && locked) || agent.editor(layer).saving}
+      {items}
+      value={String(
+        valueAt(
+          layer === "user" ? userValues! : (projectValues ?? userValues!),
+          key,
+        ),
+      )}
+      ariaLabel={layer === "user" ? label : `${label} in this project`}
+      onValueChange={(value) => setField(layer, key, value)}
     />
   </div>
 {/snippet}
@@ -643,48 +674,18 @@ const reasoningConflict = $derived(
   <SettingsSection
     id="compaction"
     title="Compaction"
-    description="Summarizes long conversations between agent iterations instead of stopping at the context limit."
+    description="Keeps long conversations within the context limit: summarizes between agent iterations and can clear old tool output."
     divided
     splitLabels={columns ? splitLabels : undefined}
   >
-    <LayerRow
-      label="Auto-compact"
-      projectName={columns ? projectName : undefined}
-      overriddenIn={overridden("auto")}
-      {...resets("auto", (v) => (v.compaction.auto ? "On" : "Off"))}
-    >
-      {#snippet user()}<Switch
-          disabled={userState.saving}
-          checked={userValues.compaction.auto}
-          aria-label="Auto-compact"
-          onCheckedChange={(auto) => setCompaction("user", "auto", { auto })}
-        />{/snippet}
-      {#snippet project()}<Switch
-          disabled={locked || projectState.saving}
-          checked={pv.compaction.auto}
-          aria-label="Auto-compact in this project"
-          onCheckedChange={(auto) => setCompaction("project", "auto", { auto })}
-        />{/snippet}
-    </LayerRow>
+    {@render toggleRow("auto", "Auto-compact")}
     {#if autoAnywhere}
-      <LayerRow
-        label="Compaction strategy"
-        description="Every strategy keeps about 10,000 tokens of recent messages."
-        projectName={columns ? projectName : undefined}
-        overriddenIn={overridden("strategy")}
-        {...resets("strategy", (v) => strategyText(v.compaction.profile))}
-      >
-        {#snippet user()}{@render strategySelect(
-            "user",
-            userValues,
-            false,
-          )}{/snippet}
-        {#snippet project()}{@render strategySelect(
-            "project",
-            pv,
-            locked,
-          )}{/snippet}
-      </LayerRow>
+      {@render selectRow(
+        "strategy",
+        "Compaction strategy",
+        compactionProfileItems,
+        "Every strategy keeps about 10,000 tokens of recent messages.",
+      )}
       {#if customAnywhere}
         <LayerRow
           label="Compact at"
@@ -706,32 +707,38 @@ const reasoningConflict = $derived(
         </LayerRow>
       {/if}
     {/if}
+    {@render toggleRow(
+      "clear",
+      "Clear old tool output",
+      "Replaces older large output with a note pointing to its saved file.",
+    )}
+    {#if clearAnywhere}
+      {@render selectRow(
+        "clearMode",
+        "Clearing strategy",
+        toolOutputClearingModeOptions,
+      )}
+    {/if}
+  </SettingsSection>
+
+  <SettingsSection
+    id="prompt-cache"
+    title="Prompt cache"
+    info="During long pauses Nerve resends the conversation's last request, capped at one output token, so the provider keeps it cached. Each refresh costs a cache read, usually much less than writing the cache again, and is included in the conversation's cost. “While working and idle” also refreshes after a reply and while waiting for your approval or answer, for up to 30 minutes, only when the expected savings justify it."
+    divided
+    splitLabels={columns ? splitLabels : undefined}
+  >
+    {@render toggleRow(
+      "warm",
+      "Keep the cache warm",
+      "Refreshes just before the provider's cache would expire.",
+    )}
+    {#if warmAnywhere}
+      {@render selectRow(
+        "warmMode",
+        "When to refresh",
+        cacheWarmingModeOptions,
+      )}
+    {/if}
   </SettingsSection>
 {/if}
-
-<SettingsSection
-  id="prompt-cache"
-  title="Prompt cache"
-  description={columns ? "Applies to every project." : undefined}
-  info="During long pauses Nerve resends the conversation's last request, capped at one output token, so the provider keeps it cached. Each refresh costs a cache read, usually much less than writing the cache again, and is included in the conversation's cost. “While working and idle” also refreshes after a reply and while waiting for your approval or answer, for up to 30 minutes, only when the expected savings justify it."
-  divided
->
-  <ToggleRow
-    label="Keep the cache warm"
-    description="Refreshes just before the provider's cache would expire."
-    checked={settingsDraft.cacheWarming.enabled}
-    onCheckedChange={(enabled) => setCacheWarming({ enabled })}
-  />
-  {#if settingsDraft.cacheWarming.enabled}
-    <FieldRow label="When to refresh">
-      {#snippet control()}
-        <SelectField
-          items={cacheWarmingModeOptions}
-          value={settingsDraft.cacheWarming.mode}
-          ariaLabel="When to refresh the prompt cache"
-          onValueChange={(mode) => setCacheWarming({ mode })}
-        />
-      {/snippet}
-    </FieldRow>
-  {/if}
-</SettingsSection>

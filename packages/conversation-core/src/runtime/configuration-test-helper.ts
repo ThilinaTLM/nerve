@@ -33,6 +33,16 @@ export function testConfiguration(
     structuredClone(testDefaults),
 ) {
   const agents = new Map<string, Partial<TurnPreparationInput["config"]>>();
+  /** Context-management modes per conversation; "off" unless a test sets them. */
+  const contextModes = new Map<
+    string,
+    Partial<
+      Pick<
+        Awaited<ReturnType<AgentConfigurationPort["captureCompaction"]>>,
+        "cacheWarming" | "toolOutputClearing"
+      >
+    >
+  >();
   const snapshot = (id: string) => ({
     ...testDefaults,
     ...base?.(id),
@@ -198,6 +208,8 @@ export function testConfiguration(
         model: value.model,
         reasoningLevel: value.reasoningLevel,
         settings: await compaction(id),
+        cacheWarming: contextModes.get(id)?.cacheWarming ?? "off",
+        toolOutputClearing: contextModes.get(id)?.toolOutputClearing ?? "off",
         isCurrent: () => true,
       };
     },
@@ -209,6 +221,12 @@ export function testConfiguration(
     snapshot,
     update(id: string, patch: Partial<TurnPreparationInput["config"]>) {
       agents.set(id, { ...agents.get(id), ...patch });
+    },
+    setContextModes(
+      id: string,
+      patch: NonNullable<ReturnType<typeof contextModes.get>>,
+    ) {
+      contextModes.set(id, { ...contextModes.get(id), ...patch });
     },
   });
 }

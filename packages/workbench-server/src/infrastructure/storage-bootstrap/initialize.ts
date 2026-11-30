@@ -35,8 +35,7 @@ function settingsDocumentsTouched(
 ): HomeConfigurationDocumentId[] {
   const ids = new Set<HomeConfigurationDocumentId>();
   for (const key of Object.keys(patch)) {
-    if (["application", "logging", "cacheWarming"].includes(key))
-      ids.add("daemon");
+    if (["application", "logging"].includes(key)) ids.add("daemon");
     else if (
       [
         "ui",

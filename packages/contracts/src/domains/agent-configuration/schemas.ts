@@ -19,7 +19,9 @@ import {
 } from "../capabilities/capabilities.js";
 import {
   bashToolSettingsSchema,
+  cacheWarmingModeSchema,
   compactionProfileSchema,
+  toolOutputClearingModeSchema,
   planPresentToolSettingsSchema,
   pythonExecToolSettingsSchema,
 } from "../settings/settings.js";
@@ -29,6 +31,10 @@ const nonempty = (value: object) => Object.keys(value).length > 0;
 const compactionDescription =
   "Automatic compaction of the conversation context.";
 const retryDescription = "Retry of failed model requests.";
+const cacheWarmingDescription =
+  "Prompt cache refreshes during long pauses, so the next request reads the provider's cache instead of writing it again.";
+const toolOutputClearingDescription =
+  "Clearing of older large tool output from model context; stored results are unchanged.";
 const compaction = z
   .strictObject({
     auto: z
@@ -57,6 +63,27 @@ const retry = z
     }),
   })
   .meta({ description: retryDescription });
+const cacheWarming = z
+  .strictObject({
+    enabled: z.boolean().meta({ description: "Keep the prompt cache warm." }),
+    mode: cacheWarmingModeSchema.exclude(["off"]).meta({
+      description:
+        "`streaming` refreshes only while a tool, command or sub-agent runs; `idle` also while waiting for the user, when it pays off.",
+    }),
+  })
+  .meta({ description: cacheWarmingDescription });
+const toolOutputClearing = z
+  .strictObject({
+    enabled: z.boolean().meta({
+      description:
+        "Replace older large tool output in model context with a note naming its saved file.",
+    }),
+    mode: toolOutputClearingModeSchema.exclude(["off"]).meta({
+      description:
+        "Recent tool output kept intact: `aggressive` about 5,000 tokens, `balanced` 10,000, `conservative` 20,000.",
+    }),
+  })
+  .meta({ description: toolOutputClearingDescription });
 const bash = bashToolSettingsSchema
   .extend({
     autoPromotion: bashToolSettingsSchema.shape.autoPromotion.strict().meta({
@@ -203,6 +230,14 @@ const childShape = {
     .meta({ description: compactionDescription })
     .optional(),
   retry: retry.partial().meta({ description: retryDescription }).optional(),
+  cacheWarming: cacheWarming
+    .partial()
+    .meta({ description: cacheWarmingDescription })
+    .optional(),
+  toolOutputClearing: toolOutputClearing
+    .partial()
+    .meta({ description: toolOutputClearingDescription })
+    .optional(),
   tools: childTools.optional(),
   skills: skills.optional(),
   mcpServers: mcpServers.optional(),
@@ -243,6 +278,9 @@ export const completeChildSettingsSchema = childSettingsOverridesSchema.extend({
   permissionRuleSetId: permissionRuleSetIdSchema,
   compaction,
   retry,
+  // Optional: configurations frozen before these settings existed omit them (= defaults).
+  cacheWarming: cacheWarming.optional(),
+  toolOutputClearing: toolOutputClearing.optional(),
   tools: completeTools,
   skills: capabilitySkillsSchema.extend({ defaults: sourceDefaults }).strict(),
   // Optional: configurations frozen before MCP settings existed omit it.

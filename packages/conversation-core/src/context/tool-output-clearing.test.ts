@@ -3,6 +3,9 @@ import test from "node:test";
 import type { ConversationEvent } from "@nervekit/contracts/core";
 import type { AgentResultProfileId } from "@nervekit/contracts/tools";
 import { buildModelMessages, type Message } from "./context-projection.js";
+import { toolOutputClearingPolicy } from "./tool-output-clearing.js";
+
+const toolOutputClearing = toolOutputClearingPolicy("balanced");
 
 const createdAt = "2026-11-30T00:00:00.000Z";
 const usage = {
@@ -105,12 +108,13 @@ const resultText = (message: Message) =>
 const isStub = (message: Message) =>
   resultText(message)?.startsWith("[Older tool output cleared") ?? false;
 
-void test("old large tool output is replaced by a stub; newest output and short histories stay intact", () => {
-  const short = buildModelMessages(history(8, 12_000));
+void test("old large tool output is replaced by a stub; newest output, short histories and the off setting keep results intact", () => {
+  const short = buildModelMessages(history(8, 12_000), { toolOutputClearing });
   assert.equal(short.filter(isStub).length, 0);
 
   const path = history(60, 12_000);
   const messages = buildModelMessages(path, {
+    toolOutputClearing,
     resolveToolOutputPath: (event) => `/data/${event.payload.toolCallId}.txt`,
   });
   const results = messages.filter((message) => message.role === "toolResult");
@@ -123,11 +127,7 @@ void test("old large tool output is replaced by a stub; newest output and short 
     resultText(stubs[0]),
     "[Older tool output cleared from context: 11.7 KB, 2 lines. Full output: /data/tool_0.txt]\nexit 0",
   );
-  assert.equal(
-    buildModelMessages(path, { toolOutputClearing: false }).filter(isStub)
-      .length,
-    0,
-  );
+  assert.equal(buildModelMessages(path).filter(isStub).length, 0);
 });
 
 void test("clearing is stable across requests and rewrites earlier history only in rare batches", () => {
@@ -136,7 +136,9 @@ void test("clearing is stable across requests and rewrites earlier history only 
   let rewrites = 0;
   for (let length = 1; length <= path.length; length++) {
     if (path[length - 1].type !== "tool_call_response") continue;
-    const messages = buildModelMessages(path.slice(0, length));
+    const messages = buildModelMessages(path.slice(0, length), {
+      toolOutputClearing,
+    });
     const prefixKept = previous.every(
       (message, index) =>
         JSON.stringify(message) === JSON.stringify(messages[index]),
@@ -156,6 +158,8 @@ void test("clearing is stable across requests and rewrites earlier history only 
 });
 
 void test("answers and sub-agent reports are never cleared", () => {
-  const messages = buildModelMessages(history(60, 12_000, "human_response"));
+  const messages = buildModelMessages(history(60, 12_000, "human_response"), {
+    toolOutputClearing,
+  });
   assert.equal(messages.filter(isStub).length, 0);
 });

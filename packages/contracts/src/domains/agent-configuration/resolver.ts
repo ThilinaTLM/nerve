@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { defaultSettings } from "../settings/settings.js";
+import {
+  defaultCacheWarmingSettings,
+  defaultSettings,
+  defaultToolOutputClearingSettings,
+} from "../settings/settings.js";
 import type { ModelSelection, ThinkingLevel } from "../models/models.js";
 import {
   childLaunchOverridesSchema,
@@ -47,6 +51,8 @@ const builtin: LeadSettingsOverrides = {
   permissionRuleSetId: defaultSettings.defaultPermissionRuleSetId,
   compaction: defaultSettings.compaction,
   retry: defaultSettings.retry,
+  cacheWarming: defaultCacheWarmingSettings,
+  toolOutputClearing: defaultToolOutputClearingSettings,
   tools: {
     python_exec: { enabled: true, settings: {} },
     web_search: { enabled: true },

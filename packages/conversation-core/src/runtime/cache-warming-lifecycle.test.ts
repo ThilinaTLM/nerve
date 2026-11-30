@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import type { CacheWarmingMode } from "@nervekit/contracts/settings";
 import { registerAgentScriptedProvider } from "@nervekit/harness/models";
 import { createManualTimerCore, makeTempDir } from "@nervekit/test-kit";
 import { join } from "node:path";
@@ -26,7 +25,6 @@ void test("an idle conversation's cache is refreshed, billed without reordering 
     ],
   });
   const timers = createManualTimerCore(Date.now());
-  let mode: CacheWarmingMode = "idle";
   const warms: { messages: number; options: WarmOptions }[] = [];
   const opts = options(
     directory,
@@ -49,7 +47,6 @@ void test("an idle conversation's cache is refreshed, billed without reordering 
     },
   );
   opts.cacheWarming = {
-    mode: () => mode,
     timers,
     stream: (_model, context, options) => {
       warms.push({ messages: context.messages.length, options });
@@ -80,6 +77,7 @@ void test("an idle conversation's cache is refreshed, billed without reordering 
   const core = new ConversationCore(opts);
   try {
     await createConversation(core, "c");
+    opts.configuration.setContextModes("c", { cacheWarming: "idle" });
     await configureTest(opts, core, "c", {
       model: { provider: provider.getModel("test")!.provider, modelId: "test" },
     });
@@ -130,7 +128,7 @@ void test("an idle conversation's cache is refreshed, billed without reordering 
         core.getUsage("c").own.responseCount === 2 &&
         core.getSnapshot("c").conversation.status === "idle",
     );
-    mode = "streaming";
+    opts.configuration.setContextModes("c", { cacheWarming: "streaming" });
     await timers.advance(270_000);
     assert.equal(warms.length, 1);
     assert.equal(timers.pending(), 0);

@@ -22,6 +22,7 @@ import type {
   UpdateConversationRequest,
 } from "@nervekit/contracts/core";
 import { loadProjectionOptions } from "./context/asset-projection.js";
+import { toolOutputClearingPolicy } from "./context/tool-output-clearing.js";
 import { estimatePathUsage } from "./context/context-usage.js";
 import { AssetStore, MissingAssetError } from "./assets/asset-store.js";
 import { AsyncBashService } from "./async-bash/async-bash.service.js";
@@ -84,9 +85,8 @@ export interface ConversationCoreOptions {
   coreTools?: Iterable<CoreToolHandler>;
   readPlan?: CoreToolHandlerOptions["readPlan"];
   planApprovalProfile?: CoreToolHandlerOptions["planApprovalProfile"];
-  /** Prompt cache refreshes during pauses; off when absent. */
+  /** Prompt cache refreshes during pauses; each conversation's mode comes from its configuration. */
   cacheWarming?: {
-    mode(): CacheWarmingMode;
     debug?(message: string, details: Record<string, unknown>): void;
     timers?: CacheWarmerTimers;
     stream?: ConstructorParameters<typeof CacheWarmer>[0]["stream"];
@@ -335,7 +335,11 @@ export class ConversationCore {
   ): CacheWarmer {
     const { storage, configuration, models, cacheWarming } = this.options;
     return new CacheWarmer({
-      mode: () => cacheWarming?.mode() ?? "off",
+      mode: (id) =>
+        configuration
+          .captureCompaction(id)
+          .then((capture) => capture.cacheWarming)
+          .catch((): CacheWarmingMode => "off"),
       debug: cacheWarming?.debug,
       timers: cacheWarming?.timers,
       stream: cacheWarming?.stream ?? streamSimpleWithModel,
@@ -546,13 +550,24 @@ export class ConversationCore {
   }
   async contextUsage(id: string): Promise<ContextUsage> {
     const path = this.runner.path(id);
-    const projection = await loadProjectionOptions(path, this.assets);
-    const tokens = Math.round(estimatePathUsage(path, projection).tokens);
-    const window = await this.options.configuration
+    const capture = await this.options.configuration
       .captureCompaction(id)
-      .then((capture) => this.options.models.resolve(capture.model))
-      .then(({ model }) => model.contextWindow)
-      .catch(() => 0);
+      .catch(() => undefined);
+    const projection = await loadProjectionOptions(path, this.assets);
+    const tokens = Math.round(
+      estimatePathUsage(path, {
+        ...projection,
+        toolOutputClearing: toolOutputClearingPolicy(
+          capture?.toolOutputClearing ?? "off",
+        ),
+      }).tokens,
+    );
+    const window = capture
+      ? await this.options.models
+          .resolve(capture.model)
+          .then(({ model }) => model.contextWindow)
+          .catch(() => 0)
+      : 0;
     return {
       tokens,
       window,

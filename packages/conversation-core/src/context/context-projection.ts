@@ -11,9 +11,8 @@ import {
 import {
   clearedToolOutputText,
   clearedToolResultMessage,
-  DEFAULT_TOOL_OUTPUT_CLEARING,
   planToolOutputClearing,
-  type ToolOutputClearingSettings,
+  type ToolOutputClearingPolicy,
 } from "./tool-output-clearing.js";
 
 export type Message = ReturnType<typeof convertToLlm>[number];
@@ -25,8 +24,8 @@ export interface ProjectionOptions {
   resolveToolOutputPath?: (
     event: Extract<ConversationEvent, { type: "tool_call_response" }>,
   ) => string | undefined;
-  /** `false` keeps every tool result intact. */
-  toolOutputClearing?: ToolOutputClearingSettings | false;
+  /** Replaces older large tool results with a stub; absent keeps every result intact. */
+  toolOutputClearing?: ToolOutputClearingPolicy;
 }
 export interface ProjectedMessage {
   event: ConversationEvent;
@@ -166,11 +165,8 @@ function clearOldToolOutput(
   projected: ProjectedMessage[],
   options: ProjectionOptions,
 ): ProjectedMessage[] {
-  if (options.toolOutputClearing === false) return projected;
-  const cleared = planToolOutputClearing(
-    projected,
-    options.toolOutputClearing ?? DEFAULT_TOOL_OUTPUT_CLEARING,
-  );
+  if (!options.toolOutputClearing) return projected;
+  const cleared = planToolOutputClearing(projected, options.toolOutputClearing);
   if (!cleared.size) return projected;
   return projected.map((item, index) => {
     if (!cleared.has(index) || item.event.type !== "tool_call_response")

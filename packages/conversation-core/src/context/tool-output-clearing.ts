@@ -1,4 +1,5 @@
 import type { ConversationEvent } from "@nervekit/contracts/core";
+import type { ToolOutputClearingMode } from "@nervekit/contracts/settings";
 import type { AgentResultProfileId } from "@nervekit/contracts/tools";
 import { estimateTokens } from "@nervekit/harness/compaction";
 import { formatByteSize } from "@nervekit/tools/result-projection";
@@ -13,12 +14,9 @@ type ToolResponseEvent = Extract<
  * When older tool output leaves the provider-visible history. Sizes are estimated tokens.
  *
  * Clearing rewrites earlier messages, so the provider re-caches everything after the first
- * cleared result. Defaults come from replaying ~1,000 real conversations (58k requests) with
- * cache reads at 0.1× and writes at 1.25× input price: they cut input cost by ~18% with
- * about two batches per conversation that clears. Larger protection or batch sizes save
- * less; smaller batches pay more in re-caching than they free.
+ * cleared result, so it happens in batches.
  */
-export interface ToolOutputClearingSettings {
+export interface ToolOutputClearingPolicy {
   /** The newest tool output, up to this size, always stays intact. */
   protectTokens: number;
   /** Results smaller than this are never cleared; their stub would save little. */
@@ -27,11 +25,39 @@ export interface ToolOutputClearingSettings {
   minBatchTokens: number;
 }
 
-export const DEFAULT_TOOL_OUTPUT_CLEARING: ToolOutputClearingSettings = {
-  protectTokens: 10_000,
-  minResultTokens: 200,
-  minBatchTokens: 20_000,
+/**
+ * Policies per setting mode, from replaying ~1,000 real conversations (58k requests) with cache
+ * reads at 0.1× and writes at 1.25× input price. Estimated input-cost savings: conservative
+ * ~12%, balanced ~18%, aggressive ~25%, each with a few batches per conversation that clears.
+ * Batches under ~5k tokens pay more in re-caching than they free.
+ */
+const POLICIES: Record<
+  Exclude<ToolOutputClearingMode, "off">,
+  ToolOutputClearingPolicy
+> = {
+  conservative: {
+    protectTokens: 20_000,
+    minResultTokens: 200,
+    minBatchTokens: 20_000,
+  },
+  balanced: {
+    protectTokens: 10_000,
+    minResultTokens: 200,
+    minBatchTokens: 20_000,
+  },
+  aggressive: {
+    protectTokens: 5_000,
+    minResultTokens: 200,
+    minBatchTokens: 10_000,
+  },
 };
+
+/** The projection policy for a setting mode; undefined keeps every result intact. */
+export function toolOutputClearingPolicy(
+  mode: ToolOutputClearingMode,
+): ToolOutputClearingPolicy | undefined {
+  return mode === "off" ? undefined : POLICIES[mode];
+}
 
 /** Stub size used for planning; the real stub is built only for cleared results. */
 const STUB_TOKENS = 60;
@@ -54,7 +80,7 @@ const FOOTER_PROFILES = new Set<AgentResultProfileId>([
  */
 export function planToolOutputClearing(
   projected: ProjectedMessage[],
-  settings: ToolOutputClearingSettings = DEFAULT_TOOL_OUTPUT_CLEARING,
+  policy: ToolOutputClearingPolicy,
 ): Set<number> {
   const tokens = projected.map(({ message }) => estimateTokens(message));
   const results: number[] = [];
@@ -63,13 +89,13 @@ export function planToolOutputClearing(
   projected.forEach((item, index) => {
     if (item.message.role !== "toolResult") return;
     results.push(index);
-    if (isClearable(item) && tokens[index] >= settings.minResultTokens) {
+    if (isClearable(item) && tokens[index] >= policy.minResultTokens) {
       clearable.add(index);
       clearableTokens += tokens[index];
     }
   });
   const cleared = new Set<number>();
-  if (clearableTokens < settings.minBatchTokens) return cleared;
+  if (clearableTokens < policy.minBatchTokens) return cleared;
 
   const boundaries = projected.flatMap(({ message }, index) =>
     message.role === "assistant" ? [index] : [],
@@ -82,7 +108,7 @@ export function planToolOutputClearing(
     for (let r = results.length - 1; r >= 0; r--) {
       const index = results[r];
       if (index >= boundary) continue;
-      if (protectedSize < settings.protectTokens) {
+      if (protectedSize < policy.protectTokens) {
         protectedSize += cleared.has(index) ? STUB_TOKENS : tokens[index];
         continue;
       }
@@ -93,7 +119,7 @@ export function planToolOutputClearing(
       (sum, index) => sum + tokens[index] - STUB_TOKENS,
       0,
     );
-    if (freed < settings.minBatchTokens) continue;
+    if (freed < policy.minBatchTokens) continue;
     for (const index of prunable) cleared.add(index);
   }
   return cleared;

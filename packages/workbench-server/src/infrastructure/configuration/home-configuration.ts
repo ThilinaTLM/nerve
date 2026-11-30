@@ -323,7 +323,6 @@ export function settingsFromConfiguration(
     conversationTitles: ui.conversationTitles,
     transcription: ui.transcription,
     logging: daemon.logging,
-    cacheWarming: daemon.cacheWarming,
     permissions: { exceptions: [] },
   });
 }
@@ -347,7 +346,6 @@ export function configurationWithSettings(
         process: parsed.application.daemon,
         logging: parsed.logging,
         electron: parsed.application.electron,
-        cacheWarming: parsed.cacheWarming,
       },
       ui: {
         version: 1,

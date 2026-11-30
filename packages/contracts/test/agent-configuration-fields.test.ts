@@ -59,6 +59,10 @@ const cases: Record<string, readonly [unknown, unknown]> = {
   "/retry/enabled": booleanPair,
   "/retry/maxRetries": [3, 0],
   "/retry/baseDelayMs": [1000, 2000],
+  "/cacheWarming/enabled": booleanPair,
+  "/cacheWarming/mode": ["streaming", "idle"],
+  "/toolOutputClearing/enabled": booleanPair,
+  "/toolOutputClearing/mode": ["balanced", "aggressive"],
   "/tools/python_exec/enabled": booleanPair,
   "/tools/python_exec/settings/interpreterPath": [
     "/lower/python",

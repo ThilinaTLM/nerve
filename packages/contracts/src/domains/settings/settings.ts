@@ -99,22 +99,52 @@ export type HeaderType = z.infer<typeof headerTypeSchema>;
  */
 export const cacheWarmingModeSchema = z.enum(["off", "streaming", "idle"]);
 export type CacheWarmingMode = z.infer<typeof cacheWarmingModeSchema>;
-export const cacheWarmingSettingsSchema = z
-  .object({
-    enabled: z.boolean(),
-    mode: cacheWarmingModeSchema.exclude(["off"]),
-  })
-  .strict();
-export type CacheWarmingSettings = z.infer<typeof cacheWarmingSettingsSchema>;
+export interface CacheWarmingSettings {
+  enabled: boolean;
+  mode: Exclude<CacheWarmingMode, "off">;
+}
 export const defaultCacheWarmingSettings: CacheWarmingSettings = {
   enabled: true,
   mode: "streaming",
 };
-/** The mode the runtime applies: the chosen one, or "off" when disabled. */
+/** The mode the runtime applies: the chosen one, or "off" when disabled. Absent fields use defaults. */
 export function effectiveCacheWarmingMode(
-  settings: CacheWarmingSettings,
+  settings?: Partial<CacheWarmingSettings>,
 ): CacheWarmingMode {
-  return settings.enabled ? settings.mode : "off";
+  const { enabled, mode } = { ...defaultCacheWarmingSettings, ...settings };
+  return enabled ? mode : "off";
+}
+
+/**
+ * How much recent tool output stays intact when older large tool output is replaced in model
+ * context by a note naming its saved file. "off" is the effective mode when clearing is disabled.
+ */
+export const toolOutputClearingModeSchema = z.enum([
+  "off",
+  "conservative",
+  "balanced",
+  "aggressive",
+]);
+export type ToolOutputClearingMode = z.infer<
+  typeof toolOutputClearingModeSchema
+>;
+export interface ToolOutputClearingSettings {
+  enabled: boolean;
+  mode: Exclude<ToolOutputClearingMode, "off">;
+}
+export const defaultToolOutputClearingSettings: ToolOutputClearingSettings = {
+  enabled: false,
+  mode: "balanced",
+};
+/** The mode the runtime applies: the chosen one, or "off" when disabled. Absent fields use defaults. */
+export function effectiveToolOutputClearingMode(
+  settings?: Partial<ToolOutputClearingSettings>,
+): ToolOutputClearingMode {
+  const { enabled, mode } = {
+    ...defaultToolOutputClearingSettings,
+    ...settings,
+  };
+  return enabled ? mode : "off";
 }
 
 const permissionSettingsSchema = z.object({
@@ -313,7 +343,6 @@ export const settingsSchema = z.object({
   }),
   transcription: transcriptionSettingsSchema,
   compaction: autoCompactionSettingsSchema,
-  cacheWarming: cacheWarmingSettingsSchema.default(defaultCacheWarmingSettings),
   logging: z.object({
     level: applicationLogLevelSchema,
     retentionDays: z.number().int().positive(),
@@ -362,7 +391,6 @@ export const defaultSettings: Settings = {
     profile: "balanced",
     customTriggerPercent: 80,
   },
-  cacheWarming: defaultCacheWarmingSettings,
   logging: {
     level: "info",
     retentionDays: 14,
@@ -393,7 +421,6 @@ export const defaultSettings: Settings = {
 
 export const updateSettingsRequestSchema = z.strictObject({
   conversationTitles: conversationTitlesSettingsSchema.optional(),
-  cacheWarming: cacheWarmingSettingsSchema.optional(),
   application: applicationSettingsPatchSchema.optional(),
   ui: z
     .object({

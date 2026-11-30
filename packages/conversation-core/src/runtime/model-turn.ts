@@ -12,6 +12,8 @@ import type {
 } from "@nervekit/contracts/core";
 import type { ToolDefinition } from "@nervekit/tools/catalog";
 import { buildModelMessages } from "../context/index.js";
+import type { ToolOutputClearingPolicy } from "../context/tool-output-clearing.js";
+import type { CacheWarmingMode } from "@nervekit/contracts/settings";
 import type { ModelPort } from "../ports.js";
 import { abortable } from "./abortable.js";
 import type { CacheWarmer } from "./cache-warmer.js";
@@ -24,6 +26,10 @@ export interface ModelTurnInput {
   path: ConversationEvent[];
   turnId: string;
   signal: AbortSignal;
+  /** Captured by the runner for this request; absent keeps tool output intact. */
+  toolOutputClearing?: ToolOutputClearingPolicy;
+  /** Captured by the runner for this request; absent or "off" does not warm the cache. */
+  cacheWarming?: CacheWarmingMode;
 }
 export class StaleRequestCaptureError extends Error {
   constructor() {
@@ -127,12 +133,12 @@ export class ModelTurn {
       systemPrompt: prepared.systemPrompt,
       // Fit images to provider limits for this request only; stored assets stay original.
       messages: await normalizeImagesForModel(
-        buildModelMessages(
-          input.path,
-          this.assets
+        buildModelMessages(input.path, {
+          ...(this.assets
             ? await loadProjectionOptions(input.path, this.assets)
-            : {},
-        ),
+            : {}),
+          toolOutputClearing: input.toolOutputClearing,
+        }),
         resolved.model,
       ),
       tools: prepared.tools,
@@ -208,7 +214,7 @@ export class ModelTurn {
           result.stopReason !== "error" &&
           result.stopReason !== "aborted"
         )
-          this.cacheWarmer?.record(id, {
+          this.cacheWarmer?.record(id, input.cacheWarming ?? "off", {
             selection: prepared.model,
             model: resolved.model,
             context,

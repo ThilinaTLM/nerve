@@ -66,7 +66,7 @@ function harness(
   const sent: WarmOptions[] = [];
   const persisted: { id: string; message: WarmMessage }[] = [];
   const warmer = new CacheWarmer({
-    mode: () => state.mode,
+    mode: async () => state.mode,
     phase: () => state.phase,
     credentials: async () =>
       overrides.credentials === false ? undefined : { apiKey: "fresh" },
@@ -81,7 +81,7 @@ function harness(
     maxConcurrent: overrides.maxConcurrent,
   });
   const record = (id = "c", options: WarmOptions = { sessionId: id }) =>
-    warmer.record(id, {
+    warmer.record(id, state.mode, {
       selection,
       model,
       context: { messages: [] },
