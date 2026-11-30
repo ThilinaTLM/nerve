@@ -30,6 +30,7 @@ let {
   onkeydown,
   onfocus,
   ondblclick,
+  ondragstart,
   children,
 }: {
   element?: SurfaceElement;
@@ -52,6 +53,8 @@ let {
   onkeydown?: (event: KeyboardEvent) => void;
   onfocus?: (event: FocusEvent) => void;
   ondblclick?: (event: MouseEvent) => void;
+  /** Makes the surface draggable; the handler fills `dataTransfer`. */
+  ondragstart?: (event: DragEvent) => void;
   children: Snippet;
 } = $props();
 
@@ -88,6 +91,8 @@ const surfaceClass = $derived(
     {onkeydown}
     {onfocus}
     {ondblclick}
+    draggable={ondragstart ? "true" : undefined}
+    {ondragstart}
   >
     {@render children()}
   </svelte:element>

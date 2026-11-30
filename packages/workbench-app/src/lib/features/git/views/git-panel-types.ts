@@ -1,12 +1,15 @@
 import type { Activity } from "@nervekit/contracts/activity";
 import type { GitPrFilterConfig, GitPrQuickFilter } from "../pr-filters";
 import type { GitPullRequestsOverview } from "../state/pr-panel-sources.svelte";
+import type { PrMergeFollowUp, PrMergeInfo } from "./github-pr-types";
 import type {
   GitBranchSummary,
   GitChangeArea,
   GitFileChange,
   GithubPr,
+  GithubPrCore,
   GithubPrHeadsResponse,
+  GithubPrMergeMethod,
   GithubStatusResponse,
   GitRepoSummary,
   GitProjectReadError,
@@ -135,6 +138,13 @@ export interface GitPanelModel {
   readonly lastRemoteFailure?: (repository: string) => Activity | undefined;
   /** The pull request of a worktree's current branch, for any repository. */
   readonly branchPullRequest?: (repository: string) => GithubPr | undefined;
+  /** Where a pull request's head branch is checked out across `repository`'s worktrees. */
+  readonly pullRequestCheckout?: (
+    repository: string,
+    headRefName: string,
+  ) => "primary" | "linked" | undefined;
+  /** A merge of the pull request is in flight. */
+  readonly mergingPullRequest?: (repository: string, number: number) => boolean;
   /** Per-repository branch state so every repo can show and switch branches. */
   readonly repoBranchState: (repository: string) => GitRepoBranchState;
 }
@@ -236,6 +246,22 @@ export interface GitPanelActions {
   readonly openPullRequest: (
     repository: string,
     number: number,
+  ) => void | Promise<void>;
+  /** Checks out the pull request's head branch in the primary worktree of `repository`. */
+  readonly checkoutPullRequest?: (
+    repository: string,
+    number: number,
+  ) => void | Promise<void>;
+  /** Loads what merging needs; rejects when GitHub cannot answer. */
+  readonly loadPullRequestMerge?: (
+    repository: string,
+    number: number,
+  ) => Promise<PrMergeInfo>;
+  readonly mergePullRequest?: (
+    repository: string,
+    core: GithubPrCore,
+    method: GithubPrMergeMethod,
+    followUp: PrMergeFollowUp,
   ) => void | Promise<void>;
 }
 

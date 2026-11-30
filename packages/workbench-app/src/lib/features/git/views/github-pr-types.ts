@@ -28,6 +28,9 @@ export type PrMergeFollowUp =
   | "switch-base-and-pull"
   | "remove-worktree";
 
+/** What merging from outside a PR tab needs: the head to merge and mergeability. */
+export type PrMergeInfo = { core: GithubPrCore; overview: GithubPrOverview };
+
 export type PrSectionState<T> = {
   data?: T;
   loading: boolean;
@@ -51,7 +54,6 @@ export type GithubPrViewState = {
   selectedFilePath?: string;
   selectedMergeMethod?: GithubPrMergeMethod;
   refreshing: boolean;
-  merging: boolean;
 };
 
 export type PrViewState = GithubPrViewState;

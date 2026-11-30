@@ -18,6 +18,12 @@ const references: ComposerDragReference[] = [
     label: "Dev server",
     title: "pnpm dev",
   },
+  {
+    type: "pull-request",
+    url: "https://github.com/acme/app/pull/42",
+    number: 42,
+    title: "Fix login",
+  },
 ];
 
 describe("composer reference drag payload", () => {
@@ -59,6 +65,18 @@ describe("composer reference drag payload", () => {
       assert.equal(
         parseComposerReferenceDrag(
           payload([{ type: "launch", id, label: "x" }]),
+        ),
+        undefined,
+      );
+    for (const url of [
+      "",
+      "javascript:alert(1)",
+      "https://github.com/acme/app/issues/1",
+      "https://github.com/acme/app/pull/1 @file",
+    ])
+      assert.equal(
+        parseComposerReferenceDrag(
+          payload([{ type: "pull-request", url, number: 1, title: "x" }]),
         ),
         undefined,
       );

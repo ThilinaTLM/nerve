@@ -5,7 +5,7 @@ import {
 
 /**
  * The single internal drag payload for things the prompt composer can mention.
- * Sources (the Files tree, the Launches tree, …) serialize references into it;
+ * Sources (the Files tree, the Launches tree, pull request cards, …) serialize references into it;
  * the composer turns them into the same mention chips its completion menu
  * inserts. Add a reference `type` here and handle it in the composer's
  * `composerReferencesFromDrag` to make another kind draggable.
@@ -23,6 +23,13 @@ export type ComposerDragReference =
       label: string;
       /** Hover text, e.g. the command. */
       title?: string;
+    }
+  | {
+      type: "pull-request";
+      /** Web URL, as in `@<url>`. */
+      url: string;
+      number: number;
+      title: string;
     };
 
 type ComposerReferenceDragPayload = {
@@ -32,6 +39,8 @@ type ComposerReferenceDragPayload = {
 
 /** Same grammar the composer recognizes after `@launch:`. */
 const LAUNCH_ID = /^\w[\w.:/-]*$/;
+/** A pull request web URL (github.com or GitHub Enterprise). */
+const PULL_REQUEST_URL = /^https:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+\/pull\/\d+$/;
 
 function normalizeReference(value: unknown): ComposerDragReference | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -51,6 +60,19 @@ function normalizeReference(value: unknown): ComposerDragReference | undefined {
     )
       return undefined;
     return { type: "launch", id, label, ...(title ? { title } : {}) };
+  }
+  if (reference.type === "pull-request") {
+    const { url, number, title } = reference;
+    if (
+      typeof url !== "string" ||
+      !PULL_REQUEST_URL.test(url) ||
+      typeof number !== "number" ||
+      !Number.isInteger(number) ||
+      number <= 0 ||
+      typeof title !== "string"
+    )
+      return undefined;
+    return { type: "pull-request", url, number, title };
   }
   return undefined;
 }

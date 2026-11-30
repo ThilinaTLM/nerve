@@ -292,9 +292,34 @@ function toggleChecks(number: number) {
                 disabledReason={model.capabilities.openPullRequest.enabled
                   ? undefined
                   : model.capabilities.openPullRequest.reason}
+                checkout={model.pullRequestCheckout?.(
+                  group.repository,
+                  pr.headRefName,
+                )}
+                merging={model.mergingPullRequest?.(
+                  group.repository,
+                  pr.number,
+                )}
                 onOpen={() =>
                   void actions.openPullRequest(group.repository, pr.number)}
                 onToggleChecks={() => toggleChecks(pr.number)}
+                onCheckout={actions.checkoutPullRequest &&
+                  (() =>
+                    void actions.checkoutPullRequest?.(
+                      group.repository,
+                      pr.number,
+                    ))}
+                onLoadMerge={actions.loadPullRequestMerge &&
+                  (() =>
+                    actions.loadPullRequestMerge!(group.repository, pr.number))}
+                onMerge={actions.mergePullRequest &&
+                  ((core, method, followUp) =>
+                    void actions.mergePullRequest?.(
+                      group.repository,
+                      core,
+                      method,
+                      followUp,
+                    ))}
               />
             {/each}
           </PanelList>

@@ -204,6 +204,8 @@ export function createGitPanelActions(
   host: GitPanelActions,
 ): GitPanelActions {
   const available = () => model().availability.available;
+  const pullRequests = () =>
+    available() && model().capabilities.openPullRequest.enabled;
   const enabled = (operation: GitRemoteOperation) =>
     available() && model().capabilities.remote[operation].enabled;
 
@@ -320,8 +322,18 @@ export function createGitPanelActions(
       if (available()) return host.selectPullRequest(number);
     },
     openPullRequest: (repository, number) => {
-      if (available() && model().capabilities.openPullRequest.enabled)
-        return host.openPullRequest(repository, number);
+      if (pullRequests()) return host.openPullRequest(repository, number);
+    },
+    checkoutPullRequest: (repository, number) => {
+      if (pullRequests()) return host.checkoutPullRequest?.(repository, number);
+    },
+    loadPullRequestMerge: (repository, number) =>
+      host.loadPullRequestMerge
+        ? host.loadPullRequestMerge(repository, number)
+        : Promise.reject(new Error("Merging is unavailable here.")),
+    mergePullRequest: (repository, core, method, followUp) => {
+      if (pullRequests())
+        return host.mergePullRequest?.(repository, core, method, followUp);
     },
   };
 }

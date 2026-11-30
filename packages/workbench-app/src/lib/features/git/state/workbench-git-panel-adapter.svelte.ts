@@ -13,7 +13,11 @@ import {
 } from "./pr-store.svelte";
 import { untrack } from "svelte";
 import { gitProjectView } from "./git-panel-view-state.svelte";
-import { isPrimaryWorktree, worktreeGroupOf } from "../views/git-repo-tree";
+import {
+  isPrimaryWorktree,
+  prCheckout,
+  worktreeGroupOf,
+} from "../views/git-repo-tree";
 import { lastRemoteFailure } from "../views/git-remote-actions";
 import { createGitPanelActions } from "../views/git-panel-controller";
 import { startBulkGitOperation, cancelGitOperation } from "../api/git.api";
@@ -48,6 +52,12 @@ import type {
 } from "@nervekit/contracts/git";
 import { openDiffPane } from "$lib/features/git/state/diff-tabs.svelte";
 import { openPrPane } from "$lib/features/git/state/pr-tabs.svelte";
+import {
+  checkoutPullRequest,
+  isPrMerging,
+  loadPrMergeInfo,
+  mergePullRequest,
+} from "./pr-merge.svelte";
 import {
   gitProjectStateKey,
   gitRepoStateKey,
@@ -263,6 +273,12 @@ export function createWorkbenchGitPanelAdapter(
                   ?.currentBranch,
               )
             : undefined,
+        pullRequestCheckout: (repository: string, headRefName: string) =>
+          prCheckout(repositories, repository, headRefName)?.kind,
+        mergingPullRequest: (repository: string, number: number) =>
+          project
+            ? isPrMerging({ projectId: project.id, repo: repository, number })
+            : false,
         lastRemoteFailure: (repository: string) =>
           lastRemoteFailure(
             activityInbox.activities.filter(
@@ -501,6 +517,43 @@ export function createWorkbenchGitPanelAdapter(
       const project = activeProject();
       if (project)
         return openPrPane({ projectId: project.id, repo: repository, number });
+    },
+    checkoutPullRequest: (repository, number) => {
+      const project = activeProject();
+      if (!project) return;
+      // The primary worktree of the repository's group takes the branch.
+      const repositories = gitWorkspaceSnapshot(project.id)?.summaries ?? [];
+      const anchor = repositories.find(
+        (repo) => repo.relativePath === repository,
+      );
+      const primary = anchor
+        ? repositories.find(
+            (repo) =>
+              worktreeGroupOf(repo) === worktreeGroupOf(anchor) &&
+              isPrimaryWorktree(repo),
+          )
+        : undefined;
+      return checkoutPullRequest({
+        projectId: project.id,
+        repo: primary?.relativePath ?? repository,
+        number,
+      });
+    },
+    loadPullRequestMerge: (repository, number) => {
+      const project = activeProject();
+      return project
+        ? loadPrMergeInfo({ projectId: project.id, repo: repository, number })
+        : Promise.reject(new Error("Select a project to merge."));
+    },
+    mergePullRequest: (repository, core, method, followUp) => {
+      const project = activeProject();
+      if (project)
+        return mergePullRequest(
+          { projectId: project.id, repo: repository, number: core.number },
+          core,
+          method,
+          followUp,
+        );
     },
   };
   adapter.actions = createGitPanelActions(() => adapter.model, host);
