@@ -353,8 +353,15 @@ export class ConversationCore {
             )
         )
           return "idle";
-        // Async bash commands and sub-agents wake the conversation when they finish.
-        if (openExecutionId(storage, id) || this.tasks.hasRunning(id))
+        // Async bash commands and sub-agents wake the conversation when they finish. A lead
+        // whose turn ended after delegating is still working while any sub-agent works.
+        const working = (conversationId: string) =>
+          openExecutionId(storage, conversationId) !== null ||
+          this.tasks.hasRunning(conversationId);
+        if (
+          working(id) ||
+          storage.conversations.descendantConversationIds(id).some(working)
+        )
           return "streaming";
         // A finished sub-agent is only resumed by its lead, which rarely happens.
         return conversation.parentConversationId ? undefined : "idle";

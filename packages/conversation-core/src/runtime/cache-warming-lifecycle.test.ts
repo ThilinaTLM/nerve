@@ -22,6 +22,7 @@ void test("an idle conversation's cache is refreshed, billed without reordering 
     steps: [
       { type: "assistantText", text: "First" },
       { type: "assistantText", text: "Second" },
+      { type: "assistantText", text: "Third" },
     ],
   });
   const timers = createManualTimerCore(Date.now());
@@ -133,6 +134,37 @@ void test("an idle conversation's cache is refreshed, billed without reordering 
     await timers.advance(270_000);
     assert.equal(warms.length, 1);
     assert.equal(timers.pending(), 0);
+
+    // A lead whose turn ended after delegating keeps warming while a sub-agent still works.
+    core.submitInput({
+      conversationId: "c",
+      inputId: "in_3",
+      source: "user",
+      text: "Delegate",
+    });
+    await waitUntil(
+      () =>
+        core.getUsage("c").own.responseCount === 3 &&
+        core.getSnapshot("c").conversation.status === "idle",
+    );
+    await core.createConversation({
+      id: "child",
+      projectId: "proj_test",
+      parentConversationId: "c",
+    });
+    opts.storage.events.append({
+      id: "evt_child_started",
+      conversationId: "child",
+      type: "system_event",
+      llmRepresentation: "none",
+      turnId: null,
+      inputId: null,
+      payload: { subtype: "execution_state", transition: "started" },
+      createdAt: new Date().toISOString(),
+    });
+    await timers.advance(270_000);
+    assert.equal(warms.length, 2);
+    assert.equal(warms[1]!.options.sessionId, "c");
   } finally {
     await core.close();
     provider.unregister();
