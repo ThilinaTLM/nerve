@@ -144,9 +144,10 @@ const permissionRules: PageData = {
   detail: { param: "rule-set" },
 };
 const models: PageData = {
-  label: "Models",
-  description: "Choose which models the composer offers.",
-  sections: [{ id: "models", label: "Models" }],
+  label: "Scoped models",
+  description:
+    "A hand-picked list of the available models, the only ones the composer offers.",
+  sections: [{ id: "models", label: "Scoped models" }],
 };
 const suggestions: PageData = {
   label: "Suggestions",
@@ -297,13 +298,14 @@ export const settingsNavLayout: NavLayout = [
   {
     id: "connections",
     title: "Connections",
-    pages: ["providers", "models", "accounts"],
+    pages: ["providers", "accounts"],
   },
   {
     id: "agent",
     title: "Agent",
     pages: [
       "general",
+      "models",
       "agents",
       "sub-agents",
       "permission-rules",

@@ -575,7 +575,7 @@ const reasoningConflict = $derived(
       overriddenIn={overridden("model")}
       {...resets("model", (v) => modelText(v.defaults))}
     >
-      {#snippet hint()}{@render link("Model scope", "models")}{/snippet}
+      {#snippet hint()}{@render link("Scoped models", "models")}{/snippet}
       {#snippet user()}{@render modelPicker(
           "user",
           userValues,

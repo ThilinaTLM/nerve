@@ -17,11 +17,12 @@ describe("settings page registry", () => {
     assert.deepEqual(
       settingsNavLayout.map((group) => [group.title, group.pages]),
       [
-        ["Connections", ["providers", "models", "accounts"]],
+        ["Connections", ["providers", "accounts"]],
         [
           "Agent",
           [
             "general",
+            "models",
             "agents",
             "sub-agents",
             "permission-rules",
