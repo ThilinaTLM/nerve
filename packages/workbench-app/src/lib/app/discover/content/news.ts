@@ -65,7 +65,7 @@ export const discoverNewsCatalog: readonly DiscoverNewsEntry[] = [
       "Turn on private access to serve Nerve on your tailnet only, with no certificate setup.",
     action: {
       kind: "settings",
-      pageId: "remote",
+      pageId: "remote-access",
       sectionId: "tailscale",
       label: "Set up private access",
     },
@@ -247,7 +247,7 @@ export const discoverNewsCatalog: readonly DiscoverNewsEntry[] = [
       "Pair a device with a QR code, then sign in with a passkey. Manage devices and sign-ins in Settings.",
     action: {
       kind: "settings",
-      pageId: "devices",
+      pageId: "remote-access",
       sectionId: "devices",
       label: "Manage devices",
     },

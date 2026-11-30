@@ -1,5 +1,4 @@
 import type {
-  AccessAuditEvent,
   AccessSession,
   DeviceView,
   PairingCode,
@@ -10,7 +9,6 @@ import { ControllerLifecycle } from "$lib/platform/lifecycle/controller-lifecycl
 import {
   createPairingCode,
   getAccessSession,
-  listAuditEvents,
   listDevices,
   listPasskeys,
   removePasskey,
@@ -21,11 +19,10 @@ import {
 import { addPasskey } from "./access-actions";
 import { describeAccessError } from "./access-errors";
 
-/** State behind Settings → Devices. */
+/** State behind the Devices and Passkeys sections of Settings → Remote access. */
 export class DevicesPageController {
   devices = $state<DeviceView[]>([]);
   passkeys = $state<Passkey[]>([]);
-  audit = $state<AccessAuditEvent[]>([]);
   session = $state<AccessSession | undefined>();
   legacyBearerSeen = $state(false);
   loading = $state(true);
@@ -50,17 +47,15 @@ export class DevicesPageController {
   async load(): Promise<void> {
     const isCurrent = this.#life.capture();
     try {
-      const [devices, passkeys, audit, session] = await Promise.all([
+      const [devices, passkeys, session] = await Promise.all([
         listDevices(),
         listPasskeys(),
-        listAuditEvents(30),
         getAccessSession(),
       ]);
       if (!isCurrent()) return;
       this.devices = devices.devices;
       this.legacyBearerSeen = devices.legacyBearerSeen;
       this.passkeys = passkeys;
-      this.audit = audit;
       this.session = session;
       this.errorMessage = undefined;
     } catch (error) {

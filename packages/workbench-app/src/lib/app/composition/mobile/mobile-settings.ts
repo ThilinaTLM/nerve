@@ -1,11 +1,12 @@
 import type { SettingsNavGroup } from "$lib/presentation/settings";
 
 /**
- * The settings pages a phone offers: managing devices and how Nerve gets your
- * attention. Everything else is configuration done at a computer.
+ * The settings pages a phone offers: managing devices (Remote access without
+ * its listener settings) and how Nerve gets your attention. Everything else is
+ * configuration done at a computer.
  */
 const phoneSettingsPages: ReadonlySet<string> = new Set([
-  "devices",
+  "remote-access",
   "notifications",
 ]);
 

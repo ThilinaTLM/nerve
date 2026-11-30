@@ -13,11 +13,10 @@ import SettingsEntityListSection from "../../shared/settings-entity-list-section
 import CustomProviderDialog from "./CustomProviderDialog.svelte";
 
 type Props = {
-  onError?: () => void;
   authProviders?: AuthProviderMetadata[];
 };
 
-let { authProviders = [], onError }: Props = $props();
+let { authProviders = [] }: Props = $props();
 
 let dialogOpen = $state(false);
 let deleteError = $state<string | undefined>(undefined);
@@ -63,7 +62,6 @@ async function confirmDelete(): Promise<void> {
     await refreshProviderCatalog();
   } catch (error) {
     deleteError = error instanceof Error ? error.message : String(error);
-    onError?.();
   } finally {
     pendingDelete = undefined;
   }
@@ -71,8 +69,6 @@ async function confirmDelete(): Promise<void> {
 </script>
 
 <SettingsEntityListSection
-  sectionId="custom-providers"
-  title="Custom providers"
   addLabel="Add provider"
   addTourId="setup-auth-add-custom-provider"
   emptyTitle="No custom providers"

@@ -21,13 +21,7 @@ import { onMount } from "svelte";
 import { workspaceSelectors } from "$lib/application/workspace";
 import { SettingsSection } from "$lib/presentation/settings";
 import { DevicesPageController } from "../state/devices-page.svelte";
-import {
-  auditEventLabel,
-  auditEventTone,
-  formatLastSeen,
-  kindLabel,
-  methodLabel,
-} from "../state/device-format";
+import { formatLastSeen, kindLabel, methodLabel } from "../state/device-format";
 import PairDeviceDialog from "./PairDeviceDialog.svelte";
 import RenameDeviceDialog from "./RenameDeviceDialog.svelte";
 
@@ -193,34 +187,6 @@ const now = Date.now();
                 removePasskeyOpen = true;
               }}
             />
-          {/snippet}
-        </PageItem>
-      {/each}
-    </PageList>
-  {/if}
-</SettingsSection>
-
-<SettingsSection
-  id="activity"
-  title="Recent activity"
-  description="Pairing, sign-ins, failed attempts and revocations."
-  surface={false}
->
-  {#if controller.audit.length === 0}
-    <p class="text-ui text-muted-foreground">Nothing recorded yet.</p>
-  {:else}
-    <PageList ariaLabel="Recent access activity">
-      {#each controller.audit as event (`${event.at}-${event.type}-${event.deviceId ?? ""}`)}
-        <PageItem
-          title={auditEventLabel(event)}
-          summary={[new Date(event.at).toLocaleString(), event.ip, event.detail]
-            .filter(Boolean)
-            .join(" · ")}
-        >
-          {#snippet badges()}
-            {#if auditEventTone(event) === "warning"}
-              <Badge variant="warning">Attention</Badge>
-            {/if}
           {/snippet}
         </PageItem>
       {/each}

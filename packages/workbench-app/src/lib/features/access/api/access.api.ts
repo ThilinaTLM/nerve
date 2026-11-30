@@ -144,6 +144,11 @@ export async function listAuditEvents(limit = 50): Promise<AccessAuditEvent[]> {
   ).events;
 }
 
+/** Empties the trail; the daemon then records who cleared it. */
+export async function clearAuditEvents(): Promise<void> {
+  await apiDelete<{ ok: true }>("/api/access/audit");
+}
+
 export function getPushState(): Promise<PushState> {
   return apiGet<PushState>("/api/access/push");
 }

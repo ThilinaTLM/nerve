@@ -49,11 +49,15 @@ const AUDIT_LABELS: Record<AccessAuditEvent["type"], string> = {
   reset: "Access reset",
   local_token_rotated: "Local token rotated",
   legacy_bearer: "Legacy token used remotely",
+  cleared: "Activity cleared",
 };
 
 export function auditEventLabel(event: AccessAuditEvent): string {
   const label = AUDIT_LABELS[event.type];
-  return event.deviceName ? `${label}: ${event.deviceName}` : label;
+  if (!event.deviceName) return label;
+  return event.type === "cleared"
+    ? `${label} by ${event.deviceName}`
+    : `${label}: ${event.deviceName}`;
 }
 
 /** Failed attempts and legacy-token use deserve attention in the log. */

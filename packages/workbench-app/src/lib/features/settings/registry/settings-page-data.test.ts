@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  defaultSettingsPageId,
+  DEFAULT_SETTINGS_PAGE_ID,
   pagesByScope,
   resolveSettingsPageId,
   resolveSettingsTarget,
@@ -17,25 +17,25 @@ describe("settings page registry", () => {
     assert.deepEqual(
       settingsNavLayout.map((group) => [group.title, group.pages]),
       [
-        ["Agent", ["general", "agents", "sub-agents", "permission-rules"]],
+        ["Connections", ["providers", "models", "accounts"]],
         [
-          "Capabilities",
-          ["tools", "skills", "mcp-servers", "extensions", "accounts"],
-        ],
-        ["AI", ["providers", "models"]],
-        [
-          "App",
+          "Agent",
           [
-            "workbench",
-            "notifications",
-            "shortcuts",
-            "voice",
-            "titles",
-            "suggestions",
+            "general",
+            "agents",
+            "sub-agents",
+            "permission-rules",
+            "tools",
+            "skills",
+            "mcp-servers",
+            "extensions",
           ],
         ],
-        ["Access", ["remote", "devices"]],
-        ["System", ["storage", "background-jobs", "system", "about"]],
+        ["App", ["workbench", "notifications", "suggestions"]],
+        [
+          "System",
+          ["remote-access", "storage", "background-jobs", "system", "about"],
+        ],
       ],
     );
   });
@@ -72,7 +72,7 @@ describe("settings page registry", () => {
     ])
       assert.equal(
         resolveSettingsPageId("user", old),
-        defaultSettingsPageId("user"),
+        DEFAULT_SETTINGS_PAGE_ID,
       );
     assert.equal(resolveSettingsPageId("project", "providers"), "general");
     // The Trust page is gone: each item is decided on its own page.
@@ -82,6 +82,35 @@ describe("settings page registry", () => {
 });
 
 describe("settings deep-link targets", () => {
+  it("sends links to moved pages to their new page and sub-page", () => {
+    for (const projectOpen of [false, true]) {
+      const open = (pageId: string, section?: string) =>
+        resolveSettingsTarget(settingsScopeForPage(projectOpen, pageId), {
+          pageId,
+          ...(section ? { section } : {}),
+        });
+      assert.deepEqual(open("voice"), { pageId: "general", item: "voice" });
+      assert.deepEqual(open("providers", "custom-models"), {
+        pageId: "providers",
+        item: "custom-models",
+        section: "custom-models",
+      });
+      assert.deepEqual(open("shortcuts"), {
+        pageId: "about",
+        item: "shortcuts",
+      });
+      assert.deepEqual(open("remote", "tailscale"), {
+        pageId: "remote-access",
+        section: "tailscale",
+      });
+      assert.deepEqual(open("devices", "activity"), {
+        pageId: "remote-access",
+        item: "activity",
+        section: "activity",
+      });
+    }
+  });
+
   it("keeps user pages in the user scope while a project is open", () => {
     // Links to Devices or Notifications used to land on project General.
     for (const pageId of ["devices", "notifications", "providers"]) {

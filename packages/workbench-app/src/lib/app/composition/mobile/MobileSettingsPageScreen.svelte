@@ -123,6 +123,7 @@ $effect(() => {
         onRestartDaemon={restartOwnedDaemon}
         theme={appearanceState.theme}
         onThemeChange={setTheme}
+        phone
       />
     {/if}
   </div>

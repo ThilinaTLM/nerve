@@ -200,10 +200,6 @@ function statusText(): string {
       {theme}
       {onThemeChange}
       {onSkillsRetry}
-      onOpenPage={(pageId, item) => {
-        activePageId = pageId;
-        activeItemId = item ?? "";
-      }}
     />
   {/snippet}
 </SettingsShell>
