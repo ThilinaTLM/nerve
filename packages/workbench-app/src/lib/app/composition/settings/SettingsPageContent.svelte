@@ -243,7 +243,11 @@ const openExtensionPageTab = (extensionId: string, pageId: string) =>
       {onCloseItem}
     />
   {:else if page.id === "models"}
-    <ModelsSettingsPage {models} {authProviders} />
+    <ModelsSettingsPage
+      controller={controllers.scopedModelsController}
+      {models}
+      {authProviders}
+    />
   {:else if page.id === "extensions"}
     <ExtensionsSettingsPage
       projectId={layerProjectId}

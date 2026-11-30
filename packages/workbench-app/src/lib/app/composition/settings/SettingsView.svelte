@@ -167,6 +167,8 @@ function statusText(): string {
       {controllers}
       {settingsDraft}
       {project}
+      {models}
+      {authProviders}
       {onSettingsChange}
     />
   {/snippet}

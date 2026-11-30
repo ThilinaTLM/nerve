@@ -66,11 +66,8 @@ describe("setup guide policy", () => {
     assert.equal(
       setupStepsForArea("scoped-models", { codexConnected: false }).at(-1)
         ?.targetId,
-      "setup-scoped-models-default",
+      "setup-scoped-models-list",
     );
-    // The main-model step retired with the standalone Default model picker;
-    // choosing a model now lives in the scoped-models guide, and the default is
-    // the starred entry in that same list.
     assert.equal(
       setupStepsForArea("agent-defaults", { codexConnected: false }).at(-1)
         ?.targetId,

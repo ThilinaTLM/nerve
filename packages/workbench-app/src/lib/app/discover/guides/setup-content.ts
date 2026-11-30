@@ -110,12 +110,13 @@ export const setupGuideSteps: Record<
   ],
   "scoped-models": [
     {
-      id: "scoped-models-view",
-      title: "Show all models",
+      id: "scoped-models-add",
+      title: "Add a model",
       description:
-        "Choose All to browse every authenticated model, not only the ones already in scope.",
-      targetId: "setup-scoped-models-view",
-      fallback: "Open Settings → Models and choose All above the model list.",
+        "Choose Add model and pick a model. Repeat for each model the composer should offer.",
+      targetId: "setup-scoped-models-add",
+      fallback:
+        "Open Settings → Scoped models, choose Add model and pick a model.",
       preparation: {
         kind: "settings",
         pageId: "models",
@@ -124,27 +125,13 @@ export const setupGuideSteps: Record<
       advanceByClickingTarget: true,
     },
     {
-      id: "scoped-models-catalog",
-      title: "Search and check models",
+      id: "scoped-models-list",
+      title: "Keep the list short",
       description:
-        "Search by model, provider, or capability, and check the models you want in scope (a provider's checkbox adds all of its shown models). Changes save immediately; leaving everything unchecked keeps all models available.",
-      targetId: "setup-scoped-models-catalog",
+        "The composer offers only the models listed here. Remove one with its × button; with none listed, every authenticated model is offered.",
+      targetId: "setup-scoped-models-list",
       fallback:
-        "In Settings → Models, check the models the composer should offer.",
-      preparation: {
-        kind: "settings",
-        pageId: "models",
-        sectionId: "models",
-      },
-    },
-    {
-      id: "scoped-models-default",
-      title: "Star the default",
-      description:
-        "Star a scoped model to make it the default for new agents and pick its reasoning level.",
-      targetId: "setup-scoped-models-default",
-      fallback:
-        "In Settings → Models, use the star on a scoped model to make it the default.",
+        "In Settings → Scoped models, remove a model with its × button.",
       preparation: {
         kind: "settings",
         pageId: "models",

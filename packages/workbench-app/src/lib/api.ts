@@ -20,7 +20,7 @@ export type {
   FilesystemFileResponse,
   FilesystemSignal,
 } from "@nervekit/contracts/filesystem";
-export type { ModelInfo, ModelSelection } from "@nervekit/contracts/models";
+export type { ModelInfo } from "@nervekit/contracts/models";
 export type {
   CustomProvider,
   ModelDefinition,

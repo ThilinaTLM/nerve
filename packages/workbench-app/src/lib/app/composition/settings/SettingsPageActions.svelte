@@ -1,5 +1,11 @@
 <script lang="ts">
-import type { Settings, UpdateSettingsRequest } from "$lib/api";
+import type {
+  AuthProviderMetadata,
+  ModelInfo,
+  Settings,
+  UpdateSettingsRequest,
+} from "$lib/api";
+import ScopedModelsAddAction from "$lib/features/settings/views/pages/models/ScopedModelsAddAction.svelte";
 import type { SettingsPageDef } from "$lib/presentation/settings";
 import type { Project } from "@nervekit/contracts/core";
 import Plus from "@lucide/svelte/icons/plus";
@@ -25,12 +31,17 @@ let {
   controllers,
   settingsDraft,
   project,
+  models = [],
+  authProviders = [],
 }: {
   page: SettingsPageDef;
   controllers: SettingsPageControllers;
   settingsDraft?: Settings;
   /** The open project, when the surface shows one. */
   project?: Project;
+  /** For Scoped models' Add model picker. */
+  models?: ModelInfo[];
+  authProviders?: AuthProviderMetadata[];
   onSettingsChange?: (
     patch: UpdateSettingsRequest,
     options?: { immediate?: boolean },
@@ -74,6 +85,12 @@ const columnPage = $derived(
     >
   {:else if page.id === "agents" || page.id === "sub-agents"}
     <ProfilesPageActions pageId={page.id} />
+  {:else if page.id === "models"}
+    <ScopedModelsAddAction
+      controller={controllers.scopedModelsController}
+      {models}
+      {authProviders}
+    />
   {:else if page.id === "storage"}
     <StoragePageActions controller={controllers.storageController} />
   {/if}

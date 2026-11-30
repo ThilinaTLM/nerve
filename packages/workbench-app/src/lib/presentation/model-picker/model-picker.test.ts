@@ -6,8 +6,6 @@ import {
   pickerListItems,
   pickerNavigableItems,
   resolvePickerValue,
-  scopedCatalogRows,
-  toggleScopedModel,
 } from "./model-picker.js";
 
 function model(
@@ -132,47 +130,5 @@ describe("settings model picker", () => {
       pickerNavigableItems(items).map((item) => item.key),
       ["anthropic:sonnet", "openai:gpt"],
     );
-  });
-
-  it("groups the scope editor by provider, with stale selections first", () => {
-    const scoped = [{ provider: "openai", modelId: "gpt" }, stale];
-    const shape = (items: ReturnType<typeof scopedCatalogRows>) =>
-      items.map((item) =>
-        item.kind === "header"
-          ? `# ${item.label} ${item.checked}/${item.selections.length}`
-          : `${item.key}${item.checked ? " ✓" : ""}${item.stale ? " stale" : ""}`,
-      );
-    assert.deepEqual(
-      shape(scopedCatalogRows({ entries, scoped, view: "scoped", query: "" })),
-      [
-        "# Unavailable 1/1",
-        "openai:gpt-old ✓ stale",
-        "# OpenAI 1/1",
-        "openai:gpt ✓",
-      ],
-    );
-    assert.deepEqual(
-      shape(scopedCatalogRows({ entries, scoped, view: "all", query: "" })),
-      ["# Anthropic 0/1", "anthropic:sonnet", "# OpenAI 1/1", "openai:gpt ✓"],
-    );
-  });
-
-  it("searches the scope editor by provider and capability like the picker", () => {
-    const keys = (query: string) =>
-      scopedCatalogRows({ entries, scoped: [], view: "all", query })
-        .filter((item) => item.kind === "model")
-        .map((item) => item.key);
-    assert.deepEqual(keys("anthropic"), ["anthropic:sonnet"]);
-    assert.deepEqual(keys("reasoning"), ["openai:gpt"]);
-  });
-
-  it("toggles scope idempotently while preserving order and stale entries", () => {
-    const sonnet = { provider: "anthropic", modelId: "sonnet" };
-    const added = toggleScopedModel([stale], sonnet, true);
-    assert.deepEqual(added, [stale, sonnet]);
-    assert.equal(toggleScopedModel(added, sonnet, true), added);
-    assert.deepEqual(toggleScopedModel(added, sonnet, false), [stale]);
-    assert.equal(toggleScopedModel([stale], sonnet, false).length, 1);
-    assert.deepEqual(toggleScopedModel(added, stale, false), [sonnet]);
   });
 });

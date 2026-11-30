@@ -146,7 +146,7 @@ const permissionRules: PageData = {
 const models: PageData = {
   label: "Scoped models",
   description:
-    "A hand-picked list of the available models, the only ones the composer offers.",
+    "The models the composer offers, picked by hand. With none listed, it offers every authenticated model.",
   sections: [{ id: "models", label: "Scoped models" }],
 };
 const suggestions: PageData = {

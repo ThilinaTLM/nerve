@@ -14,7 +14,7 @@ import Monitor from "@lucide/svelte/icons/monitor";
 import Plug from "@lucide/svelte/icons/plug";
 import Blocks from "@lucide/svelte/icons/blocks";
 import ServerCog from "@lucide/svelte/icons/server-cog";
-import Cpu from "@lucide/svelte/icons/cpu";
+import ListChecks from "@lucide/svelte/icons/list-checks";
 import Shield from "@lucide/svelte/icons/shield";
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import Users from "@lucide/svelte/icons/users";
@@ -52,7 +52,7 @@ const icons: Record<string, Component> = {
   agents: Bot,
   "sub-agents": Users,
   "permission-rules": Shield,
-  models: Cpu,
+  models: ListChecks,
   workbench: Monitor,
   notifications: Bell,
   suggestions: Lightbulb,

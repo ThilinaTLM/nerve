@@ -4,7 +4,6 @@ import type { ModelInfo } from "@nervekit/contracts/models";
 import {
   buildModelCatalog,
   filterModelCatalog,
-  modelProviderFacets,
   type ModelCapability,
 } from "./model-catalog";
 
@@ -64,11 +63,6 @@ describe("model catalog", () => {
       ),
       ["openrouter:vendor/zeta"],
     );
-    assert.deepEqual(modelProviderFacets(entries), [
-      { id: "all", label: "All", count: 3 },
-      { id: "anthropic", label: "Anthropic", count: 1 },
-      { id: "openrouter", label: "OpenRouter", count: 2 },
-    ]);
   });
 
   it("keeps every entry in a large provider catalog", () => {
