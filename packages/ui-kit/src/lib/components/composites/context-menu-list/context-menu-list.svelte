@@ -136,7 +136,6 @@ function trackPointer(event: PointerEvent): void {
 }
 
 function assertNoEllipsis(list: ContextMenuItem[]): void {
-  if (!import.meta.env.DEV) return;
   for (const item of list) {
     if (item.type === "separator") continue;
     if (item.type === "label") {
@@ -158,7 +157,10 @@ function checkLabel(label: string): void {
   }
 }
 
-$effect(() => assertNoEllipsis(items));
+// Dev-only check. Reading `items` subscribes to it, which would build every
+// closed menu's items eagerly (transcript rows each carry one), so production
+// never registers the effect.
+if (import.meta.env.DEV) $effect(() => assertNoEllipsis(items));
 </script>
 
 <ContextMenu.Root bind:open {onOpenChange}>

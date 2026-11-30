@@ -12,6 +12,7 @@ export interface Flags {
   model: string;
   noNetwork: boolean;
   prompt: string | undefined;
+  burst: boolean;
   timeoutSec: number;
   snapshots: boolean;
 }
