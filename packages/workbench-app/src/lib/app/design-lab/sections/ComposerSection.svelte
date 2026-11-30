@@ -2,6 +2,7 @@
 import ModelPicker from "$lib/presentation/model-picker/ModelPicker.svelte";
 import ModelPickerPanel from "$lib/presentation/model-picker/ModelPickerPanel.svelte";
 import ModelCatalogRow from "$lib/presentation/model-picker/ModelCatalogRow.svelte";
+import ModelCapabilities from "$lib/presentation/model-picker/ModelCapabilities.svelte";
 import ProviderIcon from "$lib/presentation/model-picker/ProviderIcon.svelte";
 import { providerMarks } from "$lib/presentation/model-picker/provider-marks";
 import { resolveAgentConfiguration } from "@nervekit/contracts/agent-configuration";
@@ -750,6 +751,20 @@ function cycleMic() {
           onclick={noop}
         />
         <ModelCatalogRow label={models[2].name} model={models[2]} disabled />
+      </div>
+    </GallerySpecimen>
+    <GallerySpecimen
+      title="ModelCapabilities"
+      source="presentation/model-picker/ModelCapabilities.svelte"
+      layout="stack"
+    >
+      <div class="grid gap-2">
+        {#each models.slice(0, 3) as model (modelKey(model))}
+          <div class="flex items-center justify-between gap-3 text-ui">
+            {model.name}
+            <ModelCapabilities {model} />
+          </div>
+        {/each}
       </div>
     </GallerySpecimen>
     <GallerySpecimen
