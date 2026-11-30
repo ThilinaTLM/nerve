@@ -8,12 +8,24 @@ import {
   createCompactionSummaryMessage,
   createHarnessMessage,
 } from "@nervekit/harness/messages";
+import {
+  clearedToolOutputText,
+  clearedToolResultMessage,
+  planToolOutputClearing,
+  type ToolOutputClearingPolicy,
+} from "./tool-output-clearing.js";
 
 export type Message = ReturnType<typeof convertToLlm>[number];
 export interface ProjectionOptions {
   /** The host resolves image paths in prompt text; core performs no file I/O. */
   resolveAgentProjection?: (projection: AgentProjection) => ModelContent;
   resolveUserContent?: (text: string, event: ConversationEvent) => ModelContent;
+  /** The readable file holding a tool call's full output, named in its cleared-output stub. */
+  resolveToolOutputPath?: (
+    event: Extract<ConversationEvent, { type: "tool_call_response" }>,
+  ) => string | undefined;
+  /** Replaces older large tool results with a stub; absent keeps every result intact. */
+  toolOutputClearing?: ToolOutputClearingPolicy;
 }
 export interface ProjectedMessage {
   event: ConversationEvent;
@@ -145,7 +157,26 @@ export function projectModelMessages(
         break;
     }
   }
-  return projected;
+  return clearOldToolOutput(projected, options);
+}
+
+/** Only the provider-visible history changes; events and output files keep full results. */
+function clearOldToolOutput(
+  projected: ProjectedMessage[],
+  options: ProjectionOptions,
+): ProjectedMessage[] {
+  if (!options.toolOutputClearing) return projected;
+  const cleared = planToolOutputClearing(projected, options.toolOutputClearing);
+  if (!cleared.size) return projected;
+  return projected.map((item, index) => {
+    if (!cleared.has(index) || item.event.type !== "tool_call_response")
+      return item;
+    const text = clearedToolOutputText(
+      item.event,
+      options.resolveToolOutputPath?.(item.event),
+    );
+    return { ...item, message: clearedToolResultMessage(item.message, text) };
+  });
 }
 
 /** The supplied path is root-to-head (oldest first), not repository pagination order. */

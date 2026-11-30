@@ -5,7 +5,7 @@ import {
   type ProjectionOptions,
 } from "./context-projection.js";
 
-/** Inline only images explicitly present in a tool's agent projection. */
+/** Inline only images explicitly present in a tool's agent projection; name output files for cleared results. */
 export async function loadProjectionOptions(
   path: ConversationEvent[],
   assets: AssetStore,
@@ -26,6 +26,8 @@ export async function loadProjectionOptions(
     }
   }
   return {
+    resolveToolOutputPath: (event) =>
+      assets.toolOutputPath(event.payload.assetIds),
     resolveAgentProjection: (projection): ModelContent =>
       projection.map((block) =>
         block.type === "text"

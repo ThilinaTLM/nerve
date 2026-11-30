@@ -11,6 +11,10 @@ import type {
 } from "@nervekit/conversation-core";
 import type { LeadSettingsOverrides } from "@nervekit/contracts/agent-configuration";
 import { resolveAgentConfiguration } from "@nervekit/contracts/agent-configuration";
+import {
+  effectiveCacheWarmingMode,
+  effectiveToolOutputClearingMode,
+} from "@nervekit/contracts/settings";
 import type { AgentConfigurationService } from "../../infrastructure/configuration/agent-configuration/agent-configuration-service.js";
 import type { ToolDefinition } from "@nervekit/tools/catalog";
 
@@ -290,6 +294,10 @@ export function createScopedAgentConfiguration(options: {
         settings: settings.compaction as Required<
           NonNullable<LeadSettingsOverrides["compaction"]>
         >,
+        cacheWarming: effectiveCacheWarmingMode(settings.cacheWarming),
+        toolOutputClearing: effectiveToolOutputClearingMode(
+          settings.toolOutputClearing,
+        ),
         isCurrent: capture.isCurrent,
       };
     },

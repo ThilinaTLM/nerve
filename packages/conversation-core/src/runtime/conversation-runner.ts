@@ -1,5 +1,6 @@
 import type { AgentConfigurationPort } from "../configuration.js";
 import { loadProjectionOptions } from "../context/asset-projection.js";
+import { toolOutputClearingPolicy } from "../context/tool-output-clearing.js";
 import type { AssetStore } from "../assets/asset-store.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { createId } from "@nervekit/contracts";
@@ -94,6 +95,7 @@ export class ConversationRunner {
             model: source.model,
             reasoningLevel: source.reasoningLevel,
             settings: source.settings,
+            toolOutputClearing: source.toolOutputClearing,
           }),
           isCurrent: source.isCurrent,
         };
@@ -117,6 +119,9 @@ export class ConversationRunner {
         runCompaction({
           path,
           ...projectionOptions,
+          toolOutputClearing: toolOutputClearingPolicy(
+            capture.toolOutputClearing,
+          ),
           ...resolved,
           reasoningLevel: config.reasoningLevel,
           autoSettings,
@@ -318,11 +323,13 @@ export class ConversationRunner {
               advertisedTools = new Set(
                 prepared.tools.map((tool) => tool.name),
               );
-              const autoSettings = await abortable(
-                this.options.configuration
-                  .captureCompaction(id)
-                  .then((capture) => capture.settings),
+              const contextSettings = await abortable(
+                this.options.configuration.captureCompaction(id),
                 signal,
+              );
+              const autoSettings = contextSettings.settings;
+              const toolOutputClearing = toolOutputClearingPolicy(
+                contextSettings.toolOutputClearing,
               );
               if (
                 !(
@@ -330,7 +337,7 @@ export class ConversationRunner {
                   compactedModel.modelId === prepared.model.modelId
                 ) &&
                 shouldCompact(
-                  estimatePathUsage(input.path),
+                  estimatePathUsage(input.path, { toolOutputClearing }),
                   prepared.resolved.model,
                   autoSettings,
                 )
@@ -343,7 +350,14 @@ export class ConversationRunner {
               }
               compactedModel = undefined;
               message = await abortable(
-                this.options.modelTurn.runPrepared(input, prepared),
+                this.options.modelTurn.runPrepared(
+                  {
+                    ...input,
+                    toolOutputClearing,
+                    cacheWarming: contextSettings.cacheWarming,
+                  },
+                  prepared,
+                ),
                 signal,
               );
               if (

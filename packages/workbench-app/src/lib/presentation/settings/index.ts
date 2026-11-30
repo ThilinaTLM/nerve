@@ -27,6 +27,7 @@ export { default as ProjectColumnsToggle } from "./ProjectColumnsToggle.svelte";
 export { default as ProjectOverrideMark } from "./ProjectOverrideMark.svelte";
 export { default as LayerEnabledTable } from "./LayerEnabledTable.svelte";
 export { default as LayerRow } from "./LayerRow.svelte";
+export { default as SettingsRowGroup } from "./SettingsRowGroup.svelte";
 export { default as LevelMenu } from "./LevelMenu.svelte";
 export { default as TipBadge } from "./TipBadge.svelte";
 export { default as TrustStateBadge } from "./TrustStateBadge.svelte";

@@ -1,13 +1,11 @@
 import type { ConversationCoreOptions } from "@nervekit/conversation-core";
-import { effectiveCacheWarmingMode } from "@nervekit/contracts/settings";
 import type { RuntimeDeps } from "./create-runtime-services.js";
 
-/** Prompt cache warming follows the home setting live; stops are logged at debug level. */
+/** Prompt cache warming host; each conversation's mode comes from its agent configuration. */
 export function cacheWarmingHost(
-  deps: Pick<RuntimeDeps, "storage" | "logger">,
+  deps: Pick<RuntimeDeps, "logger">,
 ): ConversationCoreOptions["cacheWarming"] {
   return {
-    mode: () => effectiveCacheWarmingMode(deps.storage.settings.cacheWarming),
     debug: (message, details) => void deps.logger.debug(message, details),
   };
 }

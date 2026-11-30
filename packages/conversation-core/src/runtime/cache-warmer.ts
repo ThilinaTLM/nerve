@@ -40,7 +40,8 @@ const systemTimers: CacheWarmerTimers = {
 };
 
 export interface CacheWarmerOptions {
-  mode(): CacheWarmingMode;
+  /** The conversation's current mode, re-read when a refresh is due. */
+  mode(conversationId: string): Promise<CacheWarmingMode>;
   /** Re-read when a refresh is due; undefined when the conversation must not warm now. */
   phase(conversationId: string): CacheWarmingPhase | undefined;
   /** Fresh credentials, or undefined when the conversation no longer uses `selection`. */
@@ -101,10 +102,14 @@ export class CacheWarmer {
     this.maxConcurrent = options.maxConcurrent ?? 2;
   }
 
-  /** Call after a successful real request; replaces any earlier entry of the conversation. */
-  record(conversationId: string, request: WarmableRequest): void {
+  /** Call after a successful real request with its captured mode; replaces any earlier entry. */
+  record(
+    conversationId: string,
+    mode: CacheWarmingMode,
+    request: WarmableRequest,
+  ): void {
     this.cancel(conversationId);
-    if (this.closed || this.options.mode() === "off") return;
+    if (this.closed || mode === "off") return;
     const { usage, ...replay } = request;
     const promptTokens = usage.input + usage.cacheRead + usage.cacheWrite;
     if (
@@ -173,7 +178,8 @@ export class CacheWarmer {
 
   private async warm(conversationId: string, entry: Entry): Promise<void> {
     if (!this.current(conversationId, entry)) return;
-    const mode = this.options.mode();
+    const mode = await this.options.mode(conversationId);
+    if (!this.current(conversationId, entry)) return;
     const phase = this.options.phase(conversationId);
     if (mode === "off" || !phase || (phase === "idle" && mode !== "idle"))
       return this.drop(conversationId, entry, "phase", { mode, phase });
