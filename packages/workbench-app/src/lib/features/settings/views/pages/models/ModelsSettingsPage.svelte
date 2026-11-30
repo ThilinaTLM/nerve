@@ -1,106 +1,109 @@
 <!--
-  Model scope: which models pickers offer. An empty scope offers every
-  authenticated model. The default model and its reasoning level are set in
-  Agent → General.
+  Scoped models: a hand-picked list of the available models, the only ones the
+  composer offers, grouped by provider. Add model (page header) opens the model
+  picker; each row removes its model. An empty list offers every authenticated
+  model. The default model and its reasoning level are set in Agent → General.
 -->
 <script lang="ts">
-import { Callout } from "@nervekit/ui-kit/components/composites/callout";
-import { Button } from "@nervekit/ui-kit/components/ui/button";
-import type { AuthProviderMetadata, ModelInfo, ModelSelection } from "$lib/api";
-import ModelMultiSelect from "$lib/presentation/model-picker/ModelMultiSelect.svelte";
-import { SettingsSection } from "$lib/presentation/settings";
+import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+import X from "@lucide/svelte/icons/x";
 import {
-  authenticatedRealModelOptions,
-  modelKey,
-} from "$lib/presentation/utils/model";
-import { CreationPreferencesState } from "../../../state/creation-preferences.svelte";
+  PageEmptyState,
+  PageItem,
+  PageList,
+} from "@nervekit/ui-kit/components/composites/page";
+import { Callout } from "@nervekit/ui-kit/components/composites/callout";
+import { GroupLabel } from "@nervekit/ui-kit/components/composites/group-label";
+import IconAction from "@nervekit/ui-kit/components/composites/icon-action";
+import { Skeleton } from "@nervekit/ui-kit/components/ui/skeleton";
+import ListChecks from "@lucide/svelte/icons/list-checks";
+import type { AuthProviderMetadata, ModelInfo } from "$lib/api";
+import ModelCapabilities from "$lib/presentation/model-picker/ModelCapabilities.svelte";
+import ProviderIcon from "$lib/presentation/model-picker/ProviderIcon.svelte";
+import { authenticatedRealModelOptions } from "$lib/presentation/utils/model";
+import { scopedModelGroups } from "./scoped-models";
+import type { ScopedModelsController } from "./scoped-models-state.svelte";
 
 type Props = {
+  controller: ScopedModelsController;
   models?: ModelInfo[];
   authProviders?: AuthProviderMetadata[];
 };
-let { models = [], authProviders = [] }: Props = $props();
+let { controller, models = [], authProviders = [] }: Props = $props();
 
-const preferences = new CreationPreferencesState();
 $effect(() => {
-  void preferences.load({ scope: "user" });
+  void controller.load();
 });
-$effect(() => preferences.observe());
-const available = $derived(
-  preferences.result?.status === "available" ? preferences.result : undefined,
-);
-const savedScope = $derived(available?.effective.scopedModels ?? []);
-/** Choices made while a save is in flight; shown immediately and saved in
- * order, so several models can be checked in quick succession. */
-let pending = $state<ModelSelection[]>();
-let flushing = false;
-const scopedModels = $derived(pending ?? savedScope);
+$effect(() => controller.observe());
+
 const availableModels = $derived(
   authenticatedRealModelOptions(models, authProviders),
 );
-const staleCount = $derived.by(() => {
-  const available = new Set(availableModels.map(modelKey));
-  return scopedModels.filter((selection) => !available.has(modelKey(selection)))
-    .length;
-});
-
-async function commitScopedModels(next: ModelSelection[]): Promise<void> {
-  pending = next;
-  if (flushing) return;
-  flushing = true;
-  try {
-    while (pending) {
-      const target: ModelSelection[] = pending;
-      await preferences.save({ scopedModels: target });
-      if (preferences.error || pending === target) {
-        pending = undefined;
-        break;
-      }
-    }
-  } finally {
-    flushing = false;
-  }
-}
+const groups = $derived(
+  scopedModelGroups(controller.scopedModels, availableModels),
+);
 </script>
 
-<SettingsSection id="models" title="Model scope">
+{#if controller.error}
+  <Callout layout="block" tone="destructive" text={controller.error} />
+{/if}
+
+<div class="grid gap-5" data-tour-id="setup-scoped-models-list">
   {#if availableModels.length === 0}
     <Callout
       layout="block"
       tone="info"
       text="Authenticate a provider before choosing scoped models."
     />
-  {:else if available}
-    <ModelMultiSelect
-      models={availableModels}
-      {scopedModels}
-      onScopedModelsChange={commitScopedModels}
+  {:else if !controller.loaded}
+    <Skeleton class="h-14 w-full" />
+  {:else if groups.length === 0}
+    <PageEmptyState
+      variant="card"
+      icon={ListChecks}
+      title="Every model is offered"
+      description="Add the models you use and the composer lists only those."
     />
-    {#if preferences.overrides.scopedModels !== undefined}
-      <Button
-        variant="ghost"
-        disabled={preferences.saving || !!pending}
-        onclick={() => preferences.save({}, ["/overrides/scopedModels"])}
-        >Reset model scope</Button
-      >
-    {/if}
-    {#if staleCount > 0}
-      <Callout
-        layout="block"
-        tone="warning"
-        text={`${staleCount} scoped ${staleCount === 1 ? "model is" : "models are"} no longer available and will be ignored by pickers. Uncheck to remove.`}
-      />
-    {/if}
+  {:else}
+    {#each groups as group (group.id)}
+      <section class="grid gap-1.5">
+        <GroupLabel
+          label={group.label}
+          count={group.rows.length}
+          icon={group.id === "unavailable" ? TriangleAlert : undefined}
+          class="pl-1"
+        />
+        <PageList ariaLabel={group.label}>
+          {#each group.rows as row (`${row.selection.provider}/${row.selection.modelId}`)}
+            <PageItem
+              title={row.entry?.displayName ?? row.selection.modelId}
+              summary={row.entry?.model.modelId}
+              problem={row.entry
+                ? undefined
+                : `${row.selection.provider} no longer offers it; the composer ignores it`}
+            >
+              {#snippet leading()}
+                <ProviderIcon
+                  provider={row.selection.provider}
+                  class="size-4"
+                />
+              {/snippet}
+              {#snippet meta()}
+                {#if row.entry}<ModelCapabilities
+                    model={row.entry.model}
+                  />{/if}
+              {/snippet}
+              {#snippet actions()}
+                <IconAction
+                  icon={X}
+                  label="Remove from scoped models"
+                  onclick={() => controller.remove(row.selection)}
+                />
+              {/snippet}
+            </PageItem>
+          {/each}
+        </PageList>
+      </section>
+    {/each}
   {/if}
-</SettingsSection>
-
-{#if preferences.error}<Callout
-    layout="block"
-    tone="destructive"
-    text={preferences.error}
-  />{/if}
-
-<p class="text-ui text-muted-foreground">
-  An empty scope offers every authenticated model. Choose a model and reasoning
-  level in the conversation.
-</p>
+</div>

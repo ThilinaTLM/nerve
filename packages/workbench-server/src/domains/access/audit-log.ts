@@ -1,4 +1,11 @@
-import { appendFile, mkdir, readFile, rename, stat } from "node:fs/promises";
+import {
+  appendFile,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+} from "node:fs/promises";
 import { dirname } from "node:path";
 import {
   accessAuditEventSchema,
@@ -47,6 +54,21 @@ export class AccessAuditLog {
       encoding: "utf8",
       mode: 0o600,
     });
+  }
+
+  /**
+   * Deletes the trail (both files), then records who cleared it so a wiped
+   * log is never silent.
+   */
+  async clear(by: Omit<AccessAuditEvent, "at" | "type">): Promise<void> {
+    this.#writes = this.#writes
+      .catch(() => undefined)
+      .then(async () => {
+        await rm(this.#path, { force: true });
+        await rm(`${this.#path}.1`, { force: true });
+      });
+    await this.#writes;
+    await this.record({ ...by, type: "cleared" });
   }
 
   /** Newest first. */

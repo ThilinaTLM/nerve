@@ -17,12 +17,11 @@ import SettingsEntityListSection from "../../shared/settings-entity-list-section
 import ModelDefinitionDialog from "./ModelDefinitionDialog.svelte";
 
 type Props = {
-  onError?: () => void;
   models?: ModelInfo[];
   authProviders?: AuthProviderMetadata[];
 };
 
-let { models = [], authProviders = [], onError }: Props = $props();
+let { models = [], authProviders = [] }: Props = $props();
 
 let dialogOpen = $state(false);
 let deleteError = $state<string | undefined>(undefined);
@@ -106,7 +105,6 @@ async function confirmDelete(): Promise<void> {
     await refreshProviderCatalog();
   } catch (error) {
     deleteError = error instanceof Error ? error.message : String(error);
-    onError?.();
   } finally {
     pendingDelete = undefined;
   }
@@ -114,8 +112,6 @@ async function confirmDelete(): Promise<void> {
 </script>
 
 <SettingsEntityListSection
-  sectionId="custom-models"
-  title="Custom models"
   addLabel="Add model"
   addDisabled={providerItems.length === 0}
   emptyTitle="No custom models"

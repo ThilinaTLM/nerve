@@ -11,15 +11,15 @@ function group(id: string, ids: string[]): SettingsNavGroup {
   };
 }
 
-test("phone settings keep only devices and notifications, in nav order", () => {
+test("phone settings keep only remote access and notifications, in nav order", () => {
   const items = phoneSettingsItems([
     group("agent", ["general", "tools"]),
-    group("app", ["workbench", "notifications", "voice"]),
-    group("system", ["storage", "devices", "system"]),
+    group("app", ["workbench", "notifications"]),
+    group("system", ["remote-access", "storage", "system"]),
   ]);
 
   assert.deepEqual(
     items.map((item) => item.id),
-    ["notifications", "devices"],
+    ["notifications", "remote-access"],
   );
 });

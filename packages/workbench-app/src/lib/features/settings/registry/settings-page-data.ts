@@ -7,28 +7,69 @@ import type { SettingsScopeTarget } from "./settings-scope";
  */
 export type SettingsScopeKind = SettingsScopeTarget["kind"];
 
+export type SubpageData = {
+  id: string;
+  label: string;
+  description: string;
+};
+
 export type PageData = {
   label: string;
   description?: string;
   sections: { id: string; label: string }[];
   /**
    * The page drills into one item (`Page › Item`). `param` names the item
-   * (e.g. "extension"); the item ids come from the page's own data.
+   * (e.g. "extension"); the item ids come from the page's own data unless
+   * `items` fixes them.
    */
-  detail?: { param: string };
+  detail?: { param: string; items?: { id: string; label: string }[] };
+  /** Less-used settings opened from the page's More section. */
+  subpages?: SubpageData[];
 };
 
-const providers: PageData = {
-  label: "Providers",
-  description:
-    "Where Nerve gets its models: subscriptions, API keys and custom endpoints.",
-  sections: [
-    { id: "subscriptions", label: "Subscriptions" },
-    { id: "api-keys", label: "API keys" },
-    { id: "custom-providers", label: "Custom providers" },
-    { id: "custom-models", label: "Custom models" },
+/** The section listing a page's sub-pages. */
+export const SUBPAGES_SECTION = { id: "more", label: "More" } as const;
+
+/** Adds sub-pages: a More section on the page and a fixed detail item per sub-page. */
+function withSubpages(
+  page: Omit<PageData, "detail" | "subpages">,
+  subpages: SubpageData[],
+): PageData {
+  return {
+    ...page,
+    sections: [...page.sections, SUBPAGES_SECTION],
+    detail: {
+      param: "page",
+      items: subpages.map(({ id, label }) => ({ id, label })),
+    },
+    subpages,
+  };
+}
+
+const providers = withSubpages(
+  {
+    label: "Providers",
+    description:
+      "Where Nerve gets its models: subscriptions, API keys and custom endpoints.",
+    sections: [
+      { id: "subscriptions", label: "Subscriptions" },
+      { id: "api-keys", label: "API keys" },
+    ],
+  },
+  [
+    {
+      id: "custom-providers",
+      label: "Custom providers",
+      description: "Local or self-hosted endpoints with their own API key.",
+    },
+    {
+      id: "custom-models",
+      label: "Custom models",
+      description:
+        "Models the composer picker offers beyond the built-in list.",
+    },
   ],
-};
+);
 const extensions: PageData = {
   label: "Extensions",
   description: "Open an extension to set it up and add the accounts it uses.",
@@ -47,15 +88,29 @@ const mcpServers: PageData = {
   sections: [{ id: "servers", label: "Servers" }],
   detail: { param: "server" },
 };
-const general: PageData = {
-  label: "General",
-  description: "Defaults for new conversations. Projects can override them.",
-  sections: [
-    { id: "new-conversations", label: "New conversations" },
-    { id: "model", label: "Model" },
-    { id: "compaction", label: "Compaction" },
+const general = withSubpages(
+  {
+    label: "General",
+    description: "Defaults for new conversations. Projects can override them.",
+    sections: [
+      { id: "new-conversations", label: "New conversations" },
+      { id: "model", label: "Model" },
+      { id: "compaction", label: "Compaction" },
+    ],
+  },
+  [
+    {
+      id: "voice",
+      label: "Voice",
+      description: "The OpenAI model and context hints used for voice input.",
+    },
+    {
+      id: "titles",
+      label: "Titles",
+      description: "Name new conversations with a small model.",
+    },
   ],
-};
+);
 const tools: PageData = {
   label: "Tools",
   description: "What the agent can use, grouped by where each tool comes from.",
@@ -68,10 +123,10 @@ const skills: PageData = {
   sections: [{ id: "skills", label: "Skills" }],
 };
 const agents: PageData = {
-  label: "Agents",
+  label: "Agent profiles",
   description:
     "Profiles that set a conversation's model, tools and instructions. Edits don't change conversations already started.",
-  sections: [{ id: "agents", label: "Agents" }],
+  sections: [{ id: "agents", label: "Agent profiles" }],
   detail: { param: "profile" },
 };
 const subAgents: PageData = {
@@ -89,9 +144,10 @@ const permissionRules: PageData = {
   detail: { param: "rule-set" },
 };
 const models: PageData = {
-  label: "Models",
-  description: "Choose which models the composer offers.",
-  sections: [{ id: "models", label: "Models" }],
+  label: "Scoped models",
+  description:
+    "The models the composer offers, picked by hand. With none listed, it offers every authenticated model.",
+  sections: [{ id: "models", label: "Scoped models" }],
 };
 const suggestions: PageData = {
   label: "Suggestions",
@@ -129,27 +185,6 @@ const userPages: Record<string, PageData> = {
       { id: "sounds", label: "Sounds" },
     ],
   },
-  shortcuts: {
-    label: "Shortcuts",
-    description: "Fixed keys; the primary modifier follows your platform.",
-    sections: [{ id: "shortcuts", label: "Shortcuts" }],
-  },
-  titles: {
-    label: "Titles",
-    description: "Name new conversations with a small model.",
-    sections: [
-      { id: "ai-titles", label: "AI titles" },
-      { id: "test", label: "Test" },
-    ],
-  },
-  voice: {
-    label: "Voice",
-    description: "The OpenAI model and context hints used for voice input.",
-    sections: [
-      { id: "model", label: "Model" },
-      { id: "context", label: "Context" },
-    ],
-  },
   suggestions,
   storage: {
     label: "Storage",
@@ -162,24 +197,26 @@ const userPages: Record<string, PageData> = {
       "Work Nerve does on its own. A job that keeps failing shows in the notification bell.",
     sections: [{ id: "jobs", label: "Jobs" }],
   },
-  remote: {
-    label: "Remote",
-    description: "Open Nerve from your phone or another computer.",
-    sections: [
-      { id: "tailscale", label: "Tailscale" },
-      { id: "local-network", label: "Same network" },
+  "remote-access": withSubpages(
+    {
+      label: "Remote access",
+      description:
+        "Open Nerve from your phone or another computer, and manage the devices that can.",
+      sections: [
+        { id: "tailscale", label: "Tailscale" },
+        { id: "local-network", label: "Same network" },
+        { id: "devices", label: "Devices" },
+        { id: "passkeys", label: "Passkeys" },
+      ],
+    },
+    [
+      {
+        id: "activity",
+        label: "Recent activity",
+        description: "Pairing, sign-ins, failed attempts and revocations.",
+      },
     ],
-  },
-  devices: {
-    label: "Devices",
-    description:
-      "Browsers and phones that can open this Nerve, and how they sign in.",
-    sections: [
-      { id: "devices", label: "Devices" },
-      { id: "passkeys", label: "Passkeys" },
-      { id: "activity", label: "Recent activity" },
-    ],
-  },
+  ),
   system: {
     label: "Advanced",
     description: "Listener, diagnostics and daemon controls.",
@@ -193,15 +230,24 @@ const userPages: Record<string, PageData> = {
       { id: "system-information", label: "System information" },
     ],
   },
-  about: {
-    label: "About",
-    description: "The version you run, its license and where to learn more.",
-    sections: [
-      { id: "version", label: "Version" },
-      { id: "license", label: "License" },
-      { id: "links", label: "Links" },
+  about: withSubpages(
+    {
+      label: "About",
+      description: "The version you run, its license and where to learn more.",
+      sections: [
+        { id: "version", label: "Version" },
+        { id: "license", label: "License" },
+        { id: "links", label: "Links" },
+      ],
+    },
+    [
+      {
+        id: "shortcuts",
+        label: "Shortcuts",
+        description: "Fixed keys; the primary modifier follows your platform.",
+      },
     ],
-  },
+  ),
 };
 
 const projectPages: Record<string, PageData> = {
@@ -250,33 +296,34 @@ export type NavLayout = readonly {
 /** The settings nav: one layout, with or without an open project. */
 export const settingsNavLayout: NavLayout = [
   {
-    id: "agent",
-    title: "Agent",
-    pages: ["general", "agents", "sub-agents", "permission-rules"],
+    id: "connections",
+    title: "Connections",
+    pages: ["providers", "accounts"],
   },
   {
-    id: "capabilities",
-    title: "Capabilities",
-    pages: ["tools", "skills", "mcp-servers", "extensions", "accounts"],
+    id: "agent",
+    title: "Agent",
+    pages: [
+      "general",
+      "models",
+      "agents",
+      "sub-agents",
+      "permission-rules",
+      "tools",
+      "skills",
+      "mcp-servers",
+      "extensions",
+    ],
   },
-  { id: "ai", title: "AI", pages: ["providers", "models"] },
   {
     id: "app",
     title: "App",
-    pages: [
-      "workbench",
-      "notifications",
-      "shortcuts",
-      "voice",
-      "titles",
-      "suggestions",
-    ],
+    pages: ["workbench", "notifications", "suggestions"],
   },
-  { id: "access", title: "Access", pages: ["remote", "devices"] },
   {
     id: "system",
     title: "System",
-    pages: ["storage", "background-jobs", "system", "about"],
+    pages: ["remote-access", "storage", "background-jobs", "system", "about"],
   },
 ];
 
@@ -287,9 +334,8 @@ export function settingsPageIds(kind: SettingsScopeKind): string[] {
     .filter((id) => Object.hasOwn(pagesByScope[kind], id));
 }
 
-export function defaultSettingsPageId(kind: SettingsScopeKind): string {
-  return settingsPageIds(kind)[0]!;
-}
+/** General opens first in every scope, even though Connections leads the nav. */
+export const DEFAULT_SETTINGS_PAGE_ID = "general";
 
 /** Stale or foreign ids (restored state, links) fall back to the default page. */
 export function resolveSettingsPageId(
@@ -298,14 +344,14 @@ export function resolveSettingsPageId(
 ): string {
   return pageId && Object.hasOwn(pagesByScope[kind], pageId)
     ? pageId
-    : defaultSettingsPageId(kind);
+    : DEFAULT_SETTINGS_PAGE_ID;
 }
 
 /** The page's detail declaration; undefined for pages without drill-in. */
 export function settingsPageDetail(
   kind: SettingsScopeKind,
   pageId: string | undefined,
-): { param: string } | undefined {
+): PageData["detail"] {
   return pageId && Object.hasOwn(pagesByScope[kind], pageId)
     ? pagesByScope[kind][pageId]!.detail
     : undefined;
@@ -336,14 +382,33 @@ export function settingsScopeForPage(
   pageId: string | undefined,
 ): SettingsScopeKind {
   if (!projectOpen) return "user";
-  return pageId && Object.hasOwn(pagesByScope.user, pageId)
-    ? "user"
-    : "project";
+  // An old id (Devices, Shortcuts) resolves where its page lives now.
+  const page =
+    settingsRedirects.find((r) => r.from.pageId === pageId)?.to.pageId ??
+    pageId;
+  return page && Object.hasOwn(pagesByScope.user, page) ? "user" : "project";
 }
 
 /** Old page/section targets and where they live now. */
 export const settingsRedirects: readonly SettingsRedirect[] = [
   { from: { pageId: "integrations" }, to: { pageId: "extensions" } },
+  {
+    from: { pageId: "providers", section: "custom-providers" },
+    to: { pageId: "providers", item: "custom-providers" },
+  },
+  {
+    from: { pageId: "providers", section: "custom-models" },
+    to: { pageId: "providers", item: "custom-models" },
+  },
+  { from: { pageId: "voice" }, to: { pageId: "general", item: "voice" } },
+  { from: { pageId: "titles" }, to: { pageId: "general", item: "titles" } },
+  { from: { pageId: "shortcuts" }, to: { pageId: "about", item: "shortcuts" } },
+  { from: { pageId: "remote" }, to: { pageId: "remote-access" } },
+  {
+    from: { pageId: "devices", section: "activity" },
+    to: { pageId: "remote-access", item: "activity" },
+  },
+  { from: { pageId: "devices" }, to: { pageId: "remote-access" } },
 ];
 
 /**
@@ -386,10 +451,15 @@ export function resolveSettingsTarget(
   const resolvedPage = next.pageId
     ? resolveSettingsPageId(kind, next.pageId)
     : undefined;
-  const hasDetail = settingsPageDetail(kind, resolvedPage) !== undefined;
+  const detail = settingsPageDetail(kind, resolvedPage);
+  // Fixed items (sub-pages) are known here; other lists validate themselves.
+  const itemKept =
+    !!next.item &&
+    !!detail &&
+    (!detail.items || detail.items.some((item) => item.id === next.item));
   return {
     ...(next.pageId ? { pageId: resolvedPage } : {}),
-    ...(next.item && hasDetail ? { item: next.item } : {}),
+    ...(itemKept ? { item: next.item } : {}),
     ...(next.section ? { section: next.section } : {}),
   };
 }

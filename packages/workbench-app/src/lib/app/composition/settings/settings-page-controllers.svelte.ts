@@ -8,6 +8,7 @@ import { refreshPromptSuggestionStatuses } from "$lib/features/prompt-suggestion
 import { agentOverridePointers } from "$lib/features/settings/state/project-page-diffs";
 import { PermissionsPageController } from "$lib/features/settings/views/pages/permissions/permissions-page-state.svelte";
 import { ExtensionsPageController } from "$lib/features/settings/views/pages/extensions/extensions-page-controller.svelte";
+import { ScopedModelsController } from "$lib/features/settings/views/pages/models/scoped-models-state.svelte";
 import { StoragePageController } from "$lib/features/settings/views/pages/storage/storage-page-state.svelte";
 export function createSettingsPageControllers(deps: {
   /** The immutable target of the view these controllers serve. */
@@ -80,6 +81,7 @@ export function createSettingsPageControllers(deps: {
   const permissionsController = new PermissionsPageController();
   const extensionsPageController = new ExtensionsPageController();
   const suggestionsPageState = new SuggestionsPageState();
+  const scopedModelsController = new ScopedModelsController();
   return {
     get mcpAddOpen() {
       return mcpAddOpen;
@@ -92,6 +94,7 @@ export function createSettingsPageControllers(deps: {
     storageController,
     permissionsController,
     extensionsPageController,
+    scopedModelsController,
   };
 }
 export type SettingsPageControllers = ReturnType<

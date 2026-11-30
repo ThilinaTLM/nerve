@@ -51,7 +51,7 @@ test.describe("phone shell", () => {
     await page.getByRole("button", { name: "Settings" }).first().click();
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     // A row that opens a page (sign-out and notification rows act in place).
-    await page.getByRole("button", { name: /^Devices\b/ }).click();
+    await page.getByRole("button", { name: /^Remote access\b/ }).click();
     const title = page.locator("h1:visible");
     await expect(title).not.toHaveText("Settings");
     const pageTitle = await title.innerText();

@@ -597,6 +597,22 @@ export class AccessService {
     return removed.length;
   }
 
+  // ---- audit -------------------------------------------------------------
+
+  /** Empties the audit trail; the one remaining entry names who did it. */
+  async clearAudit(
+    by: { deviceId?: string },
+    meta?: RequestMeta,
+  ): Promise<void> {
+    const device = by.deviceId ? await this.store.get(by.deviceId) : undefined;
+    await this.audit.clear({
+      deviceId: device?.id,
+      deviceName: device?.name ?? "This computer",
+      ip: meta?.client.ip,
+      userAgent: meta?.userAgent,
+    });
+  }
+
   // ---- local token / owner reset ----------------------------------------
 
   async rotateLocalToken(meta?: RequestMeta): Promise<number> {

@@ -14,13 +14,15 @@ import Monitor from "@lucide/svelte/icons/monitor";
 import Plug from "@lucide/svelte/icons/plug";
 import Blocks from "@lucide/svelte/icons/blocks";
 import ServerCog from "@lucide/svelte/icons/server-cog";
-import Cpu from "@lucide/svelte/icons/cpu";
+import ListChecks from "@lucide/svelte/icons/list-checks";
 import Shield from "@lucide/svelte/icons/shield";
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import Users from "@lucide/svelte/icons/users";
 import Wrench from "@lucide/svelte/icons/wrench";
-import Smartphone from "@lucide/svelte/icons/smartphone";
 import Radio from "@lucide/svelte/icons/radio";
+import History from "@lucide/svelte/icons/history";
+import Server from "@lucide/svelte/icons/server";
+import Boxes from "@lucide/svelte/icons/boxes";
 import Info from "@lucide/svelte/icons/info";
 import type {
   SettingsNavBadge,
@@ -33,6 +35,7 @@ import {
   settingsScopeForPage,
   pagesByScope,
   settingsNavLayout,
+  settingsRedirects,
   type PageData,
 } from "./settings-page-data";
 
@@ -49,19 +52,25 @@ const icons: Record<string, Component> = {
   agents: Bot,
   "sub-agents": Users,
   "permission-rules": Shield,
-  models: Cpu,
+  models: ListChecks,
   workbench: Monitor,
   notifications: Bell,
-  shortcuts: Keyboard,
-  voice: Mic,
-  titles: TextCursorInput,
   suggestions: Lightbulb,
   storage: HardDrive,
   "background-jobs": Timer,
-  remote: Radio,
-  devices: Smartphone,
+  "remote-access": Radio,
   system: ServerCog,
   about: Info,
+};
+
+/** Row icons of sub-pages, by sub-page id. */
+export const settingsSubpageIcons: Record<string, Component> = {
+  voice: Mic,
+  titles: TextCursorInput,
+  shortcuts: Keyboard,
+  activity: History,
+  "custom-providers": Server,
+  "custom-models": Boxes,
 };
 
 /**
@@ -75,9 +84,11 @@ const surfacePageIds: readonly string[] = settingsNavLayout.flatMap(
   (group) => group.pages,
 );
 
-/** Stale or foreign ids (restored state, links) fall back to General. */
+/** Moved ids go to their new page; stale or foreign ids fall back to General. */
 export function resolveSurfacePageId(pageId: string | undefined): string {
-  return pageId && surfacePageIds.includes(pageId) ? pageId : "general";
+  const moved = settingsRedirects.find((r) => r.from.pageId === pageId);
+  const id = moved?.to.pageId ?? pageId;
+  return id && surfacePageIds.includes(id) ? id : "general";
 }
 
 function pageData(id: string, surface: SettingsSurface): PageData {

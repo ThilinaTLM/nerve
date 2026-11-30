@@ -258,6 +258,7 @@ export const accessAuditEventTypeSchema = z.enum([
   "reset",
   "local_token_rotated",
   "legacy_bearer",
+  "cleared",
 ]);
 export type AccessAuditEventType = z.infer<typeof accessAuditEventTypeSchema>;
 

@@ -1,11 +1,11 @@
 <!--
-  Settings › Remote: how phones and other computers reach this
-  Nerve. Tailscale first (works anywhere, nothing to install on the phone
-  besides Tailscale), then the same-network listener.
+  Settings › Remote access, first half: how phones and other computers reach
+  this Nerve. Tailscale first (works anywhere, nothing to install on the phone
+  besides Tailscale), then the same-network listener. The devices that paired
+  follow in `DevicesSettingsPage`.
 -->
 <script lang="ts">
 import Copy from "@lucide/svelte/icons/copy";
-import QrCodeIcon from "@lucide/svelte/icons/qr-code";
 import { ToggleRow } from "@nervekit/ui-kit/components/composites/page";
 import SelectField from "@nervekit/ui-kit/components/composites/select-field";
 import IconAction from "@nervekit/ui-kit/components/composites/icon-action";
@@ -24,8 +24,6 @@ import {
   SettingsSection,
   SettingsSelectRow,
 } from "$lib/presentation/settings";
-import { createPairingCode } from "../api/access.api";
-import PairDeviceDialog from "./PairDeviceDialog.svelte";
 import TailscalePhoneCard from "./TailscalePhoneCard.svelte";
 
 type Props = {
@@ -37,7 +35,6 @@ type Props = {
     patch: UpdateApplicationConfigurationRequest,
   ) => void;
   onRestartDaemon?: () => void;
-  onOpenDevices?: () => void;
 };
 
 let {
@@ -47,7 +44,6 @@ let {
   daemonRestarting = false,
   onConfigurationChange,
   onRestartDaemon,
-  onOpenDevices,
 }: Props = $props();
 
 type Leaf<T> = {
@@ -83,8 +79,6 @@ const tunnelPort = $derived(
 const view = $derived(describeTunnel(tunnel));
 const lanOn = $derived(network ? Boolean(value(network.allowRemote)) : false);
 const httpsOn = $derived(network ? Boolean(value(network.mobileHttps)) : false);
-
-let pairOpen = $state(false);
 
 function saveNetwork(
   patch: NonNullable<
@@ -198,13 +192,6 @@ function saveTunnel(
     title="On the same network"
     description="For phones and computers on your Wi-Fi or home network."
   >
-    {#snippet actions()}
-      {#if lanOn}
-        <Button size="sm" variant="outline" onclick={() => (pairOpen = true)}>
-          <QrCodeIcon /> Pair a device
-        </Button>
-      {/if}
-    {/snippet}
     <ToggleRow
       label="Allow devices on this network"
       description={lockedBy(network.allowRemote) ??
@@ -241,21 +228,4 @@ function saveTunnel(
       {/if}
     {/if}
   </SettingsSection>
-
-  {#if onOpenDevices}
-    <div class="flex items-center justify-between gap-3 text-ui">
-      <span class="text-muted-foreground"
-        >See and revoke the phones and browsers you paired.</span
-      >
-      <Button variant="outline" size="sm" onclick={onOpenDevices}>
-        Manage devices
-      </Button>
-    </div>
-  {/if}
-
-  <PairDeviceDialog
-    bind:open={pairOpen}
-    secureTransport={window.location.protocol === "https:"}
-    createCode={() => createPairingCode("mobile")}
-  />
 {/if}

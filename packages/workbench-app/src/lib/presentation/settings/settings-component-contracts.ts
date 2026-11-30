@@ -24,6 +24,8 @@ export type SettingsPageDef = {
    * so an item is never rejected before its list has loaded.
    */
   detail?: { param: string; items?: { id: string; label: string }[] };
+  /** Less-used settings, listed in the page's More section and opened as detail items. */
+  subpages?: { id: string; label: string; description: string }[];
 };
 
 export type SettingsChoice = {

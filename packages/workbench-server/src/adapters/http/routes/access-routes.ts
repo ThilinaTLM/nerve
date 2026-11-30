@@ -257,6 +257,17 @@ export function createAccessRoutes(access: AccessService): Hono {
       return c.json({ events: await access.audit.recent(limit) });
     }),
   );
+  app.delete(
+    "/audit",
+    handle(async (c) => {
+      const principal = requireSession(c);
+      await access.clearAudit(
+        principal.kind === "device" ? { deviceId: principal.deviceId } : {},
+        meta(c),
+      );
+      return c.json({ ok: true });
+    }),
+  );
 
   // ---- web push (paired devices) ----------------------------------------
   app.get(

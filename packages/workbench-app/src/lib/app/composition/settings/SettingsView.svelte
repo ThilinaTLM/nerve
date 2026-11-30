@@ -167,6 +167,8 @@ function statusText(): string {
       {controllers}
       {settingsDraft}
       {project}
+      {models}
+      {authProviders}
       {onSettingsChange}
     />
   {/snippet}
@@ -200,10 +202,6 @@ function statusText(): string {
       {theme}
       {onThemeChange}
       {onSkillsRetry}
-      onOpenPage={(pageId, item) => {
-        activePageId = pageId;
-        activeItemId = item ?? "";
-      }}
     />
   {/snippet}
 </SettingsShell>

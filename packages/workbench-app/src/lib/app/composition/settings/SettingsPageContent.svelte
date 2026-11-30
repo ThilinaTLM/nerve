@@ -1,5 +1,8 @@
 <script lang="ts">
-import { PageEmptyState } from "@nervekit/ui-kit/components/composites/page";
+import {
+  PageEmptyState,
+  PageHeader,
+} from "@nervekit/ui-kit/components/composites/page";
 import TitlesSettingsPage from "$lib/features/settings/views/pages/titles/TitlesSettingsPage.svelte";
 import ToolsSettingsPage from "$lib/features/settings/views/pages/tools/ToolsSettingsPage.svelte";
 import SkillReviewPage from "$lib/features/settings/views/pages/skills/SkillReviewPage.svelte";
@@ -27,9 +30,11 @@ import { releaseSelectors } from "$lib/features/releases";
 import type { Project } from "@nervekit/contracts/core";
 import type { SettingsPageDef } from "$lib/presentation/settings";
 import {
+  AccessActivityPage,
   DevicesSettingsPage,
   RemoteAccessSettingsPage,
 } from "$lib/features/access";
+import SettingsSubpageLinks from "./SettingsSubpageLinks.svelte";
 import GeneralSettingsPage from "$lib/features/settings/views/pages/general/GeneralSettingsPage.svelte";
 import ModelsSettingsPage from "$lib/features/settings/views/pages/models/ModelsSettingsPage.svelte";
 import NotificationsSettingsPage from "$lib/features/settings/views/pages/notifications/NotificationsSettingsPage.svelte";
@@ -85,7 +90,7 @@ let {
   onRestartDaemon,
   theme,
   onThemeChange,
-  onOpenPage,
+  phone = false,
 }: {
   page: SettingsPageDef;
   /** Fixed for the lifetime of the view; every save goes to this target. */
@@ -122,8 +127,8 @@ let {
   theme: ColorTheme;
   onThemeChange?: (theme: ColorTheme) => void;
   onSkillsRetry?: () => void;
-  /** Opens another page of the surface. */
-  onOpenPage?: (pageId: string, item?: string) => void;
+  /** The phone screen: pages leave out what a phone should not change. */
+  phone?: boolean;
 } = $props();
 
 const scope = $derived(target.kind);
@@ -146,11 +151,47 @@ const skillItem = $derived.by(() => {
     ? { scope: match[1] as "user" | "project", name: match[2] }
     : { scope: "project" as const, name: itemId };
 });
+// The open sub-page (Voice, Shortcuts…), when the item is one.
+const subpage = $derived(
+  itemId
+    ? page.subpages?.find((candidate) => candidate.id === itemId)
+    : undefined,
+);
+const subpageParent = $derived({
+  label: page.label,
+  onBack: () => onCloseItem?.(),
+});
 const openExtensionPageTab = (extensionId: string, pageId: string) =>
   void openExtensionPage(pagesProjectId, extensionId, pageId);
 </script>
 
-{#if settingsDraft}
+{#if settingsDraft && subpage?.id === "activity"}
+  <AccessActivityPage
+    title={subpage.label}
+    description={subpage.description}
+    parent={subpageParent}
+  />
+{:else if settingsDraft && subpage}
+  <PageHeader
+    title={subpage.label}
+    description={subpage.description}
+    parent={subpageParent}
+  />
+  {#if subpage.id === "titles"}
+    <TitlesSettingsPage
+      {settingsDraft}
+      {onSettingsChange}
+      {models}
+      {authProviders}
+    />
+  {:else if subpage.id === "voice"}
+    <VoiceSettingsPage {settingsDraft} {onSettingsChange} />
+  {:else if subpage.id === "shortcuts"}
+    <ShortcutsSettingsPage />
+  {:else if subpage.id === "custom-providers" || subpage.id === "custom-models"}
+    <ProvidersSettingsPage {models} {authProviders} subpage={subpage.id} />
+  {/if}
+{:else if settingsDraft}
   {#if page.id === "agents" || page.id === "sub-agents"}
     <ProfilesSettingsPage
       kind={profileKindForPage(page.id)}
@@ -186,17 +227,6 @@ const openExtensionPageTab = (extensionId: string, pageId: string) =>
     />
   {:else if page.id === "notifications"}
     <NotificationsSettingsPage {settingsDraft} {onSettingsChange} />
-  {:else if page.id === "titles"}
-    <TitlesSettingsPage
-      {settingsDraft}
-      {onSettingsChange}
-      {models}
-      {authProviders}
-    />
-  {:else if page.id === "voice"}
-    <VoiceSettingsPage {settingsDraft} {onSettingsChange} />
-  {:else if page.id === "shortcuts"}
-    <ShortcutsSettingsPage />
   {:else if page.id === "general"}
     <GeneralSettingsPage
       projectId={layerProjectId}
@@ -213,7 +243,11 @@ const openExtensionPageTab = (extensionId: string, pageId: string) =>
       {onCloseItem}
     />
   {:else if page.id === "models"}
-    <ModelsSettingsPage {models} {authProviders} />
+    <ModelsSettingsPage
+      controller={controllers.scopedModelsController}
+      {models}
+      {authProviders}
+    />
   {:else if page.id === "extensions"}
     <ExtensionsSettingsPage
       projectId={layerProjectId}
@@ -281,17 +315,18 @@ const openExtensionPageTab = (extensionId: string, pageId: string) =>
     <AccountSignInDialog flow={accountSignIn} />
   {:else if page.id === "background-jobs"}
     <BackgroundJobsSettingsPage />
-  {:else if page.id === "remote"}
-    <RemoteAccessSettingsPage
-      configuration={applicationConfiguration}
-      tunnel={status?.tunnel}
-      canRestartDaemon={daemonCapability?.canRestart ?? false}
-      {daemonRestarting}
-      onConfigurationChange={onApplicationConfigurationChange}
-      {onRestartDaemon}
-      onOpenDevices={onOpenPage ? () => onOpenPage("devices") : undefined}
-    />
-  {:else if page.id === "devices"}
+  {:else if page.id === "remote-access"}
+    <!-- Phones manage paired devices only; listener changes could cut them off. -->
+    {#if !phone}
+      <RemoteAccessSettingsPage
+        configuration={applicationConfiguration}
+        tunnel={status?.tunnel}
+        canRestartDaemon={daemonCapability?.canRestart ?? false}
+        {daemonRestarting}
+        onConfigurationChange={onApplicationConfigurationChange}
+        {onRestartDaemon}
+      />
+    {/if}
     <DevicesSettingsPage />
   {:else if page.id === "system"}
     <SystemSettingsPage
@@ -313,6 +348,12 @@ const openExtensionPageTab = (extensionId: string, pageId: string) =>
       icon={page.icon}
       title={page.label}
       description="This page is being rebuilt."
+    />
+  {/if}
+  {#if page.subpages?.length}
+    <SettingsSubpageLinks
+      subpages={page.subpages}
+      onOpen={(id) => onOpenItem?.(id)}
     />
   {/if}
 {:else}

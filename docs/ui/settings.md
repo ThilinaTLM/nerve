@@ -125,4 +125,4 @@ Show provenance only when it differs. A setting that matches where it would othe
 
 ## Model choice
 
-`ModelPicker` (`$lib/presentation/model-picker`) chooses ONE model together with its reasoning level, constrained to the levels that model supports; use it wherever a single model is chosen (settings, profile changes, tool config, composer). `ModelMultiSelect` chooses several (the model scope). They are not interchangeable.
+`ModelPicker` (`$lib/presentation/model-picker`) chooses ONE model together with its reasoning level, constrained to the levels that model supports; use it wherever a single model is chosen (settings, profile changes, tool config, composer). To build a list of models (Scoped models), add one at a time with `ModelPickerPanel` in a popover and list the chosen ones as `PageItem` rows.

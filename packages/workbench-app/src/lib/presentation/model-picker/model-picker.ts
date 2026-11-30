@@ -1,6 +1,6 @@
 import { filterCommandItems } from "@nervekit/ui-kit/collections/command-filter";
 import type { ModelSelection } from "@nervekit/contracts/models";
-import { modelKey, providerDisplayName } from "$lib/presentation/utils/model";
+import { modelKey } from "$lib/presentation/utils/model";
 import {
   modelHasCapability,
   type ModelCatalogEntry,
@@ -22,7 +22,7 @@ export type PickerListItem =
 
 /** A catalog entry as a command-list row: grouped by provider, searchable by
  * name, id, label, provider and capability words ("vision", "reasoning",
- * "long context"). Shared by the picker and the scope editor. */
+ * "long context").  */
 export function modelCommandItem(entry: ModelCatalogEntry) {
   return {
     key: entry.key,
@@ -92,120 +92,4 @@ export function pickerListItems(options: {
 /** Headers are presentation-only and never enter the keyboard option sequence. */
 export function pickerNavigableItems(items: PickerListItem[]) {
   return items.filter((item) => item.kind !== "header");
-}
-
-export type ScopedCatalogView = "scoped" | "all";
-
-export type ScopedCatalogRow = {
-  kind: "model";
-  key: string;
-  selection: ModelSelection;
-  entry?: ModelCatalogEntry;
-  checked: boolean;
-  stale: boolean;
-};
-
-/** A provider section of the scope editor; `selections` are its shown rows
- * and `checked` how many of them are in scope. */
-export type ScopedCatalogHeader = {
-  kind: "header";
-  key: string;
-  label: string;
-  /** Provider id for the mark; undefined for the unavailable section. */
-  provider?: string;
-  selections: ModelSelection[];
-  checked: number;
-};
-
-export type ScopedCatalogItem = ScopedCatalogHeader | ScopedCatalogRow;
-
-const UNAVAILABLE_GROUP = "Unavailable";
-
-/** Rows of the inline scope editor, grouped under provider headers with the
- * same search as the picker. The scoped view lists stale selections (no
- * longer available) first so they stay visible until unchecked. */
-export function scopedCatalogRows(options: {
-  entries: ModelCatalogEntry[];
-  scoped: ModelSelection[];
-  view: ScopedCatalogView;
-  query: string;
-}): ScopedCatalogItem[] {
-  const scopedKeys = new Set(options.scoped.map(modelKey));
-  const availableKeys = new Set(options.entries.map((entry) => entry.key));
-  const stale =
-    options.view === "scoped"
-      ? options.scoped
-          .filter((selection) => !availableKeys.has(modelKey(selection)))
-          .map((selection) => ({
-            key: modelKey(selection),
-            label: selection.modelId,
-            group: UNAVAILABLE_GROUP,
-            keywords: [
-              selection.provider,
-              providerDisplayName(selection.provider),
-            ],
-            row: {
-              kind: "model" as const,
-              key: modelKey(selection),
-              selection,
-              checked: true,
-              stale: true,
-            },
-          }))
-      : [];
-  const live = options.entries
-    .filter((entry) => options.view === "all" || scopedKeys.has(entry.key))
-    .map((entry) => ({
-      ...modelCommandItem(entry),
-      row: {
-        kind: "model" as const,
-        key: entry.key,
-        selection: {
-          provider: entry.model.provider,
-          modelId: entry.model.modelId,
-        },
-        entry,
-        checked: scopedKeys.has(entry.key),
-        stale: false,
-      },
-    }));
-  const items: ScopedCatalogItem[] = [];
-  for (const { group, items: matches } of filterCommandItems(
-    [...stale, ...live],
-    options.query,
-  )) {
-    const rows = matches.map((match) => match.row);
-    items.push({
-      kind: "header",
-      key: `header:${group}`,
-      label: group,
-      provider:
-        group === UNAVAILABLE_GROUP ? undefined : rows[0]?.selection.provider,
-      selections: rows.map((row) => row.selection),
-      checked: rows.filter((row) => row.checked).length,
-    });
-    items.push(...rows);
-  }
-  return items;
-}
-
-/** Returns the next scope, preserving order and stale selections. */
-export function toggleScopedModel(
-  scoped: ModelSelection[],
-  selection: ModelSelection,
-  checked: boolean,
-): ModelSelection[] {
-  const key = modelKey(selection);
-  const present = scoped.some((candidate) => modelKey(candidate) === key);
-  if (checked) {
-    return present
-      ? scoped
-      : [
-          ...scoped,
-          { provider: selection.provider, modelId: selection.modelId },
-        ];
-  }
-  return present
-    ? scoped.filter((candidate) => modelKey(candidate) !== key)
-    : scoped;
 }

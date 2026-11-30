@@ -47,12 +47,6 @@ export type ModelCatalogEntry = {
   searchText: string;
 };
 
-export type ModelProviderFacet = {
-  id: string;
-  label: string;
-  count: number;
-};
-
 export function buildModelCatalog(models: ModelInfo[]): ModelCatalogEntry[] {
   const nameCounts = modelNameCounts(models);
   return models
@@ -95,27 +89,4 @@ export function filterModelCatalog(
         modelHasCapability(entry.model, capability),
       ),
   );
-}
-
-export function modelProviderFacets(
-  entries: ModelCatalogEntry[],
-): ModelProviderFacet[] {
-  const facets = new Map<string, ModelProviderFacet>();
-  for (const entry of entries) {
-    const current = facets.get(entry.model.provider);
-    if (current) current.count += 1;
-    else {
-      facets.set(entry.model.provider, {
-        id: entry.model.provider,
-        label: entry.providerLabel,
-        count: 1,
-      });
-    }
-  }
-  return [
-    { id: "all", label: "All", count: entries.length },
-    ...[...facets.values()].sort((left, right) =>
-      left.label.localeCompare(right.label),
-    ),
-  ];
 }

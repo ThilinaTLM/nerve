@@ -8,8 +8,9 @@ import { Button } from "@nervekit/ui-kit/components/ui/button";
 import { SettingsSection } from "$lib/presentation/settings";
 
 type Props<T> = {
-  sectionId: string;
-  title: string;
+  /** Omit both on a sub-page, whose header already names the list. */
+  sectionId?: string;
+  title?: string;
   addLabel: string;
   addTourId?: string;
   addDisabled?: boolean;
