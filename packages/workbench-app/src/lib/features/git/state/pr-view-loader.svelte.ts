@@ -420,15 +420,6 @@ export function startPrTabWatch(): () => void {
   return () => undefined;
 }
 
-export async function applyMergedPr(view: PrViewState): Promise<void> {
-  if (view.core.data) view.core.data = { ...view.core.data, state: "MERGED" };
-  if (view.core.data) writePrCore(view.projectId, view.repo, view.core.data);
-  await refreshPrSnapshot(view.projectId, view.repo, view.number);
-  await queryClient.invalidateQueries({
-    queryKey: queryKeys.git.pr(view.projectId, view.repo, view.number),
-  });
-}
-
 /** Invalidation-driven detail refresh. Hidden resources are made stale, never polled. */
 export function reloadChangedPrViews(
   projectId: string,

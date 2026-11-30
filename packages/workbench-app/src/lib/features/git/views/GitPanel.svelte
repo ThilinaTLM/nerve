@@ -775,10 +775,32 @@ const stashesDisabled = (repo: GitRepoSummary) =>
             disabledReason={model.capabilities.openPullRequest.enabled
               ? undefined
               : model.capabilities.openPullRequest.reason}
+            checkout={model.pullRequestCheckout?.(
+              model.selectedRepository,
+              pr.headRefName,
+            )}
+            merging={model.mergingPullRequest?.(
+              model.selectedRepository,
+              pr.number,
+            )}
             onOpen={() =>
               void actions.openPullRequest(model.selectedRepository, pr.number)}
             onToggleChecks={() =>
               (expandedPr = expandedPr === pr.number ? undefined : pr.number)}
+            onLoadMerge={actions.loadPullRequestMerge &&
+              (() =>
+                actions.loadPullRequestMerge!(
+                  model.selectedRepository,
+                  pr.number,
+                ))}
+            onMerge={actions.mergePullRequest &&
+              ((core, method, followUp) =>
+                void actions.mergePullRequest?.(
+                  model.selectedRepository,
+                  core,
+                  method,
+                  followUp,
+                ))}
           />
         {:else if model.awaitingPullRequest}
           <p class="text-ui text-muted-foreground">

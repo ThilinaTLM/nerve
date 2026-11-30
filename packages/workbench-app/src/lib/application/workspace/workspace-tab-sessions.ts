@@ -370,7 +370,6 @@ function parseSession(value: unknown): ProjectTabSession | undefined {
         fileDiffs: {},
         activeTab: "conversation",
         refreshing: false,
-        merging: false,
       });
     } else if (stored.kind === "diff") {
       if (

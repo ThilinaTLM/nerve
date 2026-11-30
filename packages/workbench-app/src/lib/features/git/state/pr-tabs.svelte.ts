@@ -53,7 +53,6 @@ function createPrView(input: {
     fileDiffs: {},
     activeTab: "conversation",
     refreshing: false,
-    merging: false,
   };
 }
 

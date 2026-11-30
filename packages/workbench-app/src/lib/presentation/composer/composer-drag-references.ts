@@ -17,13 +17,40 @@ export function launchMentionReference(
   };
 }
 
+/** `@<url>` with the `#<number> <title>` chip the PR completion inserts. */
+export function pullRequestMentionReference(
+  url: string,
+  number: number,
+  title: string,
+): ComposerReference {
+  return {
+    insert: `@${url}`,
+    label: title ? `#${number} ${title}` : `#${number}`,
+    kind: "pull_request",
+    title: url,
+  };
+}
+
 /** Mention chips for a dropped internal drag payload. */
 export function composerReferencesFromDrag(
   references: readonly ComposerDragReference[],
 ): ComposerReference[] {
-  return references.map((reference) =>
-    reference.type === "launch"
-      ? launchMentionReference(reference.id, reference.label, reference.title)
-      : pathMentionReference(formatProjectEntryReference(reference)),
-  );
+  return references.map((reference) => {
+    switch (reference.type) {
+      case "launch":
+        return launchMentionReference(
+          reference.id,
+          reference.label,
+          reference.title,
+        );
+      case "pull-request":
+        return pullRequestMentionReference(
+          reference.url,
+          reference.number,
+          reference.title,
+        );
+      default:
+        return pathMentionReference(formatProjectEntryReference(reference));
+    }
+  });
 }

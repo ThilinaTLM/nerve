@@ -37,7 +37,6 @@ export type PrViewState = {
   selectedFilePath?: string;
   selectedMergeMethod?: GithubPrMergeMethod;
   refreshing: boolean;
-  merging: boolean;
 };
 
 export type DiffViewState = {

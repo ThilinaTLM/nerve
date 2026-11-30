@@ -1,4 +1,5 @@
 <script lang="ts">
+import ArrowRightLeft from "@lucide/svelte/icons/arrow-right-left";
 import Check from "@lucide/svelte/icons/check";
 import CircleCheck from "@lucide/svelte/icons/circle-check";
 import CircleSlash from "@lucide/svelte/icons/circle-slash";
@@ -12,8 +13,14 @@ import GitPullRequest from "@lucide/svelte/icons/git-pull-request";
 import GitPullRequestDraft from "@lucide/svelte/icons/git-pull-request-draft";
 import Link from "@lucide/svelte/icons/link";
 import MessageSquare from "@lucide/svelte/icons/message-square";
+import ShieldAlert from "@lucide/svelte/icons/shield-alert";
 import X from "@lucide/svelte/icons/x";
-import type { GithubPr } from "@nervekit/contracts/git";
+import type {
+  GithubPr,
+  GithubPrCore,
+  GithubPrMergeMethod,
+} from "@nervekit/contracts/git";
+import ConfirmDialog from "@nervekit/ui-kit/components/composites/confirm-dialog";
 import { Badge } from "@nervekit/ui-kit/components/ui/badge";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
 import type { ContextMenuItem } from "@nervekit/ui-kit/components/composites/context-menu-list";
@@ -23,7 +30,19 @@ import { writeClipboardText } from "$lib/platform/clipboard/write-text";
 import { ItemSurface } from "@nervekit/ui-kit/components/composites/item-surface";
 import { toneTextClass } from "@nervekit/ui-kit/display/status";
 import { relativeTimeLabel } from "@nervekit/ui-kit/display/time";
-import { checksTone, stateTone } from "./pr-pane-helpers";
+import {
+  COMPOSER_REFERENCE_DRAG_MIME,
+  serializeComposerReferenceDrag,
+} from "$lib/presentation/dnd/composer-reference-drag";
+import type { PrMergeFollowUp, PrMergeInfo } from "./github-pr-types";
+import {
+  checksTone,
+  mergeAvailability,
+  mergeMethodLabel,
+  mergeReadiness,
+  stateTone,
+} from "./pr-pane-helpers";
+import PrMergeConfirmDialog from "./pr/PrMergeConfirmDialog.svelte";
 import {
   checksBreakdown,
   checksRunning,
@@ -36,8 +55,21 @@ type Props = {
   disabled: boolean;
   checkedOut?: boolean;
   disabledReason?: string;
+  /** Where the head branch is checked out: decides the merge follow-up. */
+  checkout?: "primary" | "linked";
+  /** A merge of this pull request is in flight. */
+  merging?: boolean;
   onOpen: () => void;
   onToggleChecks: () => void;
+  /** Checks the head branch out in the primary worktree. */
+  onCheckout?: () => void;
+  /** Loads the head and mergeability the merge menu needs. */
+  onLoadMerge?: () => Promise<PrMergeInfo>;
+  onMerge?: (
+    core: GithubPrCore,
+    method: GithubPrMergeMethod,
+    followUp: PrMergeFollowUp,
+  ) => void;
 };
 
 let {
@@ -46,8 +78,13 @@ let {
   disabled,
   checkedOut = false,
   disabledReason,
+  checkout,
+  merging = false,
   onOpen,
   onToggleChecks,
+  onCheckout,
+  onLoadMerge,
+  onMerge,
 }: Props = $props();
 
 const hasCheckDetails = $derived(pr.checks.runs.length > 0);
@@ -75,6 +112,138 @@ async function copy(text: string) {
 }
 const copyLink = () => copy(pr.url);
 
+/** Dragging the card onto the composer mentions the pull request. */
+function startComposerDrag(event: DragEvent) {
+  const data = event.dataTransfer;
+  if (!data) return;
+  data.setData(
+    COMPOSER_REFERENCE_DRAG_MIME,
+    serializeComposerReferenceDrag([
+      { type: "pull-request", url: pr.url, number: pr.number, title: pr.title },
+    ]),
+  );
+  data.setData("text/plain", `@${pr.url}`);
+  data.effectAllowed = "copy";
+}
+
+const isOpen = $derived(pr.state === "OPEN");
+/* Like the PR tab: only a branch no worktree holds can be checked out. */
+const canCheckout = $derived(
+  Boolean(onCheckout) && isOpen && !checkedOut && !checkout,
+);
+let checkoutOpen = $state(false);
+
+// --- merge ---------------------------------------------------------------
+type MergeState =
+  | { status: "idle" | "loading" }
+  | { status: "loaded"; info: PrMergeInfo }
+  | { status: "failed"; message: string };
+let mergeState = $state<MergeState>({ status: "idle" });
+let mergeRequest = 0;
+const canMerge = $derived(
+  Boolean(onMerge && onLoadMerge) && isOpen && !pr.isDraft,
+);
+
+/** Mergeability is per viewer and changes often: read it when the menu opens. */
+async function loadMerge() {
+  if (!canMerge || !onLoadMerge) return;
+  const request = ++mergeRequest;
+  if (mergeState.status !== "loaded") mergeState = { status: "loading" };
+  try {
+    const info = await onLoadMerge();
+    if (request === mergeRequest) mergeState = { status: "loaded", info };
+  } catch (caught) {
+    if (request === mergeRequest)
+      mergeState = {
+        status: "failed",
+        message: caught instanceof Error ? caught.message : String(caught),
+      };
+  }
+}
+
+const mergeInfo = $derived(
+  mergeState.status === "loaded" ? mergeState.info : undefined,
+);
+const availability = $derived(
+  mergeInfo
+    ? mergeAvailability(
+        mergeReadiness({
+          ...mergeInfo.core,
+          ...mergeInfo.overview,
+          checks: pr.checks,
+        }),
+      )
+    : undefined,
+);
+const mergeMethods = $derived(
+  (["merge", "squash", "rebase"] as const).filter((method) =>
+    mergeInfo?.overview.mergeSettings.allowedMethods.includes(method),
+  ),
+);
+const mergeStatus = $derived(
+  mergeState.status === "failed"
+    ? `Could not check merge status: ${mergeState.message}`
+    : !availability
+      ? "Checking merge status…"
+      : availability.kind === "ready"
+        ? undefined
+        : availability.reason,
+);
+
+let mergeConfirm = $state<{
+  core: GithubPrCore;
+  method: GithubPrMergeMethod;
+  bypass?: string;
+}>();
+let mergeConfirmOpen = $state(false);
+
+function confirmMerge(method: GithubPrMergeMethod, bypass: boolean) {
+  if (!mergeInfo) return;
+  mergeConfirm = {
+    core: mergeInfo.core,
+    method,
+    bypass:
+      bypass && availability?.kind !== "ready"
+        ? availability?.reason
+        : undefined,
+  };
+  mergeConfirmOpen = true;
+}
+
+const mergeMenu = $derived<ContextMenuItem>({
+  type: "submenu",
+  label: merging ? "Merging…" : "Merge",
+  icon: GitMerge,
+  disabled: merging,
+  items: [
+    ...(mergeStatus
+      ? ([{ type: "label", label: mergeStatus }] satisfies ContextMenuItem[])
+      : []),
+    ...mergeMethods.map(
+      (method): ContextMenuItem => ({
+        label: mergeMethodLabel(method),
+        disabled: availability?.kind !== "ready",
+        movesFocus: true,
+        onSelect: () => confirmMerge(method, false),
+      }),
+    ),
+    ...(availability && availability.kind !== "ready" && availability.bypassable
+      ? mergeMethods.length > 0
+        ? ([
+            { type: "separator" },
+            {
+              label: "Merge without waiting for requirements",
+              icon: ShieldAlert,
+              destructive: true,
+              movesFocus: true,
+              onSelect: () => confirmMerge(mergeMethods[0]!, true),
+            },
+          ] satisfies ContextMenuItem[])
+        : []
+      : []),
+  ],
+});
+
 const menuItems = $derived<ContextMenuItem[]>([
   {
     label: "Open pull request",
@@ -87,6 +256,23 @@ const menuItems = $derived<ContextMenuItem[]>([
     icon: ExternalLink,
     onSelect: () => window.open(pr.url, "_blank", "noreferrer"),
   },
+  ...(canCheckout || canMerge
+    ? ([
+        { type: "separator" },
+        ...(canCheckout
+          ? ([
+              {
+                label: "Check out branch",
+                icon: ArrowRightLeft,
+                disabled,
+                movesFocus: true,
+                onSelect: () => (checkoutOpen = true),
+              },
+            ] satisfies ContextMenuItem[])
+          : []),
+        ...(canMerge ? [mergeMenu] : []),
+      ] satisfies ContextMenuItem[])
+    : []),
   { type: "separator" },
   { label: "Copy link", icon: Link, onSelect: () => void copyLink() },
   {
@@ -116,6 +302,10 @@ const menuItems = $derived<ContextMenuItem[]>([
   role="listitem"
   hover="default"
   {menuItems}
+  onMenuOpenChange={(open) => {
+    if (open) void loadMerge();
+  }}
+  ondragstart={startComposerDrag}
   class="group flex-col gap-1 px-2.5 py-2 text-ui leading-tight"
   onclick={disabled ? undefined : onOpen}
 >
@@ -259,3 +449,23 @@ const menuItems = $derived<ContextMenuItem[]>([
     </div>
   {/if}
 </ItemSurface>
+
+<ConfirmDialog
+  bind:open={checkoutOpen}
+  title={`Check out PR #${pr.number}?`}
+  description={`This switches the primary worktree to ${pr.headRefName}. Uncommitted changes stay in the working tree.`}
+  confirmLabel="Check out branch"
+  onConfirm={() => onCheckout?.()}
+/>
+
+{#if mergeConfirm}
+  {@const pending = mergeConfirm}
+  <PrMergeConfirmDialog
+    bind:open={mergeConfirmOpen}
+    core={pending.core}
+    method={pending.method}
+    bypass={pending.bypass}
+    {checkout}
+    onConfirm={(followUp) => onMerge?.(pending.core, pending.method, followUp)}
+  />
+{/if}

@@ -11,7 +11,6 @@ import type {
   GithubPrOverview,
 } from "@nervekit/contracts/git";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
-import ConfirmDialog from "@nervekit/ui-kit/components/composites/confirm-dialog";
 import * as DropdownMenu from "@nervekit/ui-kit/components/ui/dropdown-menu";
 import { SplitButton } from "@nervekit/ui-kit/components/composites/split-button";
 import { Spinner } from "@nervekit/ui-kit/components/ui/spinner";
@@ -24,6 +23,7 @@ import {
   mergeMethodLabel,
   mergeReadiness,
 } from "../pr-pane-helpers";
+import PrMergeConfirmDialog from "./PrMergeConfirmDialog.svelte";
 import PrTooltip from "./PrTooltip.svelte";
 
 type Props = {
@@ -78,22 +78,6 @@ const method = $derived(
 const showMerge = $derived(core.state === "OPEN" && !core.isDraft);
 const showReady = $derived(core.state === "OPEN" && core.isDraft);
 const showCheckout = $derived(core.state === "OPEN" && !checkout);
-/** Primary checkout: switch it to base. Linked worktree: it is done; remove it. */
-const followUp = $derived<PrMergeFollowUp>(
-  checkout === "primary"
-    ? "switch-base-and-pull"
-    : checkout === "linked"
-      ? "remove-worktree"
-      : "stay",
-);
-const followUpText = $derived(
-  checkout === "primary"
-    ? ` The primary action then switches the primary checkout to ${core.baseRefName} and pulls it.`
-    : checkout === "linked"
-      ? ` The primary action then removes the worktree that has ${core.headRefName} checked out, and deletes the local branch. A worktree with uncommitted changes is kept.`
-      : "",
-);
-
 /* Colour follows mergeability; the reason is never inline text. */
 const tone = $derived(
   availability.kind === "ready"
@@ -189,25 +173,11 @@ function confirmMerge(followUp: PrMergeFollowUp) {
   {/if}
 </div>
 
-<ConfirmDialog
+<PrMergeConfirmDialog
   bind:open={confirmOpen}
-  title={bypass
-    ? `Bypass requirements and merge #${core.number}?`
-    : `Merge pull request #${core.number}?`}
-  description={`${method ? mergeMethodLabel(method) : "Merge"} will merge ${core.headRefName} into ${core.baseRefName} at head ${core.headRefOid.slice(0, 7)}.${bypass && blockers ? ` This bypasses unmet requirements: ${blockers}.` : ""}${followUpText}`}
-  confirmLabel={checkout === "primary"
-    ? bypass
-      ? "Bypass, merge & update"
-      : "Merge & update"
-    : checkout === "linked"
-      ? bypass
-        ? "Bypass, merge & remove worktree"
-        : "Merge & remove worktree"
-      : bypass
-        ? "Bypass and merge"
-        : "Confirm merge"}
-  secondaryLabel={checkout ? "Merge only" : undefined}
-  confirmVariant={bypass ? "destructive" : "success"}
-  onConfirm={() => confirmMerge(followUp)}
-  onSecondary={() => confirmMerge("stay")}
+  {core}
+  {method}
+  bypass={bypass ? blockers : undefined}
+  {checkout}
+  onConfirm={confirmMerge}
 />

@@ -48,6 +48,8 @@ type PrSection =
 
 type Props = {
   view?: PrViewState;
+  /** A merge of this pull request is in flight. */
+  merging?: boolean;
   /** Worktree of the PR's repository that has its head branch checked out. */
   checkout?: PrCheckout;
   onRefresh?: () => void;
@@ -67,6 +69,7 @@ type Props = {
 
 let {
   view,
+  merging = false,
   checkout,
   onRefresh,
   onCheckout,
@@ -205,7 +208,7 @@ function changeTab(value: string) {
           {overview}
           {checks}
           selectedMethod={view.selectedMergeMethod}
-          merging={view.merging}
+          {merging}
           checkout={checkout?.kind}
           onMethodChange={onMergeMethodChange}
           {onMerge}
