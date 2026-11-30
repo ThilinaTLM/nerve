@@ -19,6 +19,7 @@ import {
   type PromptDraftTarget,
 } from "$lib/application/workspace/conversation-draft-store";
 import { createWorkbenchGitPanelAdapter } from "$lib/features/git";
+import { openFilePane } from "$lib/features/filesystem";
 import { mobileConversationMenu } from "./mobile-conversation-menu.svelte";
 import {
   mobileConversationSegment,
@@ -86,11 +87,12 @@ $effect(() => {
   visited[segment] = true;
 });
 
-const gitPanel = createWorkbenchGitPanelAdapter(
-  () => project,
-  () => visible,
-  () => visible && segment === "pr",
-);
+const gitPanel = createWorkbenchGitPanelAdapter({
+  activeProject: () => project,
+  enabled: () => visible,
+  pullRequestsEnabled: () => visible && segment === "pr",
+  openFile: openFilePane,
+});
 const gitModel = $derived(gitPanel.model);
 const summary = $derived(gitModel.repositorySummary);
 const changedFiles = $derived(

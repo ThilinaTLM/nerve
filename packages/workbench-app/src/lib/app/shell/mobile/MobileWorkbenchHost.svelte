@@ -11,6 +11,7 @@ import {
   type MobileTabModel,
 } from "$lib/presentation/shell";
 import { createWorkbenchGitPanelAdapter } from "$lib/features/git";
+import { openFilePane } from "$lib/features/filesystem";
 import { launchSelectors } from "$lib/features/launches";
 import { workspaceSelectors } from "$lib/application/workspace";
 import { workbenchStartupState } from "$lib/application/startup/workbench-startup-state.svelte";
@@ -86,11 +87,12 @@ const gitVisible = $derived(
     mobileNav.top?.kind ?? "",
   ),
 );
-const gitPanel = createWorkbenchGitPanelAdapter(
-  () => workspaceSelectors.activeProject,
-  () => gitVisible,
-  () => gitVisible,
-);
+const gitPanel = createWorkbenchGitPanelAdapter({
+  activeProject: () => workspaceSelectors.activeProject,
+  enabled: () => gitVisible,
+  pullRequestsEnabled: () => gitVisible,
+  openFile: openFilePane,
+});
 
 // A stack restored after a reload may point at projects or conversations that
 // were deleted meanwhile; drop those routes once the workspace has loaded.

@@ -197,6 +197,11 @@ export interface GitPanelActions {
     file: GitFileChange,
     area: GitChangeArea,
   ) => void | Promise<void>;
+  /** Opens the changed file's working-tree copy in a file tab. */
+  readonly openFile: (
+    repository: string,
+    file: GitFileChange,
+  ) => void | Promise<void>;
   readonly mutateFile: (
     repository: string,
     file: GitFileChange,

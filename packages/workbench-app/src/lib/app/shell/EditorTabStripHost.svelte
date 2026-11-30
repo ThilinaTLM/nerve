@@ -9,7 +9,7 @@ import FileText from "@lucide/svelte/icons/file-text";
 import GitPullRequest from "@lucide/svelte/icons/git-pull-request";
 import Logs from "@lucide/svelte/icons/logs";
 import Locate from "@lucide/svelte/icons/locate";
-import Pencil from "@lucide/svelte/icons/pencil";
+import NotebookPen from "@lucide/svelte/icons/notebook-pen";
 import Pin from "@lucide/svelte/icons/pin";
 import PinOff from "@lucide/svelte/icons/pin-off";
 import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -254,7 +254,7 @@ function tabMenu(tab: WorkbenchTabModel): ContextMenuItem[] {
     content.push(
       {
         label: "Rename",
-        icon: Pencil,
+        icon: NotebookPen,
         movesFocus: true,
         disabled: !onUpdateConversationState,
         onSelect: () =>

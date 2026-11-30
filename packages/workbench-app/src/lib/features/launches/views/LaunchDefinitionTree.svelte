@@ -3,7 +3,7 @@ import Folder from "@lucide/svelte/icons/folder";
 import FolderOpen from "@lucide/svelte/icons/folder-open";
 import FolderPlus from "@lucide/svelte/icons/folder-plus";
 import History from "@lucide/svelte/icons/history";
-import Pencil from "@lucide/svelte/icons/pencil";
+import NotebookPen from "@lucide/svelte/icons/notebook-pen";
 import Play from "@lucide/svelte/icons/play";
 import Plus from "@lucide/svelte/icons/plus";
 import RotateCw from "@lucide/svelte/icons/rotate-cw";
@@ -330,7 +330,7 @@ function folderMenu(node: FolderNode): ContextMenuItem[] {
     { type: "separator" },
     {
       label: "Rename folder",
-      icon: Pencil,
+      icon: NotebookPen,
       shortcut: "F2",
       disabled: manage,
       onSelect: () => onRenameFolder(node.folder),

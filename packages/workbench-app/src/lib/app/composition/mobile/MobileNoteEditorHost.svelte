@@ -1,6 +1,6 @@
 <script lang="ts">
 import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
-import Pencil from "@lucide/svelte/icons/pencil";
+import NotebookPen from "@lucide/svelte/icons/notebook-pen";
 import Trash2 from "@lucide/svelte/icons/trash-2";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
 import * as Dialog from "@nervekit/ui-kit/components/ui/dialog";
@@ -64,7 +64,7 @@ $effect(() => {
 const menuItems = $derived<ContextMenuItem[]>([
   {
     label: "Rename",
-    icon: Pencil,
+    icon: NotebookPen,
     onSelect: () => {
       renameValue = note?.title ?? "";
       renameOpen = true;

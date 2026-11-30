@@ -853,6 +853,8 @@ const stashesDisabled = (repo: GitRepoSummary) =>
         capabilities={model.capabilities}
         onOpenDiff={(repository, file, area) =>
           void actions.openDiff(repository, file, area)}
+        onOpenFile={(repository, file) =>
+          void actions.openFile(repository, file)}
         onMutateFile={(repository, file, action) =>
           void actions.mutateFile(repository, file, action)}
         onMutateScope={(repository, area, action, path) =>
