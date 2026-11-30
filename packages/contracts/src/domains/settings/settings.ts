@@ -93,12 +93,29 @@ export const headerTypeSchema = z.enum(["auto", "linux", "windows", "macos"]);
 export type HeaderType = z.infer<typeof headerTypeSchema>;
 
 /**
- * When provider prompt caches are refreshed during pauses: never, only while a run, async bash command
- * or sub-agent is still working, or also after a run settles or while it waits on a person.
+ * When prompt cache refreshes run: only while a run, async bash command or sub-agent is still
+ * working, or also after a run settles or while it waits on a person. "off" is the effective
+ * mode when warming is disabled.
  */
 export const cacheWarmingModeSchema = z.enum(["off", "streaming", "idle"]);
 export type CacheWarmingMode = z.infer<typeof cacheWarmingModeSchema>;
-export const DEFAULT_CACHE_WARMING_MODE: CacheWarmingMode = "streaming";
+export const cacheWarmingSettingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    mode: cacheWarmingModeSchema.exclude(["off"]),
+  })
+  .strict();
+export type CacheWarmingSettings = z.infer<typeof cacheWarmingSettingsSchema>;
+export const defaultCacheWarmingSettings: CacheWarmingSettings = {
+  enabled: true,
+  mode: "streaming",
+};
+/** The mode the runtime applies: the chosen one, or "off" when disabled. */
+export function effectiveCacheWarmingMode(
+  settings: CacheWarmingSettings,
+): CacheWarmingMode {
+  return settings.enabled ? settings.mode : "off";
+}
 
 const permissionSettingsSchema = z.object({
   exceptions: permissionExceptionListSchema,
@@ -296,7 +313,7 @@ export const settingsSchema = z.object({
   }),
   transcription: transcriptionSettingsSchema,
   compaction: autoCompactionSettingsSchema,
-  cacheWarming: cacheWarmingModeSchema.default(DEFAULT_CACHE_WARMING_MODE),
+  cacheWarming: cacheWarmingSettingsSchema.default(defaultCacheWarmingSettings),
   logging: z.object({
     level: applicationLogLevelSchema,
     retentionDays: z.number().int().positive(),
@@ -345,7 +362,7 @@ export const defaultSettings: Settings = {
     profile: "balanced",
     customTriggerPercent: 80,
   },
-  cacheWarming: DEFAULT_CACHE_WARMING_MODE,
+  cacheWarming: defaultCacheWarmingSettings,
   logging: {
     level: "info",
     retentionDays: 14,
@@ -376,7 +393,7 @@ export const defaultSettings: Settings = {
 
 export const updateSettingsRequestSchema = z.strictObject({
   conversationTitles: conversationTitlesSettingsSchema.optional(),
-  cacheWarming: cacheWarmingModeSchema.optional(),
+  cacheWarming: cacheWarmingSettingsSchema.optional(),
   application: applicationSettingsPatchSchema.optional(),
   ui: z
     .object({

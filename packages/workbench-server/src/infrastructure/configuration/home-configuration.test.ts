@@ -53,16 +53,19 @@ void test("cache warming defaults for existing daemon documents and saves to dae
     await writeFile(paths.daemonConfigPath, JSON.stringify(daemon));
     const loaded = await readHomeConfiguration(paths);
     const settings = settingsFromConfiguration(loaded);
-    assert.equal(settings.cacheWarming, "streaming");
+    assert.deepEqual(settings.cacheWarming, {
+      enabled: true,
+      mode: "streaming",
+    });
     const next = configurationWithSettings(loaded, {
       ...settings,
-      cacheWarming: "idle",
+      cacheWarming: { enabled: false, mode: "idle" },
     });
     await writeHomeConfiguration(paths, next, ["daemon"]);
-    assert.equal(
+    assert.deepEqual(
       settingsFromConfiguration(await readHomeConfiguration(paths))
         .cacheWarming,
-      "idle",
+      { enabled: false, mode: "idle" },
     );
   } finally {
     await removeTree(home);

@@ -9,14 +9,17 @@ import ArrowRight from "@lucide/svelte/icons/arrow-right";
 import type { ModelSelection, ThinkingLevel } from "@nervekit/contracts/models";
 import type { LeadSettingsOverrides } from "@nervekit/contracts/agent-configuration";
 import {
-  cacheWarmingModeSchema,
+  cacheWarmingSettingsSchema,
   defaultSettings,
-  type CacheWarmingMode,
+  type CacheWarmingSettings,
 } from "@nervekit/contracts/settings";
 import SelectField from "@nervekit/ui-kit/components/composites/select-field";
-import { FieldRow } from "@nervekit/ui-kit/components/composites/page";
+import {
+  FieldRow,
+  ToggleRow,
+} from "@nervekit/ui-kit/components/composites/page";
 import type { SettingsChange } from "../settings-change";
-import { cacheWarmingOptions } from "./cache-warming-options";
+import { cacheWarmingModeOptions } from "./cache-warming-options";
 import { Input } from "@nervekit/ui-kit/components/ui/input";
 import { Skeleton } from "@nervekit/ui-kit/components/ui/skeleton";
 import { Switch } from "@nervekit/ui-kit/components/ui/switch";
@@ -64,10 +67,20 @@ let {
   settingsDraft: Settings;
   onSettingsChange?: SettingsChange;
 } = $props();
-function setCacheWarming(next: string) {
-  const parsed = cacheWarmingModeSchema.safeParse(next);
-  if (!parsed.success || parsed.data === settingsDraft.cacheWarming) return;
-  const cacheWarming: CacheWarmingMode = parsed.data;
+function setCacheWarming(
+  patch: Partial<Record<keyof CacheWarmingSettings, unknown>>,
+) {
+  const parsed = cacheWarmingSettingsSchema.safeParse({
+    ...settingsDraft.cacheWarming,
+    ...patch,
+  });
+  if (!parsed.success) return;
+  const cacheWarming: CacheWarmingSettings = parsed.data;
+  if (
+    cacheWarming.enabled === settingsDraft.cacheWarming.enabled &&
+    cacheWarming.mode === settingsDraft.cacheWarming.mode
+  )
+    return;
   settingsDraft.cacheWarming = cacheWarming;
   onSettingsChange?.({ cacheWarming }, { immediate: true });
 }
@@ -703,17 +716,22 @@ const reasoningConflict = $derived(
   info="During long pauses Nerve resends the conversation's last request, capped at one output token, so the provider keeps it cached. Each refresh costs a cache read, usually much less than writing the cache again, and is included in the conversation's cost."
   divided
 >
-  <FieldRow
+  <ToggleRow
     label="Keep the cache warm"
     description="Refreshes just before the provider's cache would expire."
-  >
-    {#snippet control()}
-      <SelectField
-        items={cacheWarmingOptions}
-        value={settingsDraft.cacheWarming}
-        ariaLabel="Keep the prompt cache warm"
-        onValueChange={setCacheWarming}
-      />
-    {/snippet}
-  </FieldRow>
+    checked={settingsDraft.cacheWarming.enabled}
+    onCheckedChange={(enabled) => setCacheWarming({ enabled })}
+  />
+  {#if settingsDraft.cacheWarming.enabled}
+    <FieldRow label="When to refresh">
+      {#snippet control()}
+        <SelectField
+          items={cacheWarmingModeOptions}
+          value={settingsDraft.cacheWarming.mode}
+          ariaLabel="When to refresh the prompt cache"
+          onValueChange={(mode) => setCacheWarming({ mode })}
+        />
+      {/snippet}
+    </FieldRow>
+  {/if}
 </SettingsSection>
