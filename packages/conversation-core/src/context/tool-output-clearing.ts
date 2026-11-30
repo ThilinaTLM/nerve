@@ -13,27 +13,24 @@ type ToolResponseEvent = Extract<
  * When older tool output leaves the provider-visible history. Sizes are estimated tokens.
  *
  * Clearing rewrites earlier messages, so the provider re-caches everything after the first
- * cleared result: about `(cacheWrite - cacheRead) × invalidated ≈ 1.15 × invalidated` input
- * tokens once. Each later request saves `cacheRead × cleared ≈ 0.1 × cleared`. Requiring
- * `cleared ≥ 0.4 × invalidated` pays the rewrite back within about 30 requests, well under
- * the typical run between compactions.
+ * cleared result. Defaults come from replaying ~1,000 real conversations (58k requests) with
+ * cache reads at 0.1× and writes at 1.25× input price: they cut input cost by ~18% with
+ * about two batches per conversation that clears. Larger protection or batch sizes save
+ * less; smaller batches pay more in re-caching than they free.
  */
 export interface ToolOutputClearingSettings {
   /** The newest tool output, up to this size, always stays intact. */
   protectTokens: number;
   /** Results smaller than this are never cleared; their stub would save little. */
   minResultTokens: number;
-  /** A batch must free at least this much. */
+  /** A batch must free at least this much, so the cached prefix changes rarely. */
   minBatchTokens: number;
-  /** A batch must free at least this share of the history it invalidates. */
-  minBatchShare: number;
 }
 
 export const DEFAULT_TOOL_OUTPUT_CLEARING: ToolOutputClearingSettings = {
-  protectTokens: 40_000,
-  minResultTokens: 500,
+  protectTokens: 10_000,
+  minResultTokens: 200,
   minBatchTokens: 20_000,
-  minBatchShare: 0.4,
 };
 
 /** Stub size used for planning; the real stub is built only for cleared results. */
@@ -81,7 +78,7 @@ export function planToolOutputClearing(
   for (const boundary of boundaries) {
     // The newest results stay, including the one that crosses the protected size.
     let protectedSize = 0;
-    let prunable: number[] = [];
+    const prunable: number[] = [];
     for (let r = results.length - 1; r >= 0; r--) {
       const index = results[r];
       if (index >= boundary) continue;
@@ -92,16 +89,11 @@ export function planToolOutputClearing(
       if (clearable.has(index) && !cleared.has(index)) prunable.push(index);
     }
     if (!prunable.length) continue;
-    prunable = prunable.reverse();
     const freed = prunable.reduce(
       (sum, index) => sum + tokens[index] - STUB_TOKENS,
       0,
     );
     if (freed < settings.minBatchTokens) continue;
-    let invalidated = 0;
-    for (let index = prunable[0]; index < boundary; index++)
-      invalidated += cleared.has(index) ? STUB_TOKENS : tokens[index];
-    if (freed < settings.minBatchShare * invalidated) continue;
     for (const index of prunable) cleared.add(index);
   }
   return cleared;

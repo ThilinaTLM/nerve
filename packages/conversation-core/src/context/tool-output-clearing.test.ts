@@ -106,7 +106,7 @@ const isStub = (message: Message) =>
   resultText(message)?.startsWith("[Older tool output cleared") ?? false;
 
 void test("old large tool output is replaced by a stub; newest output and short histories stay intact", () => {
-  const short = buildModelMessages(history(10, 12_000));
+  const short = buildModelMessages(history(8, 12_000));
   assert.equal(short.filter(isStub).length, 0);
 
   const path = history(60, 12_000);
@@ -118,7 +118,7 @@ void test("old large tool output is replaced by a stub; newest output and short 
   assert.ok(stubs.length > 0);
   // Cleared results are the oldest, and at least the protected size stays intact.
   assert.deepEqual(results.slice(0, stubs.length), stubs);
-  assert.ok((results.length - stubs.length) * 3_000 >= 40_000);
+  assert.ok((results.length - stubs.length) * 3_000 >= 10_000);
   assert.equal(
     resultText(stubs[0]),
     "[Older tool output cleared from context: 11.7 KB, 2 lines. Full output: /data/tool_0.txt]\nexit 0",
@@ -151,7 +151,8 @@ void test("clearing is stable across requests and rewrites earlier history only 
     previous = messages;
   }
   assert.ok(rewrites >= 2, `expected repeated batches, got ${rewrites}`);
-  assert.ok(rewrites <= 10, `expected rare batches, got ${rewrites}`);
+  // Each batch frees at least 20k tokens: 120 results of ~3k tokens allow at most 18.
+  assert.ok(rewrites <= 18, `expected rare batches, got ${rewrites}`);
 });
 
 void test("answers and sub-agent reports are never cleared", () => {
