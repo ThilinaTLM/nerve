@@ -42,10 +42,7 @@ export type {
   GitRepoSummary,
 } from "@nervekit/contracts/git";
 export type { ProjectEditor } from "@nervekit/contracts/projects";
-export type {
-  LaunchLogQueryResponse,
-  LaunchRecord,
-} from "@nervekit/contracts/launches";
+export type { LaunchRecord } from "@nervekit/contracts/launches";
 export type { StatusResponse } from "@nervekit/contracts/status";
 export type {
   StorageCleanupTarget,

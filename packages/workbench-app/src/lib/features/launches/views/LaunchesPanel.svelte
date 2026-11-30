@@ -493,7 +493,7 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
           <Pane defaultSize={62} minSize={30}>
             <LaunchOutputPane
               launch={model.selectedLaunch}
-              launchLogs={model.selectedLogs}
+              logs={model.selectedLogs}
               siblingRuns={selectedSiblingRuns}
               canRestart={capabilities.restart}
               canCancel={capabilities.cancel}

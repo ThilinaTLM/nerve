@@ -97,7 +97,9 @@ export class LaunchLogBundleStore {
     await rm(legacy, { force: true });
   }
 
-  async reconcile(validLaunchIds: ReadonlySet<string>): Promise<void> {
+  async reconcile(validLaunchIds: {
+    has(launchId: string): boolean;
+  }): Promise<void> {
     await mkdir(this.root, { recursive: true, mode: 0o700 });
     const entries = await readdir(this.root, { withFileTypes: true });
     for (const entry of entries.sort((left, right) =>

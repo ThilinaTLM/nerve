@@ -105,3 +105,18 @@ export {
   FloatingNotice,
 } from "@nervekit/ui-kit/components/composites/floating-toolbar";
 export { default as FloatingToolbarMenu } from "./floating-toolbar-menu.svelte";
+// Log viewer: `LogView` renders a `createLogWindow(source)` over an extension-defined `LogSource`.
+export {
+  LogView,
+  createLogWindow,
+} from "@nervekit/ui-kit/components/composites/log-view";
+export type {
+  LogAfterPage,
+  LogLine,
+  LogPage,
+  LogSource,
+  LogWindow,
+  LogWindowClock,
+  LogWindowOptions,
+  LogWindowSnapshot,
+} from "@nervekit/ui-kit/components/composites/log-view";

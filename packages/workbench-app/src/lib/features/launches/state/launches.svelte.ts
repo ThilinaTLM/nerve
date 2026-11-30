@@ -8,7 +8,6 @@ import {
   startLaunch,
 } from "$lib/features/launches/api/launches.api";
 import { notify } from "$lib/application/notifications/notify.svelte";
-import { loadLaunchLogWindow } from "$lib/features/launches/state/launch-logs.svelte";
 import { launchState } from "$lib/features/launches/state/launch-state.svelte";
 import {
   activateFallbackCenterTab,
@@ -20,9 +19,8 @@ import {
 } from "$lib/features/launches/state/launch-tabs.svelte";
 import { refreshWorkbenchLaunches } from "./launch-events";
 import { workspaceState } from "$lib/application/workspace/workspace-state.svelte";
-export async function selectLaunch(launchId: string) {
+function selectLaunch(launchId: string): void {
   launchState.selectedLaunchId = launchId;
-  await loadLaunchLogWindow(launchId);
 }
 
 export async function cancelSelectedLaunch(
@@ -31,9 +29,6 @@ export async function cancelSelectedLaunch(
 ) {
   await cancelLaunch(launchId, request);
   await refreshWorkbenchLaunches();
-  if (launchState.selectedLaunchId) {
-    await loadLaunchLogWindow(launchState.selectedLaunchId);
-  }
   notify.success(
     request.signal === "SIGKILL" ? "Launch force killed" : "Launch cancelled",
     { activity: true },
@@ -46,7 +41,6 @@ export async function restartSelectedLaunch(launchId: string) {
   setLaunchEntryRun(entryId, restarted.id);
   launchState.selectedLaunchId = restarted.id;
   await refreshWorkbenchLaunches();
-  await loadLaunchLogWindow(restarted.id);
   notify.success("Launch restarted", {
     description: restarted.name ?? restarted.command ?? restarted.id,
   });
@@ -68,10 +62,8 @@ function forgetLaunch(launchId: string) {
   ) {
     activateFallbackCenterTab();
   }
-  if (launchState.selectedLaunchId === launchId) {
+  if (launchState.selectedLaunchId === launchId)
     launchState.selectedLaunchId = undefined;
-    launchState.launchLogs = undefined;
-  }
 }
 
 export async function removeLaunch(launchId: string) {
@@ -130,7 +122,7 @@ export async function runLaunchCommand(input: {
 }) {
   const launch = await startLaunch(input);
   await refreshWorkbenchLaunches();
-  await selectLaunch(launch.id);
+  selectLaunch(launch.id);
   notify.success("Command started", {
     description: input.name ?? input.command,
   });

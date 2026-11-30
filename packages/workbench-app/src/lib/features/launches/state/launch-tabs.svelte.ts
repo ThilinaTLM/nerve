@@ -1,4 +1,3 @@
-import { loadLaunchLogWindow } from "$lib/features/launches/state/launch-logs.svelte";
 import { launchState } from "$lib/features/launches/state/launch-state.svelte";
 import {
   addCenterTab,
@@ -29,10 +28,7 @@ export function setLaunchEntryRun(entryId: string, launchId: string): void {
   launchState.selectedRunByEntry[entryId] = launchId;
 }
 
-export async function selectLaunchEntryRun(
-  entryId: string,
-  launchId: string,
-): Promise<void> {
+export function selectLaunchEntryRun(entryId: string, launchId: string): void {
   const launch = launchState.launches.find(
     (candidate) =>
       candidate.id === launchId && launchEntryId(candidate) === entryId,
@@ -40,7 +36,6 @@ export async function selectLaunchEntryRun(
   if (!launch) return;
   setLaunchEntryRun(entryId, launchId);
   launchState.selectedLaunchId = launchId;
-  await loadLaunchLogWindow(launchId);
 }
 
 export async function openLaunchTab(launchId: string) {
@@ -58,14 +53,14 @@ export async function openLaunchTab(launchId: string) {
   const entryId = launchEntryKey(launchId);
   setLaunchEntryRun(entryId, launchId);
   addCenterTab({ kind: "launch", id: entryId });
-  await selectCenterLaunchTab(entryId);
+  selectCenterLaunchTab(entryId);
 }
 
-export async function selectCenterLaunchTab(entryId: string) {
+export function selectCenterLaunchTab(entryId: string): void {
   const launch = runForLaunchEntry(entryId);
   addCenterTab({ kind: "launch", id: entryId });
   setActiveCenterTab({ kind: "launch", id: entryId });
-  if (launch) await selectLaunchEntryRun(entryId, launch.id);
+  if (launch) selectLaunchEntryRun(entryId, launch.id);
   else launchState.selectedLaunchId = undefined;
 }
 
@@ -81,10 +76,8 @@ export async function closeLaunchTab(entryId: string) {
   if (
     launchState.selectedLaunchId &&
     launchEntryKey(launchState.selectedLaunchId) === entryId
-  ) {
+  )
     launchState.selectedLaunchId = undefined;
-    launchState.launchLogs = undefined;
-  }
 
   if (closingActive) await selectCenterTab(fallback);
 }

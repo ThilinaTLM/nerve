@@ -134,18 +134,15 @@ export interface WorkspaceFeaturePorts {
       readonly openLaunchTabIds: readonly string[];
       readonly selectedLaunchId: string | undefined;
       readonly selectedRunByEntry: Readonly<Record<string, string>>;
-      readonly launchLogs: unknown;
     };
     commands: {
       setLaunches(launches: LaunchRecord[]): void;
       setOpenLaunchTabIds(ids: string[]): void;
       setSelectedLaunchId(id: string | undefined): void;
-      clearLaunchLogs(): void;
       resolveSelectedLaunchId(
         launches: readonly LaunchRecord[],
         selectedLaunchId: string | undefined,
       ): string | undefined;
-      loadLaunchLogWindow(launchId: string): Promise<unknown>;
     };
   };
 }

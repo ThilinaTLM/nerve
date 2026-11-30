@@ -394,8 +394,5 @@ export function createLaunchPanelActions(
       if (allowed("manageDefinitions"))
         return host.deleteDefinition(definition);
     },
-    loadLogs: (launchId, query) => {
-      if (enabled("logs")) return host.loadLogs(launchId, query);
-    },
   };
 }

@@ -1,21 +1,21 @@
 <script lang="ts">
 import Terminal from "@lucide/svelte/icons/terminal";
-import type {
-  LaunchLogQueryResponse,
-  LaunchRecord,
-} from "@nervekit/contracts/launches";
-import LogStream from "$lib/presentation/logs/LogStream.svelte";
-import { launchLogLines } from "./launch-log-window.js";
+import type { LaunchRecord } from "@nervekit/contracts/launches";
+import {
+  LogView,
+  type LogWindow,
+} from "@nervekit/ui-kit/components/composites/log-view";
 import LaunchRunDock from "./LaunchRunDock.svelte";
 
 type Props = {
   launch?: Pick<LaunchRecord, "id" | "command" | "status" | "startedAt">;
-  launchLogs?: LaunchLogQueryResponse;
+  /** Output window of `launch`, owned by the host. */
+  logs?: LogWindow;
+  /** Keeps the output live; false pauses it (startup, hidden pane). */
+  active?: boolean;
   siblingRuns?: readonly LaunchRecord[];
   canRestart?: boolean;
   canCancel?: boolean;
-  onLoadEarlier?: () => void | Promise<void>;
-  onJumpToLatest?: () => void | Promise<void>;
   onSelectRun?: (launchId: string) => void | Promise<void>;
   onRestartRun?: (launchId: string) => void | Promise<void>;
   onCancelRun?: (launchId: string) => void | Promise<void>;
@@ -25,53 +25,48 @@ type Props = {
 
 let {
   launch,
-  launchLogs,
+  logs,
+  active = true,
   siblingRuns = [],
   canRestart = true,
   canCancel = true,
-  onLoadEarlier,
-  onJumpToLatest,
   onSelectRun,
   onRestartRun,
   onCancelRun,
   onForceKillRun,
   onCleanupRuns,
 }: Props = $props();
-
-const lines = $derived(launchLogLines(launchLogs?.events ?? []));
 </script>
 
 <section class="flex h-full min-h-0 flex-col bg-background">
   {#if launch}
     <div class="relative min-h-0 flex-1">
-      {#key launch.id}
-        <LogStream
-          scopeKey={`launch:${launch.id}`}
-          ariaLabel="Launch output"
-          emptyLabel="No logs captured."
-          {lines}
-          command={launch.command}
-          hasMoreBefore={launchLogs?.hasMoreBefore}
-          truncated={launchLogs?.truncated}
-          detached={launchLogs?.hasMoreAfter}
-          {onLoadEarlier}
-          {onJumpToLatest}
-        >
-          {#snippet topEnd()}
-            <LaunchRunDock
-              {launch}
-              runs={siblingRuns}
-              {canRestart}
-              {canCancel}
-              {onSelectRun}
-              {onRestartRun}
-              {onCancelRun}
-              {onForceKillRun}
-              {onCleanupRuns}
-            />
-          {/snippet}
-        </LogStream>
-      {/key}
+      {#if logs}
+        {#key logs}
+          <LogView
+            {logs}
+            {active}
+            scopeKey={`launch:${launch.id}`}
+            ariaLabel="Launch output"
+            emptyLabel="No logs captured."
+            command={launch.command}
+          >
+            {#snippet topEnd()}
+              <LaunchRunDock
+                {launch}
+                runs={siblingRuns}
+                {canRestart}
+                {canCancel}
+                {onSelectRun}
+                {onRestartRun}
+                {onCancelRun}
+                {onForceKillRun}
+                {onCleanupRuns}
+              />
+            {/snippet}
+          </LogView>
+        {/key}
+      {/if}
     </div>
   {:else}
     <div

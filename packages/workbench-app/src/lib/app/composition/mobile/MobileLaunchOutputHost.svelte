@@ -16,19 +16,19 @@ import { MobileActionSheet, MobileScreen } from "$lib/presentation/shell";
 import {
   cancelSelectedLaunch,
   cleanupLaunchRuns,
+  createLaunchLogWindow,
   formatLaunchRunTime,
   restartSelectedLaunch,
   siblingLaunchRuns,
   launchSelectors,
   toRunEntry,
 } from "$lib/features/launches";
-import LogStream from "$lib/presentation/logs/LogStream.svelte";
-import { launchLogLines } from "$lib/features/launches/views/launch-log-window";
 import {
-  loadEarlierLaunchLogs,
-  loadLaunchLogWindow,
-} from "$lib/features/launches/state/launch-logs.svelte";
+  LogView,
+  type LogWindow,
+} from "@nervekit/ui-kit/components/composites/log-view";
 import { notify } from "$lib/application/notifications/notify.svelte";
+import { workbenchStartupState } from "$lib/application/startup/workbench-startup-state.svelte";
 import { writeClipboardText } from "$lib/platform/clipboard/write-text";
 import { launchTitle } from "$lib/app/shell/mobile/mobile-activity";
 import { activateMobileRoute } from "$lib/app/shell/mobile/mobile-route-activation.svelte";
@@ -57,11 +57,16 @@ const staleRuns = $derived(
     (run) => run.id !== route.launchId && toRunEntry(run).isRemovable,
   ),
 );
-const launchLogs = $derived(
-  launchSelectors.launchLogs?.launch.id === route.launchId
-    ? launchSelectors.launchLogs
-    : undefined,
-);
+
+// This screen owns the output window of the run it shows.
+const shownLaunchId = $derived(route.launchId);
+let logs = $state.raw<LogWindow>();
+$effect(() => {
+  const launchId = shownLaunchId;
+  const next = untrack(() => createLaunchLogWindow(launchId));
+  logs = next;
+  return () => next.dispose();
+});
 
 // Route activation shows the run when the screen surfaces; a run that was not
 // loaded yet (e.g. after a reload) is shown once it arrives.
@@ -209,20 +214,18 @@ const runItems = $derived<ContextMenuItem[]>(
   {#if launch}
     <div class="flex min-h-0 flex-col">
       <div class="relative min-h-0 flex-1">
-        {#key launch.id}
-          <LogStream
-            scopeKey={`launch:${launch.id}`}
-            ariaLabel="Launch output"
-            emptyLabel="No logs captured."
-            lines={launchLogLines(launchLogs?.events ?? [])}
-            command={launch.command}
-            hasMoreBefore={launchLogs?.hasMoreBefore}
-            truncated={launchLogs?.truncated}
-            detached={launchLogs?.hasMoreAfter}
-            onLoadEarlier={() => loadEarlierLaunchLogs(route.launchId)}
-            onJumpToLatest={() => loadLaunchLogWindow(route.launchId)}
-          />
-        {/key}
+        {#if logs}
+          {#key logs}
+            <LogView
+              {logs}
+              active={visible && workbenchStartupState.progressiveActive}
+              scopeKey={`launch:${launch.id}`}
+              ariaLabel="Launch output"
+              emptyLabel="No logs captured."
+              command={launch.command}
+            />
+          {/key}
+        {/if}
       </div>
     </div>
   {:else}

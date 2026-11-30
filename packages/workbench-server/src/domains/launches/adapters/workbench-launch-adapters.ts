@@ -136,6 +136,17 @@ export function createWorkbenchLaunchResources(
   const supervisor = options.supervisor ?? defaultLaunchSupervisor;
   const readiness = new OutputReadinessCoordinator();
 
+  // Launch records live only in memory, so bundles from earlier daemon runs
+  // are unreachable. Membership is checked per directory against the live map,
+  // so a launch started while this runs keeps its bundle.
+  void repository.bundles
+    .reconcile({ has: (id) => launches.has(id) })
+    .catch((error: unknown) => {
+      void logger?.warn("Launch log bundle reconciliation failed", {
+        context: { error },
+      });
+    });
+
   const eventPublisher: DomainEventPublisherPort = {
     publish: async (event) => {
       await events.publish(event.type, event.data);
@@ -175,9 +186,11 @@ export function createWorkbenchLaunchResources(
         await repository.bundles.initializeLaunch(launch.id);
       },
       remove: async (id) => {
+        const launch = launches.get(id);
         launches.delete(id);
         managed.delete(id);
         readiness.forget(id);
+        if (launch) await logs.release(launch);
         await repository.bundles.remove(id);
       },
     },
@@ -213,19 +226,9 @@ export function createWorkbenchLaunchResources(
           async () => undefined,
         );
       },
-      query: async (launch, query) => {
-        const state = managed.get(launch.id);
-        if (state) await logs.persistTailSnapshot(launch, state);
-        const outputRetention = state
-          ? logs.retention(launch, state)
-          : launch.outputRetention;
-        return await logs.queryLogs({ ...launch, outputRetention }, query);
-      },
+      query: (launch, query) => logs.queryLogs(launch, query),
       remove: async () => undefined,
-      retention: (launch) => {
-        const state = managed.get(launch.id);
-        return state ? logs.retention(launch, state) : launch.outputRetention;
-      },
+      close: () => logs.closeAll(),
     },
     readiness: {
       wait: (launch, request) => readiness.wait(launch, request),

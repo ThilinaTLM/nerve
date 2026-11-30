@@ -1,9 +1,9 @@
 <script lang="ts">
+import { untrack } from "svelte";
+import type { LogWindow } from "@nervekit/ui-kit/components/composites/log-view";
+import { workbenchStartupState } from "$lib/application/startup/workbench-startup-state.svelte";
 import { LaunchOutputPane } from "$lib/features/launches/views";
-import {
-  loadEarlierLaunchLogs,
-  loadLaunchLogWindow,
-} from "$lib/features/launches/state/launch-logs.svelte";
+import { createLaunchLogWindow } from "$lib/features/launches/state/launch-log-window";
 import {
   cancelSelectedLaunch,
   cleanupLaunchRuns,
@@ -16,22 +16,32 @@ import {
 } from "$lib/features/launches/state/launch-tabs.svelte";
 
 const activeCenterLaunch = $derived(launchSelectors.activeCenterLaunch);
+const activeLaunchId = $derived(activeCenterLaunch?.id);
 const siblingRuns = $derived(launchSelectors.activeCenterLaunchRuns);
-const launchLogs = $derived(
-  launchSelectors.launchLogs?.launch.id === activeCenterLaunch?.id
-    ? launchSelectors.launchLogs
-    : undefined,
-);
+
+// The shown run's output window lives as long as this view shows that run.
+let logs = $state.raw<LogWindow>();
+$effect(() => {
+  const launchId = activeLaunchId;
+  if (!launchId) {
+    logs = undefined;
+    return;
+  }
+  const next = untrack(() => createLaunchLogWindow(launchId));
+  logs = next;
+  return () => next.dispose();
+});
 </script>
 
 <LaunchOutputPane
   launch={activeCenterLaunch}
-  {launchLogs}
+  {logs}
+  active={workbenchStartupState.progressiveActive}
   {siblingRuns}
   onSelectRun={(launchId) =>
     activeCenterLaunch
       ? selectLaunchEntryRun(launchEntryKey(activeCenterLaunch.id), launchId)
-      : Promise.resolve()}
+      : undefined}
   onRestartRun={(launchId) => restartSelectedLaunch(launchId)}
   onCancelRun={(launchId) => cancelSelectedLaunch(launchId)}
   onForceKillRun={(launchId) =>
@@ -40,12 +50,4 @@ const launchLogs = $derived(
       reason: "force_kill",
     })}
   onCleanupRuns={(launchIds) => cleanupLaunchRuns(launchIds)}
-  onLoadEarlier={() =>
-    activeCenterLaunch
-      ? loadEarlierLaunchLogs(activeCenterLaunch.id)
-      : Promise.resolve()}
-  onJumpToLatest={() =>
-    activeCenterLaunch
-      ? loadLaunchLogWindow(activeCenterLaunch.id)
-      : Promise.resolve()}
 />

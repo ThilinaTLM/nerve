@@ -117,7 +117,6 @@ export class LaunchRuns {
       },
       status: launch.status,
       exitCode: launch.exitCode,
-      captureTruncated: launch.outputRetention?.truncated,
     });
     this.options.notify(
       owner,
@@ -304,7 +303,6 @@ export class LaunchRuns {
           stderr: run.stderrPath,
         },
         status: run.status,
-        captureTruncated: run.outputRetention?.truncated,
         offset: page.offset,
         limit: page.limit,
       }),
