@@ -56,3 +56,28 @@ export function mcpEnablementLayers(input: {
     project: projectChoice ?? user,
   };
 }
+
+/** A layer's named decisions for servers that are not listed: kept, shown as unused. */
+export function mcpUnusedDecisions(
+  overrides: LeadSettingsOverrides,
+  names: readonly string[],
+): { name: string; enabled: boolean }[] {
+  const listed = new Set(names);
+  return Object.entries(overrides.mcpServers?.servers ?? {})
+    .filter(([name]) => !listed.has(name))
+    .map(([name, enabled]) => ({ name, enabled }));
+}
+
+/** The save that moves a layer's decision for a renamed server to its new name, if it has one. */
+export function mcpRenameChange(
+  overrides: LeadSettingsOverrides,
+  from: string,
+  to: string,
+): { changes: LeadSettingsOverrides; resets: string[] } | undefined {
+  const named = overrides.mcpServers?.servers;
+  if (from === to || !named || !Object.hasOwn(named, from)) return undefined;
+  return {
+    changes: { mcpServers: { servers: { [to]: named[from] } } },
+    resets: [mcpEnabledPointer(from)],
+  };
+}

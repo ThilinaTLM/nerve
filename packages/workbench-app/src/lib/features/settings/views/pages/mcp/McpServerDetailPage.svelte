@@ -146,11 +146,14 @@ async function act(action: () => Promise<unknown>) {
   }
 }
 
-function saved(next: McpServerRow) {
-  void list.reload();
-  if (row && next.name !== row.name)
+async function saved(next: McpServerRow) {
+  const previous = row;
+  if (previous && next.name !== previous.name) {
+    // The on/off decisions follow the new name, so a renamed server keeps its state.
+    await enablement.rename(previous, next.name);
     onOpenItem?.(mcpItemId(next.scope, next.name));
-  else testedKey = "";
+  } else testedKey = "";
+  void list.reload();
 }
 
 let removeOpen = $state(false);
@@ -289,7 +292,11 @@ function errorText(cause: unknown) {
       {/if}
       {#if target}
         {#key `${row.scope}:${row.name}`}
-          <McpServerEditor {row} {target} onSaved={saved} />
+          <McpServerEditor
+            {row}
+            {target}
+            onSaved={(next) => void saved(next)}
+          />
         {/key}
       {/if}
     {/if}

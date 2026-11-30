@@ -3,14 +3,21 @@
   project open, of the project's, with the layered Enabled switches of the
   Skills page. A row opens the server's page, where it is reviewed, edited and
   removed. Adding goes through the daemon; this page never writes the file.
+  On/off decisions saved for names no listed server has are shown as unused.
 -->
 <script lang="ts">
 import { matchesTerms } from "@nervekit/ui-kit/collections/match-terms";
 import { untrack } from "svelte";
 import Plug from "@lucide/svelte/icons/plug";
+import Trash2 from "@lucide/svelte/icons/trash-2";
 import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 import { Callout } from "@nervekit/ui-kit/components/composites/callout";
-import { PageEmptyState } from "@nervekit/ui-kit/components/composites/page";
+import { IconAction } from "@nervekit/ui-kit/components/composites/icon-action";
+import {
+  PageEmptyState,
+  PageItem,
+  PageList,
+} from "@nervekit/ui-kit/components/composites/page";
 import SearchInput from "@nervekit/ui-kit/components/composites/search-input";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
 import { Skeleton } from "@nervekit/ui-kit/components/ui/skeleton";
@@ -19,7 +26,11 @@ import { configurationAttention } from "$lib/application/configuration-attention
 import { mcpItemId } from "$lib/application/mcp/mcp-item";
 import { McpServersState } from "$lib/application/mcp/mcp-servers-state.svelte";
 import { workbenchStartupState } from "$lib/application/startup/workbench-startup-state.svelte";
-import { OriginGroup, SETTINGS_SEARCH_MIN } from "$lib/presentation/settings";
+import {
+  OriginGroup,
+  SETTINGS_SEARCH_MIN,
+  SettingsSection,
+} from "$lib/presentation/settings";
 import ProjectCapabilityTrustNotice from "../capabilities/ProjectCapabilityTrustNotice.svelte";
 import McpServerDialog from "./McpServerDialog.svelte";
 import { openConfigurationReview } from "$lib/application/configuration-review/configuration-review-queue.svelte";
@@ -99,6 +110,10 @@ const groups = $derived([
     rows: visible.filter((row) => row.scope === "user"),
   },
 ]);
+
+const unused = $derived(enablement.unused(rows));
+const clearUnused = (entries: typeof unused) =>
+  void enablement.clearUnused(entries).then(() => list.reload());
 
 const project = $derived(
   layered && projectId && projectName
@@ -184,6 +199,43 @@ const onRetry = () => Promise.all([list.reload(), enablement.reload()]);
       title="No MCP servers"
       description="MCP servers give the agent more tools, such as GitHub or a database."
     />
+  {/if}
+
+  {#if unused.length > 0}
+    <SettingsSection
+      id="unused-entries"
+      title="Unused entries"
+      info="Saved on/off decisions for server names that are not defined here. They do nothing today, but would apply to any future server taking that name."
+    >
+      {#snippet actions()}
+        <Button
+          size="sm"
+          variant="ghost"
+          class="text-muted-foreground"
+          onclick={() => clearUnused(unused)}
+        >
+          Remove all
+        </Button>
+      {/snippet}
+      <PageList ariaLabel="Unused MCP server entries">
+        {#each unused as entry (`${entry.layer}:${entry.name}`)}
+          <PageItem
+            title={entry.name}
+            icon={Plug}
+            summary={`Saved ${entry.layer === "user" ? "for you" : "in this project"} as ${entry.enabled ? "enabled" : "disabled"}; no MCP server with this name is defined here.`}
+          >
+            {#snippet actions()}
+              <IconAction
+                icon={Trash2}
+                tone="destructive"
+                label="Remove entry"
+                onclick={() => clearUnused([entry])}
+              />
+            {/snippet}
+          </PageItem>
+        {/each}
+      </PageList>
+    </SettingsSection>
   {/if}
 {/if}
 

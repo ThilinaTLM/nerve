@@ -3,7 +3,12 @@ import { LayeredAgentState } from "$lib/application/agent-configuration/layered-
 import type { ScopedAgentState } from "$lib/application/agent-configuration/scoped-agent-state.svelte";
 import type { SettingsLayer } from "$lib/presentation/settings";
 import { applyLayerChange } from "../../shared/layer-change";
-import { mcpEnabledPointer, mcpEnablementLayers } from "./mcp-enablement";
+import {
+  mcpEnabledPointer,
+  mcpEnablementLayers,
+  mcpRenameChange,
+  mcpUnusedDecisions,
+} from "./mcp-enablement";
 
 /**
  * The layered Enabled switches of MCP servers, shared by the list and a
@@ -38,5 +43,52 @@ export class McpEnablementState extends LayeredAgentState {
       writeUser: (choice) => write(this.user, choice),
       writeProject: (choice) => write(this.project, choice),
     });
+  }
+
+  /** Decisions saved for server names that are not listed, per layer. */
+  unused(rows: readonly McpServerRow[]) {
+    const names = rows.map((row) => row.name);
+    const result: { layer: SettingsLayer; name: string; enabled: boolean }[] =
+      [];
+    for (const [layer, editor] of this.#editors())
+      for (const decision of mcpUnusedDecisions(editor.overrides, names))
+        result.push({ layer, ...decision });
+    return result;
+  }
+
+  async clearUnused(
+    entries: readonly { layer: SettingsLayer; name: string }[],
+  ) {
+    for (const [layer, editor] of this.#editors()) {
+      const names = entries.filter((entry) => entry.layer === layer);
+      if (names.length)
+        await editor.save(
+          {},
+          names.map((entry) => mcpEnabledPointer(entry.name)),
+        );
+    }
+  }
+
+  /**
+   * Moves the decisions for a renamed server to its new name, so it keeps its
+   * on/off state: the user's for a user server, and the open project's unless
+   * that file is locked.
+   */
+  async rename(row: McpServerRow, to: string) {
+    for (const [layer, editor] of this.#editors()) {
+      if (layer === "user" && row.scope === "project") continue;
+      if (layer === "project" && this.locked) continue;
+      const move = mcpRenameChange(editor.overrides, row.name, to);
+      if (move) await editor.save(move.changes, move.resets);
+    }
+  }
+
+  #editors(): [SettingsLayer, ScopedAgentState][] {
+    return this.layered
+      ? [
+          ["user", this.user],
+          ["project", this.project],
+        ]
+      : [["user", this.user]];
   }
 }
