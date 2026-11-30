@@ -79,6 +79,7 @@ import { createQuickScriptAuthorizer } from "../../core-host/quick-script-broker
 import { isToolEnabled } from "../../core-host/tool-enablement.js";
 import { createExecutionAdmission } from "../../core-host/permissions/execution-admission/admission.js";
 import type { RuntimeDeps } from "./create-runtime-services.js";
+import { cacheWarmingHost } from "./cache-warming.js";
 import {
   discoverFileSkillNames,
   resourceGenerationOf,
@@ -710,6 +711,7 @@ export function createConversationCore(
       );
     },
     defaultConfig: (projectId) => applicationDefaults(projectId),
+    cacheWarming: cacheWarmingHost(deps),
     readPlan: ({ path, signal }) =>
       readFile(path, { encoding: "utf8", signal }),
   });
@@ -757,8 +759,7 @@ export function createConversationCore(
       agentConfiguration.forgetConversation(change.conversationId);
   });
   agentConfiguration.subscribeSummary((id) => {
-    const summary = storage.conversations.getSummary(id);
-    if (summary) core.publishAgentSummary(id);
+    if (storage.conversations.getSummary(id)) core.publishAgentSummary(id);
   });
 
   const applicationDefaults = async (projectId: string) => {

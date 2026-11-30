@@ -1,5 +1,6 @@
 export * from "./model-registry.js";
 export * from "./model-streaming.js";
+export * from "./cache-warming.js";
 export * from "./provider-errors.js";
 export * from "./resolution.js";
 export * from "./scripted-provider.js";

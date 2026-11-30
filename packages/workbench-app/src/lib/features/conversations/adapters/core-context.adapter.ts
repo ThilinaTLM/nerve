@@ -150,7 +150,14 @@ export function conversationContext(
     activeConversation: conversationView(snapshot),
     conversationAgents,
     agentActivities,
-    conversationUsage: summarizeConversationUsage(events.map(eventEntry)),
+    conversationUsage: summarizeConversationUsage(
+      events.map(eventEntry),
+      events.flatMap((event) =>
+        event.type === "system_event" && event.payload.subtype === "cache_warm"
+          ? [{ ...event.payload.usage, cost: event.payload.usage.cost.total }]
+          : [],
+      ),
+    ),
     contextUsage: {
       tokens,
       contextWindow,

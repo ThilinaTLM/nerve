@@ -28,6 +28,14 @@ Projection converts the selected path into model messages. The harness converts 
 
 Tool results follow the originating assistant's blocks in content order, even when responses persisted in completion order. Missing or mismatched responses produce synthetic interrupted results so the provider receives valid assistant/result pairs. Direct user-command results included in context become user content because they have no model-issued tool request to answer. Image files are resolved during request preparation to keep binary content out of event payloads.
 
+## Prompt cache warming
+
+Provider prompt caches expire after a few minutes. A long tool, async bash command, sub-agent wait or reply pause would otherwise make the next request rewrite the whole prefix at the cache-write price. After each successful request, `CacheWarmer` keeps that request's exact context and options in memory. Shortly before the cache expires it replays the request with a one-token cap, through pi's warming policy: lifetime, delay, replayability and the warm-or-stop cost decision.
+
+The phase is re-read when a refresh is due. A conversation is `streaming` while its execution is open or while async bash commands or sub-agents it started still run. It is `idle` once the run settles or while it waits on an approval or question. A finished sub-agent never warms. The home setting `cacheWarming` (`off`, `streaming` (the default), `idle`) chooses which phases warm. Warming stops when a real request starts (an in-flight refresh is aborted first), when the conversation is paused, deleted, compacted or its head changes, when its model changes, or at daemon shutdown. A failed refresh only drops the entry.
+
+Each refresh appends a `cache_warm` system event (`llmRepresentation: "none"`) carrying its usage. It never reaches model context or the transcript, does not reorder conversation lists, and counts toward the conversation's usage and cost.
+
 ## Compaction
 
 Compaction appends a summary and a retained-history boundary. Original events stay available for browsing and branching, because it changes context selection, not stored history.
@@ -58,3 +66,4 @@ Files are copied before the rows commit in one transaction; a crash in between l
 | Head-selection safety                  | [`ConversationService.selectHead`](../../../packages/conversation-core/src/conversations/conversation.service.ts)      |
 | Forking                                | [`ConversationForker`](../../../packages/conversation-core/src/conversations/conversation-fork.ts)                     |
 | Execution transitions                  | [`StatusService`](../../../packages/conversation-core/src/runtime/status.ts)                                           |
+| Prompt cache warming                   | [`CacheWarmer`](../../../packages/conversation-core/src/runtime/cache-warmer.ts)                                       |

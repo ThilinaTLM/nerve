@@ -53,14 +53,18 @@ export class ConversationEventRepository {
       SELECT id FROM conversation WHERE id = ?
       UNION SELECT c.id FROM conversation c JOIN agents a ON c.parent_conversation_id = a.id
     ) SELECT a.id = ? AS is_own, COUNT(DISTINCT a.id) AS agent_count,
-      COUNT(e.id) AS responseCount,
-      COALESCE(SUM(json_extract(e.payload, '$.usage.input')), 0) AS input,
-      COALESCE(SUM(json_extract(e.payload, '$.usage.output')), 0) AS output,
-      COALESCE(SUM(json_extract(e.payload, '$.usage.cacheRead')), 0) AS cacheRead,
-      COALESCE(SUM(json_extract(e.payload, '$.usage.cacheWrite')), 0) AS cacheWrite,
+      COALESCE(SUM(e.event_type = 'assistant_message'), 0) AS responseCount,
+      COALESCE(SUM(e.event_type = 'system_event'), 0) AS cacheWarmCount,
+      COALESCE(SUM(CASE WHEN e.event_type = 'system_event'
+        THEN json_extract(e.payload, '$.usage.cost.total') END), 0) AS cacheWarmCost,
+      COALESCE(SUM(CASE WHEN e.event_type = 'assistant_message' THEN json_extract(e.payload, '$.usage.input') END), 0) AS input,
+      COALESCE(SUM(CASE WHEN e.event_type = 'assistant_message' THEN json_extract(e.payload, '$.usage.output') END), 0) AS output,
+      COALESCE(SUM(CASE WHEN e.event_type = 'assistant_message' THEN json_extract(e.payload, '$.usage.cacheRead') END), 0) AS cacheRead,
+      COALESCE(SUM(CASE WHEN e.event_type = 'assistant_message' THEN json_extract(e.payload, '$.usage.cacheWrite') END), 0) AS cacheWrite,
       COALESCE(SUM(json_extract(e.payload, '$.usage.cost.total')), 0) AS cost
       FROM agents a LEFT JOIN conversation_event e ON e.conversation_id = a.id
-        AND e.event_type = 'assistant_message'
+        AND (e.event_type = 'assistant_message' OR (e.event_type = 'system_event'
+          AND json_extract(e.payload, '$.subtype') = 'cache_warm'))
       GROUP BY is_own`)
       .all(conversationId, conversationId);
     if (!rows.length)
@@ -79,6 +83,8 @@ export class ConversationEventRepository {
         cacheWrite,
         totalTokens: input + cacheRead + cacheWrite + output,
         cost: Number(row?.cost ?? 0),
+        cacheWarmCount: Number(row?.cacheWarmCount ?? 0),
+        cacheWarmCost: Number(row?.cacheWarmCost ?? 0),
       };
     };
     const own = summary(true);
@@ -169,12 +175,16 @@ export class ConversationEventRepository {
             : input.previousEventId,
       });
       this.insert(event);
+      // Cache refreshes are bookkeeping, not activity: they must not reorder conversation lists.
+      const touches = !(
+        event.type === "system_event" && event.payload.subtype === "cache_warm"
+      );
       this.db.sqlite
-        .prepare(`UPDATE conversation SET head_event_id = ?, updated_at = ?,
+        .prepare(`UPDATE conversation SET head_event_id = ?, updated_at = COALESCE(?, updated_at),
         last_user_message_at = CASE WHEN ? = 'user_message' THEN ? ELSE last_user_message_at END WHERE id = ?`)
         .run(
           event.id,
-          event.createdAt,
+          touches ? event.createdAt : null,
           event.type,
           event.createdAt,
           event.conversationId,
@@ -317,22 +327,38 @@ export class ConversationEventRepository {
     return event?.type === "tool_call_response" ? event : null;
   }
 
+  /** Cache refreshes are left out; their successors link to the nearest kept ancestor. */
   treeNodes(conversationId: string): EventTreeNode[] {
-    return this.db.sqlite
+    // Sequence order visits every predecessor before its successors.
+    const hidden = new Map<string, string | null>();
+    const nodes: EventTreeNode[] = [];
+    for (const row of this.db.sqlite
       .prepare(
         "SELECT * FROM conversation_event WHERE conversation_id = ? ORDER BY sequence",
       )
-      .all(conversationId)
-      .map((row) => {
-        const event = this.mapEvent(row);
-        return {
-          id: event.id,
-          previousEventId: event.previousEventId,
-          type: event.type,
-          preview: preview(event),
-          createdAt: event.createdAt,
-        };
+      .iterate(conversationId)) {
+      const event = this.mapEvent(row);
+      const previous = event.previousEventId;
+      const previousEventId =
+        previous !== null && hidden.has(previous)
+          ? hidden.get(previous)!
+          : previous;
+      if (
+        event.type === "system_event" &&
+        event.payload.subtype === "cache_warm"
+      ) {
+        hidden.set(event.id, previousEventId);
+        continue;
+      }
+      nodes.push({
+        id: event.id,
+        previousEventId,
+        type: event.type,
+        preview: preview(event),
+        createdAt: event.createdAt,
       });
+    }
+    return nodes;
   }
 }
 
@@ -382,7 +408,9 @@ function preview(event: ConversationEvent): string {
       text =
         event.payload.subtype === "execution_state"
           ? event.payload.transition
-          : event.payload.text;
+          : event.payload.subtype === "cache_warm"
+            ? "Prompt cache refreshed"
+            : event.payload.text;
       break;
     case "tool_call_response":
       text = `${event.payload.toolName}: ${event.payload.outcome}`;

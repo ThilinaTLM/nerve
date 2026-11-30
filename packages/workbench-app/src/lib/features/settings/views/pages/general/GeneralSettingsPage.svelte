@@ -8,8 +8,15 @@ import { clampThinkingLevelForModel } from "$lib/presentation/state/thinking-lev
 import ArrowRight from "@lucide/svelte/icons/arrow-right";
 import type { ModelSelection, ThinkingLevel } from "@nervekit/contracts/models";
 import type { LeadSettingsOverrides } from "@nervekit/contracts/agent-configuration";
-import { defaultSettings } from "@nervekit/contracts/settings";
+import {
+  cacheWarmingModeSchema,
+  defaultSettings,
+  type CacheWarmingMode,
+} from "@nervekit/contracts/settings";
 import SelectField from "@nervekit/ui-kit/components/composites/select-field";
+import { FieldRow } from "@nervekit/ui-kit/components/composites/page";
+import type { SettingsChange } from "../settings-change";
+import { cacheWarmingOptions } from "./cache-warming-options";
 import { Input } from "@nervekit/ui-kit/components/ui/input";
 import { Skeleton } from "@nervekit/ui-kit/components/ui/skeleton";
 import { Switch } from "@nervekit/ui-kit/components/ui/switch";
@@ -45,14 +52,25 @@ let {
   projectName,
   models = [],
   authProviders = [],
+  settingsDraft,
+  onSettingsChange,
 }: {
   /** The open project; without one the page has a single (User) column. */
   projectId?: string;
   projectName?: string;
   models?: ModelInfo[];
   authProviders?: AuthProviderMetadata[];
-  settingsDraft?: Settings;
+  /** Home settings; the user-only sections (prompt cache) edit it. */
+  settingsDraft: Settings;
+  onSettingsChange?: SettingsChange;
 } = $props();
+function setCacheWarming(next: string) {
+  const parsed = cacheWarmingModeSchema.safeParse(next);
+  if (!parsed.success || parsed.data === settingsDraft.cacheWarming) return;
+  const cacheWarming: CacheWarmingMode = parsed.data;
+  settingsDraft.cacheWarming = cacheWarming;
+  onSettingsChange?.({ cacheWarming }, { immediate: true });
+}
 const layered = $derived(!!projectId && !!projectName);
 /** The project's column is shown next to User (header switch); otherwise the page is User-only. */
 const columns = $derived(layered && projectColumns.general);
@@ -677,3 +695,25 @@ const reasoningConflict = $derived(
     {/if}
   </SettingsSection>
 {/if}
+
+<SettingsSection
+  id="prompt-cache"
+  title="Prompt cache"
+  description={columns ? "Applies to every project." : undefined}
+  info="During long pauses Nerve resends the conversation's last request, capped at one output token, so the provider keeps it cached. Each refresh costs a cache read, usually much less than writing the cache again, and is included in the conversation's cost."
+  divided
+>
+  <FieldRow
+    label="Keep the cache warm"
+    description="Refreshes just before the provider's cache would expire."
+  >
+    {#snippet control()}
+      <SelectField
+        items={cacheWarmingOptions}
+        value={settingsDraft.cacheWarming}
+        ariaLabel="Keep the prompt cache warm"
+        onValueChange={setCacheWarming}
+      />
+    {/snippet}
+  </FieldRow>
+</SettingsSection>

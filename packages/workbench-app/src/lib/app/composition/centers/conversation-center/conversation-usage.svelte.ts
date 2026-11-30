@@ -12,7 +12,8 @@ export type ConversationUsageDependencies = {
   conversationId: () => string | undefined;
   /** Fetch while the pane is active and connected. */
   enabled: () => boolean;
-  responseCount: () => number;
+  /** Recorded responses and prompt cache refreshes; each one changes usage. */
+  usageEventCount: () => number;
   /** Window reported by the conversation context, if known. */
   contextWindow: () => number | undefined;
   selectedModelKey: () => string;
@@ -52,9 +53,9 @@ export class ConversationUsage {
         this.open,
       );
     });
-    // Each new response changes recorded usage.
+    // Each new response or cache refresh changes recorded usage.
     $effect(() => {
-      void deps.responseCount();
+      void deps.usageEventCount();
       untrack(() => this.#controller.invalidate());
     });
     $effect(() => () => this.#controller.dispose());

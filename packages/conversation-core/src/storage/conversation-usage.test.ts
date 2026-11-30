@@ -40,6 +40,12 @@ test("usage aggregates all retained branches and recursive agents without double
     ])
       insert.run(id, agent, "assistant_message", payload);
     insert.run("non-response", "lead", "compaction", payload);
+    insert.run(
+      "notice",
+      "lead",
+      "system_event",
+      JSON.stringify({ ...JSON.parse(payload), subtype: "notification" }),
+    );
     const usage = repo.getUsage("lead");
     assert.deepEqual(usage.own, {
       responseCount: 2,
@@ -49,6 +55,8 @@ test("usage aggregates all retained branches and recursive agents without double
       cacheWrite: 4,
       totalTokens: 40,
       cost: 0.5,
+      cacheWarmCount: 0,
+      cacheWarmCost: 0,
     });
     assert.deepEqual(usage.subagents, usage.own);
     assert.equal(usage.total.totalTokens, 80);
@@ -62,6 +70,27 @@ test("usage aggregates all retained branches and recursive agents without double
     assert.equal(repo.getUsage("lead").subagentCount, 2);
     assert.equal(repo.getUsage("lead").total.totalTokens, 60);
     assert.equal(repo.getUsage("empty").total.responseCount, 0);
+    insert.run(
+      "warm",
+      "lead",
+      "system_event",
+      JSON.stringify({
+        subtype: "cache_warm",
+        usage: {
+          input: 0,
+          output: 1,
+          cacheRead: 30,
+          cacheWrite: 0,
+          cost: { total: 0.05 },
+        },
+      }),
+    );
+    const warmed = repo.getUsage("lead").own;
+    assert.equal(warmed.responseCount, 2);
+    assert.equal(warmed.cacheWarmCount, 1);
+    assert.equal(warmed.cacheWarmCost, 0.05);
+    assert.equal(warmed.cacheRead, 6);
+    assert.equal(warmed.cost, 0.55);
   } finally {
     db.close();
   }

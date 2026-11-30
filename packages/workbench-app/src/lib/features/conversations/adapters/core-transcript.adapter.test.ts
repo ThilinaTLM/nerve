@@ -12,6 +12,7 @@ Object.defineProperty(globalThis, "$state", {
 });
 const { conversationTranscript, committedTranscript, liveTranscript } =
   await import("./core-transcript.adapter");
+const { visibleHeadEventId } = await import("./cache-warm-events");
 Reflect.deleteProperty(globalThis, "$state");
 
 const createdAt = "2026-10-24T10:00:00.000Z";
@@ -138,4 +139,63 @@ test("live blocks never feed the committed projection", () => {
     }),
     undefined,
   );
+});
+
+function cacheWarm(
+  id: string,
+  previousEventId: string | null,
+): TransferredConversationEvent {
+  const usage = {
+    input: 1,
+    output: 1,
+    cacheRead: 100,
+    cacheWrite: 0,
+    totalTokens: 102,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.01 },
+  };
+  return {
+    id,
+    conversationId: "conversation",
+    previousEventId,
+    turnId: null,
+    inputId: null,
+    sequence: 1,
+    createdAt,
+    type: "system_event",
+    llmRepresentation: "none",
+    payload: {
+      subtype: "cache_warm",
+      usage,
+      api: "anthropic-messages",
+      provider: "anthropic",
+      model: "claude",
+    },
+  };
+}
+
+test("cache refreshes never reach the transcript or the history tree", () => {
+  const reply = { ...notice("reply", "x"), previousEventId: null };
+  const warm1 = cacheWarm("warm-1", "reply");
+  const warm2 = cacheWarm("warm-2", "warm-1");
+  const next = { ...notice("next", "x"), previousEventId: "warm-2" };
+  const branch = { ...notice("branch", "x"), previousEventId: "warm-1" };
+  const events = [reply, warm1, warm2, next, branch];
+  const result = committedTranscript({ snapshot, events });
+  assert.deepEqual(
+    result.entries.map((entry) => entry.id),
+    ["reply", "next", "branch"],
+  );
+  assert.deepEqual(
+    result.treeNodes.map((node) => [
+      node.entry.id,
+      node.entry.parentEntryId,
+      node.childEntryIds,
+    ]),
+    [
+      ["reply", undefined, ["next", "branch"]],
+      ["next", "reply", []],
+      ["branch", "reply", []],
+    ],
+  );
+  assert.equal(visibleHeadEventId([reply, warm1, warm2]), "reply");
 });

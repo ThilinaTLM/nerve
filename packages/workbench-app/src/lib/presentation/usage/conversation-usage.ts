@@ -39,24 +39,58 @@ export function emptyConversationUsage(): ConversationUsageSummary {
     cacheWrite: 0,
     totalTokens: 0,
     cost: 0,
+    cacheWarmCount: 0,
+    cacheWarmCost: 0,
   };
 }
 
+type EntryUsage = NonNullable<ConversationEntry["usage"]>;
+
+/**
+ * Totals of the responses in `entries`; `cacheWarms` (prompt cache refreshes)
+ * add only to the cost, like the daemon's summary, so cache-health ratios
+ * describe real responses.
+ */
 export function summarizeConversationUsage(
   entries: readonly Pick<ConversationEntry, "usage">[],
+  cacheWarms: readonly EntryUsage[] = [],
 ): ConversationUsageSummary {
   const summary = emptyConversationUsage();
+  const add = (usage: EntryUsage) => {
+    summary.input += usage.input;
+    summary.output += usage.output;
+    summary.cacheRead += usage.cacheRead;
+    summary.cacheWrite += usage.cacheWrite;
+    summary.totalTokens += usage.totalTokens;
+    summary.cost += usage.cost;
+  };
   for (const entry of entries) {
     if (!entry.usage) continue;
     summary.responseCount += 1;
-    summary.input += entry.usage.input;
-    summary.output += entry.usage.output;
-    summary.cacheRead += entry.usage.cacheRead;
-    summary.cacheWrite += entry.usage.cacheWrite;
-    summary.totalTokens += entry.usage.totalTokens;
-    summary.cost += entry.usage.cost;
+    add(entry.usage);
+  }
+  for (const usage of cacheWarms) {
+    summary.cacheWarmCount += 1;
+    summary.cacheWarmCost += usage.cost;
+    summary.cost += usage.cost;
   }
   return summary;
+}
+
+/** The muted note under usage totals that include prompt cache refreshes. */
+export function cacheWarmNote(
+  usage: Pick<ConversationUsageSummary, "cacheWarmCount" | "cacheWarmCost">,
+): string | undefined {
+  const count = usage.cacheWarmCount;
+  if (count <= 0) return undefined;
+  const refreshes = `${count.toLocaleString()} prompt cache ${count === 1 ? "refresh" : "refreshes"}`;
+  return usage.cacheWarmCost > 0
+    ? `Includes ${formatCostUsd(usage.cacheWarmCost)} for ${refreshes}`
+    : `Includes ${refreshes}`;
+}
+
+function formatCostUsd(cost: number): string {
+  return cost < 0.01 ? "<$0.01" : `$${cost.toFixed(2)}`;
 }
 
 export function conversationUsageMetrics(

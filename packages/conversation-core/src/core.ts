@@ -3,7 +3,12 @@ import { ReferenceExtraction } from "./conversations/references/reference-extrac
 import { publishSummary } from "./runtime/publish-summary.js";
 import type { AgentConfigurationPort } from "./configuration.js";
 import { createId } from "@nervekit/contracts";
-import { storedToolResultSchema } from "@nervekit/contracts/core";
+import {
+  cacheWarmPayloadSchema,
+  storedToolResultSchema,
+} from "@nervekit/contracts/core";
+import type { CacheWarmingMode } from "@nervekit/contracts/settings";
+import { streamSimpleWithModel } from "@nervekit/harness/models";
 import type { TransferredConversationEvent } from "@nervekit/contracts/core";
 import { submitInputRequestSchema } from "@nervekit/contracts/core";
 import type {
@@ -50,6 +55,7 @@ import {
   type ExecutionFinished,
 } from "./runtime/conversation-runner.js";
 import { ModelTurn } from "./runtime/model-turn.js";
+import { CacheWarmer, type CacheWarmerTimers } from "./runtime/cache-warmer.js";
 import { recoverCore } from "./runtime/recovery.js";
 import { CompactionOperations } from "./runtime/compaction-operations.js";
 import { ConversationScheduler } from "./runtime/scheduler.js";
@@ -78,6 +84,13 @@ export interface ConversationCoreOptions {
   coreTools?: Iterable<CoreToolHandler>;
   readPlan?: CoreToolHandlerOptions["readPlan"];
   planApprovalProfile?: CoreToolHandlerOptions["planApprovalProfile"];
+  /** Prompt cache refreshes during pauses; off when absent. */
+  cacheWarming?: {
+    mode(): CacheWarmingMode;
+    debug?(message: string, details: Record<string, unknown>): void;
+    timers?: CacheWarmerTimers;
+    stream?: ConstructorParameters<typeof CacheWarmer>[0]["stream"];
+  };
 }
 export interface ContextUsage {
   tokens: number;
@@ -106,6 +119,7 @@ export class ConversationCore {
   private readonly scheduler: ConversationScheduler;
   private readonly runner: ConversationRunner;
   private readonly modelTurn: ModelTurn;
+  private readonly cacheWarmer: CacheWarmer;
   private readonly status: StatusService;
   private readonly forker: ConversationForker;
   private readonly creations = new Map<string, Promise<ConversationSnapshot>>();
@@ -142,6 +156,13 @@ export class ConversationCore {
       gitRemotes: options.gitRemotes,
     });
     const emit = (change: CoreChange) => {
+      // The cached prefix no longer matches what the next request will send.
+      if (
+        change.kind === "conversation_deleted" ||
+        change.kind === "head_changed" ||
+        (change.kind === "event_appended" && change.event.type === "compaction")
+      )
+        this.cacheWarmer?.cancel(change.conversationId);
       if (change.kind === "event_appended") {
         const task = references
           .committed(change.event)
@@ -233,12 +254,14 @@ export class ConversationCore {
         };
       },
     });
+    this.cacheWarmer = this.createCacheWarmer(emit, now);
     this.modelTurn = new ModelTurn(
       options.models,
       options.configuration,
       () => [...this.coreTools.values()].map((handler) => handler.definition),
       emit,
       this.assets,
+      this.cacheWarmer,
     );
     this.runner = new ConversationRunner({
       assets: this.assets,
@@ -305,6 +328,67 @@ export class ConversationCore {
       this.registerCoreTool(handler);
     for (const handler of options.coreTools ?? [])
       this.registerCoreTool(handler);
+  }
+  private createCacheWarmer(
+    emit: (change: CoreChange) => void,
+    now: () => string,
+  ): CacheWarmer {
+    const { storage, configuration, models, cacheWarming } = this.options;
+    return new CacheWarmer({
+      mode: () => cacheWarming?.mode() ?? "off",
+      debug: cacheWarming?.debug,
+      timers: cacheWarming?.timers,
+      stream: cacheWarming?.stream ?? streamSimpleWithModel,
+      phase: (id) => {
+        const conversation = storage.conversations.get(id);
+        if (!conversation || conversation.paused) return;
+        // A person may not answer before the entry expires, so these waits count as idle.
+        if (
+          storage.toolCalls
+            .list(id)
+            .some(
+              (call) =>
+                call.state === "awaiting_approval" ||
+                call.state === "awaiting_input",
+            )
+        )
+          return "idle";
+        // Async bash commands and sub-agents wake the conversation when they finish.
+        if (openExecutionId(storage, id) || this.tasks.hasRunning(id))
+          return "streaming";
+        // A finished sub-agent is only resumed by its lead, which rarely happens.
+        return conversation.parentConversationId ? undefined : "idle";
+      },
+      credentials: async (id, selection) => {
+        const { model } = await configuration.captureCompaction(id);
+        if (
+          model.provider !== selection.provider ||
+          model.modelId !== selection.modelId
+        )
+          return;
+        const { apiKey, headers } = await models.resolve(selection);
+        return { apiKey, headers };
+      },
+      persist: (id, message) => {
+        const event = storage.events.append({
+          id: createId("evt"),
+          conversationId: id,
+          type: "system_event",
+          llmRepresentation: "none",
+          turnId: null,
+          inputId: null,
+          payload: cacheWarmPayloadSchema.parse({
+            subtype: "cache_warm",
+            usage: message.usage,
+            api: message.api,
+            provider: message.provider,
+            model: message.model,
+          }),
+          createdAt: now(),
+        });
+        emit({ kind: "event_appended", conversationId: id, event });
+      },
+    });
   }
   publishAgentSummary(id: string): void {
     publishSummary(this.options.storage, this.emit, id);
@@ -517,6 +601,7 @@ export class ConversationCore {
     return this.conversations.delete(id);
   }
   pause(id: string) {
+    this.cacheWarmer.cancel(id);
     this.scheduler.pause(id);
   }
   resume(id: string) {
@@ -620,6 +705,7 @@ export class ConversationCore {
   }
   private async shutdown(): Promise<void> {
     if (this.starting) await this.starting;
+    this.cacheWarmer.close();
     await this.scheduler.close();
     await this.asyncBash.cancelForConversations(
       this.options.storage.conversations

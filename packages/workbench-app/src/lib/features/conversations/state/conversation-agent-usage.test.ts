@@ -15,6 +15,8 @@ function result(subagentCount = 0): ConversationAgentUsage {
     cacheWrite: 3,
     totalTokens: 20,
     cost: 0,
+    cacheWarmCount: 0,
+    cacheWarmCost: 0,
   };
   return { own: summary, subagents: summary, total: summary, subagentCount };
 }

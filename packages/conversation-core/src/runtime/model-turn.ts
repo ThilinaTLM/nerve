@@ -14,6 +14,7 @@ import type { ToolDefinition } from "@nervekit/tools/catalog";
 import { buildModelMessages } from "../context/index.js";
 import type { ModelPort } from "../ports.js";
 import { abortable } from "./abortable.js";
+import type { CacheWarmer } from "./cache-warmer.js";
 import type { CoreEmitter } from "./core-change.js";
 
 export interface ModelTurnInput {
@@ -53,6 +54,7 @@ export class ModelTurn {
     private readonly coreDefinitions: () => ToolDefinition[],
     private readonly emit: CoreEmitter,
     private readonly assets?: AssetStore,
+    private readonly cacheWarmer?: CacheWarmer,
   ) {}
   async prepareRequest(input: ModelTurnInput) {
     // The host owns scoped settings. SQL config is context-only, never model authority.
@@ -147,13 +149,15 @@ export class ModelTurn {
       };
       const signal = AbortSignal.any([input.signal, active.controller.signal]);
       this.activeRequests.set(id, active);
+      // A refresh must never overlap a real request of the same conversation.
+      this.cacheWarmer?.cancel(id);
+      const options = { reasoning: prepared.reasoning, sessionId: id };
       try {
         const stream = streamSimpleWithModel(resolved.model, context, {
           apiKey: resolved.apiKey,
           headers: resolved.headers,
           signal,
-          reasoning: prepared.reasoning,
-          sessionId: id,
+          ...options,
         });
         const consume = async () => {
           const argumentDrafts = new Map<number, string>();
@@ -199,6 +203,18 @@ export class ModelTurn {
         };
         const result = await abortable(consume(), signal);
         input.signal.throwIfAborted();
+        if (
+          result &&
+          result.stopReason !== "error" &&
+          result.stopReason !== "aborted"
+        )
+          this.cacheWarmer?.record(id, {
+            selection: prepared.model,
+            model: resolved.model,
+            context,
+            options,
+            usage: result.usage,
+          });
         return result!;
       } catch (error) {
         // Stop always wins, including a stop racing a manual retry.
