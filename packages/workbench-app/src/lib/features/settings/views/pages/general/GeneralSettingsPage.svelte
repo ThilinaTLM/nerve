@@ -32,6 +32,7 @@ import { CreationPreferencesState } from "../../../state/creation-preferences.sv
 import ModelPicker from "$lib/presentation/model-picker/ModelPicker.svelte";
 import {
   LayerRow,
+  SettingsRowGroup,
   SettingsSection,
   SplitColumns,
   type SettingsLayer,
@@ -678,47 +679,57 @@ const reasoningConflict = $derived(
     divided
     splitLabels={columns ? splitLabels : undefined}
   >
-    {@render toggleRow("auto", "Auto-compact")}
-    {#if autoAnywhere}
-      {@render selectRow(
-        "strategy",
-        "Compaction strategy",
-        compactionProfileItems,
-        "Every strategy keeps about 10,000 tokens of recent messages.",
+    <SettingsRowGroup>
+      {@render toggleRow(
+        "auto",
+        "Auto-compact",
+        "Summarizes older messages near the context limit and keeps about 10,000 tokens of recent ones.",
       )}
-      {#if customAnywhere}
-        <LayerRow
-          label="Compact at"
-          description="60–90% of the context used."
-          projectName={columns ? projectName : undefined}
-          overriddenIn={overridden("percent")}
-          {...resets("percent", (v) => `${v.compaction.customTriggerPercent}%`)}
-        >
-          {#snippet user()}{@render percentInput(
-              "user",
-              userValues,
-              false,
-            )}{/snippet}
-          {#snippet project()}{@render percentInput(
-              "project",
-              pv,
-              locked,
-            )}{/snippet}
-        </LayerRow>
+      {#if autoAnywhere}
+        {@render selectRow(
+          "strategy",
+          "Compaction strategy",
+          compactionProfileItems,
+        )}
+        {#if customAnywhere}
+          <LayerRow
+            label="Compact at"
+            description="60–90% of the context used."
+            projectName={columns ? projectName : undefined}
+            overriddenIn={overridden("percent")}
+            {...resets(
+              "percent",
+              (v) => `${v.compaction.customTriggerPercent}%`,
+            )}
+          >
+            {#snippet user()}{@render percentInput(
+                "user",
+                userValues,
+                false,
+              )}{/snippet}
+            {#snippet project()}{@render percentInput(
+                "project",
+                pv,
+                locked,
+              )}{/snippet}
+          </LayerRow>
+        {/if}
       {/if}
-    {/if}
-    {@render toggleRow(
-      "clear",
-      "Clear old tool output",
-      "Replaces older large output with a note pointing to its saved file.",
-    )}
-    {#if clearAnywhere}
-      {@render selectRow(
-        "clearMode",
-        "Clearing strategy",
-        toolOutputClearingModeOptions,
+    </SettingsRowGroup>
+    <SettingsRowGroup>
+      {@render toggleRow(
+        "clear",
+        "Clear old tool output",
+        "Replaces older large output with a note pointing to its saved file.",
       )}
-    {/if}
+      {#if clearAnywhere}
+        {@render selectRow(
+          "clearMode",
+          "Clearing strategy",
+          toolOutputClearingModeOptions,
+        )}
+      {/if}
+    </SettingsRowGroup>
   </SettingsSection>
 
   <SettingsSection
@@ -728,17 +739,19 @@ const reasoningConflict = $derived(
     divided
     splitLabels={columns ? splitLabels : undefined}
   >
-    {@render toggleRow(
-      "warm",
-      "Keep the cache warm",
-      "Refreshes just before the provider's cache would expire.",
-    )}
-    {#if warmAnywhere}
-      {@render selectRow(
-        "warmMode",
-        "When to refresh",
-        cacheWarmingModeOptions,
+    <SettingsRowGroup>
+      {@render toggleRow(
+        "warm",
+        "Keep the cache warm",
+        "Refreshes just before the provider's cache would expire.",
       )}
-    {/if}
+      {#if warmAnywhere}
+        {@render selectRow(
+          "warmMode",
+          "When to refresh",
+          cacheWarmingModeOptions,
+        )}
+      {/if}
+    </SettingsRowGroup>
   </SettingsSection>
 {/if}

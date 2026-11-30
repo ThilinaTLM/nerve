@@ -56,6 +56,8 @@ Page actions (New …, Reload) go in the page header right of the title through 
 
 `SettingsSection` draws its body as a bordered `card` (`rounded-lg`) with the heading outside, above it; the surface, not a rule, separates sections. Pass `divided` for rows: the body becomes `divide-y divide-border` with no padding and `FieldRow` pads itself (`min-h-12 px-3 py-2`). From the `@md/page` container width rows use a fixed 14rem control column, so controls align across rows and sections; narrower panes stack.
 
+A switch and the rows that refine it while it is on (a strategy or mode) are one setting: wrap them in `SettingsRowGroup`, so the section's rule falls between settings, not inside one. The switch row carries the description; refining rows rely on their options' details.
+
 Put controls directly in the row's `control` snippet: Select, Input with suffix, Switch; do not pair a value with a "Change" button. Nested cards read the `data-page-surface` contract and sit flush (`PageList`, `PageEmptyState variant="card"`, the model catalog). Group related controls into few sections.
 
 ## Lists
