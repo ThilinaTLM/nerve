@@ -595,3 +595,31 @@ test("grouped replacement resets id-based read and attention without daemon fail
   assert.equal(attention.update(ctx.entries, false), false);
   assert.deepEqual(ctx.failures, []);
 });
+
+test("client work reports progress and its outcome, and is dismissed locally", () => {
+  const ctx = setup();
+  const handle = ctx.controller.startLocal({
+    kind: "files.copy",
+    title: "Copying 2 items",
+    cancellable: true,
+  });
+  assert.equal(ctx.entries[0]?.status, "running");
+  assert.equal(ctx.entries[0]?.actions.cancel, true);
+  handle.update({ message: "a.ts", progress: { completed: 1, total: 2 } });
+  assert.deepEqual(ctx.entries[0]?.progress, { completed: 1, total: 2 });
+  assert.ok(ctx.controller.isClientNotice(handle.id));
+  handle.finish({
+    status: "failed",
+    title: "Copied 1 of 2 items",
+    message: "Denied",
+  });
+  const finished = ctx.entries[0]!;
+  assert.equal(finished.status, "failed");
+  assert.equal(finished.error?.message, "Denied");
+  assert.equal(finished.actions.cancel, false);
+  // A finished entry no longer changes.
+  handle.update({ title: "late" });
+  assert.equal(ctx.entries[0]?.title, "Copied 1 of 2 items");
+  ctx.controller.dismissLocal(handle.id);
+  assert.equal(ctx.entries.length, 0);
+});

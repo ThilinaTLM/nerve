@@ -13,11 +13,7 @@ import {
   STATUS_BAR_CHIP_BUTTON,
   type DockToggle,
 } from "$lib/presentation/shell";
-import type {
-  MaintenanceOperation,
-  LaunchRecord,
-  StatusResponse,
-} from "$lib/api";
+import type { LaunchRecord, StatusResponse } from "$lib/api";
 import type { ProjectRecord } from "$lib/domain/projects/sidebar-view-models";
 import type { SubscriptionUsageEntry } from "$lib/features/usage";
 import { tildePath } from "$lib/domain/filesystem/project-path";
@@ -25,7 +21,6 @@ import type { LatestRelease } from "@nervekit/contracts/status";
 import StatusPopover from "./StatusPopover.svelte";
 import { SubscriptionUsageChip } from "$lib/features/usage";
 import LayoutControl from "./LayoutControl.svelte";
-import MaintenanceStatus from "./MaintenanceStatus.svelte";
 
 type GitStatus = {
   branch: string;
@@ -52,13 +47,11 @@ type Props = {
   status?: StatusResponse;
   /** The newest stable release, for the version line of the daemon popover. */
   latestRelease?: LatestRelease;
-  maintenanceOperation?: MaintenanceOperation | null;
   homeDir?: string;
   zoomLevel?: number;
   dockToggles?: DockToggle[];
   phone?: boolean;
   onZoomLevelChange?: (level: number) => void;
-  onCancelMaintenance?: () => void;
 };
 
 let {
@@ -72,13 +65,11 @@ let {
   subscriptionUsages = [],
   status,
   latestRelease,
-  maintenanceOperation,
   homeDir,
   zoomLevel = 0,
   dockToggles = [],
   phone = false,
   onZoomLevelChange,
-  onCancelMaintenance,
 }: Props = $props();
 
 const activeLaunches = $derived(
@@ -216,13 +207,6 @@ function gitStatusTitle(status: GitStatus): string {
       class="inline-flex items-center gap-0.5"
       data-tour-id="status-controls"
     >
-      {#if maintenanceOperation}
-        <MaintenanceStatus
-          operation={maintenanceOperation}
-          onCancel={() => onCancelMaintenance?.()}
-        />
-      {/if}
-
       <SubscriptionUsageChip usages={subscriptionUsages} compact={phone} />
 
       {#if !phone}

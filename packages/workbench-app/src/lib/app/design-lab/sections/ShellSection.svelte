@@ -30,9 +30,14 @@ import ReviewMarker from "$lib/presentation/activity/ReviewMarker.svelte";
 import type {
   IslandConversationRow,
   IslandTrustRow,
+  IslandWorkRow,
 } from "$lib/presentation/activity/attention-island";
 import UpdateIndicator from "$lib/app/shell/UpdateIndicator.svelte";
+import Copy from "@lucide/svelte/icons/copy";
+import FolderInput from "@lucide/svelte/icons/folder-input";
 import Library from "@lucide/svelte/icons/library";
+import Trash2 from "@lucide/svelte/icons/trash-2";
+import Wrench from "@lucide/svelte/icons/wrench";
 import MessageCircleQuestionMark from "@lucide/svelte/icons/message-circle-question-mark";
 import Shield from "@lucide/svelte/icons/shield";
 import ShieldQuestionMark from "@lucide/svelte/icons/shield-question-mark";
@@ -140,6 +145,56 @@ function replayMarker(): void {
   markerTimer = setTimeout(() => (markerPulsing = false), 4000);
 }
 let islandExpanded = $state(true);
+let workExpanded = $state(true);
+
+const islandWork: IslandWorkRow[] = [
+  {
+    key: "work:copy",
+    title: "Copying 12 items",
+    detail: "src/components/Button.svelte",
+    status: "running",
+    progress: { completed: 3, total: 12 },
+    cancellable: true,
+    undoable: false,
+    icon: Copy,
+  },
+  {
+    key: "work:cleanup",
+    title: "Clean storage",
+    detail: "Deleting conversation history",
+    status: "running",
+    progress: { completed: 7, total: 12 },
+    cancellable: true,
+    undoable: false,
+    icon: Wrench,
+    facts: ["3 conversations removed", "5 launch records removed"],
+  },
+];
+const islandTrash: IslandWorkRow = {
+  key: "work:trash",
+  title: "Moving \u201cnode_modules\u201d to trash",
+  status: "running",
+  cancellable: false,
+  undoable: false,
+  icon: Trash2,
+};
+const islandMoved: IslandWorkRow = {
+  key: "work:moved",
+  title: "Moved 8 items",
+  status: "succeeded",
+  cancellable: false,
+  undoable: true,
+  icon: FolderInput,
+};
+const islandFailed: IslandWorkRow = {
+  key: "work:failed",
+  title: "Moved 5 of 8 items",
+  detail: "Permission denied",
+  status: "failed",
+  cancellable: false,
+  undoable: false,
+  icon: FolderInput,
+};
 
 /* ----------------------------- Panel views ----------------------------- */
 
@@ -555,6 +610,129 @@ function openWhileVisible(
           onExpand={() => (islandExpanded = true)}
           onCollapse={() => (islandExpanded = false)}
           onLater={() => (islandExpanded = false)}
+          onReview={noop}
+          onReviewAll={noop}
+          onOpenConversation={noop}
+          onAllNotifications={noop}
+        />
+      </div>
+    </GallerySpecimen>
+
+    <GallerySpecimen
+      title="AttentionIsland · work"
+      source="presentation/activity/AttentionIsland"
+      usage="1 file · titlebar"
+      description="Long-running work (file copy, move, trash; maintenance) in the same morph, in neutral tones. Work still running after 400 ms arrives on one line with its count, current item, Cancel and a hairline of progress; then the bell shows its progress (3/12, or 2 · 42% for several). Its outcome arrives when its line showed, when it failed or when it offers Undo. What waits for the user always takes the line; running work then shrinks to a small spinner beside it."
+      surface="panel"
+      layout="stack"
+    >
+      <div class="flex flex-col items-end gap-3">
+        <AttentionIsland
+          phase="arrival"
+          arrival={{ level: "work", row: islandWork[0]! }}
+          trust={[]}
+          conversations={[]}
+          work={islandWork.slice(0, 1)}
+          onExpand={noop}
+          onCollapse={noop}
+          onLater={noop}
+          onReview={noop}
+          onReviewAll={noop}
+          onOpenConversation={noop}
+          onAllNotifications={noop}
+        />
+        <AttentionIsland
+          phase="arrival"
+          arrival={{ level: "work", row: islandTrash }}
+          trust={[]}
+          conversations={[]}
+          work={[islandTrash]}
+          onExpand={noop}
+          onCollapse={noop}
+          onLater={noop}
+          onReview={noop}
+          onReviewAll={noop}
+          onOpenConversation={noop}
+          onAllNotifications={noop}
+        />
+        <AttentionIsland
+          phase="arrival"
+          arrival={{ level: "work", row: islandMoved }}
+          trust={[]}
+          conversations={[]}
+          onExpand={noop}
+          onCollapse={noop}
+          onLater={noop}
+          onReview={noop}
+          onReviewAll={noop}
+          onOpenConversation={noop}
+          onAllNotifications={noop}
+        />
+        <AttentionIsland
+          phase="arrival"
+          arrival={{ level: "work", row: islandFailed }}
+          trust={[]}
+          conversations={[]}
+          onExpand={noop}
+          onCollapse={noop}
+          onLater={noop}
+          onReview={noop}
+          onReviewAll={noop}
+          onOpenConversation={noop}
+          onAllNotifications={noop}
+        />
+        <div class="flex items-center gap-6">
+          <AttentionIsland
+            phase="compact"
+            trust={[]}
+            conversations={[]}
+            work={islandWork.slice(0, 1)}
+            onExpand={noop}
+            onCollapse={noop}
+            onLater={noop}
+            onReview={noop}
+            onReviewAll={noop}
+            onOpenConversation={noop}
+            onAllNotifications={noop}
+          />
+          <AttentionIsland
+            phase="compact"
+            trust={[]}
+            conversations={[]}
+            work={islandWork}
+            onExpand={noop}
+            onCollapse={noop}
+            onLater={noop}
+            onReview={noop}
+            onReviewAll={noop}
+            onOpenConversation={noop}
+            onAllNotifications={noop}
+          />
+          <AttentionIsland
+            phase="compact"
+            trust={[]}
+            conversations={islandConversations}
+            work={islandWork}
+            onExpand={noop}
+            onCollapse={noop}
+            onLater={noop}
+            onReview={noop}
+            onReviewAll={noop}
+            onOpenConversation={noop}
+            onAllNotifications={noop}
+          />
+        </div>
+      </div>
+      <div class="flex min-h-120 justify-end rounded-md border bg-panel p-1.5">
+        <AttentionIsland
+          phase={workExpanded ? "expanded" : "compact"}
+          trust={[]}
+          conversations={islandConversations.slice(0, 1)}
+          work={islandWork}
+          finished={[islandMoved, islandFailed]}
+          onExpand={() => (workExpanded = true)}
+          onCollapse={() => (workExpanded = false)}
+          onLater={() => (workExpanded = false)}
           onReview={noop}
           onReviewAll={noop}
           onOpenConversation={noop}

@@ -67,6 +67,7 @@ let {
   deleteLabel,
   pendingReplace,
   cutPaths,
+  pendingPaths = new Set(),
   treeController = $bindable(),
   onPreferenceChange,
   onQuickOpen,
@@ -127,6 +128,8 @@ let {
   pendingReplace?: string;
   /** Paths on the cut clipboard; they recede until pasted. */
   cutPaths: ReadonlySet<string>;
+  /** Paths a copy, move or delete is working on: dimmed, with a spinner. */
+  pendingPaths?: ReadonlySet<string>;
   treeController?: PanelTreeController;
   onPreferenceChange: <K extends keyof FilesPanelPreferences>(
     key: K,
@@ -366,6 +369,7 @@ function closeFilter(): void {
             getItemDimmed={(item) =>
               item.type === "entry" &&
               (cutPaths.has(item.entry.path) ||
+                pendingPaths.has(item.entry.path) ||
                 isFileEntryDimmed(
                   item.entry,
                   fileTreeGitDecoration(gitDecorations, item.entry.path),
@@ -445,7 +449,12 @@ function closeFilter(): void {
               {/if}
             {/snippet}
             {#snippet itemBadges(item)}
-              {#if item.type === "entry"}
+              {#if item.type === "entry" && pendingPaths.has(item.entry.path)}
+                <Spinner
+                  class="size-3 text-muted-foreground"
+                  aria-label="Working"
+                />
+              {:else if item.type === "entry"}
                 {@const decoration = fileTreeGitDecoration(
                   gitDecorations,
                   item.entry.path,

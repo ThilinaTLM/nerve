@@ -1,6 +1,5 @@
 import { SvelteSet } from "svelte/reactivity";
 import type { FilesystemProjectEntry } from "@nervekit/contracts/filesystem";
-import { notify } from "$lib/application/notifications/notify.svelte";
 import { confirmFileTabsAtPath } from "$lib/application/workspace";
 import { getDesktopBridge } from "$lib/platform/desktop/desktop-bridge.svelte";
 import {
@@ -10,6 +9,7 @@ import {
   moveProjectEntry,
 } from "../api/filesystem.api";
 import { describeFileOperationError } from "./file-operation-errors";
+import { FileWork } from "./file-operation-progress.svelte";
 import {
   discardFileExplorerPath,
   retargetFileExplorerPath,
@@ -47,6 +47,15 @@ function describeNames(paths: readonly string[]): string {
     : `${paths.length} items`;
 }
 
+const RUNNING_VERBS: Record<string, string> = {
+  Moved: "Moving",
+  Renamed: "Renaming",
+  Restored: "Restoring",
+  Copied: "Copying",
+  Duplicated: "Duplicating",
+};
+const runningVerb = (verb: string) => RUNNING_VERBS[verb] ?? verb;
+
 /** Names present in `directory` (as last listed), for collision-free copies. */
 export function listedNames(projectId: string, directory: string): Set<string> {
   const project = ensureFileExplorerProject(projectId);
@@ -73,16 +82,28 @@ export async function createFileExplorerEntry(
 
 /**
  * Moves entries one by one, following open tabs and expansion. Reports
- * failures per item and offers a single Undo (inverse moves) for what moved.
+ * progress and failures to Activity and offers a single Undo (inverse moves)
+ * for what moved.
  */
 export async function moveFileExplorerEntries(
   context: FileOperationContext,
   moves: readonly PathPair[],
   options: { undoable?: boolean; verb?: string } = {},
 ): Promise<PathPair[]> {
+  const verb = options.verb ?? "Moved";
+  const sources = moves.map((move) => move.from);
+  const work = new FileWork({
+    projectId: context.projectId,
+    kind: "files.move",
+    title: `${runningVerb(verb)} ${describeNames(sources)}`,
+    total: moves.length,
+    pendingPaths: sources,
+  });
   const done: PathPair[] = [];
   let failure: unknown;
-  for (const move of moves) {
+  for (const [index, move] of moves.entries()) {
+    if (work.cancelled) break;
+    work.step(index, move.from);
     try {
       await moveProjectEntry(context.projectId, move.from, move.to);
       retargetFileExplorerPath(context.projectId, move.from, move.to);
@@ -105,29 +126,31 @@ export async function moveFileExplorerEntries(
       ),
     );
   }
-  const verb = options.verb ?? "Moved";
+  const partial = `${verb} ${done.length} of ${moves.length} items`;
   if (failure) {
-    notify.error(
-      done.length > 0
-        ? `${verb} ${done.length} of ${moves.length} items`
-        : `Could not ${verb.toLowerCase().replace(/d$/, "")} ${describeNames(moves.map((m) => m.from))}`,
-      { description: describeFileOperationError(failure) },
-    );
-  } else if (done.length > 0) {
+    work.finish({
+      status: "failed",
+      title:
+        done.length > 0
+          ? partial
+          : `Could not ${verb.toLowerCase().replace(/d$/, "")} ${describeNames(sources)}`,
+      message: describeFileOperationError(failure),
+    });
+  } else if (done.length < moves.length) {
+    work.finish({ status: "cancelled", title: partial });
+  } else {
     const undo = done.map(({ from, to }) => ({ from: to, to: from })).reverse();
-    notify.success(`${verb} ${describeNames(done.map((m) => m.from))}`, {
-      activity: true,
-      action:
+    work.finish({
+      status: "succeeded",
+      title: `${verb} ${describeNames(sources)}`,
+      undo:
         options.undoable === false
           ? undefined
-          : {
-              label: "Undo",
-              onClick: () =>
-                void moveFileExplorerEntries(context, undo, {
-                  undoable: false,
-                  verb: "Restored",
-                }),
-            },
+          : () =>
+              void moveFileExplorerEntries(context, undo, {
+                undoable: false,
+                verb: "Restored",
+              }),
     });
   }
   return done;
@@ -138,9 +161,20 @@ export async function copyFileExplorerEntries(
   copies: readonly PathPair[],
   options: { verb?: string } = {},
 ): Promise<PathPair[]> {
+  const verb = options.verb ?? "Copied";
+  const sources = copies.map((copy) => copy.from);
+  const work = new FileWork({
+    projectId: context.projectId,
+    kind: "files.copy",
+    title: `${runningVerb(verb)} ${describeNames(sources)}`,
+    total: copies.length,
+    pendingPaths: sources,
+  });
   const done: PathPair[] = [];
   let failure: unknown;
-  for (const copy of copies) {
+  for (const [index, copy] of copies.entries()) {
+    if (work.cancelled) break;
+    work.step(index, copy.from);
     try {
       await copyProjectEntry(context.projectId, copy.from, copy.to);
       done.push(copy);
@@ -151,14 +185,24 @@ export async function copyFileExplorerEntries(
   }
   if (done.length > 0)
     await context.refresh(uniqueDirectories(done.map((c) => parentPath(c.to))));
-  const verb = options.verb ?? "Copied";
   if (failure) {
-    notify.error(`Could not copy ${describeNames(copies.map((c) => c.from))}`, {
-      description: describeFileOperationError(failure),
+    work.finish({
+      status: "failed",
+      title:
+        done.length > 0
+          ? `${verb} ${done.length} of ${copies.length} items`
+          : `Could not copy ${describeNames(sources)}`,
+      message: describeFileOperationError(failure),
     });
-  } else if (done.length > 0) {
-    notify.success(`${verb} ${describeNames(done.map((c) => c.from))}`, {
-      activity: true,
+  } else if (done.length < copies.length) {
+    work.finish({
+      status: "cancelled",
+      title: `${verb} ${done.length} of ${copies.length} items`,
+    });
+  } else {
+    work.finish({
+      status: "succeeded",
+      title: `${verb} ${describeNames(sources)}`,
     });
   }
   return done;
@@ -193,8 +237,19 @@ export async function deleteFileExplorerEntries(
   let failure: unknown;
   const bridge = method === "trash" ? getDesktopBridge() : undefined;
   if (method === "trash" && !bridge) return;
+  const paths = entries.map((entry) => entry.path);
+  const names = describeNames(paths);
+  const work = new FileWork({
+    projectId: context.projectId,
+    kind: method === "trash" ? "files.trash" : "files.delete",
+    title:
+      method === "trash" ? `Moving ${names} to trash` : `Deleting ${names}`,
+    total: entries.length,
+    pendingPaths: paths,
+  });
   try {
-    for (const entry of entries) {
+    for (const [index, entry] of entries.entries()) {
+      if (work.cancelled) break;
       const descendants = entry.kind === "directory";
       if (
         !(await confirmFileTabsAtPath({
@@ -204,6 +259,7 @@ export async function deleteFileExplorerEntries(
         }))
       )
         break;
+      work.step(index, entry.path);
       if (bridge) {
         await bridge.files.trashProjectEntry({
           projectId: context.projectId,
@@ -227,18 +283,33 @@ export async function deleteFileExplorerEntries(
     context.syncMonitorDemand();
     await context.refresh(uniqueDirectories(removed.map(parentPath)));
   }
-  const names = describeNames(removed);
+  const removedNames = describeNames(removed);
   if (failure) {
-    notify.error(
-      method === "trash"
-        ? "Could not move entry to trash"
-        : "Could not delete entry",
-      { description: describeFileOperationError(failure) },
-    );
-  } else if (removed.length > 0) {
-    notify.success(
-      method === "trash" ? `Moved ${names} to trash` : `Deleted ${names}`,
-      { activity: true },
+    work.finish({
+      status: "failed",
+      title:
+        method === "trash"
+          ? "Could not move entry to trash"
+          : "Could not delete entry",
+      message: describeFileOperationError(failure),
+    });
+  } else if (work.cancelled) {
+    work.finish({
+      status: "cancelled",
+      title: `${method === "trash" ? "Moved to trash:" : "Deleted"} ${removed.length} of ${entries.length} items`,
+    });
+  } else {
+    // Declining a tab's unsaved changes stops quietly; what was removed counts.
+    work.finish(
+      removed.length > 0
+        ? {
+            status: "succeeded",
+            title:
+              method === "trash"
+                ? `Moved ${removedNames} to trash`
+                : `Deleted ${removedNames}`,
+          }
+        : undefined,
     );
   }
 }

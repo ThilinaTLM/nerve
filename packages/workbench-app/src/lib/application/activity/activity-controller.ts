@@ -18,6 +18,30 @@ export interface ActivityNoticeInput {
   scope?: Activity["scope"];
 }
 
+/** Client-run work (file operations) shown like daemon activities. */
+export interface LocalActivityInput {
+  kind: string;
+  title: string;
+  message?: string;
+  scope?: Activity["scope"];
+  progress?: Activity["progress"];
+  cancellable?: boolean;
+}
+
+export interface LocalActivityHandle {
+  readonly id: string;
+  update(
+    change: Partial<Pick<Activity, "title" | "message" | "progress">> & {
+      cancellable?: boolean;
+    },
+  ): void;
+  finish(result: {
+    status: "succeeded" | "failed" | "cancelled";
+    title: string;
+    message?: string;
+  }): void;
+}
+
 type Update = { activity: Activity; removed?: boolean };
 interface ActivityControllerDeps {
   list(): Promise<Activity[]>;
@@ -34,6 +58,8 @@ export class ActivityController implements ActivityStartedObserver {
   #entries = new Map<string, Activity>();
   // Completed client notices never participate in daemon reconciliation or RPC.
   #notices = new Map<string, Activity>();
+  // Client-run work; never reconciled with the daemon.
+  #local = new Map<string, Activity>();
   #tombstones = new Map<string, number>();
   #life = new ControllerLifecycle();
   /** Snapshot-read sequence for reconciliation (not lifecycle); also bumped on dispose. */
@@ -105,11 +131,70 @@ export class ActivityController implements ActivityStartedObserver {
     });
     this.changed();
   }
+  startLocal(input: LocalActivityInput): LocalActivityHandle {
+    const id = `client-work:${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    this.#local.set(id, {
+      id,
+      kind: input.kind,
+      title: input.title,
+      message: input.message,
+      scope: input.scope ? structuredClone(input.scope) : undefined,
+      progress: input.progress,
+      status: "running",
+      revision: 1,
+      startedAt: now,
+      updatedAt: now,
+      actions: { cancel: input.cancellable ?? false, retry: false },
+    });
+    this.changed();
+    const write = (change: (entry: Activity) => Activity) => {
+      const entry = this.#local.get(id);
+      if (!entry || !isActivityRunning(entry)) return;
+      this.#local.set(id, {
+        ...change(entry),
+        revision: entry.revision + 1,
+        updatedAt: new Date().toISOString(),
+      });
+      this.changed();
+    };
+    return {
+      id,
+      update: ({ cancellable, ...change }) =>
+        write((entry) => ({
+          ...entry,
+          ...change,
+          actions:
+            cancellable === undefined
+              ? entry.actions
+              : { ...entry.actions, cancel: cancellable },
+        })),
+      finish: ({ status, title, message }) =>
+        write((entry) => ({
+          ...entry,
+          status,
+          title,
+          message,
+          error:
+            status === "failed" && message !== undefined
+              ? { message }
+              : undefined,
+          finishedAt: new Date().toISOString(),
+          actions: { cancel: false, retry: false },
+        })),
+    };
+  }
+  /** Client notices and client-run work: actions on them never reach the daemon. */
   isClientNotice(id: string): boolean {
-    return [...this.#notices.values()].some((entry) => entry.id === id);
+    return (
+      this.#local.has(id) ||
+      [...this.#notices.values()].some((entry) => entry.id === id)
+    );
   }
   clearClientNotices(): void {
     this.#notices.clear();
+    for (const [id, entry] of this.#local)
+      if (!isActivityRunning(entry)) this.#local.delete(id);
     this.changed();
   }
   private scheduleRefresh(): void {
@@ -197,6 +282,8 @@ export class ActivityController implements ActivityStartedObserver {
   dismissLocal(id: string): void {
     for (const [key, notice] of this.#notices)
       if (notice.id === id) this.#notices.delete(key);
+    const local = this.#local.get(id);
+    if (local && !isActivityRunning(local)) this.#local.delete(id);
     const entry = this.#entries.get(id);
     if (entry && !isActivityRunning(entry))
       this.apply({
@@ -207,6 +294,8 @@ export class ActivityController implements ActivityStartedObserver {
   }
   clearLocal(): void {
     this.#notices.clear();
+    for (const [id, entry] of this.#local)
+      if (!isActivityRunning(entry)) this.#local.delete(id);
     for (const entry of this.#entries.values())
       if (!isActivityRunning(entry))
         this.apply({
@@ -264,6 +353,7 @@ export class ActivityController implements ActivityStartedObserver {
   private changed(): void {
     const entries = [
       ...this.#entries.values(),
+      ...this.#local.values(),
       ...[...this.#notices.values()].reverse(),
     ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     // Local terminal entries share the same 200-finished display budget.
@@ -275,6 +365,8 @@ export class ActivityController implements ActivityStartedObserver {
       if (!keptIds.has(id)) this.#entries.delete(id);
     for (const [key, notice] of this.#notices)
       if (!keptIds.has(notice.id)) this.#notices.delete(key);
+    for (const id of this.#local.keys())
+      if (!keptIds.has(id)) this.#local.delete(id);
     for (const id of this.#localInterruptions.keys())
       if (!this.#entries.has(id)) this.#localInterruptions.delete(id);
     this.deps.changed(entries.filter((entry) => keptIds.has(entry.id)));

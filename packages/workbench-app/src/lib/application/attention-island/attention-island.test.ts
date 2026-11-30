@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  arriveWork,
   collapseIsland,
   expandIsland,
   initialIslandState,
@@ -141,4 +142,51 @@ test("a decided item leaves the line; expanding drops arrivals", () => {
   state = observeTrust(state, "p", ["t2", "t3"]);
   assert.equal(state.phase, "expanded");
   assert.equal(collapseIsland(state).phase, "compact");
+});
+
+test("work arrives on one line; a newer line replaces it, not what waits", () => {
+  let state = arriveWork(baselined(), "w1", "running");
+  assert.deepEqual(state.arrival, {
+    level: "work",
+    key: "w1",
+    stage: "running",
+  });
+  state = arriveWork(state, "w2", "running");
+  assert.equal(state.arrival?.key, "w2");
+  // A waiting item replaces the work line at once and is never covered.
+  state = observeConversations(
+    state,
+    [{ key: "c", conversationId: "c" }],
+    undefined,
+  );
+  assert.deepEqual(state.arrival, { level: "conversation", key: "c" });
+  state = arriveWork(state, "w2", "finished");
+  assert.deepEqual(state.arrival, { level: "conversation", key: "c" });
+  assert.deepEqual(state.recentWork, ["w2"]);
+  // Work never waits in line: settling shows the bell, not the work.
+  assert.equal(settleIsland(state).phase, "compact");
+});
+
+test("the open list and Later take no work lines; folding reads what finished", () => {
+  let state = arriveWork(expandIsland(baselined()), "w", "finished");
+  assert.equal(state.phase, "expanded");
+  assert.ok(islandShown(state, { trust: 0, conversations: 0 }));
+  state = collapseIsland(state);
+  assert.deepEqual(state.recentWork, []);
+  assert.ok(!islandShown(state, { trust: 0, conversations: 0 }));
+  assert.ok(islandShown(state, { trust: 0, conversations: 0, work: 1 }));
+  state = arriveWork(laterIsland(state), "x", "running");
+  assert.equal(state.phase, "later");
+});
+
+test("work that is gone leaves the line and the finished list", () => {
+  let state = arriveWork(baselined(), "w", "finished");
+  const present = {
+    trust: new Set<string>(),
+    conversations: new Set<string>(),
+  };
+  assert.equal(pruneIsland(state, present), state);
+  state = pruneIsland(state, { ...present, work: new Set() });
+  assert.equal(state.phase, "compact");
+  assert.deepEqual(state.recentWork, []);
 });

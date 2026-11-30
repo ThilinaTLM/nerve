@@ -2,6 +2,7 @@
 import type { Project } from "@nervekit/contracts/core";
 import type { ProjectEditor, StatusResponse } from "$lib/api";
 import { listedNames } from "$lib/features/filesystem/state/file-explorer-operations.svelte";
+import { fileOperationPendingPaths } from "$lib/features/filesystem/state/file-operation-progress.svelte";
 import { FilesTreeController } from "$lib/features/filesystem/state/files-tree-controller.svelte";
 import {
   filesPanelPreferences,
@@ -56,6 +57,7 @@ $effect(() => tree.handleRevealRequest());
   isEntryOpen={tree.isEntryOpen}
   selectedPaths={tree.selectedPaths}
   cutPaths={tree.cutPaths}
+  pendingPaths={fileOperationPendingPaths(activeProject?.id ?? "")}
   gitDecorations={tree.gitDecorations}
   preferences={filesPanelPreferences}
   bind:filterOpen={tree.filterOpen}
