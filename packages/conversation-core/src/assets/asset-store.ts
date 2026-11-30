@@ -62,6 +62,18 @@ export class AssetStore {
     return path;
   }
 
+  /** A tool call's readable full output: the process capture when present, else the complete payload. */
+  toolOutputPath(assetIds: string[]): string | undefined {
+    const paths = assetIds.flatMap((id) => {
+      const asset = this.storage.assets.get(id);
+      return asset ? [asset.logicalPath] : [];
+    });
+    const path =
+      paths.find((item) => item.endsWith("/files/output.txt")) ??
+      paths.find((item) => item.endsWith("/result.json"));
+    return path && this.path(path);
+  }
+
   async directory(logicalPath: string): Promise<string> {
     const path = this.path(logicalPath);
     await this.ensureDirectory(path);

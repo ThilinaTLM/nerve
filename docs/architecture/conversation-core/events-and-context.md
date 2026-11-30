@@ -36,6 +36,12 @@ The phase is re-read when a refresh is due. A conversation is `streaming` while 
 
 Each refresh appends a `cache_warm` system event (`llmRepresentation: "none"`) carrying its usage. It never reaches model context or the transcript, does not reorder conversation lists, and counts toward the conversation's usage and cost.
 
+## Clearing old tool output
+
+Tool output stays in model context until compaction, so every later request pays for it again as a cache read. Projection therefore replaces older large tool results with a stub naming their size, the file holding the full output and, for process output, the exit line. The agent reads that file if it needs the content again. Only the provider-visible history changes; events, transcript and output files keep full results, and no state is stored.
+
+Rewriting an earlier message invalidates the cached prompt prefix from that point, so clearing happens in rare batches. The newest tool output (about 40k tokens) always stays intact. Older results above a minimum size become prunable, and a batch clears all of them only when it frees at least 20k tokens and at least 40% of the history it invalidates, which pays back the cache rewrite within about 30 requests. The plan is a pure function of the selected path: it replays this decision at every earlier request, so results cleared before stay cleared and the prefix changes only when a new batch fires. User answers, sub-agent reports and results with images are never cleared. Compaction restarts the plan from its retained history.
+
 ## Compaction
 
 Compaction appends a summary and a retained-history boundary. Original events stay available for browsing and branching, because it changes context selection, not stored history.
@@ -61,6 +67,7 @@ Files are copied before the rows commit in one transaction; a crash in between l
 | Event shapes and valid representations | [`conversationEventSchema`](../../../packages/contracts/src/domains/core/event.ts)                                     |
 | Context selection and projection       | [`selectContextEvents`, `projectModelMessages`](../../../packages/conversation-core/src/context/context-projection.ts) |
 | Harness message conversion             | [`convertToLlm`](../../../packages/harness/src/messages/messages.ts)                                                   |
+| Clearing old tool output               | [`planToolOutputClearing`](../../../packages/conversation-core/src/context/tool-output-clearing.ts)                    |
 | Compaction planning and settings       | [`prepareCompaction`, `runCompaction`](../../../packages/conversation-core/src/context/compaction.ts)                  |
 | Append order and branch reads          | [`ConversationEventRepository`](../../../packages/conversation-core/src/storage/conversation-event.repository.ts)      |
 | Head-selection safety                  | [`ConversationService.selectHead`](../../../packages/conversation-core/src/conversations/conversation.service.ts)      |
