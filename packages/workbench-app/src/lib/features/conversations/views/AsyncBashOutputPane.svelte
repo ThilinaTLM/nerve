@@ -7,58 +7,45 @@ import {
   FloatingToolbarGroup,
   FloatingToolbarText,
 } from "@nervekit/ui-kit/components/composites/floating-toolbar";
-import LogStream from "$lib/presentation/logs/LogStream.svelte";
 import {
-  asyncBashLogLines,
-  type LogPage,
-} from "../state/async-bash-log-window";
+  LogView,
+  type LogWindow,
+} from "@nervekit/ui-kit/components/composites/log-view";
 import AsyncBashStatusIcon from "./AsyncBashStatusIcon.svelte";
 
 let {
   bashId,
   bash,
   command,
-  page,
-  error,
+  logs,
+  active = true,
   elapsed,
-  detached = false,
   stopping = false,
-  onLoadEarlier,
-  onJumpToLatest,
   onStop,
 }: {
   bashId: string;
   bash?: AsyncBash;
   command?: string;
-  page?: LogPage;
-  error?: string;
+  /** Output window of the command, owned by the host. */
+  logs: LogWindow;
+  /** Keeps the output live; false pauses polling (startup). */
+  active?: boolean;
   elapsed?: string;
-  /** Paged back far enough that the window no longer holds live output. */
-  detached?: boolean;
   stopping?: boolean;
-  onLoadEarlier: () => Promise<void>;
-  onJumpToLatest: () => Promise<void>;
   onStop: () => void;
 } = $props();
-
-const lines = $derived(asyncBashLogLines(page));
 </script>
 
 <section
   class="relative h-full min-h-0 bg-background"
   aria-label="Background command output"
 >
-  <LogStream
+  <LogView
+    {logs}
+    {active}
     scopeKey={`async-bash:${bashId}`}
     ariaLabel="Command output"
-    emptyLabel={bash ? "No output yet." : "Loading output…"}
-    {lines}
     command={bash?.command ?? command}
-    hasMoreBefore={(page?.offset ?? 0) > 0}
-    {detached}
-    loadError={error}
-    {onLoadEarlier}
-    {onJumpToLatest}
   >
     {#snippet topEnd()}
       <FloatingToolbar label="Command controls">
@@ -82,5 +69,5 @@ const lines = $derived(asyncBashLogLines(page));
         {/if}
       </FloatingToolbar>
     {/snippet}
-  </LogStream>
+  </LogView>
 </section>

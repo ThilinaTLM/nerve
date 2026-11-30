@@ -10,7 +10,6 @@ import type {
   LaunchPortConflictListener,
   LaunchLogQuery,
   LaunchLogQueryResponse,
-  LaunchOutputRetention,
   LaunchRecord,
 } from "@nervekit/contracts/launches";
 import type { ToolExecutionOutputUpdate } from "@nervekit/tools/execution";
@@ -82,7 +81,8 @@ export interface LaunchLogPort {
     chunk: Buffer | string,
   ): Promise<void>;
   remove(launch: LaunchRecord): Promise<void>;
-  retention?(launch: LaunchRecord): LaunchOutputRetention | undefined;
+  /** Flush and release open log files (daemon shutdown). */
+  close?(): Promise<void>;
   paths?(launchId: string): {
     stdoutPath: string;
     stderrPath: string;
@@ -606,7 +606,6 @@ export class LaunchService {
       launch.finishedAt = exit.exitedAt;
       launch.updatedAt = exit.exitedAt;
       launch.status = status;
-      launch.outputRetention = this.ports.logs.retention?.(launch);
       if (reason) launch.error = reason;
       else if (status === "timed_out")
         launch.error = "Launch exceeded maximum runtime.";
@@ -711,6 +710,7 @@ export class LaunchService {
           }),
         ),
     );
+    await this.ports.logs.close?.().catch(() => undefined);
   }
 
   private async updateLaunch(

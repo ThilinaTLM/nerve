@@ -3,6 +3,10 @@ export { launchSelectors } from "./state/launch-selectors.svelte";
 export { openLaunchTab } from "./state/launch-tabs.svelte";
 export { registerLaunchEventHandlers } from "./state/launch-events";
 export {
+  createLaunchLogWindow,
+  requestLaunchLogRefresh,
+} from "./state/launch-log-window";
+export {
   cancelSelectedLaunch,
   cleanupLaunchRuns,
   pruneFinishedLaunches,

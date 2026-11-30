@@ -1,7 +1,6 @@
 <script lang="ts">
 import type { ApplicationLogRecord } from "@nervekit/contracts/logs";
 import LogRow from "$lib/presentation/logs/LogRow.svelte";
-import LogStream from "$lib/presentation/logs/LogStream.svelte";
 import LogsFindPanel from "$lib/presentation/logs/LogsFindPanel.svelte";
 import { FloatingLayer } from "@nervekit/ui-kit/components/composites/floating-toolbar";
 import LogsPane from "$lib/presentation/logs/LogsPane.svelte";
@@ -11,7 +10,12 @@ import type {
   LogsPaneModel,
   LogsSourceFilter,
 } from "$lib/presentation/logs/logs-pane-types";
-import type { LogStreamLine } from "$lib/presentation/logs/log-stream";
+import {
+  createLogWindow,
+  LogView,
+  type LogLine,
+  type LogWindow,
+} from "@nervekit/ui-kit/components/composites/log-view";
 import GalleryGroup from "../GalleryGroup.svelte";
 import GallerySpecimen from "../GallerySpecimen.svelte";
 
@@ -149,25 +153,48 @@ const paneStates: { title: string; model: LogsPaneModel }[] = [
 let openLogs = $state<Record<string, boolean>>({});
 let findText = $state("");
 
-const streamLines: LogStreamLine[] = [
+const streamLines: LogLine[] = [
   { key: "1", text: "> nerve-workbench@0.1.0 build" },
   { key: "2", text: "vite v6 building for production..." },
   {
     key: "3",
     text: "warning: chunk size exceeds 500 kB",
-    tone: "warn",
     stream: "stderr",
     level: "warn",
   },
   {
     key: "4",
     text: "error: Cannot find module './missing' imported from src/main.ts",
-    tone: "error",
     stream: "stderr",
     level: "error",
   },
-  { key: "5", text: "✓ built in 4.21s" },
+  { key: "5", text: "\u001b[32m✓\u001b[39m built in 4.21s" },
 ];
+
+/** A finished log; `failAfter` fails the catch-up that follows the tail. */
+function fixedLogs(lines: LogLine[], failAfter?: string): LogWindow {
+  const end = { before: null, after: String(lines.length) };
+  return createLogWindow({
+    tail: async () => ({ ...end, lines }),
+    before: async () => ({ ...end, lines: [] }),
+    after: async () => {
+      if (failAfter) throw new Error(failAfter);
+      return { ...end, lines: [], more: false };
+    },
+    subscribe: (notify) => {
+      if (failAfter) notify();
+      return () => {};
+    },
+    live: () => false,
+  });
+}
+
+const buildLogs = fixedLogs(streamLines);
+const emptyLogs = fixedLogs([]);
+const failedLogs = fixedLogs(streamLines.slice(0, 2), "Daemon unreachable");
+$effect(() => () => {
+  for (const logs of [buildLogs, emptyLogs, failedLogs]) logs.dispose();
+});
 </script>
 
 <div class="flex flex-col gap-10">
@@ -272,32 +299,30 @@ const streamLines: LogStreamLine[] = [
     </GallerySpecimen>
 
     <GallerySpecimen
-      title="LogStream"
-      source="presentation/logs/LogStream"
-      usage="2 files · conversation, launches"
-      description="Terminal-style output for launches and bash runs: normal, warn and error lines; empty; load error."
+      title="LogView"
+      source="ui-kit/components/composites/log-view"
+      usage="4 files · launches, background commands"
+      description="Terminal-style output of a log window for launches and background commands: normal, warn and error lines; empty; load error."
       layout="bare"
     >
       <div class="grid gap-4 md:grid-cols-3">
         <div class="h-44 overflow-hidden rounded-md border">
-          <LogStream
+          <LogView
+            logs={buildLogs}
             scopeKey="logs-a"
             ariaLabel="Build output"
             command="pnpm build"
-            lines={streamLines}
           />
         </div>
         <div class="h-44 overflow-hidden rounded-md border">
-          <LogStream scopeKey="logs-b" ariaLabel="Empty output" lines={[]} />
+          <LogView
+            logs={emptyLogs}
+            scopeKey="logs-b"
+            ariaLabel="Empty output"
+          />
         </div>
         <div class="h-44 overflow-hidden rounded-md border">
-          <LogStream
-            scopeKey="logs-c"
-            ariaLabel="Load error"
-            lines={streamLines.slice(0, 2)}
-            loadError="Daemon unreachable"
-            onJumpToLatest={noop}
-          />
+          <LogView logs={failedLogs} scopeKey="logs-c" ariaLabel="Load error" />
         </div>
       </div>
     </GallerySpecimen>

@@ -142,10 +142,8 @@ export async function closeCenterTabs(
   if (
     selectedLaunchId &&
     targets.has(centerTabKey({ kind: "launch", id: selectedLaunchId }))
-  ) {
+  )
     workspaceFeaturePorts().launches.commands.setSelectedLaunchId(undefined);
-    workspaceFeaturePorts().launches.commands.clearLaunchLogs();
-  }
 
   if (
     (selectedConversationWasClosed || activePendingWasClosed) &&

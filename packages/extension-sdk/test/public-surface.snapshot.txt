@@ -1936,12 +1936,21 @@ FloatingToolbarMenu
   items: MenuEntry[]
   label?: string | undefined
   onSelect: (id: string) => void
+LogView
+  active?: boolean | undefined
+  ariaLabel: string
+  command?: string | undefined
+  emptyLabel?: string | undefined
+  logs: LogWindow
+  scopeKey: string
+  topEnd?: Snippet<[]> | undefined
 cn(...inputs: ClassValue[]): string
 buttonVariants(props?: ({ variant?: "link" | "default" | "outline" | "success" | "ghost" | "destructive" | undefined; size?: "default" | "sm" | "icon" | "icon-sm" | undefined; } & ClassProp<ClassNameValue>) | undefined): string
 badgeVariants(props?: ({ variant?: "success" | "destructive" | "neutral" | "brand" | "info" | "warning" | undefined; interactive?: boolean | undefined; } & ClassProp<ClassNameValue>) | undefined): string
 buildPanelTree<T>(items: readonly T[], options: BuildPanelTreeOptions<T>): PanelTreeNode<T>[]
 buildPanelItemTree<T>(items: readonly T[], options: BuildPanelItemTreeOptions<T>): PanelTreeNode<T>[]
 emptyPanelSplitLayout(): PanelSplitLayout
+createLogWindow(source: LogSource, options?: LogWindowOptions | undefined): LogWindow
 type SelectItem = {    value: string;    label: string;    detail?: string | undefined;    disabled?: boolean | undefined;}
 type RadioItem = {    value: string;    label: string;    detail?: string | undefined;    disabled?: boolean | undefined;}
 type CommandItem = {    key: string;    label: string;    group: string;    keywords?: readonly string[] | undefined;}
@@ -1951,6 +1960,14 @@ type PanelFilterScope = {    value: string;    label: string;    count?: number 
 type PanelSplitArea = PanelSplitArea
 type PanelSplitLayout = PanelSplitLayout
 type PageStat = {    label: string;    value: string;    wide?: boolean | undefined;    mono?: boolean | undefined;}
+type LogAfterPage = LogPage & {    more: boolean;}
+type LogLine = {    key: string;    text: string;    ts?: string | undefined;    stream?: "stdout" | "stderr" | undefined;    level?: "info" | "warn" | "error" | undefined;}
+type LogPage = {    lines: readonly LogLine[];    before: string | null;    after: string;    truncated?: boolean | undefined;}
+type LogSource = LogSource
+type LogWindow = LogWindow
+type LogWindowClock = {    setTimeout(callback: () => void, delayMs: number): unknown;    clearTimeout(handle: unknown): void;}
+type LogWindowOptions = {    pageSize?: number | undefined;    maxLines?: number | undefined;    pollMs?: number | undefined;    maxPollMs?: number | undefined;    clock?: LogWindowClock | undefined;}
+type LogWindowSnapshot = {    readonly lines: readonly LogLine[];    readonly loaded: boolean;    readonly loading: boolean;    readonly hasMoreBefore: boolean;    readonly truncated: boolean;    readonly following: boolean;    readonly loadingEarlier: boolean;    readonly earlierError?: string | undefined;    readonly error?: string | undefined;}
 
 ===== ui bridge =====
 {

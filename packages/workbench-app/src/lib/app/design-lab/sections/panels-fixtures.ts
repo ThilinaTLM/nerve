@@ -580,7 +580,6 @@ export const launchPanelModel: LaunchPanelModel = {
   catalogRevision: "rev-lab",
   availability: { available: true },
   launches: [runningLaunch],
-  logsLoading: false,
   definitions: launchDefinitions,
   defaultCwd: PROJECT_DIR,
   definitionsLoading: false,
@@ -618,7 +617,6 @@ export const launchPanelActions: LaunchPanelActions = {
   createDefinition: noop,
   updateDefinition: noop,
   deleteDefinition: noop,
-  loadLogs: noop,
 };
 
 // ── Files ────────────────────────────────────────────────────────────────

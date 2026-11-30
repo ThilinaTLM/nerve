@@ -347,7 +347,6 @@ test("refused user actions report why; passive actions stay silent", () => {
     },
   });
   void actions.deleteDefinition(definition());
-  void actions.loadLogs("run", {});
   void actions.copyText("x");
   void actions.runDefinition(definition());
   assert.deepEqual(blocked, ["Catalog is broken."]);

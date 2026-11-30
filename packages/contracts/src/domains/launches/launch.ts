@@ -100,20 +100,6 @@ export const launchEnvInfoSchema = z.object({
 });
 export type LaunchEnvInfo = z.infer<typeof launchEnvInfoSchema>;
 
-export const launchOutputRetentionSchema = z.object({
-  totalBytes: z.number().int().nonnegative(),
-  retainedBytes: z.number().int().nonnegative(),
-  omittedBytes: z.number().int().nonnegative(),
-  totalLines: z.number().int().nonnegative(),
-  retainedLines: z.number().int().nonnegative(),
-  omittedLines: z.number().int().nonnegative(),
-  headMaxBytes: z.number().int().positive(),
-  tailMaxBytes: z.number().int().positive(),
-  truncated: z.boolean(),
-  tailPath: z.string().min(1).optional(),
-});
-export type LaunchOutputRetention = z.infer<typeof launchOutputRetentionSchema>;
-
 export const launchRecordSchema = z.object({
   id: z.string().startsWith("launch_"),
   definitionId: z.string().startsWith("launchdef_").optional(),
@@ -142,7 +128,6 @@ export const launchRecordSchema = z.object({
   restartRootLaunchId: z.string().startsWith("launch_").optional(),
   restartGeneration: z.number().int().nonnegative().optional(),
   runtime: launchRuntimeSchema.optional(),
-  outputRetention: launchOutputRetentionSchema.optional(),
   visibility: launchVisibilitySchema.default("background"),
 });
 export type LaunchRecord = z.infer<typeof launchRecordSchema>;
@@ -260,7 +245,6 @@ export const launchLogQueryResponseSchema = z.object({
   mode: z.string(),
   previewPath: z.string().min(1).optional(),
   truncated: z.boolean().optional(),
-  outputRetention: launchOutputRetentionSchema.optional(),
 });
 export type LaunchLogQueryResponse = z.infer<
   typeof launchLogQueryResponseSchema

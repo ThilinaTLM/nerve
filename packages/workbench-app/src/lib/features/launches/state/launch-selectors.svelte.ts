@@ -57,7 +57,4 @@ export const launchSelectors = {
       .filter((launch) => launchEntryId(launch) === active.id)
       .sort((left, right) => right.startedAt.localeCompare(left.startedAt));
   },
-  get launchLogs() {
-    return launchState.launchLogs;
-  },
 };

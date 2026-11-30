@@ -9,6 +9,7 @@ describe("center tab refresh", () => {
     const refresh = createCenterTabRefresh({
       refreshConversation: (id) => calls.push(`conversation:${id}`),
       refreshAsyncBash: (id) => calls.push(`async-bash:${id}`),
+      refreshLaunch: (id) => calls.push(`launch:${id}`),
       selectTab: (tab) => calls.push(`select:${tab.kind}:${tab.id}`),
       refreshFile: (id) => calls.push(`file:${id}`),
       refreshMermaid: (id) => calls.push(`mermaid:${id}`),
@@ -41,7 +42,7 @@ describe("center tab refresh", () => {
       "conversation:conv_1",
       "async-bash:bash_1",
       "select:pending-conversation:pending_1",
-      "select:launch:launch_1",
+      "launch:launch_1",
       "select:discover:discover",
       "file:file_1",
       "mermaid:mermaid_1",

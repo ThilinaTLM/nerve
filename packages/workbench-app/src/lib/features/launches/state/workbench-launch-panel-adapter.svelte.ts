@@ -1,6 +1,7 @@
 import { errorMessage } from "$lib/presentation/utils/error-message";
 import type { Project } from "@nervekit/contracts/core";
 import { untrack } from "svelte";
+import type { LogWindow } from "@nervekit/ui-kit/components/composites/log-view";
 import type {
   StartLaunchRequest,
   LaunchRecord,
@@ -20,9 +21,9 @@ import {
   launchEntryKey,
 } from "$lib/features/launches/state/launch-tabs.svelte";
 import { refreshWorkbenchLaunches } from "./launch-events";
+import { createLaunchLogWindow } from "./launch-log-window";
 import { launchConfigurationBlocked } from "./launch-configuration-blocked.svelte";
 import {
-  getLaunchLogs,
   startLaunchDefinition,
   createLaunchFolder,
   renameLaunchFolder,
@@ -85,6 +86,20 @@ export function createWorkbenchLaunchPanelAdapter(
   >(undefined);
   let portConflict = $state<LaunchPanelModel["portConflict"]>(undefined);
   const definitionRevalidation = createLaunchDefinitionRevalidationGate();
+  // The split layout's output pane shows the selected run; its window lives
+  // as long as the selection, and only works while that pane is mounted.
+  const selectedLaunchId = $derived(selectedLaunch()?.id);
+  let selectedLogs = $state.raw<LogWindow>();
+  $effect(() => {
+    const launchId = selectedLaunchId;
+    if (!launchId) {
+      selectedLogs = undefined;
+      return;
+    }
+    const logs = untrack(() => createLaunchLogWindow(launchId));
+    selectedLogs = logs;
+    return () => logs.dispose();
+  });
   const definitions = $derived(
     cachedLaunchDefinitions(activeProject()?.id) ?? [],
   );
@@ -116,8 +131,7 @@ export function createWorkbenchLaunchPanelAdapter(
             },
         launches: launches(),
         selectedLaunch: selectedLaunch(),
-        selectedLogs: launchState.launchLogs,
-        logsLoading: false,
+        selectedLogs,
         projectId: project?.id,
         folders: catalog?.folders ?? [],
         catalogRevision: catalogError ? undefined : catalog?.revision,
@@ -255,14 +269,9 @@ export function createWorkbenchLaunchPanelAdapter(
         (id, rev) => moveLaunchCatalogEntry(id, input, rev),
         expectedRevision,
       ),
-    selectLaunch: async (launchId) => {
+    selectLaunch: (launchId) => {
       launchState.selectedLaunchId = launchId;
-      if (!launchId) {
-        launchState.launchLogs = undefined;
-        return;
-      }
-      setLaunchEntryRun(launchEntryKey(launchId), launchId);
-      launchState.launchLogs = await getLaunchLogs(launchId);
+      if (launchId) setLaunchEntryRun(launchEntryKey(launchId), launchId);
     },
     openLaunchOutput: (launchId) => hostActions.openLaunchOutput?.(launchId),
     startLaunch: (request: StartLaunchRequest) => {
@@ -370,9 +379,6 @@ export function createWorkbenchLaunchPanelAdapter(
       } finally {
         await invalidateLaunchCatalog(project.id).catch(() => {});
       }
-    },
-    loadLogs: async (launchId, query) => {
-      launchState.launchLogs = await getLaunchLogs(launchId, query);
     },
   };
   adapter.actions = createLaunchPanelActions(() => adapter.model, host, {

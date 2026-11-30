@@ -1,4 +1,3 @@
-import { loadLaunchLogWindow } from "./state/launch-logs.svelte";
 import { resolveSelectedLaunchId } from "./state/launch-reducers";
 import { launchState } from "./state/launch-state.svelte";
 
@@ -15,9 +14,6 @@ export const launchWorkspaceReadModel = {
   get selectedRunByEntry() {
     return launchState.selectedRunByEntry;
   },
-  get launchLogs() {
-    return launchState.launchLogs;
-  },
 };
 
 export const launchWorkspaceCommands = {
@@ -30,9 +26,5 @@ export const launchWorkspaceCommands = {
   setSelectedLaunchId(id: string | undefined): void {
     launchState.selectedLaunchId = id;
   },
-  clearLaunchLogs(): void {
-    launchState.launchLogs = undefined;
-  },
   resolveSelectedLaunchId,
-  loadLaunchLogWindow,
 };

@@ -36,6 +36,7 @@ Start with the codebase overview, then the conversation core.
 
 - [Background jobs](architecture/background-jobs.md) — the daemon's periodic work: scheduler, limits, Settings and bell reporting, credential refresh.
 - [Launch catalog](architecture/launch-definitions.md) — saved project commands, folders, safe shared editing and client cache.
+- [Log output and the log viewer](architecture/logs.md) — the shared log window and view, launch and async bash sources, launch output storage and reads.
 - [Git workspace sync](architecture/git-workspace-sync.md) — server-owned repository and worktree state, demand-driven reads and background fetch.
 - [Pull request sync](architecture/pull-request-sync.md) — server-owned PR snapshots, rate-limit-free change detection and the shared client store.
 

@@ -123,11 +123,14 @@ export async function readJsonLinesTail<S extends z.ZodType>(
 /**
  * Visit valid JSONL entries newest-first using bounded backwards reads. Return
  * false from the visitor to stop without reading the rest of the file.
+ * `endOffset` starts the reverse read at a line boundary before the end of the
+ * file, ignoring anything written after it.
  */
 export async function forEachJsonLineReverse<S extends z.ZodType>(
   path: string,
   schema: S,
   onValue: (value: z.infer<S>) => boolean | void,
+  endOffset?: number,
 ): Promise<void> {
   const handle = await open(path, "r").catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return undefined;
@@ -135,7 +138,7 @@ export async function forEachJsonLineReverse<S extends z.ZodType>(
   });
   if (!handle) return;
 
-  let position = (await handle.stat()).size;
+  let position = Math.min((await handle.stat()).size, endOffset ?? Infinity);
   let leadingFragment: Buffer = Buffer.alloc(0);
   try {
     while (position > 0) {

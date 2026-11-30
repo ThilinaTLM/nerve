@@ -1,8 +1,6 @@
 import type {
   CancelLaunchRequest,
   StartLaunchRequest,
-  LaunchLogQuery,
-  LaunchLogQueryResponse,
   LaunchPortConflictListener,
   LaunchRecord,
 } from "@nervekit/contracts/launches";
@@ -13,6 +11,7 @@ import type {
   LaunchDefinition,
   UpdateLaunchDefinitionRequest,
 } from "@nervekit/contracts/launch-definitions";
+import type { LogWindow } from "@nervekit/ui-kit/components/composites/log-view";
 import type { FeatureCapability } from "$lib/domain/capabilities/feature-capability";
 
 export interface LaunchPanelDefinition {
@@ -86,9 +85,8 @@ export interface LaunchPanelModel {
   readonly notice?: string;
   readonly launches: readonly LaunchRecord[];
   readonly selectedLaunch?: LaunchRecord;
-  readonly selectedLogs?: LaunchLogQueryResponse;
-  readonly logsLoading: boolean;
-  readonly logsError?: string;
+  /** Output of the selected run, shown by the split layout's output pane. */
+  readonly selectedLogs?: LogWindow;
   readonly definitions: readonly LaunchPanelDefinition[];
   readonly defaultCwd: string;
   readonly definitionsLoading: boolean;
@@ -147,9 +145,5 @@ export interface LaunchPanelActions {
   ) => void | Promise<void>;
   readonly deleteDefinition: (
     definition: LaunchPanelDefinition,
-  ) => void | Promise<void>;
-  readonly loadLogs: (
-    launchId: string,
-    query?: LaunchLogQuery,
   ) => void | Promise<void>;
 }

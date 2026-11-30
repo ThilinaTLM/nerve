@@ -60,12 +60,12 @@ describe("launch log service line buffering", () => {
       "last line without newline",
       onLog,
     );
-    assert.deepEqual(await service.readLogEvents(record.logsPath), []);
+    assert.deepEqual(await readEvents(record.logsPath), []);
 
     await service.flushOutputBuffers(record, cursor, onLog);
     await service.flushOutputBuffers(record, cursor, onLog);
 
-    const events = await service.readLogEvents(record.logsPath);
+    const events = await readEvents(record.logsPath);
     assert.deepEqual(
       events.map((event) => event.line),
       ["last line without newline"],
@@ -96,7 +96,7 @@ describe("launch log service line buffering", () => {
       onLog,
     );
 
-    const events = await service.readLogEvents(record.logsPath);
+    const events = await readEvents(record.logsPath);
     assert.deepEqual(
       events.map((event) => [event.stream, event.level, event.line]),
       [
@@ -162,7 +162,7 @@ describe("launch log service line buffering", () => {
 
     await service.captureOutput(record, cursor, "stderr", raw, onLog);
 
-    const events = await service.readLogEvents(record.logsPath);
+    const events = await readEvents(record.logsPath);
     assert.equal(events.length, lines.length);
     assert.deepEqual(
       events.map((event) => event.seq),
@@ -234,7 +234,7 @@ describe("launch log service line buffering", () => {
       onLog,
     );
 
-    const events = await service.readLogEvents(record.logsPath);
+    const events = await readEvents(record.logsPath);
     assert.deepEqual(
       events.map((event) => event.raw),
       [
@@ -245,18 +245,48 @@ describe("launch log service line buffering", () => {
     assert.deepEqual(await readFile(record.stdoutPath), raw);
   });
 
+  it("reopens its files after the end-of-run sync and serves queries", async () => {
+    const { record, service, cursor, onLog } = await createFixture();
+
+    await service.captureOutput(record, cursor, "stdout", "one\ntwo\n", onLog);
+    await service.flushOutputBuffers(record, cursor, onLog);
+    await service.captureOutput(record, cursor, "stdout", "three\n", onLog);
+    await service.closeAll();
+
+    const page = await service.queryLogs(record, { limit: 2 });
+    assert.deepEqual(
+      page.events.map((event) => event.line),
+      ["two", "three"],
+    );
+    assert.equal(page.hasMoreBefore, true);
+    assert.equal(page.streamArtifacts?.fidelity, "captured");
+    assert.equal(await service.latestLogSeq(record.logsPath), 3);
+    assert.equal(
+      await readFile(record.stdoutPath, "utf8"),
+      "one\ntwo\nthree\n",
+    );
+  });
+
   it("caps large newline-less buffers", async () => {
     const { record, service, cursor, onLog } = await createFixture();
     const text = "x".repeat(MAX_BUFFERED_LOG_LINE_CHARS + 1);
 
     await service.captureOutput(record, cursor, "stdout", text, onLog);
 
-    const events = await service.readLogEvents(record.logsPath);
+    const events = await readEvents(record.logsPath);
     assert.equal(events.length, 1);
     assert.equal(events[0]?.line.length, text.length);
     assert.equal(cursor.lineBuffers.stdout, "");
   });
 });
+
+async function readEvents(path: string): Promise<LaunchLogEvent[]> {
+  const raw = await readFile(path, "utf8").catch(() => "");
+  return raw
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as LaunchLogEvent);
+}
 
 async function createFixture(
   options: { publishOutputEvents?: boolean } = {},
