@@ -9,13 +9,31 @@ import {
   ActivityController,
   type ActivityStartedInput,
   type ActivityNoticeInput,
+  type LocalActivityHandle,
+  type LocalActivityInput,
 } from "./activity-controller";
 export type {
   ActivityStartedInput,
   ActivityStartedObserver,
   ActivityNoticeInput,
 } from "./activity-controller";
+
+/** Client-run work: progress through `update`, the outcome (and its Undo) through `finish`. */
+export type LocalWorkHandle = Omit<LocalActivityHandle, "finish"> & {
+  finish(
+    result: Parameters<LocalActivityHandle["finish"]>[0] & {
+      /** Offered on the finished entry when it succeeded. */
+      undo?: () => void;
+    },
+  ): void;
+};
+/** Cancel while running, Undo once done; kept outside the entry so it stays plain data. */
+const localHandlers = new SvelteMap<
+  string,
+  { cancel?: () => void; undo?: () => void }
+>();
 import { toast } from "svelte-sonner";
+import { SvelteMap } from "svelte/reactivity";
 import { ActivityAttention } from "./activity-attention";
 import { updateActivityReadIds } from "./activity-read-state";
 import { setActivityNoticeSink } from "$lib/application/notifications/activity-notices";
@@ -76,6 +94,10 @@ async function action(
   if (controller.isClientNotice(activityId)) {
     if (kind === "dismiss") {
       controller.dismissLocal(activityId);
+      localHandlers.delete(activityId);
+      state.error = undefined;
+    } else if (kind === "cancel" && localHandlers.get(activityId)?.cancel) {
+      localHandlers.get(activityId)!.cancel!();
       state.error = undefined;
     } else state.error = "Action unavailable.";
     return;
@@ -115,6 +137,40 @@ export const activityInbox = {
     return state.unseenFailure;
   },
   notify: (input: ActivityNoticeInput): void => controller.notify(input),
+  /**
+   * Starts client-run work in Activity (and the bell island). `cancel` backs
+   * the Cancel action while it runs.
+   */
+  startLocal(
+    input: Omit<LocalActivityInput, "cancellable">,
+    cancel?: () => void,
+  ): LocalWorkHandle {
+    const handle = controller.startLocal({
+      ...input,
+      cancellable: Boolean(cancel),
+    });
+    if (cancel) localHandlers.set(handle.id, { cancel });
+    return {
+      id: handle.id,
+      update: (change) => handle.update(change),
+      finish: ({ undo, ...result }) => {
+        handle.finish(result);
+        if (result.status === "succeeded" && undo)
+          localHandlers.set(handle.id, { undo });
+        else localHandlers.delete(handle.id);
+      },
+    };
+  },
+  /** Undo for finished client work, while it is still offered. */
+  undoFor(activityId: string): (() => void) | undefined {
+    return localHandlers.get(activityId)?.undo;
+  },
+  /** Runs Undo once; the entry no longer offers it afterwards. */
+  undo(activityId: string): void {
+    const undo = localHandlers.get(activityId)?.undo;
+    localHandlers.delete(activityId);
+    undo?.();
+  },
   observeStarted: (input: ActivityStartedInput) =>
     controller.observeStarted(input),
   start: () => {

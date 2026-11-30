@@ -110,10 +110,17 @@ $effect(() => {
   untrack(() => attentionIsland.observeConversations(items, open));
 });
 
+// Long-running work (file operations, maintenance) arrives on the same line.
+$effect(() => {
+  const observations = island.workObservations;
+  untrack(() => attentionIsland.observeWork(observations));
+});
+
 $effect(() => {
   const present = {
     trust: new Set(island.trustItems.map((item) => item.key)),
     conversations: new Set(island.waiting.map((entry) => entry.id)),
+    work: new Set(island.workActivities.map((activity) => activity.id)),
   };
   untrack(() => attentionIsland.prune(present));
 });
@@ -132,6 +139,7 @@ function readOnReturn(): void {
 <!--
   Headless: reads what is broken or waits for the user for the active project,
   reads again when configuration changes, and raises a short toast when the set
-  of items that do not work changes. Feeds the bell island's arrivals. The entries live in the activity list and in settings. This comment
+  of items that do not work changes. Feeds the bell island's arrivals, including
+  long-running work. The entries live in the activity list and in settings. This comment
   follows the script because the formatter empties a file that is only a script.
 -->

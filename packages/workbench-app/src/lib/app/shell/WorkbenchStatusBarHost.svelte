@@ -22,7 +22,7 @@ import { settingsSelectors } from "$lib/features/settings";
 import { releaseSelectors } from "$lib/features/releases";
 import { setUiZoomLevel } from "$lib/application/settings";
 import { usageSelectors } from "$lib/application/usage/usage-selectors.svelte";
-import { maintenance, workspaceSelectors } from "$lib/application/workspace";
+import { workspaceSelectors } from "$lib/application/workspace";
 
 const activeProject = $derived(
   sidebarProjects(
@@ -53,9 +53,6 @@ const gitStatus = $derived(gitSelectors.gitStatus);
 const subscriptionUsages = $derived(usageSelectors.subscriptionUsages);
 const status = $derived(workspaceSelectors.status);
 const settingsDraft = $derived(settingsSelectors.settingsDraft);
-const maintenanceOperation = $derived(
-  maintenance.active ? maintenance.operation : null,
-);
 const currentZoomLevel = $derived(
   settingsDraft?.ui.zoomLevel ?? zoomState.level,
 );
@@ -98,11 +95,9 @@ const dockToggles = $derived<DockToggle[]>(
   {subscriptionUsages}
   {status}
   latestRelease={releaseSelectors.latest}
-  {maintenanceOperation}
   homeDir={status?.storage.userHome}
   zoomLevel={currentZoomLevel}
   {dockToggles}
   phone={isPhone}
   onZoomLevelChange={setUiZoomLevel}
-  onCancelMaintenance={() => void maintenance.cancel()}
 />

@@ -4,6 +4,7 @@ import type {
 } from "@nervekit/contracts/configuration";
 import { requestConversation } from "$lib/application/startup/conversation-connection";
 import {
+  arriveWork,
   collapseIsland,
   expandIsland,
   initialIslandState,
@@ -20,6 +21,17 @@ import {
 const ARRIVAL_MS = 4000;
 /** After the pointer leaves an arrival it held. */
 const ARRIVAL_AFTER_HOVER_MS = 2000;
+/** Work shorter than this never takes the island's line. */
+const WORK_LINE_DELAY_MS = 400;
+
+/** One activity as the island follows it. */
+export type IslandWorkObservation = {
+  id: string;
+  running: boolean;
+  failed: boolean;
+  /** Offers Undo once done: worth a line even when it was quick. */
+  undoable: boolean;
+};
 
 /**
  * The bell island and the transcript marker share this state: one arrival
@@ -34,6 +46,12 @@ class AttentionIslandController {
   #hovered = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #reading = new Set<string>();
+  /** Running work by id: whether its line showed yet, and its pending timer. */
+  #work = new Map<
+    string,
+    { shown: boolean; timer?: ReturnType<typeof setTimeout> }
+  >();
+  #workBaselined = false;
 
   #apply(next: IslandState): void {
     const before = this.state;
@@ -68,8 +86,50 @@ class AttentionIslandController {
   prune(present: {
     trust: ReadonlySet<string>;
     conversations: ReadonlySet<string>;
+    work?: ReadonlySet<string>;
   }): void {
     this.#apply(pruneIsland(this.state, present));
+  }
+
+  /**
+   * Follows the work the island announces. Work still running after a short
+   * delay arrives on one line; its outcome arrives when its line showed, when
+   * it failed, or when it offers Undo. What already ran at the first read is
+   * quiet.
+   */
+  observeWork(entries: readonly IslandWorkObservation[]): void {
+    if (!this.#workBaselined) {
+      this.#workBaselined = true;
+      for (const entry of entries)
+        if (entry.running) this.#work.set(entry.id, { shown: true });
+      return;
+    }
+    const present = new Set(entries.map((entry) => entry.id));
+    for (const [id, tracked] of this.#work)
+      if (!present.has(id)) {
+        clearTimeout(tracked.timer);
+        this.#work.delete(id);
+      }
+    for (const entry of entries) {
+      const tracked = this.#work.get(entry.id);
+      if (entry.running) {
+        if (tracked) continue;
+        const next: { shown: boolean; timer?: ReturnType<typeof setTimeout> } =
+          { shown: false };
+        next.timer = setTimeout(() => {
+          next.timer = undefined;
+          next.shown = true;
+          this.#apply(arriveWork(this.state, entry.id, "running"));
+        }, WORK_LINE_DELAY_MS);
+        this.#work.set(entry.id, next);
+        continue;
+      }
+      if (!tracked) continue;
+      clearTimeout(tracked.timer);
+      this.#work.delete(entry.id);
+      if (tracked.shown || entry.failed || entry.undoable)
+        this.#apply(arriveWork(this.state, entry.id, "finished"));
+    }
   }
 
   /** Hover holds an arrival; leaving lets it settle shortly after. */
@@ -95,6 +155,7 @@ class AttentionIslandController {
       phase: "compact",
       arrival: undefined,
       queue: [],
+      recentWork: [],
     });
   }
 

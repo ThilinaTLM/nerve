@@ -1,5 +1,4 @@
 export type { Project } from "@nervekit/contracts/core";
-export type { MaintenanceOperation } from "@nervekit/contracts/maintenance";
 export type {
   AccountView,
   ColorTheme,

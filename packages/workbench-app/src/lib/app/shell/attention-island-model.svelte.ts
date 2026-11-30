@@ -1,5 +1,12 @@
 import type { Component } from "svelte";
 import Blocks from "@lucide/svelte/icons/blocks";
+import Copy from "@lucide/svelte/icons/copy";
+import FolderInput from "@lucide/svelte/icons/folder-input";
+import Trash2 from "@lucide/svelte/icons/trash-2";
+import Wrench from "@lucide/svelte/icons/wrench";
+import { isActivityRunning, type Activity } from "@nervekit/contracts/activity";
+import { activityInbox } from "$lib/application/activity/activity-state.svelte";
+import type { IslandWorkObservation } from "$lib/application/attention-island/attention-island-state.svelte";
 import Library from "@lucide/svelte/icons/library";
 import Lightbulb from "@lucide/svelte/icons/lightbulb";
 import MessageCircleQuestionMark from "@lucide/svelte/icons/message-circle-question-mark";
@@ -23,13 +30,14 @@ import {
 } from "$lib/application/configuration-attention/configuration-attention";
 import { configurationAttention } from "$lib/application/configuration-attention/configuration-attention-state.svelte";
 import { openConfigurationReview } from "$lib/application/configuration-review/configuration-review-queue.svelte";
-import { workspaceSelectors } from "$lib/application/workspace";
+import { maintenance, workspaceSelectors } from "$lib/application/workspace";
 import { openConversation } from "$lib/application/workspace/workspace-actions.svelte";
 import {
   agoLabel,
   type IslandArrivalRow,
   type IslandConversationRow,
   type IslandTrustRow,
+  type IslandWorkRow,
 } from "$lib/presentation/activity/attention-island";
 import type { NeedsYouInput } from "$lib/presentation/activity/notifications";
 
@@ -46,6 +54,73 @@ const KIND_ICONS: Record<ConfigurationResourceKind, Component> = {
 };
 
 type PendingInputKind = NonNullable<NeedsYouInput["pendingInput"]>;
+
+/** Work the island announces: what the user started and waits on. */
+function isIslandWork(activity: Activity): boolean {
+  return (
+    !activity.parentId &&
+    (activity.kind.startsWith("files.") ||
+      activity.kind.startsWith("maintenance."))
+  );
+}
+
+function workIcon(kind: string): Component {
+  if (kind === "files.copy") return Copy;
+  if (kind === "files.move") return FolderInput;
+  if (kind.startsWith("files.")) return Trash2;
+  return Wrench;
+}
+
+function workStatus(activity: Activity): IslandWorkRow["status"] {
+  if (isActivityRunning(activity)) return "running";
+  if (activity.status === "succeeded") return "succeeded";
+  if (activity.status === "cancelled") return "cancelled";
+  return "failed";
+}
+
+/** File work names its outcome itself; daemon work keeps its title. */
+function workTitle(activity: Activity, status: IslandWorkRow["status"]) {
+  if (status === "running" || activity.kind.startsWith("files."))
+    return activity.title;
+  return `${activity.title} ${status === "succeeded" ? "finished" : status}`;
+}
+
+/** What the maintenance run removed, from its own record. */
+function maintenanceFacts(id: string): string[] | undefined {
+  const operation = maintenance.operation;
+  if (operation?.id !== id) return undefined;
+  const facts = [
+    operation.removedConversationCount > 0 &&
+      `${operation.removedConversationCount.toLocaleString()} conversations removed`,
+    operation.removedLaunchCount > 0 &&
+      `${operation.removedLaunchCount.toLocaleString()} launch records removed`,
+    ...operation.warnings,
+  ].filter((fact): fact is string => typeof fact === "string");
+  return facts.length ? facts : undefined;
+}
+
+function workRow(activity: Activity): IslandWorkRow {
+  const status = workStatus(activity);
+  return {
+    key: activity.id,
+    title: workTitle(activity, status),
+    detail:
+      status === "failed"
+        ? (activity.error?.message ?? activity.message)
+        : status === "running"
+          ? (activity.message ?? activity.phase)
+          : undefined,
+    status,
+    progress: activity.progress,
+    cancellable: status === "running" && activity.actions.cancel,
+    undoable:
+      status === "succeeded" && Boolean(activityInbox.undoFor(activity.id)),
+    icon: workIcon(activity.kind),
+    facts: activity.kind.startsWith("maintenance.")
+      ? maintenanceFacts(activity.id)
+      : undefined,
+  };
+}
 
 const WAITS: Record<PendingInputKind, string> = {
   user_input: "asks a question",
@@ -139,15 +214,50 @@ class AttentionIslandModel {
     })),
   );
 
+  readonly workActivities = $derived(
+    activityInbox.activities.filter(isIslandWork),
+  );
+
+  /** What the island follows for work arrivals. */
+  readonly workObservations: IslandWorkObservation[] = $derived(
+    this.workActivities.map((activity) => ({
+      id: activity.id,
+      running: isActivityRunning(activity),
+      failed: activity.status === "failed" || activity.status === "interrupted",
+      undoable: Boolean(activityInbox.undoFor(activity.id)),
+    })),
+  );
+
+  readonly workRows: IslandWorkRow[] = $derived(
+    this.workActivities.filter(isActivityRunning).map(workRow),
+  );
+
+  /** Finished since the list was last folded, newest first. */
+  readonly recentWorkRows: IslandWorkRow[] = $derived.by(() => {
+    const recent = new Set(attentionIsland.state.recentWork);
+    return this.workActivities
+      .filter(
+        (activity) => recent.has(activity.id) && !isActivityRunning(activity),
+      )
+      .map(workRow);
+  });
+
   readonly counts = $derived({
     trust: this.trustEntries.length,
     conversations: this.waiting.length,
+    work: this.workRows.length,
   });
 
   /** The item the island shows on one line, while it arrives. */
   readonly arrival: IslandArrivalRow | undefined = $derived.by(() => {
     const arrival = attentionIsland.state.arrival;
     if (!arrival) return undefined;
+    if (arrival.level === "work") {
+      const activity = this.workActivities.find(
+        (entry) => entry.id === arrival.key,
+      );
+      return activity ? { level: "work", row: workRow(activity) } : undefined;
+    }
     if (arrival.level === "trust") {
       const row = this.trustRows.find((entry) => entry.key === arrival.key);
       return row ? { level: "trust", row } : undefined;
@@ -169,6 +279,20 @@ class AttentionIslandModel {
       : 0;
     attentionIsland.dismiss();
     openConfigurationReview(targets, index);
+  }
+
+  cancelWork(row: IslandWorkRow): void {
+    void activityInbox.action("cancel", row.key);
+  }
+
+  /** Undo leaves the line: its own outcome arrives as new work. */
+  undoWork(row: IslandWorkRow): void {
+    attentionIsland.dismiss();
+    activityInbox.undo(row.key);
+  }
+
+  dismissWork(row: IslandWorkRow): void {
+    void activityInbox.action("dismiss", row.key);
   }
 
   /** Goes to the conversation; its item stays until it is answered. */

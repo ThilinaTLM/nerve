@@ -27,6 +27,45 @@ export type IslandConversationRow = {
   icon: Component;
 };
 
+/** Long-running work: file operations, maintenance. Neutral, never waits for the user. */
+export type IslandWorkRow = {
+  /** The activity id. */
+  key: string;
+  /** "Copying 12 items" while running; "Copied 12 items" once done. */
+  title: string;
+  /** The current item or phase while running; the error once failed. */
+  detail?: string;
+  status: "running" | "succeeded" | "failed" | "cancelled";
+  progress?: { completed: number; total: number };
+  cancellable: boolean;
+  undoable: boolean;
+  icon: Component;
+  /** Extra facts behind a disclosure (maintenance: what was removed). */
+  facts?: readonly string[];
+};
+
+/** "3/12" for multi-item work, nothing for one item. */
+export function workCount(row: Pick<IslandWorkRow, "progress">): string {
+  const progress = row.progress;
+  return progress && progress.total > 1
+    ? `${Math.min(progress.completed, progress.total)}/${progress.total}`
+    : "";
+}
+
+/** The compact label: "3/12" for one, "2 · 42%" for several running. */
+export function workCompactLabel(rows: readonly IslandWorkRow[]): string {
+  if (rows.length === 1) return workCount(rows[0]!);
+  const measured = rows.filter((row) => row.progress);
+  const total = measured.reduce((sum, row) => sum + row.progress!.total, 0);
+  const done = measured.reduce(
+    (sum, row) => sum + Math.min(row.progress!.completed, row.progress!.total),
+    0,
+  );
+  return total > 0
+    ? `${rows.length} · ${Math.round((done / total) * 100)}%`
+    : String(rows.length);
+}
+
 /** The two levels that wait for the user; trust is the higher one. */
 export type IslandLevel = "trust" | "conversation";
 
@@ -42,7 +81,8 @@ export function highestLevel(counts: {
 
 export type IslandArrivalRow =
   | { level: "trust"; row: IslandTrustRow }
-  | { level: "conversation"; row: IslandConversationRow };
+  | { level: "conversation"; row: IslandConversationRow }
+  | { level: "work"; row: IslandWorkRow };
 
 /** "just now", "5m ago" from the compact relative label. */
 export function agoLabel(relative: string): string {

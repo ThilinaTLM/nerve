@@ -383,6 +383,11 @@ $effect(() => {
         arrival={island.arrival}
         trust={island.trustRows}
         conversations={island.conversationRows}
+        work={island.workRows}
+        finished={island.recentWorkRows}
+        onCancelWork={(row) => island.cancelWork(row)}
+        onUndoWork={(row) => island.undoWork(row)}
+        onDismissWork={(row) => island.dismissWork(row)}
         onExpand={() => attentionIsland.expand()}
         onCollapse={() => attentionIsland.collapse()}
         onLater={() => attentionIsland.later()}
