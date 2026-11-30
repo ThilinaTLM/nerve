@@ -164,6 +164,8 @@ const usage = {
   cacheWrite: 38_000,
   totalTokens: 881_400,
   cost: 1.84,
+  cacheWarmCount: 4,
+  cacheWarmCost: 0.12,
 };
 
 const subagentUsage = {
@@ -174,6 +176,8 @@ const subagentUsage = {
   cacheWrite: 20_000,
   totalTokens: 538_300,
   cost: 0.9,
+  cacheWarmCount: 0,
+  cacheWarmCost: 0,
 };
 const sumUsage = (a: typeof usage, b: typeof usage): typeof usage => ({
   responseCount: a.responseCount + b.responseCount,
@@ -183,6 +187,8 @@ const sumUsage = (a: typeof usage, b: typeof usage): typeof usage => ({
   cacheWrite: a.cacheWrite + b.cacheWrite,
   totalTokens: a.totalTokens + b.totalTokens,
   cost: a.cost + b.cost,
+  cacheWarmCount: a.cacheWarmCount + b.cacheWarmCount,
+  cacheWarmCost: a.cacheWarmCost + b.cacheWarmCost,
 });
 const agentUsageExamples: {
   title: string;
@@ -203,6 +209,8 @@ const agentUsageExamples: {
         cacheWrite: 0,
         totalTokens: 0,
         cost: 0,
+        cacheWarmCount: 0,
+        cacheWarmCost: 0,
       },
       total: usage,
       subagentCount: 0,

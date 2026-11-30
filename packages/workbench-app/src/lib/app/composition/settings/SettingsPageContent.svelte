@@ -233,6 +233,8 @@ const openExtensionPageTab = (extensionId: string, pageId: string) =>
       {projectName}
       {models}
       {authProviders}
+      {settingsDraft}
+      {onSettingsChange}
     />
   {:else if page.id === "suggestions"}
     <SuggestionsSettingsPage

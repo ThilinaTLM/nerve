@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { storagePaths } from "../storage-bootstrap/paths.js";
 import {
+  configurationWithSettings,
   initializeHomeConfiguration,
   readHomeConfiguration,
+  settingsFromConfiguration,
   writeHomeConfiguration,
 } from "./home-configuration.js";
 
@@ -36,6 +38,35 @@ void test("preserved home configuration neither reads nor recreates retired harn
     await rm(join(paths.configPath, "harness.json"));
     await initializeHomeConfiguration(paths);
     await assert.rejects(access(join(paths.configPath, "harness.json")));
+  } finally {
+    await removeTree(home);
+  }
+});
+
+void test("cache warming defaults for existing daemon documents and saves to daemon.json", async () => {
+  const home = await mkdtemp(join(tmpdir(), "nerve-home-configuration-"));
+  try {
+    const paths = storagePaths(home);
+    await initializeHomeConfiguration(paths);
+    const daemon = JSON.parse(await readFile(paths.daemonConfigPath, "utf8"));
+    delete daemon.cacheWarming;
+    await writeFile(paths.daemonConfigPath, JSON.stringify(daemon));
+    const loaded = await readHomeConfiguration(paths);
+    const settings = settingsFromConfiguration(loaded);
+    assert.deepEqual(settings.cacheWarming, {
+      enabled: true,
+      mode: "streaming",
+    });
+    const next = configurationWithSettings(loaded, {
+      ...settings,
+      cacheWarming: { enabled: false, mode: "idle" },
+    });
+    await writeHomeConfiguration(paths, next, ["daemon"]);
+    assert.deepEqual(
+      settingsFromConfiguration(await readHomeConfiguration(paths))
+        .cacheWarming,
+      { enabled: false, mode: "idle" },
+    );
   } finally {
     await removeTree(home);
   }

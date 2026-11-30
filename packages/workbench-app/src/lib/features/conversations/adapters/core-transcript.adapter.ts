@@ -2,6 +2,7 @@ import { conversationCatalog } from "../state/conversation-catalog.svelte";
 import { compactionOperationNotice } from "$lib/presentation/state/transcript";
 import type { ConversationTransientState } from "$lib/presentation/state/transcript-types";
 import { promptPresentations } from "./prompt-presentation";
+import { isCacheWarmEvent, withoutCacheWarms } from "./cache-warm-events";
 import { permissionRuleSchema } from "@nervekit/contracts/permissions";
 import type {
   TransferredConversationEvent,
@@ -177,6 +178,8 @@ export function eventEntry(
             output: p.text,
           },
         };
+      // Never rendered: committedTranscript drops cache refreshes before they reach the transcript.
+      if (p.subtype === "cache_warm") return { ...base, text: "", details: p };
       return {
         ...base,
         kind: p.subtype === "task_result" ? "subagent_run_event" : "message",
@@ -371,6 +374,7 @@ export function committedTranscript(input: {
   const { snapshot, events } = input;
   const visibleEvents = events.filter(
     (event) =>
+      !isCacheWarmEvent(event) &&
       !(
         event.type === "system_event" &&
         event.payload.subtype === "notification" &&
@@ -493,15 +497,18 @@ export function committedTranscript(input: {
                 : "failed",
         }
       : undefined;
-  const sourceTree = input.tree?.length
-    ? input.tree
-    : events.map((e) => ({
-        id: e.id,
-        previousEventId: e.previousEventId,
-        type: e.type,
-        preview: eventEntry(e).text,
-        createdAt: e.createdAt,
-      }));
+  const sourceTree = withoutCacheWarms(
+    input.tree?.length
+      ? input.tree
+      : events.map((e) => ({
+          id: e.id,
+          previousEventId: e.previousEventId,
+          type: e.type,
+          preview: eventEntry(e).text,
+          createdAt: e.createdAt,
+        })),
+    events,
+  );
   // Indexed lookups: History projects every event of long conversations.
   const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
   const childIdsOf = new Map<string, string[]>();
@@ -511,8 +518,16 @@ export function committedTranscript(input: {
     if (siblings) siblings.push(node.id);
     else childIdsOf.set(node.previousEventId, [node.id]);
   }
+  const treeEntry = (n: EventTreeNode) => {
+    const entry = entriesById.get(n.id);
+    const parentEntryId = n.previousEventId ?? undefined;
+    // A hidden cache refresh between the entry and its parent is skipped.
+    return entry && entry.parentEntryId !== parentEntryId
+      ? { ...entry, parentEntryId }
+      : entry;
+  };
   const treeNodes: ConversationTreeNode[] = sourceTree.map((n) => ({
-    entry: entriesById.get(n.id) ?? {
+    entry: treeEntry(n) ?? {
       id: n.id,
       conversationId: snapshot.conversation.id,
       parentEntryId: n.previousEventId ?? undefined,

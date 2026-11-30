@@ -8,8 +8,18 @@ import { clampThinkingLevelForModel } from "$lib/presentation/state/thinking-lev
 import ArrowRight from "@lucide/svelte/icons/arrow-right";
 import type { ModelSelection, ThinkingLevel } from "@nervekit/contracts/models";
 import type { LeadSettingsOverrides } from "@nervekit/contracts/agent-configuration";
-import { defaultSettings } from "@nervekit/contracts/settings";
+import {
+  cacheWarmingSettingsSchema,
+  defaultSettings,
+  type CacheWarmingSettings,
+} from "@nervekit/contracts/settings";
 import SelectField from "@nervekit/ui-kit/components/composites/select-field";
+import {
+  FieldRow,
+  ToggleRow,
+} from "@nervekit/ui-kit/components/composites/page";
+import type { SettingsChange } from "../settings-change";
+import { cacheWarmingModeOptions } from "./cache-warming-options";
 import { Input } from "@nervekit/ui-kit/components/ui/input";
 import { Skeleton } from "@nervekit/ui-kit/components/ui/skeleton";
 import { Switch } from "@nervekit/ui-kit/components/ui/switch";
@@ -45,14 +55,35 @@ let {
   projectName,
   models = [],
   authProviders = [],
+  settingsDraft,
+  onSettingsChange,
 }: {
   /** The open project; without one the page has a single (User) column. */
   projectId?: string;
   projectName?: string;
   models?: ModelInfo[];
   authProviders?: AuthProviderMetadata[];
-  settingsDraft?: Settings;
+  /** Home settings; the user-only sections (prompt cache) edit it. */
+  settingsDraft: Settings;
+  onSettingsChange?: SettingsChange;
 } = $props();
+function setCacheWarming(
+  patch: Partial<Record<keyof CacheWarmingSettings, unknown>>,
+) {
+  const parsed = cacheWarmingSettingsSchema.safeParse({
+    ...settingsDraft.cacheWarming,
+    ...patch,
+  });
+  if (!parsed.success) return;
+  const cacheWarming: CacheWarmingSettings = parsed.data;
+  if (
+    cacheWarming.enabled === settingsDraft.cacheWarming.enabled &&
+    cacheWarming.mode === settingsDraft.cacheWarming.mode
+  )
+    return;
+  settingsDraft.cacheWarming = cacheWarming;
+  onSettingsChange?.({ cacheWarming }, { immediate: true });
+}
 const layered = $derived(!!projectId && !!projectName);
 /** The project's column is shown next to User (header switch); otherwise the page is User-only. */
 const columns = $derived(layered && projectColumns.general);
@@ -677,3 +708,30 @@ const reasoningConflict = $derived(
     {/if}
   </SettingsSection>
 {/if}
+
+<SettingsSection
+  id="prompt-cache"
+  title="Prompt cache"
+  description={columns ? "Applies to every project." : undefined}
+  info="During long pauses Nerve resends the conversation's last request, capped at one output token, so the provider keeps it cached. Each refresh costs a cache read, usually much less than writing the cache again, and is included in the conversation's cost. “While working and idle” also refreshes after a reply and while waiting for your approval or answer, for up to 30 minutes, only when the expected savings justify it."
+  divided
+>
+  <ToggleRow
+    label="Keep the cache warm"
+    description="Refreshes just before the provider's cache would expire."
+    checked={settingsDraft.cacheWarming.enabled}
+    onCheckedChange={(enabled) => setCacheWarming({ enabled })}
+  />
+  {#if settingsDraft.cacheWarming.enabled}
+    <FieldRow label="When to refresh">
+      {#snippet control()}
+        <SelectField
+          items={cacheWarmingModeOptions}
+          value={settingsDraft.cacheWarming.mode}
+          ariaLabel="When to refresh the prompt cache"
+          onValueChange={(mode) => setCacheWarming({ mode })}
+        />
+      {/snippet}
+    </FieldRow>
+  {/if}
+</SettingsSection>

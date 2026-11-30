@@ -124,7 +124,10 @@ export function projectModelMessages(
         }
         break;
       case "system_event":
-        if (event.payload.subtype !== "execution_state") {
+        if (
+          event.payload.subtype !== "execution_state" &&
+          event.payload.subtype !== "cache_warm"
+        ) {
           add(
             event,
             convertToLlm([

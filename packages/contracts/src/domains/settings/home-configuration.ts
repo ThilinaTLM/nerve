@@ -13,6 +13,8 @@ import {
   notificationToneSchema,
   transcriptionModelSchema,
   conversationTitlesSettingsSchema,
+  cacheWarmingSettingsSchema,
+  defaultCacheWarmingSettings,
 } from "./settings.js";
 import {
   electronFontRenderHintingSchema,
@@ -116,6 +118,9 @@ export const daemonConfigSchema = z
         fontRenderHinting: electronFontRenderHintingSchema,
       })
       .strict(),
+    cacheWarming: cacheWarmingSettingsSchema.default(
+      defaultCacheWarmingSettings,
+    ),
   })
   .strict();
 export type DaemonConfig = z.infer<typeof daemonConfigSchema>;
@@ -133,6 +138,7 @@ export const defaultDaemonConfig: DaemonConfig = {
   process: { startupTimeoutMs: 60_000, maxOldSpaceMb: 4096 },
   logging: { level: "info", retentionDays: 14, maxBufferedLogs: 2000 },
   electron: { ozonePlatform: "auto", fontRenderHinting: "slight" },
+  cacheWarming: defaultCacheWarmingSettings,
 };
 
 export const uiConfigSchema = z

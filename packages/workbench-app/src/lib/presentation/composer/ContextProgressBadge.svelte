@@ -30,6 +30,7 @@ import {
   type ConversationSessionInfo,
 } from "./session-info";
 import {
+  cacheWarmNote,
   conversationUsageMetrics,
   expectedCacheRate,
   isCacheRateCritical,
@@ -212,6 +213,7 @@ function requestCompact(): void {
 {#snippet usageRows(m: ConversationUsageMetrics)}
   {@const rate =
     m.cacheRate == null ? "Unavailable" : `${Math.round(m.cacheRate)}%`}
+  {@const warmNote = cacheWarmNote(m)}
   <PopoverProperties>
     <PopoverProperty
       label="Input"
@@ -229,6 +231,9 @@ function requestCompact(): void {
       title={`${m.output.toLocaleString()} tokens`}
     />
   </PopoverProperties>
+  {#if warmNote}
+    <p class="px-1.5 text-caption text-muted-foreground">{warmNote}</p>
+  {/if}
 {/snippet}
 
 {#snippet staleNotice()}

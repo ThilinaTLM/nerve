@@ -381,7 +381,8 @@ const conversationUsage = $derived(
 const usage = new ConversationUsage({
   conversationId: () => store?.conversationId,
   enabled: () => active && !!store?.connected,
-  responseCount: () => conversationUsage.responseCount,
+  usageEventCount: () =>
+    conversationUsage.responseCount + conversationUsage.cacheWarmCount,
   contextWindow: () => context?.contextWindow,
   selectedModelKey: () => selectedModelKey,
 });

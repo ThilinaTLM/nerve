@@ -2,6 +2,7 @@
 import { untrack, type ComponentProps } from "svelte";
 import { conversationView } from "$lib/features/conversations/adapters/core-context.adapter";
 import { committedTranscript } from "$lib/features/conversations/adapters/core-transcript.adapter";
+import { visibleHeadEventId } from "$lib/features/conversations/adapters/cache-warm-events";
 import type { ConversationStore } from "$lib/features/conversations/state/core-conversation-store.svelte";
 import ConversationHistoryView from "$lib/features/conversations/views/ConversationHistoryView.svelte";
 
@@ -35,8 +36,12 @@ const projection = $derived(
       })
     : undefined,
 );
+// A trailing cache refresh is hidden from the tree; its visible ancestor is the head.
 const activeEntryId = $derived(
-  store.snapshot ? conversationView(store.snapshot).activeEntryId : undefined,
+  store.snapshot
+    ? (visibleHeadEventId(store.events) ??
+        conversationView(store.snapshot).activeEntryId)
+    : undefined,
 );
 </script>
 

@@ -186,10 +186,19 @@ export const forkNoticePayloadSchema = z.object({
   subagents: z.array(z.string()),
   text: z.string(),
 });
+/** A prompt cache refresh sent during a pause; recorded for cost only, never shown to the model or user. */
+export const cacheWarmPayloadSchema = z.object({
+  subtype: z.literal("cache_warm"),
+  usage: usageSchema,
+  api: z.string(),
+  provider: z.string(),
+  model: z.string(),
+});
 export const systemEventPayloadSchema = z.discriminatedUnion("subtype", [
   ...systemNoticeSchema.options,
   executionStatePayloadSchema,
   forkNoticePayloadSchema,
+  cacheWarmPayloadSchema,
 ]);
 export const toolCallOutcomeSchema = z.enum([
   "completed",
@@ -307,7 +316,8 @@ export const conversationEventSchema = z
     }
     if (
       event.type === "system_event" &&
-      event.payload.subtype === "execution_state" &&
+      (event.payload.subtype === "execution_state" ||
+        event.payload.subtype === "cache_warm") &&
       event.llmRepresentation !== "none"
     )
       ctx.addIssue({
@@ -333,6 +343,7 @@ export type ExecutionTransition = z.infer<typeof executionTransitionSchema>;
 export type ExecutionStatePayload = z.infer<typeof executionStatePayloadSchema>;
 export type SystemEventPayload = z.infer<typeof systemEventPayloadSchema>;
 export type ForkNoticePayload = z.infer<typeof forkNoticePayloadSchema>;
+export type CacheWarmPayload = z.infer<typeof cacheWarmPayloadSchema>;
 export type ToolCallOutcome = z.infer<typeof toolCallOutcomeSchema>;
 export type ToolCallResponsePayload = z.infer<
   typeof toolCallResponsePayloadSchema

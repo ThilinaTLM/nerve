@@ -8,7 +8,11 @@ export const conversationUsageSummarySchema = z.object({
   cacheRead: z.number(),
   cacheWrite: z.number(),
   totalTokens: z.number(),
+  /** Includes `cacheWarmCost`. */
   cost: z.number(),
+  /** Prompt cache refreshes sent during pauses. Their cost is in `cost`; their tokens are not in the token totals, which describe responses. */
+  cacheWarmCount: z.number().int().nonnegative(),
+  cacheWarmCost: z.number(),
 });
 export type ConversationUsageSummary = z.infer<
   typeof conversationUsageSummarySchema

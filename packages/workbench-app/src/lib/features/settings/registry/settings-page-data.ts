@@ -96,6 +96,7 @@ const general = withSubpages(
       { id: "new-conversations", label: "New conversations" },
       { id: "model", label: "Model" },
       { id: "compaction", label: "Compaction" },
+      { id: "prompt-cache", label: "Prompt cache" },
     ],
   },
   [
