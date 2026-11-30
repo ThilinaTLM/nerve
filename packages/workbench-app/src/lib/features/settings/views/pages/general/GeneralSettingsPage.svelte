@@ -713,7 +713,7 @@ const reasoningConflict = $derived(
   id="prompt-cache"
   title="Prompt cache"
   description={columns ? "Applies to every project." : undefined}
-  info="During long pauses Nerve resends the conversation's last request, capped at one output token, so the provider keeps it cached. Each refresh costs a cache read, usually much less than writing the cache again, and is included in the conversation's cost."
+  info="During long pauses Nerve resends the conversation's last request, capped at one output token, so the provider keeps it cached. Each refresh costs a cache read, usually much less than writing the cache again, and is included in the conversation's cost. “While working and idle” also refreshes after a reply and while waiting for your approval or answer, for up to 30 minutes, only when the expected savings justify it."
   divided
 >
   <ToggleRow

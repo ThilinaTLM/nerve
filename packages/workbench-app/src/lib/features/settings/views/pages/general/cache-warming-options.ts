@@ -7,12 +7,11 @@ export const cacheWarmingModeOptions: (SelectItem & {
   {
     value: "streaming",
     label: "While working",
-    detail: "While a tool, background command or sub-agent is still running.",
+    detail: "While a tool, command or sub-agent is running",
   },
   {
     value: "idle",
     label: "While working and idle",
-    detail:
-      "Also after a reply or while waiting for your approval or answer, when the expected savings justify it.",
+    detail: "Also while waiting for you, when it pays off",
   },
 ];
