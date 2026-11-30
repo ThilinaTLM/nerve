@@ -7,7 +7,7 @@ import {
 } from "@earendil-works/pi-ai";
 import type { AgentModelSelection } from "./model-contracts.js";
 import {
-  buildDevBenchScript,
+  buildDevScript,
   DEV_BENCH_DEFAULT_DIR,
   DEV_BENCH_FIRST_TOKEN_MS,
   DEV_BENCH_MODEL,
@@ -41,7 +41,9 @@ export function resolveDevBenchTurn(messages: readonly Message[]): {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i];
     if (message.role === "user") {
-      dir = userText(message).match(/qa-sandbox-bench-[\w-]+/)?.[0] ?? dir;
+      dir =
+        userText(message).match(/qa-sandbox-(?:bench|burst)-[\w-]+/)?.[0] ??
+        dir;
       break;
     }
     if (message.role === "assistant") index += 1;
@@ -53,9 +55,11 @@ export function devBenchResponse(turn: DevBenchTurn, id: string) {
   return fauxAssistantMessage([
     fauxThinking(turn.thinking),
     fauxText(turn.text),
-    ...(turn.tool
-      ? [fauxToolCall(turn.tool.name, turn.tool.args as never, { id })]
-      : []),
+    ...turn.tools.map((tool, index) =>
+      fauxToolCall(tool.name, tool.args as never, {
+        id: turn.tools.length === 1 ? id : `${id}-${index}`,
+      }),
+    ),
   ]);
 }
 
@@ -99,7 +103,7 @@ export function registerDevScriptedBenchProvider(): void {
       );
     });
     const { index, dir } = resolveDevBenchTurn(context.messages);
-    const script = buildDevBenchScript(dir);
+    const script = buildDevScript(dir);
     const turn = script[Math.min(index, script.length - 1)];
     return devBenchResponse(turn, `scripted-${dir.slice(-12)}-${index}`);
   };

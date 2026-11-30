@@ -22,7 +22,12 @@
  *
  * Deterministic, token-free stream runs: start the dev instance with
  * `NERVE_DEV_SCRIPTED_PROVIDER=1 pnpm desktop:dev --slot N` and pass `--scripted`
- * (same as `--model "Scripted Bench"`).
+ * (same as `--model "Scripted Bench"`). Add `--burst` for the parallel-tool
+ * script (two bursts of eight reads plus one grep completing together).
+ *
+ * Stream runs also report `follow`: post-paint samples of the transcript's
+ * distance from the scroll end, tail slack versus its settled value, row
+ * misplacement and per-frame row-height steps.
  *
  * Raw output (results.json, CPU profiles, traces) goes to --out, never the repo.
  */
@@ -100,6 +105,11 @@ async function main(argv: string[]): Promise<void> {
         description:
           "Skip Network capture (CDP WebSocket frame copies add main-thread cost); the split is then unperturbed.",
       },
+      burst: {
+        type: "boolean",
+        description:
+          "stream --scripted: run the parallel-tool burst script instead of the todo-app run.",
+      },
       prompt: {
         type: "string",
         description: "stream: prompt (default: fixed todo-app prompt).",
@@ -133,6 +143,7 @@ async function main(argv: string[]): Promise<void> {
     model: values.scripted ? "Scripted Bench" : (values.model as string),
     noNetwork: values["no-network"],
     prompt: values.prompt,
+    burst: values.burst,
     timeoutSec: Number(values["timeout-sec"]),
     snapshots: values.snapshots,
   };

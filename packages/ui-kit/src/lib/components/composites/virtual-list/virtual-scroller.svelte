@@ -10,7 +10,6 @@ import {
   observeElementOffset,
 } from "@tanstack/svelte-virtual";
 import { tick } from "svelte";
-import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { get } from "svelte/store";
 import { cn } from "@nervekit/ui-kit/utils";
 import { getRowHeightCache } from "./row-height-cache";
@@ -100,10 +99,11 @@ function followScrollToEnd(behavior: VirtualScrollBehavior) {
 const heightCache = $derived(
   heightCacheKey ? getRowHeightCache(heightCacheKey) : undefined,
 );
-const committedMeasurementHeights = new SvelteMap<
-  VirtualScrollerItemKey,
-  number
->();
+// Measurement bookkeeping below is read only by measurement code, never by
+// the template or derived state. Reactive collections would open a Svelte
+// batch (and a flush) for every observed resize, so they stay plain.
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- non-reactive by design
+const committedMeasurementHeights = new Map<VirtualScrollerItemKey, number>();
 let committedMeasurementScope: string | undefined;
 $effect(() => {
   const scope = heightCacheKey;
@@ -401,8 +401,10 @@ $effect(() => {
 // Every mount, ResizeObserver notification, explicit revision, and imperative
 // measure request enters this one node-keyed batch. Numeric indexes are read
 // only at flush time and validated against the current immutable key snapshot.
-const registeredMeasureNodes = new SvelteSet<HTMLElement>();
-const pendingMeasureNodes = new SvelteSet<HTMLElement>();
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- non-reactive by design
+const registeredMeasureNodes = new Set<HTMLElement>();
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- non-reactive by design
+const pendingMeasureNodes = new Set<HTMLElement>();
 let measureFrame: number | undefined;
 let resizeObserver: ResizeObserver | undefined;
 
@@ -567,7 +569,16 @@ $effect(() => {
         getKey,
       )}
       {#if resolved !== undefined}
+        <!-- Snippet arguments are read as one object, so each one goes through
+             its own `@const` (an equality-checked derived). Reading `resolved`
+             or `virtualRow` there directly would re-run every row's props
+             whenever the virtualizer recomputes its items. -->
         {@const item = resolved.item}
+        {@const index = resolved.index}
+        {@const visible =
+          visibleRange !== null &&
+          virtualRow.index >= visibleRange.startIndex &&
+          virtualRow.index <= visibleRange.endIndex}
         <div
           class={cn("virtual-scroller-row", rowClass)}
           class:cv-auto={contentVisibility}
@@ -579,14 +590,7 @@ $effect(() => {
             ? `auto ${Math.max(1, Math.round(virtualRow.size))}px`
             : undefined}
         >
-          {@render row({
-            item,
-            index: resolved.index,
-            visible:
-              visibleRange !== null &&
-              virtualRow.index >= visibleRange.startIndex &&
-              virtualRow.index <= visibleRange.endIndex,
-          })}
+          {@render row({ item, index, visible })}
         </div>
       {/if}
     {/each}

@@ -4,6 +4,7 @@ import type { Message } from "@earendil-works/pi-ai";
 import { resolveDevBenchTurn } from "../../src/models/dev-bench-provider.js";
 import {
   buildDevBenchScript,
+  buildDevScript,
   DEV_BENCH_FIRST_TOKEN_MS,
   DEV_BENCH_TOKEN_SIZE,
   DEV_BENCH_TOKENS_PER_SECOND,
@@ -13,10 +14,10 @@ test("dev bench script is deterministic with ~12 tool calls", () => {
   const dir = "qa-sandbox-bench-123";
   const script = buildDevBenchScript(dir);
   assert.deepEqual(script, buildDevBenchScript(dir));
-  const tools = script.filter((turn) => turn.tool);
+  const tools = script.flatMap((turn) => turn.tools);
   assert.equal(tools.length, 12);
-  assert.equal(script.at(-1)?.tool, undefined);
-  assert.ok(tools.every((turn) => JSON.stringify(turn.tool).includes(dir)));
+  assert.deepEqual(script.at(-1)?.tools, []);
+  assert.ok(tools.every((tool) => JSON.stringify(tool).includes(dir)));
 });
 
 test("dev bench streams for roughly 30-45 seconds", () => {
@@ -26,7 +27,7 @@ test("dev bench streams for roughly 30-45 seconds", () => {
       sum +
       turn.thinking.length +
       turn.text.length +
-      JSON.stringify(turn.tool?.args ?? "").length,
+      JSON.stringify(turn.tools.map((tool) => tool.args)).length,
     0,
   );
   const streamMs =
@@ -54,4 +55,21 @@ test("turn index and folder come from the transcript", () => {
     index: 2,
     dir: "qa-sandbox-bench-42",
   });
+});
+
+test("a burst folder selects nine parallel calls per burst turn", () => {
+  const script = buildDevScript("qa-sandbox-burst-7");
+  const bursts = script.filter((turn) => turn.tools.length === 9);
+  assert.equal(bursts.length, 2);
+  assert.ok(
+    bursts.every(
+      (turn) => turn.tools.filter((t) => t.name === "read").length === 8,
+    ),
+  );
+  assert.equal(
+    resolveDevBenchTurn([
+      { role: "user", content: "use qa-sandbox-burst-7" },
+    ] as unknown as Message[]).dir,
+    "qa-sandbox-burst-7",
+  );
 });

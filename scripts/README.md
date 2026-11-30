@@ -41,7 +41,12 @@ pnpm exec tsx scripts/development/transcript-bench.ts --scenario stream --projec
 # Same, deterministic and token-free: dev-only scripted model (see below).
 pnpm exec tsx scripts/development/transcript-bench.ts --scenario stream --project Random \
   --scripted --runs 1 --no-network
+# Parallel-tool bursts: two turns of eight reads plus one grep that complete together.
+pnpm exec tsx scripts/development/transcript-bench.ts --scenario stream --project Random \
+  --scripted --burst --runs 3 --no-network
 ```
+
+Stream runs also report `follow`: post-paint samples of the transcript's distance from the scroll end, the tail space versus its settled value (the end padding), row misplacement and per-frame row-height steps. Nonzero `offEndSamples`, `tailSlackDeviations` or `misplacedSamples` mean the bottom-follow geometry was visibly wrong for a frame.
 
 **Scripted bench model.** Start the dev instance with `NERVE_DEV_SCRIPTED_PROVIDER=1 pnpm desktop:dev --slot N` (the variable is inherited by the daemon; a reused already-running daemon must be restarted by its owner to pick it up). The daemon then offers a keyless "Scripted Bench" model (`nerve-dev-scripted/scripted-bench`) that replays an identical ~35 s run: thinking and text streamed in 64-character deltas every ~30 ms, 12 real tool calls (mkdir, write, edit, grep, read, unittest, a 5 s streaming shell loop) in the prompt's `qa-sandbox-bench-*` folder, and a final summary. It runs through the normal tool path, so the project must auto-approve those tools like the real-model bench. It requires both the variable and the `desktop:dev` slot marker, and packaged builds clear both, so it cannot be enabled in production.
 

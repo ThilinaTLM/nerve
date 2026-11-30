@@ -11,17 +11,22 @@ import {
 } from "./cdp.ts";
 import type { Flags } from "./flags.ts";
 import {
+  type FollowSample,
   INSTRUMENT,
   metrics,
   metricsDelta,
   round,
   summarize,
+  summarizeFollow,
 } from "./measure.ts";
 import { NetworkCapture } from "./network.ts";
 import { selectProject } from "./open.ts";
 
 export const DEFAULT_PROMPT = (dir: string) =>
   `Create a new folder ${dir} in the project root and build a small Python CLI todo app there: a todo.py module with add/list/done/remove commands storing JSON, a README.md, and unit tests in test_todo.py. Run the tests with python3 -m unittest and fix any failures. Then use grep and read to review your own code, and finish with a short summary. Work step by step with separate tool calls.`;
+
+export const BURST_PROMPT = (dir: string) =>
+  `Create ${dir}, fill it with modules, then read them all in parallel with a grep, twice.`;
 
 export interface ProfileNode {
   id: number;
@@ -94,8 +99,11 @@ export async function streamOnce(
   );
   console.log(`model button: ${chosen}`);
   await click(cdp, composer);
-  const dir = `qa-sandbox-bench-${Date.now()}`;
-  await typeText(cdp, flags.prompt ?? DEFAULT_PROMPT(dir));
+  const dir = `qa-sandbox-${flags.burst ? "burst" : "bench"}-${Date.now()}`;
+  await typeText(
+    cdp,
+    flags.prompt ?? (flags.burst ? BURST_PROMPT : DEFAULT_PROMPT)(dir),
+  );
   await cdp.evaluate(INSTRUMENT);
   const capture = new NetworkCapture(cdp, flags.noNetwork);
   await capture.start();
@@ -142,6 +150,7 @@ export async function streamOnce(
     gaps: { at: number; gap: number }[];
     frames: number;
     start: number;
+    follow: FollowSample[];
   }>(`window.__bench`);
   let top: ReturnType<typeof selfTimes> = [];
   if (flags.profile) {
@@ -182,6 +191,7 @@ export async function streamOnce(
       })),
     },
     frames: bench.frames,
+    follow: summarizeFollow(bench.follow, bench.start),
     split: metricsDelta(before, after),
     network: {
       requests: network.requests,

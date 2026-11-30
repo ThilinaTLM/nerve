@@ -1,8 +1,9 @@
 /**
- * Deterministic turn script for the dev-only "Scripted Bench" model. It mimics
- * a real coding run (thinking + text + one tool call per turn, ~12 calls) so
- * UI streaming benchmarks are repeatable without a real model. Pure data: the
- * provider in `dev-bench-provider.ts` streams it.
+ * Deterministic turn scripts for the dev-only "Scripted Bench" model. The
+ * default script mimics a real coding run (thinking + text + one tool call per
+ * turn, ~12 calls); the burst script issues parallel tool calls that complete
+ * together. Both keep UI streaming benchmarks repeatable without a real model.
+ * Pure data: the provider in `dev-bench-provider.ts` streams it.
  */
 
 export interface DevBenchToolCall {
@@ -13,10 +14,13 @@ export interface DevBenchToolCall {
 export interface DevBenchTurn {
   thinking: string;
   text: string;
-  tool?: DevBenchToolCall;
+  /** Issued together in one assistant message, so they run in parallel. */
+  tools: DevBenchToolCall[];
 }
 
 export const DEV_BENCH_DEFAULT_DIR = "qa-sandbox-bench-scripted";
+/** A scratch folder with this prefix in the prompt selects the burst script. */
+export const DEV_BENCH_BURST_PREFIX = "qa-sandbox-burst-";
 
 const FILLER = [
   "Let me think about how the pieces fit together before changing anything.",
@@ -166,7 +170,11 @@ export function buildDevBenchScript(dir: string): DevBenchTurn[] {
     text: string,
     tool: DevBenchToolCall | undefined,
     index: number,
-  ): DevBenchTurn => ({ thinking: pad(thinking, 2200, index), text, tool });
+  ): DevBenchTurn => ({
+    thinking: pad(thinking, 2200, index),
+    text,
+    tools: tool ? [tool] : [],
+  });
   const streamCommand =
     'for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo "check $i: ok"; sleep 0.4; done';
   const turns: [string, string, DevBenchToolCall?][] = [
@@ -254,9 +262,74 @@ export function buildDevBenchScript(dir: string): DevBenchTurn[] {
   );
   script.push({
     thinking: pad("Time to summarize the work.", 500, 3),
+    tools: [],
     text: `The todo CLI is ready in ${dir}.\n\n- todo.py: add, list, done and remove commands backed by a JSON file (path configurable with TODO_FILE).\n- README.md: usage examples.\n- test_todo.py: four unit tests that pass under python3 -m unittest.\n\nI reviewed the code with grep and read, and every step of the plan is complete.`,
   });
   return script;
+}
+
+export const DEV_BENCH_BURST_FILES = 8;
+
+/**
+ * Parallel-tool bursts: set up eight modules, then twice read all of them plus
+ * one grep in a single assistant message, so nine results land together.
+ */
+export function buildDevBurstScript(dir: string): DevBenchTurn[] {
+  const files = Array.from(
+    { length: DEV_BENCH_BURST_FILES },
+    (_, index) => `${dir}/module_${index + 1}.py`,
+  );
+  const burst = (pattern: string): DevBenchToolCall[] => [
+    ...files.map((path) => ({ name: "read", args: { path } })),
+    { name: "grep", args: { pattern, path: dir } },
+  ];
+  return [
+    {
+      thinking: pad("Set up a folder with a module to copy.", 600, 0),
+      text: `Creating ${dir}.`,
+      tools: [
+        { name: "bash", args: { command: `mkdir -p ${dir}` } },
+        { name: "write", args: { path: files[0], content: TODO_PY } },
+      ],
+    },
+    {
+      thinking: pad("Copy it so there are several files to read.", 600, 1),
+      text: "Copying the module.",
+      tools: [
+        {
+          name: "bash",
+          args: {
+            command: files
+              .slice(1)
+              .map((path) => `cp ${files[0]} ${path}`)
+              .join(" && "),
+          },
+        },
+      ],
+    },
+    {
+      thinking: pad("Read every module and search them at once.", 600, 2),
+      text: "Reading all modules in parallel.",
+      tools: burst("def "),
+    },
+    {
+      thinking: pad("Once more with a different search.", 600, 3),
+      text: "Reading them again.",
+      tools: burst("import"),
+    },
+    {
+      thinking: pad("Time to summarize.", 300, 4),
+      text: `Read ${DEV_BENCH_BURST_FILES} modules twice in ${dir}.`,
+      tools: [],
+    },
+  ];
+}
+
+/** The script a run follows, chosen by the scratch folder named in its prompt. */
+export function buildDevScript(dir: string): DevBenchTurn[] {
+  return dir.startsWith(DEV_BENCH_BURST_PREFIX)
+    ? buildDevBurstScript(dir)
+    : buildDevBenchScript(dir);
 }
 
 export const DEV_BENCH_PROVIDER = "nerve-dev-scripted";
