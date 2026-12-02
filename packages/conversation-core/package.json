@@ -1,6 +1,6 @@
 {
   "name": "@nervekit/conversation-core",
-  "version": "0.43.2",
+  "version": "0.43.3",
   "private": true,
   "description": "Portable conversation contracts, storage, and runtime.",
   "author": "ThilinaTLM",

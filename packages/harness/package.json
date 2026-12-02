@@ -1,6 +1,6 @@
 {
   "name": "@nervekit/harness",
-  "version": "0.43.2",
+  "version": "0.43.3",
   "private": true,
   "description": "Reusable model, message, compaction, conversation tree and resource library.",
   "author": "ThilinaTLM",
