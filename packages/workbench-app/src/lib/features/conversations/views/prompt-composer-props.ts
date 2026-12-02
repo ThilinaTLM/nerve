@@ -56,6 +56,7 @@ export type PromptComposerProps = {
   agentUsageLoading?: boolean;
   agentUsageError?: string;
   contextWindow?: number;
+  autoCompactAt?: number;
   focusToken?: number;
   composerEscapeToken?: number;
   micShortcutToken?: number;

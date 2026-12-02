@@ -623,6 +623,21 @@ function cycleMic() {
             onCompact={noop}
           />
         </div>
+        <div class="flex flex-col items-start gap-1">
+          <span class="text-ui text-muted-foreground"
+            >Auto-compacts at 400k</span
+          >
+          <ContextProgressBadge
+            contextUsage={{
+              tokens: 250_000,
+              contextWindow: 1_000_000,
+              percent: 25,
+            }}
+            contextWindow={1_000_000}
+            autoCompactAt={400_000}
+            onCompact={noop}
+          />
+        </div>
       </div>
     </GallerySpecimen>
 

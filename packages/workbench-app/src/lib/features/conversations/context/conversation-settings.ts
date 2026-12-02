@@ -2,7 +2,7 @@ import {
   autoCompactionSettingsSchema,
   type AutoCompactionSettings,
 } from "@nervekit/contracts/settings";
-import { compactionProfileItems } from "$lib/presentation/settings/compaction-options";
+import { tokenLimitText } from "$lib/presentation/settings/compaction-options";
 import {
   AGENT_PROFILE_INSTRUCTIONS_MAX_BYTES,
   utf8ByteLength,
@@ -15,24 +15,58 @@ const PROFILE_LABELS: Record<AutoCompactionSettings["profile"], string> = {
   custom: "Custom",
 };
 
-/** One-line description, e.g. `Balanced` or `Custom · 75%`. */
+const PROFILE_PERCENTS: Record<
+  Exclude<AutoCompactionSettings["profile"], "custom">,
+  number
+> = { aggressive: 70, balanced: 80, conservative: 90 };
+
+/** One-line description, e.g. `Balanced`, `Custom · 75%` or `Balanced · 400k`. */
 export function compactionSummary(settings: AutoCompactionSettings): string {
   if (!settings.auto) return "Off";
   const label = PROFILE_LABELS[settings.profile];
-  return settings.profile === "custom"
-    ? `${label} · ${settings.customTriggerPercent}%`
-    : label;
+  return [
+    label,
+    settings.profile === "custom" ? `${settings.customTriggerPercent}%` : "",
+    settings.triggerTokenLimit == null
+      ? ""
+      : `${settings.triggerTokenLimit / 1000}k`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
+ * Context tokens at which auto-compaction triggers: the percent of the window or
+ * the token limit, whichever comes first. Mirrors the harness policy; undefined
+ * when auto-compaction is off or the window is unknown.
+ */
+export function autoCompactionThreshold(
+  settings: AutoCompactionSettings | undefined,
+  contextWindow: number,
+): number | undefined {
+  if (!settings?.auto || !(contextWindow > 0)) return undefined;
+  const percent =
+    settings.profile === "custom"
+      ? settings.customTriggerPercent
+      : PROFILE_PERCENTS[settings.profile];
+  return Math.min(
+    Math.floor(contextWindow * (percent / 100)),
+    settings.triggerTokenLimit ?? Number.POSITIVE_INFINITY,
+  );
 }
 
 /** What the effective setting does, e.g. `Compact at 80% and retain about 10,000 recent tokens`. */
 export function compactionDetail(settings: AutoCompactionSettings): string {
   if (!settings.auto) return "Auto-compaction is off";
-  if (settings.profile === "custom")
-    return `Compact at ${settings.customTriggerPercent}% and retain about 10,000 recent tokens`;
-  return (
-    compactionProfileItems.find((item) => item.value === settings.profile)
-      ?.detail ?? ""
-  );
+  const percent =
+    settings.profile === "custom"
+      ? settings.customTriggerPercent
+      : PROFILE_PERCENTS[settings.profile];
+  const trigger =
+    settings.triggerTokenLimit == null
+      ? `${percent}%`
+      : `${percent}% or ${tokenLimitText(settings.triggerTokenLimit)}, whichever comes first,`;
+  return `Compact at ${trigger} and retain about 10,000 recent tokens`;
 }
 
 /** First problem with a compaction draft, using the contract's own bounds. */
@@ -42,9 +76,11 @@ export function compactionDraftError(
   const result = autoCompactionSettingsSchema.safeParse(draft);
   if (result.success) return undefined;
   const field = result.error.issues[0]?.path[0];
-  return field === "customTriggerPercent"
-    ? "Compact at must be a whole number from 60 to 90."
-    : "Invalid compaction settings.";
+  if (field === "customTriggerPercent")
+    return "Compact at must be a whole number from 60 to 90.";
+  if (field === "triggerTokenLimit")
+    return "Token limit must be a whole number from 20 to 10,000 (thousands).";
+  return "Invalid compaction settings.";
 }
 
 export function compactionsEqual(
@@ -54,7 +90,8 @@ export function compactionsEqual(
   return (
     a.auto === b.auto &&
     a.profile === b.profile &&
-    a.customTriggerPercent === b.customTriggerPercent
+    a.customTriggerPercent === b.customTriggerPercent &&
+    (a.triggerTokenLimit ?? null) === (b.triggerTokenLimit ?? null)
   );
 }
 

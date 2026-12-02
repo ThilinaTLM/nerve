@@ -125,6 +125,7 @@ function submit(): void {
     onUsageOpenChange={actions.onUsageOpenChange}
     onUsageRetry={actions.onUsageRetry}
     contextWindow={model.contextWindow ?? 0}
+    autoCompactAt={model.autoCompactAt}
     compacting={model.compacting}
     compactDisabled={blocked || !actions.onCompact}
     onCompact={actions.onCompact}

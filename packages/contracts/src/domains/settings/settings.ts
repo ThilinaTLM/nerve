@@ -274,11 +274,24 @@ const notificationEventSoundSettingsSchema = z.object({
   failed: notificationToneSchema,
 });
 
+/** Bounds of the absolute compaction trigger; the minimum leaves room for the summary and retained tokens. */
+export const COMPACTION_TRIGGER_TOKEN_LIMIT_MIN = 20_000;
+export const COMPACTION_TRIGGER_TOKEN_LIMIT_MAX = 10_000_000;
+/** Absolute token count that triggers compaction even below the percent; `null` means no limit. */
+export const compactionTriggerTokenLimitSchema = z
+  .number()
+  .int()
+  .min(COMPACTION_TRIGGER_TOKEN_LIMIT_MIN)
+  .max(COMPACTION_TRIGGER_TOKEN_LIMIT_MAX)
+  .nullable();
+
 export const autoCompactionSettingsSchema = z
   .object({
     auto: z.boolean(),
     profile: compactionProfileSchema,
     customTriggerPercent: z.number().int().min(60).max(90),
+    // Optional: configurations written before the limit existed omit it (= no limit).
+    triggerTokenLimit: compactionTriggerTokenLimitSchema.optional(),
   })
   .strict();
 
@@ -390,6 +403,7 @@ export const defaultSettings: Settings = {
     auto: true,
     profile: "balanced",
     customTriggerPercent: 80,
+    triggerTokenLimit: null,
   },
   logging: {
     level: "info",

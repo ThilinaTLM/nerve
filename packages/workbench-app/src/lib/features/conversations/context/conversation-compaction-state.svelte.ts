@@ -33,6 +33,7 @@ export class ConversationCompactionState {
       auto: value.auto,
       profile: value.profile,
       customTriggerPercent: value.customTriggerPercent,
+      triggerTokenLimit: value.triggerTokenLimit ?? null,
     };
   }
   get overridden(): boolean {

@@ -61,6 +61,7 @@ import { hasStoppableWork } from "$lib/features/conversations/agents/agent-team"
 import ConversationSettingsDialogs from "$lib/features/conversations/context/ConversationSettingsDialogs.svelte";
 import ConversationContextActions from "$lib/features/conversations/context/ConversationContextActions.svelte";
 import { ConversationCompactionState } from "$lib/features/conversations/context/conversation-compaction-state.svelte";
+import { autoCompactionThreshold } from "$lib/features/conversations/context/conversation-settings";
 import { sessionFields } from "$lib/features/conversations/views/context-session-fields";
 import { writeClipboardText } from "$lib/platform/clipboard/write-text";
 import type { AsyncBash } from "@nervekit/contracts/core";
@@ -602,6 +603,10 @@ const historyLocked = $derived(stoppable || isForking(conversationId));
   }}
   onUsageRetry={() => usage.retry()}
   contextWindow={usage.contextWindow}
+  autoCompactAt={autoCompactionThreshold(
+    compactionSettings.compaction,
+    usage.contextWindow || context?.contextUsage?.contextWindow || 0,
+  )}
   composerFocusToken={composerSignals.focusToken}
   composerEscapeToken={composerSignals.escapeToken}
   micShortcutToken={composerSignals.micToken}

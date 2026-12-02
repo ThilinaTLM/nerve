@@ -88,6 +88,7 @@ let {
   agentUsageLoading,
   agentUsageError,
   contextWindow = 0,
+  autoCompactAt,
   focusToken = 0,
   composerEscapeToken = 0,
   micShortcutToken = 0,
@@ -641,6 +642,7 @@ function handleMicContextMenu(event: MouseEvent) {
     agentUsageLoading,
     agentUsageError,
     contextWindow,
+    autoCompactAt,
     placeholder: pendingApproval
       ? "Approval required before the agent can continue"
       : pendingPlan

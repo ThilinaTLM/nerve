@@ -93,6 +93,8 @@ export type WorkbenchConversationAdapterProps =
     agentUsageLoading?: boolean;
     agentUsageError?: string;
     contextWindow?: number;
+    /** Context tokens at which auto-compaction triggers; omit when it is off or unknown. */
+    autoCompactAt?: number;
     composerFocusToken?: number;
     composerEscapeToken?: number;
     micShortcutToken?: number;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  autoCompactionThreshold,
   compactionDraftError,
   compactionDetail,
   compactionSummary,
@@ -28,6 +29,22 @@ describe("compaction", () => {
       }),
       "Custom · 75%",
     );
+    assert.equal(
+      compactionSummary({ ...base, triggerTokenLimit: 400_000 }),
+      "Balanced · 400k",
+    );
+  });
+
+  it("triggers at the percent or the token limit, whichever comes first", () => {
+    const limited = { ...base, triggerTokenLimit: 400_000 };
+    assert.equal(autoCompactionThreshold(limited, 1_000_000), 400_000);
+    assert.equal(autoCompactionThreshold(limited, 200_000), 160_000);
+    assert.equal(autoCompactionThreshold(base, 1_000_000), 800_000);
+    assert.equal(
+      autoCompactionThreshold({ ...limited, auto: false }, 1_000_000),
+      undefined,
+    );
+    assert.equal(autoCompactionThreshold(limited, 0), undefined);
   });
 
   it("describes what the effective setting does", () => {
@@ -44,6 +61,10 @@ describe("compaction", () => {
       "Compact at 75% and retain about 10,000 recent tokens",
     );
     assert.equal(
+      compactionDetail({ ...base, triggerTokenLimit: 400_000 }),
+      "Compact at 80% or 400k tokens, whichever comes first, and retain about 10,000 recent tokens",
+    );
+    assert.equal(
       compactionDetail({ ...base, auto: false }),
       "Auto-compaction is off",
     );
@@ -55,7 +76,19 @@ describe("compaction", () => {
       compactionDraftError({ ...base, customTriggerPercent: 95 }) ?? "",
       /Compact at/,
     );
+    assert.match(
+      compactionDraftError({ ...base, triggerTokenLimit: 5_000 }) ?? "",
+      /Token limit/,
+    );
     assert.equal(compactionsEqual(base, { ...base }), true);
+    assert.equal(
+      compactionsEqual(base, { ...base, triggerTokenLimit: null }),
+      true,
+    );
+    assert.equal(
+      compactionsEqual(base, { ...base, triggerTokenLimit: 400_000 }),
+      false,
+    );
     assert.equal(compactionsEqual(base, { ...base, auto: false }), false);
   });
 });

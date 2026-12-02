@@ -18,6 +18,7 @@ export const DEFAULT_AUTO_COMPACTION_SETTINGS: AutoCompactionSettings = {
   auto: true,
   profile: "balanced",
   customTriggerPercent: 80,
+  triggerTokenLimit: null,
 };
 
 export const AUTO_COMPACTION_PROFILES = {
@@ -60,8 +61,10 @@ export function deriveAutoCompactionPolicy(
     };
   }
 
-  const thresholdTokens = Math.floor(
-    normalizedWindow * (thresholdPercent / 100),
+  // Whichever trigger comes first wins: the percent of the window or the absolute limit.
+  const thresholdTokens = Math.min(
+    Math.floor(normalizedWindow * (thresholdPercent / 100)),
+    settings.triggerTokenLimit ?? Number.POSITIVE_INFINITY,
   );
   const summaryReserveTokens = clamp(
     Math.floor(normalizedWindow * 0.08),

@@ -56,6 +56,7 @@ const cases: Record<string, readonly [unknown, unknown]> = {
   "/compaction/auto": booleanPair,
   "/compaction/profile": ["balanced", "custom"],
   "/compaction/customTriggerPercent": [70, 85],
+  "/compaction/triggerTokenLimit": [400_000, null],
   "/retry/enabled": booleanPair,
   "/retry/maxRetries": [3, 0],
   "/retry/baseDelayMs": [1000, 2000],

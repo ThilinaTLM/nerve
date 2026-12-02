@@ -135,6 +135,8 @@ export type ConversationComposerModel = {
   agentUsageLoading?: boolean;
   agentUsageError?: string;
   contextWindow?: number;
+  /** Context tokens at which auto-compaction triggers; omit when it is off or unknown. */
+  autoCompactAt?: number;
   hint?: string;
   placeholder?: string;
   focusToken?: number;
