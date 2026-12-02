@@ -3,10 +3,6 @@ import { type RunFailureCategory } from "$lib/presentation/view-models/conversat
 import type { RunStatusNotice } from "../../state/transcript-types";
 import type { NoticeChip, TranscriptNoticeModel } from "./notice-presentation";
 
-export type RunStatusNoticeOptions = {
-  onContinue?: () => void;
-};
-
 function attemptChip(notice: RunStatusNotice): NoticeChip | undefined {
   if (typeof notice.attempt !== "number") return undefined;
   return {
@@ -56,16 +52,8 @@ function httpChip(httpStatus?: number): NoticeChip | undefined {
 
 export function runStatusNoticeModel(
   notice: RunStatusNotice,
-  options: RunStatusNoticeOptions = {},
 ): TranscriptNoticeModel {
   const failure = failurePresentation(notice);
-  const primaryAction = options.onContinue
-    ? {
-        label: "Continue",
-        ariaLabel: "Continue this run",
-        onClick: options.onContinue,
-      }
-    : undefined;
 
   // The live countdown belongs to the transcript's run activity slot; the
   // notice describes the current backoff and disappears when execution resumes.
@@ -103,11 +91,7 @@ export function runStatusNoticeModel(
       arg: failure.label,
       statusLabel: "Run interrupted",
       error: failure.message,
-      summary: primaryAction
-        ? "Nothing will resume until you choose Continue."
-        : undefined,
       chips,
-      primaryAction,
     };
   }
 
@@ -120,6 +104,5 @@ export function runStatusNoticeModel(
     statusLabel: "Run failed",
     error: failure.message,
     chips,
-    primaryAction,
   };
 }

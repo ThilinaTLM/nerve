@@ -132,11 +132,4 @@ export interface ConversationRunRetrySnapshot {
   failedEntryId?: string;
 }
 
-export interface ConversationRunRecoverySnapshot {
-  errorMessage?: string;
-  failureCategory?: RunFailureCategory;
-  httpStatus?: number;
-  continuable: boolean;
-}
-
 export type ConversationCompactionReason = "manual" | "threshold" | "overflow";

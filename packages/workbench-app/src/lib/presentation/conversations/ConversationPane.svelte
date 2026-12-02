@@ -48,9 +48,6 @@ let {
 const mobile = isMobileSurface();
 const Layout = mobile ? MobileConversationPaneLayout : ConversationPaneLayout;
 const active = $derived(model.active ?? true);
-const lastTimelineKey = $derived(
-  model.timeline.tail.at(-1)?.key ?? model.timeline.prefix.at(-1)?.key,
-);
 const pendingApprovals = $derived(
   model.approvals?.filter((approval) => approval.status === "pending") ?? [],
 );
@@ -211,7 +208,6 @@ function goToQuestion(): void {
           planReviewModels={model.planReviewModels}
           planReviewModelKey={model.planReviewModelKey}
           planReviewThinkingLevel={model.planReviewThinkingLevel}
-          {lastTimelineKey}
           onOpenFile={actions.onOpenFile}
           onOpenTask={actions.onOpenTask}
           onOpenMermaid={actions.onOpenMermaid}
@@ -222,7 +218,7 @@ function goToQuestion(): void {
           onAcceptPlanReview={actions.onAcceptPlanReview}
           onAcceptPlanReviewInNewChat={actions.onAcceptPlanReviewInNewChat}
           onRejectPlanReview={actions.onRejectPlanReview}
-          onContinueFromFailure={actions.onContinueFromFailure}
+          onContinueRun={actions.onContinueRun}
           onCancelCompaction={actions.onCancelCompaction}
           onRetryResponse={actions.onRetryResponse}
           onForcePushQueuedPrompts={actions.onForcePushQueuedPrompts}

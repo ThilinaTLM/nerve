@@ -1,14 +1,17 @@
 <script lang="ts">
 import { Badge } from "@nervekit/ui-kit/components/ui/badge";
 /** Persistent tail activity row for an agent run: comet spinner, rolling
- * run-state label, elapsed timer, retry countdown and a brief completion cue.
+ * run-state label, elapsed timer, retry countdown, a brief completion cue and
+ * Continue after a run ended unfinished.
  * Everything shown is derived from run state by `deriveRunActivity`; this
  * component only renders it. */
 import Check from "@lucide/svelte/icons/check";
+import CircleAlert from "@lucide/svelte/icons/circle-alert";
 import RotateCw from "@lucide/svelte/icons/rotate-cw";
 import Square from "@lucide/svelte/icons/square";
 import Terminal from "@lucide/svelte/icons/terminal";
 import { IconAction } from "@nervekit/ui-kit/components/composites/icon-action";
+import { Button } from "@nervekit/ui-kit/components/ui/button";
 import { StatusDot } from "@nervekit/ui-kit/components/composites/status-dot";
 import { cubicOut } from "svelte/easing";
 import { prefersReducedMotion } from "svelte/motion";
@@ -19,6 +22,7 @@ let {
   onOpenPending,
   onRetryResponse,
   retrying = false,
+  onContinue,
 }: {
   view: RunActivityView;
   /** Opens the agents popover; sub-agent chips may navigate to the agent. */
@@ -27,6 +31,8 @@ let {
   onRetryResponse?: () => void;
   /** A retry request is in flight; blocks duplicate clicks. */
   retrying?: boolean;
+  /** Starts the agent loop again after the last run ended unfinished. */
+  onContinue?: () => void;
 } = $props();
 
 /** Chips beyond this collapse into a "+N" overflow chip. */
@@ -95,6 +101,22 @@ function measureLabel(node: HTMLElement) {
   return { destroy: () => observer.disconnect() };
 }
 
+/** Continue grows in from the label's edge and folds back out, so the row
+ * never jumps when it appears or the next run takes over. */
+function reveal(node: HTMLElement, { direction }: { direction: 1 | -1 }) {
+  if (reduced) {
+    return { duration: 150, css: (t: number) => `opacity: ${t}` };
+  }
+  const width = node.scrollWidth;
+  return {
+    duration: direction === 1 ? 320 : 200,
+    delay: direction === 1 ? 120 : 0,
+    easing: cubicOut,
+    css: (t: number, u: number) =>
+      `width: ${t * width}px; opacity: ${t}; transform: translateX(${u * -0.5}em) scale(${0.9 + t * 0.1}); filter: blur(${u * 2}px)`,
+  };
+}
+
 /** Rolling crossfade: the new label rises in, the old one rises out. */
 function roll(_node: Element, { direction }: { direction: 1 | -1 }) {
   if (reduced) {
@@ -146,7 +168,7 @@ function roll(_node: Element, { direction }: { direction: 1 | -1 }) {
             </linearGradient>
           </defs>
           <g
-            class="transition-opacity duration-200 group-data-[kind=done]:opacity-0 group-data-[kind=retry]:opacity-0 group-data-[kind=stopped]:opacity-0"
+            class="transition-opacity duration-200 group-data-[kind=done]:opacity-0 group-data-[kind=failed]:opacity-0 group-data-[kind=retry]:opacity-0 group-data-[kind=stopped]:opacity-0"
           >
             <circle
               cx="8"
@@ -199,6 +221,10 @@ function roll(_node: Element, { direction }: { direction: 1 | -1 }) {
         />
         <Square
           class="absolute inset-0 size-full scale-50 fill-current p-0.5 opacity-0 transition-[opacity,scale] duration-300 ease-out group-data-[kind=stopped]:scale-100 group-data-[kind=stopped]:opacity-100"
+        />
+        <CircleAlert
+          class="absolute inset-0 size-full scale-50 text-warning opacity-0 transition-[opacity,scale] duration-300 ease-out group-data-[kind=failed]:scale-100 group-data-[kind=failed]:opacity-100"
+          strokeWidth={2.25}
         />
       </span>
 
@@ -256,6 +282,21 @@ function roll(_node: Element, { direction }: { direction: 1 | -1 }) {
           elapsedOpacity,
         ]}>{view.elapsedLabel ?? ""}</span
       >
+
+      {#if view.continuable && onContinue}
+        <span
+          class="inline-flex flex-none overflow-hidden"
+          in:reveal={{ direction: 1 }}
+          out:reveal={{ direction: -1 }}
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Continue the agent loop"
+            onclick={onContinue}>Continue</Button
+          >
+        </span>
+      {/if}
 
       {#if view.retryEligible && onRetryResponse}
         <IconAction

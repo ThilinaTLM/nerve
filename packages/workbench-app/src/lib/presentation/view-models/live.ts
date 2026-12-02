@@ -1,10 +1,6 @@
 /** Presentation-owned live shapes. No runtime schemas. */
 import type { QueuedPromptRecord } from "./records";
-import type {
-  RunStatus,
-  ConversationRunRetrySnapshot,
-  ConversationRunRecoverySnapshot,
-} from "./run-review";
+import type { RunStatus, ConversationRunRetrySnapshot } from "./run-review";
 import type { ToolOutputStream } from "@nervekit/contracts/tools";
 
 export interface ConversationLiveToolDraftProgressSnapshot {
@@ -77,7 +73,6 @@ export interface ConversationActiveRunSnapshot {
   toolOutputsByToolCallId: Record<string, ConversationLiveToolOutputSnapshot>;
   queuedPrompts: QueuedPromptRecord[];
   retry?: ConversationRunRetrySnapshot;
-  recovery?: ConversationRunRecoverySnapshot;
 }
 
 export interface ConversationLiveToolOutputChunkSnapshot {

@@ -131,7 +131,7 @@ let {
   onAcceptPlanReview,
   onAcceptPlanReviewInNewChat,
   onRejectPlanReview,
-  onContinueFromFailure,
+  onContinueRun,
   onCancelCompaction,
   onRetryResponse,
   onForcePushQueuedPrompts,
@@ -193,6 +193,9 @@ function transcriptRenderInputs() {
     optimisticMessages,
     toolCalls,
     activeRun,
+    // Projected with `sending`, so a run's start and its outcome change in the
+    // same frame and the activity row never sees neither.
+    lastRunOutcome,
     transient,
     queuedPrompts,
     sending,
@@ -357,7 +360,7 @@ function menuForTranscript(
     sending: rendered.sending,
     runActivity: {
       activeRun: rendered.activeRun,
-      lastRunOutcome,
+      lastRunOutcome: rendered.lastRunOutcome,
       stopping,
       pending: pendingWork,
       responseRevision,
@@ -430,7 +433,7 @@ function menuForTranscript(
     onAcceptPlanReview,
     onAcceptPlanReviewInNewChat,
     onRejectPlanReview,
-    onContinueFromFailure,
+    onContinueRun,
     onCancelCompaction,
     onRetryResponse,
     onForcePushQueuedPrompts,

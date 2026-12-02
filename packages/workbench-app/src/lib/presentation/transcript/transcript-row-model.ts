@@ -171,7 +171,6 @@ export function measurementVersionForRow(
       notice.state,
       notice.attempt ?? "no-attempt",
       notice.maxRetries ?? "no-max",
-      notice.retryable ? "retryable" : "final",
       notice.errorMessage?.length ?? 0,
     ].join(":");
   }

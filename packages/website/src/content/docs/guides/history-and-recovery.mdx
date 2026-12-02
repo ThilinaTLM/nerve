@@ -48,7 +48,8 @@ The context meter shows `?` right after compaction until the next response. Summ
 ## Recover from a failure
 
 - **Retries:** Nerve retries temporary model errors automatically, up to three times.
-- **Restart:** after Nerve restarts, an unfinished run is marked interrupted and isn't silently rerun. Read the last messages and tool results, then send a follow-up prompt to continue.
+- **Continue:** when a run stops, fails or is interrupted, the end of the conversation shows **Continue**. It restarts the agent from where it left off, without a new message.
+- **Restart:** after Nerve restarts, an unfinished run is marked interrupted and isn't silently rerun. Check the last messages and tool results, then choose **Continue** or send a follow-up prompt.
 - **Background work:** commands the agent started don't survive a restart. Their status becomes `lost`. Saved launch definitions and their logs remain, so you can start them again.
 
 ## Good to know

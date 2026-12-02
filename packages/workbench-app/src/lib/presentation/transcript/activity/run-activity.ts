@@ -27,6 +27,7 @@ export type RunActivityKind =
   | "retry"
   | "done"
   | "stopped"
+  | "failed"
   | "waiting";
 
 /** Something the conversation still waits for after its turn ended. */
@@ -62,6 +63,8 @@ export type RunActivityView = {
   spinnerRate: number;
   /** The provider request has stalled long enough to offer "Retry response". */
   retryEligible?: boolean;
+  /** The last run ended unfinished; offer to start the agent loop again. */
+  continuable?: boolean;
 };
 
 export type RunActivityInput = {
@@ -153,32 +156,63 @@ function parseMs(value: string | undefined): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+function runDuration(outcome: ConversationRunOutcome): number {
+  const start = parseMs(outcome.startedAt);
+  const end = parseMs(outcome.endedAt);
+  return start !== undefined && end !== undefined
+    ? Math.max(0, end - start)
+    : 0;
+}
+
+/** Brief "Done in …" cue for a long run that completed while in view. */
 function finishedView(input: RunActivityInput): RunActivityView {
   const outcome = input.lastRunOutcome;
   if (!outcome || input.outcomeSeenAtMs === undefined) return HIDDEN;
   const since = input.nowMs - input.outcomeSeenAtMs;
-  const start = parseMs(outcome.startedAt);
-  const end = parseMs(outcome.endedAt);
-  const duration =
-    start !== undefined && end !== undefined ? Math.max(0, end - start) : 0;
-  const cue =
-    outcome.outcome === "stopped" ||
-    (outcome.outcome === "completed" && duration >= DONE_MIN_RUN_MS);
-  if (!cue) {
+  const duration = runDuration(outcome);
+  if (duration < DONE_MIN_RUN_MS) {
     return since < CLOSE_MS ? { ...HIDDEN, mounted: true } : HIDDEN;
   }
   if (since >= DONE_LINGER_MS + CLOSE_MS) return HIDDEN;
-  const stopped = outcome.outcome === "stopped";
   return {
     mounted: true,
     open: since < DONE_LINGER_MS,
-    kind: stopped ? "stopped" : "done",
-    labelKey: stopped ? "stopped" : "done",
-    label: stopped
-      ? `Stopped after ${formatElapsedClock(duration)}`
-      : `Done in ${formatElapsedClock(duration)}`,
-    tone: stopped ? "neutral" : "success",
+    kind: "done",
+    labelKey: "done",
+    label: `Done in ${formatElapsedClock(duration)}`,
+    tone: "success",
     spinnerRate: 1,
+  };
+}
+
+/**
+ * A run that ended unfinished (stopped, failed, interrupted) keeps the slot
+ * open with Continue until the next run starts, however long ago it ended.
+ */
+function unfinishedView(outcome: ConversationRunOutcome): RunActivityView {
+  const duration = formatElapsedClock(runDuration(outcome));
+  const base = {
+    mounted: true,
+    open: true,
+    spinnerRate: 1,
+    continuable: true,
+  };
+  if (outcome.outcome === "stopped")
+    return {
+      ...base,
+      kind: "stopped",
+      labelKey: "stopped",
+      label: `Stopped after ${duration}`,
+      tone: "neutral",
+    };
+  // An interrupted run's end is the daemon's restart, not a real duration.
+  const interrupted = outcome.outcome === "interrupted";
+  return {
+    ...base,
+    kind: "failed",
+    labelKey: outcome.outcome,
+    label: interrupted ? "Interrupted" : `Failed after ${duration}`,
+    tone: "warning",
   };
 }
 
@@ -259,9 +293,11 @@ export function deriveRunActivity(input: RunActivityInput): RunActivityView {
   if (input.compaction) return compactionView(input);
   if (!active) {
     if (input.pending?.length) return waitingView(input, input.pending);
-    return input.stoppedSeenAtMs === undefined
-      ? finishedView(input)
-      : stoppedWaitingView(input);
+    if (input.stoppedSeenAtMs !== undefined) return stoppedWaitingView(input);
+    const outcome = input.lastRunOutcome;
+    if (outcome && outcome.outcome !== "completed")
+      return unfinishedView(outcome);
+    return finishedView(input);
   }
   if (run?.status === "interrupted") return HIDDEN;
 
@@ -387,6 +423,16 @@ export function stabilizeRunActivity(
       },
       activeSince: previous!.activeSince,
     };
+  }
+  // A row already on screen (e.g. Continue) stays open through the next run's
+  // show delay instead of collapsing and reopening.
+  if (
+    prev?.open &&
+    next.mounted &&
+    !next.open &&
+    (next.kind === "active" || next.kind === "quiet")
+  ) {
+    next = { ...next, open: true };
   }
   const becameActive = next.kind === "active" && prev?.kind !== "active";
   return {

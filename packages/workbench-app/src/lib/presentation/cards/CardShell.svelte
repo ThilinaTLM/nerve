@@ -30,8 +30,6 @@ type Props = {
   meta?: MetaItem[];
   /** Right-aligned footer pills, e.g. "Open task" then "View details". */
   cardActions?: CardAction[];
-  /** Recovery-critical action rendered as a primary footer control. */
-  primaryAction?: CardAction;
   /** Transient footer controls (Approve/Deny, Send/Dismiss). */
   actions?: Snippet;
   footer?: boolean;
@@ -57,7 +55,6 @@ let {
   error,
   meta = [],
   cardActions = [],
-  primaryAction,
   actions,
   footer = true,
   bodyVisible = false,
@@ -112,11 +109,7 @@ const toolStatusLabel = $derived.by(() => {
 });
 const statusLabel = $derived(statusLabelOverride ?? toolStatusLabel);
 const footerVisible = $derived(
-  footer &&
-    (meta.length > 0 ||
-      cardActions.length > 0 ||
-      Boolean(primaryAction) ||
-      Boolean(actions)),
+  footer && (meta.length > 0 || cardActions.length > 0 || Boolean(actions)),
 );
 const activityVisible = $derived(
   Boolean(error) || bodyVisible || footerVisible,
@@ -149,13 +142,7 @@ const activityVisible = $derived(
       {/if}
 
       {#if footerVisible}
-        <CardFooter
-          {meta}
-          {cardActions}
-          {primaryAction}
-          {actions}
-          {onOpenFile}
-        />
+        <CardFooter {meta} {cardActions} {actions} {onOpenFile} />
       {/if}
     </div>
   </article>

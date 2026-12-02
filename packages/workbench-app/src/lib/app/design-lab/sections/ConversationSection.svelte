@@ -213,13 +213,11 @@ const runStatuses: RunStatusNotice[] = [
     state: "failed",
     runId: "run_demo",
     errorMessage: "401 Unauthorized: invalid API key",
-    retryable: true,
   },
   {
     ...base,
     state: "interrupted",
     runId: "run_demo",
-    retryable: true,
     errorMessage: "The daemon restarted while the run was active.",
   },
 ];
@@ -350,6 +348,27 @@ const activityViews: { title: string; view: RunActivityView }[] = [
       spinnerRate: 0,
     },
   },
+  {
+    title: "stopped (Continue)",
+    view: {
+      ...activityBase,
+      kind: "stopped",
+      labelKey: "stopped",
+      label: "Stopped after 0:42",
+      continuable: true,
+    },
+  },
+  {
+    title: "failed (Continue)",
+    view: {
+      ...activityBase,
+      kind: "failed",
+      tone: "warning",
+      labelKey: "failed",
+      label: "Failed after 1:05",
+      continuable: true,
+    },
+  },
 ];
 
 /* ---------------------------- In-context timeline ---------------------------- */
@@ -438,7 +457,7 @@ const contextTimeline: TimelineItem[] = [
             runActivity={{ stopping: false }}
             queuedPrompts={[queued("q1", "After that, also bump the version.")]}
             {transcriptMenu}
-            onContinueFromFailure={noop}
+            onContinueRun={noop}
             onOpenTask={noop}
             onOpenFile={noop}
           />
@@ -555,19 +574,14 @@ const contextTimeline: TimelineItem[] = [
   >
     <GallerySpecimen
       title="RunStatusNoticeCard"
-      description="Retrying, failed (Continue), interrupted."
+      description="Retrying, failed, interrupted."
       source="presentation/transcript/notice/RunStatusNoticeCard"
       usage="1 file · conversation"
       layout="stack"
       class="mx-auto w-[760px] max-w-full"
     >
       {#each runStatuses as notice (notice.state)}
-        <RunStatusNoticeCard
-          {notice}
-          isLast
-          sending={false}
-          onContinueFromFailure={noop}
-        />
+        <RunStatusNoticeCard {notice} />
       {/each}
     </GallerySpecimen>
 
@@ -617,7 +631,7 @@ const contextTimeline: TimelineItem[] = [
   >
     <GallerySpecimen
       title="RunActivitySlot"
-      description="Active, retry countdown, waiting with pending chips, done."
+      description="Active, retry countdown, waiting with pending chips, done, and Continue after a stopped or failed run."
       source="presentation/transcript/activity/RunActivitySlot"
       usage="1 file · conversation"
       layout="stack"
@@ -626,7 +640,11 @@ const contextTimeline: TimelineItem[] = [
       {#each activityViews as item (item.title)}
         <div class="flex flex-col">
           <span class="px-3 text-ui text-muted-foreground">{item.title}</span>
-          <RunActivitySlot view={item.view} onOpenPending={noop} />
+          <RunActivitySlot
+            view={item.view}
+            onOpenPending={noop}
+            onContinue={noop}
+          />
         </div>
       {/each}
     </GallerySpecimen>

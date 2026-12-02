@@ -78,7 +78,6 @@ type Props = {
   planReviewModels?: ModelInfo[];
   planReviewModelKey?: string;
   planReviewThinkingLevel?: AgentRecord["thinkingLevel"];
-  lastTimelineKey?: string;
   onOpenFile?: (path: string, line?: number) => void;
   onOpenTask?: (taskId: string) => void;
   onOpenMermaid?: (block: MermaidMarkdownBlock, sourceKey: string) => void;
@@ -105,7 +104,8 @@ type Props = {
     options?: PlanReviewResolveOptions,
   ) => void | Promise<void>;
   onRejectPlanReview?: (toolCallId: string) => void | Promise<void>;
-  onContinueFromFailure?: (runId: string) => void;
+  /** Starts the agent loop again after a run ended unfinished. */
+  onContinueRun?: () => void;
   onCancelCompaction?: () => void;
   onRetryResponse?: () => void;
   onForcePushQueuedPrompts?: (
@@ -151,7 +151,6 @@ let {
   planReviewModels = [],
   planReviewModelKey = "",
   planReviewThinkingLevel = "off",
-  lastTimelineKey,
   onOpenFile,
   onOpenTask,
   onOpenMermaid,
@@ -162,7 +161,7 @@ let {
   onAcceptPlanReview,
   onAcceptPlanReviewInNewChat,
   onRejectPlanReview,
-  onContinueFromFailure,
+  onContinueRun,
   onCancelCompaction,
   onRetryResponse,
   onForcePushQueuedPrompts,
@@ -417,14 +416,12 @@ $effect(() => {
             {visible}
             entranceMotion={item.entranceMotion}
             onClaimEntrance={(token) => claimEntrance(item.key, token)}
-            {sending}
             hydrateToolBodies={active}
             {activeProject}
             {approvalsByToolCallId}
             {questionsByToolCallId}
             {reviewsByToolCallId}
             {outcomeUnknownToolCallIds}
-            {lastTimelineKey}
             {planReviewModels}
             {planReviewModelKey}
             {planReviewThinkingLevel}
@@ -438,7 +435,6 @@ $effect(() => {
             {onAcceptPlanReview}
             {onAcceptPlanReviewInNewChat}
             {onRejectPlanReview}
-            {onContinueFromFailure}
             {onCancelCompaction}
             {transcriptMenu}
             queuedPrompt={item.queuedPrompt}
@@ -452,6 +448,7 @@ $effect(() => {
             onOpenPending={onOpenPendingWork}
             {onRetryResponse}
             retrying={runActivity.retryingResponse}
+            onContinue={onContinueRun}
           />
         {/if}
       {/snippet}

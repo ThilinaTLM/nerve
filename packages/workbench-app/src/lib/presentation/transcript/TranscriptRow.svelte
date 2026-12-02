@@ -30,7 +30,6 @@ import { getConversationMotionBudget } from "./conversation-motion-context.svelt
 
 type Props = {
   node: TranscriptDisplayNode;
-  sending: boolean;
   queuedPrompt?: QueuedPromptRecord;
   onForcePushQueuedPrompts?: (
     prompt: QueuedPromptRecord,
@@ -52,7 +51,6 @@ type Props = {
   planReviewModels?: ModelInfo[];
   planReviewModelKey?: string;
   planReviewThinkingLevel?: AgentRecord["thinkingLevel"];
-  lastTimelineKey?: string;
   onOpenFile?: (path: string, line?: number) => void;
   onOpenTask?: (taskId: string) => void;
   onOpenMermaid?: (block: MermaidMarkdownBlock, sourceKey: string) => void;
@@ -79,14 +77,12 @@ type Props = {
     options?: PlanReviewResolveOptions,
   ) => void | Promise<void>;
   onRejectPlanReview?: (toolCallId: string) => void | Promise<void>;
-  onContinueFromFailure?: (runId: string) => void;
   onCancelCompaction?: () => void;
   transcriptMenu: ConversationMenuBuilders["transcriptMenu"];
 };
 
 let {
   node,
-  sending,
   queuedPrompt,
   onForcePushQueuedPrompts,
   onDiscardQueuedPrompt,
@@ -103,7 +99,6 @@ let {
   planReviewModels = [],
   planReviewModelKey = "",
   planReviewThinkingLevel = "off",
-  lastTimelineKey,
   onOpenFile,
   onOpenTask,
   onOpenMermaid,
@@ -114,7 +109,6 @@ let {
   onAcceptPlanReview,
   onAcceptPlanReviewInNewChat,
   onRejectPlanReview,
-  onContinueFromFailure,
   onCancelCompaction,
   transcriptMenu,
 }: Props = $props();
@@ -309,12 +303,7 @@ $effect(() => {
           {#if node.kind === "tool_result_error"}
             <ToolResultErrorCard toolName={node.toolName} error={node.error} />
           {:else if node.kind === "run_status"}
-            <RunStatusNoticeCard
-              notice={node.notice}
-              isLast={node.key === lastTimelineKey}
-              {sending}
-              {onContinueFromFailure}
-            />
+            <RunStatusNoticeCard notice={node.notice} />
           {:else if node.kind === "compaction"}
             <CompactionNoticeCard notice={node.notice} {onCancelCompaction} />
           {:else if node.kind === "task_result"}

@@ -156,7 +156,6 @@ function legacyFailuresByRun(
       errorMessage: normalized.message,
       failureCategory: normalized.category,
       httpStatus: normalized.httpStatus,
-      retryable: false,
       createdAt: firstCreatedAt ?? item.createdAt,
     });
   }
@@ -355,8 +354,6 @@ export function buildCommittedTimeline(
     });
   });
 
-  moveContinuableStatusesAfterTaskResults(items);
-
   const statusRunIds = new Set(
     items.flatMap((node) =>
       node.kind === "run_status" &&
@@ -423,32 +420,6 @@ export function buildCommittedTimeline(
       completedCompactionKeys,
     },
   };
-}
-
-function moveContinuableStatusesAfterTaskResults(items: TimelineItem[]): void {
-  for (const status of [...items]) {
-    if (
-      status.kind !== "run_status" ||
-      status.notice.retryable !== true ||
-      !status.notice.runId
-    ) {
-      continue;
-    }
-    const statusIndex = items.indexOf(status);
-    let targetIndex = statusIndex;
-    for (let index = statusIndex + 1; index < items.length; index += 1) {
-      const candidate = items[index];
-      if (
-        candidate?.kind === "task_result" &&
-        candidate.notice.runId === status.notice.runId
-      ) {
-        targetIndex = index;
-      }
-    }
-    if (targetIndex === statusIndex) continue;
-    items.splice(statusIndex, 1);
-    items.splice(targetIndex, 0, status);
-  }
 }
 
 function isTerminalUnanchoredToolCall(

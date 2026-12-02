@@ -295,7 +295,8 @@ export type ConversationPaneActions = ConversationApprovalPlanActions & {
     answers: Record<string, UserInputAnswer>,
   ) => void | Promise<void>;
   onDismissUserQuestion?: (toolCallId: string) => void | Promise<void>;
-  onContinueFromFailure?: (runId: string) => void;
+  /** Starts the agent loop again after a run ended unfinished. */
+  onContinueRun?: () => void;
   onCancelCompaction?: () => void;
   /** Cancels only the stalled provider request and retries it. */
   onRetryResponse?: () => void;
