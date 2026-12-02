@@ -354,12 +354,16 @@ $effect(() => () => clearTimeout(hintTimer));
             title={group.primary.absDir}>{group.name}</span
           >
         {/if}
-        <!-- Expanded, the branch rows carry the status; nothing is shown twice. -->
+        <!-- Expanded, the branch rows carry the status; nothing is shown twice.
+             Collapsed, a glyph runs its action on the branch it describes,
+             like on a branch row; clicking the icon never only expands. -->
         {#if !open}
+          {@const syncRepo = summary.syncRepo}
+          {@const prRepo = summary.pullRequestRepo}
           <span class="ml-auto flex shrink-0 items-center gap-1.5">
-            {#if sync}
+            {#if sync && syncRepo}
               {@render glyphButton(sync, groupRowId(group.key), () =>
-                onToggleGroup(group.key, true),
+                onSyncAction(syncRepo, summary.sync),
               )}
             {:else if only && canSync(only)}
               {@render glyphButton(
@@ -374,13 +378,17 @@ $effect(() => () => clearTimeout(hintTimer));
                 () => onFetch(group.primary),
               )}
             {/if}
-            {#if pr}
+            {#if pr && summary.pullRequest && prRepo}
+              {@const pullRequest = summary.pullRequest}
               {@render glyphButton(pr, groupRowId(group.key), () =>
-                onToggleGroup(group.key, true),
+                onOpenPullRequest(prRepo, pullRequest),
               )}
             {/if}
+            <!-- Several worktrees' changes add up: expand to pick one. -->
             {@render changeCount(summary.changes, groupRowId(group.key), () =>
-              onToggleGroup(group.key, true),
+              only
+                ? onOpenChanges(only.relativePath)
+                : onToggleGroup(group.key, true),
             )}
           </span>
         {/if}

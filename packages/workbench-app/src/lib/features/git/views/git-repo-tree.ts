@@ -118,6 +118,8 @@ export interface CollapsedSummary {
   readonly syncRepo?: GitRepoSummary;
   /** Open PR with the worst checks state among the branches. */
   readonly pullRequest?: GithubPr;
+  /** The branch `pullRequest` belongs to. */
+  readonly pullRequestRepo?: GitRepoSummary;
   readonly changes: number;
 }
 
@@ -128,6 +130,7 @@ export function collapsedSummary(
   let sync: SyncState = { kind: "none", behind: 0, ahead: 0, unpublished: 0 };
   let syncRepo: GitRepoSummary | undefined;
   let worst: GithubPr | undefined;
+  let worstRepo: GitRepoSummary | undefined;
   let changes = 0;
   for (const repo of repos) {
     changes += repo.changeCount;
@@ -141,13 +144,15 @@ export function collapsedSummary(
       isOpenPr(pr) &&
       (!worst ||
         CHECKS_RANK[pr.checks.status] > CHECKS_RANK[worst.checks.status])
-    )
+    ) {
       worst = pr;
+      worstRepo = repo;
+    }
   }
   return {
     sync,
     ...(syncRepo ? { syncRepo } : {}),
-    ...(worst ? { pullRequest: worst } : {}),
+    ...(worst ? { pullRequest: worst, pullRequestRepo: worstRepo } : {}),
     changes,
   };
 }

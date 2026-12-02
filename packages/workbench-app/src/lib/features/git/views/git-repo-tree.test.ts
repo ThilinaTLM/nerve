@@ -118,6 +118,7 @@ test("collapsed summary: most urgent sync, worst open-PR checks, change total", 
   assert.equal(summary.sync.kind, "behind");
   assert.equal(summary.syncRepo?.relativePath, "behind");
   assert.equal(summary.pullRequest?.checks.status, "failing");
+  assert.equal(summary.pullRequestRepo?.relativePath, "behind");
   assert.equal(summary.changes, 4);
   assert.equal(
     collapsedSummary(repos, context({ running: ["run"], prs })).sync.kind,
