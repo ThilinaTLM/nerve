@@ -3,7 +3,6 @@ import type { Snippet } from "svelte";
 import { prefersReducedMotion } from "svelte/motion";
 import { scale } from "svelte/transition";
 import { Badge } from "@nervekit/ui-kit/components/ui/badge";
-import { Button } from "@nervekit/ui-kit/components/ui/button";
 import type { CardAction, MetaItem } from "./card-presentation";
 import MetaChip from "./MetaChip.svelte";
 import { ChipOrder, chipKey } from "./chip-order";
@@ -12,19 +11,11 @@ type Props = {
   meta?: MetaItem[];
   /** Right-aligned pills, e.g. "Open task" then "View details". */
   cardActions?: CardAction[];
-  /** Recovery-critical action rendered as a primary control. */
-  primaryAction?: CardAction;
   onOpenFile?: (path: string, line?: number) => void;
   /** Right-aligned action buttons (e.g. HIL accept/reject, reply/dismiss). */
   actions?: Snippet;
 };
-let {
-  meta = [],
-  cardActions = [],
-  primaryAction,
-  onOpenFile,
-  actions,
-}: Props = $props();
+let { meta = [], cardActions = [], onOpenFile, actions }: Props = $props();
 
 // Chips are append-only: ordered by first appearance, keyed by identity, and
 // only animated on enter (no position animation when others change).
@@ -32,13 +23,8 @@ const chipOrder = new ChipOrder();
 const orderedMeta = $derived(chipOrder.order(meta));
 
 const hasActions = $derived(Boolean(actions));
-const hasPrimaryAction = $derived(Boolean(primaryAction));
-const hasRight = $derived(
-  cardActions.length > 0 || hasPrimaryAction || hasActions,
-);
-const show = $derived(
-  meta.length > 0 || cardActions.length > 0 || hasPrimaryAction || hasActions,
-);
+const hasRight = $derived(cardActions.length > 0 || hasActions);
+const show = $derived(meta.length > 0 || cardActions.length > 0 || hasActions);
 </script>
 
 {#if show}
@@ -72,14 +58,6 @@ const show = $derived(
             {action.label}
           </Badge>
         {/each}
-        {#if primaryAction}
-          <Button
-            aria-label={primaryAction.ariaLabel}
-            onclick={primaryAction.onClick}
-          >
-            {primaryAction.label}
-          </Button>
-        {/if}
         {#if actions}{@render actions()}{/if}
       </div>
     {/if}

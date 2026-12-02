@@ -63,7 +63,6 @@ export type RunStatusNotice = {
   errorMessage?: string;
   failureCategory?: RunFailureCategory;
   httpStatus?: number;
-  retryable?: boolean;
   createdAt?: string;
 };
 

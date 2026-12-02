@@ -35,12 +35,4 @@ describe("retrying run notices", () => {
     assert.equal(model.error, undefined);
     assert.equal(model.summary, undefined);
   });
-
-  it("does not offer manual continuation during automatic backoff", () => {
-    const model = runStatusNoticeModel(
-      { state: "retrying", errorMessage: "Connection lost" },
-      { onContinue: () => assert.fail("Retry must remain automatic") },
-    );
-    assert.equal(model.primaryAction, undefined);
-  });
 });

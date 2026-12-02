@@ -471,14 +471,14 @@ export function committedTranscript(input: {
       call.id,
       toolRecord(snapshot, call, toolRunId(call.turnId ?? undefined)),
     );
-  const running =
-    snapshot.conversation.status === "running" ||
-    snapshot.conversation.status === "waiting";
   const transition =
     execution?.type === "system_event" &&
     execution.payload.subtype === "execution_state"
       ? execution.payload.transition
       : undefined;
+  const running =
+    snapshot.conversation.status === "running" ||
+    snapshot.conversation.status === "waiting";
   const lastRunOutcome: ConversationRunOutcome | undefined =
     !running &&
     started &&
@@ -494,7 +494,9 @@ export function committedTranscript(input: {
               ? "completed"
               : transition === "cancelled"
                 ? "stopped"
-                : "failed",
+                : transition === "interrupted"
+                  ? "interrupted"
+                  : "failed",
         }
       : undefined;
   const sourceTree = withoutCacheWarms(

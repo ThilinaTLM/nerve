@@ -151,7 +151,7 @@ export type WorkbenchConversationAdapterProps =
     onMoveQueuedPromptToComposer?: (
       prompt: QueuedPromptRecord,
     ) => void | Promise<void>;
-    onContinueFromFailure?: (runId: string) => void;
+    onContinueRun?: () => void;
     onCancelCompaction?: () => void;
     onRetryResponse?: () => void;
     onNavigateToEntry?: (

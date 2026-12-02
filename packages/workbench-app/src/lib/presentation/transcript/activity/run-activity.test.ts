@@ -4,6 +4,7 @@ import {
   deriveRunActivity,
   LONG_WAIT_MS,
   runActivitySignature,
+  stabilizeRunActivity,
   type PendingWorkItem,
   type RunActivityInput,
   WAITING_SPINNER_RATE,
@@ -156,5 +157,64 @@ describe("compaction activity", () => {
   it("states a pending stop honestly", () => {
     const view = deriveRunActivity(input({ compaction: "stopping" }));
     assert.equal(view.label, "Stopping compaction…");
+  });
+});
+
+describe("continue after an unfinished run", () => {
+  const outcome = (
+    kind: NonNullable<RunActivityInput["lastRunOutcome"]>["outcome"],
+  ) => ({
+    runId: "r1",
+    outcome: kind,
+    startedAt: "2026-01-01T00:00:00.000Z",
+    endedAt: "2026-01-01T00:00:42.000Z",
+  });
+
+  it("keeps Continue open however long ago the run stopped, failed or was interrupted", () => {
+    const cases = [
+      ["stopped", "stopped", "Stopped after 0:42"],
+      ["failed", "failed", "Failed after 0:42"],
+      ["interrupted", "failed", "Interrupted"],
+    ] as const;
+    for (const [ended, kind, label] of cases) {
+      const view = deriveRunActivity(
+        input({ lastRunOutcome: outcome(ended), outcomeSeenAtMs: undefined }),
+      );
+      assert.deepEqual(
+        [view.mounted, view.open, view.kind, view.label, view.continuable],
+        [true, true, kind, label, true],
+      );
+    }
+  });
+
+  it("offers nothing after a completed run, and yields to pending work and new runs", () => {
+    assert.equal(
+      deriveRunActivity(input({ lastRunOutcome: outcome("completed") }))
+        .continuable,
+      undefined,
+    );
+    const stopped = { lastRunOutcome: outcome("stopped") };
+    assert.equal(
+      deriveRunActivity(input({ ...stopped, pending })).kind,
+      "waiting",
+    );
+    assert.equal(
+      deriveRunActivity(input({ ...stopped, sending: true })).continuable,
+      undefined,
+    );
+  });
+
+  it("stays open while the continued run is still inside its show delay", () => {
+    const ended = deriveRunActivity(
+      input({ lastRunOutcome: outcome("stopped") }),
+    );
+    const started = deriveRunActivity(input({ sending: true }));
+    assert.equal(started.open, false);
+    const stable = stabilizeRunActivity(
+      { view: ended, activeSince: NOW },
+      started,
+      NOW,
+    );
+    assert.equal(stable.view.open, true);
   });
 });

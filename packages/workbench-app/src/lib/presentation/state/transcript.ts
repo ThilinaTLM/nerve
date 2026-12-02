@@ -199,7 +199,6 @@ function runStatusNotice(
     errorMessage: stringValue(details.errorMessage),
     failureCategory: failureCategory(details.failureCategory),
     httpStatus: numberValue(details.httpStatus),
-    retryable: details.retryable === true,
     createdAt: entry.createdAt,
   };
 }

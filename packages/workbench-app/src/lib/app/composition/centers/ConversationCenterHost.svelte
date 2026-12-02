@@ -430,8 +430,6 @@ const {
   acceptPendingPlanReview,
   rejectPendingPlanReview,
 } = createInteractionActions(() => store);
-const continueFromFailure: (runId: string) => Promise<null> | undefined = () =>
-  store?.control("continue");
 const {
   forcePushQueuedPrompts,
   discardQueuedPrompt,
@@ -661,8 +659,8 @@ const historyLocked = $derived(stoppable || isForking(conversationId));
   onCancelCompaction={() => {
     void runActivePaneAction(cancelPendingCompaction);
   }}
-  onContinueFromFailure={(runId) => {
-    void runActivePaneAction(() => continueFromFailure(runId));
+  onContinueRun={() => {
+    void runActivePaneAction(() => store?.control("continue"));
   }}
   onForcePushQueuedPrompts={forcePushQueuedPrompts}
   onDiscardQueuedPrompt={discardQueuedPrompt}

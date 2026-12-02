@@ -49,6 +49,4 @@ export type TranscriptNoticeModel = {
   chips?: NoticeChip[];
   /** At most one passive footer action, styled like "View details". */
   action?: NoticeAction;
-  /** At most one recovery-critical footer action rendered as a primary control. */
-  primaryAction?: NoticeAction;
 };

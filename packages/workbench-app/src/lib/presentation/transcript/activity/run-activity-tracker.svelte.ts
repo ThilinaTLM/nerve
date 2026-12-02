@@ -102,8 +102,9 @@ export function createRunActivityTracker(source: () => RunActivitySource): {
     return stable.view;
   });
 
-  const mounted = $derived(view.mounted);
-  const clock = createClock(() => (mounted ? TICK_MS : undefined));
+  // An unfinished run's row is static until the next run; it needs no clock.
+  const ticking = $derived(view.mounted && !view.continuable);
+  const clock = createClock(() => (ticking ? TICK_MS : undefined));
 
   return {
     get view() {
