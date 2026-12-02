@@ -37,7 +37,14 @@ import {
   SplitColumns,
   type SettingsLayer,
 } from "$lib/presentation/settings";
-import { compactionProfileItems } from "$lib/presentation/settings/compaction-options";
+import {
+  compactionProfileItems,
+  parseTokenLimitInput,
+  TOKEN_LIMIT_INPUT_MAX,
+  TOKEN_LIMIT_INPUT_MIN,
+  tokenLimitInput,
+  tokenLimitText,
+} from "$lib/presentation/settings/compaction-options";
 import {
   authenticatedRealModelOptions,
   modelDisplayName,
@@ -153,6 +160,7 @@ type Key =
   | "auto"
   | "strategy"
   | "percent"
+  | "tokenLimit"
   | "warm"
   | "warmMode"
   | "clear"
@@ -163,6 +171,7 @@ const pointers: Record<Exclude<Key, "model">, string> = {
   auto: "/compaction/auto",
   strategy: "/compaction/profile",
   percent: "/compaction/customTriggerPercent",
+  tokenLimit: "/compaction/triggerTokenLimit",
   warm: "/cacheWarming/enabled",
   warmMode: "/cacheWarming/mode",
   clear: "/toolOutputClearing/enabled",
@@ -308,6 +317,10 @@ function setField(layer: Layer, key: GroupKey, value: unknown) {
 function setPercent(layer: Layer, value: string) {
   const n = Number(value);
   if (Number.isInteger(n) && n >= 60 && n <= 90) setField(layer, "percent", n);
+}
+function setTokenLimit(layer: Layer, value: string) {
+  const limit = parseTokenLimitInput(value);
+  if (limit !== undefined) setField(layer, "tokenLimit", limit);
 }
 
 const usableModels = $derived(
@@ -550,6 +563,26 @@ const reasoningConflict = $derived(
   {/if}
 {/snippet}
 
+{#snippet tokenLimitField(layer: Layer, v: Display, disabled: boolean)}
+  <span class="flex items-center gap-2">
+    <Input
+      class={columns ? "w-24" : undefined}
+      disabled={disabled || agent.editor(layer).saving}
+      type="number"
+      min={TOKEN_LIMIT_INPUT_MIN}
+      max={TOKEN_LIMIT_INPUT_MAX}
+      step={1}
+      placeholder="No limit"
+      value={tokenLimitInput(v.compaction.triggerTokenLimit)}
+      aria-label={layer === "user"
+        ? "Compact at thousand tokens"
+        : `Compact at thousand tokens in this project`}
+      onchange={(event) => setTokenLimit(layer, event.currentTarget.value)}
+    />
+    <span class="flex-none text-ui text-muted-foreground">k tokens</span>
+  </span>
+{/snippet}
+
 {#if layered}
   <ProjectCapabilityTrustNotice
     document={projectState.document}
@@ -714,6 +747,26 @@ const reasoningConflict = $derived(
               )}{/snippet}
           </LayerRow>
         {/if}
+        <LayerRow
+          label="Or at token count"
+          description="Compacts at this many tokens even below the percent, whichever comes first. Leave empty for no limit."
+          projectName={columns ? projectName : undefined}
+          overriddenIn={overridden("tokenLimit")}
+          {...resets("tokenLimit", (v) =>
+            tokenLimitText(v.compaction.triggerTokenLimit),
+          )}
+        >
+          {#snippet user()}{@render tokenLimitField(
+              "user",
+              userValues,
+              false,
+            )}{/snippet}
+          {#snippet project()}{@render tokenLimitField(
+              "project",
+              pv,
+              locked,
+            )}{/snippet}
+        </LayerRow>
       {/if}
     </SettingsRowGroup>
     <SettingsRowGroup>

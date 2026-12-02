@@ -47,6 +47,8 @@ type Props = {
   contextUsage?: ContextUsage;
   conversationUsage?: ConversationUsageSummary;
   contextWindow?: number;
+  /** Context tokens at which auto-compaction triggers; omit when it is off or unknown. */
+  autoCompactAt?: number;
   compacting?: boolean;
   compactDisabled?: boolean;
   onCompact?: () => void;
@@ -70,6 +72,7 @@ let {
   contextUsage,
   conversationUsage,
   contextWindow = 0,
+  autoCompactAt,
   compacting = false,
   compactDisabled = false,
   onCompact,
@@ -138,6 +141,23 @@ const remainingTokens = $derived(
     ? Math.max(0, contextLimit - tokens)
     : null,
 );
+const compactMarker = $derived(
+  autoCompactAt != null && contextLimit > 0
+    ? (autoCompactAt / contextLimit) * 100
+    : undefined,
+);
+const compactAtLabel = $derived(
+  autoCompactAt == null
+    ? undefined
+    : `Auto-compacts at ${formatTokens(autoCompactAt)}`,
+);
+/** Below the trigger: what is left until auto-compaction, else what is left in the window. */
+const remainingText = $derived.by(() => {
+  if (remainingTokens == null) return "remaining unknown";
+  if (autoCompactAt != null && tokens != null && tokens < autoCompactAt)
+    return `auto-compacts at ${formatTokens(autoCompactAt)} · ${formatTokens(autoCompactAt - tokens)} left`;
+  return `${formatTokens(remainingTokens)} remaining`;
+});
 const tone = $derived(usageTone(percent));
 const ringTone = $derived<StatusTone>(
   tone === "error" ? "destructive" : tone === "warning" ? "warning" : "neutral",
@@ -371,13 +391,11 @@ function requestCompact(): void {
           : `${formatTokens(tokens)} / ${formatTokens(contextLimit)}`}
         percent={percent ?? undefined}
         tone={meterTone}
+        marker={compactMarker}
+        markerLabel={compactAtLabel}
         caption={percent == null
           ? `Available after the next response · ${windowLabel} window`
-          : `${percentLabel} used · ${
-              remainingTokens == null
-                ? "remaining unknown"
-                : `${formatTokens(remainingTokens)} remaining`
-            }`}
+          : `${percentLabel} used · ${remainingText}`}
       />
 
       {#if cacheWarning}

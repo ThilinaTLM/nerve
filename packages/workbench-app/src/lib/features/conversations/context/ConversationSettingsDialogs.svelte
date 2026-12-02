@@ -7,7 +7,13 @@ import { Input } from "@nervekit/ui-kit/components/ui/input";
 import { Label } from "@nervekit/ui-kit/components/ui/label";
 import { Switch } from "@nervekit/ui-kit/components/ui/switch";
 import { Textarea } from "@nervekit/ui-kit/components/ui/textarea";
-import { compactionProfileItems } from "$lib/presentation/settings/compaction-options";
+import {
+  compactionProfileItems,
+  parseTokenLimitInput,
+  TOKEN_LIMIT_INPUT_MAX,
+  TOKEN_LIMIT_INPUT_MIN,
+  tokenLimitInput,
+} from "$lib/presentation/settings/compaction-options";
 import {
   compactionDraftError,
   compactionsEqual,
@@ -50,8 +56,10 @@ let draft = $state<AutoCompactionSettings>({
   auto: true,
   profile: "balanced",
   customTriggerPercent: 80,
+  triggerTokenLimit: null,
 });
 let text = $state("");
+let tokenLimitText = $state("");
 let saving = $state(false);
 let failure = $state<string>();
 
@@ -59,6 +67,7 @@ let wasCompactionOpen = false;
 $effect(() => {
   if (compactionOpen && !wasCompactionOpen && compaction) {
     draft = { ...compaction };
+    tokenLimitText = tokenLimitInput(compaction.triggerTokenLimit);
     failure = undefined;
   }
   wasCompactionOpen = compactionOpen;
@@ -94,6 +103,12 @@ async function run(action: () => Promise<void>, close: () => void) {
 
 function setTriggerPercent(value: string) {
   draft.customTriggerPercent = Number(value);
+}
+
+function setTokenLimit(value: string) {
+  tokenLimitText = value;
+  // NaN keeps an out-of-range entry invalid, so the contract reports it.
+  draft.triggerTokenLimit = parseTokenLimitInput(value) ?? Number.NaN;
 }
 </script>
 
@@ -136,8 +151,26 @@ function setTriggerPercent(value: string) {
           </div>
         </div>
       {/if}
+      <div class="grid gap-1.5">
+        <Label for="conversation-compaction-token-limit"
+          >Or at (thousand tokens)</Label
+        >
+        <Input
+          id="conversation-compaction-token-limit"
+          type="number"
+          min={TOKEN_LIMIT_INPUT_MIN}
+          max={TOKEN_LIMIT_INPUT_MAX}
+          placeholder="No limit"
+          value={tokenLimitText}
+          oninput={(event) => setTokenLimit(event.currentTarget.value)}
+        />
+        <p class="text-caption text-muted-foreground">
+          Whichever comes first; for example 400 compacts a 1M-token model at
+          400k.
+        </p>
+      </div>
     {/if}
-    {#if compactionError && draft.profile === "custom"}
+    {#if compactionError && draft.auto}
       <p class="text-ui text-destructive" role="alert">{compactionError}</p>
     {/if}
     {#if failure}

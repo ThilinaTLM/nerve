@@ -66,6 +66,7 @@ type Props = {
   onUsageOpenChange?: (open: boolean) => void;
   onUsageRetry?: () => void;
   contextWindow: number;
+  autoCompactAt?: number;
   compacting?: boolean;
   compactDisabled?: boolean;
   models: ModelInfo[];
@@ -132,6 +133,7 @@ let {
   onUsageOpenChange,
   onUsageRetry,
   contextWindow,
+  autoCompactAt,
   compacting = false,
   compactDisabled = false,
   models,
@@ -359,6 +361,7 @@ non-default permission. -->
   {onUsageOpenChange}
   {onUsageRetry}
   {contextWindow}
+  {autoCompactAt}
   {compacting}
   {compactDisabled}
   {onCompact}

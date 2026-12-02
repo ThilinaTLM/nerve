@@ -81,6 +81,33 @@ describe("auto-compaction policy", () => {
     assert.equal(DEFAULT_COMPACTION_SETTINGS.keepRecentTokens, 10_000);
   });
 
+  it("triggers at whichever comes first: the percent or the token limit", () => {
+    const settings = {
+      auto: true,
+      profile: "aggressive" as const,
+      customTriggerPercent: 80,
+      triggerTokenLimit: 400_000,
+    };
+    const large = deriveAutoCompactionPolicy(1_000_000, settings);
+    assert.equal(large.thresholdTokens, 400_000);
+    assert.equal(large.triggerReserveTokens, 600_000);
+    assert.equal(large.keepRecentTokens, 10_000);
+    assert.equal(shouldAutoCompact(399_999, large), false);
+    assert.equal(shouldAutoCompact(400_000, large), true);
+
+    assert.equal(
+      deriveAutoCompactionPolicy(200_000, settings).thresholdTokens,
+      140_000,
+    );
+    assert.equal(
+      deriveAutoCompactionPolicy(1_000_000, {
+        ...settings,
+        triggerTokenLimit: null,
+      }).thresholdTokens,
+      700_000,
+    );
+  });
+
   it("caps recent context by available small-window headroom", () => {
     for (const window of [0, 1, 1_000, 8_000, 16_000]) {
       const policy = deriveAutoCompactionPolicy(window, {

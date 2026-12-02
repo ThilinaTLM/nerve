@@ -21,6 +21,7 @@ import {
   bashToolSettingsSchema,
   cacheWarmingModeSchema,
   compactionProfileSchema,
+  compactionTriggerTokenLimitSchema,
   toolOutputClearingModeSchema,
   planPresentToolSettingsSchema,
   pythonExecToolSettingsSchema,
@@ -48,6 +49,13 @@ const compaction = z
       description:
         "Context usage percent (60-90) that triggers compaction when `profile` is `custom`.",
     }),
+    triggerTokenLimit: compactionTriggerTokenLimitSchema
+      .meta({
+        description:
+          "Context tokens (20000-10000000) that trigger compaction even when the percent is not reached; whichever comes first wins. `null` means no limit.",
+      })
+      // Optional: configurations frozen before the limit existed omit it (= no limit).
+      .optional(),
   })
   .meta({ description: compactionDescription });
 const retry = z

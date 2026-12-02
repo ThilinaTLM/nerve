@@ -89,6 +89,7 @@ let {
   agentUsageLoading,
   agentUsageError,
   contextWindow = 0,
+  autoCompactAt,
   composerFocusToken = 0,
   composerEscapeToken = 0,
   micShortcutToken = 0,
@@ -406,6 +407,7 @@ function menuForTranscript(
       agentUsageLoading,
       agentUsageError,
       contextWindow,
+      autoCompactAt,
       capabilities: {
         voice: true,
         imagePaste: true,
@@ -472,6 +474,7 @@ function menuForTranscript(
       {agentUsageLoading}
       {agentUsageError}
       {contextWindow}
+      {autoCompactAt}
       focusToken={composerFocusToken}
       {composerEscapeToken}
       {micShortcutToken}

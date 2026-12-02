@@ -37,12 +37,16 @@ export function changeValueText(row: ChangeRow, deps: ChangeTextDeps): string {
       auto?: boolean;
       profile?: string;
       customTriggerPercent?: number;
+      triggerTokenLimit?: number | null;
     };
-    return value.auto === false
-      ? "Off"
-      : value.profile === "custom"
+    if (value.auto === false) return "Off";
+    const trigger =
+      value.profile === "custom"
         ? `At ${value.customTriggerPercent}%`
         : (value.profile ?? "Use settings");
+    return value.triggerTokenLimit == null
+      ? trigger
+      : `${trigger} · ${value.triggerTokenLimit / 1000}k`;
   }
   if (row.key.startsWith("skill:")) return row.value ? "On" : "Off";
   if (row.key === "permission") return deps.permissionName(String(row.value));

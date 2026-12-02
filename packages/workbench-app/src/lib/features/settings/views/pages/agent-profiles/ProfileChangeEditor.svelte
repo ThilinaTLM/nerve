@@ -2,7 +2,13 @@
 import { untrack } from "svelte";
 import type { ProfileUsableBy } from "@nervekit/contracts/agent-configuration";
 import { ModelPickerPanel } from "$lib/presentation/model-picker";
-import { compactionProfileItems } from "$lib/presentation/settings/compaction-options";
+import {
+  compactionProfileItems,
+  parseTokenLimitInput,
+  TOKEN_LIMIT_INPUT_MAX,
+  TOKEN_LIMIT_INPUT_MIN,
+  tokenLimitInput,
+} from "$lib/presentation/settings/compaction-options";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
 import { Input } from "@nervekit/ui-kit/components/ui/input";
 import { Textarea } from "@nervekit/ui-kit/components/ui/textarea";
@@ -56,7 +62,12 @@ const compaction = $derived(
     auto: true,
     profile: "balanced",
     customTriggerPercent: 80,
-  }) as { auto: boolean; profile: string; customTriggerPercent: number },
+  }) as {
+    auto: boolean;
+    profile: string;
+    customTriggerPercent: number;
+    triggerTokenLimit?: number | null;
+  },
 );
 async function save(next: ChangeDraft) {
   if (saving) return;
@@ -172,6 +183,28 @@ export async function flush(): Promise<boolean> {
                   },
                 })}
             /><span class="text-ui text-muted-foreground">%</span>
+          </div>
+        {/if}
+        {#if compaction.auto}
+          <div class="flex items-center gap-2 p-2">
+            <Input
+              aria-label="Or compact at thousand tokens"
+              type="number"
+              min={TOKEN_LIMIT_INPUT_MIN}
+              max={TOKEN_LIMIT_INPUT_MAX}
+              placeholder="No token limit"
+              value={tokenLimitInput(compaction.triggerTokenLimit)}
+              onchange={(e) => {
+                const limit = parseTokenLimitInput(e.currentTarget.value);
+                if (limit !== undefined)
+                  void save({
+                    ...draft,
+                    value: { ...compaction, triggerTokenLimit: limit },
+                  });
+              }}
+            /><span class="flex-none text-ui text-muted-foreground"
+              >k tokens</span
+            >
           </div>
         {/if}
       {:else if draft.key === "instructions"}
