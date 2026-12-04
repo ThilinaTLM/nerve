@@ -237,7 +237,11 @@ const openExtensionPageTab = (extensionId: string, pageId: string) =>
         : undefined}
     />
   {:else if page.id === "read-aloud"}
-    <ReadAloudSettings {settingsDraft} {onSettingsChange} />
+    <ReadAloudSettings
+      controller={controllers.readAloudController}
+      {settingsDraft}
+      {onSettingsChange}
+    />
   {:else if page.id === "general"}
     <GeneralSettingsPage
       projectId={layerProjectId}

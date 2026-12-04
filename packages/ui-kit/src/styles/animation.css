@@ -329,3 +329,17 @@
     opacity: 0.35;
   }
 }
+
+/* Read aloud "reading" equalizer (ReadingBarsIcon.svelte): each bar scales
+ * from its foot, staggered with a negative animation-delay. Transform only,
+ * so it composites; apply it with `motion-safe:` so reduced motion keeps the
+ * bars still. */
+@keyframes reading-bar {
+  0%,
+  100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}

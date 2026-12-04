@@ -46,6 +46,8 @@ export class PlaybackClock {
 
 export type SpeechStreamHandlers = {
   onHeader: (header: SpeechStreamHeader) => void;
+  /** The `[start, end)` range of the request text the next PCM frame speaks. */
+  onMark?: (start: number, end: number) => void;
   onPcm: (samples: Int16Array) => void;
 };
 
@@ -71,6 +73,9 @@ export async function readSpeechStream(
             headerSeen = true;
             handlers.onHeader(frame.header);
             break;
+          case "mark":
+            handlers.onMark?.(frame.start, frame.end);
+            break;
           case "pcm":
             if (!headerSeen)
               throw new Error("Speech stream sent audio before its header.");
@@ -90,4 +95,46 @@ export async function readSpeechStream(
   } finally {
     reader.releaseLock();
   }
+}
+
+export type TimelineEntry<T> = { start: number; end: number; value: T };
+
+/**
+ * What is audible at an audio time: chunks scheduled on the audio clock, each
+ * with the value (the text range it speaks) to report while it plays.
+ */
+export class PlaybackTimeline<T> {
+  #entries: TimelineEntry<T>[] = [];
+
+  add(start: number, duration: number, value: T): void {
+    this.#entries.push({ start, end: start + duration, value });
+  }
+
+  /**
+   * The value of the chunk playing at `time`. Between chunks (a gap while the
+   * next one streams in) the last one that played stays current; before the
+   * first chunk starts there is none.
+   */
+  at(time: number): T | undefined {
+    let current: T | undefined;
+    for (const entry of this.#entries) {
+      if (entry.start > time) break;
+      current = entry.value;
+    }
+    return current;
+  }
+
+  clear(): void {
+    this.#entries = [];
+  }
+}
+
+/** The segments a text range covers, in order. */
+export function segmentsInRange<S extends { start: number; end: number }>(
+  segments: readonly S[],
+  range: { start: number; end: number },
+): S[] {
+  return segments.filter(
+    (segment) => segment.start < range.end && segment.end > range.start,
+  );
 }

@@ -5,6 +5,7 @@ import {
   encodeSpeechEndFrame,
   encodeSpeechErrorFrame,
   encodeSpeechHeaderFrame,
+  encodeSpeechMarkFrame,
   encodeSpeechPcmFrame,
 } from "../src/domains/speech/speech-stream.js";
 
@@ -16,6 +17,7 @@ test("decodes frames split across arbitrary chunk boundaries", () => {
       channels: 1,
       format: "s16le",
     }),
+    encodeSpeechMarkFrame(0, 4_000_000_000),
     encodeSpeechPcmFrame(samples),
     encodeSpeechErrorFrame({ code: "X", message: "boom" }),
     encodeSpeechEndFrame(),
@@ -39,6 +41,7 @@ test("decodes frames split across arbitrary chunk boundaries", () => {
       type: "header",
       header: { sampleRate: 24000, channels: 1, format: "s16le" },
     },
+    { type: "mark", start: 0, end: 4_000_000_000 },
     { type: "pcm", samples },
     { type: "error", error: { code: "X", message: "boom" } },
     { type: "end" },

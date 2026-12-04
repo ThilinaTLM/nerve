@@ -1,5 +1,5 @@
 import { SerialQueue } from "@nervekit/primitives";
-import { splitSentences } from "./sentence-splitter.js";
+import { splitSentenceSpans } from "./sentence-splitter.js";
 import type {
   ResolvedLocalEngine,
   SpeechChunk,
@@ -70,18 +70,18 @@ export class LocalKokoroEngine implements SpeechEngine {
     options: SpeechSynthesisOptions,
   ): AsyncIterable<SpeechChunk> {
     const engine = await this.#ensure(options.signal);
-    for (const sentence of splitSentences(text)) {
+    for (const sentence of splitSentenceSpans(text)) {
       options.signal?.throwIfAborted();
       const { sampleRate, samples } = await this.#calls.run(() => {
         options.signal?.throwIfAborted();
         return engine.synthesize({
-          text: sentence,
+          text: sentence.text,
           voice: options.voice,
           speed: options.speed,
           signal: options.signal,
         });
       });
-      yield { sampleRate, samples };
+      yield { sampleRate, samples, start: sentence.start, end: sentence.end };
     }
   }
 

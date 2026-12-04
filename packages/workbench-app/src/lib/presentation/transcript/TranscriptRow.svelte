@@ -28,9 +28,7 @@ import TranscriptContextMenu from "./TranscriptContextMenu.svelte";
 import { HeightFollow } from "@nervekit/ui-kit/components/composites/height-follow";
 import { getConversationMotionBudget } from "./conversation-motion-context.svelte";
 import { getConversationUiCapabilities } from "../context.svelte";
-import AudioLines from "@lucide/svelte/icons/audio-lines";
-import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-import { IconAction } from "@nervekit/ui-kit/components/composites/icon-action";
+import MessageActions from "./MessageActions.svelte";
 
 type Props = {
   node: TranscriptDisplayNode;
@@ -160,17 +158,15 @@ const messageState = $derived.by<"running" | "complete" | "static">(() => {
   return "static";
 });
 
-const readAloud = getConversationUiCapabilities().readAloud;
-// Only saved messages are read aloud, so the entry id identifies the reading.
-const readingAloud = $derived.by(() => {
-  if (!readAloud || node.kind !== "message") return false;
-  if (node.item.role !== "assistant" || !node.item.id) return false;
-  return readAloud.isReading(node.item.id);
-});
-const readAloudError = $derived.by(() => {
-  if (!readAloud || node.kind !== "message" || !node.item.id) return undefined;
-  return readAloud.errorFor(node.item.id);
-});
+const messageActions = getConversationUiCapabilities().messageActions;
+// Finished assistant replies get the Copy / Quote / Read aloud row.
+const showMessageActions = $derived(
+  Boolean(messageActions) &&
+    node.kind === "message" &&
+    node.item.role === "assistant" &&
+    !(node.item.live && !node.item.done) &&
+    Boolean(node.item.text.trim()),
+);
 
 // Markdown uses callback identity to retain its lazy Mermaid enhancement. Keep
 // this handler stable so unrelated transcript updates do not remount diagrams.
@@ -362,34 +358,14 @@ $effect(() => {
         <article
           class={`transcript-entry ${node.item.role} ${node.item.live ? "streaming" : ""}`}
           data-state={messageState}
-          data-reading-aloud={readingAloud ? "" : undefined}
+          data-actions={showMessageActions ? "" : undefined}
         >
-          {#if readingAloud}
-            <!-- The message being read aloud; the mark also stops it. -->
-            <div class="absolute top-1 right-1 z-10">
-              <IconAction
-                icon={AudioLines}
-                label="Stop reading aloud"
-                active
-                onclick={() => readAloud?.stop()}
-              />
-            </div>
-          {:else if readAloudError}
-            <!-- The last reading of this message failed; desktop has no toasts. -->
-            <div class="absolute top-1 right-1 z-10">
-              <IconAction
-                icon={TriangleAlert}
-                label={`Could not read aloud: ${readAloudError} Open Read aloud settings.`}
-                class="text-warning hover:text-warning"
-                onclick={() => readAloud?.openSettings()}
-              />
-            </div>
-          {/if}
           <div class="message-body">
             {#if node.item.text}
               <div
                 class="message-content"
                 data-quotable={node.item.role === "assistant" ? "" : undefined}
+                {@attach messageActions?.highlightReading?.(node.item.id)}
               >
                 <Markdown
                   text={node.item.text}
@@ -411,6 +387,9 @@ $effect(() => {
                 class="mt-2 whitespace-pre-wrap break-words rounded-md border border-destructive-strong bg-destructive-subtle p-3 font-mono text-ui text-destructive">{node.item.errorMessage.trim()}</pre>
             {/if}
           </div>
+          {#if showMessageActions && messageActions}
+            <MessageActions item={node.item} actions={messageActions} />
+          {/if}
         </article>
       </TranscriptContextMenu>
     {/if}
@@ -429,6 +408,11 @@ $effect(() => {
   max-width: 100%;
   padding: 0.75rem;
   border-bottom: 0;
+}
+
+/* The action row brings its own button padding below the text. */
+.transcript-entry[data-actions] {
+  padding-bottom: 0.25rem;
 }
 
 .message-body {

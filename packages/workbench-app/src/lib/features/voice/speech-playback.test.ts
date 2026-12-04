@@ -4,14 +4,17 @@ import {
   encodeSpeechEndFrame,
   encodeSpeechErrorFrame,
   encodeSpeechHeaderFrame,
+  encodeSpeechMarkFrame,
   encodeSpeechPcmFrame,
   type SpeechStreamHeader,
 } from "@nervekit/contracts/speech";
 import {
   PlaybackClock,
+  PlaybackTimeline,
   SpeechStreamFailure,
   pcmToFloat32,
   readSpeechStream,
+  segmentsInRange,
 } from "./speech-playback";
 
 const header: SpeechStreamHeader = {
@@ -121,5 +124,59 @@ describe("readSpeechStream", () => {
       read(encodeSpeechPcmFrame(Int16Array.from([1]))),
       /before its header/,
     );
+  });
+});
+
+describe("readSpeechStream marks", () => {
+  it("reports the text range before the audio it belongs to", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          concat([
+            encodeSpeechHeaderFrame(header),
+            encodeSpeechMarkFrame(3, 9),
+            encodeSpeechPcmFrame(Int16Array.of(1)),
+            encodeSpeechEndFrame(),
+          ]),
+        );
+        controller.close();
+      },
+    });
+    const events: string[] = [];
+    await readSpeechStream(body, {
+      onHeader: () => events.push("header"),
+      onMark: (start, end) => events.push(`mark ${start}-${end}`),
+      onPcm: () => events.push("pcm"),
+    });
+    assert.deepEqual(events, ["header", "mark 3-9", "pcm"]);
+  });
+});
+
+describe("PlaybackTimeline", () => {
+  it("reports the chunk playing, keeping the last one through gaps", () => {
+    const timeline = new PlaybackTimeline<string>();
+    timeline.add(1, 1, "a");
+    timeline.add(5, 1, "b");
+    assert.equal(timeline.at(0.5), undefined);
+    assert.equal(timeline.at(1.5), "a");
+    assert.equal(timeline.at(3), "a");
+    assert.equal(timeline.at(5), "b");
+    timeline.clear();
+    assert.equal(timeline.at(5), undefined);
+  });
+});
+
+describe("segmentsInRange", () => {
+  it("returns every segment the range touches", () => {
+    const segments = [
+      { start: 0, end: 10 },
+      { start: 11, end: 20 },
+      { start: 21, end: 30 },
+    ];
+    assert.deepEqual(segmentsInRange(segments, { start: 5, end: 15 }), [
+      segments[0],
+      segments[1],
+    ]);
+    assert.deepEqual(segmentsInRange(segments, { start: 10, end: 11 }), []);
   });
 });

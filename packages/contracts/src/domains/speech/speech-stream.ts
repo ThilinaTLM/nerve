@@ -4,6 +4,9 @@
  * `[type: u8][length: u32 little-endian][payload: length bytes]`.
  *
  * - `header` (once, first): JSON {@link SpeechStreamHeader}.
+ * - `mark` (optional, before a `pcm` frame): the `[start, end)` character range of
+ *   the request text that the next `pcm` frame speaks, as two u32 little-endian
+ *   offsets (UTF-16 code units).
  * - `pcm` (one per sentence): mono signed 16-bit little-endian samples.
  * - `error` (at most once, then the body ends): JSON {@link SpeechStreamError}.
  * - `end` (once, last on success): empty payload.
@@ -18,6 +21,7 @@ export const SpeechFrameType = {
   pcm: 2,
   error: 3,
   end: 4,
+  mark: 5,
 } as const;
 export type SpeechFrameType =
   (typeof SpeechFrameType)[keyof typeof SpeechFrameType];
@@ -37,6 +41,7 @@ export type SpeechStreamError = { code: string; message: string };
 
 export type SpeechFrame =
   | { type: "header"; header: SpeechStreamHeader }
+  | { type: "mark"; start: number; end: number }
   | { type: "pcm"; samples: Int16Array }
   | { type: "error"; error: SpeechStreamError }
   | { type: "end" };
@@ -72,6 +77,15 @@ export function encodeSpeechPcmFrame(samples: Int16Array): Uint8Array {
     view.setInt16(i * 2, samples[i], true);
   }
   return encodeSpeechFrame(SpeechFrameType.pcm, bytes);
+}
+
+/** Says which part of the request text the next `pcm` frame speaks. */
+export function encodeSpeechMarkFrame(start: number, end: number): Uint8Array {
+  const payload = new Uint8Array(8);
+  const view = new DataView(payload.buffer);
+  view.setUint32(0, start, true);
+  view.setUint32(4, end, true);
+  return encodeSpeechFrame(SpeechFrameType.mark, payload);
 }
 
 export function encodeSpeechErrorFrame(error: SpeechStreamError): Uint8Array {
@@ -127,6 +141,21 @@ function decodePayload(type: number, payload: Uint8Array): SpeechFrame {
         type: "header",
         header: JSON.parse(textDecoder.decode(payload)) as SpeechStreamHeader,
       };
+    case SpeechFrameType.mark: {
+      if (payload.byteLength !== 8) {
+        throw new Error("Speech mark frame must be 8 bytes.");
+      }
+      const view = new DataView(
+        payload.buffer,
+        payload.byteOffset,
+        payload.byteLength,
+      );
+      return {
+        type: "mark",
+        start: view.getUint32(0, true),
+        end: view.getUint32(4, true),
+      };
+    }
     case SpeechFrameType.pcm: {
       if (payload.byteLength % 2 !== 0) {
         throw new Error("Speech PCM frame has an odd byte length.");

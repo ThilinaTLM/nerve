@@ -67,3 +67,28 @@ void test("a new reading waits for the sentence a stopped reading left running",
     "Second sentence here.",
   ]);
 });
+
+void test("chunks carry the range of the text they speak", async () => {
+  const native = new FakeNativeEngine();
+  const engine = new LocalKokoroEngine(resolved, {
+    loadKokoroEngine: async () => native,
+  });
+  const text = "First sentence here.\nSecond sentence here.";
+  const chunks: { start?: number; end?: number }[] = [];
+  const reading = (async () => {
+    for await (const chunk of engine.synthesize(text, {
+      voice: "af_heart",
+      speed: 1,
+    }))
+      chunks.push({ start: chunk.start, end: chunk.end });
+  })();
+  for (let i = 1; i <= 2; i += 1) {
+    await waitFor(() => native.texts.length === i && native.running);
+    native.release?.();
+  }
+  await reading;
+  assert.deepEqual(chunks, [
+    { start: 0, end: 20 },
+    { start: 21, end: 42 },
+  ]);
+});

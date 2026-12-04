@@ -4,9 +4,16 @@ import { openSettingsPane } from "$lib/application/settings";
 import { synthesizeSpeech } from "./speech.api";
 import {
   PlaybackClock,
+  PlaybackTimeline,
   pcmToFloat32,
   readSpeechStream,
+  segmentsInRange,
 } from "./speech-playback";
+import {
+  speakableReading,
+  speakableSelection,
+  type SpeakableSegment,
+} from "./speakable-text";
 
 export type SpeechPlayerStatus = "idle" | "loading" | "playing" | "error";
 
@@ -20,6 +27,34 @@ export type SpeechPlayRequest = {
   /** Overrides the settings voice (the Settings preview). */
   voice?: string;
   speed?: number;
+  /**
+   * Where the text comes from in the rendered message (`speakableReading`).
+   * With them (and `messageId`) the sentence being read is highlighted.
+   */
+  segments?: readonly SpeakableSegment[];
+};
+
+/**
+ * The text and highlight segments to read `content` with. Segments only map a
+ * whole message, so a selection (different Markdown) is read without them
+ * unless it matches the message text; they are left out when highlighting is off.
+ */
+export function speechRequestFor(
+  content: { text: string; markdown?: string },
+  highlight: boolean,
+): Pick<SpeechPlayRequest, "text" | "segments"> {
+  if (!highlight) return { text: speakableSelection(content) };
+  if (content.markdown !== content.text) {
+    return { text: speakableSelection(content) };
+  }
+  const { text, segments } = speakableReading(content.text);
+  return { text, segments };
+}
+
+/** What the highlight shows: the message segments being read right now. */
+export type SpeechHighlight = {
+  messageId: string;
+  segments: readonly SpeakableSegment[];
 };
 
 /** Settings › App › Read aloud, where read aloud is set up. */
@@ -57,7 +92,13 @@ class SpeechPlayer {
   /** Why the last reading failed, shown on its message until the next reading. */
   error = $state<{ messageId: string | undefined; message: string }>();
 
+  /** The segments of `messageId` that are audible now; undefined when not highlighting. */
+  highlight = $state.raw<SpeechHighlight | undefined>();
+
   #context: AudioContext | undefined;
+  #timeline = new PlaybackTimeline<{ start: number; end: number }>();
+  #frame: number | undefined;
+  #heardRange = "";
   #abort: AbortController | undefined;
   #sources = new Set<AudioBufferSourceNode>();
   #reading = 0;
@@ -126,12 +167,50 @@ class SpeechPlayer {
     this.#reset();
   }
 
+  /** Follows the audio clock: shows the segments of the chunk now audible. */
+  #follow(
+    context: AudioContext,
+    request: SpeechPlayRequest,
+    reading: number,
+  ): void {
+    if (this.#frame !== undefined || !request.messageId) return;
+    const { messageId, segments } = request;
+    if (!segments?.length || typeof requestAnimationFrame === "undefined")
+      return;
+    const tick = () => {
+      this.#frame = undefined;
+      if (reading !== this.#reading) return;
+      const heard = this.#timeline.at(
+        context.currentTime - (context.outputLatency || 0),
+      );
+      const key = heard ? `${heard.start}:${heard.end}` : "";
+      if (heard && key !== this.#heardRange) {
+        this.#heardRange = key;
+        this.highlight = {
+          messageId,
+          segments: segmentsInRange(segments, heard),
+        };
+      }
+      this.#frame = requestAnimationFrame(tick);
+    };
+    this.#frame = requestAnimationFrame(tick);
+  }
+
   /** Stops a reading of `conversationId` (the conversation was left). */
   stopConversation(conversationId: string | undefined): void {
     if (this.active && this.conversationId === conversationId) this.stop();
   }
 
   #reset(): void {
+    if (
+      this.#frame !== undefined &&
+      typeof cancelAnimationFrame !== "undefined"
+    )
+      cancelAnimationFrame(this.#frame);
+    this.#frame = undefined;
+    this.#timeline.clear();
+    this.#heardRange = "";
+    this.highlight = undefined;
     this.status = "idle";
     this.messageId = undefined;
     this.conversationId = undefined;
@@ -161,6 +240,7 @@ class SpeechPlayer {
     const current = () => reading === this.#reading;
     const clock = new PlaybackClock();
     let sampleRate = 0;
+    let mark: { start: number; end: number } | undefined;
     try {
       const body = await synthesizeSpeech(
         { text: request.text, voice: request.voice, speed: request.speed },
@@ -169,6 +249,9 @@ class SpeechPlayer {
       await readSpeechStream(body, {
         onHeader: (header) => {
           sampleRate = header.sampleRate;
+        },
+        onMark: (start, end) => {
+          mark = { start, end };
         },
         onPcm: (samples) => {
           if (!current()) return;
@@ -182,7 +265,11 @@ class SpeechPlayer {
             this.#finishIfDone(reading);
           };
           this.#sources.add(source);
-          source.start(clock.schedule(context.currentTime, buffer.duration));
+          const at = clock.schedule(context.currentTime, buffer.duration);
+          source.start(at);
+          if (mark) this.#timeline.add(at, buffer.duration, mark);
+          mark = undefined;
+          this.#follow(context, request, reading);
           this.status = "playing";
         },
       });
@@ -233,30 +320,36 @@ class SpeechPlayer {
   }
 
   #onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // Capture phase, before a tooltip or the conversation's Escape-to-composer
+    // handling claims the key; those still run afterwards.
+    if (event.key !== "Escape") return;
     if (!this.active || escapeBelongsElsewhere(event.target)) return;
     this.stop();
   };
 
   #listenForEscape(): void {
     if (this.#keyListener || typeof window === "undefined") return;
-    window.addEventListener("keydown", this.#onKeyDown);
+    window.addEventListener("keydown", this.#onKeyDown, { capture: true });
     this.#keyListener = true;
   }
 
   #stopListeningForEscape(): void {
     if (!this.#keyListener) return;
-    window.removeEventListener("keydown", this.#onKeyDown);
+    window.removeEventListener("keydown", this.#onKeyDown, { capture: true });
     this.#keyListener = false;
   }
 }
 
-/** Escape typed in a field, menu or dialog closes or edits that; it does not stop a reading. */
+/**
+ * Escape in a form field, menu or dialog closes or edits that; it does not
+ * stop a reading. The composer (a rich editor) is not a form field: Escape
+ * there only cancels dictation, and it moves focus there from the transcript.
+ */
 function escapeBelongsElsewhere(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
     target.closest(
-      'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]',
+      'input, textarea, select, [role="dialog"], [role="menu"], [role="listbox"], [role="combobox"]',
     ),
   );
 }

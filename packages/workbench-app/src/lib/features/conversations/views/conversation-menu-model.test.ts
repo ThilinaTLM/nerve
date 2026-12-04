@@ -6,7 +6,14 @@ import type {
   TranscriptSelection,
 } from "$lib/presentation/conversations";
 import type { ConversationEntry } from "$lib/presentation/view-models/conversation";
-import { transcriptMenuModel } from "./conversation-menu-model";
+import type { TranscriptItem } from "$lib/presentation/state/transcript-types";
+import {
+  messageActionsModel,
+  readAloudOffered,
+  transcriptMenuModel,
+  type MessageReadingState,
+  type ReadAloudMenuHandlers,
+} from "./conversation-menu-model";
 
 const entry = {
   id: "e1",
@@ -98,7 +105,9 @@ describe("read aloud", () => {
           ? undefined
           : {
               ready: options.ready ?? true,
-              isReading: (id) => id === options.reading,
+              stateOf: (id): MessageReadingState => ({
+                status: id === options.reading ? "reading" : "idle",
+              }),
               read: (content, messageId) => read.push({ content, messageId }),
               stop: () => calls.push("stop"),
               openSettings: () => calls.push("settings"),
@@ -118,7 +127,7 @@ describe("read aloud", () => {
     return found;
   }
 
-  test("is hidden while read aloud is off", () => {
+  test("is hidden where read aloud is not offered", () => {
     const { items } = readAloudMenu({ off: true });
     assert.equal(item(items, "Read aloud"), undefined);
     assert.equal(item(items, "Set up read aloud"), undefined);
@@ -180,5 +189,100 @@ describe("read aloud", () => {
     } as TranscriptMenuTarget;
     const { items } = readAloudMenu({ target: live });
     assert.equal(item(items, "Read aloud")?.disabled, true);
+  });
+});
+
+void test("read aloud is offered on the phone only once it is on", () => {
+  assert.equal(readAloudOffered(true, true), true);
+  assert.equal(readAloudOffered(false, true), false);
+  // Desktop offers it to set it up.
+  assert.equal(readAloudOffered(false, false), true);
+});
+
+void describe("message actions", () => {
+  const reply: TranscriptItem = {
+    id: "a1",
+    role: "assistant",
+    text: "Use `fooBar`.",
+  };
+
+  function actions(
+    options: {
+      ready?: boolean;
+      state?: MessageReadingState;
+      off?: boolean;
+    } = {},
+  ) {
+    const calls: unknown[] = [];
+    const readAloud: ReadAloudMenuHandlers = {
+      ready: options.ready ?? true,
+      stateOf: () => options.state ?? { status: "idle" },
+      read: (content, messageId) => calls.push(["read", content, messageId]),
+      stop: () => calls.push("stop"),
+      openSettings: () => calls.push("settings"),
+    };
+    const model = messageActionsModel({
+      copyText: (text) => {
+        calls.push(["copy", text]);
+        return Promise.resolve(true);
+      },
+      quoteInComposer: (text) => calls.push(["quote", text]),
+      readAloud: () => (options.off ? undefined : readAloud),
+    });
+    return { model, calls };
+  }
+
+  void test("copy and quote take the whole message Markdown", async () => {
+    const { model, calls } = actions();
+    assert.equal(await model.copy(reply), true);
+    model.quote(reply);
+    assert.deepEqual(calls, [
+      ["copy", "Use `fooBar`."],
+      ["quote", "Use `fooBar`."],
+    ]);
+  });
+
+  void test("the speaker is hidden where read aloud is not offered", () => {
+    assert.equal(actions({ off: true }).model.readAloud(reply), undefined);
+    const user: TranscriptItem = { id: "u1", role: "user", text: "Hi" };
+    assert.equal(actions().model.readAloud(user), undefined);
+  });
+
+  void test("the speaker opens settings until read aloud is on", () => {
+    const { model, calls } = actions({ ready: false });
+    const speaker = model.readAloud(reply);
+    assert.equal(speaker?.status, "setup");
+    speaker?.activate();
+    assert.deepEqual(calls, ["settings"]);
+  });
+
+  void test("the speaker follows the reading of its message", () => {
+    const idle = actions();
+    idle.model.readAloud(reply)?.activate();
+    assert.deepEqual(idle.calls, [
+      ["read", { text: "Use `fooBar`.", markdown: "Use `fooBar`." }, "a1"],
+    ]);
+
+    const preparing = actions({ state: { status: "preparing" } });
+    assert.equal(preparing.model.readAloud(reply)?.status, "preparing");
+
+    const reading = actions({ state: { status: "reading" } });
+    reading.model.readAloud(reply)?.activate();
+    assert.deepEqual(reading.calls, ["stop"]);
+
+    const failed = actions({ state: { status: "failed", error: "No model." } });
+    const speaker = failed.model.readAloud(reply);
+    assert.equal(speaker?.error, "No model.");
+    speaker?.activate();
+    assert.deepEqual(failed.calls, ["settings"]);
+  });
+
+  void test("an unsaved reply cannot be read yet", () => {
+    const live: TranscriptItem = {
+      liveMessageId: "live-1",
+      role: "assistant",
+      text: "Hi",
+    };
+    assert.equal(actions().model.readAloud(live)?.disabled, true);
   });
 });

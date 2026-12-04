@@ -37,10 +37,16 @@ import {
 import { settingsSelectors } from "$lib/features/settings";
 import {
   openReadAloudSettings,
-  speakableSelection,
+  readAloudHighlight,
   speechPlayer,
+  speechRequestFor,
 } from "$lib/features/voice";
-import { quoteMarkdown } from "$lib/features/conversations/views/conversation-menu-model";
+import {
+  messageActionsModel,
+  quoteMarkdown,
+  readAloudOffered,
+  type MessageReadingState,
+} from "$lib/features/conversations/views/conversation-menu-model";
 import { focusComposer, toggleComposerMic } from "$lib/features/conversations";
 import {
   voiceInputSession,
@@ -160,10 +166,20 @@ let {
 } = $props();
 
 setConversationUiCapabilities(
-  workbenchConversationUiCapabilities({
-    list: () => subagents?.list() ?? [],
-    open: (id) => subagents?.open(id),
-  }),
+  workbenchConversationUiCapabilities(
+    {
+      list: () => subagents?.list() ?? [],
+      open: (id) => subagents?.open(id),
+    },
+    {
+      ...messageActionsModel({
+        copyText: copyMessage,
+        quoteInComposer,
+        readAloud: readAloudHandlers,
+      }),
+      highlightReading: readAloudHighlight,
+    },
+  ),
 );
 
 const conversationOpen = $derived(
@@ -270,10 +286,16 @@ const treeEntriesById = $derived(
 );
 
 async function copyText(text: string) {
+  await copyMessage(text);
+}
+
+async function copyMessage(text: string): Promise<boolean> {
   try {
     await writeClipboardText(text);
+    return true;
   } catch {
     notify.error("Could not copy to clipboard");
+    return false;
   }
 }
 
@@ -332,22 +354,36 @@ $effect(() => {
   return () => speechPlayer.stopConversation(conversationId);
 });
 
-/** Read aloud items, while read aloud is on (Settings › App › Read aloud). */
+function messageReadingState(messageId: string): MessageReadingState {
+  if (speechPlayer.isPlaying(messageId)) {
+    return {
+      status: speechPlayer.status === "playing" ? "reading" : "preparing",
+    };
+  }
+  const error = speechPlayer.errorFor(messageId);
+  return error ? { status: "failed", error } : { status: "idle" };
+}
+
+/** Read aloud actions; until it is on (Settings › App › Read aloud) they open its settings. */
 function readAloudHandlers(): ReadAloudMenuHandlers | undefined {
   const speech = settingsSelectors.settingsDraft?.speech;
-  if (!speech?.enabled) return undefined;
+  const ready = Boolean(speech?.enabled && speech.engine);
+  if (!readAloudOffered(ready, responsive.isPhone)) return undefined;
   return {
-    ready: Boolean(speech.engine),
-    isReading: (messageId) => speechPlayer.isPlaying(messageId),
+    ready,
+    stateOf: messageReadingState,
     // Runs inside the menu click, so the player can unlock audio.
     read: (content, messageId) =>
       speechPlayer.play({
-        text: speakableSelection(content),
+        ...speechRequestFor(content, speech?.highlight !== false),
         messageId,
         conversationId: scrollConversationId,
       }),
     stop: () => speechPlayer.stop(),
-    openSettings: () => openReadAloudSettings(),
+    openSettings: () => {
+      speechPlayer.dismissError();
+      openReadAloudSettings();
+    },
   };
 }
 

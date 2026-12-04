@@ -2,6 +2,9 @@ export interface SpeechChunk {
   sampleRate: number;
   /** Mono signed 16-bit PCM of one sentence. */
   samples: Int16Array;
+  /** `[start, end)` character range of the request text this chunk speaks. */
+  start?: number;
+  end?: number;
 }
 
 export interface SpeechSynthesisOptions {

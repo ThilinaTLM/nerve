@@ -76,6 +76,20 @@
     color: var(--foreground);
   }
 
+  /* Read aloud: the sentence being read is painted with the Custom Highlight
+   * API (no DOM changes); code, tables and diagrams spoken as a summary are
+   * outlined as a whole block. Shared by every rendered Markdown message.
+   * The outline is drawn inside the block's own edge: blocks span the full
+   * width of a message body that clips overflow. */
+  ::highlight(read-aloud) {
+    background-color: var(--text-selection);
+    color: var(--foreground);
+  }
+  [data-reading-aloud-block] {
+    outline: 2px solid var(--primary-strong);
+    outline-offset: -2px;
+  }
+
   /* Thin, theme-aware scrollbars. */
   * {
     scrollbar-width: thin;

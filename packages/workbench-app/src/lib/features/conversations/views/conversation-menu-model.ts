@@ -5,13 +5,28 @@ import type {
   TranscriptMenuTarget,
   TranscriptSelection,
 } from "$lib/presentation/conversations";
+import type {
+  MessageActionsCapability,
+  ReadAloudAction,
+} from "$lib/presentation/context.svelte";
+import type { TranscriptItem } from "$lib/presentation/state/transcript-types";
 
-/** Read aloud for assistant messages; leave it out while read aloud is off. */
+/** Where the reading of one message stands. */
+export type MessageReadingState = {
+  status: "idle" | "preparing" | "reading" | "failed";
+  /** Why the last reading of the message failed (`failed`). */
+  error?: string;
+};
+
+/**
+ * Read aloud for assistant messages. Leave it out where read aloud cannot be
+ * set up (the phone while it is off); see `readAloudOffered`.
+ */
 export type ReadAloudMenuHandlers = {
-  /** False until a speech model is installed: the item opens Settings instead. */
+  /** False until read aloud is on with a model installed: the item opens Settings instead. */
   ready: boolean;
-  /** Whether this message is being read (or is about to be). */
-  isReading: (messageId: string) => boolean;
+  /** Reactive: the reading of this message. */
+  stateOf: (messageId: string) => MessageReadingState;
   /** Reads the selection, or the whole message when nothing is selected. */
   read: (
     content: { text: string; markdown?: string },
@@ -189,7 +204,7 @@ function readAloudMenuItem(
       ? { label: "Read aloud", disabled: true, onSelect: () => {} }
       : undefined;
   }
-  if (readAloud.isReading(messageId)) {
+  if (isReading(readAloud.stateOf(messageId))) {
     return { label: "Stop reading", onSelect: readAloud.stop };
   }
   if (!readAloud.ready) {
@@ -202,6 +217,74 @@ function readAloudMenuItem(
     disabled: !selection && !text.trim(),
     onSelect: () =>
       readAloud.read(selection ?? { text, markdown: text }, messageId),
+  };
+}
+
+function isReading(state: MessageReadingState): boolean {
+  return state.status === "preparing" || state.status === "reading";
+}
+
+/**
+ * Whether read aloud is offered at all: always on desktop, where an item that
+ * is not set up yet opens its settings; on the phone only once it is on, since
+ * it is set up from desktop settings.
+ */
+export function readAloudOffered(ready: boolean, phone: boolean): boolean {
+  return ready || !phone;
+}
+
+/** The speaker under an assistant message; undefined hides it. */
+export function messageReadAloudAction(
+  item: TranscriptItem,
+  readAloud: ReadAloudMenuHandlers | undefined,
+): ReadAloudAction | undefined {
+  if (!readAloud || item.role !== "assistant") return undefined;
+  if (!readAloud.ready) {
+    return { status: "setup", activate: readAloud.openSettings };
+  }
+  const messageId = item.id;
+  const text = item.text;
+  // Saved messages only, as in the menu (see `readAloudMenuItem`).
+  if (!messageId || !text.trim()) {
+    return { status: "idle", disabled: true, activate: () => {} };
+  }
+  const state = readAloud.stateOf(messageId);
+  switch (state.status) {
+    case "preparing":
+      return { status: "preparing", activate: readAloud.stop };
+    case "reading":
+      return { status: "reading", activate: readAloud.stop };
+    case "failed":
+      return {
+        status: "failed",
+        error: state.error,
+        activate: readAloud.openSettings,
+      };
+    case "idle":
+      return {
+        status: "idle",
+        activate: () => readAloud.read({ text, markdown: text }, messageId),
+      };
+  }
+}
+
+/**
+ * The action row under a finished assistant message: the menu's Copy content,
+ * Quote and Read aloud for the whole message. `readAloud` is read on each
+ * call, so the row follows the settings.
+ */
+export function messageActionsModel(handlers: {
+  copyText: (text: string) => Promise<boolean>;
+  quoteInComposer: (text: string) => void;
+  readAloud: () => ReadAloudMenuHandlers | undefined;
+}): MessageActionsCapability {
+  return {
+    copy: (item) =>
+      item.text.trim() ? handlers.copyText(item.text) : Promise.resolve(false),
+    quote: (item) => {
+      if (item.text.trim()) handlers.quoteInComposer(item.text);
+    },
+    readAloud: (item) => messageReadAloudAction(item, handlers.readAloud()),
   };
 }
 

@@ -21,12 +21,14 @@ const speechSpeedSchema = z
 /** Read aloud settings, stored in `config/ui.json` next to `transcription`. */
 export const speechSettingsSchema = z
   .object({
-    /** Off hides the Read aloud menu item. */
+    /** On only while the model pack is installed; the app turns it on when a download finishes. */
     enabled: z.boolean(),
     engine: speechEngineSelectionSchema.nullable(),
     /** Engine voice id; null uses the pack's default voice. */
     voice: speechVoiceIdSchema.nullable(),
     speed: speechSpeedSchema,
+    /** Highlight the sentence (or block) being read. Missing in older `ui.json` files: on. */
+    highlight: z.boolean().default(true),
   })
   .strict();
 export type SpeechSettings = z.infer<typeof speechSettingsSchema>;
@@ -36,6 +38,7 @@ export const defaultSpeechSettings: SpeechSettings = {
   engine: null,
   voice: null,
   speed: 1,
+  highlight: true,
 };
 
 export const speechSettingsPatchSchema = z
@@ -44,6 +47,7 @@ export const speechSettingsPatchSchema = z
     engine: speechEngineSelectionSchema.nullable().optional(),
     voice: speechVoiceIdSchema.nullable().optional(),
     speed: speechSpeedSchema.optional(),
+    highlight: z.boolean().optional(),
   })
   .strict();
 export type SpeechSettingsPatch = z.infer<typeof speechSettingsPatchSchema>;

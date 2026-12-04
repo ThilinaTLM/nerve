@@ -23,6 +23,7 @@ import { Button } from "@nervekit/ui-kit/components/ui/button";
 import StoragePageActions from "$lib/features/settings/views/pages/storage/StoragePageActions.svelte";
 import ProfilesPageActions from "$lib/features/settings/views/pages/agent-profiles/ProfilesPageActions.svelte";
 import SuggestionsPageActions from "./suggestions/SuggestionsPageActions.svelte";
+import { ReadAloudPageActions } from "$lib/features/voice";
 import type { SettingsPageControllers } from "./settings-page-controllers.svelte";
 
 /** Header actions owned by a settings page (new, reload, cleanup, the project-column switch). */
@@ -33,6 +34,7 @@ let {
   project,
   models = [],
   authProviders = [],
+  onSettingsChange,
 }: {
   page: SettingsPageDef;
   controllers: SettingsPageControllers;
@@ -93,5 +95,11 @@ const columnPage = $derived(
     />
   {:else if page.id === "storage"}
     <StoragePageActions controller={controllers.storageController} />
+  {:else if page.id === "read-aloud"}
+    <ReadAloudPageActions
+      controller={controllers.readAloudController}
+      {settingsDraft}
+      {onSettingsChange}
+    />
   {/if}
 {/if}

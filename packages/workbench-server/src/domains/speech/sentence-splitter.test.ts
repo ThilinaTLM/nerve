@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { splitSentences } from "./sentence-splitter.js";
+import { splitSentenceSpans, splitSentences } from "./sentence-splitter.js";
 
 void test("splits sentences and merges tiny fragments", () => {
   const text =
@@ -67,4 +67,23 @@ void test("keeps a short first sentence on its own so audio starts early", () =>
     splitSentences("Summary.\nThe build passed on all platforms."),
     ["Summary. The build passed on all platforms."],
   );
+});
+
+void test("spans point at each chunk in the original text", () => {
+  const text =
+    "Heading\n\nThis is the first sentence of the reply.   Short.\nThis is another sentence that stands alone! Is it a question?";
+  const spans = splitSentenceSpans(text, { minChars: 5 });
+  assert.deepEqual(
+    spans.map((span) => span.text),
+    splitSentences(text, { minChars: 5 }),
+  );
+  for (const span of spans) {
+    // Whitespace runs collapse in the chunk, so compare without them.
+    assert.equal(
+      text.slice(span.start, span.end).replace(/\s+/g, " "),
+      span.text,
+    );
+  }
+  assert.equal(spans[0].start, 0);
+  assert.equal(spans.at(-1)!.end, text.length);
 });

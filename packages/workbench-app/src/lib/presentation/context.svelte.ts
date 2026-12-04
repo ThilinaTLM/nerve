@@ -7,11 +7,13 @@ import type {
   ComposerReferenceSource,
 } from "$lib/presentation/composer/composer-editor-completions";
 
+import type { Attachment } from "svelte/attachments";
 import type { SubagentRef } from "$lib/presentation/tools/views/subagent-live";
 import type {
   ToolCallDetails,
   ToolCallResultChunk,
 } from "$lib/presentation/view-models/conversation";
+import type { TranscriptItem } from "$lib/presentation/state/transcript-types";
 import type { Component } from "svelte";
 import { getContext, setContext } from "svelte";
 
@@ -63,15 +65,38 @@ export interface VoiceInputCapability {
   AudioAuthDialog: Component<any>;
 }
 
-/** Read aloud playback, for the indicator on the message being read. */
-export interface ReadAloudCapability {
-  /** Reactive: true while this transcript message is being read aloud. */
-  isReading: (messageId: string) => boolean;
-  stop: () => void;
-  /** Reactive: why the last reading of this message failed, if it did. */
-  errorFor: (messageId: string) => string | undefined;
-  /** Opens Settings › App › Read aloud and clears the failure. */
-  openSettings: () => void;
+/**
+ * The speaker under an assistant message. `setup`: read aloud is not on yet,
+ * so the click opens its settings; `preparing`: audio is on its way;
+ * `reading`: the click stops it; `failed`: the last reading of this message
+ * failed and the click opens Read aloud settings.
+ */
+export type ReadAloudActionStatus =
+  | "setup"
+  | "idle"
+  | "preparing"
+  | "reading"
+  | "failed";
+
+export type ReadAloudAction = {
+  status: ReadAloudActionStatus;
+  /** Why the last reading failed (`failed`). */
+  error?: string;
+  /** Not activatable, e.g. the message is not saved yet. */
+  disabled?: boolean;
+  activate: () => void;
+};
+
+/** The action row under each finished assistant message. */
+export interface MessageActionsCapability {
+  /** Copies the message Markdown; false when the clipboard refused. */
+  copy: (item: TranscriptItem) => Promise<boolean>;
+  /** Quotes the whole message in the composer. */
+  quote: (item: TranscriptItem) => void;
+  /** Reactive: the message's speaker; undefined hides it. */
+  readAloud: (item: TranscriptItem) => ReadAloudAction | undefined;
+  /** Attachment for the element holding the message's rendered Markdown: highlights what is read aloud. */
+  highlightReading?: (messageId: string | undefined) => Attachment<HTMLElement>;
 }
 
 export interface SubagentsCapability {
@@ -134,8 +159,8 @@ export interface ConversationUiCapabilities {
   openConversation?: (conversationId: string) => void;
   /** Voice input integration for the ask-user card. */
   voice?: VoiceInputCapability;
-  /** Read aloud playback state for the transcript's playing indicator. */
-  readAloud?: ReadAloudCapability;
+  /** Copy, Quote and Read aloud under finished assistant messages. */
+  messageActions?: MessageActionsCapability;
   /** Composer-grade reply input (paste image, completions, file drop) for the ask-user card. */
   askReply?: AskReplyComposerCapability;
   /** Reactive answer drafts shared across card lifetimes. */

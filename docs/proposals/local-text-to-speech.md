@@ -6,7 +6,7 @@ Status: implemented, first iteration (delete this proposal once it has been trie
 
 Let the user hear an assistant message read aloud by a speech model that runs on their own machine: free, offline after one download, with no cloud account.
 
-- **Entry point:** a **Read aloud** item in the context menu of assistant messages. This first iteration is for trying the experience; a proper UI (play controls on messages, a player bar) comes later and reuses the same server API and player.
+- **Entry points:** a speaker button in the action row under every finished assistant message (Copy · Quote · Read aloud), and a **Read aloud** item in the message's context menu. The sentence being read is highlighted. A player bar may come later and reuses the same server API and player.
 - **Settings:** two **App** pages, **Dictation** (moved from Agent › General › Voice) and **Read aloud**. The user turns read aloud on, downloads a model, picks a voice and a speed.
 - **Nothing bundled:** the installer stays the same size. Model weights _and_ the inference runtime are downloaded on demand into `<NERVE_HOME>/packs/`, a generic folder that later downloadable content (dictation models, other packs) reuses.
 - **Server synthesizes, client plays:** synthesis runs on the daemon's machine; audio streams to whichever client asked (desktop, browser, phone over remote access) and plays there.
@@ -157,7 +157,7 @@ Rules:
 - **Installed = valid `pack.json`.** No database rows and no settings entry record installation; state is read from the folder. A folder without `pack.json` is an interrupted install, removed by the startup scan.
 - **Atomic install.** Download each file to `packs/.staging-<id>/` (resume with HTTP `Range` when possible), verify its sha256, write `pack.json`, rename into place. Remove an old version only after the new one is in place and unused.
 - **Removal** unloads the speech engine if it uses the pack.
-- **One download at a time**, cancellable; progress published as events so every open Settings view (and the phone) shows it.
+- **One download at a time**, cancellable; progress published as events so every open Settings view (and the phone) shows it. A model download also shows in the Activity inbox (progress, **Cancel**, **Retry** after a failure, a link to the Read aloud page); its runtime has no entry of its own.
 - **Integrity over trust prompts.** Pinned hashes mean no extra consent step; the Settings card states size, source and license before download.
 - **Archives only for the runtime.** Model files are single downloads. The runtime wheel is a zip; `@nervekit/native` `archive.extractEntry` extracts the one named regular file (supports `.tgz` and `.zip`), with size limits and no path from the archive used as-is. No mirror of upstream files.
 
@@ -168,7 +168,7 @@ Rules:
 Two App pages, side by side in the App group (`workbench`, `notifications`, `dictation`, `read-aloud`, `suggestions`), so the two features are clearly apart. Both have the same shape: a first section that says where the feature runs and holds its model, then a section of options. Old links to the `voice` page and to Agent › General › Voice open **Dictation**.
 
 - **Dictation**: section **Dictation** (audio goes to OpenAI through the ChatGPT sign-in; a warning with **Sign in** only when that sign-in is missing; the model), then **Hints** (languages, vocabulary; details in info tooltips).
-- **Read aloud**: section **Read aloud** (runs on this computer; the switch, then the **Model** card: size with its runtime, license, source; **Download** → progress with **Cancel** → **Installed** with disk use and **Remove**), then **Playback** once a model is installed (voice with **Preview**, speed 0.5×–2×, engine status with **Unload**).
+- **Read aloud**: the enable switch sits in the page header. It can only be turned on once the model is installed: until then it is off and disabled, with a notice and **Download**. Starting a download saves `enabled: true` with that engine, so the feature turns on when the download finishes even if Settings was closed; while it downloads the switch shows on but disabled, and **Cancel** (model row) turns it off. Section **Model** (runs on this computer; the model card: size with its runtime, license, "Hugging Face" with the full URL in a tooltip; **Download** → progress with **Cancel** → **Installed** with disk use and **Delete**, which asks first and turns read aloud off; engine status with **Unload**). Section **Playback**, always shown: voice with **Preview** (needs read aloud on), speed 0.5×–2×, **Highlight while reading**. An unknown model id in `ui.json` falls back to the default model's card.
 
 ### Stored settings
 
@@ -176,10 +176,11 @@ In `config/ui.json` next to `transcription` (no database change). Added with a s
 
 ```ts
 speech: {
-  enabled: boolean;                                // default false: menu item hidden
+  enabled: boolean;                                // default false; takes effect only while the model is installed
   engine: { kind: "local"; pack: string } | null;  // tagged so other kinds can be added
   voice: string | null;                            // engine-specific voice id
   speed: number;                                   // 0.5–2.0, default 1.0
+  highlight: boolean;                              // default true: highlight the sentence being read
 }
 ```
 
@@ -187,21 +188,25 @@ speech: {
 
 ## Reading a message
 
-**Context menu** (`transcriptMenuModel`), assistant `message` targets, action group:
+**Action row** (`MessageActions`) under every assistant message once it has finished streaming: **Copy** (the message Markdown), **Quote** (the whole message into the composer), and the speaker, which shows the reading state:
 
-- read aloud off → no item;
-- on, no model installed → **Set up read aloud** opens Settings › App › Read aloud;
-- on and ready → **Read aloud** (the selection if there is one, otherwise the message);
-- this message is playing → **Stop reading**.
+- not set up → speaker labelled **Set up read aloud**, opens Settings › App › Read aloud (desktop; on phones the button is hidden until read aloud is on, since it is set up from desktop);
+- ready → **Read aloud** (disabled until the message is saved);
+- preparing → spinner; reading → animated bars, **Stop reading**;
+- failed → warning icon with the error; opens Read aloud settings.
 
-**Streaming:** `POST /api/speech/synthesize { text, voice?, speed? }` (user-only operation, like `/api/transcription/audio`). The service splits sentences, synthesizes them one by one through the native engine and streams raw PCM: a small header (sample rate, format), then length-prefixed Int16 frames per sentence. Aborting the request stops synthesis between sentences.
+**Context menu** (`transcriptMenuModel`), assistant `message` targets, offers the same: **Set up read aloud** (desktop, not set up), **Read aloud** (the selection if there is one, otherwise the message), **Stop reading**. Both entry points share one set of handlers.
+
+**Streaming:** `POST /api/speech/synthesize { text, voice?, speed? }` (user-only operation, like `/api/transcription/audio`). The service splits sentences, synthesizes them one by one through the native engine and streams raw PCM: a small header (sample rate, format), then per sentence a `mark` frame (`[start, end)` character offsets into the request text) followed by its length-prefixed Int16 `pcm` frame. Aborting the request stops synthesis between sentences.
+
+**Highlight while reading:** `speakableReading` returns the speech text with segments, each pointing at its top-level rendered block and, for prose, the visible source sentence. The player follows the audio clock and maps the playing mark to segments; the message highlights that sentence with the CSS Custom Highlight API (`::highlight(read-aloud)`, no DOM change), and outlines a code block, table or diagram as a whole while its summary is spoken. Without `CSS.highlights`, prose falls back to the whole block. Kokoro gives no word timings, so highlighting is per sentence. Known limits: a sentence repeated in one block highlights its first occurrence; no scroll-into-view yet.
 
 **Player** (app, one per window):
 
 - Creates or resumes its `AudioContext` **inside the menu click**, before the request. Mobile Safari and Chrome only allow audio started by a user gesture.
 - Schedules each chunk as it arrives, so playback starts after the first sentence, not after the whole message.
-- Plays one message at a time; starting another stops the current one. A small playing indicator on the message; Escape or closing the conversation stops it.
-- Errors (engine failed to load, pack damaged) appear as a toast linking to Settings.
+- Plays one message at a time; starting another stops the current one. The message's speaker button shows that it is reading; Escape or closing the conversation stops it.
+- Errors (engine failed to load, pack damaged) show on the message's speaker button (desktop has no toasts) and link to Settings.
 - Phones: playback stops when the browser tab is backgrounded or the screen locks. That is accepted for now; background playback would need a media element and Media Session support.
 
 ## Room to grow

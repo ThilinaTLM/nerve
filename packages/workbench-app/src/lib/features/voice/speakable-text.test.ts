@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { identifierWords, speakableCode } from "./speakable-code";
 import {
-  identifierWords,
-  speakableCode,
+  speakableReading,
   speakableSelection,
   speakableText,
 } from "./speakable-text";
@@ -365,6 +365,93 @@ describe("end to end", () => {
         "There's a short Python example on screen.",
         "The table lists power for each type. Steam: coal. Electric: overhead wire.",
       ].join("\n"),
+    );
+  });
+});
+
+describe("speakableReading", () => {
+  it("maps each spoken sentence back to its rendered block and source sentence", () => {
+    const markdown = [
+      "## Trains",
+      "",
+      "- Steam locomotives burned coal or wood to boil water.",
+      "- High-speed trains can exceed 300 km/h on dedicated tracks.",
+      "",
+      "Run `ls -la` to list files. It is **quick**. Then stop.",
+      "",
+      "<!-- hidden -->",
+      "",
+      "```python",
+      "print(1)",
+      "```",
+      "",
+      "| Type | Power |",
+      "|---|---|",
+      "| Steam | Coal |",
+    ].join("\n");
+    const { text, segments } = speakableReading(markdown);
+    assert.equal(text, speakableText(markdown));
+    const view = segments.map((segment) => ({
+      spoken: text.slice(segment.start, segment.end),
+      block: segment.block,
+      kind: segment.kind,
+      sentence: segment.sentence,
+    }));
+    assert.deepEqual(view, [
+      { spoken: "Trains.", block: 0, kind: "prose", sentence: "Trains" },
+      {
+        spoken: "Steam locomotives burned coal or wood to boil water.",
+        block: 1,
+        kind: "prose",
+        sentence: "Steam locomotives burned coal or wood to boil water.",
+      },
+      {
+        spoken:
+          "High-speed trains can exceed 300 kilometres per hour on dedicated tracks.",
+        block: 1,
+        kind: "prose",
+        sentence: "High-speed trains can exceed 300 km/h on dedicated tracks.",
+      },
+      {
+        spoken: "Run the command shown to list files.",
+        block: 2,
+        kind: "prose",
+        sentence: "Run ls -la to list files.",
+      },
+      {
+        spoken: "It is quick.",
+        block: 2,
+        kind: "prose",
+        sentence: "It is quick.",
+      },
+      { spoken: "Then stop.", block: 2, kind: "prose", sentence: "Then stop." },
+      {
+        spoken: "There's a short Python example on screen.",
+        block: 3,
+        kind: "code",
+        sentence: undefined,
+      },
+      {
+        spoken: "The table lists power for each type. Steam: coal.",
+        block: 4,
+        kind: "table",
+        sentence: undefined,
+      },
+    ]);
+  });
+
+  it("falls back to position when speech has a different sentence count", () => {
+    const { text, segments } = speakableReading(
+      "Visit https://example.com/a.b now. Then relax.",
+    );
+    assert.equal(segments.length, 2);
+    assert.deepEqual(
+      segments.map((segment) => segment.sentence),
+      ["Visit https://example.com/a.b now.", "Then relax."],
+    );
+    assert.equal(
+      text.slice(segments[1]!.start, segments[1]!.end),
+      "Then relax.",
     );
   });
 });

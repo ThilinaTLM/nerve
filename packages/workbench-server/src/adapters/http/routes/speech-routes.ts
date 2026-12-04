@@ -4,6 +4,7 @@ import {
   encodeSpeechEndFrame,
   encodeSpeechErrorFrame,
   encodeSpeechHeaderFrame,
+  encodeSpeechMarkFrame,
   encodeSpeechPcmFrame,
   speechSynthesizeRequestSchema,
 } from "@nervekit/contracts/speech";
@@ -54,7 +55,11 @@ export function createSpeechRoutes(state: SpeechRoutesContext): Hono {
               controller.close();
               return;
             }
-            controller.enqueue(encodeSpeechPcmFrame(next.value.samples));
+            const { start, end, samples } = next.value;
+            if (start !== undefined && end !== undefined) {
+              controller.enqueue(encodeSpeechMarkFrame(start, end));
+            }
+            controller.enqueue(encodeSpeechPcmFrame(samples));
           } catch (error) {
             session.close();
             if (!signal.aborted) {

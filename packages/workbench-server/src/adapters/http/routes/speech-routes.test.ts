@@ -71,6 +71,26 @@ void test("streams a header, one pcm frame per chunk and an end frame", async ()
   assert.ok(closed >= 1);
 });
 
+void test("a chunk with a text range is announced by a mark frame", async () => {
+  const app = routes(async () =>
+    session(async function* () {
+      yield {
+        sampleRate: 24000,
+        samples: new Int16Array([1]),
+        start: 0,
+        end: 6,
+      };
+      yield { sampleRate: 24000, samples: new Int16Array([2]) };
+    }),
+  );
+  const decoded = await frames(await app.request(post({ text: "Hello." })));
+  assert.deepEqual(
+    decoded.map((frame) => frame.type),
+    ["header", "mark", "pcm", "pcm", "end"],
+  );
+  assert.deepEqual(decoded[1], { type: "mark", start: 0, end: 6 });
+});
+
 void test("errors before streaming are JSON HTTP errors", async () => {
   const busy = routes(async () => {
     throw new ApplicationError(

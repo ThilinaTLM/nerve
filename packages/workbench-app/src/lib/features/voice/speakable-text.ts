@@ -13,14 +13,14 @@ import {
  * sentence splitter can stream it sentence by sentence.
  */
 
+import { classifyCode } from "./speakable-code";
+
 type Node = MarkdownTreeNode;
 
 /** Tables up to this size are read row by row; larger ones are described. */
 const SMALL_TABLE_MAX_ROWS = 6;
 const SMALL_TABLE_MAX_COLUMNS = 4;
 const SMALL_TABLE_MAX_CELL_CHARS = 40;
-/** A single code token longer than this is "the code shown". */
-const INLINE_CODE_MAX_CHARS = 40;
 
 const DIAGRAM_LANGUAGES = new Set([
   "mermaid",
@@ -101,11 +101,130 @@ const LANGUAGE_NAMES: Record<string, string> = {
   ascii: "Text",
 };
 
+/** What a line of speech is, for highlighting what is being read. */
+export type SpeakableKind = "prose" | "code" | "diagram" | "table";
+
+/**
+ * Where a stretch of the speakable text comes from in the rendered message:
+ * `[start, end)` are character offsets into the speakable text, `block` is
+ * the index of the top-level rendered block (an element child of the
+ * Markdown container). Prose carries the visible source `sentence`; code,
+ * diagrams and tables are read as a summary, so only their block is known.
+ */
+export type SpeakableSegment = {
+  start: number;
+  end: number;
+  block: number;
+  kind: SpeakableKind;
+  sentence?: string;
+};
+
+export type SpeakableReading = {
+  text: string;
+  segments: SpeakableSegment[];
+};
+
+/** A line of speech with what it was made from. */
+type Line = {
+  text: string;
+  kind: SpeakableKind;
+  /** Visible source text of prose, to find it in the rendered message. */
+  source?: string;
+};
+
+/** Top-level Markdown nodes the renderer does not turn into an element. */
+const UNRENDERED_TYPES = new Set([
+  "html",
+  "definition",
+  "yaml",
+  "footnoteDefinition",
+]);
+
 /** Converts a Markdown message into speakable prose. */
 export function speakableText(markdown: string): string {
-  if (!markdown.trim()) return "";
+  return speakableReading(markdown).text;
+}
+
+/**
+ * Converts a whole Markdown message into speakable prose plus the segments
+ * that map it back to the rendered message.
+ */
+export function speakableReading(markdown: string): SpeakableReading {
+  if (!markdown.trim()) return { text: "", segments: [] };
   const root = parseMarkdownTree(markdown);
-  return joinSentences(blocks(root.children ?? []));
+  const parts: string[] = [];
+  const segments: SpeakableSegment[] = [];
+  let cursor = 0;
+  let blockIndex = -1;
+  for (const node of root.children ?? []) {
+    if (UNRENDERED_TYPES.has(node.type)) continue;
+    blockIndex += 1;
+    for (const line of block(node)) {
+      const text = finishSentence(line.text);
+      if (!text) continue;
+      segments.push(...lineSegments(line, text, cursor, blockIndex));
+      parts.push(text);
+      cursor += text.length + 1;
+    }
+  }
+  return { text: parts.join("\n"), segments };
+}
+
+const SENTENCE_BREAK = /(?<=[.!?])\s+/;
+
+function lineSegments(
+  line: Line,
+  text: string,
+  offset: number,
+  blockIndex: number,
+): SpeakableSegment[] {
+  const whole: SpeakableSegment = {
+    start: offset,
+    end: offset + text.length,
+    block: blockIndex,
+    kind: line.kind,
+  };
+  if (line.kind !== "prose") return [whole];
+  const sources = collapseSpaces(line.source ?? "")
+    .split(SENTENCE_BREAK)
+    .filter(Boolean);
+  if (!sources.length) return [whole];
+  const spoken: { start: number; end: number }[] = [];
+  let from = 0;
+  for (const sentence of text.split(SENTENCE_BREAK)) {
+    const start = text.indexOf(sentence, from);
+    spoken.push({ start, end: start + sentence.length });
+    from = start + sentence.length;
+  }
+  return spoken.map(({ start, end }, index) => ({
+    start: offset + start,
+    end: offset + end,
+    block: blockIndex,
+    kind: "prose",
+    sentence: sources[sourceIndex(index, spoken, text.length, sources)]!,
+  }));
+}
+
+/**
+ * The source sentence a spoken sentence came from: by position when both
+ * have as many sentences, else by where the spoken sentence sits in the
+ * line (symbols and links change how many sentences speech has).
+ */
+function sourceIndex(
+  index: number,
+  spoken: readonly { start: number; end: number }[],
+  textLength: number,
+  sources: readonly string[],
+): number {
+  if (spoken.length === sources.length) return index;
+  const middle = (spoken[index]!.start + spoken[index]!.end) / 2 / textLength;
+  const total = sources.reduce((sum, source) => sum + source.length, 0);
+  let seen = 0;
+  for (let i = 0; i < sources.length; i += 1) {
+    seen += sources[i]!.length;
+    if (middle <= seen / total) return i;
+  }
+  return sources.length - 1;
 }
 
 /**
@@ -117,45 +236,51 @@ export function speakableSelection(selection: {
   markdown?: string;
 }): string {
   if (selection.markdown?.trim()) return speakableText(selection.markdown);
-  return joinSentences(
-    selection.text
-      .split(/\n\s*\n/)
-      .map((paragraph) => cleanProse(paragraph.replace(/\s+/g, " "))),
-  );
-}
-
-function joinSentences(sentences: readonly string[]): string {
-  return sentences
-    .map((sentence) => finishSentence(sentence))
+  return selection.text
+    .split(/\n\s*\n/)
+    .map((paragraph) =>
+      finishSentence(cleanProse(paragraph.replace(/\s+/g, " "))),
+    )
     .filter(Boolean)
     .join("\n");
 }
 
 // --- Blocks ---------------------------------------------------------------
 
-function blocks(nodes: readonly Node[]): string[] {
+const prose = (text: string, source?: string): Line => ({
+  text,
+  kind: "prose",
+  source,
+});
+
+function blocks(nodes: readonly Node[]): Line[] {
   return nodes.flatMap(block);
 }
 
-function block(node: Node): string[] {
+function block(node: Node): Line[] {
   switch (node.type) {
     case "paragraph":
     case "heading":
-      return [inline(node.children ?? [])];
+      return [prose(inline(node.children ?? []), visibleText(node))];
     case "list":
       return (node.children ?? []).flatMap(listItem);
     case "listItem":
       return listItem(node);
     case "blockquote": {
-      const [first, ...rest] = blocks(node.children ?? []).filter((text) =>
-        text.trim(),
+      const [first, ...rest] = blocks(node.children ?? []).filter((line) =>
+        line.text.trim(),
       );
-      return first ? [`Quote: ${first}`, ...rest] : [];
+      return first ? [{ ...first, text: `Quote: ${first.text}` }, ...rest] : [];
     }
     case "code":
-      return [codeBlock(node)];
+      return [
+        {
+          text: codeBlock(node),
+          kind: DIAGRAM_LANGUAGES.has(codeLanguage(node)) ? "diagram" : "code",
+        },
+      ];
     case "table":
-      return table(node);
+      return table(node).map((text) => ({ text, kind: "table" as const }));
     // A horizontal rule is a pause: the sentence break around it is enough.
     case "thematicBreak":
     case "html":
@@ -166,17 +291,31 @@ function block(node: Node): string[] {
     default:
       return node.children
         ? blocks(node.children)
-        : [cleanProse(node.value ?? "")];
+        : [prose(cleanProse(node.value ?? ""), node.value)];
   }
 }
 
-function listItem(node: Node): string[] {
-  const sentences = blocks(node.children ?? []).filter((text) => text.trim());
+/** The text a reader sees for an inline or block node (no Markdown syntax). */
+function visibleText(node: Node): string {
+  if (node.type === "break") return " ";
+  if (node.type === "image") return String(node.alt ?? "");
+  if (node.type === "html" || node.type === "footnoteReference") return "";
+  if (node.value !== undefined) return node.value;
+  return (node.children ?? []).map(visibleText).join("");
+}
+
+function listItem(node: Node): Line[] {
+  const sentences = blocks(node.children ?? []).filter((line) =>
+    line.text.trim(),
+  );
   const prefix =
     node.checked === true ? "Done: " : node.checked === false ? "To do: " : "";
   if (!prefix) return sentences;
   const [first, ...rest] = sentences;
-  return [`${prefix}${first ?? ""}`, ...rest];
+  return [
+    { ...(first ?? prose("")), text: `${prefix}${first?.text ?? ""}` },
+    ...rest,
+  ];
 }
 
 const SHELL_LANGUAGES = new Set([
@@ -212,10 +351,14 @@ const DATA_LANGUAGES: Record<string, string> = {
 const SHORT_EXAMPLE_MAX_LINES = 10;
 
 /** A code block is pointed at, not read: one sentence saying what it shows. */
-function codeBlock(node: Node): string {
-  const lang = String(node.lang ?? "")
+function codeLanguage(node: Node): string {
+  return String(node.lang ?? "")
     .trim()
     .toLowerCase();
+}
+
+function codeBlock(node: Node): string {
+  const lang = codeLanguage(node);
   const lines = (node.value ?? "")
     .split("\n")
     .filter((line) => line.trim()).length;
@@ -449,159 +592,6 @@ function urlHost(url: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-// --- Inline code ----------------------------------------------------------
-
-const PATH_SEGMENT = /^[\w.@+-]+$/;
-/** `a.b.c`, optionally called with plain arguments: `track_gauge_mm(standard=True)`. */
-const IDENTIFIER_CALL =
-  /^([A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*)(?:\([\w$.,'"=:-]*\))?$/;
-const CLI_FLAG = /^--?[A-Za-z][\w-]*$/;
-const NUMBER = /^\d+(?:\.\d+)*$/;
-
-/** Programs whose name starts a command line (`ls -la`, `git status`). */
-const CLI_PROGRAMS = new Set([
-  "ls",
-  "cd",
-  "git",
-  "npm",
-  "pnpm",
-  "npx",
-  "yarn",
-  "node",
-  "python",
-  "python3",
-  "pip",
-  "cargo",
-  "rustc",
-  "go",
-  "docker",
-  "kubectl",
-  "curl",
-  "wget",
-  "make",
-  "sudo",
-  "rm",
-  "mv",
-  "cp",
-  "cat",
-  "grep",
-  "rg",
-  "find",
-  "echo",
-  "export",
-  "chmod",
-  "ssh",
-  "brew",
-  "apt",
-  "tsc",
-  "deno",
-  "bun",
-  "uv",
-  "gh",
-]);
-
-/**
- * How one inline code span is spoken: as words (identifiers, file names,
- * numbers), or pointed at as "the command shown" / "the code shown".
- */
-export type CodeReading =
-  | { kind: "words"; text: string }
-  | { kind: "command" }
-  | { kind: "code" };
-
-export function classifyCode(code: string): CodeReading {
-  const value = code.trim();
-  if (!value) return { kind: "words", text: "" };
-  const tokens = value.split(/\s+/);
-  if (tokens.length > 1) {
-    const command =
-      value.startsWith("$ ") ||
-      CLI_PROGRAMS.has(tokens[0]!) ||
-      tokens.some((token) => CLI_FLAG.test(token));
-    return { kind: command ? "command" : "code" };
-  }
-  if (value.length > INLINE_CODE_MAX_CHARS) return { kind: "code" };
-  if (NUMBER.test(value)) return { kind: "words", text: value };
-  // A flag on its own (`--slot`) is read as its name.
-  if (CLI_FLAG.test(value))
-    return { kind: "words", text: identifierWords(value.replace(/^-+/, "")) };
-  if (isPath(value)) return { kind: "words", text: fileName(value) };
-  const call = IDENTIFIER_CALL.exec(value);
-  if (call) {
-    return {
-      kind: "words",
-      text: call[1]!.split(".").map(identifierWords).join(" dot "),
-    };
-  }
-  return { kind: "code" };
-}
-
-/** Speaks one code span on its own (no sentence context). */
-export function speakableCode(code: string): string {
-  const reading = classifyCode(code);
-  if (reading.kind === "words") return reading.text;
-  return reading.kind === "command" ? "the command shown" : "the code shown";
-}
-
-function isPath(token: string): boolean {
-  if (!/[/\\]/.test(token)) return false;
-  const segments = token
-    .replace(/^~(?=[/\\])/, "")
-    .split(/[/\\]+/)
-    .filter(Boolean);
-  return (
-    segments.length > 0 &&
-    segments.every((segment) => segment === ".." || PATH_SEGMENT.test(segment))
-  );
-}
-
-/** `packages/contracts/src/settings.ts` → "settings dot ts". */
-function fileName(path: string): string {
-  const name =
-    path
-      .split(/[/\\]+/)
-      .filter(Boolean)
-      .at(-1) ?? "";
-  return name
-    .replace(/^\.+/, "")
-    .split(".")
-    .filter(Boolean)
-    .map(identifierWords)
-    .join(" dot ");
-}
-
-/**
- * Splits an identifier into spoken words: `transcriptMenuModel` →
- * "transcript menu model", `snake_case` → "snake case", `getURL` →
- * "get U R L". Short all-capital parts are spelled; long ones read as words.
- */
-export function identifierWords(identifier: string): string {
-  return identifier
-    .replace(/[$]/g, "")
-    .split(/[_\-\s]+/)
-    .flatMap((part) =>
-      part
-        // A plural acronym stays one word: userIDs → user IDs.
-        .replace(/([A-Z]{2,})s(?![a-z])/g, "$1\uE000")
-        // getURL → get URL; URLParser → URL Parser; v2Api → v2 Api
-        .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-        .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-        .split(" "),
-    )
-    .filter(Boolean)
-    .map((word) =>
-      /^[A-Z]{2,4}\uE000?$/.test(word)
-        ? spellLetters(word)
-        : word.replace("\uE000", "s").toLowerCase(),
-    )
-    .join(" ");
-}
-
-/** "URL" → "U R L"; a plural keeps its s on the last letter: "I Ds". */
-function spellLetters(word: string): string {
-  return word.split("").join(" ").replace(" \uE000", "s");
 }
 
 // --- Prose ----------------------------------------------------------------

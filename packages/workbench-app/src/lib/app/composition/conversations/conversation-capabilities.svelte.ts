@@ -1,5 +1,4 @@
 import { blockedReviewTargets } from "$lib/application/configuration-review/blocked-review";
-import { openReadAloudSettings, speechPlayer } from "$lib/features/voice";
 import { openConfigurationReview } from "$lib/application/configuration-review/configuration-review-queue.svelte";
 import { createId } from "@nervekit/contracts";
 import { requestConversation } from "$lib/application/startup/conversation-connection";
@@ -71,6 +70,7 @@ function imageSource(path: string): Promise<string | undefined> {
  */
 export function workbenchConversationUiCapabilities(
   subagents?: ConversationUiCapabilities["subagents"],
+  messageActions?: ConversationUiCapabilities["messageActions"],
 ): ConversationUiCapabilities {
   return {
     canCompactPlanBeforeImplementation: false,
@@ -114,15 +114,7 @@ export function workbenchConversationUiCapabilities(
       micShortcutAria: getShortcutAriaLabel("composer.toggleMic"),
       AudioAuthDialog: AudioInputAuthRequiredDialog,
     },
-    readAloud: {
-      isReading: (messageId) => speechPlayer.isPlaying(messageId),
-      stop: () => speechPlayer.stop(),
-      errorFor: (messageId) => speechPlayer.errorFor(messageId),
-      openSettings: () => {
-        speechPlayer.dismissError();
-        openReadAloudSettings();
-      },
-    },
+    messageActions,
     askReply: {
       pasteImage: uploadAttachment,
       dropFiles: (files) => {

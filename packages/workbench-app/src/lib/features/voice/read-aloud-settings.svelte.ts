@@ -1,5 +1,8 @@
 import type { PackState } from "@nervekit/contracts/packs";
-import type { SpeechStatus } from "@nervekit/contracts/speech";
+import type {
+  SpeechSettingsPatch,
+  SpeechStatus,
+} from "@nervekit/contracts/speech";
 import {
   onEvent,
   onWorkbenchReconnect,
@@ -14,13 +17,16 @@ import {
   unloadSpeech,
 } from "./speech.api";
 
+type SaveSpeech = (patch: SpeechSettingsPatch) => void;
+
 function message(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
 /**
- * The Read aloud section's live view of the daemon: the pack catalog (kept
- * current by `packs.changed`) and the speech engine status (`speech.changed`).
+ * The Read aloud page's live view of the daemon (shared by the page body and
+ * its header switch): the pack catalog (kept current by `packs.changed`) and
+ * the speech engine status (`speech.changed`).
  */
 export class ReadAloudSettingsController {
   packs = $state.raw<PackState[]>([]);
@@ -57,25 +63,45 @@ export class ReadAloudSettingsController {
     return this.packs.some((pack) => pack.status === "downloading");
   }
 
-  install(id: string): Promise<void> {
+  /** Starts a download; false when it could not start (`errorMessage` says why). */
+  install(id: string): Promise<boolean> {
     return this.#packAction(
       () => installPack(id),
       "Could not start the download.",
     );
   }
 
-  cancel(id: string): Promise<void> {
+  cancel(id: string): Promise<boolean> {
     return this.#packAction(
       () => cancelPack(id),
       "Could not cancel the download.",
     );
   }
 
-  remove(id: string): Promise<void> {
+  remove(id: string): Promise<boolean> {
     return this.#packAction(
       () => removePack(id),
       "Could not remove the model.",
     );
+  }
+
+  /**
+   * Downloads the model and turns read aloud on with it as the engine, so it
+   * works once the download finishes even if the page is closed by then.
+   */
+  async download(id: string, save: SaveSpeech): Promise<void> {
+    if (await this.install(id))
+      save({ enabled: true, engine: { kind: "local", pack: id } });
+  }
+
+  /** Cancels the download; read aloud stays off. */
+  async cancelDownload(id: string, save: SaveSpeech): Promise<void> {
+    if (await this.cancel(id)) save({ enabled: false });
+  }
+
+  /** Deletes the model and turns read aloud off. */
+  async deleteModel(id: string, save: SaveSpeech): Promise<void> {
+    if (await this.remove(id)) save({ enabled: false });
   }
 
   async unload(): Promise<void> {
@@ -101,12 +127,14 @@ export class ReadAloudSettingsController {
   async #packAction(
     run: () => Promise<PackState>,
     fallback: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     this.errorMessage = undefined;
     try {
       this.#upsert(await run());
+      return true;
     } catch (error) {
       this.errorMessage = message(error, fallback);
+      return false;
     }
   }
 

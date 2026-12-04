@@ -39,10 +39,11 @@ Voice needs a ChatGPT (OpenAI Codex) sign-in, and audio is uploaded to ChatGPT f
 
 Read aloud speaks an assistant reply with a speech model that runs on the computer running Nerve. It's free, and the text never leaves that machine.
 
-1. Open **Settings → App → Read aloud** and turn on **Show in the message menu**.
-2. Select **Download** on the model. Nerve downloads the Kokoro English model and the ONNX Runtime it needs (about 130 MB in total) into the `packs` folder of your Nerve home.
-3. Pick a voice and a speed. **Preview** plays a short sample.
-4. Right-click a reply and choose **Read aloud**. With text selected, only the selection is read. Choose **Stop reading**, select the mark on the reply, or press `Escape` to stop.
+1. Open **Settings → App → Read aloud** and select **Download** on the model. Nerve downloads the Kokoro English model and the ONNX Runtime it needs (about 130 MB in total) into the `packs` folder of your Nerve home, and turns read aloud on when the download finishes. The switch next to the page title turns it off and on again once the model is there.
+2. Pick a voice and a speed. **Preview** plays a short sample. **Highlight while reading** marks the sentence being read.
+3. Select the speaker button under a reply, or right-click the reply and choose **Read aloud**. With text selected, only the selection is read. Select the button again, choose **Stop reading**, or press `Escape` to stop.
+
+On a phone, the speaker button appears once read aloud is turned on in desktop settings. Deleting the model turns read aloud off.
 
 Replies are made speakable first, the way a person would explain them: code blocks, diagrams and commands are pointed at instead of read ("There's a short Python example on screen", "run the command shown"), a small table is summed up and walked row by row ("The table lists power for each type. Steam: coal.") while a larger one is described, and code names such as `getUserName` are read as words. Playback starts after the first sentence, and audio plays on the device you're using, including your phone over remote access.
 

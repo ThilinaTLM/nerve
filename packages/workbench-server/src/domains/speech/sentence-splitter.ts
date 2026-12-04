@@ -35,10 +35,45 @@ const ABBREVIATIONS = new Set([
 /** Ends a sentence: terminal punctuation, optional closing quote/bracket, then whitespace. */
 const BOUNDARY = /[.!?…]+["'”’)\]]*\s+/g;
 
+/** A chunk and the `[start, end)` range of the original text it was cut from. */
+export interface SentenceSpan {
+  text: string;
+  start: number;
+  end: number;
+}
+
 export function splitSentences(
   text: string,
   options: SentenceSplitOptions = {},
 ): string[] {
+  return splitChunks(text, options);
+}
+
+/** Like {@link splitSentences}, with each chunk's offsets in `text`. */
+export function splitSentenceSpans(
+  text: string,
+  options: SentenceSplitOptions = {},
+): SentenceSpan[] {
+  const chunks = splitChunks(text, options);
+  const spans: SentenceSpan[] = [];
+  let cursor = 0;
+  for (const chunk of chunks) {
+    while (cursor < text.length && /\s/.test(text[cursor])) cursor += 1;
+    const start = cursor;
+    for (const char of chunk) {
+      if (/\s/.test(char)) {
+        // One space in a chunk stands for a whole run of whitespace.
+        while (cursor < text.length && /\s/.test(text[cursor])) cursor += 1;
+      } else {
+        cursor += char.length;
+      }
+    }
+    spans.push({ text: chunk, start, end: cursor });
+  }
+  return spans;
+}
+
+function splitChunks(text: string, options: SentenceSplitOptions): string[] {
   const maxChars = options.maxChars ?? DEFAULT_MAX_CHARS;
   const minChars = Math.min(options.minChars ?? DEFAULT_MIN_CHARS, maxChars);
   const pieces: string[] = [];
