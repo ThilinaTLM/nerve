@@ -1,5 +1,7 @@
 import { join } from "node:path";
 import { packCatalog } from "@nervekit/contracts/packs";
+import type { ActivityProducerPort } from "../../domains/activity/activity.service.js";
+import { PackActivityProducer } from "../../domains/packs/pack-activity-producer.js";
 import { PackService } from "../../domains/packs/pack.service.js";
 import { LocalKokoroEngine } from "../../domains/speech/local-kokoro-engine.js";
 import {
@@ -16,6 +18,7 @@ export function createSpeech(deps: {
   storage: InitializedStorage;
   events: WorkbenchNoticePublisher;
   logger: ApplicationLogger;
+  activities: ActivityProducerPort;
 }): { packs: PackService; speech: SpeechService } {
   const { storage, events, logger } = deps;
   const warn = (message: string, context?: Record<string, unknown>) =>
@@ -39,6 +42,7 @@ export function createSpeech(deps: {
     extractEntry: extractArchiveEntry,
     onChanged: (pack) => {
       events.publishBestEffort("packs.changed", { pack });
+      packActivities.report(pack);
       if (pack.status === "installed" || pack.status === "not_installed") {
         void speech.reconcile().catch((error) => warn(String(error)));
       }
@@ -46,5 +50,6 @@ export function createSpeech(deps: {
     beforeRemove: (id) => speech.releasePack(id),
     warn,
   });
+  const packActivities = new PackActivityProducer(deps.activities, packs);
   return { packs, speech };
 }

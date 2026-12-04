@@ -72,59 +72,6 @@ describe("speakableText", () => {
     assert.equal(speakableText("![](a.png)"), "");
   });
 
-  it("announces code blocks instead of reading them", () => {
-    const code = Array.from({ length: 12 }, (_, i) => `const a${i} = ${i};`);
-    assert.equal(
-      speakableText(`\`\`\`ts\n${code.join("\n")}\n\`\`\``),
-      "TypeScript code, 12 lines.",
-    );
-    assert.equal(speakableText("```\nls\n```"), "Code, 1 line.");
-    assert.equal(speakableText("```bash\na\nb\n```"), "Shell code, 2 lines.");
-    assert.equal(speakableText("```elixir\nx\n```"), "Elixir code, 1 line.");
-    assert.equal(speakableText("```ts\n```"), "TypeScript code.");
-    assert.equal(
-      speakableText("```mermaid\nflowchart LR\n  A --> B\n```"),
-      "A diagram.",
-    );
-  });
-
-  it("reads small tables row by row with the first column as label", () => {
-    assert.deepEqual(
-      lines(
-        [
-          "| Model | Size | License |",
-          "| --- | --- | --- |",
-          "| Kokoro | 103 MB | Apache |",
-          "| Piper | | MIT |",
-        ].join("\n"),
-      ),
-      ["Kokoro: size 103 megabytes, license Apache.", "Piper: license MIT."],
-    );
-  });
-
-  it("describes larger tables", () => {
-    const rows = Array.from({ length: 12 }, (_, i) => `| n${i} | ${i} | MIT |`);
-    assert.equal(
-      speakableText(
-        ["| Name | Size | License |", "|---|---|---|", ...rows].join("\n"),
-      ),
-      "A table with 3 columns, Name, Size and License, and 12 rows.",
-    );
-    // Too many columns.
-    assert.equal(
-      speakableText(
-        "| a | b | c | d | e |\n|-|-|-|-|-|\n| 1 | 2 | 3 | 4 | 5 |",
-      ),
-      "A table with 5 columns, a, b, c, d and e, and 1 row.",
-    );
-    // Long cells.
-    const long = "word ".repeat(12).trim();
-    assert.equal(
-      speakableText(`| a | b |\n|-|-|\n| ${long} | x |`),
-      "A table with 2 columns, a and b, and 1 row.",
-    );
-  });
-
   it("reads inline code identifiers as words", () => {
     assert.equal(
       speakableText(
@@ -136,12 +83,6 @@ describe("speakableText", () => {
       speakableText("Use `my-flag` and `--slot`."),
       "Use my flag and slot.",
     );
-  });
-
-  it("reads long or symbolic inline code as code", () => {
-    assert.equal(speakableText("Run `a && b || c > d` now"), "Run code now.");
-    assert.equal(speakableText(`See \`${"x".repeat(41)}\``), "See code.");
-    assert.equal(speakableText("Set `{ a: 1 }`."), "Set code.");
   });
 
   it("reads file paths as the file name", () => {
@@ -209,10 +150,221 @@ describe("identifier helpers", () => {
     assert.equal(identifierWords("userIDs"), "user I Ds");
     assert.equal(identifierWords("README"), "readme");
   });
+});
 
-  it("reads dotted members and calls", () => {
+describe("inline code", () => {
+  it("reads identifiers and calls as words, dropping the parentheses", () => {
+    assert.equal(speakableCode("track_gauge_mm()"), "track gauge mm");
+    assert.equal(
+      speakableCode("track_gauge_mm(standard=True)"),
+      "track gauge mm",
+    );
     assert.equal(speakableCode("settings.speech"), "settings dot speech");
-    assert.equal(speakableCode("loadModel()"), "load model");
-    assert.equal(speakableCode("pnpm dev --slot 2"), "pnpm dev slot 2");
+    assert.equal(speakableCode("true"), "true");
+    assert.equal(speakableCode("main"), "main");
+  });
+
+  it("points at commands instead of reading them", () => {
+    assert.equal(speakableText("Run `ls -la`."), "Run the command shown.");
+    assert.equal(speakableCode("git status"), "the command shown");
+    assert.equal(speakableCode("$ make build"), "the command shown");
+    assert.equal(speakableCode("deploy --dry-run"), "the command shown");
+  });
+
+  it("says another command for later commands in the same sentence", () => {
+    assert.equal(
+      speakableText("Run `pnpm install`, then `pnpm dev --slot 2`. Or `ls`"),
+      "Run the command shown, then another command shown. Or ls.",
+    );
+    assert.equal(
+      speakableText("Run `git pull`. Then run `git push`."),
+      "Run the command shown. Then run the command shown.",
+    );
+  });
+
+  it("points at other code once per sentence", () => {
+    assert.equal(
+      speakableText("Set `a = 1` and `b = 2` first."),
+      "Set the code shown first.",
+    );
+    assert.equal(
+      speakableText("Compare `x > y` with `{ a: 1 }`."),
+      "Compare the code shown with the code shown.",
+    );
+    assert.equal(
+      speakableText(`See \`${"x".repeat(41)}\``),
+      "See the code shown.",
+    );
+  });
+});
+
+describe("code blocks", () => {
+  const fence = (lang: string, lines: number) =>
+    speakableText(
+      `\`\`\`${lang}\n${Array.from({ length: lines }, (_, i) => `x${i}`).join("\n")}\n\`\`\``,
+    );
+
+  it("announces shell blocks as commands to run", () => {
+    assert.equal(fence("bash", 1), "There's a command to run on screen.");
+    assert.equal(fence("console", 3), "There are commands to run on screen.");
+    assert.equal(
+      fence("powershell", 2),
+      "There are commands to run on screen.",
+    );
+  });
+
+  it("announces diffs, data snippets and diagrams", () => {
+    assert.equal(fence("diff", 4), "There's a code change on screen.");
+    assert.equal(fence("json", 4), "There's a JSON snippet on screen.");
+    assert.equal(fence("yml", 2), "There's a YAML snippet on screen.");
+    assert.equal(fence("ini", 2), "There's an INI snippet on screen.");
+    assert.equal(fence("env", 2), "There's an env snippet on screen.");
+    assert.equal(fence("mermaid", 2), "There's a diagram on screen.");
+    assert.equal(fence("d2", 2), "There's a diagram on screen.");
+  });
+
+  it("announces program code by language and length", () => {
+    assert.equal(
+      fence("ts", 10),
+      "There's a short TypeScript example on screen.",
+    );
+    assert.equal(fence("ts", 11), "There's a TypeScript example on screen.");
+    assert.equal(fence("elixir", 2), "There's a code example on screen.");
+    assert.equal(fence("", 2), "There's a code example on screen.");
+  });
+});
+
+describe("tables", () => {
+  const table = (rows: string[][]) =>
+    speakableText(
+      [rows[0]!, rows[0]!.map(() => "---"), ...rows.slice(1)]
+        .map((row) => `| ${row.join(" | ")} |`)
+        .join("\n"),
+    );
+
+  it("explains a two-column table, then walks its rows", () => {
+    assert.equal(
+      table([
+        ["Type", "Power"],
+        ["Steam", "Coal"],
+        ["Electric", "Overhead wire"],
+      ]),
+      "The table lists power for each type. Steam: coal. Electric: overhead wire.",
+    );
+  });
+
+  it("names each value in wider tables and keeps proper case", () => {
+    assert.equal(
+      table([
+        ["Model", "Size", "License", "URL"],
+        ["Kokoro", "103 MB", "Apache 2.0", ""],
+        ["Piper", "", "MIT", "GitHub"],
+      ]),
+      "The table lists size, license and URL for each model. Kokoro: size 103 megabytes, license Apache 2.0. Piper: license MIT, URL GitHub.",
+    );
+  });
+
+  it("labels rows by number when the first column only counts", () => {
+    assert.equal(
+      table([
+        ["#", "Step", "Owner"],
+        ["1", "Build", "CI"],
+        ["2", "Ship", "New York team"],
+      ]),
+      "The table lists step and owner for each row. Row 1: step build, owner CI. Row 2: step ship, owner New York team.",
+    );
+  });
+
+  it("names empty headers by column number", () => {
+    assert.equal(
+      table([
+        ["Name", ""],
+        ["a", "b"],
+      ]),
+      "The table lists column 2 for each name. a: b.",
+    );
+  });
+
+  it("describes tables too large or rich to walk through", () => {
+    const rows = Array.from({ length: 7 }, (_, i) => [`n${i}`, `${i}`, "MIT"]);
+    assert.equal(
+      table([["Name", "Size", "License"], ...rows]),
+      "There's a table on screen with 7 rows, comparing name, size and license.",
+    );
+    assert.equal(
+      table([
+        ["a", "b", "c", "d", "e"],
+        ["1", "2", "3", "4", "5"],
+      ]),
+      "There's a table on screen with 1 row, comparing a, b, c, d and more.",
+    );
+    assert.equal(
+      table([["Only"], ["one"]]),
+      "There's a table on screen with 1 row, comparing only.",
+    );
+    assert.equal(
+      table([
+        ["", ""],
+        ["x", "y"],
+      ]),
+      "There's a table on screen with 1 row.",
+    );
+    const long = "word ".repeat(12).trim();
+    assert.equal(
+      table([
+        ["a", "b"],
+        [long, "x"],
+      ]),
+      "There's a table on screen with 1 row, comparing a and b.",
+    );
+  });
+});
+
+describe("units", () => {
+  it("says units in full after a number", () => {
+    assert.equal(
+      speakableText(
+        "300 km/h, 60 mph, 5ms, 2 GB, 50%, 20°C and 70 °F. Some ms and %.",
+      ),
+      "300 kilometres per hour, 60 miles per hour, 5 milliseconds, 2 gigabytes, 50 percent, 20 degrees Celsius and 70 degrees Fahrenheit. Some ms and %.",
+    );
+  });
+});
+
+describe("end to end", () => {
+  it("speaks a mixed reply the way a person would explain it", () => {
+    const markdown = [
+      "## Trains",
+      "",
+      "- Steam locomotives burned coal or wood to boil water.",
+      "- Electric trains draw power from overhead wires or third rails.",
+      "- High-speed trains can exceed 300 km/h on dedicated tracks.",
+      "",
+      "To list a directory's contents with details, run `ls -la`.",
+      "",
+      "```python",
+      "def track_gauge_mm(standard=True):",
+      "    return 1435 if standard else 1000",
+      "",
+      "print(track_gauge_mm())",
+      "```",
+      "",
+      "| Type | Power |",
+      "|---|---|",
+      "| Steam | Coal |",
+      "| Electric | Overhead wire |",
+    ].join("\n");
+    assert.equal(
+      speakableText(markdown),
+      [
+        "Trains.",
+        "Steam locomotives burned coal or wood to boil water.",
+        "Electric trains draw power from overhead wires or third rails.",
+        "High-speed trains can exceed 300 kilometres per hour on dedicated tracks.",
+        "To list a directory's contents with details, run the command shown.",
+        "There's a short Python example on screen.",
+        "The table lists power for each type. Steam: coal. Electric: overhead wire.",
+      ].join("\n"),
+    );
   });
 });

@@ -44,7 +44,7 @@ Read aloud speaks an assistant reply with a speech model that runs on the comput
 3. Pick a voice and a speed. **Preview** plays a short sample.
 4. Right-click a reply and choose **Read aloud**. With text selected, only the selection is read. Choose **Stop reading**, select the mark on the reply, or press `Escape` to stop.
 
-Replies are made speakable first: code blocks and diagrams are announced instead of read ("TypeScript code, 12 lines"), small tables are read row by row and larger ones described, and code names such as `getUserName` are read as words. Playback starts after the first sentence, and audio plays on the device you're using, including your phone over remote access.
+Replies are made speakable first, the way a person would explain them: code blocks, diagrams and commands are pointed at instead of read ("There's a short Python example on screen", "run the command shown"), a small table is summed up and walked row by row ("The table lists power for each type. Steam: coal.") while a larger one is described, and code names such as `getUserName` are read as words. Playback starts after the first sentence, and audio plays on the device you're using, including your phone over remote access.
 
 The model loads on first use (about a second), uses a few hundred MB of memory while loaded, and unloads after 5 idle minutes. **Unload** on the Read aloud page frees it sooner. Read aloud speaks English and isn't available on Intel Macs.
 

@@ -6,8 +6,9 @@ import {
 /**
  * Markdown → plain speakable prose for read aloud. Speech engines read every
  * character they get, so structure is turned into sentences: headings and
- * list items stand alone, code blocks and large tables are described, inline
- * code identifiers are split into words and symbols become words. The result
+ * list items stand alone, code blocks, commands and tables are explained the
+ * way a person would point at them on screen, inline code identifiers are
+ * split into words, and symbols and units become words. The result
  * has one sentence group per line, each ending in punctuation so the server's
  * sentence splitter can stream it sentence by sentence.
  */
@@ -15,10 +16,10 @@ import {
 type Node = MarkdownTreeNode;
 
 /** Tables up to this size are read row by row; larger ones are described. */
-const SMALL_TABLE_MAX_ROWS = 5;
+const SMALL_TABLE_MAX_ROWS = 6;
 const SMALL_TABLE_MAX_COLUMNS = 4;
 const SMALL_TABLE_MAX_CELL_CHARS = 40;
-/** Inline code longer than this is read as "code". */
+/** A single code token longer than this is "the code shown". */
 const INLINE_CODE_MAX_CHARS = 40;
 
 const DIAGRAM_LANGUAGES = new Set([
@@ -178,34 +179,74 @@ function listItem(node: Node): string[] {
   return [`${prefix}${first ?? ""}`, ...rest];
 }
 
+const SHELL_LANGUAGES = new Set([
+  "bash",
+  "sh",
+  "zsh",
+  "fish",
+  "shell",
+  "console",
+  "shellsession",
+  "terminal",
+  "powershell",
+  "ps1",
+  "pwsh",
+  "cmd",
+  "bat",
+]);
+
+const DATA_LANGUAGES: Record<string, string> = {
+  json: "JSON",
+  jsonc: "JSON",
+  json5: "JSON",
+  yaml: "YAML",
+  yml: "YAML",
+  toml: "TOML",
+  ini: "INI",
+  env: "env",
+  dotenv: "env",
+  xml: "XML",
+};
+
+/** Up to this many non-empty lines, a code example is "short". */
+const SHORT_EXAMPLE_MAX_LINES = 10;
+
+/** A code block is pointed at, not read: one sentence saying what it shows. */
 function codeBlock(node: Node): string {
   const lang = String(node.lang ?? "")
     .trim()
     .toLowerCase();
-  if (DIAGRAM_LANGUAGES.has(lang)) return "A diagram.";
-  const value = (node.value ?? "").replace(/\n+$/, "");
-  const lines = value ? value.split("\n").length : 0;
-  const name = languageName(lang);
-  const subject = name ? `${name} code` : "Code";
-  return lines > 0
-    ? `${subject}, ${lines} ${lines === 1 ? "line" : "lines"}.`
-    : `${subject}.`;
-}
-
-function languageName(lang: string): string | undefined {
-  if (!lang) return undefined;
-  const known = LANGUAGE_NAMES[lang];
-  if (known) return known;
-  // Unknown but word-like fence labels are read as given ("Elixir code").
-  return /^[a-z][a-z0-9]*$/.test(lang) && lang.length <= 12
-    ? lang[0]!.toUpperCase() + lang.slice(1)
-    : undefined;
+  const lines = (node.value ?? "")
+    .split("\n")
+    .filter((line) => line.trim()).length;
+  if (DIAGRAM_LANGUAGES.has(lang)) return "There's a diagram on screen.";
+  if (SHELL_LANGUAGES.has(lang))
+    return lines > 1
+      ? "There are commands to run on screen."
+      : "There's a command to run on screen.";
+  if (lang === "diff" || lang === "patch")
+    return "There's a code change on screen.";
+  const data = DATA_LANGUAGES[lang];
+  if (data)
+    return `There's ${/^[aeiou]/i.test(data) ? "an" : "a"} ${data} snippet on screen.`;
+  const name = LANGUAGE_NAMES[lang];
+  if (!name || name === "Text") return "There's a code example on screen.";
+  return lines <= SHORT_EXAMPLE_MAX_LINES
+    ? `There's a short ${name} example on screen.`
+    : `There's ${/^[AEIOU]/.test(name) ? "an" : "a"} ${name} example on screen.`;
 }
 
 // --- Tables ---------------------------------------------------------------
 
+type Cell = { text: string; plain: boolean };
+
+/**
+ * Tables are explained the way a person would: first what the table relates
+ * ("The table lists power for each type."), then each row as a short
+ * sentence. Tables too large or too rich to walk through are described.
+ */
 function table(node: Node): string[] {
-  const rows = (node.children ?? []).map((row) =>
+  const rows: Cell[][] = (node.children ?? []).map((row) =>
     (row.children ?? []).map((cell) => ({
       text: inline(cell.children ?? []).trim(),
       plain: isPlainCell(cell),
@@ -213,30 +254,51 @@ function table(node: Node): string[] {
   );
   const [header = [], ...body] = rows;
   const columns = Math.max(0, ...rows.map((row) => row.length));
+  const headers = Array.from(
+    { length: columns },
+    (_, index) => header[index]?.text ?? "",
+  );
   const small =
     body.length > 0 &&
     body.length <= SMALL_TABLE_MAX_ROWS &&
+    columns >= 2 &&
     columns <= SMALL_TABLE_MAX_COLUMNS &&
+    headers.some(Boolean) &&
     rows.every((row) =>
       row.every(
         (cell) => cell.plain && cell.text.length <= SMALL_TABLE_MAX_CELL_CHARS,
       ),
     );
-  if (!small) return [describeTable(header, columns, body.length)];
-  const labels = header.map((cell) => columnLabel(cell.text));
-  return body.map((row) => {
-    const [first, ...rest] = row;
-    const values = rest
-      .map((cell, index) => {
-        if (!cell.text) return "";
-        const label = labels[index + 1];
-        return label ? `${label} ${cell.text}` : cell.text;
+  if (!small) return [describeTable(headers, body.length)];
+
+  const labels = headers.map((text, index) =>
+    text ? lowerPlainWords(text) : `column ${index + 1}`,
+  );
+  // A first column of row numbers labels rows; the rest are its values.
+  const numbered =
+    /^#?$/.test(headers[0]!.trim()) &&
+    body.every((row) => /^#?\d*$/.test(row[0]?.text ?? ""));
+  const valueColumns = labels
+    .slice(1)
+    .map((label, index) => ({ label, index: index + 1 }));
+  const subject = numbered ? "row" : labels[0]!;
+  const intro = `The table lists ${listPhrase(valueColumns.map((column) => column.label))} for each ${subject}.`;
+  const sentences = body.map((row, rowIndex) => {
+    const label = numbered ? `Row ${rowIndex + 1}` : (row[0]?.text ?? "");
+    const values = valueColumns
+      .map(({ label: column, index }) => {
+        const value = row[index]?.text ?? "";
+        if (!value) return "";
+        // Two columns read as "Steam: coal."; wider ones name each value.
+        return columns === 2 && !numbered
+          ? lowerPlainWords(value)
+          : `${column} ${lowerPlainWords(value)}`;
       })
       .filter(Boolean);
-    const label = first?.text ?? "";
-    if (!values.length) return label;
-    return label ? `${label}: ${values.join(", ")}` : values.join(", ");
+    if (!values.length) return label ? `${label}.` : "";
+    return label ? `${label}: ${values.join(", ")}.` : `${values.join(", ")}.`;
   });
+  return [[intro, ...sentences.filter(Boolean)].join(" ")];
 }
 
 /** Cells holding only text, emphasis, links or short inline code. */
@@ -258,23 +320,30 @@ function isPlainCell(cell: Node): boolean {
   });
 }
 
-/** "Size" → "size"; acronyms and mixed-case names keep their case. */
-function columnLabel(text: string): string {
-  if (/^[A-Z][a-z]+(?: [a-z]+)*$/.test(text)) return text.toLowerCase();
-  return text;
+/**
+ * Lowercases text read mid-sentence when it is safe: a capitalized word
+ * followed only by lowercase words ("Size", "Coal", "Overhead wire"). Anything
+ * else keeps its case: acronyms and mixed case (URL, macOS), several capitals
+ * (New York), digits (Apache 2.0). A single capitalized proper noun (Kokoro)
+ * is lowercased too; that is harmless when spoken.
+ */
+function lowerPlainWords(text: string): string {
+  return /^[A-Z][a-z]+(?: [a-z][a-z'-]*)*$/.test(text)
+    ? text[0]!.toLowerCase() + text.slice(1)
+    : text;
 }
 
-function describeTable(
-  header: readonly { text: string }[],
-  columns: number,
-  rows: number,
-): string {
-  const names = header.map((cell) => cell.text).filter(Boolean);
-  const columnText = `${columns} ${columns === 1 ? "column" : "columns"}`;
+const TABLE_DESCRIBE_MAX_HEADERS = 4;
+
+function describeTable(headers: readonly string[], rows: number): string {
   const rowText = `${rows} ${rows === 1 ? "row" : "rows"}`;
-  return names.length === columns && columns > 0
-    ? `A table with ${columnText}, ${listPhrase(names)}, and ${rowText}.`
-    : `A table with ${columnText} and ${rowText}.`;
+  const names = headers.filter(Boolean).map(lowerPlainWords);
+  if (!names.length) return `There's a table on screen with ${rowText}.`;
+  const listed =
+    names.length > TABLE_DESCRIBE_MAX_HEADERS
+      ? `${names.slice(0, TABLE_DESCRIBE_MAX_HEADERS).join(", ")} and more`
+      : listPhrase(names);
+  return `There's a table on screen with ${rowText}, comparing ${listed}.`;
 }
 
 function listPhrase(items: readonly string[]): string {
@@ -284,16 +353,53 @@ function listPhrase(items: readonly string[]): string {
 
 // --- Inline ---------------------------------------------------------------
 
+// Code spans pointed at rather than read; resolved per sentence in `inline`.
+const COMMAND_MARK = "\u0001command\u0001";
+const CODE_MARK = "\u0001code\u0001";
+
 function inline(nodes: readonly Node[]): string {
-  return collapseSpaces(nodes.map(inlineNode).join(""));
+  return collapseSpaces(
+    nodes
+      .map(inlineNode)
+      .join("")
+      .split(/(?<=[.!?])\s+/)
+      .map(resolveCodeMarks)
+      .join(" "),
+  );
+}
+
+/**
+ * In one sentence, the first command is "the command shown" and later ones
+ * "another command shown". The first other code is "the code shown"; a later
+ * one joined by "and"/"or" is dropped with its conjunction, otherwise it is
+ * "the code shown" again.
+ */
+function resolveCodeMarks(sentence: string): string {
+  let commands = 0;
+  let next = sentence.replaceAll(COMMAND_MARK, () =>
+    commands++ === 0 ? "the command shown" : "another command shown",
+  );
+  const first = next.indexOf(CODE_MARK);
+  if (first < 0) return next;
+  const head = next.slice(0, first + CODE_MARK.length);
+  let tail = next.slice(first + CODE_MARK.length);
+  tail = tail.replace(
+    new RegExp(`\\s*,?\\s+(?:and|or)\\s+${CODE_MARK}`, "g"),
+    "",
+  );
+  next = head + tail;
+  return next.replaceAll(CODE_MARK, "the code shown");
 }
 
 function inlineNode(node: Node): string {
   switch (node.type) {
     case "text":
       return cleanProse(node.value ?? "");
-    case "inlineCode":
-      return speakableCode(node.value ?? "");
+    case "inlineCode": {
+      const reading = classifyCode(node.value ?? "");
+      if (reading.kind === "words") return reading.text;
+      return reading.kind === "command" ? COMMAND_MARK : CODE_MARK;
+    }
     case "break":
       return " ";
     case "link":
@@ -348,33 +454,95 @@ function urlHost(url: string): string | undefined {
 // --- Inline code ----------------------------------------------------------
 
 const PATH_SEGMENT = /^[\w.@+-]+$/;
-const IDENTIFIER_CHAIN = /^[A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*(?:\(\))?$/;
+/** `a.b.c`, optionally called with plain arguments: `track_gauge_mm(standard=True)`. */
+const IDENTIFIER_CALL =
+  /^([A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*)(?:\([\w$.,'"=:-]*\))?$/;
 const CLI_FLAG = /^--?[A-Za-z][\w-]*$/;
 const NUMBER = /^\d+(?:\.\d+)*$/;
 
-/** Reads short code as words; long or symbol-heavy code becomes "code". */
-export function speakableCode(code: string): string {
+/** Programs whose name starts a command line (`ls -la`, `git status`). */
+const CLI_PROGRAMS = new Set([
+  "ls",
+  "cd",
+  "git",
+  "npm",
+  "pnpm",
+  "npx",
+  "yarn",
+  "node",
+  "python",
+  "python3",
+  "pip",
+  "cargo",
+  "rustc",
+  "go",
+  "docker",
+  "kubectl",
+  "curl",
+  "wget",
+  "make",
+  "sudo",
+  "rm",
+  "mv",
+  "cp",
+  "cat",
+  "grep",
+  "rg",
+  "find",
+  "echo",
+  "export",
+  "chmod",
+  "ssh",
+  "brew",
+  "apt",
+  "tsc",
+  "deno",
+  "bun",
+  "uv",
+  "gh",
+]);
+
+/**
+ * How one inline code span is spoken: as words (identifiers, file names,
+ * numbers), or pointed at as "the command shown" / "the code shown".
+ */
+export type CodeReading =
+  | { kind: "words"; text: string }
+  | { kind: "command" }
+  | { kind: "code" };
+
+export function classifyCode(code: string): CodeReading {
   const value = code.trim();
-  if (!value) return "";
-  if (value.length > INLINE_CODE_MAX_CHARS) return "code";
+  if (!value) return { kind: "words", text: "" };
   const tokens = value.split(/\s+/);
-  const words = tokens.map(codeToken);
-  if (words.some((word) => word === undefined)) return "code";
-  return words.join(" ");
+  if (tokens.length > 1) {
+    const command =
+      value.startsWith("$ ") ||
+      CLI_PROGRAMS.has(tokens[0]!) ||
+      tokens.some((token) => CLI_FLAG.test(token));
+    return { kind: command ? "command" : "code" };
+  }
+  if (value.length > INLINE_CODE_MAX_CHARS) return { kind: "code" };
+  if (NUMBER.test(value)) return { kind: "words", text: value };
+  // A flag on its own (`--slot`) is read as its name.
+  if (CLI_FLAG.test(value))
+    return { kind: "words", text: identifierWords(value.replace(/^-+/, "")) };
+  if (isPath(value)) return { kind: "words", text: fileName(value) };
+  const call = IDENTIFIER_CALL.exec(value);
+  if (call) {
+    return {
+      kind: "words",
+      text: call[1]!.split(".").map(identifierWords).join(" dot "),
+    };
+  }
+  return { kind: "code" };
 }
 
-function codeToken(token: string): string | undefined {
-  if (NUMBER.test(token)) return token;
-  if (CLI_FLAG.test(token)) return identifierWords(token.replace(/^-+/, ""));
-  if (isPath(token)) return fileName(token);
-  if (IDENTIFIER_CHAIN.test(token)) {
-    return token
-      .replace(/\(\)$/, "")
-      .split(".")
-      .map(identifierWords)
-      .join(" dot ");
-  }
-  return undefined;
+/** Speaks one code span on its own (no sentence context). */
+export function speakableCode(code: string): string {
+  const reading = classifyCode(code);
+  if (reading.kind === "words") return reading.text;
+  return reading.kind === "command" ? "the command shown" : "the code shown";
 }
 
 function isPath(token: string): boolean {
@@ -452,12 +620,21 @@ const SYMBOL_WORDS: readonly [RegExp, string][] = [
 
 const BARE_URL = /\b(?:https?:\/\/|www\.)[^\s<>()]+[^\s<>().,;:!?'"]/gi;
 
-const BYTE_UNITS: Record<string, string> = {
+/** Units said in full after a number: "300 km/h" → "300 kilometres per hour". */
+const UNITS: Record<string, string> = {
+  "km/h": "kilometres per hour",
+  mph: "miles per hour",
+  ms: "milliseconds",
   KB: "kilobytes",
   MB: "megabytes",
   GB: "gigabytes",
   TB: "terabytes",
+  "%": "percent",
+  "°C": "degrees Celsius",
+  "°F": "degrees Fahrenheit",
 };
+const NUMBER_WITH_UNIT =
+  /(\d+(?:[.,]\d+)?)\s?(km\/h|mph|ms|KB|MB|GB|TB|%|°C|°F)(?![\w/])/g;
 
 /** Cleans plain prose: emoji dropped, symbols and bare URLs said as words. */
 function cleanProse(text: string): string {
@@ -469,8 +646,8 @@ function cleanProse(text: string): string {
   for (const [pattern, words] of SYMBOL_WORDS)
     next = next.replace(pattern, words);
   next = next.replace(
-    /\b(\d+(?:\.\d+)?)\s?(KB|MB|GB|TB)\b/g,
-    (_, amount: string, unit: string) => `${amount} ${BYTE_UNITS[unit]}`,
+    NUMBER_WITH_UNIT,
+    (_, amount: string, unit: string) => `${amount} ${UNITS[unit]}`,
   );
   return next;
 }

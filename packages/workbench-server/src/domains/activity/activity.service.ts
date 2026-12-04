@@ -7,7 +7,7 @@ import {
 
 export type ActivityStart = Pick<
   Activity,
-  "kind" | "title" | "scope" | "parentId"
+  "kind" | "title" | "scope" | "parentId" | "settingsPage"
 > & {
   id?: string;
   status?: "queued" | "running";

@@ -260,7 +260,12 @@ export function composeServerRuntime(
       });
     },
   });
-  const { packs, speech } = createSpeech({ storage, events, logger });
+  const { packs, speech } = createSpeech({
+    storage,
+    events,
+    logger,
+    activities,
+  });
   const backgroundJobNotices = new BackgroundJobNotices(activities);
   const backgroundJobs = new BackgroundJobService({
     onChanged: (job) =>
