@@ -39,6 +39,7 @@ Start with the codebase overview, then the conversation core.
 - [Log output and the log viewer](architecture/logs.md) — the shared log window and view, launch and async bash sources, launch output storage and reads.
 - [Git workspace sync](architecture/git-workspace-sync.md) — server-owned repository and worktree state, demand-driven reads and background fetch.
 - [Pull request sync](architecture/pull-request-sync.md) — server-owned PR snapshots, rate-limit-free change detection and the shared client store.
+- [Read aloud](architecture/read-aloud.md) — local text-to-speech: where each part runs, engine lifecycle, speakable text, playback and highlighting.
 
 **UI design system**
 
