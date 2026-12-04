@@ -4,7 +4,6 @@ import {
   followScrollTop,
   isScrollKey,
   pressOnScrollbar,
-  readPointDirection,
   viewportStartBlock,
   type VerticalSpan,
 } from "./read-aloud-follow";
@@ -35,7 +34,6 @@ function editable(target: EventTarget | null): boolean {
  */
 export class ReadAloudFollow {
   following = $state(true);
-  direction = $state<"up" | "down">("down");
 
   #key: () => string | undefined;
   #viewport: HTMLElement | undefined;
@@ -63,15 +61,11 @@ export class ReadAloudFollow {
       )
         manual();
     };
-    const onScroll = () => {
-      if (!this.following) this.#updateDirection();
-    };
     const passive = { passive: true } as const;
     viewport.addEventListener("wheel", manual, passive);
     viewport.addEventListener("touchmove", manual, passive);
     viewport.addEventListener("keydown", onKey);
     viewport.addEventListener("pointerdown", onPress);
-    viewport.addEventListener("scroll", onScroll, passive);
 
     // Returning to a document being read (the pane remounts) jumps to the
     // read point as soon as the Markdown has rendered, not at the next sentence.
@@ -120,7 +114,6 @@ export class ReadAloudFollow {
       viewport.removeEventListener("touchmove", manual);
       viewport.removeEventListener("keydown", onKey);
       viewport.removeEventListener("pointerdown", onPress);
-      viewport.removeEventListener("scroll", onScroll);
       if (this.#viewport === viewport) this.#viewport = undefined;
     };
   }
@@ -135,7 +128,6 @@ export class ReadAloudFollow {
   scrolledAway(): void {
     if (!this.#reading()) return;
     this.following = false;
-    this.#updateDirection();
   }
 
   startBlock(): number {
@@ -190,13 +182,6 @@ export class ReadAloudFollow {
         behavior: prefersReducedMotion() ? "instant" : behavior,
       });
     return true;
-  }
-
-  #updateDirection(): void {
-    const viewport = this.#viewport;
-    const point = this.#readPoint();
-    if (viewport && point)
-      this.direction = readPointDirection(point, viewport.clientHeight);
   }
 
   /** The sentence (or block) being read, relative to the viewport's top edge. */

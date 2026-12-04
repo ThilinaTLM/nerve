@@ -4,7 +4,6 @@ import {
   followScrollTop,
   isScrollKey,
   pressOnScrollbar,
-  readPointDirection,
   viewportStartBlock,
 } from "./read-aloud-follow";
 
@@ -48,11 +47,6 @@ void test("followScrollTop keeps a point taller than the band while its top is i
     followScrollTop({ ...viewport, point: { top: 900, bottom: 2400 } }),
     1200,
   );
-});
-
-void test("readPointDirection points to the side of the viewport's middle", () => {
-  assert.equal(readPointDirection({ top: -300, bottom: -260 }, 800), "up");
-  assert.equal(readPointDirection({ top: 900, bottom: 940 }, 800), "down");
 });
 
 void test("viewportStartBlock starts at the top of a document scrolled to the top", () => {

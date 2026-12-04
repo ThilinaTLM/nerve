@@ -217,7 +217,6 @@ function skip(direction: 1 | -1): void {
         speed={readAloud?.speed ?? 1}
         speeds={readAloud?.speeds ?? []}
         following={follow?.following ?? true}
-        direction={follow?.direction ?? "down"}
         onRead={() => readAloud?.readFrom(doc, follow?.startBlock() ?? 0)}
         onPause={() => readAloud?.pause()}
         onResume={() => readAloud?.resume()}

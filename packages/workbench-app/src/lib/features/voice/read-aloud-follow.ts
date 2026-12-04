@@ -35,14 +35,6 @@ export function followScrollTop(input: {
   return Math.max(0, Math.round(scrollTop + point.top - bandTop));
 }
 
-/** Which way "Back to reading" points: up when the read point is above the viewport's middle. */
-export function readPointDirection(
-  point: VerticalSpan,
-  viewportHeight: number,
-): "up" | "down" {
-  return (point.top + point.bottom) / 2 < viewportHeight / 2 ? "up" : "down";
-}
-
 /**
  * Where a reading started from the pill begins: block 0 at the top of the
  * document, else the first top-level block whose top is in the viewport, else

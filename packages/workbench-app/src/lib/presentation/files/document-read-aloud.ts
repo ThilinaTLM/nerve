@@ -29,8 +29,6 @@ export type DocumentReading = {
 export interface DocumentReadFollow {
   /** Reactive: the pane follows the reading. */
   readonly following: boolean;
-  /** Reactive: where the read point lies while not following. */
-  readonly direction: "up" | "down";
   /** Watches the scroll element (the `ScrollArea` viewport). */
   attach(viewport: HTMLElement): () => void;
   /** Scrolls back to the read point and follows again. */

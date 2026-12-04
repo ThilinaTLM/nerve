@@ -2,14 +2,12 @@
 @component
 The bottom-end bar of a Markdown preview: Scroll to top and bottom, plus read
 aloud (when it is set up) as a speaker that expands into the player while the
-document is read, with "Back to reading" above it once the user scrolled away
-from the read point.
+document is read. Once the user scrolls away from the read point, the same bar
+offers "Back to reading" at its start.
 -->
 
 <script lang="ts">
-import ArrowDown from "@lucide/svelte/icons/arrow-down";
 import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
-import ArrowUp from "@lucide/svelte/icons/arrow-up";
 import ArrowUpToLine from "@lucide/svelte/icons/arrow-up-to-line";
 import Pause from "@lucide/svelte/icons/pause";
 import Play from "@lucide/svelte/icons/play";
@@ -22,7 +20,6 @@ import {
   FloatingToolbarButton,
   FloatingToolbarGroup,
 } from "@nervekit/ui-kit/components/composites/floating-toolbar";
-import { Button } from "@nervekit/ui-kit/components/ui/button";
 import * as DropdownMenu from "@nervekit/ui-kit/components/ui/dropdown-menu";
 import type { DocumentReading } from "./document-read-aloud.js";
 
@@ -42,7 +39,6 @@ type Props = {
   speeds: readonly number[];
   /** The pane follows the read point; false shows "Back to reading". */
   following: boolean;
-  direction: "up" | "down";
   onRead: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -63,7 +59,6 @@ let {
   speed,
   speeds,
   following,
-  direction,
   onRead,
   onPause,
   onResume,
@@ -81,6 +76,15 @@ const speedText = (value: number) => `${value}×`;
   reveal={reading || alwaysVisible ? "always" : "hover"}
 >
   {#if reading}
+    {#if !following}
+      <FloatingToolbarGroup>
+        <FloatingToolbarButton
+          label="Scroll back to the sentence being read"
+          text="Back to reading"
+          onclick={onBackToReading}
+        />
+      </FloatingToolbarGroup>
+    {/if}
     <FloatingToolbarGroup>
       <FloatingToolbarButton
         label="Previous paragraph"
@@ -155,12 +159,3 @@ const speedText = (value: number) => `${value}×`;
     />
   </FloatingToolbarGroup>
 {/snippet}
-
-{#if reading && !following}
-  <FloatingToolbar label="Read point">
-    <Button variant="ghost" size="sm" onclick={onBackToReading}>
-      {#if direction === "up"}<ArrowUp />{:else}<ArrowDown />{/if}
-      Back to reading
-    </Button>
-  </FloatingToolbar>
-{/if}
