@@ -1,4 +1,5 @@
 import type { Action } from "svelte/action";
+import { CENTER_SCROLL_CLAIM_EVENT } from "$lib/presentation/shell/center-scroll-claim";
 
 export type ScrollPosition = {
   path: readonly number[];
@@ -46,6 +47,7 @@ const SCROLLPORT_SELECTOR = [
   "[data-center-scrollport]",
 ].join(",");
 const RESTORE_FRAME_LIMIT = 24;
+
 let pruneTimer: ReturnType<typeof setTimeout> | undefined;
 
 function positionKey(position: Pick<ScrollPosition, "path">): string {
@@ -244,6 +246,7 @@ export const retainCenterTabScroll: Action<
     passive: true,
   });
   root.addEventListener("keydown", handleUserIntent, true);
+  root.addEventListener(CENTER_SCROLL_CLAIM_EVENT, handleUserIntent);
   scheduleRestore();
 
   return {
@@ -268,6 +271,7 @@ export const retainCenterTabScroll: Action<
       root.removeEventListener("touchstart", handleUserIntent, true);
       root.removeEventListener("pointerdown", handleUserIntent, true);
       root.removeEventListener("keydown", handleUserIntent, true);
+      root.removeEventListener(CENTER_SCROLL_CLAIM_EVENT, handleUserIntent);
     },
   };
 };

@@ -63,9 +63,11 @@ void test("keeps a short first sentence on its own so audio starts early", () =>
       "The server streams one sentence at a time. Ok.",
     ],
   );
+  // A line (heading, list item) is never merged with the next one, so each
+  // chunk highlights one line.
   assert.deepEqual(
     splitSentences("Summary.\nThe build passed on all platforms."),
-    ["Summary. The build passed on all platforms."],
+    ["Summary.", "The build passed on all platforms."],
   );
 });
 

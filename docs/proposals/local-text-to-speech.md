@@ -209,6 +209,19 @@ speech: {
 - Errors (engine failed to load, pack damaged) show on the message's speaker button (desktop has no toasts) and link to Settings.
 - Phones: playback stops when the browser tab is backgrounded or the screen locks. That is accepted for now; background playback would need a media element and Media Session support.
 
+## Reading a document
+
+The Markdown preview tab (`FilePane` → `MarkdownPreviewPane`) reads the rendered document with the same player, speakable-text rules and highlighting. Only when read aloud is ready; transcript replies keep their action-row speaker and get no player bar.
+
+- **Control:** one floating toolbar at the pane's bottom-end corner. Idle, a single speaker (revealed on hover on desktop, always shown on phones) that starts at the first top-level block on screen (block 0 when not scrolled). While this document reads, it expands into the player: previous paragraph, pause/resume (spinner while preparing), next paragraph, current section heading, speed (the Settings choices; changing it saves the setting and restarts at the current block), stop. The preview has extra bottom padding so its end clears the bar.
+- **Context menu** on the preview: **Read from here** (the block under the pointer), **Read selection** and **Copy selection** with a selection; **Set up read aloud** on desktop when it is not ready.
+- **Following:** the pane scrolls smoothly to keep the read point between 20% and 70% of its height. A manual scroll (wheel, touch, keys, scrollbar) stops following and shows **Back to reading** above the bar; reading continues.
+- **Tabs:** one reading app-wide, keyed by source (`message` id or `document` key `file:<tabId>`). Switching tabs keeps reading; the file's tab shows the reading bars ("Reading aloud · click to return"). Closing the tab, or a change of the displayed Markdown (draft edit or reload), stops it with "Stopped reading: the document changed."
+- **Long documents:** the reading from the start block is cut at block boundaries into pieces (a short first piece for a quick start, then about 2,200 characters). Pieces are requested one at a time, the next once the previous is audible, and scheduled on one audio clock so they play without gaps; mark offsets are per piece. No overall length limit (long replies use the same path).
+- **Pause** suspends the `AudioContext`; nothing is synthesized again. **Previous/next** move by paragraph (headings are skipped, but landing on a section's first block starts at its heading); more than 2 s into a block, previous restarts it.
+- **Frontmatter** is not spoken; it still counts as a rendered block so block indexes line up. A truncated preview reads what is loaded.
+- **Chunking:** the server merges short fragments only within a line, so a heading is never in the same chunk (and highlight) as the sentence before it.
+
 ## Room to grow
 
 Kept simple now, with seams that make later changes local:

@@ -38,6 +38,7 @@ import { settingsSelectors } from "$lib/features/settings";
 import {
   openReadAloudSettings,
   readAloudHighlight,
+  readAloudReady,
   speechPlayer,
   speechRequestFor,
 } from "$lib/features/voice";
@@ -367,7 +368,7 @@ function messageReadingState(messageId: string): MessageReadingState {
 /** Read aloud actions; until it is on (Settings › App › Read aloud) they open its settings. */
 function readAloudHandlers(): ReadAloudMenuHandlers | undefined {
   const speech = settingsSelectors.settingsDraft?.speech;
-  const ready = Boolean(speech?.enabled && speech.engine);
+  const ready = readAloudReady(speech);
   if (!readAloudOffered(ready, responsive.isPhone)) return undefined;
   return {
     ready,

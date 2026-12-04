@@ -119,10 +119,39 @@ export type SpeakableSegment = {
   sentence?: string;
 };
 
+/** A heading of the rendered document: its top-level block and visible text. */
+export type SpeakableHeading = { block: number; text: string };
+
 export type SpeakableReading = {
   text: string;
   segments: SpeakableSegment[];
+  /** Top-level headings in document order (for "which section is being read"). */
+  headings: SpeakableHeading[];
 };
+
+export type SpeakableReadingOptions = {
+  /**
+   * The Markdown renders with `frontmatter` on (file previews): a leading YAML
+   * block is one rendered element that is not read. Block indexes count it.
+   */
+  frontmatter?: boolean;
+};
+
+/** `remark-frontmatter` YAML: `---` fences at the very start of the file. */
+const FRONTMATTER = /^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
+
+/**
+ * Splits a leading frontmatter block off. `blocks` is how many rendered
+ * elements it takes up: none when it is empty (the renderer drops it).
+ */
+function splitFrontmatter(markdown: string): { body: string; blocks: number } {
+  const match = FRONTMATTER.exec(markdown);
+  if (!match) return { body: markdown, blocks: 0 };
+  return {
+    body: markdown.slice(match[0].length),
+    blocks: match[1]?.trim() ? 1 : 0,
+  };
+}
 
 /** A line of speech with what it was made from. */
 type Line = {
@@ -149,16 +178,27 @@ export function speakableText(markdown: string): string {
  * Converts a whole Markdown message into speakable prose plus the segments
  * that map it back to the rendered message.
  */
-export function speakableReading(markdown: string): SpeakableReading {
-  if (!markdown.trim()) return { text: "", segments: [] };
-  const root = parseMarkdownTree(markdown);
+export function speakableReading(
+  markdown: string,
+  options: SpeakableReadingOptions = {},
+): SpeakableReading {
+  const { body, blocks: frontmatterBlocks } = options.frontmatter
+    ? splitFrontmatter(markdown)
+    : { body: markdown, blocks: 0 };
+  if (!body.trim()) return { text: "", segments: [], headings: [] };
+  const root = parseMarkdownTree(body);
   const parts: string[] = [];
   const segments: SpeakableSegment[] = [];
+  const headings: SpeakableHeading[] = [];
   let cursor = 0;
-  let blockIndex = -1;
+  let blockIndex = frontmatterBlocks - 1;
   for (const node of root.children ?? []) {
     if (UNRENDERED_TYPES.has(node.type)) continue;
     blockIndex += 1;
+    if (node.type === "heading") {
+      const heading = collapseSpaces(visibleText(node));
+      if (heading) headings.push({ block: blockIndex, text: heading });
+    }
     for (const line of block(node)) {
       const text = finishSentence(line.text);
       if (!text) continue;
@@ -167,7 +207,7 @@ export function speakableReading(markdown: string): SpeakableReading {
       cursor += text.length + 1;
     }
   }
-  return { text: parts.join("\n"), segments };
+  return { text: parts.join("\n"), segments, headings };
 }
 
 const SENTENCE_BREAK = /(?<=[.!?])\s+/;

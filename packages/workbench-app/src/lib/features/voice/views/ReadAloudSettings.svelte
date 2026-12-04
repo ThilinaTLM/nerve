@@ -272,8 +272,8 @@ function togglePreview(): void {
 <SettingsSection
   id="playback"
   title="Playback"
-  description="How replies sound."
-  info="Use the speaker button under a reply, or right-click the reply."
+  description="How reading sounds."
+  info="Use the speaker button under a reply or at the bottom of a Markdown preview, or right-click either."
   divided
 >
   <FieldRow label="Voice" layout="responsive">

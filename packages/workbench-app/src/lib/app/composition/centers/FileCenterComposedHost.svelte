@@ -21,6 +21,7 @@ import {
   toggleFileDisplayMode,
 } from "$lib/features/filesystem";
 import FileCenterHost from "$lib/features/filesystem/hosts/FileCenterHost.svelte";
+import { documentReadAloud } from "./document-read-aloud.svelte";
 
 // The file tab, plus the extension previews that match its type: an extension preview is a
 // render kind of this tab, not another tab.
@@ -95,10 +96,10 @@ function editSource(): void {
           />
         {/key}
       {:else}
-        <FileCenterHost />
+        <FileCenterHost readAloud={documentReadAloud} />
       {/if}
     </div>
   </div>
 {:else}
-  <FileCenterHost />
+  <FileCenterHost readAloud={documentReadAloud} />
 {/if}

@@ -11,7 +11,7 @@ const DEFAULT_MAX_CHARS = 280;
 const DEFAULT_MIN_CHARS = 30;
 /**
  * The first chunk decides when audio starts, so it stays short: it only
- * takes in the next sentence when it is a fragment such as a one-word heading.
+ * takes in the next sentence of its line when it is a fragment such as "8.".
  */
 const FIRST_CHUNK_MIN_CHARS = 12;
 
@@ -76,14 +76,19 @@ export function splitSentenceSpans(
 function splitChunks(text: string, options: SentenceSplitOptions): string[] {
   const maxChars = options.maxChars ?? DEFAULT_MAX_CHARS;
   const minChars = Math.min(options.minChars ?? DEFAULT_MIN_CHARS, maxChars);
-  const pieces: string[] = [];
+  // Short fragments merge only within their line: a line is a heading, list
+  // item or block summary, and a chunk spanning two would be highlighted (and
+  // timed) as one.
+  const chunks: string[] = [];
   for (const paragraph of text.split(/\n+/)) {
     const normalized = paragraph.replace(/\s+/g, " ").trim();
     if (!normalized) continue;
-    for (const sentence of splitParagraph(normalized))
-      pieces.push(...capLength(sentence, maxChars));
+    const pieces = splitParagraph(normalized).flatMap((sentence) =>
+      capLength(sentence, maxChars),
+    );
+    chunks.push(...mergeShort(pieces, minChars, maxChars, chunks.length === 0));
   }
-  return mergeShort(pieces, minChars, maxChars);
+  return chunks;
 }
 
 function splitParagraph(paragraph: string): string[] {
@@ -166,12 +171,13 @@ function mergeShort(
   pieces: string[],
   minChars: number,
   maxChars: number,
+  first: boolean,
 ): string[] {
   const out: string[] = [];
   for (const piece of pieces) {
     const last = out[out.length - 1];
     const tooShort =
-      out.length === 1
+      first && out.length === 1
         ? last !== undefined &&
           last.length < Math.min(minChars, FIRST_CHUNK_MIN_CHARS)
         : last !== undefined &&

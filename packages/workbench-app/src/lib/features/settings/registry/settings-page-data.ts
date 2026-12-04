@@ -191,7 +191,7 @@ const userPages: Record<string, PageData> = {
   },
   "read-aloud": {
     label: "Read aloud",
-    description: "Hear assistant replies read to you.",
+    description: "Hear replies and Markdown documents read to you.",
     sections: [
       { id: "model", label: "Model" },
       { id: "playback", label: "Playback" },

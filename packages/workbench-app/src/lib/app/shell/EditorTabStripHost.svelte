@@ -30,6 +30,7 @@ import type {
 import type { ContextMenuItem } from "@nervekit/ui-kit/components/composites/context-menu-list";
 import { workspaceState } from "$lib/application/workspace/workspace-state.svelte";
 import { revealFileExplorerPath } from "$lib/features/filesystem";
+import { documentReadingKey, speechPlayer } from "$lib/features/voice";
 import {
   contributionsOf,
   extensionIcon,
@@ -186,6 +187,7 @@ function toWorkbenchTab(tab: CenterTabModel): WorkbenchTabModel {
     model.selectIcon = Terminal;
   } else if (tab.kind === "file") {
     if (tab.dirty) model.title = `${model.title} — unsaved changes`;
+    model.reading = speechPlayer.isReading(documentReadingKey(tab.id));
     if (tab.renderKind) {
       model.toggle = {
         label: fileToggleLabel(tab),

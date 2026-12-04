@@ -37,13 +37,15 @@ Voice needs a ChatGPT (OpenAI Codex) sign-in, and audio is uploaded to ChatGPT f
 
 ## Read a reply aloud
 
-Read aloud speaks an assistant reply with a speech model that runs on the computer running Nerve. It's free, and the text never leaves that machine.
+Read aloud speaks an assistant reply or a Markdown document with a speech model that runs on the computer running Nerve. It's free, and the text never leaves that machine.
 
 1. Open **Settings → App → Read aloud** and select **Download** on the model. Nerve downloads the Kokoro English model and the ONNX Runtime it needs (about 130 MB in total) into the `packs` folder of your Nerve home, and turns read aloud on when the download finishes. The switch next to the page title turns it off and on again once the model is there.
 2. Pick a voice and a speed. **Preview** plays a short sample. **Highlight while reading** marks the sentence being read.
 3. Select the speaker button under a reply, or right-click the reply and choose **Read aloud**. With text selected, only the selection is read. Select the button again, choose **Stop reading**, or press `Escape` to stop.
 
 On a phone, the speaker button appears once read aloud is turned on in desktop settings. Deleting the model turns read aloud off.
+
+To hear a Markdown file, open it in preview and select the speaker at the bottom right of the pane, which starts at the first paragraph on screen, or right-click a paragraph and choose **Read from here** (or **Read selection** with text selected). While it reads, the bar has previous and next paragraph, pause, speed and stop, and shows the current section. The preview scrolls along with the reading; scroll away yourself and **Back to reading** returns you. Reading continues when you switch tabs (the file's tab shows that it's reading), and stops when you close the tab or the document changes. Long documents have no length limit.
 
 Replies are made speakable first, the way a person would explain them: code blocks, diagrams and commands are pointed at instead of read ("There's a short Python example on screen", "run the command shown"), a small table is summed up and walked row by row ("The table lists power for each type. Steam: coal.") while a larger one is described, and code names such as `getUserName` are read as words. Playback starts after the first sentence, and audio plays on the device you're using, including your phone over remote access.
 
