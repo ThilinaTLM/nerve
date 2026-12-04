@@ -61,7 +61,7 @@ Extension pages keep only the choice of which account to use, and link here.
 
 - **Appearance** has the theme picker and desktop options. See [Themes and appearance](/guides/personalize/). Its **Desktop** section has the header style and **Close to system tray**. By default, closing the window quits Nerve and stops running launches and commands. Turn on the tray option to hide Nerve instead.
 - **Notifications** has General and Sounds sections. See [Notifications and activity](/guides/notifications/).
-- **Voice** picks the speech-to-text model and context hints. Voice input needs an OpenAI Codex sign-in.
+- **Voice** has two sections. **Dictation** picks the speech-to-text model and context hints; it needs an OpenAI Codex sign-in. **Read aloud** turns on local text-to-speech, downloads its model, and sets the voice and speed. See [Images and voice](/guides/images-and-voice/#read-a-reply-aloud).
 - **Titles** turns on AI titles. Every new conversation gets an instant local title first; the AI title replaces it once in the background and never overrides a name you set.
 - **Suggestions** manages [prompt suggestions](/guides/prompt-suggestions/).
 

@@ -32,7 +32,7 @@ describe("settings page registry", () => {
             "extensions",
           ],
         ],
-        ["App", ["workbench", "notifications", "suggestions"]],
+        ["App", ["workbench", "notifications", "voice", "suggestions"]],
         [
           "System",
           ["remote-access", "storage", "background-jobs", "system", "about"],
@@ -90,7 +90,7 @@ describe("settings deep-link targets", () => {
           pageId,
           ...(section ? { section } : {}),
         });
-      assert.deepEqual(open("voice"), { pageId: "general", item: "voice" });
+      assert.deepEqual(open("voice"), { pageId: "voice" });
       assert.deepEqual(open("providers", "custom-models"), {
         pageId: "providers",
         item: "custom-models",
@@ -110,6 +110,30 @@ describe("settings deep-link targets", () => {
         section: "activity",
       });
     }
+  });
+
+  it("sends the old General › Voice sub-page to the Voice page", () => {
+    for (const projectOpen of [false, true]) {
+      const scope = settingsScopeForPage(projectOpen, "general", "voice");
+      assert.equal(scope, "user");
+      assert.deepEqual(
+        resolveSettingsTarget(scope, { pageId: "general", item: "voice" }),
+        { pageId: "voice" },
+      );
+      assert.deepEqual(
+        resolveSettingsTarget(scope, {
+          pageId: "general",
+          item: "voice",
+          section: "context",
+        }),
+        { pageId: "voice", section: "context" },
+      );
+    }
+    // General's other sub-pages stay where they are.
+    assert.deepEqual(
+      resolveSettingsTarget("user", { pageId: "general", item: "titles" }),
+      { pageId: "general", item: "titles" },
+    );
   });
 
   it("keeps user pages in the user scope while a project is open", () => {

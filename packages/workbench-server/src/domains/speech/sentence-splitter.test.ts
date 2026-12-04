@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { splitSentences } from "./sentence-splitter.js";
+
+void test("splits sentences and merges tiny fragments", () => {
+  const text =
+    "This is the first sentence of the reply. Short. This is another sentence that stands alone! Is it a question?";
+  assert.deepEqual(splitSentences(text), [
+    "This is the first sentence of the reply.",
+    "Short. This is another sentence that stands alone! Is it a question?",
+  ]);
+});
+
+void test("does not split after abbreviations or initials", () => {
+  const out = splitSentences(
+    "Ask Dr. Smith about it, as J. Doe said earlier today. Then we are done here.",
+    { minChars: 5 },
+  );
+  assert.deepEqual(out, [
+    "Ask Dr. Smith about it, as J. Doe said earlier today.",
+    "Then we are done here.",
+  ]);
+});
+
+void test("newlines always end a chunk; blank input yields nothing", () => {
+  assert.deepEqual(
+    splitSentences(
+      "A heading that is long enough\nAnother line that is long enough",
+      {
+        minChars: 5,
+      },
+    ),
+    ["A heading that is long enough", "Another line that is long enough"],
+  );
+  assert.deepEqual(splitSentences("  \n \n"), []);
+});
+
+void test("caps long sentences at clause boundaries, then at words", () => {
+  const clauses = Array.from(
+    { length: 12 },
+    (_, i) => `clause number ${i}`,
+  ).join(", ");
+  const parts = splitSentences(`${clauses}.`, { maxChars: 60 });
+  assert.ok(parts.length > 2);
+  for (const part of parts) assert.ok(part.length <= 60, part);
+  assert.equal(
+    parts.join(" ").replace(/,/g, ""),
+    `${clauses.replace(/,/g, "")}.`,
+  );
+
+  const words = splitSentences("word ".repeat(100).trim(), { maxChars: 50 });
+  for (const part of words) assert.ok(part.length <= 50);
+  assert.equal(words.join(" "), "word ".repeat(100).trim());
+});
+
+void test("keeps a short first sentence on its own so audio starts early", () => {
+  assert.deepEqual(
+    splitSentences(
+      "Read aloud runs locally. The server streams one sentence at a time. Ok.",
+    ),
+    [
+      "Read aloud runs locally.",
+      "The server streams one sentence at a time. Ok.",
+    ],
+  );
+  assert.deepEqual(
+    splitSentences("Summary.\nThe build passed on all platforms."),
+    ["Summary. The build passed on all platforms."],
+  );
+});

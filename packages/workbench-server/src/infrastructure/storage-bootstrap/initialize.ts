@@ -42,6 +42,7 @@ function settingsDocumentsTouched(
         "desktop",
         "notifications",
         "transcription",
+        "speech",
         "conversationTitles",
       ].includes(key)
     )
@@ -276,6 +277,7 @@ async function applySettingsPatch(
       ...storage.settings.transcription,
       ...(patch.transcription ?? {}),
     },
+    speech: { ...storage.settings.speech, ...(patch.speech ?? {}) },
     logging: { ...storage.settings.logging, ...(patch.logging ?? {}) },
   });
   storage.configuration = await writeHomeConfiguration(

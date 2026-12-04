@@ -27,6 +27,9 @@ import type { TranscriptEntranceMotion } from "./transcript-entry-motion";
 import TranscriptContextMenu from "./TranscriptContextMenu.svelte";
 import { HeightFollow } from "@nervekit/ui-kit/components/composites/height-follow";
 import { getConversationMotionBudget } from "./conversation-motion-context.svelte";
+import { getConversationUiCapabilities } from "../context.svelte";
+import AudioLines from "@lucide/svelte/icons/audio-lines";
+import { IconAction } from "@nervekit/ui-kit/components/composites/icon-action";
 
 type Props = {
   node: TranscriptDisplayNode;
@@ -154,6 +157,14 @@ const messageState = $derived.by<"running" | "complete" | "static">(() => {
     return item.done ? "complete" : "running";
   }
   return "static";
+});
+
+const readAloud = getConversationUiCapabilities().readAloud;
+// Only saved messages are read aloud, so the entry id identifies the reading.
+const readingAloud = $derived.by(() => {
+  if (!readAloud || node.kind !== "message") return false;
+  if (node.item.role !== "assistant" || !node.item.id) return false;
+  return readAloud.isReading(node.item.id);
 });
 
 // Markdown uses callback identity to retain its lazy Mermaid enhancement. Keep
@@ -346,7 +357,19 @@ $effect(() => {
         <article
           class={`transcript-entry ${node.item.role} ${node.item.live ? "streaming" : ""}`}
           data-state={messageState}
+          data-reading-aloud={readingAloud ? "" : undefined}
         >
+          {#if readingAloud}
+            <!-- The message being read aloud; the mark also stops it. -->
+            <div class="absolute top-1 right-1 z-10">
+              <IconAction
+                icon={AudioLines}
+                label="Stop reading aloud"
+                active
+                onclick={() => readAloud?.stop()}
+              />
+            </div>
+          {/if}
           <div class="message-body">
             {#if node.item.text}
               <div

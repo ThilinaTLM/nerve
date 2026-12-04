@@ -1,11 +1,11 @@
 ---
 title: Images and voice
-description: Paste images, get image descriptions from text-only models, generate images, and dictate prompts.
+description: Paste images, get image descriptions from text-only models, generate images, dictate prompts, and hear replies read aloud.
 sidebar:
   order: 3
 ---
 
-Show the agent an image, have it generate one, or dictate a prompt instead of typing.
+Show the agent an image, have it generate one, dictate a prompt instead of typing, or listen to a reply.
 
 ## Paste an image
 
@@ -34,6 +34,19 @@ The OpenAI Codex provider uses your ChatGPT subscription's image access and limi
 You can also dictate an answer to an agent's question, or use **Quote & dictate** on selected text. Cancel a recording with `Escape` or by right-clicking it.
 
 Voice needs a ChatGPT (OpenAI Codex) sign-in, and audio is uploaded to ChatGPT for transcription. A plain OpenAI API key isn't enough. See [Connect a model](/start/providers/).
+
+## Read a reply aloud
+
+Read aloud speaks an assistant reply with a speech model that runs on the computer running Nerve. It's free, and the text never leaves that machine.
+
+1. Open **Settings → App → Voice** and turn on **Read aloud**.
+2. Select **Download** on the model. Nerve downloads the Kokoro English model and the ONNX Runtime it needs (about 130 MB in total) into the `packs` folder of your Nerve home.
+3. Pick a voice and a speed. **Preview** plays a short sample.
+4. Right-click a reply and choose **Read aloud**. With text selected, only the selection is read. Choose **Stop reading**, select the mark on the reply, or press `Escape` to stop.
+
+Replies are made speakable first: code blocks and diagrams are announced instead of read ("TypeScript code, 12 lines"), small tables are read row by row and larger ones described, and code names such as `getUserName` are read as words. Playback starts after the first sentence, and audio plays on the device you're using, including your phone over remote access.
+
+The model loads on first use (about a second), uses a few hundred MB of memory while loaded, and unloads after 5 idle minutes. **Unload** on the Voice page frees it sooner. Read aloud speaks English and isn't available on Intel Macs.
 
 ## Good to know
 

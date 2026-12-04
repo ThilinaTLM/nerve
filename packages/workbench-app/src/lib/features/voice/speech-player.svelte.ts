@@ -1,0 +1,237 @@
+import { SPEECH_TEXT_MAX_CHARS } from "@nervekit/contracts/speech";
+import { notify } from "$lib/application/notifications/notify.svelte";
+import { openSettingsPane } from "$lib/application/settings";
+import { synthesizeSpeech } from "./speech.api";
+import {
+  PlaybackClock,
+  pcmToFloat32,
+  readSpeechStream,
+} from "./speech-playback";
+
+export type SpeechPlayerStatus = "idle" | "loading" | "playing" | "error";
+
+export type SpeechPlayRequest = {
+  /** Plain speakable text (see `speakable-text.ts`). */
+  text: string;
+  /** The transcript message being read, for its indicator and the menu. */
+  messageId?: string;
+  /** The conversation it belongs to; leaving that conversation stops it. */
+  conversationId?: string;
+  /** Overrides the settings voice (the Settings preview). */
+  voice?: string;
+  speed?: number;
+};
+
+/** Settings › App › Voice, where read aloud is set up. */
+export function openVoiceSettings(section = "read-aloud"): void {
+  void openSettingsPane("voice", { section });
+}
+
+/** Long messages are cut at the last sentence that fits one request. */
+function withinRequestLimit(text: string): string {
+  if (text.length <= SPEECH_TEXT_MAX_CHARS) return text;
+  const head = text.slice(0, SPEECH_TEXT_MAX_CHARS);
+  const cut = head.lastIndexOf("\n");
+  return cut > 0 ? head.slice(0, cut) : head;
+}
+
+type AudioContextConstructor = typeof AudioContext;
+
+function audioContextClass(): AudioContextConstructor | undefined {
+  if (typeof window === "undefined") return undefined;
+  return (
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: AudioContextConstructor })
+      .webkitAudioContext
+  );
+}
+
+/**
+ * Plays read-aloud audio for this window: one reading at a time, streamed from
+ * the daemon and scheduled chunk by chunk with Web Audio.
+ */
+class SpeechPlayer {
+  status = $state<SpeechPlayerStatus>("idle");
+  messageId = $state<string | undefined>();
+  conversationId = $state<string | undefined>();
+
+  #context: AudioContext | undefined;
+  #abort: AbortController | undefined;
+  #sources = new Set<AudioBufferSourceNode>();
+  #reading = 0;
+  /** The reading whose stream has ended; it is done once its audio drains. */
+  #streamDone = 0;
+  #keyListener = false;
+
+  /** True while a reading is fetching or playing. */
+  get active(): boolean {
+    return this.status === "loading" || this.status === "playing";
+  }
+
+  isPlaying(messageId: string | undefined): boolean {
+    return Boolean(messageId) && this.active && this.messageId === messageId;
+  }
+
+  isSupported(): boolean {
+    return Boolean(audioContextClass());
+  }
+
+  /**
+   * Starts a reading, stopping the current one. Call it directly from the
+   * user's click or key press: browsers only allow audio started by a gesture,
+   * so the audio context is unlocked here before anything is awaited.
+   */
+  play(request: SpeechPlayRequest): void {
+    this.stop();
+    const text = withinRequestLimit(request.text.trim());
+    if (!text) {
+      notify.message("Nothing to read aloud");
+      return;
+    }
+    const context = this.#unlock();
+    if (!context) {
+      this.#fail("Read aloud needs Web Audio, which this browser lacks.");
+      return;
+    }
+    const reading = ++this.#reading;
+    const abort = new AbortController();
+    this.#abort = abort;
+    this.status = "loading";
+    this.messageId = request.messageId;
+    this.conversationId = request.conversationId;
+    this.#listenForEscape();
+    void this.#run(reading, context, abort.signal, { ...request, text });
+  }
+
+  /** Stops the current reading, if any. */
+  stop(): void {
+    this.#reading += 1;
+    this.#abort?.abort();
+    this.#abort = undefined;
+    for (const source of this.#sources) {
+      source.onended = null;
+      try {
+        source.stop();
+      } catch {
+        // Already stopped.
+      }
+    }
+    this.#sources.clear();
+    this.#reset();
+  }
+
+  /** Stops a reading of `conversationId` (the conversation was left). */
+  stopConversation(conversationId: string | undefined): void {
+    if (this.active && this.conversationId === conversationId) this.stop();
+  }
+
+  #reset(): void {
+    this.status = "idle";
+    this.messageId = undefined;
+    this.conversationId = undefined;
+    this.#stopListeningForEscape();
+    // An idle context keeps the audio thread busy; the next play resumes it.
+    if (this.#context?.state === "running") void this.#context.suspend();
+  }
+
+  #unlock(): AudioContext | undefined {
+    const Context = audioContextClass();
+    if (!Context) return undefined;
+    if (!this.#context || this.#context.state === "closed") {
+      this.#context = new Context();
+    }
+    // Must be called synchronously inside the gesture (iOS, Chrome autoplay).
+    // Always resume: a suspend queued by the previous reading may be pending.
+    void this.#context.resume();
+    return this.#context;
+  }
+
+  async #run(
+    reading: number,
+    context: AudioContext,
+    signal: AbortSignal,
+    request: SpeechPlayRequest,
+  ): Promise<void> {
+    const current = () => reading === this.#reading;
+    const clock = new PlaybackClock();
+    let sampleRate = 0;
+    try {
+      const body = await synthesizeSpeech(
+        { text: request.text, voice: request.voice, speed: request.speed },
+        signal,
+      );
+      await readSpeechStream(body, {
+        onHeader: (header) => {
+          sampleRate = header.sampleRate;
+        },
+        onPcm: (samples) => {
+          if (!current()) return;
+          const buffer = context.createBuffer(1, samples.length, sampleRate);
+          buffer.copyToChannel(pcmToFloat32(samples), 0);
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          source.connect(context.destination);
+          source.onended = () => {
+            this.#sources.delete(source);
+            this.#finishIfDone(reading);
+          };
+          this.#sources.add(source);
+          source.start(clock.schedule(context.currentTime, buffer.duration));
+          this.status = "playing";
+        },
+      });
+      if (!current()) return;
+      this.#streamDone = reading;
+      this.#finishIfDone(reading);
+    } catch (error) {
+      if (!current() || signal.aborted) return;
+      this.stop();
+      this.#fail(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  #finishIfDone(reading: number): void {
+    if (reading !== this.#reading) return;
+    if (this.#streamDone !== reading || this.#sources.size > 0) return;
+    this.#abort = undefined;
+    this.#reset();
+  }
+
+  #fail(message: string): void {
+    this.status = "error";
+    notify.error("Could not read aloud", {
+      description: message,
+      action: { label: "Voice settings", onClick: () => openVoiceSettings() },
+    });
+  }
+
+  #onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (!this.active || escapeBelongsElsewhere(event.target)) return;
+    this.stop();
+  };
+
+  #listenForEscape(): void {
+    if (this.#keyListener || typeof window === "undefined") return;
+    window.addEventListener("keydown", this.#onKeyDown);
+    this.#keyListener = true;
+  }
+
+  #stopListeningForEscape(): void {
+    if (!this.#keyListener) return;
+    window.removeEventListener("keydown", this.#onKeyDown);
+    this.#keyListener = false;
+  }
+}
+
+/** Escape typed in a field, menu or dialog closes or edits that; it does not stop a reading. */
+function escapeBelongsElsewhere(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]',
+    ),
+  );
+}
+
+export const speechPlayer = new SpeechPlayer();

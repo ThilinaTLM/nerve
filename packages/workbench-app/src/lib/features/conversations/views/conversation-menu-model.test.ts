@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import type { ContextMenuItem } from "@nervekit/ui-kit/components/composites/context-menu-list";
-import type { TranscriptMenuTarget } from "$lib/presentation/conversations";
+import type {
+  TranscriptMenuTarget,
+  TranscriptSelection,
+} from "$lib/presentation/conversations";
 import type { ConversationEntry } from "$lib/presentation/view-models/conversation";
 import { transcriptMenuModel } from "./conversation-menu-model";
 
@@ -65,4 +68,117 @@ test("omits rewind and edit for read-only history but keeps History", () => {
   assert.equal(item(items, "Fork from here"), undefined);
   assert.equal(item(items, "Edit message"), undefined);
   assert.ok(item(items, "History"));
+});
+
+describe("read aloud", () => {
+  const assistantTarget = {
+    kind: "message",
+    item: { id: "a1", role: "assistant", text: "Use `fooBar`." },
+  } as TranscriptMenuTarget;
+
+  function readAloudMenu(
+    options: {
+      ready?: boolean;
+      reading?: string;
+      off?: boolean;
+      target?: TranscriptMenuTarget;
+      selection?: TranscriptSelection;
+    } = {},
+  ) {
+    const calls: string[] = [];
+    const read: Array<{ content: unknown; messageId: string }> = [];
+    const items = transcriptMenuModel(
+      options.target ?? assistantTarget,
+      options.selection,
+      {
+        treeEntriesById: new Map(),
+        copyText: () => undefined,
+        quoteInComposer: () => undefined,
+        readAloud: options.off
+          ? undefined
+          : {
+              ready: options.ready ?? true,
+              isReading: (id) => id === options.reading,
+              read: (content, messageId) => read.push({ content, messageId }),
+              stop: () => calls.push("stop"),
+              openSettings: () => calls.push("settings"),
+            },
+      },
+    );
+    return { items, calls, read };
+  }
+
+  function select(items: ContextMenuItem[], label: string) {
+    const found = items.find(
+      (candidate) =>
+        (candidate.type === undefined || candidate.type === "item") &&
+        candidate.label === label,
+    ) as { onSelect?: () => void; disabled?: boolean } | undefined;
+    found?.onSelect?.();
+    return found;
+  }
+
+  test("is hidden while read aloud is off", () => {
+    const { items } = readAloudMenu({ off: true });
+    assert.equal(item(items, "Read aloud"), undefined);
+    assert.equal(item(items, "Set up read aloud"), undefined);
+  });
+
+  test("is hidden for user messages and other targets", () => {
+    assert.equal(
+      item(readAloudMenu({ target }).items, "Read aloud"),
+      undefined,
+    );
+    const thinking = {
+      kind: "thinking",
+      item: { id: "a1", role: "assistant", text: "hmm" },
+    } as TranscriptMenuTarget;
+    assert.equal(
+      item(readAloudMenu({ target: thinking }).items, "Read aloud"),
+      undefined,
+    );
+  });
+
+  test("opens Voice settings until a model is installed", () => {
+    const { items, calls } = readAloudMenu({ ready: false });
+    assert.equal(item(items, "Read aloud"), undefined);
+    assert.ok(select(items, "Set up read aloud"));
+    assert.deepEqual(calls, ["settings"]);
+  });
+
+  test("reads the whole message as Markdown", () => {
+    const { items, read } = readAloudMenu();
+    select(items, "Read aloud");
+    assert.deepEqual(read, [
+      {
+        content: { text: "Use `fooBar`.", markdown: "Use `fooBar`." },
+        messageId: "a1",
+      },
+    ]);
+  });
+
+  test("reads the selection when there is one", () => {
+    const selection = { text: "foo bar", markdown: "`fooBar`" };
+    const { items, read } = readAloudMenu({ selection });
+    select(items, "Read aloud");
+    assert.deepEqual(read, [{ content: selection, messageId: "a1" }]);
+  });
+
+  test("offers Stop reading while this message plays", () => {
+    const { items, calls } = readAloudMenu({ reading: "a1" });
+    assert.equal(item(items, "Read aloud"), undefined);
+    select(items, "Stop reading");
+    assert.deepEqual(calls, ["stop"]);
+    // Another message playing still offers Read aloud here.
+    assert.ok(item(readAloudMenu({ reading: "other" }).items, "Read aloud"));
+  });
+
+  test("a message still streaming cannot be read yet", () => {
+    const live = {
+      kind: "message",
+      item: { liveMessageId: "live-1", role: "assistant", text: "Hi" },
+    } as TranscriptMenuTarget;
+    const { items } = readAloudMenu({ target: live });
+    assert.equal(item(items, "Read aloud")?.disabled, true);
+  });
 });

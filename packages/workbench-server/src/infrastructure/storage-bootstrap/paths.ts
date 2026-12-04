@@ -36,6 +36,8 @@ export interface StoragePaths {
   agentProfilesPath: string;
   /** The released location `data/agent-profiles/`; only migration steps up to 0005 read it. */
   agentProfilesConfigPath: string;
+  /** Downloaded, versioned content (models, runtimes): `packs/<id>/<version>/`. Nerve-owned, not cache. */
+  packsPath: string;
   tlsPath: string;
   tmpPath: string;
   cachePath: string;
@@ -93,6 +95,7 @@ export function storagePaths(home = resolveDataDir()): StoragePaths {
     suggestionsPath: join(agentPath, "suggestions"),
     agentProfilesPath: join(agentPath, "agent-profiles"),
     agentProfilesConfigPath: join(dataPath, "agent-profiles"),
+    packsPath: join(home, "packs"),
     tlsPath: join(home, "tls"),
     tmpPath: join(home, "tmp"),
     cachePath,

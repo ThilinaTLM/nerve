@@ -138,6 +138,14 @@
       "types": "./dist/domains/maintenance/index.d.ts",
       "import": "./dist/domains/maintenance/index.js"
     },
+    "./packs": {
+      "types": "./dist/domains/packs/index.d.ts",
+      "import": "./dist/domains/packs/index.js"
+    },
+    "./speech": {
+      "types": "./dist/domains/speech/index.d.ts",
+      "import": "./dist/domains/speech/index.js"
+    },
     "./background-jobs": {
       "types": "./dist/domains/background-jobs/index.d.ts",
       "import": "./dist/domains/background-jobs/index.js"

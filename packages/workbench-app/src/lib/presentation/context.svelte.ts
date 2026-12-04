@@ -63,6 +63,13 @@ export interface VoiceInputCapability {
   AudioAuthDialog: Component<any>;
 }
 
+/** Read aloud playback, for the indicator on the message being read. */
+export interface ReadAloudCapability {
+  /** Reactive: true while this transcript message is being read aloud. */
+  isReading: (messageId: string) => boolean;
+  stop: () => void;
+}
+
 export interface SubagentsCapability {
   /** Reactive getter: sub-agents, newest parent prompt first (then creation time and name). */
   list: () => readonly SubagentRef[];
@@ -123,6 +130,8 @@ export interface ConversationUiCapabilities {
   openConversation?: (conversationId: string) => void;
   /** Voice input integration for the ask-user card. */
   voice?: VoiceInputCapability;
+  /** Read aloud playback state for the transcript's playing indicator. */
+  readAloud?: ReadAloudCapability;
   /** Composer-grade reply input (paste image, completions, file drop) for the ask-user card. */
   askReply?: AskReplyComposerCapability;
   /** Reactive answer drafts shared across card lifetimes. */

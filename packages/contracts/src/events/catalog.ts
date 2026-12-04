@@ -4,6 +4,8 @@ import { promptSuggestionEventDefinitions } from "../domains/prompt-suggestions/
 import { agentProfileEventDefinitions } from "../domains/agent-profiles/events.js";
 import { conversationChannelEvents } from "../domains/core/channel.js";
 import { backgroundJobsEventDefinitions } from "../domains/background-jobs/events.js";
+import { packsEventDefinitions } from "../domains/packs/events.js";
+import { speechEventDefinitions } from "../domains/speech/events.js";
 import { mcpEventDefinitions } from "../domains/mcp/events.js";
 import { configurationEventDefinitions } from "../domains/configuration/events.js";
 import { z } from "zod";
@@ -54,6 +56,8 @@ const definitions: PublicEventDefinition[] = [
   ...maintenanceEventDefinitions,
   ...activityEventDefinitions,
   ...backgroundJobsEventDefinitions,
+  ...packsEventDefinitions,
+  ...speechEventDefinitions,
   ...completionEventDefinitions,
   ...usageEventDefinitions,
 ];

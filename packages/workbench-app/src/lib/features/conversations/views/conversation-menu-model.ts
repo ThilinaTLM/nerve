@@ -6,6 +6,21 @@ import type {
   TranscriptSelection,
 } from "$lib/presentation/conversations";
 
+/** Read aloud for assistant messages; leave it out while read aloud is off. */
+export type ReadAloudMenuHandlers = {
+  /** False until a speech model is installed: the item opens Settings instead. */
+  ready: boolean;
+  /** Whether this message is being read (or is about to be). */
+  isReading: (messageId: string) => boolean;
+  /** Reads the selection, or the whole message when nothing is selected. */
+  read: (
+    content: { text: string; markdown?: string },
+    messageId: string,
+  ) => void;
+  stop: () => void;
+  openSettings: () => void;
+};
+
 export type ConversationMenuHandlers = {
   copyText: (text: string, label?: string) => void | Promise<void>;
   quoteInComposer: (text: string) => void;
@@ -15,6 +30,7 @@ export type ConversationMenuHandlers = {
   onOpenHistory?: () => void;
   /** Work is running, so rewinding or editing earlier messages is blocked. */
   rewindLocked?: boolean;
+  readAloud?: ReadAloudMenuHandlers;
 };
 
 type ConversationMenuContext = ConversationMenuHandlers & {
@@ -158,6 +174,37 @@ function grouped(groups: ContextMenuItem[][]): ContextMenuItem[] {
   );
 }
 
+function readAloudMenuItem(
+  target: TranscriptMenuTarget,
+  selected: TranscriptSelection | undefined,
+  readAloud: ReadAloudMenuHandlers | undefined,
+): ContextMenuItem | undefined {
+  if (!readAloud || target.kind !== "message") return undefined;
+  if (target.item.role !== "assistant") return undefined;
+  // Only saved messages are read: a streaming one is incomplete and has no
+  // entry id yet, so its reading could not be tracked once it is saved.
+  const messageId = target.item.id;
+  if (!messageId) {
+    return readAloud.ready
+      ? { label: "Read aloud", disabled: true, onSelect: () => {} }
+      : undefined;
+  }
+  if (readAloud.isReading(messageId)) {
+    return { label: "Stop reading", onSelect: readAloud.stop };
+  }
+  if (!readAloud.ready) {
+    return { label: "Set up read aloud", onSelect: readAloud.openSettings };
+  }
+  const selection = selected?.text.trim() ? selected : undefined;
+  const text = target.item.text;
+  return {
+    label: "Read aloud",
+    disabled: !selection && !text.trim(),
+    onSelect: () =>
+      readAloud.read(selection ?? { text, markdown: text }, messageId),
+  };
+}
+
 export function transcriptMenuModel(
   target: TranscriptMenuTarget,
   selected: TranscriptSelection | undefined,
@@ -195,6 +242,8 @@ export function transcriptMenuModel(
   }
 
   const actionGroup: ContextMenuItem[] = [];
+  const readAloudItem = readAloudMenuItem(target, selected, context.readAloud);
+  if (readAloudItem) actionGroup.push(readAloudItem);
   if (
     target.kind === "message" &&
     details.entry?.role === "user" &&

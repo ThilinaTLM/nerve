@@ -472,6 +472,7 @@ async function main() {
     const runtimeHydrateDurationMs = Math.round(
       performance.now() - runtimeHydrateStartedAt,
     );
+    await state.packs.scan();
     state.subscriptionUsage.start();
     state.backgroundJobs.start();
     const mobileTlsStartedAt = performance.now();

@@ -6,6 +6,8 @@ import Pencil from "@lucide/svelte/icons/pencil";
 import TextQuote from "@lucide/svelte/icons/text-quote";
 import Trash2 from "@lucide/svelte/icons/trash-2";
 import Undo2 from "@lucide/svelte/icons/undo-2";
+import Volume2 from "@lucide/svelte/icons/volume-2";
+import Square from "@lucide/svelte/icons/square";
 import type { ContextMenuItem } from "@nervekit/ui-kit/components/composites/context-menu-list";
 import type {
   TranscriptMenuTarget,
@@ -18,13 +20,19 @@ import {
 
 import type { ConversationEntry } from "$lib/presentation/view-models/conversation";
 
-export type { ConversationMenuHandlers } from "./conversation-menu-model";
+export type {
+  ConversationMenuHandlers,
+  ReadAloudMenuHandlers,
+} from "./conversation-menu-model";
 
 const icons = {
   "Copy selection": Copy,
   "Copy content": Clipboard,
   Quote: TextQuote,
   "Quote selection": TextQuote,
+  "Read aloud": Volume2,
+  "Set up read aloud": Volume2,
+  "Stop reading": Square,
   "Edit message": Pencil,
   "Edit prompt": Pencil,
   Discard: Trash2,

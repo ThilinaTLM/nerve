@@ -5,6 +5,9 @@ import {
 import { shutdownServerRuntime } from "./shutdown-server-runtime.js";
 export { shutdownServerRuntime } from "./shutdown-server-runtime.js";
 import type { ActivityService } from "../../domains/activity/activity.service.js";
+import { createSpeech } from "../bootstrap/create-speech.js";
+import type { PackService } from "../../domains/packs/pack.service.js";
+import type { SpeechService } from "../../domains/speech/speech.service.js";
 import { BackgroundJobService } from "../../domains/background-jobs/background-jobs.service.js";
 import { BackgroundJobNotices } from "../../domains/background-jobs/background-job-notices.js";
 import { MaintenanceActivityProducer } from "../../domains/activity/maintenance-activity-producer.js";
@@ -97,6 +100,10 @@ export interface ServerRuntime {
   /** Register jobs before the daemon calls `start()` (after storage is ready). */
   backgroundJobs: BackgroundJobService;
   backgroundJobNotices: BackgroundJobNotices;
+  /** Downloadable packs; `scan()` after storage is ready. */
+  packs: PackService;
+  /** Local text-to-speech engine, loaded on demand. */
+  speech: SpeechService;
   activities: ActivityService;
   latestRelease: LatestReleaseService;
   secrets: SecretProvider;
@@ -253,6 +260,7 @@ export function composeServerRuntime(
       });
     },
   });
+  const { packs, speech } = createSpeech({ storage, events, logger });
   const backgroundJobNotices = new BackgroundJobNotices(activities);
   const backgroundJobs = new BackgroundJobService({
     onChanged: (job) =>
@@ -339,6 +347,8 @@ export function composeServerRuntime(
     storageUsage,
     maintenance,
     backgroundJobs,
+    packs,
+    speech,
     activities,
     latestRelease,
     secrets,
@@ -373,6 +383,8 @@ export function composeServerRuntime(
     maintenance,
     backgroundJobs,
     backgroundJobNotices,
+    packs,
+    speech,
     activities,
     latestRelease,
     secrets,

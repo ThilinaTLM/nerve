@@ -13,6 +13,7 @@ import { createStatusRoutes } from "./status-routes.js";
 import { createLaunchLogRoutes } from "./launch-log-routes.js";
 import { createUpgradeReportRoutes } from "./upgrade-report-routes.js";
 import { createTranscriptionRoutes } from "./transcription-routes.js";
+import { createSpeechRoutes } from "./speech-routes.js";
 
 export interface ApiRoutesState {
   readonly adapterContexts: ServerAdapterContexts;
@@ -31,6 +32,7 @@ export function mountApiRoutes(app: Hono, state: ApiRoutesState): void {
   app.route("/api", createAuthRoutes(contexts.auth));
   app.route("/api", createProtocolRoutes(contexts.protocol));
   app.route("/api", createTranscriptionRoutes(contexts.transcription));
+  app.route("/api", createSpeechRoutes(contexts.speech));
   if (state.applicationLogsEnabled) {
     app.route("/api", createLogRoutes(contexts.logs));
   } else {

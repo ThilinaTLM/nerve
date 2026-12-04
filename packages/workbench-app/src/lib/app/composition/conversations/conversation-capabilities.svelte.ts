@@ -1,4 +1,5 @@
 import { blockedReviewTargets } from "$lib/application/configuration-review/blocked-review";
+import { speechPlayer } from "$lib/features/voice";
 import { openConfigurationReview } from "$lib/application/configuration-review/configuration-review-queue.svelte";
 import { createId } from "@nervekit/contracts";
 import { requestConversation } from "$lib/application/startup/conversation-connection";
@@ -112,6 +113,10 @@ export function workbenchConversationUiCapabilities(
       micShortcutLabel: getShortcutLabel("composer.toggleMic"),
       micShortcutAria: getShortcutAriaLabel("composer.toggleMic"),
       AudioAuthDialog: AudioInputAuthRequiredDialog,
+    },
+    readAloud: {
+      isReading: (messageId) => speechPlayer.isPlaying(messageId),
+      stop: () => speechPlayer.stop(),
     },
     askReply: {
       pasteImage: uploadAttachment,

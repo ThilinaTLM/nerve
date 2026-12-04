@@ -322,6 +322,7 @@ export function settingsFromConfiguration(
     notifications: ui.notifications,
     conversationTitles: ui.conversationTitles,
     transcription: ui.transcription,
+    speech: ui.speech,
     logging: daemon.logging,
     permissions: { exceptions: [] },
   });
@@ -354,6 +355,7 @@ export function configurationWithSettings(
         notifications: parsed.notifications,
         conversationTitles: parsed.conversationTitles,
         transcription: parsed.transcription,
+        speech: parsed.speech,
       },
       permissions: current.permissions,
     }),

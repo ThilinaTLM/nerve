@@ -1,0 +1,155 @@
+/** Splits plain speakable text into chunks that are synthesized and streamed one by one. */
+
+export interface SentenceSplitOptions {
+  /** A chunk never exceeds this many characters (unless a single word does). */
+  maxChars?: number;
+  /** Fragments shorter than this are merged into a neighbour when they fit. */
+  minChars?: number;
+}
+
+const DEFAULT_MAX_CHARS = 280;
+const DEFAULT_MIN_CHARS = 30;
+/**
+ * The first chunk decides when audio starts, so it stays short: it only
+ * takes in the next sentence when it is a fragment such as a one-word heading.
+ */
+const FIRST_CHUNK_MIN_CHARS = 12;
+
+const ABBREVIATIONS = new Set([
+  "mr",
+  "mrs",
+  "ms",
+  "dr",
+  "prof",
+  "sr",
+  "jr",
+  "st",
+  "vs",
+  "etc",
+  "e.g",
+  "i.e",
+  "no",
+  "fig",
+]);
+
+/** Ends a sentence: terminal punctuation, optional closing quote/bracket, then whitespace. */
+const BOUNDARY = /[.!?…]+["'”’)\]]*\s+/g;
+
+export function splitSentences(
+  text: string,
+  options: SentenceSplitOptions = {},
+): string[] {
+  const maxChars = options.maxChars ?? DEFAULT_MAX_CHARS;
+  const minChars = Math.min(options.minChars ?? DEFAULT_MIN_CHARS, maxChars);
+  const pieces: string[] = [];
+  for (const paragraph of text.split(/\n+/)) {
+    const normalized = paragraph.replace(/\s+/g, " ").trim();
+    if (!normalized) continue;
+    for (const sentence of splitParagraph(normalized))
+      pieces.push(...capLength(sentence, maxChars));
+  }
+  return mergeShort(pieces, minChars, maxChars);
+}
+
+function splitParagraph(paragraph: string): string[] {
+  const sentences: string[] = [];
+  let start = 0;
+  BOUNDARY.lastIndex = 0;
+  for (
+    let match = BOUNDARY.exec(paragraph);
+    match;
+    match = BOUNDARY.exec(paragraph)
+  ) {
+    const end = match.index + match[0].length;
+    const candidate = paragraph.slice(
+      start,
+      match.index + match[0].trimEnd().length,
+    );
+    if (endsWithAbbreviation(candidate, match[0])) continue;
+    sentences.push(candidate.trim());
+    start = end;
+  }
+  const rest = paragraph.slice(start).trim();
+  if (rest) sentences.push(rest);
+  return sentences;
+}
+
+function endsWithAbbreviation(candidate: string, boundary: string): boolean {
+  if (!boundary.startsWith(".") || boundary.replace(/\s+$/, "") !== ".")
+    return false;
+  const word = /([\p{L}.]+)\.$/u.exec(candidate)?.[1]?.toLowerCase();
+  if (!word) return false;
+  if (ABBREVIATIONS.has(word)) return true;
+  // Single capital initial such as "J. Smith".
+  return /^\p{L}$/u.test(word);
+}
+
+function capLength(sentence: string, maxChars: number): string[] {
+  if (sentence.length <= maxChars) return [sentence];
+  for (const separator of [/[;:—–]\s+/g, /,\s+/g]) {
+    const parts = splitAt(sentence, separator);
+    if (parts.length > 1) return packParts(parts, maxChars);
+  }
+  return packParts(sentence.split(" "), maxChars, " ");
+}
+
+function splitAt(text: string, separator: RegExp): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  separator.lastIndex = 0;
+  for (let m = separator.exec(text); m; m = separator.exec(text)) {
+    parts.push(text.slice(start, m.index + m[0].trimEnd().length));
+    start = m.index + m[0].length;
+  }
+  parts.push(text.slice(start));
+  return parts.filter((part) => part.length > 0);
+}
+
+/** Greedily joins parts up to `maxChars`; parts that are still too long are split further. */
+function packParts(parts: string[], maxChars: number, joiner = " "): string[] {
+  const out: string[] = [];
+  let current = "";
+  const flush = () => {
+    if (current) out.push(current);
+    current = "";
+  };
+  for (const part of parts) {
+    if (part.length > maxChars) {
+      flush();
+      out.push(...capLength(part, maxChars));
+      continue;
+    }
+    if (current && current.length + joiner.length + part.length > maxChars)
+      flush();
+    current = current ? `${current}${joiner}${part}` : part;
+  }
+  flush();
+  return out;
+}
+
+function mergeShort(
+  pieces: string[],
+  minChars: number,
+  maxChars: number,
+): string[] {
+  const out: string[] = [];
+  for (const piece of pieces) {
+    const last = out[out.length - 1];
+    const tooShort =
+      out.length === 1
+        ? last !== undefined &&
+          last.length < Math.min(minChars, FIRST_CHUNK_MIN_CHARS)
+        : last !== undefined &&
+          (last.length < minChars || piece.length < minChars);
+    if (
+      last !== undefined &&
+      tooShort &&
+      last.length + 1 + piece.length <= maxChars
+    ) {
+      out[out.length - 1] = `${last} ${piece}`;
+    } else {
+      out.push(piece);
+    }
+  }
+  return out;
+}

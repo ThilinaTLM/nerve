@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { Snippet } from "svelte";
 import { FieldRow } from "@nervekit/ui-kit/components/composites/page";
 import { Callout } from "@nervekit/ui-kit/components/composites/callout";
 import type { Settings, TranscriptionModel } from "$lib/api";
@@ -17,9 +18,11 @@ import {
 type Props = {
   settingsDraft: Settings;
   onSettingsChange?: SettingsChange;
+  /** The Read aloud section, composed in by the app (it lives in the voice feature). */
+  readAloud?: Snippet;
 };
 
-let { settingsDraft, onSettingsChange }: Props = $props();
+let { settingsDraft, onSettingsChange, readAloud }: Props = $props();
 
 function initialLanguageText(): string {
   return formatSettingLines(settingsDraft.transcription.languages);
@@ -85,9 +88,9 @@ function saveVocabulary(): void {
 </script>
 
 <SettingsSection
-  id="model"
-  title="Model"
-  info="Choose the OpenAI speech-to-text model used for voice input."
+  id="dictation"
+  title="Dictation"
+  info="Voice input in the composer is transcribed by an OpenAI speech-to-text model."
 >
   <Callout layout="block" tone="brand">
     OpenAI Codex OAuth remains the transcription provider. Nerve uses ChatGPT's
@@ -109,15 +112,6 @@ function saveVocabulary(): void {
       />
     {/snippet}
   </FieldRow>
-</SettingsSection>
-
-<SettingsSection
-  id="context"
-  title="Context"
-  info={usesStructuredContext
-    ? "GPT Transcribe receives structured language and vocabulary hints."
-    : "GPT-4o transcription models receive these hints as prompt context."}
->
   <FieldRow
     label="Expected languages"
     description={usesStructuredContext
@@ -168,3 +162,5 @@ function saveVocabulary(): void {
     </p>
   </FieldRow>
 </SettingsSection>
+
+{@render readAloud?.()}

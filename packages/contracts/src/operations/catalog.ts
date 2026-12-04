@@ -7,6 +7,8 @@ import { maintenanceOperationDefinitions } from "../domains/maintenance/maintena
 import { extensionOperationDefinitions } from "../domains/extensions/extension-operations.js";
 import { extensionUiOperationDefinitions } from "../domains/extensions/extension-ui-operations.js";
 import { backgroundJobsOperationDefinitions } from "../domains/background-jobs/background-jobs-operations.js";
+import { packsOperationDefinitions } from "../domains/packs/packs-operations.js";
+import { speechOperationDefinitions } from "../domains/speech/speech-operations.js";
 import { mcpOperationDefinitions } from "../domains/mcp/mcp-operations.js";
 import { z } from "zod";
 export type { OperationDefinition, OperationKind } from "./definition.js";
@@ -36,6 +38,8 @@ const methodDefinitions = [
   ...maintenanceOperationDefinitions,
   ...activityOperationDefinitions,
   ...backgroundJobsOperationDefinitions,
+  ...packsOperationDefinitions,
+  ...speechOperationDefinitions,
   ...authOperationDefinitions,
   ...completionsOperationDefinitions,
   ...filesystemOperationDefinitions,

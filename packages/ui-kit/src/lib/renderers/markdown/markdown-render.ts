@@ -48,6 +48,25 @@ function createMarkdownProcessor({
     .use(rehypeStringify);
 }
 
+/**
+ * One node of a parsed Markdown tree (mdast), loosely typed so consumers need
+ * no mdast dependency. Fields follow mdast: `value` on literals, `children` on
+ * parents, plus node-specific ones (`depth`, `lang`, `url`, `alt`, `checked`…).
+ */
+export type MarkdownTreeNode = {
+  type: string;
+  value?: string;
+  children?: MarkdownTreeNode[];
+  [key: string]: unknown;
+};
+
+const treeParser = unified().use(remarkParse).use(remarkGfm);
+
+/** Parses Markdown with the renderer's syntax (CommonMark + GFM) into an mdast tree. */
+export function parseMarkdownTree(source: string): MarkdownTreeNode {
+  return treeParser.parse(source) as unknown as MarkdownTreeNode;
+}
+
 const processors = new Map<
   string,
   ReturnType<typeof createMarkdownProcessor>

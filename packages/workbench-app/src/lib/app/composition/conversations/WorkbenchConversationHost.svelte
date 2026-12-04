@@ -30,7 +30,16 @@ import { attentionIslandModel } from "$lib/app/shell/attention-island-model.svel
 import { openInlineMermaidPane } from "$lib/features/filesystem";
 import type { MermaidMarkdownBlock } from "@nervekit/ui-kit/renderers/mermaid/mermaid-blocks";
 
-import { transcriptMenu } from "$lib/features/conversations/views/conversation-menus";
+import {
+  transcriptMenu,
+  type ReadAloudMenuHandlers,
+} from "$lib/features/conversations/views/conversation-menus";
+import { settingsSelectors } from "$lib/features/settings";
+import {
+  openVoiceSettings,
+  speakableSelection,
+  speechPlayer,
+} from "$lib/features/voice";
 import { quoteMarkdown } from "$lib/features/conversations/views/conversation-menu-model";
 import { focusComposer, toggleComposerMic } from "$lib/features/conversations";
 import {
@@ -316,11 +325,38 @@ function openAssistantMermaid(
   });
 }
 
+// A reading belongs to its conversation: switching away or closing it stops it.
+$effect(() => {
+  const conversationId = scrollConversationId;
+  if (!active) return;
+  return () => speechPlayer.stopConversation(conversationId);
+});
+
+/** Read aloud items, while read aloud is on (Settings › App › Voice). */
+function readAloudHandlers(): ReadAloudMenuHandlers | undefined {
+  const speech = settingsSelectors.settingsDraft?.speech;
+  if (!speech?.enabled) return undefined;
+  return {
+    ready: Boolean(speech.engine),
+    isReading: (messageId) => speechPlayer.isPlaying(messageId),
+    // Runs inside the menu click, so the player can unlock audio.
+    read: (content, messageId) =>
+      speechPlayer.play({
+        text: speakableSelection(content),
+        messageId,
+        conversationId: scrollConversationId,
+      }),
+    stop: () => speechPlayer.stop(),
+    openSettings: () => openVoiceSettings(),
+  };
+}
+
 function menuForTranscript(
   target: TranscriptMenuTarget,
   selection?: TranscriptSelection,
 ) {
   return transcriptMenu(target, selection, {
+    readAloud: readAloudHandlers(),
     treeEntriesById,
     copyText,
     quoteInComposer,
