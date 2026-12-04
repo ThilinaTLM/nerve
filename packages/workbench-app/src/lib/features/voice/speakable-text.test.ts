@@ -77,7 +77,7 @@ describe("speakableText", () => {
       speakableText(
         "Call `transcriptMenuModel` with `snake_case` and `getURL`.",
       ),
-      "Call transcript menu model with snake case and get U R L.",
+      "Call transcript menu model with snake case and get URL.",
     );
     assert.equal(
       speakableText("Use `my-flag` and `--slot`."),
@@ -144,7 +144,7 @@ describe("speakableSelection", () => {
 
 describe("identifier helpers", () => {
   it("splits identifiers", () => {
-    assert.equal(identifierWords("URLParser"), "U R L parser");
+    assert.equal(identifierWords("URLParser"), "URL parser");
     assert.equal(identifierWords("PascalCase"), "pascal case");
     assert.equal(identifierWords("kebab-case-name"), "kebab case name");
     assert.equal(identifierWords("userIDs"), "user I Ds");
@@ -240,6 +240,31 @@ describe("quoted output and code lists", () => {
   });
 });
 
+describe("tags, acronyms and identifiers in prose", () => {
+  it("drops short tags except where they are defined", () => {
+    assert.deepEqual(
+      lines("**[V]** = verified\n\nBUG [V]: it fails. Fine [J]."),
+      ["[V] means verified.", "BUG: it fails. Fine."],
+    );
+  });
+
+  it("says acronyms the pronunciation step would spell as words", () => {
+    assert.equal(
+      speakableText(
+        "Parse JSON and YAML, not NaN; keep SQL. Use `JSON.parse`.",
+      ),
+      "Parse Jason and yam l, not nan; keep SQL. Use Jason dot parse.",
+    );
+  });
+
+  it("splits camelCase and snake_case words in prose", () => {
+    assert.equal(
+      speakableText("Show a diff on dryRun with quick_script, not iPhone."),
+      "Show a diff on dry run with quick script, not iPhone.",
+    );
+  });
+});
+
 describe("symbols in context", () => {
   it("reads = as equals for values and means for definitions", () => {
     assert.equal(
@@ -284,8 +309,8 @@ describe("code blocks", () => {
 
   it("announces diffs, data snippets and diagrams", () => {
     assert.equal(fence("diff", 4), "There's a code change on screen.");
-    assert.equal(fence("json", 4), "There's a JSON snippet on screen.");
-    assert.equal(fence("yml", 2), "There's a YAML snippet on screen.");
+    assert.equal(fence("json", 4), "There's a Jason snippet on screen.");
+    assert.equal(fence("yml", 2), "There's a yam l snippet on screen.");
     assert.equal(fence("ini", 2), "There's an INI snippet on screen.");
     assert.equal(fence("env", 2), "There's an env snippet on screen.");
     assert.equal(fence("mermaid", 2), "There's a diagram on screen.");

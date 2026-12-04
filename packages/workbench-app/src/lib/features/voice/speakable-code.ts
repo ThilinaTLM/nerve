@@ -160,7 +160,9 @@ function fileName(path: string): string {
 /**
  * Splits an identifier into spoken words: `transcriptMenuModel` →
  * "transcript menu model", `snake_case` → "snake case", `getURL` →
- * "get U R L". Short all-capital parts are spelled; long ones read as words.
+ * "get URL". Short all-capital parts stay acronyms (the pronunciation step
+ * knows many and spells the rest); a plural one is spelled ("I Ds"); long
+ * ones read as words.
  */
 export function identifierWords(identifier: string): string {
   return identifier
@@ -177,9 +179,11 @@ export function identifierWords(identifier: string): string {
     )
     .filter(Boolean)
     .map((word) =>
-      /^[A-Z]{2,4}\uE000?$/.test(word)
+      /^[A-Z]{2,4}\uE000$/.test(word)
         ? spellLetters(word)
-        : word.replace("\uE000", "s").toLowerCase(),
+        : /^[A-Z]{2,4}$/.test(word)
+          ? word
+          : word.replace("\uE000", "s").toLowerCase(),
     )
     .join(" ");
 }

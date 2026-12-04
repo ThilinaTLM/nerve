@@ -14,7 +14,7 @@ import {
  */
 
 import { classifyCode } from "./speakable-code";
-import { cleanProse, urlHost } from "./speakable-prose";
+import { cleanProse, sayAcronyms, urlHost } from "./speakable-prose";
 
 type Node = MarkdownTreeNode;
 
@@ -667,7 +667,9 @@ function collapseSpaces(text: string): string {
 
 /** Ends a sentence with punctuation the server's splitter recognizes. */
 function finishSentence(text: string): string {
-  const sentence = collapseSpaces(text)
+  const sentence = collapseSpaces(sayAcronyms(text))
+    // A short tag ("[V]", "[J]") is noise once defined: "[V] = verified".
+    .replace(/\s*\[[A-Z]{1,3}\](?!\s+means\b)/g, "")
     // "the `src/` folder" reads "src folder folder" otherwise.
     .replace(/\bfolder (?=(?:folder|directory)\b)/g, "")
     .replace(

@@ -85,9 +85,46 @@ const MONTHS = [
 ];
 const ISO_DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
 
+/**
+ * Acronyms said as a word that the pronunciation step spells out instead.
+ * Others are left in capitals: it knows many (SQL, GUI, ASCII) and spells
+ * the rest.
+ */
+const ACRONYM_WORDS: Record<string, string> = {
+  JSON: "Jason",
+  YAML: "yam l",
+  TOML: "Tom l",
+  WASM: "was m",
+  CORS: "cors",
+  NaN: "nan",
+};
+const ACRONYM = new RegExp(
+  `\\b(${Object.keys(ACRONYM_WORDS).join("|")})(s?)\\b`,
+  "g",
+);
+
+/** Says the acronyms in `ACRONYM_WORDS` as words. */
+export function sayAcronyms(text: string): string {
+  return text.replace(
+    ACRONYM,
+    (_, acronym: string, plural: string) =>
+      `${ACRONYM_WORDS[acronym]}${plural}`,
+  );
+}
+
+/** `dryRun`, `quick_script` in prose: the pronunciation step merges them. */
+const PROSE_IDENTIFIER =
+  /\b(?:[a-z]{2,}(?:[A-Z][a-z]+)+|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b/g;
+
 /** Cleans plain prose: emoji dropped, symbols and bare URLs said as words. */
 export function cleanProse(text: string): string {
   let next = text.replace(EMOJI, "");
+  next = next.replace(PROSE_IDENTIFIER, (word) =>
+    word
+      .replace(/_/g, " ")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .toLowerCase(),
+  );
   next = next.replace(BARE_URL, (url) => {
     const host = urlHost(/^www\./i.test(url) ? `http://${url}` : url);
     return host ? `a link to ${host}` : "a link";
