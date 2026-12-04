@@ -10,6 +10,7 @@ import HardDrive from "@lucide/svelte/icons/hard-drive";
 import Keyboard from "@lucide/svelte/icons/keyboard";
 import Library from "@lucide/svelte/icons/library";
 import Lightbulb from "@lucide/svelte/icons/lightbulb";
+import Mic from "@lucide/svelte/icons/mic";
 import Monitor from "@lucide/svelte/icons/monitor";
 import Plug from "@lucide/svelte/icons/plug";
 import Blocks from "@lucide/svelte/icons/blocks";
@@ -55,7 +56,8 @@ const icons: Record<string, Component> = {
   models: ListChecks,
   workbench: Monitor,
   notifications: Bell,
-  voice: AudioLines,
+  dictation: Mic,
+  "read-aloud": AudioLines,
   suggestions: Lightbulb,
   storage: HardDrive,
   "background-jobs": Timer,

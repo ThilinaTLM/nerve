@@ -1,9 +1,10 @@
 <script lang="ts">
-import type { Snippet } from "svelte";
 import { FieldRow } from "@nervekit/ui-kit/components/composites/page";
 import { Callout } from "@nervekit/ui-kit/components/composites/callout";
 import type { Settings, TranscriptionModel } from "$lib/api";
-import { SettingsSection } from "$lib/presentation/settings";
+import { Button } from "@nervekit/ui-kit/components/ui/button";
+import { openSettingsPane } from "$lib/application/settings";
+import { SettingsInfoHint, SettingsSection } from "$lib/presentation/settings";
 import SelectField from "@nervekit/ui-kit/components/composites/select-field";
 import { Textarea } from "@nervekit/ui-kit/components/ui/textarea";
 import type { SettingsChange } from "../settings-change";
@@ -13,16 +14,19 @@ import {
   parseVocabularyLines,
   transcriptionModelOptions,
   usesStructuredTranscriptionContext,
-} from "./voice-settings";
+} from "./dictation-settings";
 
 type Props = {
   settingsDraft: Settings;
   onSettingsChange?: SettingsChange;
-  /** The Read aloud section, composed in by the app (it lives in the voice feature). */
-  readAloud?: Snippet;
+  /**
+   * Whether the ChatGPT sign-in dictation needs is connected (the same check
+   * that enables the composer microphone); undefined while unknown.
+   */
+  signedIn?: boolean;
 };
 
-let { settingsDraft, onSettingsChange, readAloud }: Props = $props();
+let { settingsDraft, onSettingsChange, signedIn }: Props = $props();
 
 function initialLanguageText(): string {
   return formatSettingLines(settingsDraft.transcription.languages);
@@ -90,16 +94,31 @@ function saveVocabulary(): void {
 <SettingsSection
   id="dictation"
   title="Dictation"
-  info="Voice input in the composer is transcribed by an OpenAI speech-to-text model."
+  description="Audio is sent to OpenAI and transcribed through your ChatGPT sign-in."
+  divided
 >
-  <Callout layout="block" tone="brand">
-    OpenAI Codex OAuth remains the transcription provider. Nerve uses ChatGPT's
-    subscription endpoint, so model availability depends on the connected
-    account.
-  </Callout>
+  {#if signedIn === false}
+    <div class="px-3 py-2">
+      <Callout
+        layout="block"
+        tone="warning"
+        text="Sign in to ChatGPT to use dictation."
+      >
+        {#snippet actions()}
+          <Button
+            variant="outline"
+            size="sm"
+            onclick={() =>
+              void openSettingsPane("providers", { section: "subscriptions" })}
+            >Sign in</Button
+          >
+        {/snippet}
+      </Callout>
+    </div>
+  {/if}
   <FieldRow
-    label="Transcription model"
-    description="GPT Transcribe is OpenAI's recommended model; GPT-4o Transcribe remains the compatibility default."
+    label="Model"
+    description="The OpenAI model that turns speech into text."
     layout="responsive"
   >
     {#snippet control()}
@@ -112,14 +131,28 @@ function saveVocabulary(): void {
       />
     {/snippet}
   </FieldRow>
+</SettingsSection>
+
+<SettingsSection
+  id="hints"
+  title="Hints"
+  description="Help the model recognize what you say."
+  divided
+>
   <FieldRow
-    label="Expected languages"
-    description={usesStructuredContext
-      ? "Enter one ISO language code per line. All codes are sent as language hints, which supports multilingual audio and code-switching."
-      : "Enter one ISO language code per line. These codes are included in prompt context because this model does not support structured language hints."}
+    label="Languages"
+    description="One language code per line, such as en or fr."
     htmlFor="transcription-languages"
     layout="stacked"
   >
+    {#snippet badges()}
+      <SettingsInfoHint
+        label="About languages"
+        text={usesStructuredContext
+          ? "GPT Transcribe takes these as language hints, so audio that mixes languages works too."
+          : "This model receives these codes as part of its prompt."}
+      />
+    {/snippet}
     <Textarea
       id="transcription-languages"
       aria-label="Expected transcription languages"
@@ -136,13 +169,17 @@ function saveVocabulary(): void {
   </FieldRow>
 
   <FieldRow
-    label="Custom vocabulary"
-    description={usesStructuredContext
-      ? "Enter one name, acronym, or preferred spelling per line. OpenAI treats these as keyword hints, not required output."
-      : "Enter one name, acronym, or preferred spelling per line. Nerve adds these terms to the model prompt as preferred spellings."}
+    label="Vocabulary"
+    description="Names and terms you use, one per line."
     htmlFor="transcription-vocabulary"
     layout="stacked"
   >
+    {#snippet badges()}
+      <SettingsInfoHint
+        label="About vocabulary"
+        text={`${usesStructuredContext ? "GPT Transcribe takes these as keyword hints." : "This model receives these terms as preferred spellings in its prompt."} Add only terms you use: strong hints can make it hear words you did not say.`}
+      />
+    {/snippet}
     <Textarea
       id="transcription-vocabulary"
       aria-label="Custom transcription vocabulary"
@@ -156,11 +193,5 @@ function saveVocabulary(): void {
     {#if vocabularyError}
       <Callout layout="block" tone="destructive" text={vocabularyError} />
     {/if}
-    <p class="text-ui text-muted-foreground">
-      Include only terms relevant to your dictation. Strong hints can bias the
-      transcript toward words that were not spoken.
-    </p>
   </FieldRow>
 </SettingsSection>
-
-{@render readAloud?.()}

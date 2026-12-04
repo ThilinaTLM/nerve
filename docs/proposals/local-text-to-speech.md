@@ -7,7 +7,7 @@ Status: implemented, first iteration (delete this proposal once it has been trie
 Let the user hear an assistant message read aloud by a speech model that runs on their own machine: free, offline after one download, with no cloud account.
 
 - **Entry point:** a **Read aloud** item in the context menu of assistant messages. This first iteration is for trying the experience; a proper UI (play controls on messages, a player bar) comes later and reuses the same server API and player.
-- **Settings:** a new **App › Voice** page for both dictation (moved from Agent › General › Voice) and read aloud. The user turns read aloud on, downloads a model, picks a voice and a speed.
+- **Settings:** two **App** pages, **Dictation** (moved from Agent › General › Voice) and **Read aloud**. The user turns read aloud on, downloads a model, picks a voice and a speed.
 - **Nothing bundled:** the installer stays the same size. Model weights _and_ the inference runtime are downloaded on demand into `<NERVE_HOME>/packs/`, a generic folder that later downloadable content (dictation models, other packs) reuses.
 - **Server synthesizes, client plays:** synthesis runs on the daemon's machine; audio streams to whichever client asked (desktop, browser, phone over remote access) and plays there.
 
@@ -19,7 +19,7 @@ Out of scope for this step: local dictation, automatic reading of new replies, v
 | -------------- | ---------------------------------------------------------------------------------------------------------- |
 | Folder name    | `packs/`                                                                                                   |
 | Default model  | Kokoro v1.0, English (quantized ONNX, ~92 MB, plus 29 English voices)                                      |
-| Settings page  | One **App › Voice** page for dictation and read aloud                                                      |
+| Settings page  | **App › Dictation** and **App › Read aloud**, one page each                                                |
 | Where it runs  | Daemon synthesizes; the client plays, so phones and browsers work                                          |
 | Other engines  | Not now; one engine interface and a tagged `engine` setting so a provider can be added later               |
 | Inference      | Rust, inside `@nervekit/native`: `ort` with ONNX Runtime loaded from a pack, `misaki-rs` for pronunciation |
@@ -109,7 +109,7 @@ flowchart LR
   subgraph Client [App: desktop, browser or phone]
     Menu[Context menu: Read aloud] --> Speakable[Markdown → speakable text]
     Speakable --> Player[Speech player: Web Audio]
-    Settings[Settings › App › Voice]
+    Settings[Settings › App › Read aloud]
   end
   subgraph Daemon
     Route[speech route] --> Service[SpeechService]
@@ -130,7 +130,7 @@ flowchart LR
 - **Loads** on the first request (ONNX Runtime library, then the model); the first reading waits a second or two. No warm-up.
 - **Stays loaded** while in use; **unloads after 5 idle minutes** (session dropped, memory returned). The runtime library stays loaded once opened; that is small.
 - **Load failure** (missing or damaged pack, wrong library) → the request fails with a clear error pointing to Settings.
-- **Status on the Voice page**: "Not loaded", "Loading model…", "Ready", with an **Unload** button. Not on the Jobs page.
+- **Status on the Read aloud page**: "Not loaded", "Loading model…", "Ready", with an **Unload** button. Not on the Jobs page.
 - **Turning read aloud off** unloads the model.
 
 What _could_ be a background job later: offering updates when the catalog pins newer packs. Not needed now.
@@ -161,19 +161,12 @@ Rules:
 
 ## Settings
 
-### Voice page
+### Dictation and Read aloud pages
 
-**App › Voice** joins the App group (`workbench`, `notifications`, `voice`, `suggestions`). "Voice" over "Audio": both features are about speech, and "Audio" would suggest notification sounds, which live on the Notifications page. The current Agent › General › Voice sub-page moves here; the existing `voice` redirect points to the new page.
+Two App pages, side by side in the App group (`workbench`, `notifications`, `dictation`, `read-aloud`, `suggestions`), so the two features are clearly apart. Both have the same shape: a first section that says where the feature runs and holds its model, then a section of options. Old links to the `voice` page and to Agent › General › Voice open **Dictation**.
 
-Sections:
-
-1. **Dictation**: today's settings unchanged (OpenAI model, languages, vocabulary).
-2. **Read aloud**:
-   - Switch with one line: everything stays on this machine.
-   - **Model** card: name, size, languages, license; **Download** → progress with **Cancel** → **Installed** with **Remove** and disk use. Downloading a model also installs its runtime (one combined size).
-   - **Voice** select with **Preview** (speaks a short sample).
-   - **Speed** select (0.5×–2×).
-   - **Status** line of the speech engine with **Unload**.
+- **Dictation**: section **Dictation** (audio goes to OpenAI through the ChatGPT sign-in; a warning with **Sign in** only when that sign-in is missing; the model), then **Hints** (languages, vocabulary; details in info tooltips).
+- **Read aloud**: section **Read aloud** (runs on this computer; the switch, then the **Model** card: size with its runtime, license, source; **Download** → progress with **Cancel** → **Installed** with disk use and **Remove**), then **Playback** once a model is installed (voice with **Preview**, speed 0.5×–2×, engine status with **Unload**).
 
 ### Stored settings
 
@@ -195,7 +188,7 @@ speech: {
 **Context menu** (`transcriptMenuModel`), assistant `message` targets, action group:
 
 - read aloud off → no item;
-- on, no model installed → **Set up read aloud** opens Settings › App › Voice;
+- on, no model installed → **Set up read aloud** opens Settings › App › Read aloud;
 - on and ready → **Read aloud** (the selection if there is one, otherwise the message);
 - this message is playing → **Stop reading**.
 
@@ -215,7 +208,7 @@ Kept simple now, with seams that make later changes local:
 
 - **`SpeechEngine` interface** on the server (`synthesize(text, options, signal) → AsyncIterable<PcmChunk>`, `voices()`, `status()`). One implementation now (local native Kokoro). A user-run server (Speaches, Kokoro-FastAPI, OpenAI-compatible `/v1/audio/speech`) would be a second implementation plus a new `engine.kind`; route, player and menu do not change.
 - **Neutral API:** the route takes plain text, so the speakable-text rules can change without touching engines.
-- **Packs** are generic, and dictation can share the runtime: [`transcribe-rs`](https://crates.io/crates/transcribe-rs) (MIT) and `parakeet-rs` run Parakeet, Moonshine and others on `ort`, so local dictation adds a model pack and a `transcription` engine alongside the current ChatGPT one, on the same Voice page.
+- **Packs** are generic, and dictation can share the runtime: [`transcribe-rs`](https://crates.io/crates/transcribe-rs) (MIT) and `parakeet-rs` run Parakeet, Moonshine and others on `ort`, so local dictation adds a model pack and a `transcription` engine alongside the current ChatGPT one, on the Dictation page.
 
 ## Work breakdown
 
@@ -224,7 +217,7 @@ Kept simple now, with seams that make later changes local:
 3. **Native, archives:** extract one named file from `.tgz`/`.zip`, with limits.
 4. **Server, `packs` domain:** catalog, startup scan, download/verify/install/remove, progress events. Add `packs/` to the storage paths and `docs/architecture/storage.md`.
 5. **Server, `speech` domain:** `SpeechEngine`, lifecycle (load on demand, idle unload, status), sentence split, streaming route.
-6. **App:** speakable-text converter with tests; Voice page (move dictation, add read aloud); menu item; player.
+6. **App:** speakable-text converter with tests; Dictation and Read aloud pages; menu item; player.
 7. **Website docs:** a short Read aloud guide (privacy: nothing leaves the machine; disk and memory use; what is skipped in code-heavy replies).
 
 Rough size: medium to large. Steps 3–4 are reusable for every later downloadable feature; step 2's runtime is reused by local dictation.

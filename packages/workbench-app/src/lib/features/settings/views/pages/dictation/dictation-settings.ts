@@ -10,17 +10,17 @@ export const transcriptionModelOptions: TranscriptionModelOption[] = [
   {
     value: "gpt-transcribe",
     label: "GPT Transcribe",
-    detail: "Recommended; supports structured language and vocabulary hints.",
+    detail: "Recommended. Uses your language and vocabulary hints directly.",
   },
   {
     value: "gpt-4o-transcribe",
     label: "GPT-4o Transcribe",
-    detail: "Existing high-accuracy compatibility model.",
+    detail: "Accurate; the previous default.",
   },
   {
     value: "gpt-4o-mini-transcribe",
     label: "GPT-4o mini Transcribe",
-    detail: "Faster, lower-cost GPT-4o variant.",
+    detail: "Faster and cheaper.",
   },
 ];
 

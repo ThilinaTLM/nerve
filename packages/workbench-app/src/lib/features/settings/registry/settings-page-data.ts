@@ -181,12 +181,20 @@ const userPages: Record<string, PageData> = {
       { id: "sounds", label: "Sounds" },
     ],
   },
-  voice: {
-    label: "Voice",
-    description: "Dictate prompts, and hear replies read aloud.",
+  dictation: {
+    label: "Dictation",
+    description: "Speak instead of typing in the composer.",
     sections: [
       { id: "dictation", label: "Dictation" },
+      { id: "hints", label: "Hints" },
+    ],
+  },
+  "read-aloud": {
+    label: "Read aloud",
+    description: "Hear assistant replies read to you.",
+    sections: [
       { id: "read-aloud", label: "Read aloud" },
+      { id: "playback", label: "Playback" },
     ],
   },
   suggestions,
@@ -322,7 +330,13 @@ export const settingsNavLayout: NavLayout = [
   {
     id: "app",
     title: "App",
-    pages: ["workbench", "notifications", "voice", "suggestions"],
+    pages: [
+      "workbench",
+      "notifications",
+      "dictation",
+      "read-aloud",
+      "suggestions",
+    ],
   },
   {
     id: "system",
@@ -408,8 +422,10 @@ export const settingsRedirects: readonly SettingsRedirect[] = [
     from: { pageId: "providers", section: "custom-models" },
     to: { pageId: "providers", item: "custom-models" },
   },
-  // Voice was a General sub-page before it became an App page.
-  { from: { pageId: "general", item: "voice" }, to: { pageId: "voice" } },
+  // Voice was a General sub-page, then an App page, before dictation and
+  // read aloud got a page each.
+  { from: { pageId: "general", item: "voice" }, to: { pageId: "dictation" } },
+  { from: { pageId: "voice" }, to: { pageId: "dictation" } },
   { from: { pageId: "titles" }, to: { pageId: "general", item: "titles" } },
   { from: { pageId: "shortcuts" }, to: { pageId: "about", item: "shortcuts" } },
   { from: { pageId: "remote" }, to: { pageId: "remote-access" } },

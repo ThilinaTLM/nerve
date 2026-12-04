@@ -96,7 +96,7 @@ export class SpeechService {
       throw new ApplicationError(
         409,
         "SPEECH_DISABLED",
-        "Read aloud is turned off. Turn it on in Settings › App › Voice.",
+        "Read aloud is turned off. Turn it on in Settings › App › Read aloud.",
       );
     }
     const resolved = this.#resolve();
@@ -282,7 +282,7 @@ export class SpeechService {
       throw new ApplicationError(
         503,
         "SPEECH_UNAVAILABLE",
-        `${this.#failure} Check the model in Settings › App › Voice.`,
+        `${this.#failure} Check the model in Settings › App › Read aloud.`,
       );
     }
     this.#state = "ready";

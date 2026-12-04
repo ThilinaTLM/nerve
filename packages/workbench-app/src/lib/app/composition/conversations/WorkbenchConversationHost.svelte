@@ -36,7 +36,7 @@ import {
 } from "$lib/features/conversations/views/conversation-menus";
 import { settingsSelectors } from "$lib/features/settings";
 import {
-  openVoiceSettings,
+  openReadAloudSettings,
   speakableSelection,
   speechPlayer,
 } from "$lib/features/voice";
@@ -332,7 +332,7 @@ $effect(() => {
   return () => speechPlayer.stopConversation(conversationId);
 });
 
-/** Read aloud items, while read aloud is on (Settings › App › Voice). */
+/** Read aloud items, while read aloud is on (Settings › App › Read aloud). */
 function readAloudHandlers(): ReadAloudMenuHandlers | undefined {
   const speech = settingsSelectors.settingsDraft?.speech;
   if (!speech?.enabled) return undefined;
@@ -347,7 +347,7 @@ function readAloudHandlers(): ReadAloudMenuHandlers | undefined {
         conversationId: scrollConversationId,
       }),
     stop: () => speechPlayer.stop(),
-    openSettings: () => openVoiceSettings(),
+    openSettings: () => openReadAloudSettings(),
   };
 }
 

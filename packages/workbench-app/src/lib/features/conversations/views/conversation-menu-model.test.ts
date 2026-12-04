@@ -139,7 +139,7 @@ describe("read aloud", () => {
     );
   });
 
-  test("opens Voice settings until a model is installed", () => {
+  test("opens Read aloud settings until a model is installed", () => {
     const { items, calls } = readAloudMenu({ ready: false });
     assert.equal(item(items, "Read aloud"), undefined);
     assert.ok(select(items, "Set up read aloud"));

@@ -1,5 +1,5 @@
 <!--
-  The Read aloud part of Settings › App › Voice: the switch, the speech model
+  Settings › App › Read aloud: the switch, the speech model
   card (download, progress, remove), voice and speed, and the engine status.
 -->
 <script lang="ts">
@@ -20,7 +20,6 @@ import {
 import {
   FieldRow,
   PageItem,
-  PageList,
   ToggleRow,
 } from "@nervekit/ui-kit/components/composites/page";
 import { Callout } from "@nervekit/ui-kit/components/composites/callout";
@@ -119,134 +118,139 @@ function togglePreview(): void {
 }
 </script>
 
-<SettingsSection id="read-aloud" title="Read aloud" divided>
+<SettingsSection
+  id="read-aloud"
+  title="Read aloud"
+  description="Runs on this computer; nothing is sent anywhere."
+  divided
+>
   <ToggleRow
-    label="Read aloud"
-    description="Hear assistant messages from their context menu. The speech model runs on this computer; nothing is sent anywhere."
+    label="Show in the message menu"
+    description="Right-click an assistant reply to hear it."
     checked={speech.enabled}
     onCheckedChange={setEnabled}
   />
-</SettingsSection>
-
-{#if speech.enabled}
-  {#if controller.errorMessage}
-    <Callout layout="block" tone="destructive" text={controller.errorMessage} />
-  {/if}
-
-  <SettingsSection
-    title="Model"
-    description="Downloaded once, then used offline."
-    surface={false}
-  >
+  {#if speech.enabled}
+    {#if controller.errorMessage}
+      <div class="px-3 py-2">
+        <Callout
+          layout="block"
+          tone="destructive"
+          text={controller.errorMessage}
+        />
+      </div>
+    {/if}
     {#if controller.loading}
-      <Skeleton class="h-14 w-full" />
+      <div class="px-3 py-2"><Skeleton class="h-10 w-full" /></div>
     {:else if models.length === 0}
-      <Callout
-        layout="block"
-        tone="neutral"
-        text="This version of Nerve offers no speech models."
+      <FieldRow
+        label="Model"
+        description="This version of Nerve offers no speech models."
       />
     {:else}
-      <PageList ariaLabel="Speech models">
-        {#each models as pack (pack.id)}
-          {@const progress = packProgress(pack)}
-          <PageItem
-            title={pack.title}
-            icon={AudioLines}
-            muted={pack.status === "unsupported"}
-            summary={packSummary(pack)}
-            problem={pack.status === "failed"
-              ? `Download failed: ${pack.error ?? "unknown error"}`
-              : undefined}
-            problemAction={pack.status === "failed"
-              ? {
-                  label: "Try again",
-                  onclick: () => void controller.install(pack.id),
-                }
-              : undefined}
-          >
-            {#snippet actions()}
-              {#if pack.status === "not_installed"}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={controller.downloading}
-                  onclick={() => void controller.install(pack.id)}
-                  >Download</Button
-                >
-              {:else if pack.status === "downloading"}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onclick={() => void controller.cancel(pack.id)}>Cancel</Button
-                >
-              {:else if pack.status === "installed"}
-                <IconAction
-                  icon={Trash2}
-                  label="Remove"
-                  tone="destructive"
-                  onclick={() => void controller.remove(pack.id)}
-                />
-              {/if}
-            {/snippet}
-            {#if progress !== undefined}
-              <Progress
-                class="mt-1.5"
-                value={progress}
-                aria-label={`${pack.title} download progress`}
+      {#each models as pack (pack.id)}
+        {@const progress = packProgress(pack)}
+        <PageItem
+          title={pack.title}
+          icon={AudioLines}
+          muted={pack.status === "unsupported"}
+          summary={packSummary(pack)}
+          problem={pack.status === "failed"
+            ? `Download failed: ${pack.error ?? "unknown error"}`
+            : undefined}
+          problemAction={pack.status === "failed"
+            ? {
+                label: "Try again",
+                onclick: () => void controller.install(pack.id),
+              }
+            : undefined}
+        >
+          {#snippet actions()}
+            {#if pack.status === "not_installed"}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={controller.downloading}
+                onclick={() => void controller.install(pack.id)}
+                >Download</Button
+              >
+            {:else if pack.status === "downloading"}
+              <Button
+                variant="outline"
+                size="sm"
+                onclick={() => void controller.cancel(pack.id)}>Cancel</Button
+              >
+            {:else if pack.status === "installed"}
+              <IconAction
+                icon={Trash2}
+                label="Remove"
+                tone="destructive"
+                onclick={() => void controller.remove(pack.id)}
               />
             {/if}
-          </PageItem>
-        {/each}
-      </PageList>
+          {/snippet}
+          {#if progress !== undefined}
+            <Progress
+              class="mt-1.5"
+              value={progress}
+              aria-label={`${pack.title} download progress`}
+            />
+          {/if}
+        </PageItem>
+      {/each}
     {/if}
-  </SettingsSection>
-
-  {#if modelPack}
-    <SettingsSection title="Playback" divided>
-      <FieldRow label="Voice" layout="responsive">
-        {#snippet control()}
-          <div class="flex w-full min-w-0 items-center gap-1.5">
-            <SelectField
-              items={voiceItems}
-              value={voice ?? ""}
-              ariaLabel="Voice"
-              class="min-w-0 flex-1"
-              onValueChange={setVoice}
-            />
-            <IconAction
-              icon={previewing ? Square : Play}
-              label={previewing ? "Stop preview" : "Preview voice"}
-              active={previewing}
-              onclick={togglePreview}
-            />
-          </div>
-        {/snippet}
-      </FieldRow>
-      <FieldRow label="Speed" layout="responsive">
-        {#snippet control()}
-          <SelectField
-            items={speedItems}
-            value={String(speech.speed)}
-            ariaLabel="Speed"
-            onValueChange={setSpeed}
-          />
-        {/snippet}
-      </FieldRow>
-      <FieldRow
-        label="Status"
-        description={speechStatusLine(controller.status)}
-        layout="responsive"
-      >
-        {#snippet control()}
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={statusState !== "ready"}
-            onclick={() => void controller.unload()}>Unload</Button
-          >
-        {/snippet}
-      </FieldRow>
-    </SettingsSection>
   {/if}
+</SettingsSection>
+
+{#if speech.enabled && modelPack}
+  <SettingsSection
+    id="playback"
+    title="Playback"
+    description="How replies sound."
+    divided
+  >
+    <FieldRow label="Voice" layout="responsive">
+      {#snippet control()}
+        <div class="flex w-full min-w-0 items-center gap-1.5">
+          <SelectField
+            items={voiceItems}
+            value={voice ?? ""}
+            ariaLabel="Voice"
+            class="min-w-0 flex-1"
+            onValueChange={setVoice}
+          />
+          <IconAction
+            icon={previewing ? Square : Play}
+            label={previewing ? "Stop preview" : "Preview voice"}
+            active={previewing}
+            onclick={togglePreview}
+          />
+        </div>
+      {/snippet}
+    </FieldRow>
+    <FieldRow label="Speed" layout="responsive">
+      {#snippet control()}
+        <SelectField
+          items={speedItems}
+          value={String(speech.speed)}
+          ariaLabel="Speed"
+          onValueChange={setSpeed}
+        />
+      {/snippet}
+    </FieldRow>
+    <FieldRow
+      label="Status"
+      description={speechStatusLine(controller.status)}
+      layout="responsive"
+    >
+      {#snippet control()}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={statusState !== "ready"}
+          onclick={() => void controller.unload()}>Unload</Button
+        >
+      {/snippet}
+    </FieldRow>
+  </SettingsSection>
 {/if}

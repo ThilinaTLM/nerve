@@ -22,9 +22,9 @@ export type SpeechPlayRequest = {
   speed?: number;
 };
 
-/** Settings › App › Voice, where read aloud is set up. */
-export function openVoiceSettings(section = "read-aloud"): void {
-  void openSettingsPane("voice", { section });
+/** Settings › App › Read aloud, where read aloud is set up. */
+export function openReadAloudSettings(): void {
+  void openSettingsPane("read-aloud");
 }
 
 /** Long messages are cut at the last sentence that fits one request. */
@@ -201,7 +201,10 @@ class SpeechPlayer {
     this.status = "error";
     notify.error("Could not read aloud", {
       description: message,
-      action: { label: "Voice settings", onClick: () => openVoiceSettings() },
+      action: {
+        label: "Read aloud settings",
+        onClick: () => openReadAloudSettings(),
+      },
     });
   }
 

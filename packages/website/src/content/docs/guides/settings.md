@@ -17,14 +17,14 @@ Without an open project the page shows only the User column. Phones show a small
 
 ## Pages
 
-| Group            | Pages                                                            | Use them to                                                                                                                                                    |
-| ---------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Agent**        | General, Agents, Sub-agents, Permissions                         | Set defaults for new conversations, edit agent and teammate profiles, and define permission rules.                                                             |
-| **Capabilities** | Tools, Skills, MCP servers, Extensions, Accounts                 | Turn tools and skills on or off, set up [MCP servers](/integrations/mcp/) and [extensions](/integrations/extensions/), and manage the accounts extensions use. |
-| **AI**           | Providers, Models                                                | Sign in to model providers and limit the models in pickers. See [Providers](/models/providers-and-auth/).                                                      |
-| **App**          | Appearance, Notifications, Shortcuts, Voice, Titles, Suggestions | Pick a theme, set desktop options, tune notifications and sounds, review shortcuts, set up voice input, enable AI titles, and manage prompt chips.             |
-| **Access**       | Remote, Devices                                                  | Set up [private access and same-network access](/operations/lan-mobile/) and manage paired devices.                                                            |
-| **System**       | Storage, Jobs, Advanced, About                                   | See what Nerve stores, check background work, change diagnostics and daemon options, and check the version.                                                    |
+| Group            | Pages                                                                            | Use them to                                                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Agent**        | General, Agents, Sub-agents, Permissions                                         | Set defaults for new conversations, edit agent and teammate profiles, and define permission rules.                                                              |
+| **Capabilities** | Tools, Skills, MCP servers, Extensions, Accounts                                 | Turn tools and skills on or off, set up [MCP servers](/integrations/mcp/) and [extensions](/integrations/extensions/), and manage the accounts extensions use.  |
+| **AI**           | Providers, Models                                                                | Sign in to model providers and limit the models in pickers. See [Providers](/models/providers-and-auth/).                                                       |
+| **App**          | Appearance, Notifications, Dictation, Read aloud, Shortcuts, Titles, Suggestions | Pick a theme, set desktop options, tune notifications and sounds, set up dictation and read aloud, review shortcuts, enable AI titles, and manage prompt chips. |
+| **Access**       | Remote, Devices                                                                  | Set up [private access and same-network access](/operations/lan-mobile/) and manage paired devices.                                                             |
+| **System**       | Storage, Jobs, Advanced, About                                                   | See what Nerve stores, check background work, change diagnostics and daemon options, and check the version.                                                     |
 
 There are no separate Trust, Launch, or Instructions files pages. Review decisions are made on the page where an item is used (see [Items you review](#items-you-review)), launches are managed in the Launches panel, and project instructions are the repository's `AGENTS.md` files.
 
@@ -61,7 +61,7 @@ Extension pages keep only the choice of which account to use, and link here.
 
 - **Appearance** has the theme picker and desktop options. See [Themes and appearance](/guides/personalize/). Its **Desktop** section has the header style and **Close to system tray**. By default, closing the window quits Nerve and stops running launches and commands. Turn on the tray option to hide Nerve instead.
 - **Notifications** has General and Sounds sections. See [Notifications and activity](/guides/notifications/).
-- **Voice** has two sections. **Dictation** picks the speech-to-text model and context hints; it needs an OpenAI Codex sign-in. **Read aloud** turns on local text-to-speech, downloads its model, and sets the voice and speed. See [Images and voice](/guides/images-and-voice/#read-a-reply-aloud).
+- **Dictation** picks the speech-to-text model and the language and vocabulary hints; it needs an OpenAI Codex sign-in. **Read aloud** turns on local text-to-speech, downloads its model, and sets the voice and speed. See [Images and voice](/guides/images-and-voice/).
 - **Titles** turns on AI titles. Every new conversation gets an instant local title first; the AI title replaces it once in the background and never overrides a name you set.
 - **Suggestions** manages [prompt suggestions](/guides/prompt-suggestions/).
 

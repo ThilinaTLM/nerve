@@ -5,7 +5,7 @@ import {
   parseLanguageLines,
   parseVocabularyLines,
   usesStructuredTranscriptionContext,
-} from "./voice-settings.js";
+} from "./dictation-settings.js";
 
 describe("transcription settings helpers", () => {
   it("describes structured context only for gpt-transcribe", () => {
