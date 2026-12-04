@@ -198,6 +198,75 @@ describe("inline code", () => {
   });
 });
 
+describe("quoted output and code lists", () => {
+  it("reads short messages in code as their words", () => {
+    assert.equal(
+      speakableText("Scripts print `ok, no output` in a `Failed:` footer."),
+      "Scripts print ok, no output in a Failed footer.",
+    );
+    assert.equal(speakableText("`return …` works."), "return works.");
+    assert.equal(speakableCode(`""`), "an empty string");
+    assert.equal(speakableCode("git status"), "the command shown");
+  });
+
+  it("points at a run of code spans once", () => {
+    assert.equal(
+      speakableText("Repros: `(4) / 2` · `if (a) {}` · `f(){}`."),
+      "Repros: the code shown.",
+    );
+    assert.equal(
+      speakableText("Run `pnpm i`, `pnpm build` and `pnpm test`."),
+      "Run the commands shown.",
+    );
+  });
+
+  it("drops brackets holding only code and articles before a pointer", () => {
+    assert.equal(
+      speakableText("It shows 100 (`[+100 more]`) and a `x[0]` note."),
+      "It shows 100 and the code shown note.",
+    );
+    assert.equal(
+      speakableText("`x > 1` always works."),
+      "The code shown always works.",
+    );
+  });
+
+  it("names directories as folders", () => {
+    assert.equal(
+      speakableText("Open `/home/me/Projects/quick-script-eval/` now."),
+      "Open quick script eval folder now.",
+    );
+    assert.equal(speakableText("The `src/` folder."), "The src folder.");
+  });
+});
+
+describe("symbols in context", () => {
+  it("reads = as equals for values and means for definitions", () => {
+    assert.equal(
+      speakableText("x = 5 and a == b; [V] = verified; n=3"),
+      "x equals 5 and a equals b; [V] means verified; n equals 3.",
+    );
+  });
+
+  it("reads a colon as a pause, a port or a ratio", () => {
+    assert.equal(
+      speakableText("Note: open localhost:4317 at 10:30 in 16:9"),
+      "Note: open localhost port 4317 at 10:30 in 16 to 9.",
+    );
+  });
+
+  it("says approximations, sums, sections, numbers and dates in words", () => {
+    assert.equal(
+      speakableText("About ~10 K, ±10%, 39 + 159, §7, PR #664, 2026-11-28"),
+      "About about 10 thousand, plus or minus 10 percent, 39 plus 159, section 7, PR number 664, November 28, 2026.",
+    );
+    assert.equal(
+      speakableText("It is 15.9 K chars vs 4K video, e.g. 256 KiB."),
+      "It is 15.9 thousand characters versus 4K video, for example 256 kibibytes.",
+    );
+  });
+});
+
 describe("code blocks", () => {
   const fence = (lang: string, lines: number) =>
     speakableText(
@@ -282,6 +351,16 @@ describe("tables", () => {
         ["a", "b"],
       ]),
       "The table lists column 2 for each name. a: b.",
+    );
+  });
+
+  it("reads headers as plain names", () => {
+    assert.equal(
+      table([
+        ["#", "Task", "Script (first attempt)", "Result [V]", "Worked?"],
+        ...Array.from({ length: 7 }, () => ["1", "a", "b", "c", "d"]),
+      ]),
+      "There's a table on screen with 7 rows, comparing task, script, result and worked.",
     );
   });
 

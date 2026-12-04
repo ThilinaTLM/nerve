@@ -14,6 +14,7 @@ import {
  */
 
 import { classifyCode } from "./speakable-code";
+import { cleanProse, urlHost } from "./speakable-prose";
 
 type Node = MarkdownTreeNode;
 
@@ -454,8 +455,8 @@ function table(node: Node): string[] {
     );
   if (!small) return [describeTable(headers, body.length)];
 
-  const labels = headers.map((text, index) =>
-    text ? lowerPlainWords(text) : `column ${index + 1}`,
+  const labels = headers.map(
+    (text, index) => headerName(text) || `column ${index + 1}`,
   );
   // A first column of row numbers labels rows; the rest are its values.
   const numbered =
@@ -504,6 +505,19 @@ function isPlainCell(cell: Node): boolean {
 }
 
 /**
+ * A column header as spoken mid-sentence: brackets ("Result [V]", "Script
+ * (first attempt)"), number signs and trailing punctuation ("Worked?") are
+ * dropped, so the header reads as a plain name.
+ */
+function headerName(header: string): string {
+  return lowerPlainWords(
+    collapseSpaces(
+      header.replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/#/g, " "),
+    ).replace(/[\s.,;:!?]+$/, ""),
+  );
+}
+
+/**
  * Lowercases text read mid-sentence when it is safe: a capitalized word
  * followed only by lowercase words ("Size", "Coal", "Overhead wire"). Anything
  * else keeps its case: acronyms and mixed case (URL, macOS), several capitals
@@ -511,7 +525,7 @@ function isPlainCell(cell: Node): boolean {
  * is lowercased too; that is harmless when spoken.
  */
 function lowerPlainWords(text: string): string {
-  return /^[A-Z][a-z]+(?: [a-z][a-z'-]*)*$/.test(text)
+  return /^[A-Z][a-z]+(?: (?:[a-z][a-z'-]*|I))*$/.test(text)
     ? text[0]!.toLowerCase() + text.slice(1)
     : text;
 }
@@ -520,7 +534,7 @@ const TABLE_DESCRIBE_MAX_HEADERS = 4;
 
 function describeTable(headers: readonly string[], rows: number): string {
   const rowText = `${rows} ${rows === 1 ? "row" : "rows"}`;
-  const names = headers.filter(Boolean).map(lowerPlainWords);
+  const names = headers.map(headerName).filter(Boolean);
   if (!names.length) return `There's a table on screen with ${rowText}.`;
   const listed =
     names.length > TABLE_DESCRIBE_MAX_HEADERS
@@ -539,6 +553,7 @@ function listPhrase(items: readonly string[]): string {
 // Code spans pointed at rather than read; resolved per sentence in `inline`.
 const COMMAND_MARK = "\u0001command\u0001";
 const CODE_MARK = "\u0001code\u0001";
+const COMMAND_RUN_MARK = "\u0001commands\u0001";
 
 function inline(nodes: readonly Node[]): string {
   return collapseSpaces(
@@ -551,27 +566,43 @@ function inline(nodes: readonly Node[]): string {
   );
 }
 
+const ANY_MARK = `(?:${COMMAND_MARK}|${CODE_MARK})`;
+/** Between code spans of one list: "`a`, `b` and `c`", "`a` · `b`", "`a`/`b`". */
+const MARK_SEPARATOR = String.raw`(?:\s*[,;/…]\s*(?:(?:…|and|or)\s*)?|\s+(?:and|or)\s+)`;
+/** Several code spans in a row are pointed at once. */
+const MARK_RUN = new RegExp(
+  `${ANY_MARK}(?:${MARK_SEPARATOR}${ANY_MARK})+`,
+  "g",
+);
+const POINTER = `(?:${ANY_MARK}|${COMMAND_RUN_MARK})`;
+/** A bracket holding only code says nothing when spoken: "100 (`[+100 more]`)". */
+const POINTER_ONLY_BRACKET = new RegExp(`\\s*\\(\\s*${POINTER}\\s*\\)`, "g");
+/** An article the pointer already has: "a `x[0]` footer" → "the code shown footer". */
+const ARTICLE_BEFORE_POINTER = new RegExp(
+  `\\b(?:an?|the)\\s+(?=${POINTER})`,
+  "gi",
+);
+
 /**
  * In one sentence, the first command is "the command shown" and later ones
- * "another command shown". The first other code is "the code shown"; a later
- * one joined by "and"/"or" is dropped with its conjunction, otherwise it is
- * "the code shown" again.
+ * "another command shown"; other code is "the code shown". A run of code
+ * spans (joined by commas, "and", "or", slashes) is one pointer: "the
+ * commands shown" when all are commands, else "the code shown".
  */
 function resolveCodeMarks(sentence: string): string {
+  let next = sentence
+    .replace(MARK_RUN, (run) =>
+      run.includes(CODE_MARK) ? CODE_MARK : COMMAND_RUN_MARK,
+    )
+    .replace(POINTER_ONLY_BRACKET, "")
+    .replace(ARTICLE_BEFORE_POINTER, "");
   let commands = 0;
-  let next = sentence.replaceAll(COMMAND_MARK, () =>
+  next = next.replaceAll(COMMAND_MARK, () =>
     commands++ === 0 ? "the command shown" : "another command shown",
   );
-  const first = next.indexOf(CODE_MARK);
-  if (first < 0) return next;
-  const head = next.slice(0, first + CODE_MARK.length);
-  let tail = next.slice(first + CODE_MARK.length);
-  tail = tail.replace(
-    new RegExp(`\\s*,?\\s+(?:and|or)\\s+${CODE_MARK}`, "g"),
-    "",
-  );
-  next = head + tail;
-  return next.replaceAll(CODE_MARK, "the code shown");
+  return next
+    .replaceAll(COMMAND_RUN_MARK, "the commands shown")
+    .replaceAll(CODE_MARK, "the code shown");
 }
 
 function inlineNode(node: Node): string {
@@ -625,62 +656,7 @@ function isSameAsUrl(label: string, url: string): boolean {
   return strip(label) === strip(url) || /^[a-z][a-z0-9+.-]*:\/\//i.test(label);
 }
 
-function urlHost(url: string): string | undefined {
-  try {
-    const host = new URL(url).hostname.replace(/^www\./, "");
-    return host || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 // --- Prose ----------------------------------------------------------------
-
-const EMOJI =
-  /(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\u200D|\u20E3)/gu;
-
-const SYMBOL_WORDS: readonly [RegExp, string][] = [
-  [/\s*(?:->|=>|→|⇒)\s*/g, " to "],
-  [/\s*(?:>=|≥)\s*/g, " at least "],
-  [/\s*(?:<=|≤)\s*/g, " at most "],
-  [/\s*(?:!==|!=|≠)\s*/g, " not equal to "],
-  [/\s*&&\s*/g, " and "],
-  [/\s*\|\|\s*/g, " or "],
-];
-
-const BARE_URL = /\b(?:https?:\/\/|www\.)[^\s<>()]+[^\s<>().,;:!?'"]/gi;
-
-/** Units said in full after a number: "300 km/h" → "300 kilometres per hour". */
-const UNITS: Record<string, string> = {
-  "km/h": "kilometres per hour",
-  mph: "miles per hour",
-  ms: "milliseconds",
-  KB: "kilobytes",
-  MB: "megabytes",
-  GB: "gigabytes",
-  TB: "terabytes",
-  "%": "percent",
-  "°C": "degrees Celsius",
-  "°F": "degrees Fahrenheit",
-};
-const NUMBER_WITH_UNIT =
-  /(\d+(?:[.,]\d+)?)\s?(km\/h|mph|ms|KB|MB|GB|TB|%|°C|°F)(?![\w/])/g;
-
-/** Cleans plain prose: emoji dropped, symbols and bare URLs said as words. */
-function cleanProse(text: string): string {
-  let next = text.replace(EMOJI, "");
-  next = next.replace(BARE_URL, (url) => {
-    const host = urlHost(/^www\./i.test(url) ? `http://${url}` : url);
-    return host ? `a link to ${host}` : "a link";
-  });
-  for (const [pattern, words] of SYMBOL_WORDS)
-    next = next.replace(pattern, words);
-  next = next.replace(
-    NUMBER_WITH_UNIT,
-    (_, amount: string, unit: string) => `${amount} ${UNITS[unit]}`,
-  );
-  return next;
-}
 
 function collapseSpaces(text: string): string {
   return text
@@ -691,7 +667,14 @@ function collapseSpaces(text: string): string {
 
 /** Ends a sentence with punctuation the server's splitter recognizes. */
 function finishSentence(text: string): string {
-  const sentence = collapseSpaces(text);
+  const sentence = collapseSpaces(text)
+    // "the `src/` folder" reads "src folder folder" otherwise.
+    .replace(/\bfolder (?=(?:folder|directory)\b)/g, "")
+    .replace(
+      /(^|[.!?]\s+)(the|another) (?=(?:code|commands?) shown)/g,
+      (_, before: string, word: string) =>
+        `${before}${word[0]!.toUpperCase()}${word.slice(1)} `,
+    );
   if (!sentence || !/[\p{L}\p{N}]/u.test(sentence)) return "";
   // A sentence may end inside quotes or brackets: `He said "done."`.
   if (/[.!?…][)\]"'”’»]*$/.test(sentence)) return sentence;

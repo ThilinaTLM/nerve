@@ -12,6 +12,12 @@ const IDENTIFIER_CALL =
   /^([A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*)(?:\([\w$.,'"=:-]*\))?$/;
 const CLI_FLAG = /^--?[A-Za-z][\w-]*$/;
 const NUMBER = /^\d+(?:\.\d+)*$/;
+/** A plain word, optionally ending in light punctuation: "ok,", "Failed:". */
+const PROSE_WORD = /^[A-Za-z][a-z']*[,.:;!?]?$/;
+/** An ellipsis standing for "the rest" (`return …`). */
+const ELLIPSIS = /^(?:…|\.\.\.)$/;
+/** Quoted output read as words is at most this many words. */
+const PROSE_MAX_WORDS = 8;
 
 /** Programs whose name starts a command line (`ls -la`, `git status`). */
 const CLI_PROGRAMS = new Set([
@@ -67,20 +73,24 @@ export type CodeReading =
 export function classifyCode(code: string): CodeReading {
   const value = code.trim();
   if (!value) return { kind: "words", text: "" };
+  if (/^(?:""|''|``)$/.test(value))
+    return { kind: "words", text: "an empty string" };
   const tokens = value.split(/\s+/);
+  const prose = proseWords(tokens);
+  if (prose !== undefined && !isCommand(value, tokens))
+    return { kind: "words", text: prose };
   if (tokens.length > 1) {
-    const command =
-      value.startsWith("$ ") ||
-      CLI_PROGRAMS.has(tokens[0]!) ||
-      tokens.some((token) => CLI_FLAG.test(token));
-    return { kind: command ? "command" : "code" };
+    return { kind: isCommand(value, tokens) ? "command" : "code" };
   }
+  // A directory (trailing slash) is named as a folder.
+  if (/[/\\]$/.test(value) && isPath(value))
+    return { kind: "words", text: `${fileName(value)} folder` };
+  if (isPath(value)) return { kind: "words", text: fileName(value) };
   if (value.length > INLINE_CODE_MAX_CHARS) return { kind: "code" };
   if (NUMBER.test(value)) return { kind: "words", text: value };
   // A flag on its own (`--slot`) is read as its name.
   if (CLI_FLAG.test(value))
     return { kind: "words", text: identifierWords(value.replace(/^-+/, "")) };
-  if (isPath(value)) return { kind: "words", text: fileName(value) };
   const call = IDENTIFIER_CALL.exec(value);
   if (call) {
     return {
@@ -89,6 +99,28 @@ export function classifyCode(code: string): CodeReading {
     };
   }
   return { kind: "code" };
+}
+
+function isCommand(value: string, tokens: readonly string[]): boolean {
+  return (
+    tokens.length > 1 &&
+    (value.startsWith("$ ") ||
+      CLI_PROGRAMS.has(tokens[0]!) ||
+      tokens.some((token) => CLI_FLAG.test(token)))
+  );
+}
+
+/**
+ * Quoted output or messages (`ok, no output`, `Failed:`, `return …`) read as
+ * the words they are, without their trailing punctuation. Undefined when the
+ * span is code, or a single bare word (identifiers are split instead).
+ */
+function proseWords(tokens: readonly string[]): string | undefined {
+  const words = tokens.filter((token) => !ELLIPSIS.test(token));
+  if (!words.length || words.length > PROSE_MAX_WORDS) return undefined;
+  if (!words.every((word) => PROSE_WORD.test(word))) return undefined;
+  if (tokens.length === 1 && /[a-z']$/i.test(tokens[0]!)) return undefined;
+  return words.join(" ").replace(/[,.:;!?]+$/, "");
 }
 
 /** Speaks one code span on its own (no sentence context). */
