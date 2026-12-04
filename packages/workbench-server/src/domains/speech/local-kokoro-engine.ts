@@ -1,3 +1,4 @@
+import { SerialQueue } from "@nervekit/primitives";
 import { splitSentences } from "./sentence-splitter.js";
 import type {
   ResolvedLocalEngine,
@@ -33,6 +34,12 @@ export class LocalKokoroEngine implements SpeechEngine {
   readonly #resolved: ResolvedLocalEngine;
   readonly #native: NativeSpeech;
   #engine: Promise<KokoroEngine> | undefined;
+  /**
+   * The native engine runs one synthesis at a time and rejects overlap as
+   * busy. A stopped reading's sentence keeps running natively after its
+   * listener left, so every native call waits for the previous to settle.
+   */
+  readonly #calls = new SerialQueue();
 
   constructor(resolved: ResolvedLocalEngine, native: NativeSpeech) {
     this.#resolved = resolved;
@@ -65,11 +72,14 @@ export class LocalKokoroEngine implements SpeechEngine {
     const engine = await this.#ensure(options.signal);
     for (const sentence of splitSentences(text)) {
       options.signal?.throwIfAborted();
-      const { sampleRate, samples } = await engine.synthesize({
-        text: sentence,
-        voice: options.voice,
-        speed: options.speed,
-        signal: options.signal,
+      const { sampleRate, samples } = await this.#calls.run(() => {
+        options.signal?.throwIfAborted();
+        return engine.synthesize({
+          text: sentence,
+          voice: options.voice,
+          speed: options.speed,
+          signal: options.signal,
+        });
       });
       yield { sampleRate, samples };
     }
@@ -79,6 +89,7 @@ export class LocalKokoroEngine implements SpeechEngine {
     const pending = this.#engine;
     this.#engine = undefined;
     if (!pending) return;
+    await this.#calls.idle();
     const engine = await pending.catch(() => undefined);
     await engine?.close();
   }

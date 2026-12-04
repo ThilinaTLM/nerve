@@ -54,6 +54,8 @@ class SpeechPlayer {
   status = $state<SpeechPlayerStatus>("idle");
   messageId = $state<string | undefined>();
   conversationId = $state<string | undefined>();
+  /** Why the last reading failed, shown on its message until the next reading. */
+  error = $state<{ messageId: string | undefined; message: string }>();
 
   #context: AudioContext | undefined;
   #abort: AbortController | undefined;
@@ -83,6 +85,7 @@ class SpeechPlayer {
    */
   play(request: SpeechPlayRequest): void {
     this.stop();
+    this.error = undefined;
     const text = withinRequestLimit(request.text.trim());
     if (!text) {
       notify.message("Nothing to read aloud");
@@ -90,7 +93,10 @@ class SpeechPlayer {
     }
     const context = this.#unlock();
     if (!context) {
-      this.#fail("Read aloud needs Web Audio, which this browser lacks.");
+      this.#fail(
+        "Read aloud needs Web Audio, which this browser lacks.",
+        request.messageId,
+      );
       return;
     }
     const reading = ++this.#reading;
@@ -186,7 +192,10 @@ class SpeechPlayer {
     } catch (error) {
       if (!current() || signal.aborted) return;
       this.stop();
-      this.#fail(error instanceof Error ? error.message : String(error));
+      this.#fail(
+        error instanceof Error ? error.message : String(error),
+        request.messageId,
+      );
     }
   }
 
@@ -197,8 +206,23 @@ class SpeechPlayer {
     this.#reset();
   }
 
-  #fail(message: string): void {
+  /** The failure of the last reading of `messageId`, if it failed. */
+  errorFor(messageId: string | undefined): string | undefined {
+    return messageId && this.error?.messageId === messageId
+      ? this.error.message
+      : undefined;
+  }
+
+  dismissError(): void {
+    this.error = undefined;
+    if (this.status === "error") this.status = "idle";
+  }
+
+  // Desktop has no toasts (errors only reach the Activity inbox), so the
+  // failure also stays on the message the user asked to hear.
+  #fail(message: string, messageId: string | undefined): void {
     this.status = "error";
+    this.error = { messageId, message };
     notify.error("Could not read aloud", {
       description: message,
       action: {

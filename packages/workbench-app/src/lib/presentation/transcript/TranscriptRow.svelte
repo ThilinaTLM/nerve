@@ -29,6 +29,7 @@ import { HeightFollow } from "@nervekit/ui-kit/components/composites/height-foll
 import { getConversationMotionBudget } from "./conversation-motion-context.svelte";
 import { getConversationUiCapabilities } from "../context.svelte";
 import AudioLines from "@lucide/svelte/icons/audio-lines";
+import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 import { IconAction } from "@nervekit/ui-kit/components/composites/icon-action";
 
 type Props = {
@@ -165,6 +166,10 @@ const readingAloud = $derived.by(() => {
   if (!readAloud || node.kind !== "message") return false;
   if (node.item.role !== "assistant" || !node.item.id) return false;
   return readAloud.isReading(node.item.id);
+});
+const readAloudError = $derived.by(() => {
+  if (!readAloud || node.kind !== "message" || !node.item.id) return undefined;
+  return readAloud.errorFor(node.item.id);
 });
 
 // Markdown uses callback identity to retain its lazy Mermaid enhancement. Keep
@@ -367,6 +372,16 @@ $effect(() => {
                 label="Stop reading aloud"
                 active
                 onclick={() => readAloud?.stop()}
+              />
+            </div>
+          {:else if readAloudError}
+            <!-- The last reading of this message failed; desktop has no toasts. -->
+            <div class="absolute top-1 right-1 z-10">
+              <IconAction
+                icon={TriangleAlert}
+                label={`Could not read aloud: ${readAloudError} Open Read aloud settings.`}
+                class="text-warning hover:text-warning"
+                onclick={() => readAloud?.openSettings()}
               />
             </div>
           {/if}

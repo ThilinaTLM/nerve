@@ -1,5 +1,5 @@
 import { blockedReviewTargets } from "$lib/application/configuration-review/blocked-review";
-import { speechPlayer } from "$lib/features/voice";
+import { openReadAloudSettings, speechPlayer } from "$lib/features/voice";
 import { openConfigurationReview } from "$lib/application/configuration-review/configuration-review-queue.svelte";
 import { createId } from "@nervekit/contracts";
 import { requestConversation } from "$lib/application/startup/conversation-connection";
@@ -117,6 +117,11 @@ export function workbenchConversationUiCapabilities(
     readAloud: {
       isReading: (messageId) => speechPlayer.isPlaying(messageId),
       stop: () => speechPlayer.stop(),
+      errorFor: (messageId) => speechPlayer.errorFor(messageId),
+      openSettings: () => {
+        speechPlayer.dismissError();
+        openReadAloudSettings();
+      },
     },
     askReply: {
       pasteImage: uploadAttachment,

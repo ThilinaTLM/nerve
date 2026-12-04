@@ -68,6 +68,10 @@ export interface ReadAloudCapability {
   /** Reactive: true while this transcript message is being read aloud. */
   isReading: (messageId: string) => boolean;
   stop: () => void;
+  /** Reactive: why the last reading of this message failed, if it did. */
+  errorFor: (messageId: string) => string | undefined;
+  /** Opens Settings › App › Read aloud and clears the failure. */
+  openSettings: () => void;
 }
 
 export interface SubagentsCapability {
