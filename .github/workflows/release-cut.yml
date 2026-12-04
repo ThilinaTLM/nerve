@@ -368,8 +368,11 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
-          if existing="$(gh api "repos/${GH_REPO}/git/ref/tags/${TAG}" -q .object.sha 2>/dev/null)"; then
-            target="$(gh api "repos/${GH_REPO}/git/tags/${existing}" -q .object.sha)"
+          if existing="$(gh api "repos/${GH_REPO}/git/ref/tags/${TAG}" -q '.object.type + " " + .object.sha' 2>/dev/null)"; then
+            read -r type target <<<"${existing}"
+            if [ "${type}" = "tag" ]; then
+              target="$(gh api "repos/${GH_REPO}/git/tags/${target}" -q .object.sha)"
+            fi
             if [ "${target}" != "${SHA}" ]; then
               echo "${TAG} already exists and points at ${target}, not ${SHA}" >&2
               exit 1
@@ -377,8 +380,9 @@ jobs:
             echo "${TAG} already points at ${SHA}"
             exit 0
           fi
-          tag_object="$(gh api "repos/${GH_REPO}/git/tags" -f tag="${TAG}" -f message="Release ${TAG}" -f object="${SHA}" -f type=commit -q .sha)"
-          gh api "repos/${GH_REPO}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${tag_object}" >/dev/null
+          # Lightweight tag: GitHub cannot sign tag objects, but it signs the
+          # API-made release commit, so the tag shows that commit as Verified.
+          gh api "repos/${GH_REPO}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${SHA}" >/dev/null
           echo "Created ${TAG} at ${SHA}"
 
       - name: Create draft GitHub release
