@@ -47,5 +47,6 @@ function setEnabled(enabled: boolean): void {
   checked={toggle.checked}
   disabled={toggle.disabled}
   aria-label="Dictation"
+  data-tour-id="setup-dictation-switch"
   onCheckedChange={setEnabled}
 />

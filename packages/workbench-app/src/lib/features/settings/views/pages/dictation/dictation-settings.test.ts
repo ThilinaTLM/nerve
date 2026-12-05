@@ -60,15 +60,22 @@ describe("transcription settings helpers", () => {
 
   it("says what Automatic resolves to now", () => {
     assert.equal(
-      automaticSummary({ ready: true, model: gpt }, []),
+      automaticSummary(null, { ready: true, model: gpt }, []),
       "Uses GPT-4o Transcribe now",
     );
     assert.equal(
-      automaticSummary({ ready: false, reason: "off", model: small }, [pack()]),
-      "Uses Parakeet TDT 110M (English) now",
+      automaticSummary(null, { ready: false, reason: "off", model: small }, [
+        pack(),
+      ]),
+      "Uses Parakeet TDT 110M now",
     );
     assert.equal(
-      automaticSummary(undefined, []),
+      automaticSummary(null, undefined, []),
+      "Picks the best model you can use",
+    );
+    // The daemon reports the chosen model, not what Automatic would pick.
+    assert.equal(
+      automaticSummary(gpt, { ready: true, model: gpt }, []),
       "Picks the best model you can use",
     );
   });
@@ -121,11 +128,11 @@ describe("transcription settings helpers", () => {
   it("describes local model rows", () => {
     assert.equal(
       localModelSummary(pack()),
-      "Small and fast · 137 MB · CC-BY-4.0",
+      "Small and fast · 137 MB · ~0.7\u00a0GB RAM while loaded · CC\u2011BY\u20114.0",
     );
     assert.equal(
       localModelSummary(pack({ status: "installed", diskBytes: 140_000_000 })),
-      "Installed · 140 MB · CC-BY-4.0",
+      "Installed · 140 MB · ~0.7\u00a0GB RAM while loaded · CC\u2011BY\u20114.0",
     );
     assert.equal(languagesLabel(["en"]), "English");
     assert.equal(languagesLabel(["en", "fr", "de"]), "3 languages");

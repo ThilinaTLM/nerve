@@ -45,6 +45,20 @@ const LOCAL_MODEL_DETAILS: Record<string, string> = {
   "parakeet-tdt-0.6b-v3": "Most accurate",
 };
 
+/**
+ * Memory a local model holds while loaded (measured; the catalog states it
+ * in prose only), so users can weigh it before downloading.
+ */
+const LOCAL_MODEL_MEMORY: Record<string, string> = {
+  "parakeet-tdt-110m-en": "~0.7\u00a0GB RAM while loaded",
+  "parakeet-tdt-0.6b-v3": "~1.6\u00a0GB RAM while loaded",
+};
+
+/** A model row's name: the catalog title without its trailing "(…)" (languages are on the status line). */
+export function localModelName(pack: PackState): string {
+  return pack.title.replace(/\s*\([^)]*\)$/, "");
+}
+
 export function transcriptionModelPacks(
   packs: readonly PackState[],
 ): PackState[] {
@@ -103,15 +117,20 @@ export function modelLabel(
       transcriptionModelOptions.find((option) => option.value === model.id)
         ?.label ?? model.id
     );
-  return packs.find((pack) => pack.id === model.pack)?.title ?? model.pack;
+  const pack = packs.find((item) => item.id === model.pack);
+  return pack ? localModelName(pack) : model.pack;
 }
 
-/** Automatic's status line: what it resolves to now. */
+/**
+ * Automatic's status line: what it resolves to now. The daemon reports only
+ * the model in effect, so with another model chosen it stays generic.
+ */
 export function automaticSummary(
+  setting: TranscriptionModelSelection | null,
   dictation: DictationState | undefined,
   packs: readonly PackState[],
 ): string {
-  return dictation
+  return dictation && !setting
     ? `Uses ${modelLabel(dictation.model, packs)} now`
     : "Picks the best model you can use";
 }
@@ -175,13 +194,13 @@ export function dictationNotice(
   if (pack?.status === "not_installed" || pack?.status === "failed")
     return {
       kind: "download",
-      text: `Download ${pack.title} to turn dictation on.`,
+      text: `Download ${localModelName(pack)} to turn dictation on.`,
       pack,
     };
   if (pack?.status === "unsupported")
     return {
       kind: "unsupported",
-      text: `${pack.title} is not available for this computer's system. Choose another model.`,
+      text: `${localModelName(pack)} is not available for this computer's system. Choose another model.`,
     };
   return undefined;
 }
@@ -221,7 +240,8 @@ export function localModelSummary(pack: PackState): string {
         pack.diskBytes !== undefined
           ? `Installed · ${formatPackBytes(pack.diskBytes)}`
           : "Installed",
-        pack.license,
+        LOCAL_MODEL_MEMORY[pack.id],
+        noBreak(pack.license),
       ]);
     case "downloading":
       return packDownloadingLine(pack);
@@ -232,9 +252,15 @@ export function localModelSummary(pack: PackState): string {
       return joinParts([
         LOCAL_MODEL_DETAILS[pack.id],
         downloadSize(pack),
-        pack.license,
+        LOCAL_MODEL_MEMORY[pack.id],
+        noBreak(pack.license),
       ]);
   }
+}
+
+/** Keeps a licence id such as CC-BY-4.0 on one line when the status line wraps. */
+function noBreak(text: string): string {
+  return text.replaceAll("-", "\u2011");
 }
 
 function downloadSize(pack: PackState): string {

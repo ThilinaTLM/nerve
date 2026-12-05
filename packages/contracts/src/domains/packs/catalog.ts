@@ -97,7 +97,7 @@ const parakeet110m: PackDefinition = {
   version: "1.0",
   title: "Parakeet TDT 110M (English)",
   description:
-    "NVIDIA's small, fast English speech-to-text model with punctuation and capitals. Runs on this computer.",
+    "NVIDIA's small, fast English speech-to-text model with punctuation and capitals. Runs on this computer and uses about 0.7 GB of memory while loaded.",
   license: "CC-BY-4.0",
   source: `huggingface.co/${PARAKEET_110M_REPO}`,
   requires: ["onnxruntime"],
@@ -160,7 +160,7 @@ const parakeetV3: PackDefinition = {
   version: "1.0",
   title: "Parakeet TDT 0.6B v3 (25 languages)",
   description:
-    "NVIDIA's most accurate speech-to-text model; detects 25 European languages by itself. Runs on this computer.",
+    "NVIDIA's most accurate speech-to-text model; detects 25 European languages by itself. Runs on this computer and uses about 1.6 GB of memory while loaded.",
   license: "CC-BY-4.0",
   source: `huggingface.co/${PARAKEET_V3_REPO}`,
   requires: ["onnxruntime"],

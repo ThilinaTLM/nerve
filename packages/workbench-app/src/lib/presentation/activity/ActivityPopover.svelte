@@ -51,7 +51,7 @@ let {
   attention?: Snippet;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Navigate to the conversation behind an item; clicking such an item does this. */
+  /** Open what an item is about (its conversation or settings page); clicking such an item does this. */
   onOpenItem?: (item: NotificationItem) => void;
   onAction?: (
     intent: NotificationAction["intent"],
@@ -134,7 +134,7 @@ $effect(() => {
 
 /** Only items that lead somewhere are clickable; the rest act through their buttons and disclosure. */
 function choose(item: NotificationItem): void {
-  if (item.conversationId) onOpenItem?.(item);
+  if (item.conversationId || item.settingsPage) onOpenItem?.(item);
 }
 
 function entryActions(item: NotificationItem): NotificationEntryAction[] {
@@ -280,7 +280,7 @@ const childLabel = {
     detail={item.detail}
     time={notificationTime(item, now)}
     unread={item.unread}
-    interactive={!!item.conversationId}
+    interactive={!!item.conversationId || !!item.settingsPage}
     progress={item.progress
       ? item.progress.total
         ? Math.min(100, (item.progress.completed / item.progress.total) * 100)

@@ -58,6 +58,7 @@ import {
   languagesLabel,
   languagesList,
   localModelPack,
+  localModelName,
   localModelSummary,
   modelChoiceValue,
   modelFromChoice,
@@ -100,6 +101,9 @@ const uncovered = $derived(
   uncoveredLanguages(transcription.languages, activePack),
 );
 
+/** Between status-line parts; an expression, because markup trims the spaces around a literal one. */
+const separator = " · ";
+
 function save(patch: Partial<TranscriptionSettings>): void {
   saveTranscriptionSettings(settingsDraft, onSettingsChange, patch);
 }
@@ -131,11 +135,6 @@ function unload(): void {
     () => dictationStatus.unload(),
     "Could not unload the model.",
   );
-}
-
-/** Model rows show the name; their languages are on the status line. */
-function modelName(pack: PackState): string {
-  return pack.title.replace(/\s*\([^)]*\)$/, "");
 }
 
 function initialLanguageText(): string {
@@ -238,13 +237,18 @@ function saveVocabulary(): void {
     value={modelChoiceValue(transcription.model)}
     onValueChange={setModel}
     aria-label="Dictation model"
+    data-tour-id="setup-dictation-model"
     class="grid gap-3"
   >
     <PageList ariaLabel="Automatic">
       <PageItem
         title="Automatic"
         select={automaticRadio}
-        summary={automaticSummary(dictationStatus.dictation, controller.packs)}
+        summary={automaticSummary(
+          transcription.model,
+          dictationStatus.dictation,
+          controller.packs,
+        )}
       />
     </PageList>
 
@@ -301,12 +305,12 @@ function saveVocabulary(): void {
             {#snippet radio()}
               <RadioGroup.Item
                 value={`local:${pack.id}`}
-                aria-label={modelName(pack)}
+                aria-label={localModelName(pack)}
                 disabled={pack.status === "unsupported"}
               />
             {/snippet}
             <PageItem
-              title={modelName(pack)}
+              title={localModelName(pack)}
               select={radio}
               muted={pack.status === "unsupported"}
               problem={pack.status === "failed"
@@ -345,19 +349,19 @@ function saveVocabulary(): void {
                 {/if}
               {/snippet}
               {#if pack.status !== "failed"}
-                <p class="truncate text-caption text-muted-foreground">
+                <p class="text-caption text-muted-foreground">
                   {#if languages.length > 1}<HoverTip
                       tip={languagesList(languages)}
                       >{languagesLabel(languages)}</HoverTip
                     >{:else if languages.length === 1}{languagesLabel(
                       languages,
-                    )}{/if}{#if languages.length}&nbsp;·
-                  {/if}{localModelSummary(
+                    )}{/if}{languages.length
+                    ? separator
+                    : ""}{localModelSummary(
                     pack,
-                  )}{#if pack.source && pack.status !== "unsupported"}
-                    <!-- Block content is trimmed; the entity keeps the space. -->&nbsp;·
-                    <PackSourceLink {pack} />
-                  {/if}
+                  )}{#if pack.source && pack.status !== "unsupported"}{separator}<PackSourceLink
+                      {pack}
+                    />{/if}
                 </p>
               {/if}
               {#if progress !== undefined}
@@ -423,7 +427,7 @@ function saveVocabulary(): void {
       <Callout
         layout="block"
         tone="warning"
-        text={`${modelName(activePack)} does not transcribe ${uncovered.map(languageName).join(", ")}. Choose a model that covers ${uncovered.length === 1 ? "it" : "them"}.`}
+        text={`${localModelName(activePack)} does not transcribe ${uncovered.map(languageName).join(", ")}. Choose a model that covers ${uncovered.length === 1 ? "it" : "them"}.`}
       />
     {/if}
   </FieldRow>
@@ -455,7 +459,7 @@ function saveVocabulary(): void {
 
 <ConfirmDialog
   open={!!deleting}
-  title={deleting ? `Delete ${modelName(deleting)}?` : "Delete the model?"}
+  title={deleting ? `Delete ${localModelName(deleting)}?` : "Delete the model?"}
   description={[
     deleting && inEffect(deleting) ? "Dictation turns off." : undefined,
     deleting?.diskBytes !== undefined
