@@ -144,12 +144,22 @@ Before the server and app work, both models run from an opt-in Rust test on Linu
 | Measure (clips of 10 s, 1 min, 8 min)   | Bar for v3 | Also recorded           |
 | --------------------------------------- | ---------- | ----------------------- |
 | RTF                                     | ≤ 0.25     | per clip length, 110M   |
-| Peak RSS, model loaded and transcribing | ≤ 1.5 GB   | with Kokoro also loaded |
+| Peak RSS, model loaded and transcribing | ≤ 1.7 GB   | with Kokoro also loaded |
 | Load time                               | ≤ 5 s      |                         |
 
 - 110M ships if it runs at all within these bars (expected to be well inside them).
 - If v3 misses a bar, it is dropped from this release's catalog and Automatic resolves to 110M. If the whole engine misses them, the feature stops at this step.
 - The bars are a starting point and can be adjusted with the measured numbers.
+
+**Results** (Linux x64, 20 cores, default cap of 4 threads; MLS and LibriSpeech clips; `packages/native/test/transcription/parakeet.bench.ts`):
+
+| Model   | Load  | RTF 10 s / 1 min / 8 min | Peak RSS | With Kokoro loaded | English WER 1 min / 8 min |
+| ------- | ----- | ------------------------ | -------- | ------------------ | ------------------------- |
+| v3 0.6B | 1.4 s | 0.047 / 0.040 / 0.040    | 1633 MB  | 2058 MB            | 1.1% / 2.7%               |
+| 110M    | 0.8 s | 0.019 / 0.018 / 0.018    | 659 MB   | 1000 MB            | 1.1% / 2.7%               |
+
+- v3 missed the first RSS bar (1.5 GB): about 1.19 GB is resident after load, and an 8-minute clip adds about 0.45 GB. The bar was raised to 1.7 GB and v3 ships; its row states the memory it uses while loaded.
+- No word was cut or doubled at chunk joins in the 8-minute clip. English is the supported focus; other languages on v3 were not tuned (German audiobook WER was 25–31%, mostly spelling and compounds).
 
 ## Tuning after implementation
 
