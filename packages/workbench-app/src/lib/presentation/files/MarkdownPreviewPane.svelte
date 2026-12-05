@@ -17,7 +17,6 @@ import {
   FloatingLayer,
   FloatingNotice,
 } from "@nervekit/ui-kit/components/composites/floating-toolbar";
-import { notifyCopyResult } from "@nervekit/ui-kit/browser/notifications";
 import { ScrollArea } from "@nervekit/ui-kit/components/ui/scroll-area";
 import Markdown from "@nervekit/ui-kit/renderers/markdown/Markdown.svelte";
 import type { MermaidMarkdownBlock } from "@nervekit/ui-kit/renderers/mermaid/mermaid-blocks";
@@ -36,6 +35,8 @@ type Props = {
   /** Shown under the content. */
   status?: string;
   readAloud?: DocumentReadAloudCapability;
+  /** Reports the result of copying a code block (the owner shows it). */
+  onCopy?: (ok: boolean, what: string) => void;
   onOpenFile?: (path: string, line?: number) => void;
   onOpenMermaid?: (block: MermaidMarkdownBlock) => void;
 };
@@ -46,6 +47,7 @@ let {
   sourceLineStart,
   status,
   readAloud,
+  onCopy,
   onOpenFile,
   onOpenMermaid,
 }: Props = $props();
@@ -187,7 +189,7 @@ function skip(direction: 1 | -1): void {
             {sourceLineStart}
             {onOpenFile}
             {onOpenMermaid}
-            onCopy={(ok) => notifyCopyResult(ok, "code block")}
+            onCopy={(ok) => onCopy?.(ok, "code block")}
           />
         </div>
       </ContextMenuList>

@@ -1968,6 +1968,7 @@ dependencies = [
  "rquickjs",
  "tar",
  "tokio",
+ "unicode-normalization",
  "windows-sys 0.61.2",
  "zip",
 ]

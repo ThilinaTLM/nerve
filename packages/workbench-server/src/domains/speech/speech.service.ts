@@ -107,16 +107,23 @@ export class SpeechService {
         resolved.unavailable,
       );
     }
-    await this.#takeOver(request.signal);
+    request.signal?.throwIfAborted();
     const local = resolved.engine;
+    // Claim the lock before the first await so concurrent opens queue behind
+    // each other: the newest wins, and each waits for its predecessor.
+    const previous = this.#session;
     const controller = new AbortController();
     let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
     const session = {
       controller,
-      done: new Promise<void>((resolve) => (release = resolve)),
+      // Done once the predecessor is done too, so a superseded waiter never
+      // lets its successor overlap the reading before it.
+      done: Promise.all([previous?.done, released]).then(() => undefined),
     };
     this.#session = session;
     this.#idle.cancel();
+    previous?.controller.abort();
     let closed = false;
     const close = () => {
       if (closed) return;
@@ -125,7 +132,9 @@ export class SpeechService {
       controller.abort();
       if (this.#session === session) this.#session = undefined;
       release();
-      if (this.#engine && this.#state === "ready") this.#idle.schedule();
+      if (this.#engine && this.#state === "ready" && !this.#session) {
+        this.#idle.schedule();
+      }
     };
     // A session stopped before its chunks are read has nothing to wait for.
     let streaming = false;
@@ -141,6 +150,7 @@ export class SpeechService {
     if (request.signal?.aborted) controller.abort();
 
     try {
+      if (previous) await this.#waitFor(previous, request.signal, controller);
       const engine = await this.#ensureLoaded(local, controller.signal);
       const voice = local.voices.includes(request.voice ?? settings.voice ?? "")
         ? (request.voice ?? settings.voice)!
@@ -170,21 +180,18 @@ export class SpeechService {
     }
   }
 
-  /**
-   * One reading at a time, and the newest wins: a new request stops the
-   * running reading (its listener stopped it or moved on) and waits for the
-   * engine to finish the sentence in progress.
-   */
-  async #takeOver(signal: AbortSignal | undefined): Promise<void> {
-    const previous = this.#session;
-    if (!previous) return;
-    previous.controller.abort();
+  /** Waits for the reading this request replaces to stop its sentence in progress. */
+  async #waitFor(
+    previous: { done: Promise<void> },
+    signal: AbortSignal | undefined,
+    own: AbortController,
+  ): Promise<void> {
     const waiting = new AbortController();
-    const released = await Promise.race([
+    const stopped = await Promise.race([
       previous.done.then(() => true),
       sleep(
         TAKE_OVER_TIMEOUT_MS,
-        signal ? AbortSignal.any([waiting.signal, signal]) : waiting.signal,
+        AbortSignal.any([waiting.signal, own.signal]),
       ).then(
         () => false,
         () => false,
@@ -192,12 +199,13 @@ export class SpeechService {
     ]);
     waiting.abort();
     signal?.throwIfAborted();
-    // Another request may have taken over while this one waited.
-    if (!released || this.#session) {
+    if (!stopped) {
       throw new ApplicationError(
         429,
         "SPEECH_BUSY",
-        "Another reading is in progress.",
+        own.signal.aborted
+          ? "A newer reading replaced this one."
+          : "Another reading is in progress.",
         { retryable: true },
       );
     }
@@ -265,7 +273,6 @@ export class SpeechService {
     this.#publish();
     try {
       await engine.load(signal);
-      signal.throwIfAborted();
     } catch (error) {
       this.#engine = undefined;
       await engine.unload().catch(() => undefined);
@@ -287,6 +294,8 @@ export class SpeechService {
     }
     this.#state = "ready";
     this.#publish();
+    // A load that finished anyway stays loaded for the request that replaced this one.
+    signal.throwIfAborted();
     return engine;
   }
 

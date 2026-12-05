@@ -70,7 +70,10 @@ let { controller, settingsDraft, onSettingsChange }: Props = $props();
 
 onMount(() => {
   controller.start();
-  return () => controller.dispose();
+  return () => {
+    controller.dispose();
+    if (speechPlayer.isPlaying(VOICE_PREVIEW_ID)) speechPlayer.stop();
+  };
 });
 
 // Older daemons may not send `speech` yet.

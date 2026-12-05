@@ -240,3 +240,39 @@ void test("a failed load reports failed, then the next request retries", async (
   await drain((await ctx.service.open({ text: "hi" })).chunks());
   assert.equal(ctx.service.status().state, "ready");
 });
+
+void test("concurrent opens load once and never synthesize at the same time", async () => {
+  const ctx = setup();
+  let running = 0;
+  let maxConcurrent = 0;
+  const synthesize = ctx.engine.synthesize.bind(ctx.engine);
+  ctx.engine.synthesize = async function* (text, options) {
+    running += 1;
+    maxConcurrent = Math.max(maxConcurrent, running);
+    try {
+      yield* synthesize(text, options);
+    } finally {
+      running -= 1;
+    }
+  };
+  const opens = [1, 2, 3].map((n) =>
+    ctx.service.open({ text: `t${n}` }).then(
+      (session) => drain(session.chunks()).catch(() => []),
+      (error: { code?: string }) => error.code,
+    ),
+  );
+  await Promise.all(opens);
+  assert.equal(ctx.engine.loads, 1);
+  assert.equal(maxConcurrent, 1);
+  // The newest request wins.
+  assert.equal(ctx.engine.calls.at(-1)?.text, "t3");
+});
+
+void test("a request that is already aborted does not load the model", async () => {
+  const ctx = setup();
+  await assert.rejects(
+    ctx.service.open({ text: "hi", signal: AbortSignal.abort() }),
+    { name: "AbortError" },
+  );
+  assert.equal(ctx.engine.loads, 0);
+});

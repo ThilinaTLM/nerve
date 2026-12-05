@@ -34,6 +34,8 @@ export function createSpeechRoutes(state: SpeechRoutesContext): Hono {
       const session = await state.speech.open({ ...parsed.data, signal });
       const iterator = session.chunks()[Symbol.asyncIterator]();
       let started = false;
+      // Set on cancel or end: nothing may be enqueued or closed after it.
+      let closed = false;
       const stream = new ReadableStream<Uint8Array>({
         async pull(controller) {
           try {
@@ -49,7 +51,9 @@ export function createSpeechRoutes(state: SpeechRoutesContext): Hono {
               return;
             }
             const next = await iterator.next();
+            if (closed) return;
             if (next.done) {
+              closed = true;
               session.close();
               controller.enqueue(encodeSpeechEndFrame());
               controller.close();
@@ -62,6 +66,8 @@ export function createSpeechRoutes(state: SpeechRoutesContext): Hono {
             controller.enqueue(encodeSpeechPcmFrame(samples));
           } catch (error) {
             session.close();
+            if (closed) return;
+            closed = true;
             if (!signal.aborted) {
               controller.enqueue(
                 encodeSpeechErrorFrame({
@@ -78,6 +84,7 @@ export function createSpeechRoutes(state: SpeechRoutesContext): Hono {
           }
         },
         async cancel() {
+          closed = true;
           session.close();
           await iterator.return?.().catch(() => undefined);
         },

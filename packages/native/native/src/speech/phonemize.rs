@@ -1,5 +1,6 @@
 use misaki_rs::fallback::FallbackError;
 use misaki_rs::{Fallback, G2P, Language};
+use unicode_normalization::UnicodeNormalization;
 
 /// Unknown words of at most this many letters are spelled out ("SQL", "cli").
 const MAX_SPELLED_LETTERS: usize = 5;
@@ -50,7 +51,7 @@ impl Fallback for SpellOut {
 
 pub(super) fn spell(word: &str) -> Option<String> {
     let letters: Vec<usize> = word
-        .chars()
+        .nfd()
         .filter(|c| c.is_ascii_alphabetic())
         .map(|c| (c.to_ascii_lowercase() as u8 - b'a') as usize)
         .collect();
@@ -81,10 +82,12 @@ pub(super) struct Phonemizer {
 }
 
 impl Phonemizer {
-    pub(super) fn new() -> Self {
+    /// Builds the American lexicon; the British one too when `british` is set, so
+    /// the first British synthesis does not build it under the engine lock.
+    pub(super) fn new(british: bool) -> Self {
         Self {
             us: Some(Self::build(Language::EnglishUS)),
-            gb: None,
+            gb: british.then(|| Self::build(Language::EnglishGB)),
         }
     }
 
@@ -125,6 +128,8 @@ mod tests {
         assert_eq!(spell("a-b").unwrap(), "ˈA bˈi");
         assert!(spell("tokenizerx").is_none());
         assert!(spell("123").is_none());
+        assert_eq!(spell("café"), spell("cafe"));
+        assert_eq!(spell("Ñé").unwrap(), spell("ne").unwrap());
     }
 
     #[test]
@@ -134,7 +139,7 @@ mod tests {
 
     #[test]
     fn known_and_unknown_words_end_to_end() {
-        let mut p = Phonemizer::new();
+        let mut p = Phonemizer::new(false);
         let known = p.phonemize("Hello world.", false).unwrap();
         assert!(known.contains('h') && known.ends_with('.'), "{known}");
         let mixed = p.phonemize("Run xqz now", false).unwrap();

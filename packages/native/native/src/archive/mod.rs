@@ -8,7 +8,9 @@ pub(crate) const CANCELLED: &str = "cancelled";
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Format {
@@ -47,23 +49,27 @@ pub(crate) fn extract_entry(request: &Request, cancelled: &AtomicBool) -> Result
         .ok_or("The destination has no parent folder")?;
     fs::create_dir_all(directory).map_err(|e| format!("Cannot create destination folder: {e}"))?;
     let temporary = temporary_path(request.destination);
+    // Failing here means the name is taken: the file is not ours, so it is left alone.
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .map_err(|e| format!("Cannot create temporary file: {e}"))?;
     let result = (|| {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
-            .map_err(|e| format!("Cannot create temporary file: {e}"))?;
         let bytes = match request.format {
             Format::Tgz => from_tgz(request, &mut file, cancelled)?,
             Format::Zip => from_zip(request, &mut file, cancelled)?,
         };
         file.flush().map_err(|e| e.to_string())?;
         file.sync_all().map_err(|e| e.to_string())?;
+        Ok(bytes)
+    })()
+    .and_then(|bytes| {
         drop(file);
         fs::rename(&temporary, request.destination)
             .map_err(|e| format!("Cannot move extracted file into place: {e}"))?;
         Ok(bytes)
-    })();
+    });
     if result.is_err() {
         let _ = fs::remove_file(&temporary);
     }
@@ -75,7 +81,11 @@ fn temporary_path(destination: &Path) -> PathBuf {
         .file_name()
         .unwrap_or_default()
         .to_string_lossy();
-    destination.with_file_name(format!(".{name}.{}.tmp", std::process::id()))
+    destination.with_file_name(format!(
+        ".{name}.{}.{}.tmp",
+        std::process::id(),
+        TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+    ))
 }
 
 fn from_tgz(request: &Request, out: &mut File, cancelled: &AtomicBool) -> Result<u64, String> {

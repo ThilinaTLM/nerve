@@ -362,10 +362,13 @@ $effect(() => {
         >
           <div class="message-body">
             {#if node.item.text}
+              <!-- Only finished messages are highlighted; a stable id keeps the attachment from rebuilding per streamed token. -->
+              {@const readingId =
+                node.item.live && !node.item.done ? undefined : node.item.id}
               <div
                 class="message-content"
                 data-quotable={node.item.role === "assistant" ? "" : undefined}
-                {@attach messageActions?.highlightReading?.(node.item.id)}
+                {@attach messageActions?.highlightReading?.(readingId)}
               >
                 <Markdown
                   text={node.item.text}

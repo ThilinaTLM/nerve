@@ -130,7 +130,26 @@ function capLength(sentence: string, maxChars: number): string[] {
     const parts = splitAt(sentence, separator);
     if (parts.length > 1) return packParts(parts, maxChars);
   }
-  return packParts(sentence.split(" "), maxChars, " ");
+  const words = sentence.split(" ");
+  if (words.length === 1) return hardCut(sentence, maxChars);
+  return packParts(words, maxChars, " ");
+}
+
+/** Cuts an unbreakable run (URL, hash, base64) at the cap, keeping surrogate pairs whole. */
+function hardCut(text: string, maxChars: number): string[] {
+  const size = Math.max(1, maxChars);
+  const out: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + size, text.length);
+    if (end < text.length) {
+      const code = text.charCodeAt(end - 1);
+      if (code >= 0xd800 && code <= 0xdbff && end - 1 > start) end -= 1;
+    }
+    out.push(text.slice(start, end));
+    start = end;
+  }
+  return out;
 }
 
 function splitAt(text: string, separator: RegExp): string[] {

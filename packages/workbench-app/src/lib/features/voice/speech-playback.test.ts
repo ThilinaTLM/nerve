@@ -179,4 +179,46 @@ describe("segmentsInRange", () => {
     ]);
     assert.deepEqual(segmentsInRange(segments, { start: 10, end: 11 }), []);
   });
+  it("cancels a stream that did not finish", async () => {
+    let cancelled = false;
+    const bytes = concat([encodeSpeechHeaderFrame(header)]);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    await assert.rejects(
+      readSpeechStream(stream, {
+        onHeader: () => {
+          throw new Error("stop");
+        },
+        onPcm: () => {},
+      }),
+    );
+    assert.equal(cancelled, true);
+  });
+
+  it("drops a mark whose PCM frame is empty", async () => {
+    const marks: number[] = [];
+    await readSpeechStream(
+      body(
+        concat([
+          encodeSpeechHeaderFrame(header),
+          encodeSpeechMarkFrame(0, 5),
+          encodeSpeechPcmFrame(new Int16Array(0)),
+          encodeSpeechPcmFrame(Int16Array.from([1])),
+          encodeSpeechEndFrame(),
+        ]),
+      ),
+      {
+        onHeader: () => {},
+        onMark: (start) => marks.push(start),
+        onPcm: () => {},
+      },
+    );
+    assert.deepEqual(marks, []);
+  });
 });

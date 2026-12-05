@@ -47,6 +47,7 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = [
   "std",
   "load-dynamic",
 ] }
+unicode-normalization = "0.1"
 misaki-rs = { version = "0.11", default-features = false }
 flate2 = { version = "1", default-features = false, features = [
   "rust_backend",

@@ -59,11 +59,63 @@ function unitsOf(reading: SpeakableReading, startBlock: number): Unit[][] {
   return groups;
 }
 
+const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
+
+/** Where to cut `text[start, end)` so the head is at most `max` chars. */
+function cutPoint(
+  text: string,
+  start: number,
+  end: number,
+  max: number,
+): number {
+  const limit = start + max;
+  if (end <= limit) return end;
+  const window = text.slice(start, limit);
+  let cut = -1;
+  for (const match of window.matchAll(
+    /[.!?\u3002\uff01\uff1f\u2026]["'\u201d)\]]*\s+/g,
+  )) {
+    cut = start + match.index + match[0].length;
+  }
+  if (cut <= start) {
+    const space = window.search(/\s\S*$/);
+    cut = space > 0 ? start + space + 1 : -1;
+  }
+  if (cut <= start) {
+    cut = limit;
+    if (isHighSurrogate(text.charCodeAt(cut - 1)) && cut - 1 > start) cut -= 1;
+  }
+  return cut;
+}
+
+/** Cuts units longer than `max` chars into several, each with its share of the segment. */
+function capUnits(text: string, group: Unit[], max: number): Unit[] {
+  return group.flatMap((unit) => {
+    if (unit.end - unit.start <= max) return [unit];
+    const parts: Unit[] = [];
+    for (let at = unit.start; at < unit.end;) {
+      const cut = cutPoint(text, at, unit.end, max);
+      parts.push({
+        start: at,
+        end: cut,
+        segments: unit.segments.map((segment) => ({
+          ...segment,
+          start: at,
+          end: cut,
+        })),
+      });
+      at = cut;
+    }
+    return parts;
+  });
+}
+
 /**
  * Splits a reading, from `startBlock` on, into pieces at block boundaries:
  * the first about `firstChars` long, the rest about `maxChars`. A block
  * longer than a piece is cut between its sentences, never mid-sentence, and
- * no piece exceeds the server's request limit.
+ * a single block or line over the server's request limit is cut at a
+ * sentence, else a word, else a character (never inside a surrogate pair).
  */
 export function splitReading(
   reading: SpeakableReading,
@@ -74,28 +126,31 @@ export function splitReading(
   let current: Unit[] = [];
 
   const limit = () =>
-    pieces.length === 0 ? limits.firstChars : limits.maxChars;
+    Math.min(
+      pieces.length === 0 ? limits.firstChars : limits.maxChars,
+      SPEECH_TEXT_MAX_CHARS,
+    );
   const size = (units: readonly Unit[]) =>
     units.length ? units.at(-1)!.end - units[0]!.start : 0;
   const flush = () => {
     if (!current.length) return;
     const start = current[0]!.start;
-    const end = Math.min(current.at(-1)!.end, start + SPEECH_TEXT_MAX_CHARS);
+    const end = current.at(-1)!.end;
     pieces.push({
       text: reading.text.slice(start, end),
       segments: current
         .flatMap((unit) => unit.segments)
-        .filter((segment) => segment.start < end)
         .map((segment) => ({
           ...segment,
           start: segment.start - start,
-          end: Math.min(segment.end, end) - start,
+          end: segment.end - start,
         })),
     });
     current = [];
   };
 
-  for (const group of unitsOf(reading, startBlock)) {
+  for (const rawGroup of unitsOf(reading, startBlock)) {
+    const group = capUnits(reading.text, rawGroup, SPEECH_TEXT_MAX_CHARS);
     if (current.length && size([...current, ...group]) > limit()) flush();
     if (size(group) <= limit()) {
       current.push(...group);

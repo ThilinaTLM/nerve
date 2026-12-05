@@ -242,3 +242,9 @@ fn extracts_a_zip_entry_and_rejects_symlinks_and_oversize() {
     );
     assert!(!linked.exists());
 }
+
+#[test]
+fn temporary_names_are_unique_per_call() {
+    let destination = Path::new("/tmp/model.bin");
+    assert_ne!(temporary_path(destination), temporary_path(destination));
+}

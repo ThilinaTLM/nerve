@@ -89,3 +89,14 @@ void test("spans point at each chunk in the original text", () => {
   assert.equal(spans[0].start, 0);
   assert.equal(spans.at(-1)!.end, text.length);
 });
+
+void test("an unbreakable run longer than the cap is cut hard without recursing", () => {
+  const token = "a".repeat(2000);
+  const chunks = splitSentences(`See ${token} now.`, { maxChars: 280 });
+  assert.ok(chunks.every((chunk) => chunk.length <= 280));
+  assert.equal(chunks.join("").replace(/\s|See|now\./g, ""), token);
+  const emoji = "😀".repeat(500);
+  const cut = splitSentences(emoji, { maxChars: 281 });
+  assert.equal(cut.join(""), emoji);
+  assert.ok(cut.every((chunk) => !/^[\udc00-\udfff]/.test(chunk)));
+});

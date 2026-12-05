@@ -37,7 +37,7 @@ class DocumentReadAloud implements DocumentReadAloudCapability {
   );
   /** What the current document reading reads. */
   #read: { key: string; markdown: string } | undefined;
-  #watching = false;
+  #stopWatching: (() => void) | undefined;
 
   get ready(): boolean {
     return readAloudReady(settingsSelectors.settingsDraft?.speech);
@@ -172,12 +172,21 @@ class DocumentReadAloud implements DocumentReadAloudCapability {
 
   // Closing the document's tab stops its reading, whichever pane is shown.
   #watchTabs(): void {
-    if (this.#watching) return;
-    this.#watching = true;
-    $effect.root(() => {
+    if (this.#stopWatching) return;
+    let seen = false;
+    this.#stopWatching = $effect.root(() => {
       $effect(() => {
         const source = speechPlayer.source;
-        if (source?.kind !== "document" || !speechPlayer.active) return;
+        if (source?.kind !== "document" || !speechPlayer.active) {
+          // The reading ended: release the watcher (the next one makes a new one).
+          if (seen) {
+            const stop = this.#stopWatching;
+            this.#stopWatching = undefined;
+            queueMicrotask(() => stop?.());
+          }
+          return;
+        }
+        seen = true;
         const open = workspaceSelectors.openFileTabs.some(
           (tab) => documentReadingKey(tab.id) === source.key,
         );

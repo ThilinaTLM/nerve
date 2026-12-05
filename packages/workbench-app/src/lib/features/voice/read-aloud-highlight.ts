@@ -131,6 +131,9 @@ type HighlightRegistry = {
   delete(name: string): void;
 };
 
+/** The highlight the page currently shows, so a view clears only its own. */
+let paintedHighlight: unknown;
+
 function highlightRegistry(): HighlightRegistry | undefined {
   if (typeof CSS === "undefined" || typeof Highlight === "undefined")
     return undefined;
@@ -151,12 +154,18 @@ export function paintReadAloud(
     Boolean(registry),
   );
   if (registry && ranges.length) {
-    registry.set(READ_ALOUD_HIGHLIGHT_NAME, new Highlight(...ranges));
+    paintedHighlight = new Highlight(...ranges);
+    registry.set(READ_ALOUD_HIGHLIGHT_NAME, paintedHighlight);
   }
+  const owned = registry && ranges.length ? paintedHighlight : undefined;
   for (const block of blocks)
     block.setAttribute(READ_ALOUD_BLOCK_ATTRIBUTE, "");
   return () => {
-    registry?.delete(READ_ALOUD_HIGHLIGHT_NAME);
+    // Another view may have painted since: leave its highlight alone.
+    if (owned && paintedHighlight === owned) {
+      registry?.delete(READ_ALOUD_HIGHLIGHT_NAME);
+      paintedHighlight = undefined;
+    }
     for (const block of blocks)
       block.removeAttribute(READ_ALOUD_BLOCK_ATTRIBUTE);
   };

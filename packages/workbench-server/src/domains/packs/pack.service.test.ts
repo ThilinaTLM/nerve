@@ -109,7 +109,10 @@ function serve(url: string, init: RequestInit | undefined): Response {
   return new Response(body);
 }
 
-async function setup(t: TestContext, options: { platform?: string } = {}) {
+async function setup(
+  t: TestContext,
+  options: { platform?: string; stallTimeoutMs?: number } = {},
+) {
   const packsPath = join(await makeTempDir(t), "packs");
   const changes: PackState[] = [];
   const removed: string[] = [];
@@ -127,6 +130,7 @@ async function setup(t: TestContext, options: { platform?: string } = {}) {
     beforeRemove: async (id) => void removed.push(id),
     progressIntervalMs: 0,
     retryDelayMs: 0,
+    stallTimeoutMs: options.stallTimeoutMs,
   });
   return { service, packsPath, changes, removed, extracted };
 }
@@ -358,4 +362,41 @@ void test("a platform without a variant is unsupported", async (t) => {
   assert.throws(() => ctx.service.install("model"), {
     code: "PACK_UNSUPPORTED",
   });
+});
+
+void test("a download that stops receiving bytes is retried", async (t) => {
+  const ctx = await setup(t, { stallTimeoutMs: 30 });
+  let stalled = false;
+  const { calls } = stubFetch(t, (url, init) => {
+    if (!url.endsWith("model.onnx") || stalled) return serve(url, init);
+    stalled = true;
+    return new Promise<Response>((_, reject) =>
+      init?.signal?.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      ),
+    );
+  });
+  ctx.service.install("model");
+  assert.equal((await finished(ctx.service, "model")).status, "installed");
+  assert.equal(calls.filter((c) => c.url.endsWith("model.onnx")).length, 2);
+});
+
+void test("remove refuses a pack that a running download requires", async (t) => {
+  const ctx = await setup(t);
+  stubFetch(t, (url, init) => {
+    if (!url.endsWith("model.onnx")) return serve(url, init);
+    return new Promise<Response>((_, reject) =>
+      init?.signal?.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      ),
+    );
+  });
+  ctx.service.install("rt");
+  await finished(ctx.service, "rt");
+  ctx.service.install("model");
+  await assert.rejects(ctx.service.remove("rt"), {
+    code: "PACK_INSTALL_BUSY",
+  });
+  ctx.service.cancel("model");
+  await finished(ctx.service, "model");
 });

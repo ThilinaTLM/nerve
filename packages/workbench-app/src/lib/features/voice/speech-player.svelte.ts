@@ -1,5 +1,6 @@
 import { notify } from "$lib/application/notifications/notify.svelte";
 import { openSettingsPane } from "$lib/application/settings";
+import { PieceGate } from "./piece-gate";
 import { synthesizeSpeech } from "./speech.api";
 import {
   PlaybackClock,
@@ -137,9 +138,7 @@ class SpeechPlayer {
   }>();
   #frame: number | undefined;
   #heardRange = "";
-  #audiblePiece = -1;
   #blockStart: number | undefined;
-  #waiters: (() => void)[] = [];
   #abort: AbortController | undefined;
   #sources = new Set<AudioBufferSourceNode>();
   #reading = 0;
@@ -334,26 +333,10 @@ class SpeechPlayer {
     this.#frame = undefined;
     this.#timeline.clear();
     this.#heardRange = "";
-    this.#audiblePiece = -1;
     this.#blockStart = undefined;
-    this.#wake();
   }
 
-  #wake(): void {
-    const waiters = this.#waiters;
-    this.#waiters = [];
-    for (const wake of waiters) wake();
-  }
-
-  /** Waits until `ready()` holds or the reading is cut off. */
-  async #until(reading: number, ready: () => boolean): Promise<void> {
-    if (typeof requestAnimationFrame === "undefined") return;
-    while (reading === this.#reading && !ready()) {
-      await new Promise<void>((resolve) => this.#waiters.push(resolve));
-    }
-  }
-
-  /** Follows the audio clock: what chunk is audible now, and so which block. */
+  /** Follows the audio clock for the highlight and block (display only; pacing is `PieceGate`). */
   #follow(
     context: AudioContext,
     job: Job,
@@ -374,7 +357,6 @@ class SpeechPlayer {
       const key = heard ? `${heard.piece}:${heard.start}:${heard.end}` : "";
       if (heard && key !== this.#heardRange) {
         this.#heardRange = key;
-        this.#audiblePiece = heard.piece;
         const segments = segmentsInRange(pieces[heard.piece]!.segments, heard);
         const sourceId = sourceKey(job.source);
         if (job.highlight && sourceId) {
@@ -387,7 +369,6 @@ class SpeechPlayer {
         } else if (block !== undefined && this.#blockStart === undefined) {
           this.#blockStart = context.currentTime;
         }
-        this.#wake();
       }
       this.#frame = requestAnimationFrame(tick);
     };
@@ -427,11 +408,13 @@ class SpeechPlayer {
   ): Promise<void> {
     const current = () => reading === this.#reading;
     const clock = new PlaybackClock();
+    const gate = new PieceGate(
+      () => context.currentTime - (context.outputLatency || 0),
+    );
     try {
       for (let index = 0; index < pieces.length; index += 1) {
         // One piece ahead: request the next once the previous one is audible.
-        if (index > 0)
-          await this.#until(reading, () => this.#audiblePiece >= index - 1);
+        if (index > 0) await gate.untilAudible(index - 1, signal);
         if (!current()) return;
         await this.#streamPiece(
           reading,
@@ -441,6 +424,7 @@ class SpeechPlayer {
           pieces,
           index,
           clock,
+          gate,
         );
         if (!current()) return;
       }
@@ -462,6 +446,7 @@ class SpeechPlayer {
     pieces: readonly ReadingPiece[],
     index: number,
     clock: PlaybackClock,
+    gate: PieceGate,
   ): Promise<void> {
     let sampleRate = 0;
     let mark: { start: number; end: number } | undefined;
@@ -490,6 +475,7 @@ class SpeechPlayer {
         this.#sources.add(source);
         const at = clock.schedule(context.currentTime, buffer.duration);
         source.start(at);
+        gate.started(index, at);
         if (mark)
           this.#timeline.add(at, buffer.duration, { piece: index, ...mark });
         mark = undefined;

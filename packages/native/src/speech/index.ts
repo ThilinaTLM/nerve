@@ -1,5 +1,9 @@
 import { binding } from "../binding/loader.js";
-import type { NativeKokoroEngine, NativeSpeechBinding } from "./binding.js";
+import type {
+  NativeKokoroEngine,
+  NativeSpeechBinding,
+  NativeSpeechCancel,
+} from "./binding.js";
 import type {
   KokoroEngine,
   KokoroEngineOptions,
@@ -25,7 +29,7 @@ export function isAvailable(): boolean {
  */
 async function withSignal<T>(
   signal: AbortSignal | undefined,
-  start: (cancel: { cancel(): void }) => Promise<T>,
+  start: (cancel: NativeSpeechCancel) => Promise<T>,
 ): Promise<T> {
   const Cancel = native.NativeSpeechCancel;
   if (typeof Cancel !== "function")
@@ -58,7 +62,7 @@ export async function loadKokoroEngine(
     throw new Error("Native speech support is not available");
   const { signal, ...rest } = options;
   const handle = await withSignal(signal, (cancel) =>
-    load.call(native, rest, cancel as never),
+    load.call(native, rest, cancel),
   );
   return new Engine(handle);
 }

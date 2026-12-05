@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const SAMPLE_RATE: u32 = 24_000;
 pub(crate) const MAX_TEXT_CHARS: usize = 4_000;
+/// Voice style tables kept in memory; the least recently used one is dropped.
+const MAX_CACHED_VOICES: usize = 8;
 const STYLE_DIM: usize = 256;
 const MIN_SPEED: f32 = 0.25;
 const MAX_SPEED: f32 = 4.0;
@@ -61,6 +63,8 @@ pub(crate) struct Engine {
     session: Session,
     voices_dir: PathBuf,
     voices: HashMap<String, Vec<f32>>,
+    /// Cached voice ids, least recently used first.
+    voice_order: Vec<String>,
     phonemizer: Phonemizer,
 }
 
@@ -105,7 +109,8 @@ impl Engine {
             session,
             voices_dir: options.voices_dir.clone(),
             voices: HashMap::new(),
-            phonemizer: Phonemizer::new(),
+            voice_order: Vec::new(),
+            phonemizer: Phonemizer::new(has_british_voice(&options.voices_dir)),
         })
     }
 
@@ -113,12 +118,19 @@ impl Engine {
         if !valid_voice_id(id) {
             return Err(format!("Unknown voice: {id}"));
         }
-        if !self.voices.contains_key(id) {
+        if self.voices.contains_key(id) {
+            self.voice_order.retain(|v| v != id);
+        } else {
             let path = self.voices_dir.join(format!("{id}.bin"));
             let bytes = std::fs::read(&path).map_err(|_| format!("Unknown voice: {id}"))?;
             let styles = parse_voice(&bytes).map_err(|e| format!("Voice {id} is damaged: {e}"))?;
+            if self.voices.len() >= MAX_CACHED_VOICES && !self.voice_order.is_empty() {
+                let oldest = self.voice_order.remove(0);
+                self.voices.remove(&oldest);
+            }
             self.voices.insert(id.to_string(), styles);
         }
+        self.voice_order.push(id.to_string());
         Ok(&self.voices[id])
     }
 
@@ -170,6 +182,17 @@ impl Engine {
             samples,
         })
     }
+}
+
+/// British voices are named `b*.bin`; only then is the British lexicon worth its memory.
+fn has_british_voice(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with('b') && name.ends_with(".bin")
+        })
+    })
 }
 
 fn err(e: ort::Error) -> String {

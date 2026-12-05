@@ -229,6 +229,7 @@ const showMermaidPreview = $derived(
           ? `Preview truncated${resolved.targetLine ? " around the selected line" : ""}.`
           : undefined}
       readAloud={documentId ? readAloud : undefined}
+      onCopy={notifyCopyResult}
       {onOpenFile}
       {onOpenMermaid}
     />

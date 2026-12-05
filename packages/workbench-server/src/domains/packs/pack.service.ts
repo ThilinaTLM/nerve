@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { sleep } from "@nervekit/primitives";
+import { createDebouncedTask, sleep } from "@nervekit/primitives";
 import { createReadStream, createWriteStream } from "node:fs";
 import {
   mkdir,
@@ -55,6 +55,8 @@ export interface PackServiceDeps {
   downloadAttempts?: number;
   /** Pause before a resumed try, multiplied by the try number (default 1 s). */
   retryDelayMs?: number;
+  /** A download that receives no bytes for this long fails and resumes (default 60 s). */
+  stallTimeoutMs?: number;
 }
 
 interface InstalledPack {
@@ -210,6 +212,16 @@ export class PackService {
         "This pack is downloading. Cancel the download first.",
       );
     }
+    const downloading = this.#active?.plan.find((pack) =>
+      pack.requires.includes(id),
+    );
+    if (downloading) {
+      throw new ApplicationError(
+        409,
+        "PACK_INSTALL_BUSY",
+        `${downloading.title} is downloading and needs ${definition.title}. Cancel the download first.`,
+      );
+    }
     const dependent = this.#deps.catalog.find(
       (pack) => pack.requires.includes(id) && this.#installed.has(pack.id),
     );
@@ -221,9 +233,32 @@ export class PackService {
       );
     }
     await this.#deps.beforeRemove?.(id);
+    // Renaming first is all-or-nothing: Windows refuses to rename a folder
+    // holding a loaded library, so a pack still in use fails here untouched
+    // instead of ending up half deleted. The leftover is swept by the next scan.
+    const folder = join(this.#deps.packsPath, id);
+    const trash = join(this.#deps.packsPath, `${STAGING_PREFIX}removed-${id}`);
+    try {
+      await rm(trash, { recursive: true, force: true });
+      await rename(folder, trash);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw new ApplicationError(
+          409,
+          "PACK_IN_USE",
+          `${definition.title} is still in use and could not be removed. Restart Nerve and try again.`,
+          { retryable: true },
+        );
+      }
+    }
     this.#installed.delete(id);
     this.#failures.delete(id);
-    await rm(join(this.#deps.packsPath, id), { recursive: true, force: true });
+    await rm(trash, { recursive: true, force: true }).catch((error) =>
+      this.#deps.warn?.("Pack folder cleanup failed", {
+        pack: id,
+        error: String(error),
+      }),
+    );
     const state = this.#state(definition);
     this.#deps.onChanged(state);
     return state;
@@ -234,7 +269,7 @@ export class PackService {
     const active = this.#active;
     if (!active) return;
     active.controller.abort();
-    await active.done;
+    await active.done.catch(() => undefined);
   }
 
   #definition(id: PackId): PackDefinition {
@@ -373,7 +408,15 @@ export class PackService {
     }
     if (cancelled) {
       for (const pack of active.plan) {
-        await rm(this.#stagingPath(pack), { recursive: true, force: true });
+        await rm(this.#stagingPath(pack), {
+          recursive: true,
+          force: true,
+        }).catch((error) =>
+          this.#deps.warn?.("Pack staging cleanup failed", {
+            pack: pack.id,
+            error: String(error),
+          }),
+        );
       }
     }
     if (failed) {
@@ -425,12 +468,20 @@ export class PackService {
     const packRoot = join(this.#deps.packsPath, pack.id);
     const target = join(packRoot, pack.version);
     await mkdir(packRoot, { recursive: true });
+    // Versions live in separate folders, so an install never renames over a
+    // folder whose library may be loaded; older versions are removed best-effort.
     await rm(target, { recursive: true, force: true });
     await rename(staging, target);
     for (const entry of await readdir(packRoot)) {
-      if (entry !== pack.version) {
-        await rm(join(packRoot, entry), { recursive: true, force: true });
-      }
+      if (entry === pack.version) continue;
+      await rm(join(packRoot, entry), { recursive: true, force: true }).catch(
+        (error) =>
+          this.#deps.warn?.("Old pack version could not be removed", {
+            pack: pack.id,
+            version: entry,
+            error: String(error),
+          }),
+      );
     }
     this.#installed.set(pack.id, {
       manifest,
@@ -505,6 +556,8 @@ export class PackService {
       } catch (error) {
         const { signal } = active.controller;
         if (signal.aborted || error instanceof HttpDownloadError) throw error;
+        const fatal = describeFatalError(error);
+        if (fatal) throw new Error(fatal, { cause: error });
         if (attempt >= attempts) throw error;
         this.#deps.warn?.("Pack download interrupted; resuming", {
           file: file.path,
@@ -534,42 +587,77 @@ export class PackService {
       active.receivedBytes += offset;
       return;
     }
-    const response = await fetch(file.url, {
-      signal,
-      redirect: "follow",
-      headers: offset > 0 ? { Range: `bytes=${offset}-` } : undefined,
-    });
-    let append = false;
-    if (response.status === 206 && offset > 0) append = true;
-    else if (response.status === 416 && offset > 0) {
-      await unlink(path).catch(() => undefined);
-      return this.#download(file, path, active);
-    } else if (!response.ok) {
-      throw new HttpDownloadError(
-        `Download failed with HTTP ${response.status}.`,
-      );
-    }
-    if (!response.body) throw new Error("Download returned no data.");
-    active.receivedBytes += append ? offset : 0;
-    const publish = () => this.#publishPlan(active, false);
-    async function* count(source: AsyncIterable<Uint8Array>) {
-      for await (const chunk of source) {
-        active.receivedBytes += chunk.byteLength;
-        publish();
-        yield chunk;
-      }
-    }
-    await pipeline(
-      Readable.fromWeb(response.body as never),
-      count,
-      createWriteStream(path, { flags: append ? "a" : "w" }),
-      { signal },
+    // No bytes for the stall timeout aborts this attempt; the caller resumes it.
+    const stalled = new AbortController();
+    const stall = createDebouncedTask(
+      () => stalled.abort(new Error("Download stalled: no data received.")),
+      this.#deps.stallTimeoutMs ?? DOWNLOAD_STALL_MS,
     );
+    const attemptSignal = AbortSignal.any([signal, stalled.signal]);
+    stall.schedule();
+    try {
+      const response = await fetch(file.url, {
+        signal: attemptSignal,
+        redirect: "follow",
+        headers: offset > 0 ? { Range: `bytes=${offset}-` } : undefined,
+      });
+      let append = false;
+      if (response.status === 206 && offset > 0) append = true;
+      else if (response.status === 416 && offset > 0) {
+        await unlink(path).catch(() => undefined);
+        return await this.#download(file, path, active);
+      } else if (!response.ok) {
+        throw new HttpDownloadError(
+          `Download failed with HTTP ${response.status}.`,
+        );
+      }
+      if (!response.body) throw new Error("Download returned no data.");
+      active.receivedBytes += append ? offset : 0;
+      const publish = () => this.#publishPlan(active, false);
+      async function* count(source: AsyncIterable<Uint8Array>) {
+        for await (const chunk of source) {
+          stall.schedule();
+          active.receivedBytes += chunk.byteLength;
+          publish();
+          yield chunk;
+        }
+      }
+      await pipeline(
+        Readable.fromWeb(response.body as never),
+        count,
+        createWriteStream(path, { flags: append ? "a" : "w" }),
+        { signal: attemptSignal },
+      );
+    } catch (error) {
+      if (stalled.signal.aborted && !signal.aborted) {
+        throw new Error("Download stalled: no data received.", {
+          cause: error,
+        });
+      }
+      throw error;
+    } finally {
+      stall.cancel();
+    }
   }
 }
 
 const DOWNLOAD_ATTEMPTS = 5;
 const DOWNLOAD_RETRY_DELAY_MS = 1_000;
+const DOWNLOAD_STALL_MS = 60_000;
+
+/** A local failure retrying cannot fix (disk full, no permission): the message to show, else undefined. */
+function describeFatalError(error: unknown): string | undefined {
+  switch ((error as NodeJS.ErrnoException | undefined)?.code) {
+    case "ENOSPC":
+      return "Not enough disk space to download this pack. Free some space and try again.";
+    case "EACCES":
+    case "EPERM":
+    case "EROFS":
+      return "Nerve cannot write to its packs folder. Check the folder's permissions and try again.";
+    default:
+      return undefined;
+  }
+}
 
 /** The server answered with an error status; retrying will not help. */
 class HttpDownloadError extends Error {}

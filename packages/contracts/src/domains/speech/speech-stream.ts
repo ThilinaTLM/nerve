@@ -12,6 +12,10 @@
  * - `end` (once, last on success): empty payload.
  *
  * Errors before the first frame are ordinary HTTP error responses.
+ *
+ * This HTTP codec lives in contracts, not protocol: it is the speech API's own
+ * response schema (like the other speech wire types), shared by app and server,
+ * and protocol only owns session/RPC transports.
  */
 
 export const SPEECH_STREAM_CONTENT_TYPE = "application/vnd.nerve.speech-stream";
@@ -101,36 +105,69 @@ export function encodeSpeechEndFrame(): Uint8Array {
 
 /** Incremental decoder: feed body chunks as they arrive, get whole frames back. */
 export class SpeechFrameDecoder {
-  #buffer: Uint8Array = new Uint8Array(0);
+  // Pending chunks are kept as a list: only the bytes a frame needs are joined.
+  #chunks: Uint8Array[] = [];
+  #size = 0;
 
   push(chunk: Uint8Array): SpeechFrame[] {
-    this.#buffer = concat(this.#buffer, chunk);
+    if (chunk.byteLength > 0) {
+      this.#chunks.push(chunk.slice());
+      this.#size += chunk.byteLength;
+    }
     const frames: SpeechFrame[] = [];
-    let offset = 0;
-    while (this.#buffer.byteLength - offset >= FRAME_HEADER_BYTES) {
-      const view = new DataView(
-        this.#buffer.buffer,
-        this.#buffer.byteOffset + offset,
-      );
+    while (this.#size >= FRAME_HEADER_BYTES) {
+      const head = this.#take(FRAME_HEADER_BYTES, false);
+      const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
       const type = view.getUint8(0);
       const length = view.getUint32(1, true);
       if (length > SPEECH_FRAME_MAX_BYTES) {
         throw new Error(`Speech frame too large: ${length} bytes.`);
       }
-      const start = offset + FRAME_HEADER_BYTES;
-      if (this.#buffer.byteLength - start < length) break;
-      frames.push(
-        decodePayload(type, this.#buffer.subarray(start, start + length)),
-      );
-      offset = start + length;
+      if (this.#size < FRAME_HEADER_BYTES + length) break;
+      const frame = this.#take(FRAME_HEADER_BYTES + length, true);
+      frames.push(decodePayload(type, frame.subarray(FRAME_HEADER_BYTES)));
     }
-    this.#buffer = this.#buffer.slice(offset);
     return frames;
   }
 
   /** True when bytes of an incomplete frame remain. */
   get hasPartialFrame(): boolean {
-    return this.#buffer.byteLength > 0;
+    return this.#size > 0;
+  }
+
+  /** The first `count` pending bytes (`#size` >= `count`), optionally removed. */
+  #take(count: number, consume: boolean): Uint8Array {
+    const first = this.#chunks[0];
+    if (first.byteLength >= count) {
+      const out = first.subarray(0, count);
+      if (consume) this.#consume(count);
+      return out;
+    }
+    const out = new Uint8Array(count);
+    let filled = 0;
+    for (const chunk of this.#chunks) {
+      if (filled === count) break;
+      const part = chunk.subarray(0, count - filled);
+      out.set(part, filled);
+      filled += part.byteLength;
+    }
+    if (consume) this.#consume(count);
+    return out;
+  }
+
+  #consume(count: number): void {
+    this.#size -= count;
+    let left = count;
+    while (left > 0) {
+      const first = this.#chunks[0];
+      if (first.byteLength <= left) {
+        left -= first.byteLength;
+        this.#chunks.shift();
+      } else {
+        this.#chunks[0] = first.subarray(left);
+        left = 0;
+      }
+    }
   }
 }
 
@@ -181,12 +218,4 @@ function decodePayload(type: number, payload: Uint8Array): SpeechFrame {
     default:
       throw new Error(`Unknown speech frame type ${type}.`);
   }
-}
-
-function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
-  if (a.byteLength === 0) return b.slice();
-  const out = new Uint8Array(a.byteLength + b.byteLength);
-  out.set(a, 0);
-  out.set(b, a.byteLength);
-  return out;
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { skipTarget, splitReading, spokenBlocks } from "./reading-pieces";
+import { SPEECH_TEXT_MAX_CHARS as MAX } from "@nervekit/contracts/speech";
 import { speakableReading } from "./speakable-text";
 
 const para = (n: number, chars: number) =>
@@ -131,5 +132,33 @@ describe("skipping", () => {
     assert.equal(skipTarget([0, 2, 5], [{ block: 5 }], 2, 1, 0), undefined);
     assert.equal(skipTarget([0, 2, 5], [{ block: 5 }], 5, -1, 0), 2);
     assert.equal(skipTarget([], [], 0, 1, 0), undefined);
+  });
+});
+
+describe("splitReading oversized blocks", () => {
+  it("cuts a block over the request limit without losing text or splitting a surrogate pair", () => {
+    const text = `${"😀".repeat(MAX + 10)}`;
+    const pieces = splitReading({
+      text,
+      segments: [
+        { kind: "prose", block: 0, start: 0, end: text.length, sentence: "" },
+      ],
+      headings: [],
+    });
+    assert.ok(pieces.length > 1);
+    assert.equal(pieces.map((p) => p.text).join(""), text);
+    for (const piece of pieces) {
+      assert.ok(piece.text.length <= MAX);
+      assert.doesNotMatch(piece.text, /[\ud800-\udbff]$/);
+      assert.equal(piece.segments[0]!.end, piece.text.length);
+    }
+  });
+
+  it("prefers a sentence boundary", () => {
+    const sentence = `${"a".repeat(MAX / 2 - 10)}. `;
+    const text = sentence.repeat(3);
+    const pieces = splitReading({ text, segments: [], headings: [] });
+    assert.equal(pieces.map((p) => p.text).join(""), text);
+    for (const piece of pieces) assert.match(piece.text, /\. $/);
   });
 });

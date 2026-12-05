@@ -63,6 +63,9 @@ export async function readSpeechStream(
   const decoder = new SpeechFrameDecoder();
   const reader = body.getReader();
   let headerSeen = false;
+  let finished = false;
+  // A mark covers the next PCM frame only; an empty frame uses it up.
+  let pendingMark: { start: number; end: number } | undefined;
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -74,12 +77,17 @@ export async function readSpeechStream(
             handlers.onHeader(frame.header);
             break;
           case "mark":
-            handlers.onMark?.(frame.start, frame.end);
+            pendingMark = { start: frame.start, end: frame.end };
             break;
           case "pcm":
             if (!headerSeen)
               throw new Error("Speech stream sent audio before its header.");
-            if (frame.samples.length > 0) handlers.onPcm(frame.samples);
+            if (frame.samples.length > 0) {
+              if (pendingMark)
+                handlers.onMark?.(pendingMark.start, pendingMark.end);
+              handlers.onPcm(frame.samples);
+            }
+            pendingMark = undefined;
             break;
           case "error":
             throw new SpeechStreamFailure(
@@ -87,12 +95,15 @@ export async function readSpeechStream(
               frame.error.message,
             );
           case "end":
+            finished = true;
             return;
         }
       }
     }
     throw new Error("The speech stream ended early.");
   } finally {
+    // Cancel an unfinished stream so the server drops it (and its lock) now.
+    if (!finished) await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }
