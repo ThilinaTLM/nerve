@@ -165,6 +165,8 @@ export class SpeechService {
         });
       }
       const engine = await this.#ensureLoaded(local, controller.signal);
+      // Replaced while the engine was being checked: answer as cancelled, not with a session.
+      controller.signal.throwIfAborted();
       const voice = local.voices.includes(request.voice ?? settings.voice ?? "")
         ? (request.voice ?? settings.voice)!
         : local.defaultVoice;
