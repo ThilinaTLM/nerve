@@ -13,6 +13,8 @@ import {
  * - Hugging Face files: `GET https://huggingface.co/api/models/<repo>/tree/<commit>/<dir>`
  *   returns `size` and `lfs.oid` (the sha256) per file. URLs must contain the
  *   commit sha, never `main`.
+ * - Parakeet files without an `lfs` entry (`vocab.txt`) are small git files:
+ *   download the pinned URL and hash it.
  * - ONNX Runtime: `GET https://pypi.org/pypi/onnxruntime/<version>/json` lists
  *   each wheel's URL, size and sha256. `entry` is the shared library inside
  *   the wheel (a zip), `onnxruntime/capi/...`.
@@ -26,6 +28,9 @@ import {
 
 export const ONNXRUNTIME_VERSION = "1.31.0";
 export const KOKORO_REVISION = "1939ad2a8e416c0acfeecc08a694d14ef25f2231";
+export const PARAKEET_110M_REVISION =
+  "40cd0e28e787fc8a2635abf5258e0f886b5304a9";
+export const PARAKEET_V3_REVISION = "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce";
 
 const PYPI_FILES = "https://files.pythonhosted.org/packages";
 
@@ -67,6 +72,170 @@ function kokoroFile(
     size,
   };
 }
+
+function parakeetFile(
+  repo: string,
+  revision: string,
+  path: string,
+  sha256: string,
+  size: number,
+) {
+  return {
+    path,
+    url: `https://huggingface.co/${repo}/resolve/${revision}/${path}`,
+    sha256,
+    size,
+  };
+}
+
+const PARAKEET_110M_REPO = "OpenVoiceOS/nvidia-parakeet-tdt_ctc-110m-onnx";
+const PARAKEET_V3_REPO = "istupakov/parakeet-tdt-0.6b-v3-onnx";
+
+const parakeet110m: PackDefinition = {
+  id: "parakeet-tdt-110m-en",
+  kind: "transcription-model",
+  version: "1.0",
+  title: "Parakeet TDT 110M (English)",
+  description:
+    "NVIDIA's small, fast English speech-to-text model with punctuation and capitals. Runs on this computer.",
+  license: "CC-BY-4.0",
+  source: `huggingface.co/${PARAKEET_110M_REPO}`,
+  requires: ["onnxruntime"],
+  transcription: {
+    engine: "parakeet-tdt",
+    files: {
+      encoder: "encoder-model.int8.onnx",
+      decoderJoint: "decoder_joint-model.int8.onnx",
+      preprocessor: "nemo80.onnx",
+      vocab: "vocab.txt",
+    },
+    languages: ["en"],
+  },
+  variants: [
+    {
+      platform: "any",
+      files: [
+        parakeetFile(
+          PARAKEET_110M_REPO,
+          PARAKEET_110M_REVISION,
+          "encoder-model.int8.onnx",
+          "5a7f8c7dcba5b224b967b7b42ce4f1c84e91bc623d0cc76d954c6e0317f1325e",
+          131112569,
+        ),
+        parakeetFile(
+          PARAKEET_110M_REPO,
+          PARAKEET_110M_REVISION,
+          "decoder_joint-model.int8.onnx",
+          "e1b261a5888667e38d8f700d55ea51171117e14b1e2ee5ebd22f2957dc4fe4c8",
+          5367901,
+        ),
+        parakeetFile(
+          PARAKEET_110M_REPO,
+          PARAKEET_110M_REVISION,
+          "vocab.txt",
+          "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10",
+          9953,
+        ),
+        // The repository ships no preprocessor for 80 mel features; this is
+        // the one of the MIT-licensed `onnx-asr` 0.12.0 wheel.
+        {
+          path: "nemo80.onnx",
+          url: `${PYPI_FILES}/6a/60/2fa469a2ee674c35ab48821a1039762ae7b9d0b88188ac1012e779477f76/onnx_asr-0.12.0-py3-none-any.whl`,
+          sha256:
+            "5e7ceca454609819ea7833f61e2302e0c8f6ece4f8a78b66c5daba53cb51de4a",
+          size: 3980006,
+          extract: {
+            format: "zip",
+            entry: "onnx_asr/preprocessors/data/nemo80.onnx",
+          },
+        },
+      ],
+    },
+  ],
+};
+
+const parakeetV3: PackDefinition = {
+  id: "parakeet-tdt-0.6b-v3",
+  kind: "transcription-model",
+  version: "1.0",
+  title: "Parakeet TDT 0.6B v3 (25 languages)",
+  description:
+    "NVIDIA's most accurate speech-to-text model; detects 25 European languages by itself. Runs on this computer.",
+  license: "CC-BY-4.0",
+  source: `huggingface.co/${PARAKEET_V3_REPO}`,
+  requires: ["onnxruntime"],
+  transcription: {
+    engine: "parakeet-tdt",
+    files: {
+      encoder: "encoder-model.int8.onnx",
+      decoderJoint: "decoder_joint-model.int8.onnx",
+      preprocessor: "nemo128.onnx",
+      vocab: "vocab.txt",
+    },
+    languages: [
+      "bg",
+      "hr",
+      "cs",
+      "da",
+      "nl",
+      "en",
+      "et",
+      "fi",
+      "fr",
+      "de",
+      "el",
+      "hu",
+      "it",
+      "lv",
+      "lt",
+      "mt",
+      "pl",
+      "pt",
+      "ro",
+      "sk",
+      "sl",
+      "es",
+      "sv",
+      "ru",
+      "uk",
+    ],
+  },
+  variants: [
+    {
+      platform: "any",
+      files: [
+        parakeetFile(
+          PARAKEET_V3_REPO,
+          PARAKEET_V3_REVISION,
+          "encoder-model.int8.onnx",
+          "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09",
+          652183999,
+        ),
+        parakeetFile(
+          PARAKEET_V3_REPO,
+          PARAKEET_V3_REVISION,
+          "decoder_joint-model.int8.onnx",
+          "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70",
+          18202004,
+        ),
+        parakeetFile(
+          PARAKEET_V3_REPO,
+          PARAKEET_V3_REVISION,
+          "nemo128.onnx",
+          "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
+          139764,
+        ),
+        parakeetFile(
+          PARAKEET_V3_REPO,
+          PARAKEET_V3_REVISION,
+          "vocab.txt",
+          "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+          93939,
+        ),
+      ],
+    },
+  ],
+};
 
 const onnxruntime: PackDefinition = {
   id: "onnxruntime",
@@ -504,4 +673,6 @@ const kokoroV1En: PackDefinition = {
 export const packCatalog: readonly PackDefinition[] = [
   onnxruntime,
   kokoroV1En,
+  parakeet110m,
+  parakeetV3,
 ].map((pack) => packDefinitionSchema.parse(pack));

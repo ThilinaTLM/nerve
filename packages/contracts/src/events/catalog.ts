@@ -6,6 +6,7 @@ import { conversationChannelEvents } from "../domains/core/channel.js";
 import { backgroundJobsEventDefinitions } from "../domains/background-jobs/events.js";
 import { packsEventDefinitions } from "../domains/packs/events.js";
 import { speechEventDefinitions } from "../domains/speech/events.js";
+import { transcriptionEventDefinitions } from "../domains/transcription/events.js";
 import { mcpEventDefinitions } from "../domains/mcp/events.js";
 import { configurationEventDefinitions } from "../domains/configuration/events.js";
 import { z } from "zod";
@@ -58,6 +59,7 @@ const definitions: PublicEventDefinition[] = [
   ...backgroundJobsEventDefinitions,
   ...packsEventDefinitions,
   ...speechEventDefinitions,
+  ...transcriptionEventDefinitions,
   ...completionEventDefinitions,
   ...usageEventDefinitions,
 ];

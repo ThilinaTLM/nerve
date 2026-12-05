@@ -1,235 +1,351 @@
-import { randomUUID } from "node:crypto";
-import type { AudioTranscriptionResponse } from "@nervekit/contracts/transcription";
-import type { TranscriptionSettings } from "@nervekit/contracts/settings";
+import { SerialQueue, type DebounceClock } from "@nervekit/primitives";
+import type {
+  PackDefinition,
+  PackId,
+  PackInstallStatus,
+} from "@nervekit/contracts/packs";
+import type {
+  TranscriptionModel,
+  TranscriptionModelSelection,
+  TranscriptionSettings,
+} from "@nervekit/contracts/settings";
 import {
-  AUDIO_TRANSCRIPTION_MAX_DURATION_MS,
-  audioTranscriptionResponseSchema,
+  TRANSCRIPTION_BEST_CHATGPT_MODEL,
+  TRANSCRIPTION_BEST_LOCAL_PACK,
+  TRANSCRIPTION_ERROR_CODES,
+  TRANSCRIPTION_FALLBACK_LOCAL_PACK,
+  type AudioTranscriptionResponse,
+  type DictationNotReadyReason,
+  type DictationState,
+  type TranscriptionEngineStatus,
+  type TranscriptionStatus,
 } from "@nervekit/contracts/transcription";
 import { ApplicationError } from "../../core/application-error.js";
 import {
-  chatGptAccountIdFromAccessToken,
-  type AuthManager,
-} from "../auth/index.js";
+  ENGINE_IDLE_UNLOAD_MS,
+  OnDemandEngine,
+} from "../voice/on-demand-engine.js";
+import { validateAudioUpload, type AudioUpload } from "./audio-input.js";
+import type {
+  LocalTranscriptionEngine,
+  ResolvedLocalTranscription,
+} from "./local-transcription-engine.js";
+import type { TranscriptionEngine } from "./transcription-engine.js";
 
-const CHATGPT_TRANSCRIBE_URL = "https://chatgpt.com/backend-api/transcribe";
-const OPENAI_CODEX_PROVIDER = "openai-codex";
-const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
-const USER_AGENT =
-  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+export interface TranscriptionServiceDeps {
+  settings(): TranscriptionSettings;
+  catalog: readonly PackDefinition[];
+  /** Install status of a catalog pack on this machine. */
+  packStatus(id: PackId): PackInstallStatus;
+  /** Absolute folder of an installed pack, undefined when not installed. */
+  packDirectory(id: PackId): string | undefined;
+  /** Absolute path of an installed runtime pack's shared library, undefined when not installed. */
+  runtimeLibrary(id: PackId): string | undefined;
+  /** Whether a ChatGPT account is signed in. */
+  chatGptConnected(): Promise<boolean>;
+  createChatGptEngine(model: TranscriptionModel): TranscriptionEngine;
+  createLocalEngine(
+    resolved: ResolvedLocalTranscription,
+  ): LocalTranscriptionEngine;
+  onChanged(status: TranscriptionStatus): void;
+  /** Whether the native transcription domain can run on this machine. */
+  nativeAvailable?(): boolean;
+  clock?: DebounceClock;
+  idleUnloadMs?: number;
+  joinPath(directory: string, relative: string): string;
+  warn?(message: string, context?: Record<string, unknown>): void;
+}
 
-export type NormalizedAudioMime = {
-  mimeType: string;
-  extension: string;
+export const TRANSCRIPTION_IDLE_UNLOAD_MS = ENGINE_IDLE_UNLOAD_MS;
+
+const NOT_READY_MESSAGES: Record<DictationNotReadyReason, string> = {
+  off: "Dictation is turned off. Turn it on in Settings › App › Dictation.",
+  chatgpt_not_connected:
+    "Connect ChatGPT in Settings › Providers to dictate with this model, or pick a model on this computer in Settings › App › Dictation.",
+  model_not_installed:
+    "The dictation model is not downloaded. Download it in Settings › App › Dictation.",
+  model_downloading: "The dictation model is still downloading.",
+  unsupported_platform:
+    "Local dictation is not supported on this computer. Pick a ChatGPT model in Settings › App › Dictation.",
 };
 
-export type AudioTranscriptionInput = {
-  data: Uint8Array;
-  mimeType: string;
-  durationMs?: number;
-};
+/**
+ * Dictation: resolves the model in effect (the setting, or Automatic), reports
+ * whether dictation is ready, and transcribes one clip at a time. Local models
+ * load on demand and unload when idle (see `OnDemandEngine`); a second clip
+ * while one runs is rejected as busy so clients retry.
+ */
+export class TranscriptionService {
+  readonly #deps: TranscriptionServiceDeps;
+  readonly #lifecycle: OnDemandEngine<
+    LocalTranscriptionEngine,
+    ResolvedLocalTranscription
+  >;
+  readonly #publishing = new SerialQueue();
+  #running: { controller: AbortController; done: Promise<void> } | undefined;
+  #lastPublished: string | undefined;
 
-export type TranscriptionRequestField = readonly [name: string, value: string];
-
-export function transcriptionRequestFields(
-  settings: TranscriptionSettings,
-): TranscriptionRequestField[] {
-  const fields: TranscriptionRequestField[] = [["model", settings.model]];
-  if (settings.model === "gpt-transcribe") {
-    for (const language of settings.languages) {
-      fields.push(["languages[]", language]);
-    }
-    for (const term of settings.vocabulary) {
-      fields.push(["keywords[]", term]);
-    }
-    return fields;
-  }
-
-  const context: string[] = [];
-  if (settings.languages.length > 0) {
-    context.push(`Expected languages: ${settings.languages.join(", ")}.`);
-  }
-  if (settings.vocabulary.length > 0) {
-    context.push(
-      `Use these exact spellings when spoken: ${settings.vocabulary.join(", ")}.`,
-    );
-  }
-  if (context.length > 0) fields.push(["prompt", context.join(" ")]);
-  return fields;
-}
-
-export function normalizeAudioMimeType(
-  mimeType: string | undefined,
-): NormalizedAudioMime | undefined {
-  const normalized = (mimeType ?? "").split(";")[0]?.trim().toLowerCase();
-  switch (normalized) {
-    case "audio/webm":
-      return { mimeType: "audio/webm", extension: "webm" };
-    case "audio/mp4":
-    case "audio/m4a":
-    case "audio/x-m4a":
-      return { mimeType: "audio/mp4", extension: "mp4" };
-    case "audio/wav":
-    case "audio/wave":
-    case "audio/x-wav":
-      return { mimeType: "audio/wav", extension: "wav" };
-    case "audio/mpeg":
-    case "audio/x-mpeg":
-      return { mimeType: "audio/mpeg", extension: "mp3" };
-    case "audio/mp3":
-      return { mimeType: "audio/mp3", extension: "mp3" };
-    case "audio/mpga":
-      return { mimeType: "audio/mpga", extension: "mpga" };
-    case "audio/ogg":
-    case "audio/oga":
-      return { mimeType: "audio/ogg", extension: "ogg" };
-    case "audio/flac":
-    case "audio/x-flac":
-      return { mimeType: "audio/flac", extension: "flac" };
-    default:
-      return undefined;
-  }
-}
-
-function estimateDurationMs(sizeBytes: number): number {
-  return Math.max(1, Math.round((sizeBytes * 1000) / 50_000));
-}
-
-export async function transcribeAudioWithChatGptSubscription(
-  auth: AuthManager,
-  input: AudioTranscriptionInput,
-  settings: TranscriptionSettings,
-  options: { signal?: AbortSignal } = {},
-): Promise<AudioTranscriptionResponse> {
-  const { signal } = options;
-  signal?.throwIfAborted();
-  if (input.data.byteLength === 0) {
-    throw new ApplicationError(400, "EMPTY_AUDIO", "Audio upload is empty.");
-  }
-  if (input.data.byteLength > MAX_AUDIO_BYTES) {
-    throw new ApplicationError(
-      413,
-      "AUDIO_TOO_LARGE",
-      "Audio upload is larger than the 25 MB transcription limit.",
-    );
-  }
-
-  const normalized = normalizeAudioMimeType(input.mimeType);
-  if (!normalized) {
-    throw new ApplicationError(
-      400,
-      "UNSUPPORTED_AUDIO_TYPE",
-      `Unsupported audio MIME type: ${input.mimeType || "unknown"}.`,
-    );
-  }
-
-  const credential = await auth.getCredential(OPENAI_CODEX_PROVIDER);
-  signal?.throwIfAborted();
-  if (credential?.type !== "oauth") {
-    throw new ApplicationError(
-      401,
-      "CHATGPT_SUBSCRIPTION_AUTH_REQUIRED",
-      "ChatGPT audio input is not configured. Connect the OpenAI Codex OAuth provider first.",
-    );
-  }
-
-  const accessToken = await auth.getApiKey(OPENAI_CODEX_PROVIDER);
-  signal?.throwIfAborted();
-  if (!accessToken) {
-    throw new ApplicationError(
-      401,
-      "CHATGPT_SUBSCRIPTION_AUTH_REQUIRED",
-      "ChatGPT audio input is not configured. Connect the OpenAI Codex OAuth provider first.",
-    );
-  }
-
-  const accountId = chatGptAccountIdFromAccessToken(accessToken);
-  if (!accountId) {
-    throw new ApplicationError(
-      401,
-      "CHATGPT_ACCOUNT_ID_MISSING",
-      "Could not determine the ChatGPT account id from the stored OAuth access token. Reconnect OpenAI Codex auth.",
-    );
-  }
-
-  const durationMs =
-    input.durationMs ?? estimateDurationMs(input.data.byteLength);
-  if (durationMs > AUDIO_TRANSCRIPTION_MAX_DURATION_MS) {
-    throw new ApplicationError(
-      413,
-      "AUDIO_DURATION_TOO_LONG",
-      "Audio recordings are limited to 8 minutes.",
-    );
-  }
-
-  const audioBuffer = new ArrayBuffer(input.data.byteLength);
-  new Uint8Array(audioBuffer).set(input.data);
-  const file = new Blob([audioBuffer], { type: normalized.mimeType });
-  const form = new FormData();
-  form.append("file", file, `whisper.${normalized.extension}`);
-  form.append("duration_ms", String(Math.max(1, Math.round(durationMs))));
-  for (const [name, value] of transcriptionRequestFields(settings)) {
-    form.append(name, value);
-  }
-
-  signal?.throwIfAborted();
-  const response = await fetch(CHATGPT_TRANSCRIBE_URL, {
-    method: "POST",
-    signal,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "User-Agent": USER_AGENT,
-      Accept: "*/*",
-      "Accept-Language": "en-US,en;q=0.9",
-      Origin: "https://chatgpt.com",
-      Referer: "https://chatgpt.com/",
-      "oai-language": "en-US",
-      "oai-device-id": randomUUID(),
-      "chatgpt-account-id": accountId,
-      "sec-ch-ua": '"Chromium";v="131", "Not(A:Brand";v="24"',
-      "sec-ch-ua-mobile": "?0",
-      "sec-ch-ua-platform": '"Linux"',
-      "sec-fetch-dest": "empty",
-      "sec-fetch-mode": "cors",
-      "sec-fetch-site": "same-origin",
-    },
-    body: form,
-  });
-
-  if (response.status === 401) {
-    throw new ApplicationError(
-      401,
-      "CHATGPT_SUBSCRIPTION_AUTH_REJECTED",
-      "ChatGPT rejected the stored OAuth token. Reconnect OpenAI Codex auth.",
-    );
-  }
-  if (response.status === 429) {
-    throw new ApplicationError(
-      429,
-      "TRANSCRIPTION_RATE_LIMITED",
-      "ChatGPT transcription is rate limited. Try again shortly.",
-    );
-  }
-  if (!response.ok) {
-    const body = await response.text().catch((error: unknown) => {
-      signal?.throwIfAborted();
-      if (error instanceof Error && error.name === "AbortError") throw error;
-      return "";
+  constructor(deps: TranscriptionServiceDeps) {
+    this.#deps = deps;
+    this.#lifecycle = new OnDemandEngine({
+      catalog: deps.catalog,
+      create: (resolved) => deps.createLocalEngine(resolved),
+      isActive: () => this.#running !== undefined,
+      stopActive: async () => {
+        const running = this.#running;
+        running?.controller.abort();
+        await running?.done;
+      },
+      loadFailed: (message) =>
+        new ApplicationError(
+          503,
+          TRANSCRIPTION_ERROR_CODES.engineFailed,
+          `The dictation model could not be loaded: ${message} Check the model in Settings › App › Dictation.`,
+        ),
+      onChanged: () => void this.#publish().catch((error) => this.#warn(error)),
+      warn: (error) => this.#warn(error),
+      clock: deps.clock,
+      idleUnloadMs: deps.idleUnloadMs,
     });
-    throw new ApplicationError(
-      response.status,
-      "TRANSCRIPTION_FAILED",
-      `ChatGPT transcription failed (${response.status}): ${body || response.statusText}`,
+  }
+
+  async status(): Promise<TranscriptionStatus> {
+    const connected = await this.#deps.chatGptConnected();
+    return this.#status(connected);
+  }
+
+  async dictation(): Promise<DictationState> {
+    return (await this.status()).dictation;
+  }
+
+  /** Transcribes one uploaded clip with the model in effect. */
+  async transcribe(
+    upload: AudioUpload,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<AudioTranscriptionResponse> {
+    const { signal } = options;
+    signal?.throwIfAborted();
+    const audio = validateAudioUpload(upload);
+    const settings = this.#deps.settings();
+    if (!settings.enabled) {
+      throw new ApplicationError(
+        409,
+        TRANSCRIPTION_ERROR_CODES.disabled,
+        NOT_READY_MESSAGES.off,
+      );
+    }
+    const connected = await this.#deps.chatGptConnected();
+    signal?.throwIfAborted();
+    const dictation = this.#dictation(settings, connected);
+    if (!dictation.ready) {
+      throw new ApplicationError(
+        409,
+        TRANSCRIPTION_ERROR_CODES.notReady,
+        NOT_READY_MESSAGES[dictation.reason],
+        { details: { reason: dictation.reason } },
+      );
+    }
+    const context = {
+      languages: settings.languages,
+      vocabulary: settings.vocabulary,
+      signal,
+    };
+    const model = dictation.model;
+    if (model.provider === "chatgpt") {
+      return await this.#deps
+        .createChatGptEngine(model.id)
+        .transcribe(audio, context);
+    }
+    const local = this.#resolveLocal(model.pack);
+    if (!local) {
+      throw new ApplicationError(
+        409,
+        TRANSCRIPTION_ERROR_CODES.notReady,
+        NOT_READY_MESSAGES.model_not_installed,
+        { details: { reason: "model_not_installed" } },
+      );
+    }
+    if (this.#running) {
+      throw new ApplicationError(
+        429,
+        TRANSCRIPTION_ERROR_CODES.busy,
+        "Another recording is being transcribed.",
+        { retryable: true },
+      );
+    }
+    const controller = new AbortController();
+    let release!: () => void;
+    const done = new Promise<void>((resolve) => (release = resolve));
+    this.#running = { controller, done };
+    this.#lifecycle.cancelIdle();
+    const onAbort = () => controller.abort(signal?.reason);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      const engine = await this.#lifecycle.ensureLoaded(
+        local,
+        controller.signal,
+      );
+      controller.signal.throwIfAborted();
+      return await engine.transcribe(audio, {
+        ...context,
+        signal: controller.signal,
+      });
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
+      this.#running = undefined;
+      release();
+      this.#lifecycle.scheduleIdle();
+    }
+  }
+
+  /** Drops the loaded local model (waits for a running clip to stop first). */
+  async unload(): Promise<TranscriptionStatus> {
+    await this.#lifecycle.unload();
+    return await this.#publish();
+  }
+
+  /** Re-reads settings, packs and the ChatGPT sign-in: unloads a local model that is no longer in effect. */
+  async reconcile(): Promise<void> {
+    const connected = await this.#deps.chatGptConnected();
+    const { dictation } = this.#status(connected);
+    await this.#lifecycle.reconcile(
+      dictation.ready && dictation.model.provider === "local"
+        ? dictation.model.pack
+        : undefined,
+    );
+    await this.#publish();
+  }
+
+  /** Unloads the engine when it runs from `packId` (the model pack or a pack it requires), before files are deleted. */
+  async releasePack(packId: PackId): Promise<void> {
+    await this.#lifecycle.releasePack(packId);
+  }
+
+  async dispose(): Promise<void> {
+    await this.#lifecycle.unload();
+  }
+
+  #status(connected: boolean): TranscriptionStatus {
+    const dictation = this.#dictation(this.#deps.settings(), connected);
+    const model = dictation.model;
+    if (model.provider === "chatgpt") {
+      return { dictation, engine: { state: "idle" } };
+    }
+    const { state, failure } = this.#lifecycle.stateFor(model.pack);
+    const engine: TranscriptionEngineStatus = {
+      state: state === "not_loaded" ? "idle" : state,
+      packId: model.pack,
+      ...(failure
+        ? { reason: `The dictation model could not be loaded: ${failure}` }
+        : {}),
+    };
+    return { dictation, engine };
+  }
+
+  #dictation(
+    settings: TranscriptionSettings,
+    connected: boolean,
+  ): DictationState {
+    const model = settings.model ?? this.#automaticModel(connected);
+    const fail = (reason: DictationNotReadyReason): DictationState => ({
+      ready: false,
+      reason,
+      model,
+    });
+    if (!settings.enabled) return fail("off");
+    if (model.provider === "chatgpt") {
+      return connected ? { ready: true, model } : fail("chatgpt_not_connected");
+    }
+    if (!this.#supported(model.pack)) return fail("unsupported_platform");
+    const plan = [model.pack, ...this.#required(model.pack)];
+    if (plan.some((id) => this.#deps.packStatus(id) === "downloading")) {
+      return fail("model_downloading");
+    }
+    if (plan.every((id) => this.#deps.packStatus(id) === "installed")) {
+      return { ready: true, model };
+    }
+    return fail("model_not_installed");
+  }
+
+  /**
+   * What Automatic uses now: the best ChatGPT model when signed in, else the
+   * best installed local model, else the best local model offered here.
+   */
+  #automaticModel(connected: boolean): TranscriptionModelSelection {
+    if (connected) {
+      return { provider: "chatgpt", id: TRANSCRIPTION_BEST_CHATGPT_MODEL };
+    }
+    const candidates = [
+      TRANSCRIPTION_BEST_LOCAL_PACK,
+      TRANSCRIPTION_FALLBACK_LOCAL_PACK,
+    ].filter((id) => this.#supported(id));
+    const installed = candidates.find(
+      (id) => this.#deps.packStatus(id) === "installed",
+    );
+    return {
+      provider: "local",
+      pack: installed ?? candidates[0] ?? TRANSCRIPTION_FALLBACK_LOCAL_PACK,
+    };
+  }
+
+  /** Whether the model pack is in the catalog, has a build for this machine, and its runtime does too. */
+  #supported(packId: PackId): boolean {
+    if (this.#deps.nativeAvailable && !this.#deps.nativeAvailable()) {
+      return false;
+    }
+    if (!this.#find(packId)?.transcription) return false;
+    return [packId, ...this.#required(packId)].every(
+      (id) => this.#deps.packStatus(id) !== "unsupported",
     );
   }
 
-  const parsed = audioTranscriptionResponseSchema.parse(await response.json());
-  const text = parsed.text.trim();
-  if (!text) {
-    throw new ApplicationError(
-      502,
-      "EMPTY_TRANSCRIPTION",
-      "ChatGPT returned an empty transcription.",
-    );
+  #find(id: PackId): PackDefinition | undefined {
+    return this.#deps.catalog.find((pack) => pack.id === id);
   }
-  return { text };
+
+  #required(packId: PackId): PackId[] {
+    return [...(this.#find(packId)?.requires ?? [])];
+  }
+
+  #resolveLocal(packId: PackId): ResolvedLocalTranscription | undefined {
+    const pack = this.#find(packId);
+    const files = pack?.transcription?.files;
+    const directory = this.#deps.packDirectory(packId);
+    if (!pack || !files || !directory) return undefined;
+    let runtimeLibraryPath: string | undefined;
+    for (const requiredId of pack.requires) {
+      if (this.#find(requiredId)?.kind !== "runtime") continue;
+      runtimeLibraryPath = this.#deps.runtimeLibrary(requiredId);
+      if (!runtimeLibraryPath) return undefined;
+    }
+    if (!runtimeLibraryPath) return undefined;
+    const path = (relative: string) => this.#deps.joinPath(directory, relative);
+    return {
+      packId,
+      runtimeLibraryPath,
+      encoderPath: path(files.encoder),
+      decoderJointPath: path(files.decoderJoint),
+      preprocessorPath: path(files.preprocessor),
+      vocabPath: path(files.vocab),
+    };
+  }
+
+  /** Publishes the status when it changed; publications keep their order. */
+  #publish(): Promise<TranscriptionStatus> {
+    return this.#publishing.run(async () => {
+      const status = await this.status();
+      const key = JSON.stringify(status);
+      if (key !== this.#lastPublished) {
+        this.#lastPublished = key;
+        this.#deps.onChanged(status);
+      }
+      return status;
+    });
+  }
+
+  #warn(error: unknown): void {
+    this.#deps.warn?.("Transcription engine error", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }

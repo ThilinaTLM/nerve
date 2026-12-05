@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import type { ServerAdapterContexts } from "../../contexts.js";
 type TranscriptionRoutesContext =
   ServerAdapterContexts["http"]["transcription"];
-import { transcribeAudioWithChatGptSubscription } from "../../../domains/transcription/transcription.service.js";
 import { HttpError } from "../errors.js";
 import { routeHandler } from "../responses.js";
 
@@ -47,14 +46,12 @@ export function createTranscriptionRoutes(
       }
 
       const data = new Uint8Array(await uploaded.arrayBuffer());
-      const result = await transcribeAudioWithChatGptSubscription(
-        state.auth,
+      const result = await state.transcription.transcribe(
         {
           data,
           mimeType: uploaded.type,
           durationMs: parseDurationMs(form.get("durationMs")),
         },
-        state.storage.settings.transcription,
         { signal: c.req.raw.signal },
       );
       return c.json(result);

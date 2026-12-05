@@ -86,7 +86,7 @@ transcription: {
 
 - **Automatic (`model: null`)** follows the pattern of `conversationTitles.model`. The server resolves it on every request and in the reported state:
   1. ChatGPT connected → the best ChatGPT transcription model (one constant in contracts, today `gpt-4o-transcribe`).
-  2. Otherwise → the best local model: `parakeet-tdt-0.6b-v3`, or `parakeet-tdt-110m-en` if v3 does not ship (see [benchmark](#benchmark-and-acceptance)) or this platform has no v3 variant.
+  2. Otherwise → the best installed local model (v3, then 110M); if none is installed, the best one offered: `parakeet-tdt-0.6b-v3`, or `parakeet-tdt-110m-en` if v3 does not ship (see [benchmark](#benchmark-and-acceptance)) or this platform has no v3 variant.
 
   So Automatic follows the sign-in: signing out of ChatGPT moves dictation to the local model if it is installed, or makes it not ready otherwise. Picking a model in the list saves it explicitly; the list has an "Automatic" entry to go back.
 - **`enabled` means "the user wants it"**, as with `speech.enabled`. Dictation is **ready** when `enabled` is true and the effective model (explicit or resolved) is usable: a ChatGPT model with ChatGPT connected, or a local model whose pack is installed. Installation is read from `packs/`, never stored in the setting.

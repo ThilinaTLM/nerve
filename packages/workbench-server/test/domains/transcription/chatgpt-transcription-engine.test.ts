@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AuthManager } from "../../../src/domains/auth/index.js";
+import { validateAudioUpload } from "../../../src/domains/transcription/audio-input.js";
 import {
+  ChatGptTranscriptionEngine,
   transcriptionRequestFields,
-  transcribeAudioWithChatGptSubscription,
-} from "../../../src/domains/transcription/transcription.service.js";
+} from "../../../src/domains/transcription/chatgpt-transcription-engine.js";
 
 describe("transcription request fields", () => {
   it("keeps the existing default request free of optional context", () => {
     assert.deepEqual(
-      transcriptionRequestFields({
-        model: "gpt-4o-transcribe",
+      transcriptionRequestFields("gpt-4o-transcribe", {
         languages: [],
         vocabulary: [],
       }),
@@ -20,8 +20,7 @@ describe("transcription request fields", () => {
 
   it("uses structured languages and keywords for gpt-transcribe", () => {
     assert.deepEqual(
-      transcriptionRequestFields({
-        model: "gpt-transcribe",
+      transcriptionRequestFields("gpt-transcribe", {
         languages: ["en", "fr"],
         vocabulary: ["Nerve", "Codex CLI"],
       }),
@@ -37,8 +36,7 @@ describe("transcription request fields", () => {
 
   it("converts 4o context into a prompt", () => {
     assert.deepEqual(
-      transcriptionRequestFields({
-        model: "gpt-4o-mini-transcribe",
+      transcriptionRequestFields("gpt-4o-mini-transcribe", {
         languages: ["en", "de"],
         vocabulary: ["Nerve"],
       }),
@@ -53,16 +51,22 @@ describe("transcription request fields", () => {
   });
 });
 
-const settings = {
-  model: "gpt-4o-transcribe" as const,
-  languages: [],
-  vocabulary: [],
-};
-const input = {
+const model = "gpt-4o-transcribe" as const;
+const input = validateAudioUpload({
   data: new Uint8Array([0, 1, 2, 3]),
   mimeType: "audio/wav",
   durationMs: 300,
-};
+});
+
+function transcribe(
+  authentication: AuthManager,
+  options: { signal?: AbortSignal } = {},
+) {
+  return new ChatGptTranscriptionEngine(authentication, model).transcribe(
+    input,
+    { languages: [], vocabulary: [], ...options },
+  );
+}
 
 function auth(): AuthManager {
   const claims = Buffer.from(
@@ -92,7 +96,7 @@ describe("subscription transcription cancellation", () => {
       assert.equal(headers.get("chatgpt-account-id"), "account-test");
       assert.match(headers.get("Authorization") ?? "", /^Bearer /);
       assert.ok(init?.body instanceof FormData);
-      assert.equal(init.body.get("model"), settings.model);
+      assert.equal(init.body.get("model"), model);
       assert.equal(init.body.get("duration_ms"), "300");
       const file = init.body.get("file");
       assert.ok(file instanceof Blob);
@@ -100,10 +104,7 @@ describe("subscription transcription cancellation", () => {
       assert.deepEqual(new Uint8Array(await file.arrayBuffer()), input.data);
       return Response.json({ text: "  Hello  " });
     });
-    assert.deepEqual(
-      await transcribeAudioWithChatGptSubscription(auth(), input, settings),
-      { text: "Hello" },
-    );
+    assert.deepEqual(await transcribe(auth()), { text: "Hello" });
   });
 
   it("does not read credentials or dispatch when already aborted", async (t) => {
@@ -116,9 +117,7 @@ describe("subscription transcription cancellation", () => {
       throw new Error("Unexpected upstream request");
     });
     await assert.rejects(
-      transcribeAudioWithChatGptSubscription(authentication, input, settings, {
-        signal: controller.signal,
-      }),
+      transcribe(authentication, { signal: controller.signal }),
       { name: "AbortError" },
     );
     assert.equal(credentialMock.mock.callCount(), 0);
@@ -147,12 +146,7 @@ describe("subscription transcription cancellation", () => {
       const fetchMock = t.mock.method(globalThis, "fetch", async () => {
         throw new Error("Unexpected upstream request");
       });
-      const result = transcribeAudioWithChatGptSubscription(
-        authentication,
-        input,
-        settings,
-        { signal: controller.signal },
-      );
+      const result = transcribe(authentication, { signal: controller.signal });
       await startedPromise;
       controller.abort();
       release();
@@ -178,12 +172,7 @@ describe("subscription transcription cancellation", () => {
         dispatched();
       });
     });
-    const result = transcribeAudioWithChatGptSubscription(
-      auth(),
-      input,
-      settings,
-      { signal: controller.signal },
-    );
+    const result = transcribe(auth(), { signal: controller.signal });
     await dispatch;
     controller.abort();
     await assert.rejects(result, { name: "AbortError" });
@@ -220,12 +209,7 @@ describe("subscription transcription cancellation", () => {
           return response;
         },
       );
-      const result = transcribeAudioWithChatGptSubscription(
-        auth(),
-        input,
-        settings,
-        { signal: controller.signal },
-      );
+      const result = transcribe(auth(), { signal: controller.signal });
       await bodyStarted;
       controller.abort();
       await assert.rejects(result, { name: "AbortError" });

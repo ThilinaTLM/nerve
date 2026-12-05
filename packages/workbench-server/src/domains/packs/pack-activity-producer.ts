@@ -5,7 +5,7 @@ import type {
 } from "../activity/activity.service.js";
 
 /**
- * Mirrors user-facing pack downloads (speech models; their runtime downloads
+ * Mirrors user-facing pack downloads (speech and transcription models; their runtime downloads
  * with them) in the Activity inbox: progress, Cancel, Retry, then the outcome.
  * The pack service stays authoritative; this only reports.
  */
@@ -29,7 +29,7 @@ export class PackActivityProducer {
           {
             kind: "packs.install",
             title: `Download ${pack.title}`,
-            settingsPage: "read-aloud",
+            settingsPage: settingsPageFor(pack),
           },
           {
             cancel: async () => {
@@ -61,6 +61,11 @@ export class PackActivityProducer {
       handle.fail({ message: pack.error ?? "The download failed." });
     else handle.cancelled();
   }
+}
+
+/** The Settings page that owns a model pack, so its Activity entry links to it. */
+function settingsPageFor(pack: PackState): string {
+  return pack.kind === "transcription-model" ? "dictation" : "read-aloud";
 }
 
 function formatMegabytes(bytes: number): string {

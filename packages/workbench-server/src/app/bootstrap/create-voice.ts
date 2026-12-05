@@ -9,17 +9,30 @@ import {
   nativeSpeech,
 } from "../../domains/speech/native-speech.js";
 import { SpeechService } from "../../domains/speech/speech.service.js";
+import {
+  ChatGptTranscriptionEngine,
+  OPENAI_CODEX_PROVIDER,
+} from "../../domains/transcription/chatgpt-transcription-engine.js";
+import { LocalTranscriptionEngine } from "../../domains/transcription/local-transcription-engine.js";
+import { nativeTranscription } from "../../domains/transcription/native-transcription.js";
+import { TranscriptionService } from "../../domains/transcription/transcription.service.js";
+import type { AuthManager } from "../../domains/auth/index.js";
 import type { ApplicationLogger } from "../../infrastructure/diagnostics/index.js";
 import type { WorkbenchNoticePublisher } from "../../infrastructure/events/index.js";
 import type { InitializedStorage } from "../../infrastructure/storage-bootstrap/index.js";
 
-/** Packs (downloadable models and runtimes) and the on-demand speech engine built from them. */
-export function createSpeech(deps: {
+/** Packs (downloadable models and runtimes) and the on-demand speech and dictation engines built from them. */
+export function createVoice(deps: {
   storage: InitializedStorage;
   events: WorkbenchNoticePublisher;
   logger: ApplicationLogger;
   activities: ActivityProducerPort;
-}): { packs: PackService; speech: SpeechService } {
+  auth: AuthManager;
+}): {
+  packs: PackService;
+  speech: SpeechService;
+  transcription: TranscriptionService;
+} {
   const { storage, events, logger } = deps;
   const warn = (message: string, context?: Record<string, unknown>) =>
     void logger.warn(message, { context });
@@ -35,6 +48,30 @@ export function createSpeech(deps: {
     joinPath: join,
     warn,
   });
+  const transcription: TranscriptionService = new TranscriptionService({
+    settings: () => storage.settings.transcription,
+    catalog: packCatalog,
+    packStatus: (id) => packs.get(id).status,
+    packDirectory: (id) => packs.installedDirectory(id),
+    runtimeLibrary: (id) => packs.installedLibrary(id),
+    chatGptConnected: async () =>
+      (await deps.auth.getCredential(OPENAI_CODEX_PROVIDER))?.type === "oauth",
+    createChatGptEngine: (model) =>
+      new ChatGptTranscriptionEngine(deps.auth, model),
+    createLocalEngine: (resolved) =>
+      new LocalTranscriptionEngine(resolved, nativeTranscription),
+    onChanged: (status) =>
+      events.publishBestEffort("transcription.changed", status),
+    nativeAvailable: nativeTranscription.isAvailable,
+    joinPath: join,
+    warn,
+  });
+  // Automatic follows the ChatGPT sign-in, so a change of providers can change what is in effect.
+  events.subscribeNotify((event) => {
+    if (event.type === "auth.providers_changed") {
+      void transcription.reconcile().catch((error) => warn(String(error)));
+    }
+  });
   const packs: PackService = new PackService({
     packsPath: storage.paths.packsPath,
     catalog: packCatalog,
@@ -45,11 +82,15 @@ export function createSpeech(deps: {
       packActivities.report(pack);
       if (pack.status === "installed" || pack.status === "not_installed") {
         void speech.reconcile().catch((error) => warn(String(error)));
+        void transcription.reconcile().catch((error) => warn(String(error)));
       }
     },
-    beforeRemove: (id) => speech.releasePack(id),
+    beforeRemove: async (id) => {
+      await speech.releasePack(id);
+      await transcription.releasePack(id);
+    },
     warn,
   });
   const packActivities = new PackActivityProducer(deps.activities, packs);
-  return { packs, speech };
+  return { packs, speech, transcription };
 }

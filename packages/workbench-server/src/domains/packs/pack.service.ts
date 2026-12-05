@@ -369,6 +369,9 @@ export class PackService {
       ...(voices
         ? { voices, defaultVoice: definition.speech?.defaultVoice }
         : {}),
+      ...(definition.transcription
+        ? { languages: [...definition.transcription.languages] }
+        : {}),
     };
   }
 
