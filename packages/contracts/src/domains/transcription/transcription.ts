@@ -100,5 +100,4 @@ export const transcriptionStatusSchema = z
   .strict();
 export type TranscriptionStatus = z.infer<typeof transcriptionStatusSchema>;
 
-export const transcriptionChangedEventSchema = transcriptionStatusSchema;
 export type TranscriptionChangedEvent = TranscriptionStatus;
