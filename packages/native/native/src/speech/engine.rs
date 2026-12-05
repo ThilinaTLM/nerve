@@ -1,11 +1,10 @@
 use super::phonemize::Phonemizer;
 use super::tokens::{SOFT_CHUNK_TOKENS, chunk, encode};
-use ort::environment::Environment;
+use crate::core::onnx::init_runtime;
 use ort::session::Session;
 use ort::value::Tensor;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const SAMPLE_RATE: u32 = 24_000;
@@ -15,9 +14,6 @@ const MAX_CACHED_VOICES: usize = 8;
 const STYLE_DIM: usize = 256;
 const MIN_SPEED: f32 = 0.25;
 const MAX_SPEED: f32 = 4.0;
-
-/// ONNX Runtime can be initialised once per process; later loads must use the same library.
-static RUNTIME: Mutex<Option<(PathBuf, Environment)>> = Mutex::new(None);
 
 pub(crate) struct LoadOptions {
     pub runtime_library: PathBuf,
@@ -29,34 +25,6 @@ pub(crate) struct LoadOptions {
 pub struct Synthesis {
     pub sample_rate: u32,
     pub samples: Vec<i16>,
-}
-
-pub(crate) fn default_threads() -> usize {
-    let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
-    4.min(cores.div_ceil(2)).max(1)
-}
-
-fn init_runtime(library: &Path) -> Result<Environment, String> {
-    let mut guard = RUNTIME.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((path, env)) = guard.as_ref() {
-        return if path == library {
-            Ok(env.clone())
-        } else {
-            Err(format!(
-                "ONNX Runtime is already loaded from {}; it cannot be switched to {} in this process",
-                path.display(),
-                library.display()
-            ))
-        };
-    }
-    let env = ort::init_from(library)
-        .map_err(|e| format!("Cannot load ONNX Runtime from {}: {e}", library.display()))?
-        .with_name("nerve-speech")
-        .with_telemetry(false)
-        .build()
-        .map_err(|e| format!("Cannot initialise ONNX Runtime: {e}"))?;
-    *guard = Some((library.to_path_buf(), env.clone()));
-    Ok(env)
 }
 
 pub(crate) struct Engine {

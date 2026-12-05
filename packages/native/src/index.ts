@@ -7,6 +7,7 @@ export * as files from "./files/index.js";
 export * as image from "./image/index.js";
 export * as sandbox from "./sandbox/index.js";
 export * as speech from "./speech/index.js";
+export * as transcription from "./transcription/index.js";
 export * from "./git/index.js";
 export * from "./monitor/index.js";
 export * from "./process/index.js";

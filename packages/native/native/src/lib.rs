@@ -9,6 +9,7 @@ mod process;
 mod sandbox;
 mod search;
 mod speech;
+mod transcription;
 
 pub use api::*;
 pub use archive::napi::*;
@@ -20,3 +21,4 @@ pub use process::napi::*;
 pub use sandbox::napi::*;
 pub use search::napi::*;
 pub use speech::napi::*;
+pub use transcription::napi::*;

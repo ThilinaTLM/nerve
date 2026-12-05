@@ -13,6 +13,7 @@ const domains = new Set([
   "process",
   "search",
   "speech",
+  "transcription",
 ]);
 
 // Small lexical mask, not a Rust parser: nested comments, ordinary/raw/byte strings,
