@@ -33,7 +33,25 @@ The OpenAI Codex provider uses your ChatGPT subscription's image access and limi
 
 You can also dictate an answer to an agent's question, or use **Quote & dictate** on selected text. Cancel a recording with `Escape` or by right-clicking it.
 
-Voice needs a ChatGPT (OpenAI Codex) sign-in, and audio is uploaded to ChatGPT for transcription. A plain OpenAI API key isn't enough. See [Connect a model](/start/providers/). The model and language and vocabulary hints are in **Settings → App → Dictation**.
+Dictation is off until you switch it on in **Settings → App → Dictation**. Until it's ready, the microphone opens that page instead of recording, and its tooltip says what's missing.
+
+After updating from an earlier version, dictation is off until you switch it on again, even if it worked before. Select the microphone, or open **Settings → App → Dictation**, and turn it on.
+
+### Choose a model
+
+The **Model** list has two groups. **Automatic**, the default, uses ChatGPT when you're signed in and otherwise a model on this computer; the list shows which one it uses now. Pick a model to always use that one.
+
+- **ChatGPT** models upload the audio to ChatGPT for transcription. They need a ChatGPT (OpenAI Codex) sign-in; a plain OpenAI API key isn't enough. See [Connect a model](/start/providers/).
+- **On this computer** models run on the computer running Nerve, work offline and never send audio anywhere. Select **Download** on a model; Nerve also downloads the ONNX Runtime it needs, and turns dictation on when the download finishes.
+
+| Model on this computer | Languages    | Download | Memory while loaded |
+| ---------------------- | ------------ | -------- | ------------------- |
+| Parakeet 110M          | English only | ~137 MB  | ~0.7 GB             |
+| Parakeet 0.6B v3       | 25 languages | ~670 MB  | ~1.6 GB             |
+
+110M is small and fast; v3 is the most accurate and the one to use for other languages. Both add punctuation and capitals. The model loads on your first dictation, stays in memory while you keep dictating, and unloads after 5 idle minutes. **Unload** on the model's row frees the memory sooner. Downloaded models are licensed CC-BY-4.0.
+
+**Languages** and **Vocabulary** are hints. ChatGPT models use both. Models on this computer detect the language themselves and use your vocabulary to fix near misses in the transcript, such as `nerve kit` becoming `NerveKit`. If one transcription is still running, another recording waits and retries on its own.
 
 ## Read a reply aloud
 

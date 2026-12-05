@@ -1,6 +1,8 @@
 # Local dictation (speech-to-text on this computer)
 
-**Status:** Ready for implementation · **Labels:** feature, voice, native, storage
+**Status:** Implemented · **Labels:** feature, voice, native, storage
+
+> Implemented. The current design is in [Voice architecture](../architecture/voice.md); this page keeps the decisions and benchmark.
 
 ## Problem
 
@@ -12,7 +14,7 @@ Dictation only works through the ChatGPT sign-in: every clip goes to OpenAI, it 
 - **Mic gating:** the composer and ask_user mic are enabled by the ChatGPT sign-in (`chatGptAudioConfigured`); without it the title says "Connect ChatGPT to use voice input".
 - **Server:** `POST /api/transcription/audio` (`file`, `durationMs`) → `{ text }`; `domains/transcription/transcription.service.ts` forwards to ChatGPT's transcribe endpoint. No streaming, no operations or events.
 - **Settings:** `transcription` in `config/ui.json`: `model` (`transcriptionModelSchema`: three ChatGPT models, default `gpt-4o-transcribe`), `languages`, `vocabulary`; App › Dictation page.
-- **Reusable from read aloud** ([architecture](../architecture/read-aloud.md)): packs (pinned download, verify, zip `extract`, Activity progress), the ONNX Runtime pack and process-wide `ort` environment in `@nervekit/native`, `SpeechService`'s lifecycle (load on demand, one request at a time, idle unload), the `enabled` + pack-status rule, and the engine status line with Unload.
+- **Reusable from read aloud** ([architecture](../architecture/voice.md)): packs (pinned download, verify, zip `extract`, Activity progress), the ONNX Runtime pack and process-wide `ort` environment in `@nervekit/native`, `SpeechService`'s lifecycle (load on demand, one request at a time, idle unload), the `enabled` + pack-status rule, and the engine status line with Unload.
 
 ## Decisions
 
