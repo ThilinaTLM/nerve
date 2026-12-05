@@ -45,7 +45,6 @@ type Props = {
   onSelect?: (option: string | undefined) => void;
   onText?: (text: string) => void;
   onSubmit?: () => void;
-  onNeedAuth?: () => void;
   onOpenFile?: (path: string, line?: number) => void;
 };
 let {
@@ -64,7 +63,6 @@ let {
   onSelect,
   onText,
   onSubmit,
-  onNeedAuth,
   onOpenFile,
 }: Props = $props();
 
@@ -129,7 +127,7 @@ const voiceBusyElsewhere = $derived(
     voice && voiceTarget && voice.session.isBusyForOtherTarget(voiceTarget),
   ),
 );
-const chatGptAudioConfigured = $derived(Boolean(voice?.chatGptConfigured()));
+const setupTitle = $derived(voice?.setupTitle());
 const supportsAudioRecording = $derived(Boolean(voice?.session.isSupported()));
 const micShortcut = voice?.micShortcutLabel;
 const micDisabled = $derived(
@@ -149,8 +147,8 @@ const micTitle = $derived(
         ? `Stop recording${micShortcut ? ` (${micShortcut})` : ""} — Esc or right-click to cancel (${formatElapsedClock(voice.session.elapsedMs)} / ${formatElapsedClock(voice.session.maxDurationMs)})`
         : voiceBusyElsewhere
           ? "Voice recording is active elsewhere"
-          : !chatGptAudioConfigured
-            ? "Connect ChatGPT to use voice input"
+          : setupTitle
+            ? setupTitle
             : micShortcut
               ? `Record voice answer (${micShortcut})`
               : "Record voice answer",
@@ -223,8 +221,8 @@ function toggleVoice() {
     return;
   }
   if (micDisabled) return;
-  if (!recording && !chatGptAudioConfigured) {
-    onNeedAuth?.();
+  if (!recording && setupTitle) {
+    voice.openSettings();
     return;
   }
   detailRequested = true;
@@ -423,9 +421,7 @@ function pick(label: string | undefined) {
             {transcribing}
             disabled={micDisabled}
             title={micTitle}
-            idleLabel={chatGptAudioConfigured
-              ? "Record voice answer"
-              : "Connect ChatGPT to use voice input"}
+            idleLabel={setupTitle ?? "Record voice answer"}
             shortcutAria={voice.micShortcutAria}
             onToggle={toggleVoice}
             onContextMenu={cancelVoice}

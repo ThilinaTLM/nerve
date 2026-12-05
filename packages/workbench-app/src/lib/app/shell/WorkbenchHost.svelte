@@ -17,6 +17,7 @@ import WorkbenchStatusBarHost from "$lib/app/shell/WorkbenchStatusBarHost.svelte
 import WorkbenchTitlebarHost from "$lib/app/shell/WorkbenchTitlebarHost.svelte";
 import { createLaunchCatalogActivity } from "$lib/app/composition/registrations/launch-catalog-activity.svelte";
 import { createAccountsActivity } from "$lib/app/composition/registrations/accounts-activity.svelte";
+import { createDictationStatusActivity } from "$lib/app/composition/registrations/dictation-status-activity.svelte";
 import { panelViewDescriptors } from "$lib/app/composition/registries/panel-registry";
 import { responsive } from "$lib/app/shell/responsive.svelte";
 import {
@@ -49,6 +50,7 @@ import { workspaceState } from "$lib/application/workspace/workspace-state.svelt
 
 const launchActivity = createLaunchCatalogActivity();
 createAccountsActivity();
+createDictationStatusActivity();
 createExtensionUiSync(() => workspaceSelectors.activeProject?.id);
 const extensionPanels = $derived(
   extensionPanelDescriptors(

@@ -74,7 +74,6 @@ const controller = $derived(shared ?? own);
       onSelect={(option) => controller.update(question.id, { option })}
       onText={(text) => controller.update(question.id, { text })}
       onSubmit={() => void controller.send()}
-      onNeedAuth={() => (controller.authDialogOpen = true)}
       {onOpenFile}
     />
   {/each}

@@ -230,6 +230,7 @@ const openExtensionPageTab = (extensionId: string, pageId: string) =>
   {:else if page.id === "dictation"}
     <!-- Same check that enables the composer microphone; unknown until providers load. -->
     <DictationSettingsPage
+      controller={controllers.dictationController}
       {settingsDraft}
       {onSettingsChange}
       signedIn={authProviders.length

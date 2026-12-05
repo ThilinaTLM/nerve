@@ -37,10 +37,10 @@ Add **local models** next to the ChatGPT ones. Transcription runs after the user
 
 Both are CC-BY-4.0 (attribution shown on the model row and in the licence notices), with punctuation and capitals built in. Parakeet v3 averages 6.3% WER on the Open ASR set and detects the language itself.
 
-| Pack                   | Files (int8 ONNX)                                                                                                       | Download | Source (pinned revision)                                     |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------ |
-| `parakeet-tdt-110m-en` | `encoder-model.int8.onnx` 131 MB, `decoder_joint-model.int8.onnx` 5 MB, `vocab.txt`; `nemo80.onnx` (see below)          | ~137 MB  | `OpenVoiceOS/nvidia-parakeet-tdt_ctc-110m-onnx` @ `40cd0e28` |
-| `parakeet-tdt-0.6b-v3` | `encoder-model.int8.onnx` 652 MB, `decoder_joint-model.int8.onnx` 18 MB, `nemo128.onnx`, `vocab.txt`                    | ~670 MB  | `istupakov/parakeet-tdt-0.6b-v3-onnx` @ `8f23f0c0`           |
+| Pack                   | Files (int8 ONNX)                                                                                              | Download | Source (pinned revision)                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------ |
+| `parakeet-tdt-110m-en` | `encoder-model.int8.onnx` 131 MB, `decoder_joint-model.int8.onnx` 5 MB, `vocab.txt`; `nemo80.onnx` (see below) | ~137 MB  | `OpenVoiceOS/nvidia-parakeet-tdt_ctc-110m-onnx` @ `40cd0e28` |
+| `parakeet-tdt-0.6b-v3` | `encoder-model.int8.onnx` 652 MB, `decoder_joint-model.int8.onnx` 18 MB, `nemo128.onnx`, `vocab.txt`           | ~670 MB  | `istupakov/parakeet-tdt-0.6b-v3-onnx` @ `8f23f0c0`           |
 
 - **The 110M model takes 80 mel features** (`config.json`: `features_size: 80`, `subsampling_factor: 8`), v3 takes 128. The 110M repo ships no preprocessor, so its pack takes `nemo80.onnx` (89,473 bytes, sha256 `7ab6b0d1f57832e56f59aa7cab4289de50df7f8d5296cdfd281d9c9b7b8d73e0`) from the `onnx-asr` 0.12.0 wheel on PyPI (MIT, ~4 MB download) with the catalog's existing zip `extract` (`entry: onnx_asr/preprocessors/data/nemo80.onnx`), as the ONNX Runtime pack does. Every file stays pinned by URL, size and sha256.
 - Both packs require the existing `onnxruntime` pack. The page describes the 110M model as small and fast for English, and v3 as the best accuracy and the one for other languages.
@@ -89,6 +89,7 @@ transcription: {
   2. Otherwise → the best installed local model (v3, then 110M); if none is installed, the best one offered: `parakeet-tdt-0.6b-v3`, or `parakeet-tdt-110m-en` if v3 does not ship (see [benchmark](#benchmark-and-acceptance)) or this platform has no v3 variant.
 
   So Automatic follows the sign-in: signing out of ChatGPT moves dictation to the local model if it is installed, or makes it not ready otherwise. Picking a model in the list saves it explicitly; the list has an "Automatic" entry to go back.
+
 - **`enabled` means "the user wants it"**, as with `speech.enabled`. Dictation is **ready** when `enabled` is true and the effective model (explicit or resolved) is usable: a ChatGPT model with ChatGPT connected, or a local model whose pack is installed. Installation is read from `packs/`, never stored in the setting.
 - **Off by default for every home.** The release's single migration step rewrites `transcription.model`: the old default `gpt-4o-transcribe` becomes `null` (Automatic), any other ChatGPT model becomes `{ provider: "chatgpt", id }`. `enabled` is left unset (false). Existing ChatGPT users switch dictation on again; the release notes say so.
 - Pressing **Download** on a local model saves that model and `enabled: true` together, so it works as soon as the download finishes; before that, dictation is not ready and nothing fails silently. Cancel or Delete of the effective model's pack saves `enabled: false`.
@@ -140,11 +141,11 @@ Before the server and app work, both models run from an opt-in Rust test on Linu
 - **Peak memory (RSS):** how much RAM the daemon grows by while the model is loaded and transcribing. It is held until the idle unload.
 - **Load time:** the extra delay on the first dictation after start or unload.
 
-| Measure (clips of 10 s, 1 min, 8 min)    | Bar for v3 | Also recorded           |
-| ---------------------------------------- | ---------- | ----------------------- |
-| RTF                                      | ≤ 0.25     | per clip length, 110M   |
-| Peak RSS, model loaded and transcribing  | ≤ 1.5 GB   | with Kokoro also loaded |
-| Load time                                | ≤ 5 s      |                         |
+| Measure (clips of 10 s, 1 min, 8 min)   | Bar for v3 | Also recorded           |
+| --------------------------------------- | ---------- | ----------------------- |
+| RTF                                     | ≤ 0.25     | per clip length, 110M   |
+| Peak RSS, model loaded and transcribing | ≤ 1.5 GB   | with Kokoro also loaded |
+| Load time                               | ≤ 5 s      |                         |
 
 - 110M ships if it runs at all within these bars (expected to be well inside them).
 - If v3 misses a bar, it is dropped from this release's catalog and Automatic resolves to 110M. If the whole engine misses them, the feature stops at this step.

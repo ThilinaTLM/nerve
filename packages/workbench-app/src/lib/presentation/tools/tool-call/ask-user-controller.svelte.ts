@@ -43,7 +43,6 @@ export class AskUserController {
   submitting = $state<"answer" | "dismiss" | undefined>();
   transcribingForSend = $state(false);
   error = $state<string | undefined>();
-  authDialogOpen = $state(false);
   // The locally submitted resolution bridges the gap between a successful RPC
   // and the authoritative tool result arriving through durable events.
   #resolution = $state<
@@ -68,7 +67,6 @@ export class AskUserController {
         this.submitting = undefined;
         this.transcribingForSend = false;
         this.error = undefined;
-        this.authDialogOpen = false;
       });
     });
     $effect(() => {
