@@ -35,12 +35,15 @@ const catalog = [runtime as unknown as PackDefinition, kokoro];
 
 class FakeEngine implements SpeechEngine {
   loads = 0;
+  loadGate: Promise<void> | undefined;
   unloads = 0;
   failLoad: Error | undefined;
   calls: Array<{ text: string } & SpeechSynthesisOptions> = [];
   gate: Promise<void> | undefined;
-  async load(): Promise<void> {
+  async load(signal?: AbortSignal): Promise<void> {
     this.loads += 1;
+    await this.loadGate;
+    signal?.throwIfAborted();
     if (this.failLoad) throw this.failLoad;
   }
   async *synthesize(
@@ -275,4 +278,56 @@ void test("a request that is already aborted does not load the model", async () 
     { name: "AbortError" },
   );
   assert.equal(ctx.engine.loads, 0);
+});
+
+void test("a request replacing one during the first load shares that load", async () => {
+  const ctx = setup();
+  let finishLoad!: () => void;
+  ctx.engine.loadGate = new Promise<void>((resolve) => (finishLoad = resolve));
+  const first = ctx.service.open({ text: "one" });
+  const firstResult = first.then(
+    () => "opened",
+    (error: { name?: string; code?: string }) => error.code ?? error.name,
+  );
+  await Promise.resolve();
+  const second = ctx.service.open({ text: "two" });
+  finishLoad();
+  assert.notEqual(await firstResult, "opened");
+  const chunks = await drain((await second).chunks());
+  assert.equal(chunks.length, 2);
+  assert.equal(ctx.engine.loads, 1);
+  assert.equal(ctx.service.status().state, "ready");
+});
+
+void test("a takeover that times out keeps the running reading as the one to wait for", async () => {
+  const ctx = setup();
+  let running = 0;
+  let maxConcurrent = 0;
+  const synthesize = ctx.engine.synthesize.bind(ctx.engine);
+  ctx.engine.synthesize = async function* (text, options) {
+    running += 1;
+    maxConcurrent = Math.max(maxConcurrent, running);
+    try {
+      yield* synthesize(text, options);
+    } finally {
+      running -= 1;
+    }
+  };
+  let finishSentence!: () => void;
+  ctx.engine.gate = new Promise<void>((resolve) => (finishSentence = resolve));
+  const p = await ctx.service.open({ text: "slow" });
+  const reading = p.chunks()[Symbol.asyncIterator]();
+  await reading.next();
+  const pending = reading.next();
+  const b = ctx.service.open({ text: "b" });
+  await Promise.resolve();
+  await ctx.clock.advance(5_000);
+  await assert.rejects(b, { code: "SPEECH_BUSY" });
+  const c = ctx.service.open({ text: "c" });
+  await Promise.resolve();
+  assert.equal(running, 1);
+  finishSentence();
+  await pending.catch(() => undefined);
+  await drain((await c).chunks());
+  assert.equal(maxConcurrent, 1);
 });

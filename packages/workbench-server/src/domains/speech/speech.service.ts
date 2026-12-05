@@ -51,6 +51,14 @@ export class SpeechService {
   #state: EngineState = "not_loaded";
   #failure: string | undefined;
   #session: { controller: AbortController; done: Promise<void> } | undefined;
+  /** The model load in progress, owned by the service (see `#ensureLoaded`). */
+  #loading:
+    | {
+        packId: string;
+        controller: AbortController;
+        promise: Promise<SpeechEngine>;
+      }
+    | undefined;
   #lastPublished: string | undefined;
 
   constructor(deps: SpeechServiceDeps) {
@@ -150,7 +158,12 @@ export class SpeechService {
     if (request.signal?.aborted) controller.abort();
 
     try {
-      if (previous) await this.#waitFor(previous, request.signal, controller);
+      if (previous) {
+        await this.#waitFor(previous, request.signal, controller, () => {
+          // The replaced reading is still running: it stays the one to wait for.
+          if (this.#session === session) this.#session = previous;
+        });
+      }
       const engine = await this.#ensureLoaded(local, controller.signal);
       const voice = local.voices.includes(request.voice ?? settings.voice ?? "")
         ? (request.voice ?? settings.voice)!
@@ -185,6 +198,7 @@ export class SpeechService {
     previous: { done: Promise<void> },
     signal: AbortSignal | undefined,
     own: AbortController,
+    stillRunning: () => void,
   ): Promise<void> {
     const waiting = new AbortController();
     const stopped = await Promise.race([
@@ -200,6 +214,7 @@ export class SpeechService {
     waiting.abort();
     signal?.throwIfAborted();
     if (!stopped) {
+      stillRunning();
       throw new ApplicationError(
         429,
         "SPEECH_BUSY",
@@ -214,6 +229,9 @@ export class SpeechService {
   /** Drops the loaded model (waits for a running reading to stop first). */
   async unload(): Promise<SpeechStatus> {
     this.#idle.cancel();
+    const loading = this.#loading;
+    loading?.controller.abort();
+    await loading?.promise.catch(() => undefined);
     const session = this.#session;
     session?.controller.abort();
     await session?.done;
@@ -254,13 +272,51 @@ export class SpeechService {
     await this.unload();
   }
 
+  /**
+   * The loaded engine for `local`. The load belongs to the service, not to the
+   * request that started it: a request that is cancelled only stops waiting,
+   * so a request replacing it during the first load shares that load.
+   */
   async #ensureLoaded(
     local: ResolvedLocalEngine,
     signal: AbortSignal,
   ): Promise<SpeechEngine> {
+    signal.throwIfAborted();
     if (this.#engine?.packId === local.packId && this.#state === "ready") {
       return this.#engine.engine;
     }
+    if (this.#loading?.packId !== local.packId) this.#startLoad(local);
+    const loading = this.#loading!.promise;
+    return await new Promise<SpeechEngine>((resolve, reject) => {
+      const onAbort = () => reject(signal.reason);
+      signal.addEventListener("abort", onAbort, { once: true });
+      loading
+        .then(resolve, reject)
+        .finally(() => signal.removeEventListener("abort", onAbort));
+    });
+  }
+
+  #startLoad(local: ResolvedLocalEngine): void {
+    const controller = new AbortController();
+    const entry = {
+      packId: local.packId,
+      controller,
+      promise: this.#load(local, controller.signal),
+    };
+    this.#loading = entry;
+    // Nobody may be waiting any more (all requests cancelled); never unhandled.
+    entry.promise
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.#loading === entry) this.#loading = undefined;
+        if (this.#state === "ready" && !this.#session) this.#idle.schedule();
+      });
+  }
+
+  async #load(
+    local: ResolvedLocalEngine,
+    signal: AbortSignal,
+  ): Promise<SpeechEngine> {
     if (this.#engine && this.#engine.packId !== local.packId) {
       const old = this.#engine;
       this.#engine = undefined;
@@ -273,8 +329,9 @@ export class SpeechService {
     this.#publish();
     try {
       await engine.load(signal);
+      signal.throwIfAborted();
     } catch (error) {
-      this.#engine = undefined;
+      if (this.#engine?.engine === engine) this.#engine = undefined;
       await engine.unload().catch(() => undefined);
       if (signal.aborted) {
         this.#state = "not_loaded";
@@ -294,8 +351,6 @@ export class SpeechService {
     }
     this.#state = "ready";
     this.#publish();
-    // A load that finished anyway stays loaded for the request that replaced this one.
-    signal.throwIfAborted();
     return engine;
   }
 
