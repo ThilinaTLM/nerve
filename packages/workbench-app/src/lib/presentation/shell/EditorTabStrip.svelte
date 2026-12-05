@@ -16,6 +16,7 @@ import ContextMenu, {
 } from "@nervekit/ui-kit/components/composites/context-menu-list";
 import { StatusDot } from "@nervekit/ui-kit/components/composites/status-dot";
 import ConversationActivityIndicator from "../conversations/ConversationActivityIndicator.svelte";
+import ReadingBarsIcon from "../transcript/ReadingBarsIcon.svelte";
 import type {
   NewTabMenuSection,
   WorkbenchTabIdentity,
@@ -439,6 +440,15 @@ function menuItems(tab: WorkbenchTabModel, index: number): ContextMenuItem[] {
               class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
               >{tab.label}</span
             >
+            {#if tab.reading}
+              <span
+                class="inline-flex flex-none text-primary"
+                title="Reading aloud · click to return"
+              >
+                <ReadingBarsIcon class="size-3" aria-hidden="true" />
+                <span class="sr-only">Reading aloud</span>
+              </span>
+            {/if}
             {#if tab.draft}
               <span
                 class="draft-dot"

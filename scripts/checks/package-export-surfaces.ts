@@ -44,6 +44,8 @@ export const packageExportSurfaces: Readonly<Record<string, string[]>> =
       "./subagents",
       "./storage",
       "./maintenance",
+      "./packs",
+      "./speech",
       "./background-jobs",
       "./launch-definitions",
       "./mcp",

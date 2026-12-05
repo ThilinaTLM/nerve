@@ -186,6 +186,20 @@ export const platformMethodHandlers: WorkbenchMethodHandlerMapFor<PlatformMethod
     "backgroundJobs.runNow": (state, params) => ({
       job: state.backgroundJobs.runNow(params.jobId),
     }),
+    "packs.list": (state) => ({ packs: state.packs.list() }),
+    "packs.install": (state, params) => ({
+      pack: state.packs.install(params.id),
+    }),
+    "packs.cancel": (state, params) => ({
+      pack: state.packs.cancel(params.id),
+    }),
+    "packs.remove": async (state, params) => ({
+      pack: await state.packs.remove(params.id),
+    }),
+    "speech.status": (state) => ({ status: state.speech.status() }),
+    "speech.unload": async (state) => ({
+      status: await state.speech.unload(),
+    }),
     "maintenance.get": (state) => ({ operation: state.maintenance.get() }),
     "maintenance.cancel": async (state, params) => ({
       operation: await state.maintenance.cancel(params.operationId),
@@ -273,6 +287,7 @@ async function updateSettings(
   const settings = await writeSettings(state.storage, patch);
   applyTunnelOnSave(state, patch, settings);
   await publishSettingsChanged(state.events, settings);
+  if (patch.speech) await state.speech.reconcile();
   return { settings };
 }
 

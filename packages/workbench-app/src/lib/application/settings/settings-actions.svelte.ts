@@ -58,7 +58,11 @@ function targetSettingsPage(
 ) {
   // Project-only pages (Launch, Trust) exist only while a project is open.
   const target = resolveSettingsTarget(
-    settingsScopeForPage(Boolean(workspaceState.selectedProjectId), pageId),
+    settingsScopeForPage(
+      Boolean(workspaceState.selectedProjectId),
+      pageId,
+      options.item,
+    ),
     {
       pageId,
       item: options.item,
@@ -243,6 +247,9 @@ function mergeSettingsPatch(
   }
   if (base?.ui || patch.ui) {
     next.ui = { ...(base?.ui ?? {}), ...(patch.ui ?? {}) };
+  }
+  if (base?.speech || patch.speech) {
+    next.speech = { ...(base?.speech ?? {}), ...(patch.speech ?? {}) };
   }
   if (base?.desktop || patch.desktop) {
     next.desktop = { ...(base?.desktop ?? {}), ...(patch.desktop ?? {}) };

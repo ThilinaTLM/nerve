@@ -2,6 +2,7 @@ import TextCursorInput from "@lucide/svelte/icons/text-cursor-input";
 import type { Component } from "svelte";
 import KeyRound from "@lucide/svelte/icons/key-round";
 import Timer from "@lucide/svelte/icons/timer";
+import AudioLines from "@lucide/svelte/icons/audio-lines";
 import Bell from "@lucide/svelte/icons/bell";
 import Bot from "@lucide/svelte/icons/bot";
 import CloudCog from "@lucide/svelte/icons/cloud-cog";
@@ -55,6 +56,8 @@ const icons: Record<string, Component> = {
   models: ListChecks,
   workbench: Monitor,
   notifications: Bell,
+  dictation: Mic,
+  "read-aloud": AudioLines,
   suggestions: Lightbulb,
   storage: HardDrive,
   "background-jobs": Timer,
@@ -65,7 +68,6 @@ const icons: Record<string, Component> = {
 
 /** Row icons of sub-pages, by sub-page id. */
 export const settingsSubpageIcons: Record<string, Component> = {
-  voice: Mic,
   titles: TextCursorInput,
   shortcuts: Keyboard,
   activity: History,
@@ -86,7 +88,9 @@ const surfacePageIds: readonly string[] = settingsNavLayout.flatMap(
 
 /** Moved ids go to their new page; stale or foreign ids fall back to General. */
 export function resolveSurfacePageId(pageId: string | undefined): string {
-  const moved = settingsRedirects.find((r) => r.from.pageId === pageId);
+  const moved = settingsRedirects.find(
+    (r) => r.from.pageId === pageId && !r.from.item,
+  );
   const id = moved?.to.pageId ?? pageId;
   return id && surfacePageIds.includes(id) ? id : "general";
 }

@@ -111,6 +111,8 @@ export type WorkbenchTabModel = WorkbenchTabIdentity & {
   status?: WorkbenchTabStatus;
   toggle?: WorkbenchTabToggle;
   draft?: boolean;
+  /** The tab's document is being read aloud. */
+  reading?: boolean;
 };
 
 export type WorkbenchTabReorderHandler = (

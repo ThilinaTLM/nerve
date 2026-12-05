@@ -4,6 +4,11 @@ import {
   subagentToolNames,
 } from "../tools/subagent-tools.js";
 import { z } from "zod";
+import {
+  defaultSpeechSettings,
+  speechSettingsPatchSchema,
+  speechSettingsSchema,
+} from "../speech/speech.js";
 import { applicationLogLevelSchema } from "../logs/logs.js";
 import { modelSelectionSchema, thinkingLevelSchema } from "../models/models.js";
 import {
@@ -355,6 +360,7 @@ export const settingsSchema = z.object({
     model: null,
   }),
   transcription: transcriptionSettingsSchema,
+  speech: speechSettingsSchema.default(defaultSpeechSettings),
   compaction: autoCompactionSettingsSchema,
   logging: z.object({
     level: applicationLogLevelSchema,
@@ -399,6 +405,7 @@ export const defaultSettings: Settings = {
     languages: [],
     vocabulary: [],
   },
+  speech: defaultSpeechSettings,
   compaction: {
     auto: true,
     profile: "balanced",
@@ -469,6 +476,7 @@ export const updateSettingsRequestSchema = z.strictObject({
       vocabulary: z.array(transcriptionVocabularyTermSchema).max(50).optional(),
     })
     .optional(),
+  speech: speechSettingsPatchSchema.optional(),
   logging: z
     .object({
       level: applicationLogLevelSchema.optional(),

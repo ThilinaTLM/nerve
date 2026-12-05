@@ -28,6 +28,8 @@ import type { AgentConfigurationService } from "../infrastructure/configuration/
 import type { agentConfigurationOperations } from "../infrastructure/configuration/agent-configuration/scoped-configuration-operations.js";
 import type { ActivityService } from "../domains/activity/activity.service.js";
 import type { BackgroundJobService } from "../domains/background-jobs/background-jobs.service.js";
+import type { PackService } from "../domains/packs/pack.service.js";
+import type { SpeechService } from "../domains/speech/speech.service.js";
 import type { MaintenanceService } from "../domains/maintenance/maintenance.service.js";
 import type { ApplicationConfigurationSnapshot } from "@nervekit/contracts/settings";
 import type { NerveSkillCatalog } from "../builtin-skills/index.js";
@@ -72,6 +74,8 @@ export interface AdapterInfrastructure {
   storageUsage: StorageUsageService;
   maintenance: MaintenanceService;
   backgroundJobs: BackgroundJobService;
+  packs: PackService;
+  speech: SpeechService;
   activities: ActivityService;
   latestRelease: LatestReleaseService;
   secrets: SecretProvider;
@@ -286,6 +290,7 @@ export function createServerAdapterContexts(
         auth: infrastructure.auth,
         storage: infrastructure.storage,
       },
+      speech: { speech: infrastructure.speech },
       logs: { logger: infrastructure.logger },
       launchLogs: { launches: services.launches },
       filesystem: {

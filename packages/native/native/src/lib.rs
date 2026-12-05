@@ -1,4 +1,5 @@
 mod api;
+mod archive;
 mod core;
 mod files;
 mod git;
@@ -7,8 +8,10 @@ mod monitor;
 mod process;
 mod sandbox;
 mod search;
+mod speech;
 
 pub use api::*;
+pub use archive::napi::*;
 pub use files::napi::*;
 pub use git::napi::*;
 pub use image::napi::*;
@@ -16,3 +19,4 @@ pub use monitor::napi::*;
 pub use process::napi::*;
 pub use sandbox::napi::*;
 pub use search::napi::*;
+pub use speech::napi::*;

@@ -7,11 +7,13 @@ import type {
   ComposerReferenceSource,
 } from "$lib/presentation/composer/composer-editor-completions";
 
+import type { Attachment } from "svelte/attachments";
 import type { SubagentRef } from "$lib/presentation/tools/views/subagent-live";
 import type {
   ToolCallDetails,
   ToolCallResultChunk,
 } from "$lib/presentation/view-models/conversation";
+import type { TranscriptItem } from "$lib/presentation/state/transcript-types";
 import type { Component } from "svelte";
 import { getContext, setContext } from "svelte";
 
@@ -61,6 +63,40 @@ export interface VoiceInputCapability {
   micShortcutAria?: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Host-provided Svelte component.
   AudioAuthDialog: Component<any>;
+}
+
+/**
+ * The speaker under an assistant message. `setup`: read aloud is not on yet,
+ * so the click opens its settings; `preparing`: audio is on its way;
+ * `reading`: the click stops it; `failed`: the last reading of this message
+ * failed and the click opens Read aloud settings.
+ */
+export type ReadAloudActionStatus =
+  | "setup"
+  | "idle"
+  | "preparing"
+  | "reading"
+  | "failed";
+
+export type ReadAloudAction = {
+  status: ReadAloudActionStatus;
+  /** Why the last reading failed (`failed`). */
+  error?: string;
+  /** Not activatable, e.g. the message is not saved yet. */
+  disabled?: boolean;
+  activate: () => void;
+};
+
+/** The action row under each finished assistant message. */
+export interface MessageActionsCapability {
+  /** Copies the message Markdown; false when the clipboard refused. */
+  copy: (item: TranscriptItem) => Promise<boolean>;
+  /** Quotes the whole message in the composer. */
+  quote: (item: TranscriptItem) => void;
+  /** Reactive: the message's speaker; undefined hides it. */
+  readAloud: (item: TranscriptItem) => ReadAloudAction | undefined;
+  /** Attachment for the element holding the message's rendered Markdown: highlights what is read aloud. */
+  highlightReading?: (messageId: string | undefined) => Attachment<HTMLElement>;
 }
 
 export interface SubagentsCapability {
@@ -123,6 +159,8 @@ export interface ConversationUiCapabilities {
   openConversation?: (conversationId: string) => void;
   /** Voice input integration for the ask-user card. */
   voice?: VoiceInputCapability;
+  /** Copy, Quote and Read aloud under finished assistant messages. */
+  messageActions?: MessageActionsCapability;
   /** Composer-grade reply input (paste image, completions, file drop) for the ask-user card. */
   askReply?: AskReplyComposerCapability;
   /** Reactive answer drafts shared across card lifetimes. */

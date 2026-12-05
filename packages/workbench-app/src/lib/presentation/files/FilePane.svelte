@@ -1,8 +1,8 @@
 <script lang="ts">
+import { untrack } from "svelte";
 import { Callout } from "@nervekit/ui-kit/components/composites/callout";
 import FileText from "@lucide/svelte/icons/file-text";
 import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-import Markdown from "@nervekit/ui-kit/renderers/markdown/Markdown.svelte";
 import ImageViewer from "@nervekit/ui-kit/renderers/media/ImageViewer.svelte";
 import { FloatingNotice } from "@nervekit/ui-kit/components/composites/floating-toolbar";
 import { isRenderedContentEmpty } from "@nervekit/ui-kit/display/file-display";
@@ -20,6 +20,11 @@ import type {
   HtmlPreviewViewModel,
 } from "./file-pane-contracts.js";
 import HtmlPreviewPane from "./HtmlPreviewPane.svelte";
+import MarkdownPreviewPane from "./MarkdownPreviewPane.svelte";
+import type {
+  DocumentReadAloudCapability,
+  ReadAloudDocument,
+} from "./document-read-aloud.js";
 
 let {
   view,
@@ -35,6 +40,8 @@ let {
   onHtmlResourceMessage,
   onRetryHtmlPreview,
   onShowSource,
+  documentId,
+  readAloud,
 }: {
   view?: FilePaneViewModel;
   onOpenFile?: (path: string, line?: number) => void;
@@ -50,6 +57,10 @@ let {
   onRetryHtmlPreview?: () => void;
   /** Switches a rendered file to its source, e.g. from an empty preview. */
   onShowSource?: () => void;
+  /** The file tab's id, which keys a Markdown document's reading. */
+  documentId?: string;
+  /** Read aloud in the Markdown preview; without it the preview has none. */
+  readAloud?: DocumentReadAloudCapability;
 } = $props();
 
 const resolved = $derived(view ? resolveFilePaneModel(view) : undefined);
@@ -76,6 +87,28 @@ const svgPreviewSrc = $derived(
   rendered && resolved?.renderKind === "svg"
     ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(previewText)}`
     : undefined,
+);
+// The Markdown document of this tab, also while its source is shown: a
+// changed draft or reloaded file stops its reading.
+const markdownDocument = $derived.by((): ReadAloudDocument | undefined => {
+  if (file?.type !== "text" || resolved?.renderKind !== "markdown")
+    return undefined;
+  return {
+    id: documentId ?? file.path,
+    title: file.name,
+    markdown: previewText,
+    frontmatter: (file.lineStart ?? 1) === 1,
+  };
+});
+$effect(() => {
+  const document = markdownDocument;
+  if (document && documentId && readAloud)
+    untrack(() => readAloud.track(document));
+});
+const showMarkdownPreview = $derived(
+  Boolean(markdownDocument) &&
+    resolved?.displayMode === "rendered" &&
+    !view?.error,
 );
 const showMermaidPreview = $derived(
   file?.type === "text" &&
@@ -185,6 +218,21 @@ const showMermaidPreview = $derived(
       fileName={file.name.replace(/\.[^.]+$/, "")}
       unsaved={view?.dirty}
     />
+  {:else if showMarkdownPreview && markdownDocument && file?.type === "text" && resolved}
+    <MarkdownPreviewPane
+      document={markdownDocument}
+      linkBasePath={resolved.linkBasePath}
+      sourceLineStart={file.lineStart ?? 1}
+      status={view?.dirty
+        ? "Previewing unsaved changes."
+        : file.truncated
+          ? `Preview truncated${resolved.targetLine ? " around the selected line" : ""}.`
+          : undefined}
+      readAloud={documentId ? readAloud : undefined}
+      onCopy={notifyCopyResult}
+      {onOpenFile}
+      {onOpenMermaid}
+    />
   {:else}
     <ScrollArea class="min-h-0 min-w-0" viewportClass="p-4" orientation="both">
       {#if !view}
@@ -215,30 +263,6 @@ const showMermaidPreview = $derived(
           >
           <p class="m-0 max-w-xl text-ui">{view.error}</p>
         </div>
-      {:else if file?.type === "text" && resolved?.renderKind === "markdown"}
-        <div class="mx-auto max-w-6xl px-1 pb-16 pt-0.5">
-          <Markdown
-            text={view?.draft ?? file.text ?? ""}
-            trimCodeBlocks={false}
-            frontmatter={(file.lineStart ?? 1) === 1}
-            linkBasePath={resolved.linkBasePath}
-            sourceLineStart={file.lineStart ?? 1}
-            {onOpenFile}
-            {onOpenMermaid}
-            onCopy={(ok) => notifyCopyResult(ok, "code block")}
-          />
-        </div>
-        {#if view?.dirty}
-          <p class="mt-4 text-ui text-muted-foreground">
-            Previewing unsaved changes.
-          </p>
-        {:else if file.truncated}
-          <p class="mt-4 text-ui text-muted-foreground">
-            Preview truncated{resolved.targetLine
-              ? " around the selected line"
-              : ""}.
-          </p>
-        {/if}
       {:else}
         <div
           class="grid min-h-72 place-items-center content-center gap-1.5 text-center text-muted-foreground"

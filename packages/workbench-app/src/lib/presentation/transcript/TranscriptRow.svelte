@@ -27,6 +27,8 @@ import type { TranscriptEntranceMotion } from "./transcript-entry-motion";
 import TranscriptContextMenu from "./TranscriptContextMenu.svelte";
 import { HeightFollow } from "@nervekit/ui-kit/components/composites/height-follow";
 import { getConversationMotionBudget } from "./conversation-motion-context.svelte";
+import { getConversationUiCapabilities } from "../context.svelte";
+import MessageActions from "./MessageActions.svelte";
 
 type Props = {
   node: TranscriptDisplayNode;
@@ -155,6 +157,16 @@ const messageState = $derived.by<"running" | "complete" | "static">(() => {
   }
   return "static";
 });
+
+const messageActions = getConversationUiCapabilities().messageActions;
+// Finished assistant replies get the Copy / Quote / Read aloud row.
+const showMessageActions = $derived(
+  Boolean(messageActions) &&
+    node.kind === "message" &&
+    node.item.role === "assistant" &&
+    !(node.item.live && !node.item.done) &&
+    Boolean(node.item.text.trim()),
+);
 
 // Markdown uses callback identity to retain its lazy Mermaid enhancement. Keep
 // this handler stable so unrelated transcript updates do not remount diagrams.
@@ -346,12 +358,17 @@ $effect(() => {
         <article
           class={`transcript-entry ${node.item.role} ${node.item.live ? "streaming" : ""}`}
           data-state={messageState}
+          data-actions={showMessageActions ? "" : undefined}
         >
           <div class="message-body">
             {#if node.item.text}
+              <!-- Only finished messages are highlighted; a stable id keeps the attachment from rebuilding per streamed token. -->
+              {@const readingId =
+                node.item.live && !node.item.done ? undefined : node.item.id}
               <div
                 class="message-content"
                 data-quotable={node.item.role === "assistant" ? "" : undefined}
+                {@attach messageActions?.highlightReading?.(readingId)}
               >
                 <Markdown
                   text={node.item.text}
@@ -373,6 +390,9 @@ $effect(() => {
                 class="mt-2 whitespace-pre-wrap break-words rounded-md border border-destructive-strong bg-destructive-subtle p-3 font-mono text-ui text-destructive">{node.item.errorMessage.trim()}</pre>
             {/if}
           </div>
+          {#if showMessageActions && messageActions}
+            <MessageActions item={node.item} actions={messageActions} />
+          {/if}
         </article>
       </TranscriptContextMenu>
     {/if}
@@ -391,6 +411,11 @@ $effect(() => {
   max-width: 100%;
   padding: 0.75rem;
   border-bottom: 0;
+}
+
+/* The action row brings its own button padding below the text. */
+.transcript-entry[data-actions] {
+  padding-bottom: 0.25rem;
 }
 
 .message-body {

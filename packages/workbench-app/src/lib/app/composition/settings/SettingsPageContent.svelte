@@ -47,10 +47,12 @@ import { AccountSignInFlow } from "$lib/features/settings/views/pages/accounts/a
 import BackgroundJobsSettingsPage from "$lib/features/settings/views/pages/background-jobs/BackgroundJobsSettingsPage.svelte";
 import StorageSettingsPage from "$lib/features/settings/views/pages/storage/StorageSettingsPage.svelte";
 import SystemSettingsPage from "$lib/features/settings/views/pages/system/SystemSettingsPage.svelte";
-import VoiceSettingsPage from "$lib/features/settings/views/pages/voice/VoiceSettingsPage.svelte";
+import DictationSettingsPage from "$lib/features/settings/views/pages/dictation/DictationSettingsPage.svelte";
 import ExtensionsSettingsPage from "$lib/features/settings/views/pages/extensions/ExtensionsSettingsPage.svelte";
 import WorkbenchSettingsPage from "$lib/features/settings/views/pages/workbench/WorkbenchSettingsPage.svelte";
 import { contributionsOf, openExtensionPage } from "$lib/features/extension-ui";
+import { ReadAloudSettings } from "$lib/features/voice";
+import { hasChatGptAudioAuth } from "$lib/features/audio";
 import { workspaceState } from "$lib/application/workspace/workspace-state.svelte";
 import type { SettingsScopeTarget } from "$lib/features/settings/registry/settings-scope";
 import type { SettingsPageControllers } from "./settings-page-controllers.svelte";
@@ -151,7 +153,7 @@ const skillItem = $derived.by(() => {
     ? { scope: match[1] as "user" | "project", name: match[2] }
     : { scope: "project" as const, name: itemId };
 });
-// The open sub-page (Voice, Shortcuts…), when the item is one.
+// The open sub-page (Titles, Shortcuts…), when the item is one.
 const subpage = $derived(
   itemId
     ? page.subpages?.find((candidate) => candidate.id === itemId)
@@ -184,8 +186,6 @@ const openExtensionPageTab = (extensionId: string, pageId: string) =>
       {models}
       {authProviders}
     />
-  {:else if subpage.id === "voice"}
-    <VoiceSettingsPage {settingsDraft} {onSettingsChange} />
   {:else if subpage.id === "shortcuts"}
     <ShortcutsSettingsPage />
   {:else if subpage.id === "custom-providers" || subpage.id === "custom-models"}
@@ -227,6 +227,21 @@ const openExtensionPageTab = (extensionId: string, pageId: string) =>
     />
   {:else if page.id === "notifications"}
     <NotificationsSettingsPage {settingsDraft} {onSettingsChange} />
+  {:else if page.id === "dictation"}
+    <!-- Same check that enables the composer microphone; unknown until providers load. -->
+    <DictationSettingsPage
+      {settingsDraft}
+      {onSettingsChange}
+      signedIn={authProviders.length
+        ? hasChatGptAudioAuth(authProviders)
+        : undefined}
+    />
+  {:else if page.id === "read-aloud"}
+    <ReadAloudSettings
+      controller={controllers.readAloudController}
+      {settingsDraft}
+      {onSettingsChange}
+    />
   {:else if page.id === "general"}
     <GeneralSettingsPage
       projectId={layerProjectId}

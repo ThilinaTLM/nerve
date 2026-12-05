@@ -5,12 +5,14 @@ import ts from "typescript";
 import { CliError, defineCli } from "../../../scripts/cli/main.ts";
 
 const domains = new Set([
+  "archive",
   "files",
   "git",
   "image",
   "monitor",
   "process",
   "search",
+  "speech",
 ]);
 
 // Small lexical mask, not a Rust parser: nested comments, ordinary/raw/byte strings,

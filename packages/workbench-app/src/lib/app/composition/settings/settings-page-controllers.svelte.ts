@@ -10,6 +10,7 @@ import { PermissionsPageController } from "$lib/features/settings/views/pages/pe
 import { ExtensionsPageController } from "$lib/features/settings/views/pages/extensions/extensions-page-controller.svelte";
 import { ScopedModelsController } from "$lib/features/settings/views/pages/models/scoped-models-state.svelte";
 import { StoragePageController } from "$lib/features/settings/views/pages/storage/storage-page-state.svelte";
+import { ReadAloudSettingsController } from "$lib/features/voice";
 export function createSettingsPageControllers(deps: {
   /** The immutable target of the view these controllers serve. */
   target: () => SettingsScopeTarget;
@@ -82,6 +83,8 @@ export function createSettingsPageControllers(deps: {
   const extensionsPageController = new ExtensionsPageController();
   const suggestionsPageState = new SuggestionsPageState();
   const scopedModelsController = new ScopedModelsController();
+  /** Read aloud's packs and engine status, shared by its header switch and body. */
+  const readAloudController = new ReadAloudSettingsController();
   return {
     get mcpAddOpen() {
       return mcpAddOpen;
@@ -95,6 +98,7 @@ export function createSettingsPageControllers(deps: {
     permissionsController,
     extensionsPageController,
     scopedModelsController,
+    readAloudController,
   };
 }
 export type SettingsPageControllers = ReturnType<

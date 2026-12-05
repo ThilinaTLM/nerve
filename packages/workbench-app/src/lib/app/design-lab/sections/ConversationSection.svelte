@@ -26,6 +26,12 @@ import TaskNoticeCard from "$lib/presentation/transcript/notice/TaskNoticeCard.s
 import ThinkingGroup from "$lib/presentation/transcript/ThinkingGroup.svelte";
 import TranscriptList from "$lib/presentation/transcript/TranscriptList.svelte";
 import UserPromptRow from "$lib/presentation/transcript/UserPromptRow.svelte";
+import MessageActions from "$lib/presentation/transcript/MessageActions.svelte";
+import ReadingBarsIcon from "$lib/presentation/transcript/ReadingBarsIcon.svelte";
+import type {
+  MessageActionsCapability,
+  ReadAloudActionStatus,
+} from "$lib/presentation/context.svelte";
 import type {
   ConversationTreeNode,
   QueuedPromptRecord,
@@ -35,6 +41,25 @@ import GallerySpecimen from "../GallerySpecimen.svelte";
 import { sampleCall, SAMPLE_CWD } from "./tool-card-fixtures";
 
 const noop = () => {};
+
+const speakerStates: readonly ReadAloudActionStatus[] = [
+  "setup",
+  "idle",
+  "preparing",
+  "reading",
+  "failed",
+];
+const messageActionsFor = (
+  status: ReadAloudActionStatus,
+): MessageActionsCapability => ({
+  copy: async () => true,
+  quote: noop,
+  readAloud: () => ({
+    status,
+    error: status === "failed" ? "the model is not downloaded" : undefined,
+    activate: noop,
+  }),
+});
 const stamp = "2026-10-14T09:30:00.000Z";
 const base = { conversationId: "conv_demo", createdAt: stamp };
 const welcomeProject: ProjectRecord = {
@@ -596,6 +621,36 @@ const contextTimeline: TimelineItem[] = [
       {#each taskNotices as notice (notice.taskId)}
         <TaskNoticeCard {notice} onOpenTask={noop} />
       {/each}
+    </GallerySpecimen>
+
+    <GallerySpecimen
+      title="MessageActions"
+      description="Copy, Quote and the read aloud speaker: set up, ready, preparing, reading, failed."
+      source="presentation/transcript/MessageActions"
+      usage="1 file · conversation"
+      layout="stack"
+      class="mx-auto w-[760px] max-w-full"
+    >
+      {#each speakerStates as status (status)}
+        <div class="flex items-center gap-3">
+          <span class="w-20 text-caption text-muted-foreground">{status}</span>
+          <MessageActions
+            item={messageItem({ id: `actions-${status}` })}
+            actions={messageActionsFor(status)}
+          />
+        </div>
+      {/each}
+    </GallerySpecimen>
+
+    <GallerySpecimen
+      title="ReadingBarsIcon"
+      description="Equalizer glyph for a reading in progress (message speaker, editor tab)."
+      source="presentation/transcript/ReadingBarsIcon"
+      usage="2 files · conversation, shell"
+      layout="row"
+    >
+      <ReadingBarsIcon class="size-4" />
+      <ReadingBarsIcon class="size-5 text-primary" />
     </GallerySpecimen>
 
     <GallerySpecimen

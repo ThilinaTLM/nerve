@@ -30,8 +30,24 @@ import { attentionIslandModel } from "$lib/app/shell/attention-island-model.svel
 import { openInlineMermaidPane } from "$lib/features/filesystem";
 import type { MermaidMarkdownBlock } from "@nervekit/ui-kit/renderers/mermaid/mermaid-blocks";
 
-import { transcriptMenu } from "$lib/features/conversations/views/conversation-menus";
-import { quoteMarkdown } from "$lib/features/conversations/views/conversation-menu-model";
+import {
+  transcriptMenu,
+  type ReadAloudMenuHandlers,
+} from "$lib/features/conversations/views/conversation-menus";
+import { settingsSelectors } from "$lib/features/settings";
+import {
+  openReadAloudSettings,
+  readAloudHighlight,
+  readAloudReady,
+  speechPlayer,
+  speechRequestFor,
+} from "$lib/features/voice";
+import {
+  messageActionsModel,
+  quoteMarkdown,
+  readAloudOffered,
+  type MessageReadingState,
+} from "$lib/features/conversations/views/conversation-menu-model";
 import { focusComposer, toggleComposerMic } from "$lib/features/conversations";
 import {
   voiceInputSession,
@@ -151,10 +167,20 @@ let {
 } = $props();
 
 setConversationUiCapabilities(
-  workbenchConversationUiCapabilities({
-    list: () => subagents?.list() ?? [],
-    open: (id) => subagents?.open(id),
-  }),
+  workbenchConversationUiCapabilities(
+    {
+      list: () => subagents?.list() ?? [],
+      open: (id) => subagents?.open(id),
+    },
+    {
+      ...messageActionsModel({
+        copyText: copyMessage,
+        quoteInComposer,
+        readAloud: readAloudHandlers,
+      }),
+      highlightReading: readAloudHighlight,
+    },
+  ),
 );
 
 const conversationOpen = $derived(
@@ -261,10 +287,16 @@ const treeEntriesById = $derived(
 );
 
 async function copyText(text: string) {
+  await copyMessage(text);
+}
+
+async function copyMessage(text: string): Promise<boolean> {
   try {
     await writeClipboardText(text);
+    return true;
   } catch {
     notify.error("Could not copy to clipboard");
+    return false;
   }
 }
 
@@ -316,11 +348,52 @@ function openAssistantMermaid(
   });
 }
 
+// A reading belongs to its conversation: switching away or closing it stops it.
+$effect(() => {
+  const conversationId = scrollConversationId;
+  if (!active) return;
+  return () => speechPlayer.stopConversation(conversationId);
+});
+
+function messageReadingState(messageId: string): MessageReadingState {
+  if (speechPlayer.isPlaying(messageId)) {
+    return {
+      status: speechPlayer.status === "playing" ? "reading" : "preparing",
+    };
+  }
+  const error = speechPlayer.errorFor(messageId);
+  return error ? { status: "failed", error } : { status: "idle" };
+}
+
+/** Read aloud actions; until it is on (Settings › App › Read aloud) they open its settings. */
+function readAloudHandlers(): ReadAloudMenuHandlers | undefined {
+  const speech = settingsSelectors.settingsDraft?.speech;
+  const ready = readAloudReady(speech);
+  if (!readAloudOffered(ready, responsive.isPhone)) return undefined;
+  return {
+    ready,
+    stateOf: messageReadingState,
+    // Runs inside the menu click, so the player can unlock audio.
+    read: (content, messageId) =>
+      speechPlayer.play({
+        ...speechRequestFor(content, speech?.highlight !== false),
+        messageId,
+        conversationId: scrollConversationId,
+      }),
+    stop: () => speechPlayer.stop(),
+    openSettings: () => {
+      speechPlayer.dismissError();
+      openReadAloudSettings();
+    },
+  };
+}
+
 function menuForTranscript(
   target: TranscriptMenuTarget,
   selection?: TranscriptSelection,
 ) {
   return transcriptMenu(target, selection, {
+    readAloud: readAloudHandlers(),
     treeEntriesById,
     copyText,
     quoteInComposer,

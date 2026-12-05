@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  defaultSpeechSettings,
+  speechSettingsSchema,
+} from "../speech/speech.js";
 import { applicationLogLevelSchema } from "../logs/logs.js";
 import { modelInputSchema, thinkingLevelSchema } from "../models/models.js";
 import { permissionOverlayDocumentSchema } from "../permissions/permission-rule-sets.js";
@@ -175,6 +179,7 @@ export const uiConfigSchema = z
         vocabulary: z.array(z.string().trim().min(1).max(100)).max(50),
       })
       .strict(),
+    speech: speechSettingsSchema.default(defaultSpeechSettings),
   })
   .strict();
 export type UiConfig = z.infer<typeof uiConfigSchema>;
@@ -200,6 +205,7 @@ export const defaultUiConfig: UiConfig = {
     languages: [],
     vocabulary: [],
   },
+  speech: defaultSpeechSettings,
 };
 
 export const permissionRuleConfigSchema = z

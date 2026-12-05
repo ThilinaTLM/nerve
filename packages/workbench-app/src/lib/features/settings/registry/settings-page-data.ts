@@ -101,11 +101,6 @@ const general = withSubpages(
   },
   [
     {
-      id: "voice",
-      label: "Voice",
-      description: "The OpenAI model and context hints used for voice input.",
-    },
-    {
       id: "titles",
       label: "Titles",
       description: "Name new conversations with a small model.",
@@ -184,6 +179,22 @@ const userPages: Record<string, PageData> = {
     sections: [
       { id: "general", label: "General" },
       { id: "sounds", label: "Sounds" },
+    ],
+  },
+  dictation: {
+    label: "Dictation",
+    description: "Speak instead of typing in the composer.",
+    sections: [
+      { id: "dictation", label: "Dictation" },
+      { id: "hints", label: "Hints" },
+    ],
+  },
+  "read-aloud": {
+    label: "Read aloud",
+    description: "Hear replies and Markdown documents read to you.",
+    sections: [
+      { id: "model", label: "Model" },
+      { id: "playback", label: "Playback" },
     ],
   },
   suggestions,
@@ -319,7 +330,13 @@ export const settingsNavLayout: NavLayout = [
   {
     id: "app",
     title: "App",
-    pages: ["workbench", "notifications", "suggestions"],
+    pages: [
+      "workbench",
+      "notifications",
+      "dictation",
+      "read-aloud",
+      "suggestions",
+    ],
   },
   {
     id: "system",
@@ -366,7 +383,8 @@ export type SettingsTarget = {
 };
 
 export type SettingsRedirect = {
-  from: { pageId: string; section?: string };
+  /** With `item`, only that detail item moved (a sub-page that became a page). */
+  from: { pageId: string; item?: string; section?: string };
   to: { pageId: string; item?: string; section?: string };
 };
 
@@ -381,11 +399,14 @@ export const SETTINGS_REDIRECTS_ENABLED = true;
 export function settingsScopeForPage(
   projectOpen: boolean,
   pageId: string | undefined,
+  item?: string,
 ): SettingsScopeKind {
   if (!projectOpen) return "user";
-  // An old id (Devices, Shortcuts) resolves where its page lives now.
+  // An old id (Devices, Shortcuts, General › Voice) resolves where its page lives now.
   const page =
-    settingsRedirects.find((r) => r.from.pageId === pageId)?.to.pageId ??
+    (item ? movedSettingsItem(pageId, item)?.pageId : undefined) ??
+    settingsRedirects.find((r) => r.from.pageId === pageId && !r.from.item)?.to
+      .pageId ??
     pageId;
   return page && Object.hasOwn(pagesByScope.user, page) ? "user" : "project";
 }
@@ -401,7 +422,10 @@ export const settingsRedirects: readonly SettingsRedirect[] = [
     from: { pageId: "providers", section: "custom-models" },
     to: { pageId: "providers", item: "custom-models" },
   },
-  { from: { pageId: "voice" }, to: { pageId: "general", item: "voice" } },
+  // Voice was a General sub-page, then an App page, before dictation and
+  // read aloud got a page each.
+  { from: { pageId: "general", item: "voice" }, to: { pageId: "dictation" } },
+  { from: { pageId: "voice" }, to: { pageId: "dictation" } },
   { from: { pageId: "titles" }, to: { pageId: "general", item: "titles" } },
   { from: { pageId: "shortcuts" }, to: { pageId: "about", item: "shortcuts" } },
   { from: { pageId: "remote" }, to: { pageId: "remote-access" } },
@@ -411,6 +435,17 @@ export const settingsRedirects: readonly SettingsRedirect[] = [
   },
   { from: { pageId: "devices" }, to: { pageId: "remote-access" } },
 ];
+
+/** Where a detail item that became its own page lives now, if it moved. */
+function movedSettingsItem(
+  pageId: string | undefined,
+  item: string | undefined,
+): SettingsRedirect["to"] | undefined {
+  if (!pageId || !item) return undefined;
+  return settingsRedirects.find(
+    (r) => r.from.pageId === pageId && r.from.item === item,
+  )?.to;
+}
 
 /**
  * Normalizes a deep link for a scope: applies redirects (section-specific
@@ -436,9 +471,19 @@ export function resolveSettingsTarget(
       redirects.find(
         (r) =>
           r.from.pageId === pageId &&
+          r.from.item !== undefined &&
+          r.from.item === target.item,
+      ) ??
+      redirects.find(
+        (r) =>
+          r.from.pageId === pageId &&
+          !r.from.item &&
           r.from.section !== undefined &&
           r.from.section === target.section,
-      ) ?? redirects.find((r) => r.from.pageId === pageId && !r.from.section);
+      ) ??
+      redirects.find(
+        (r) => r.from.pageId === pageId && !r.from.item && !r.from.section,
+      );
     if (match && Object.hasOwn(pagesByScope[kind], match.to.pageId)) {
       next = {
         pageId: match.to.pageId,

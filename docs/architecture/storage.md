@@ -8,6 +8,7 @@ flowchart TD
   home --> agent[agent/: authored resources]
   home --> config[config/: settings documents]
   home --> secrets[secrets/ and tls/: credentials and TLS material]
+  home --> packs[packs/: downloaded models and runtimes]
   home --> data[data/]
   data --> db[SQLite: core records, history, unfinished work]
   data --> files[Files: owned output, profiles, file quarantine]
@@ -35,7 +36,12 @@ Every file a feature stores belongs to exactly one area, chosen by who writes it
 | `config/`                                                                       | **Settings documents**: JSON with a schema, a revision and [settings health](#settings-health), edited through Settings.                                                 | Settings, by hand     | `.nerve/config/`            |
 | `data/`                                                                         | **Nerve-owned state**: SQLite (history, unfinished work, every [trust decision](trust.md), [accounts](#accounts)), conversation files, images, plans.                    | Nerve only            | —                           |
 | `secrets/`, `tls/`                                                              | Credentials and TLS material.                                                                                                                                            | Nerve only            | —                           |
+| `packs/`                                                                        | **Downloaded content**: versioned, hash-verified models and runtimes (`packs/<id>/<version>/`). Installed means a valid `pack.json`; never disposable cache.             | Nerve only            | —                           |
 | `cache/`, `tmp/`, `logs/`, `crashes/`, `backups/`, `migrations/`, `quarantine/` | Operational and recovery files.                                                                                                                                          | Nerve only            | —                           |
+
+### Packs
+
+`packs/<id>/<version>/` holds content too large to bundle, such as the speech model and the ONNX Runtime library for read aloud. The catalog of packs (URLs, sizes, sha256) ships in `@nervekit/contracts`, so nothing is fetched that a release did not pin. A download goes to `packs/.staging-<id>-<version>/`, each file is verified, `pack.json` is written last and the folder is renamed into place; a folder without a valid `pack.json` is an interrupted install and the startup scan removes it. Re-downloading these files is slow and large, so cleanup treats `packs/` as Nerve-owned data, not cache. Storage usage reports it under "Other".
 
 The authored resource kinds:
 

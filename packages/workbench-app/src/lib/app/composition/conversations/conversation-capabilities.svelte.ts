@@ -70,6 +70,7 @@ function imageSource(path: string): Promise<string | undefined> {
  */
 export function workbenchConversationUiCapabilities(
   subagents?: ConversationUiCapabilities["subagents"],
+  messageActions?: ConversationUiCapabilities["messageActions"],
 ): ConversationUiCapabilities {
   return {
     canCompactPlanBeforeImplementation: false,
@@ -113,6 +114,7 @@ export function workbenchConversationUiCapabilities(
       micShortcutAria: getShortcutAriaLabel("composer.toggleMic"),
       AudioAuthDialog: AudioInputAuthRequiredDialog,
     },
+    messageActions,
     askReply: {
       pasteImage: uploadAttachment,
       dropFiles: (files) => {

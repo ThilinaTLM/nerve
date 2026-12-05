@@ -22,6 +22,14 @@ import {
 import { openMarkdownMermaidPane } from "$lib/features/filesystem/state/mermaid-tabs.svelte";
 import type { MermaidMarkdownBlock } from "@nervekit/ui-kit/renderers/mermaid/mermaid-blocks";
 import { fileSelectors } from "$lib/features/filesystem/state/file-selectors.svelte";
+import type { DocumentReadAloudCapability } from "$lib/presentation/files/document-read-aloud";
+
+let {
+  readAloud,
+}: {
+  /** Read aloud in Markdown previews (wired by the app). */
+  readAloud?: DocumentReadAloudCapability;
+} = $props();
 
 const activeCenterFileView = $derived(fileSelectors.activeCenterFileView);
 let htmlPreview = $state.raw<
@@ -115,6 +123,8 @@ function openMermaid(block: MermaidMarkdownBlock): void {
   onRetryHtmlPreview={() => htmlController.retry()}
   onShowSource={() =>
     activeCenterFileView && toggleFileDisplayMode(activeCenterFileView.id)}
+  documentId={activeCenterFileView?.id}
+  {readAloud}
 />
 
 {#if htmlPreview.pending}

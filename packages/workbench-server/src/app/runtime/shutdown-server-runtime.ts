@@ -1,6 +1,9 @@
 export interface ServerShutdownResources {
   /** Stops background jobs before anything they use shuts down. */
   backgroundJobs: { stop(): Promise<void> };
+  /** Cancels downloads and closes the speech engine. */
+  packs?: { dispose(): Promise<void> };
+  speech?: { dispose(): Promise<void> };
   maintenance: { shutdown(): Promise<void> };
   lifecycle: { shutdown(): Promise<void> };
   activities: { dispose(): void | Promise<void> };
@@ -28,6 +31,16 @@ export function shutdownServerRuntime(
     const failures: unknown[] = [];
     try {
       await state.backgroundJobs.stop();
+    } catch (error) {
+      failures.push(error);
+    }
+    try {
+      await state.packs?.dispose();
+    } catch (error) {
+      failures.push(error);
+    }
+    try {
+      await state.speech?.dispose();
     } catch (error) {
       failures.push(error);
     }

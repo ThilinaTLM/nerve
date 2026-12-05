@@ -43,6 +43,17 @@ image = { version = "0.25", default-features = false, features = [
   "webp",
 ] }
 rquickjs = { version = "0.14", features = ["allocator"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = [
+  "std",
+  "load-dynamic",
+] }
+unicode-normalization = "0.1"
+misaki-rs = { version = "0.11", default-features = false }
+flate2 = { version = "1", default-features = false, features = [
+  "rust_backend",
+] }
+tar = { version = "0.4", default-features = false }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.180"

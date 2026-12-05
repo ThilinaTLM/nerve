@@ -2,12 +2,15 @@ import type { SettingsNavGroup } from "$lib/presentation/settings";
 
 /**
  * The settings pages a phone offers: managing devices (Remote access without
- * its listener settings) and how Nerve gets your attention. Everything else is
- * configuration done at a computer.
+ * its listener settings), how Nerve gets your attention, and dictation and
+ * read aloud (both run from the phone itself). Everything else is configuration done at a
+ * computer.
  */
 const phoneSettingsPages: ReadonlySet<string> = new Set([
   "remote-access",
   "notifications",
+  "dictation",
+  "read-aloud",
 ]);
 
 export function isPhoneSettingsPage(pageId: string): boolean {
