@@ -200,6 +200,8 @@ export const platformMethodHandlers: WorkbenchMethodHandlerMapFor<PlatformMethod
     "speech.unload": async (state) => ({
       status: await state.speech.unload(),
     }),
+    "transcription.status": (state) => state.transcription.status(),
+    "transcription.unload": (state) => state.transcription.unload(),
     "maintenance.get": (state) => ({ operation: state.maintenance.get() }),
     "maintenance.cancel": async (state, params) => ({
       operation: await state.maintenance.cancel(params.operationId),
@@ -288,6 +290,7 @@ async function updateSettings(
   applyTunnelOnSave(state, patch, settings);
   await publishSettingsChanged(state.events, settings);
   if (patch.speech) await state.speech.reconcile();
+  if (patch.transcription) await state.transcription.reconcile();
   return { settings };
 }
 

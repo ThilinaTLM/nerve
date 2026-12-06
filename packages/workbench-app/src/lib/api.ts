@@ -4,7 +4,6 @@ export type {
   ColorTheme,
   HeaderType,
   Settings,
-  TranscriptionModel,
   UpdateSettingsRequest,
 } from "@nervekit/contracts/settings";
 export type {

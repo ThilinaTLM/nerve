@@ -57,6 +57,12 @@ void test("a model download shows progress, then succeeds", () => {
   assert.equal(ctx.latest().status, "succeeded");
 });
 
+void test("a transcription model links to the Dictation page", () => {
+  const ctx = setup();
+  ctx.producer.report(pack({ kind: "transcription-model" }));
+  assert.equal(ctx.latest().settingsPage, "dictation");
+});
+
 void test("cancel asks the pack service; a cancelled download ends cancelled", async () => {
   const ctx = setup();
   ctx.producer.report(pack({ receivedBytes: 1 }));

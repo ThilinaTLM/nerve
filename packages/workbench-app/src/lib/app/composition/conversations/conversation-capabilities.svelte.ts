@@ -13,10 +13,7 @@ import {
   getShortcutAriaLabel,
   getShortcutLabel,
 } from "$lib/application/commands/command-registry";
-import {
-  AudioInputAuthRequiredDialog,
-  chatGptAudioAuth,
-} from "$lib/features/audio";
+import { dictationStatus } from "$lib/application/dictation/dictation-status.svelte";
 import {
   getToolCallDetails,
   readToolCallResult,
@@ -109,10 +106,10 @@ export function workbenchConversationUiCapabilities(
       session: voiceInputSession,
       targetKey: voiceInputTargetKey,
       appendTranscriptText,
-      chatGptConfigured: () => chatGptAudioAuth.configured,
+      setupTitle: () => dictationStatus.setupTitle,
+      openSettings: () => void openSettingsPane("dictation"),
       micShortcutLabel: getShortcutLabel("composer.toggleMic"),
       micShortcutAria: getShortcutAriaLabel("composer.toggleMic"),
-      AudioAuthDialog: AudioInputAuthRequiredDialog,
     },
     messageActions,
     askReply: {

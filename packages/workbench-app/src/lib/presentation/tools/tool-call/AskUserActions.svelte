@@ -5,13 +5,10 @@ import Send from "@lucide/svelte/icons/send";
 import X from "@lucide/svelte/icons/x";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
 import { Spinner } from "@nervekit/ui-kit/components/ui/spinner";
-import { getConversationUiCapabilities } from "../../context.svelte";
 import type { AskUserController } from "./ask-user-controller.svelte";
 
 let { controller }: { controller: AskUserController } = $props();
 
-const AudioInputAuthRequiredDialog =
-  getConversationUiCapabilities().voice?.AudioAuthDialog;
 const total = $derived(controller.questions.length);
 </script>
 
@@ -46,7 +43,3 @@ const total = $derived(controller.questions.length);
       : "Send"}
   {/if}
 </Button>
-
-{#if AudioInputAuthRequiredDialog}
-  <AudioInputAuthRequiredDialog bind:open={controller.authDialogOpen} />
-{/if}

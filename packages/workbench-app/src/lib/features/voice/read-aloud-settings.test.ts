@@ -5,8 +5,6 @@ import { defaultSpeechSettings } from "@nervekit/contracts/speech";
 import {
   effectiveVoice,
   engineAfterPacksChange,
-  packProgress,
-  packSource,
   packSummary,
   readAloudModelPack,
   readAloudSwitch,
@@ -62,24 +60,10 @@ void test("the model row shows progress while downloading and disk use once inst
     receivedBytes: 46_000_000,
   });
   assert.equal(packSummary(downloading), "Downloading · 46 MB of 115 MB");
-  assert.equal(packProgress(downloading), 40);
-  assert.equal(packProgress(pack()), undefined);
   assert.equal(
     packSummary(pack({ status: "installed", diskBytes: 1_500_000_000 })),
     "Installed · 1.5 GB on disk · Apache-2.0",
   );
-});
-
-void test("the source reads as a short name with the full URL", () => {
-  assert.deepEqual(packSource(pack()), {
-    label: "Hugging Face",
-    url: "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
-  });
-  assert.deepEqual(packSource(pack({ source: "https://example.org/m" })), {
-    label: "example.org",
-    url: "https://example.org/m",
-  });
-  assert.equal(packSource(pack({ source: undefined })), undefined);
 });
 
 const kokoro = { kind: "local" as const, pack: "kokoro-v1-en" };

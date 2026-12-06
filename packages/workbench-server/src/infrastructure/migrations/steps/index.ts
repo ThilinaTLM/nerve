@@ -7,6 +7,7 @@ import taskResultNotices from "./0004-task-result-notices/step.js";
 import extensionSettings from "./0005-extension-settings/step.js";
 import agentResourceLayout from "./0006-agent-resource-layout/step.js";
 import userConfigurationTrust from "./0007-user-configuration-trust/step.js";
+import dictationSettings from "./0008-dictation-settings/step.js";
 
 /** Append implementations in metadata order; the migration checker verifies both. */
 const implementations = [
@@ -17,6 +18,7 @@ const implementations = [
   extensionSettings,
   agentResourceLayout,
   userConfigurationTrust,
+  dictationSettings,
 ];
 if (implementations.length !== MIGRATION_METADATA.length)
   throw new Error("Migration metadata and implementations must match.");

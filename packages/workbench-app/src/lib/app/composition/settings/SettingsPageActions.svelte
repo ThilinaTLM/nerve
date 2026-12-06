@@ -24,6 +24,8 @@ import StoragePageActions from "$lib/features/settings/views/pages/storage/Stora
 import ProfilesPageActions from "$lib/features/settings/views/pages/agent-profiles/ProfilesPageActions.svelte";
 import SuggestionsPageActions from "./suggestions/SuggestionsPageActions.svelte";
 import { ReadAloudPageActions } from "$lib/features/voice";
+import DictationPageActions from "$lib/features/settings/views/pages/dictation/DictationPageActions.svelte";
+import { hasChatGptAudioAuth } from "$lib/features/audio";
 import type { SettingsPageControllers } from "./settings-page-controllers.svelte";
 
 /** Header actions owned by a settings page (new, reload, cleanup, the project-column switch). */
@@ -95,6 +97,13 @@ const columnPage = $derived(
     />
   {:else if page.id === "storage"}
     <StoragePageActions controller={controllers.storageController} />
+  {:else if page.id === "dictation"}
+    <DictationPageActions
+      controller={controllers.dictationController}
+      {settingsDraft}
+      {onSettingsChange}
+      chatGptConnected={hasChatGptAudioAuth(authProviders)}
+    />
   {:else if page.id === "read-aloud"}
     <ReadAloudPageActions
       controller={controllers.readAloudController}

@@ -25,6 +25,7 @@ import ProjectColumnsToggle from "$lib/presentation/settings/ProjectColumnsToggl
 import ProjectOverrideMark from "$lib/presentation/settings/ProjectOverrideMark.svelte";
 import SplitColumns from "$lib/presentation/settings/SplitColumns.svelte";
 import TipBadge from "$lib/presentation/settings/TipBadge.svelte";
+import PackSourceLink from "$lib/presentation/packs/PackSourceLink.svelte";
 import TrustDecisionActions from "$lib/presentation/settings/TrustDecisionActions.svelte";
 import TrustStateBadge from "$lib/presentation/settings/TrustStateBadge.svelte";
 import ConfigurationReviewCallout from "$lib/presentation/configuration-review/ConfigurationReviewCallout.svelte";
@@ -34,6 +35,7 @@ import ReviewCapabilityList from "$lib/presentation/configuration-review/ReviewC
 import ReviewSourceList from "$lib/presentation/configuration-review/ReviewSourceList.svelte";
 import type { ConfigurationReview } from "@nervekit/contracts/configuration";
 import type { OAuthFlowInfo } from "@nervekit/contracts/auth";
+import type { PackState } from "@nervekit/contracts/packs";
 import BrainIcon from "@lucide/svelte/icons/brain";
 import CpuIcon from "@lucide/svelte/icons/cpu";
 import KeyRoundIcon from "@lucide/svelte/icons/key-round";
@@ -299,6 +301,21 @@ const deviceCodeFlow: OAuthFlowInfo = {
   },
 };
 let oauthResponse = $state("");
+
+const samplePack: PackState = {
+  id: "parakeet-tdt-110m-en",
+  kind: "transcription-model",
+  title: "Parakeet TDT 110M (English)",
+  description: "Small English model.",
+  license: "CC-BY-4.0",
+  source: "huggingface.co/OpenVoiceOS/nvidia-parakeet-tdt_ctc-110m-onnx",
+  version: "1.0",
+  requires: ["onnxruntime"],
+  status: "not_installed",
+  downloadBytes: 137_000_000,
+  totalDownloadBytes: 137_000_000,
+  languages: ["en"],
+};
 </script>
 
 <div class="flex flex-col gap-10">
@@ -1236,6 +1253,21 @@ let oauthResponse = $state("");
     >
       <ReviewCapabilityList items={profileReview.items} />
       <ReviewSourceList sources={skillSources} onOpen={() => {}} />
+    </GallerySpecimen>
+    <GallerySpecimen
+      title="PackSourceLink"
+      description="A downloadable model's source on its row's status line (Read aloud, Dictation): a short name linking to it, the full URL on hover."
+      source="presentation/packs/PackSourceLink.svelte"
+      layout="stack"
+    >
+      <PageList ariaLabel="Models">
+        <PageItem icon={CpuIcon} title="Parakeet TDT 110M">
+          <p class="truncate text-caption text-muted-foreground">
+            English · Small and fast · 137 MB · CC-BY-4.0&nbsp;·
+            <PackSourceLink pack={samplePack} />
+          </p>
+        </PageItem>
+      </PageList>
     </GallerySpecimen>
   </GalleryGroup>
 </div>

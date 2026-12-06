@@ -183,9 +183,9 @@ const userPages: Record<string, PageData> = {
   },
   dictation: {
     label: "Dictation",
-    description: "Speak instead of typing in the composer.",
+    description: "Speak instead of typing, with ChatGPT or on this computer.",
     sections: [
-      { id: "dictation", label: "Dictation" },
+      { id: "model", label: "Model" },
       { id: "hints", label: "Hints" },
     ],
   },

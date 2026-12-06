@@ -4,6 +4,7 @@ import {
   subagentToolNames,
 } from "../tools/subagent-tools.js";
 import { z } from "zod";
+import { packIdSchema } from "../packs/packs.js";
 import {
   defaultSpeechSettings,
   speechSettingsPatchSchema,
@@ -322,8 +323,30 @@ const transcriptionVocabularyTermSchema = z
   .max(100)
   .regex(/^[^<>\r\n]+$/);
 
+/**
+ * The model dictation uses, tagged by provider so more providers can be added.
+ * Null in settings means Automatic: the server picks (see `transcription.ts`).
+ */
+export const transcriptionModelSelectionSchema = z.discriminatedUnion(
+  "provider",
+  [
+    z
+      .object({
+        provider: z.literal("chatgpt"),
+        id: transcriptionModelSchema,
+      })
+      .strict(),
+    z.object({ provider: z.literal("local"), pack: packIdSchema }).strict(),
+  ],
+);
+export type TranscriptionModelSelection = z.infer<
+  typeof transcriptionModelSelectionSchema
+>;
+
 export const transcriptionSettingsSchema = z.object({
-  model: transcriptionModelSchema,
+  /** The user wants dictation. Off by default; dictation also needs a usable model. */
+  enabled: z.boolean(),
+  model: transcriptionModelSelectionSchema.nullable(),
   languages: z.array(transcriptionLanguageSchema).max(10),
   vocabulary: z.array(transcriptionVocabularyTermSchema).max(50),
 });
@@ -401,7 +424,8 @@ export const defaultSettings: Settings = {
   },
   conversationTitles: { enabled: false, model: null },
   transcription: {
-    model: "gpt-4o-transcribe",
+    enabled: false,
+    model: null,
     languages: [],
     vocabulary: [],
   },
@@ -471,7 +495,8 @@ export const updateSettingsRequestSchema = z.strictObject({
     .optional(),
   transcription: z
     .object({
-      model: transcriptionModelSchema.optional(),
+      enabled: z.boolean().optional(),
+      model: transcriptionModelSelectionSchema.nullable().optional(),
       languages: z.array(transcriptionLanguageSchema).max(10).optional(),
       vocabulary: z.array(transcriptionVocabularyTermSchema).max(50).optional(),
     })

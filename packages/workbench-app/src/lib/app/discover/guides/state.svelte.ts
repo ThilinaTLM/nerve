@@ -6,7 +6,7 @@ import {
   revealPanelViewTemporarily,
   type ShellPresentationSnapshot,
 } from "$lib/app/shell/shell-layout.svelte";
-import { hasChatGptAudioAuth } from "$lib/features/audio";
+import { dictationStatus } from "$lib/application/dictation/dictation-status.svelte";
 import {
   closeConversationHistory,
   openConversationHistory,
@@ -72,7 +72,7 @@ export function providerConfigured(): boolean {
 }
 
 export function voiceConfigured(): boolean {
-  return hasChatGptAudioAuth(settingsState.authProviders);
+  return dictationStatus.ready;
 }
 
 function guideSignals(): GuideSignals {
@@ -275,9 +275,7 @@ async function prepareSetupStep(
 function startSetupGuide(id: GuideId, area: SetupGuideArea): void {
   guideState.activeGuideId = id;
   guideState.setupArea = area;
-  guideState.setupSteps = setupStepsForArea(area, {
-    codexConnected: voiceConfigured(),
-  });
+  guideState.setupSteps = setupStepsForArea(area);
   guideState.setupStepIndex = 0;
   guideState.mode = "preparing-coach";
   const step = currentSetupStep();

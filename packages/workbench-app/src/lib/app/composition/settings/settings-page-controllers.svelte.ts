@@ -1,3 +1,5 @@
+import { untrack } from "svelte";
+import { workbenchStartupState } from "$lib/application/startup/workbench-startup-state.svelte";
 import { SuggestionsPageState } from "./suggestions/suggestions-page-state.svelte";
 import type { Project } from "@nervekit/contracts/core";
 import type { SettingsScopeTarget } from "$lib/features/settings/registry/settings-scope";
@@ -11,6 +13,7 @@ import { ExtensionsPageController } from "$lib/features/settings/views/pages/ext
 import { ScopedModelsController } from "$lib/features/settings/views/pages/models/scoped-models-state.svelte";
 import { StoragePageController } from "$lib/features/settings/views/pages/storage/storage-page-state.svelte";
 import { ReadAloudSettingsController } from "$lib/features/voice";
+import { DictationSettingsController } from "$lib/features/settings/views/pages/dictation/dictation-settings-controller.svelte";
 export function createSettingsPageControllers(deps: {
   /** The immutable target of the view these controllers serve. */
   target: () => SettingsScopeTarget;
@@ -85,6 +88,17 @@ export function createSettingsPageControllers(deps: {
   const scopedModelsController = new ScopedModelsController();
   /** Read aloud's packs and engine status, shared by its header switch and body. */
   const readAloudController = new ReadAloudSettingsController();
+  /**
+   * Dictation's model packs, shared by its header switch and body; started
+   * here so the header switch works whether or not the body is shown.
+   */
+  const dictationController = new DictationSettingsController();
+  $effect(() => {
+    // A restored settings tab loads after the critical startup phase.
+    if (!workbenchStartupState.progressiveActive) return;
+    untrack(() => dictationController.start());
+    return () => dictationController.dispose();
+  });
   return {
     get mcpAddOpen() {
       return mcpAddOpen;
@@ -99,6 +113,7 @@ export function createSettingsPageControllers(deps: {
     extensionsPageController,
     scopedModelsController,
     readAloudController,
+    dictationController,
   };
 }
 export type SettingsPageControllers = ReturnType<

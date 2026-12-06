@@ -62,10 +62,9 @@ export const guideCatalog: readonly GuideDefinition[] = [
   },
   {
     id: "voice",
-    version: 1,
-    title: "Enable voice input",
-    description:
-      "Connect an OpenAI Codex subscription to dictate prompts from the composer.",
+    version: 2,
+    title: "Set up dictation",
+    description: "Dictate prompts with ChatGPT or a model on this computer.",
     category: "setup",
     priority: "highly-recommended",
     lifecycle: "available",

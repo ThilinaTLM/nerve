@@ -15,7 +15,7 @@ import {
 import {
   headerTypeSchema,
   notificationToneSchema,
-  transcriptionModelSchema,
+  transcriptionModelSelectionSchema,
   conversationTitlesSettingsSchema,
 } from "./settings.js";
 import {
@@ -174,7 +174,9 @@ export const uiConfigSchema = z
     }),
     transcription: z
       .object({
-        model: transcriptionModelSchema,
+        // Missing in files written before local dictation: off and Automatic.
+        enabled: z.boolean().default(false),
+        model: transcriptionModelSelectionSchema.nullable().default(null),
         languages: z.array(z.string().trim().min(1)).max(10),
         vocabulary: z.array(z.string().trim().min(1).max(100)).max(50),
       })
@@ -201,7 +203,8 @@ export const defaultUiConfig: UiConfig = {
   },
   conversationTitles: { enabled: false, model: null },
   transcription: {
-    model: "gpt-4o-transcribe",
+    enabled: false,
+    model: null,
     languages: [],
     vocabulary: [],
   },

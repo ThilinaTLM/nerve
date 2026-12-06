@@ -1,8 +1,4 @@
-import {
-  createDebouncedTask,
-  sleep,
-  type DebounceClock,
-} from "@nervekit/primitives";
+import { sleep, type DebounceClock } from "@nervekit/primitives";
 import type { PackDefinition, PackId } from "@nervekit/contracts/packs";
 import type { SpeechSettings, SpeechStatus } from "@nervekit/contracts/speech";
 import { ApplicationError } from "../../core/application-error.js";
@@ -11,8 +7,12 @@ import type {
   SpeechChunk,
   SpeechEngine,
 } from "./speech-engine.js";
+import {
+  ENGINE_IDLE_UNLOAD_MS,
+  OnDemandEngine,
+} from "../voice/on-demand-engine.js";
 
-export const SPEECH_IDLE_UNLOAD_MS = 5 * 60 * 1000;
+export const SPEECH_IDLE_UNLOAD_MS = ENGINE_IDLE_UNLOAD_MS;
 /** How long a new reading waits for the one it replaces to stop. */
 const TAKE_OVER_TIMEOUT_MS = 5_000;
 
@@ -41,33 +41,35 @@ export interface SpeechSession {
   close(): void;
 }
 
-type EngineState = "not_loaded" | "loading" | "ready" | "failed";
-
-/** Owns the local speech engine lifecycle: load on demand, one synthesis at a time, idle unload. */
+/** Owns the local speech engine: one reading at a time (a new one replaces the running one). */
 export class SpeechService {
   readonly #deps: SpeechServiceDeps;
-  readonly #idle;
-  #engine: { packId: string; engine: SpeechEngine } | undefined;
-  #state: EngineState = "not_loaded";
-  #failure: string | undefined;
+  readonly #lifecycle: OnDemandEngine<SpeechEngine, ResolvedLocalEngine>;
   #session: { controller: AbortController; done: Promise<void> } | undefined;
-  /** The model load in progress, owned by the service (see `#ensureLoaded`). */
-  #loading:
-    | {
-        packId: string;
-        controller: AbortController;
-        promise: Promise<SpeechEngine>;
-      }
-    | undefined;
   #lastPublished: string | undefined;
 
   constructor(deps: SpeechServiceDeps) {
     this.#deps = deps;
-    this.#idle = createDebouncedTask(
-      () => void this.unload().catch((error) => this.#warn(error)),
-      deps.idleUnloadMs ?? SPEECH_IDLE_UNLOAD_MS,
-      deps.clock,
-    );
+    this.#lifecycle = new OnDemandEngine({
+      catalog: deps.catalog,
+      create: (resolved) => deps.createEngine(resolved),
+      isActive: () => this.#session !== undefined,
+      stopActive: async () => {
+        const session = this.#session;
+        session?.controller.abort();
+        await session?.done;
+      },
+      loadFailed: (message) =>
+        new ApplicationError(
+          503,
+          "SPEECH_UNAVAILABLE",
+          `${loadFailure(message)} Check the model in Settings › App › Read aloud.`,
+        ),
+      onChanged: () => this.#publish(),
+      warn: (error) => this.#warn(error),
+      clock: deps.clock,
+      idleUnloadMs: deps.idleUnloadMs,
+    });
   }
 
   status(): SpeechStatus {
@@ -80,15 +82,11 @@ export class SpeechService {
       };
     }
     const packId = resolved.engine.packId;
-    if (this.#engine && this.#engine.packId !== packId) {
-      return { state: "not_loaded", packId };
-    }
+    const { state, failure } = this.#lifecycle.stateFor(packId);
     return {
-      state: this.#state,
+      state,
       packId,
-      ...(this.#state === "failed" && this.#failure
-        ? { reason: this.#failure }
-        : {}),
+      ...(failure ? { reason: loadFailure(failure) } : {}),
     };
   }
 
@@ -130,7 +128,7 @@ export class SpeechService {
       done: Promise.all([previous?.done, released]).then(() => undefined),
     };
     this.#session = session;
-    this.#idle.cancel();
+    this.#lifecycle.cancelIdle();
     previous?.controller.abort();
     let closed = false;
     const close = () => {
@@ -140,9 +138,7 @@ export class SpeechService {
       controller.abort();
       if (this.#session === session) this.#session = undefined;
       release();
-      if (this.#engine && this.#state === "ready" && !this.#session) {
-        this.#idle.schedule();
-      }
+      this.#lifecycle.scheduleIdle();
     };
     // A session stopped before its chunks are read has nothing to wait for.
     let streaming = false;
@@ -164,7 +160,10 @@ export class SpeechService {
           if (this.#session === session) this.#session = previous;
         });
       }
-      const engine = await this.#ensureLoaded(local, controller.signal);
+      const engine = await this.#lifecycle.ensureLoaded(
+        local,
+        controller.signal,
+      );
       // Replaced while the engine was being checked: answer as cancelled, not with a session.
       controller.signal.throwIfAborted();
       const voice = local.voices.includes(request.voice ?? settings.voice ?? "")
@@ -230,130 +229,25 @@ export class SpeechService {
 
   /** Drops the loaded model (waits for a running reading to stop first). */
   async unload(): Promise<SpeechStatus> {
-    this.#idle.cancel();
-    const loading = this.#loading;
-    loading?.controller.abort();
-    await loading?.promise.catch(() => undefined);
-    const session = this.#session;
-    session?.controller.abort();
-    await session?.done;
-    const loaded = this.#engine;
-    this.#engine = undefined;
-    this.#state = "not_loaded";
-    this.#failure = undefined;
-    await loaded?.engine.unload();
+    await this.#lifecycle.unload();
     return this.#publish();
   }
 
   /** Re-reads settings and packs: unloads when read aloud is off or the engine pack changed or went away. */
   async reconcile(): Promise<void> {
     const resolved = this.#resolve();
-    const stale =
-      this.#engine &&
-      ("unavailable" in resolved ||
-        resolved.engine.packId !== this.#engine.packId);
-    if (stale) await this.unload();
-    else if ("unavailable" in resolved && this.#state === "failed") {
-      this.#state = "not_loaded";
-      this.#failure = undefined;
-    }
-    this.#publish();
+    await this.#lifecycle.reconcile(
+      "unavailable" in resolved ? undefined : resolved.engine.packId,
+    );
   }
 
   /** Unloads the engine when it runs from `packId` (the model pack or a pack it requires), before files are deleted. */
   async releasePack(packId: PackId): Promise<void> {
-    const loaded = this.#engine;
-    if (!loaded) return;
-    const pack = this.#deps.catalog.find((c) => c.id === loaded.packId);
-    if (loaded.packId === packId || pack?.requires.includes(packId)) {
-      await this.unload();
-    }
+    await this.#lifecycle.releasePack(packId);
   }
 
   async dispose(): Promise<void> {
     await this.unload();
-  }
-
-  /**
-   * The loaded engine for `local`. The load belongs to the service, not to the
-   * request that started it: a request that is cancelled only stops waiting,
-   * so a request replacing it during the first load shares that load.
-   */
-  async #ensureLoaded(
-    local: ResolvedLocalEngine,
-    signal: AbortSignal,
-  ): Promise<SpeechEngine> {
-    signal.throwIfAborted();
-    if (this.#engine?.packId === local.packId && this.#state === "ready") {
-      return this.#engine.engine;
-    }
-    if (this.#loading?.packId !== local.packId) this.#startLoad(local);
-    const loading = this.#loading!.promise;
-    return await new Promise<SpeechEngine>((resolve, reject) => {
-      const onAbort = () => reject(signal.reason);
-      signal.addEventListener("abort", onAbort, { once: true });
-      loading
-        .then(resolve, reject)
-        .finally(() => signal.removeEventListener("abort", onAbort));
-    });
-  }
-
-  #startLoad(local: ResolvedLocalEngine): void {
-    const controller = new AbortController();
-    const entry = {
-      packId: local.packId,
-      controller,
-      promise: this.#load(local, controller.signal),
-    };
-    this.#loading = entry;
-    // Nobody may be waiting any more (all requests cancelled); never unhandled.
-    entry.promise
-      .catch(() => undefined)
-      .finally(() => {
-        if (this.#loading === entry) this.#loading = undefined;
-        if (this.#state === "ready" && !this.#session) this.#idle.schedule();
-      });
-  }
-
-  async #load(
-    local: ResolvedLocalEngine,
-    signal: AbortSignal,
-  ): Promise<SpeechEngine> {
-    if (this.#engine && this.#engine.packId !== local.packId) {
-      const old = this.#engine;
-      this.#engine = undefined;
-      await old.engine.unload();
-    }
-    const engine = this.#engine?.engine ?? this.#deps.createEngine(local);
-    this.#engine = { packId: local.packId, engine };
-    this.#state = "loading";
-    this.#failure = undefined;
-    this.#publish();
-    try {
-      await engine.load(signal);
-      signal.throwIfAborted();
-    } catch (error) {
-      if (this.#engine?.engine === engine) this.#engine = undefined;
-      await engine.unload().catch(() => undefined);
-      if (signal.aborted) {
-        this.#state = "not_loaded";
-        this.#publish();
-        throw error;
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      this.#state = "failed";
-      this.#failure = `The speech model could not be loaded: ${message}`;
-      this.#warn(error);
-      this.#publish();
-      throw new ApplicationError(
-        503,
-        "SPEECH_UNAVAILABLE",
-        `${this.#failure} Check the model in Settings › App › Read aloud.`,
-      );
-    }
-    this.#state = "ready";
-    this.#publish();
-    return engine;
   }
 
   #resolve():
@@ -420,4 +314,8 @@ export class SpeechService {
       error: error instanceof Error ? error.message : String(error),
     });
   }
+}
+
+function loadFailure(message: string): string {
+  return `The speech model could not be loaded: ${message}`;
 }

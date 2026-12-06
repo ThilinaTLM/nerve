@@ -33,7 +33,11 @@ import SelectField from "@nervekit/ui-kit/components/composites/select-field";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
 import { Progress } from "@nervekit/ui-kit/components/ui/progress";
 import { Skeleton } from "@nervekit/ui-kit/components/ui/skeleton";
-import * as Tooltip from "@nervekit/ui-kit/components/ui/tooltip";
+import {
+  formatPackBytes,
+  packProgress,
+  PackSourceLink,
+} from "$lib/presentation/packs";
 import { SettingsSection } from "$lib/presentation/settings";
 import {
   SPEED_CHOICES,
@@ -41,9 +45,6 @@ import {
   VOICE_PREVIEW_TEXT,
   effectiveVoice,
   engineAfterPacksChange,
-  formatPackBytes,
-  packProgress,
-  packSource,
   packSummary,
   readAloudModelPack,
   readAloudSwitch,
@@ -185,7 +186,6 @@ function togglePreview(): void {
   {:else}
     {#each models as pack (pack.id)}
       {@const progress = packProgress(pack)}
-      {@const source = packSource(pack)}
       <PageItem
         title={pack.title}
         icon={AudioLines}
@@ -224,25 +224,11 @@ function togglePreview(): void {
         {/snippet}
         {#if pack.status !== "failed"}
           <p class="truncate text-caption text-muted-foreground">
-            {packSummary(pack)}{#if source && pack.status !== "unsupported"}
+            {packSummary(
+              pack,
+            )}{#if pack.source && pack.status !== "unsupported"}
               <!-- Block content is trimmed; the entity keeps the space. -->&nbsp;·
-              <Tooltip.Provider delayDuration={300}>
-                <Tooltip.Root>
-                  <Tooltip.Trigger>
-                    {#snippet child({ props })}
-                      <a
-                        {...props}
-                        href={source.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        class="underline underline-offset-2 hover:text-foreground"
-                        >{source.label}</a
-                      >
-                    {/snippet}
-                  </Tooltip.Trigger>
-                  <Tooltip.Content>{source.url}</Tooltip.Content>
-                </Tooltip.Root>
-              </Tooltip.Provider>
+              <PackSourceLink {pack} />
             {/if}
           </p>
         {/if}

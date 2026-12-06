@@ -14,7 +14,6 @@ import type {
   ToolCallResultChunk,
 } from "$lib/presentation/view-models/conversation";
 import type { TranscriptItem } from "$lib/presentation/state/transcript-types";
-import type { Component } from "svelte";
 import { getContext, setContext } from "svelte";
 
 /**
@@ -58,11 +57,15 @@ export interface VoiceInputCapability {
   session: VoiceInputSessionLike;
   targetKey(target: VoiceInputTargetRef): string;
   appendTranscriptText(current: string, transcript: string): string;
-  chatGptConfigured(): boolean;
+  /**
+   * Why the mic opens dictation's settings instead of recording, as its
+   * title; undefined while dictation can record.
+   */
+  setupTitle(): string | undefined;
+  /** Opens dictation's settings (the mic's action while `setupTitle` is set). */
+  openSettings(): void;
   micShortcutLabel?: string;
   micShortcutAria?: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Host-provided Svelte component.
-  AudioAuthDialog: Component<any>;
 }
 
 /**

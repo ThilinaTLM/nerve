@@ -5,9 +5,10 @@ import {
 import { shutdownServerRuntime } from "./shutdown-server-runtime.js";
 export { shutdownServerRuntime } from "./shutdown-server-runtime.js";
 import type { ActivityService } from "../../domains/activity/activity.service.js";
-import { createSpeech } from "../bootstrap/create-speech.js";
+import { createVoice } from "../bootstrap/create-voice.js";
 import type { PackService } from "../../domains/packs/pack.service.js";
 import type { SpeechService } from "../../domains/speech/speech.service.js";
+import type { TranscriptionService } from "../../domains/transcription/transcription.service.js";
 import { BackgroundJobService } from "../../domains/background-jobs/background-jobs.service.js";
 import { BackgroundJobNotices } from "../../domains/background-jobs/background-job-notices.js";
 import { MaintenanceActivityProducer } from "../../domains/activity/maintenance-activity-producer.js";
@@ -104,6 +105,8 @@ export interface ServerRuntime {
   packs: PackService;
   /** Local text-to-speech engine, loaded on demand. */
   speech: SpeechService;
+  /** Dictation: ChatGPT or a local model, loaded on demand. */
+  transcription: TranscriptionService;
   activities: ActivityService;
   latestRelease: LatestReleaseService;
   secrets: SecretProvider;
@@ -260,11 +263,12 @@ export function composeServerRuntime(
       });
     },
   });
-  const { packs, speech } = createSpeech({
+  const { packs, speech, transcription } = createVoice({
     storage,
     events,
     logger,
     activities,
+    auth,
   });
   const backgroundJobNotices = new BackgroundJobNotices(activities);
   const backgroundJobs = new BackgroundJobService({
@@ -354,6 +358,7 @@ export function composeServerRuntime(
     backgroundJobs,
     packs,
     speech,
+    transcription,
     activities,
     latestRelease,
     secrets,
@@ -390,6 +395,7 @@ export function composeServerRuntime(
     backgroundJobNotices,
     packs,
     speech,
+    transcription,
     activities,
     latestRelease,
     secrets,

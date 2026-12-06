@@ -7,6 +7,7 @@ import type { NativeProcessBinding } from "../process/binding.js";
 import type { NativeSandboxBinding } from "../sandbox/binding.js";
 import type { NativeSearchBinding } from "../search/binding.js";
 import type { NativeSpeechBinding } from "../speech/binding.js";
+import type { NativeTranscriptionBinding } from "../transcription/binding.js";
 
 export interface NativeBinding
   extends
@@ -18,6 +19,7 @@ export interface NativeBinding
     NativeProcessBinding,
     NativeSandboxBinding,
     NativeSearchBinding,
-    NativeSpeechBinding {
+    NativeSpeechBinding,
+    NativeTranscriptionBinding {
   runtimeCapabilities(): { platform: string; capabilities: string[] };
 }

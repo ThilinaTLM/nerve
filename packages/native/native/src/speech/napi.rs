@@ -1,6 +1,7 @@
-use super::engine::{LoadOptions, default_threads};
+use super::engine::LoadOptions;
 use super::{CANCELLED, Shared};
 use crate::core::cancellation::CancellationToken;
+use crate::core::onnx::default_threads;
 use napi::bindgen_prelude::{AsyncTask, Int16Array, Result, Task};
 use napi::{Env, Error};
 use napi_derive::napi;

@@ -88,6 +88,7 @@ $effect(() => {
         {page}
         {controllers}
         settingsDraft={settingsState.settingsDraft}
+        authProviders={settingsState.authProviders}
         onSettingsChange={queueSettingsSave}
       />{/if}
   {/snippet}

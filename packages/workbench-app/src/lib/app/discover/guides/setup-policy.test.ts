@@ -4,9 +4,7 @@ import { adjacentSetupStep, setupStepsForArea } from "./setup-policy.js";
 
 describe("setup guide policy", () => {
   it("opens the project picker before highlighting Browse", () => {
-    const steps = setupStepsForArea("open-project", {
-      codexConnected: false,
-    });
+    const steps = setupStepsForArea("open-project");
     assert.deepEqual(
       steps.map((step) => step.targetId),
       ["guide-project-open", "guide-project-browse"],
@@ -15,7 +13,7 @@ describe("setup guide policy", () => {
   });
 
   it("ends the provider guide on standard API-key setup", () => {
-    const steps = setupStepsForArea("provider", { codexConnected: false });
+    const steps = setupStepsForArea("provider");
     assert.deepEqual(
       steps.map((step) => step.id),
       ["provider-subscription", "provider-api-key"],
@@ -27,50 +25,39 @@ describe("setup guide policy", () => {
     });
   });
 
-  it("guides disconnected voice users through connect and Codex selection", () => {
+  it("guides voice users to a model, then the switch on Settings › Dictation", () => {
+    const steps = setupStepsForArea("voice");
     assert.deepEqual(
-      setupStepsForArea("voice", { codexConnected: false }).map(
-        (step) => step.id,
+      steps.map((step) => step.targetId),
+      ["setup-dictation-model", "setup-dictation-switch"],
+    );
+    assert.ok(
+      steps.every(
+        (step) =>
+          step.preparation?.kind === "settings" &&
+          step.preparation.pageId === "dictation",
       ),
-      ["voice-connect", "voice-codex-choice"],
     );
-  });
-
-  it("targets the connected Codex row when voice is already configured", () => {
-    const steps = setupStepsForArea("voice", { codexConnected: true });
-    assert.deepEqual(
-      steps.map((step) => step.id),
-      ["voice-connected"],
-    );
-    assert.equal(steps[0]?.targetId, "setup-auth-openai-codex-connected");
   });
 
   it("opens required dialogs when advancing to dialog-backed steps", () => {
     assert.equal(
-      setupStepsForArea("voice", { codexConnected: false })[0]
-        ?.advanceByClickingTarget,
-      true,
-    );
-    assert.equal(
-      setupStepsForArea("scoped-models", { codexConnected: false })[0]
-        ?.advanceByClickingTarget,
+      setupStepsForArea("scoped-models")[0]?.advanceByClickingTarget,
       true,
     );
   });
 
   it("ends each configuration guide at its most likely action", () => {
     assert.equal(
-      setupStepsForArea("voice", { codexConnected: false }).at(-1)?.targetId,
-      "setup-auth-openai-codex-choice",
+      setupStepsForArea("voice").at(-1)?.targetId,
+      "setup-dictation-switch",
     );
     assert.equal(
-      setupStepsForArea("scoped-models", { codexConnected: false }).at(-1)
-        ?.targetId,
+      setupStepsForArea("scoped-models").at(-1)?.targetId,
       "setup-scoped-models-list",
     );
     assert.equal(
-      setupStepsForArea("agent-defaults", { codexConnected: false }).at(-1)
-        ?.targetId,
+      setupStepsForArea("agent-defaults").at(-1)?.targetId,
       "setup-agent-profiles",
     );
   });

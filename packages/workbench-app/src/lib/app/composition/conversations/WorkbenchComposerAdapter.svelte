@@ -34,10 +34,8 @@ import {
 } from "$lib/features/conversations/audio/voice-input-session.svelte";
 import { AgentComposer } from "$lib/presentation/conversations";
 import VoiceMicButton from "$lib/presentation/composer/VoiceMicButton.svelte";
-import {
-  AudioInputAuthRequiredDialog,
-  chatGptAudioAuth,
-} from "$lib/features/audio";
+import { dictationStatus } from "$lib/application/dictation/dictation-status.svelte";
+import { openSettingsPane } from "$lib/application/settings";
 import PromptSuggestionChips from "$lib/features/conversations/views/PromptSuggestionChips.svelte";
 import MobilePromptSuggestionChips from "$lib/features/conversations/views/MobilePromptSuggestionChips.svelte";
 import { isMobileSurface } from "$lib/presentation/shell";
@@ -159,7 +157,6 @@ let voiceSubmitPending = $state(false);
 let lastFocusToken: number | undefined;
 let lastComposerEscapeToken: number | undefined;
 let lastMicShortcutToken: number | undefined;
-let audioAuthDialogOpen = $state(false);
 let capabilitySkills = $state<AvailableSkill[]>([]);
 let capabilityError = $state<string>();
 let capabilityLoading = $state(false);
@@ -359,7 +356,8 @@ const availability = $derived(
 const canPrompt = $derived(availability.canPrompt);
 const editorDisabled = $derived(!availability.canEdit);
 const submitDisabled = $derived(!availability.canSubmit);
-const chatGptAudioConfigured = $derived(chatGptAudioAuth.configured);
+// Set while dictation is not ready: the mic then opens Settings › Dictation.
+const dictationSetupTitle = $derived(dictationStatus.setupTitle);
 const fileDropSupported = $derived(Boolean(getDesktopBridge()?.files));
 const supportsAudioRecording = $derived(voiceInputSession.isSupported());
 const micDisabled = $derived(
@@ -379,8 +377,8 @@ const micTitle = $derived(
       ? `Stop recording${micShortcut ? ` (${micShortcut})` : ""} — ${cancelMicShortcut ?? "Esc"} to cancel; right-click to cancel (${formatElapsedClock(voiceInputSession.elapsedMs)} / ${formatElapsedClock(voiceInputSession.maxDurationMs)})`
       : voiceBusyElsewhere
         ? "Voice recording is active in another conversation"
-        : !chatGptAudioConfigured
-          ? "Connect ChatGPT to use voice input"
+        : dictationSetupTitle
+          ? dictationSetupTitle
           : micShortcut
             ? `Record voice prompt (${micShortcut})`
             : "Record voice prompt",
@@ -552,8 +550,8 @@ function toggleRecording() {
   }
   if (!interactive || micDisabled || compacting || stopping || !voiceTarget)
     return;
-  if (!recording && !chatGptAudioConfigured) {
-    audioAuthDialogOpen = true;
+  if (!recording && dictationSetupTitle) {
+    void openSettingsPane("dictation");
     return;
   }
   void voiceInputSession.toggle(voiceTarget);
@@ -783,14 +781,10 @@ function handleMicContextMenu(event: MouseEvent) {
       {transcribing}
       disabled={micDisabled}
       title={micTitle}
-      idleLabel={chatGptAudioConfigured
-        ? "Record voice prompt"
-        : "Connect ChatGPT to use voice input"}
+      idleLabel={dictationSetupTitle ?? "Record voice prompt"}
       shortcutAria={micShortcutAria}
       onToggle={toggleRecording}
       onContextMenu={handleMicContextMenu}
     />
   {/snippet}
 </AgentComposer>
-
-<AudioInputAuthRequiredDialog bind:open={audioAuthDialogOpen} />

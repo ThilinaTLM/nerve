@@ -79,32 +79,29 @@ export const setupGuideSteps: Record<
   ],
   voice: [
     {
-      id: "voice-connect",
-      title: "Connect a subscription",
+      id: "voice-model",
+      title: "Choose a model",
       description:
-        "Voice input uses an OpenAI Codex/ChatGPT subscription connection.",
-      targetId: "setup-auth-connect-subscription",
-      fallback:
-        "Open Settings → Providers → Subscriptions and choose Connect subscription.",
+        "Use ChatGPT if it is connected, or download a model that runs on this computer.",
+      targetId: "setup-dictation-model",
+      fallback: "Open Settings → Dictation and choose a model under Model.",
       preparation: {
         kind: "settings",
-        pageId: "providers",
-        sectionId: "subscriptions",
+        pageId: "dictation",
+        sectionId: "model",
       },
-      advanceByClickingTarget: true,
     },
     {
-      id: "voice-codex-choice",
-      title: "Choose OpenAI Codex",
+      id: "voice-switch",
+      title: "Turn dictation on",
       description:
-        "Select OpenAI Codex and complete the ChatGPT subscription sign-in. The composer microphone becomes available after connection.",
-      targetId: "setup-auth-openai-codex-choice",
-      fallback:
-        "In the provider dialog, select OpenAI Codex. If it is already connected, close the dialog to see the connected row.",
+        "Switch dictation on (Download does it for you). The composer microphone then records.",
+      targetId: "setup-dictation-switch",
+      fallback: "Open Settings → Dictation and turn on the switch at the top.",
       preparation: {
         kind: "settings",
-        pageId: "providers",
-        sectionId: "subscriptions",
+        pageId: "dictation",
+        sectionId: "model",
       },
     },
   ],

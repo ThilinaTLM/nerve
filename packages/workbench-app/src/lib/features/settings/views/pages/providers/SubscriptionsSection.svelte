@@ -66,9 +66,6 @@ async function confirmLogout(): Promise<void> {
             provider.oauthName,
           ) || undefined}
           problem={provider.warning || undefined}
-          tourId={provider.provider === "openai-codex"
-            ? "setup-auth-openai-codex-connected"
-            : undefined}
         >
           {#snippet leading()}
             <ProviderIcon

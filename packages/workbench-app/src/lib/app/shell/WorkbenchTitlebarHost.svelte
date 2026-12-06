@@ -417,9 +417,13 @@ $effect(() => {
         open={activityInbox.open}
         onOpenChange={activityInbox.setOpen}
         onOpenItem={(item) => {
-          if (!item.conversationId) return;
-          activityInbox.setOpen(false);
-          void openConversation(item.conversationId);
+          if (item.conversationId) {
+            activityInbox.setOpen(false);
+            void openConversation(item.conversationId);
+          } else if (item.settingsPage) {
+            activityInbox.setOpen(false);
+            void openSettingsPane(item.settingsPage);
+          }
         }}
         onAction={(intent, item) => {
           if (intent === "open") {

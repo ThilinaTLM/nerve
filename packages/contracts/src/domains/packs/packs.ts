@@ -10,7 +10,7 @@ export const packIdSchema = z
   .string()
   .min(1)
   .max(64)
-  .regex(/^[a-z0-9][a-z0-9-]*$/);
+  .regex(/^[a-z0-9][a-z0-9.-]*$/);
 export type PackId = z.infer<typeof packIdSchema>;
 
 /** `${process.platform}-${process.arch}` of the daemon's machine. */
@@ -24,7 +24,11 @@ export const packPlatformSchema = z.enum([
 ]);
 export type PackPlatform = z.infer<typeof packPlatformSchema>;
 
-export const packKindSchema = z.enum(["runtime", "speech-model"]);
+export const packKindSchema = z.enum([
+  "runtime",
+  "speech-model",
+  "transcription-model",
+]);
 export type PackKind = z.infer<typeof packKindSchema>;
 
 const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/);
@@ -88,6 +92,18 @@ export const speechVoiceSchema = z
   .strict();
 export type SpeechVoice = z.infer<typeof speechVoiceSchema>;
 
+/** Pack folder paths of the files a Parakeet TDT model is made of, by role. */
+export const transcriptionFilesSchema = z
+  .object({
+    encoder: packRelativePathSchema,
+    decoderJoint: packRelativePathSchema,
+    /** Turns samples into the log-mel features the encoder takes. */
+    preprocessor: packRelativePathSchema,
+    vocab: packRelativePathSchema,
+  })
+  .strict();
+export type TranscriptionFiles = z.infer<typeof transcriptionFilesSchema>;
+
 export const packDefinitionSchema = z
   .object({
     id: packIdSchema,
@@ -112,6 +128,16 @@ export const packDefinitionSchema = z
         voicesDir: packRelativePathSchema,
         voices: z.array(speechVoiceSchema).min(1),
         defaultVoice: z.string().min(1),
+      })
+      .strict()
+      .optional(),
+    /** Transcription-model packs only. */
+    transcription: z
+      .object({
+        engine: z.literal("parakeet-tdt"),
+        files: transcriptionFilesSchema,
+        /** Languages the model transcribes, ISO 639-1 codes. */
+        languages: z.array(z.string().min(2).max(8)).min(1),
       })
       .strict()
       .optional(),
@@ -176,6 +202,8 @@ export const packStateSchema = z
     error: z.string().optional(),
     voices: z.array(speechVoiceSchema).optional(),
     defaultVoice: z.string().optional(),
+    /** Transcription models: the languages it transcribes. */
+    languages: z.array(z.string()).optional(),
   })
   .strict();
 export type PackState = z.infer<typeof packStateSchema>;
