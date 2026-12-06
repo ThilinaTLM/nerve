@@ -322,3 +322,19 @@ void test("status changes are published in order, without repeats", async () => 
   await ctx.service.unload();
   assert.equal(ctx.published.at(-1)?.engine.state, "idle");
 });
+
+void test("a saved pack that is not a transcription model is not installed, not unsupported", async () => {
+  const ctx = setup({ model: { provider: "local", pack: "rt" } });
+  const state = await ctx.service.dictation();
+  assert.equal(state.ready, false);
+  assert.equal(!state.ready && state.reason, "model_not_installed");
+});
+
+void test("a download in progress is published as model_downloading", async () => {
+  const ctx = setup();
+  await ctx.service.reconcile();
+  ctx.status[V3] = "downloading";
+  await ctx.service.reconcile();
+  const last = ctx.published.at(-1)?.dictation;
+  assert.equal(last && !last.ready && last.reason, "model_downloading");
+});

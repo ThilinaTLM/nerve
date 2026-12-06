@@ -158,6 +158,8 @@ export class OnDemandEngine<
   }
 
   #startLoad(resolved: R): void {
+    // Only one load may change state: a load for another pack is abandoned.
+    this.#loading?.controller.abort();
     const controller = new AbortController();
     const entry = {
       packId: resolved.packId,
@@ -192,8 +194,11 @@ export class OnDemandEngine<
       if (this.#engine?.engine === engine) this.#engine = undefined;
       await engine.unload().catch(() => undefined);
       if (signal.aborted) {
-        this.#state = "not_loaded";
-        this.#options.onChanged();
+        // A load for another pack has taken over the state; leave it alone.
+        if (this.#loading?.controller.signal === signal || !this.#loading) {
+          this.#state = "not_loaded";
+          this.#options.onChanged();
+        }
         throw error;
       }
       const message = error instanceof Error ? error.message : String(error);

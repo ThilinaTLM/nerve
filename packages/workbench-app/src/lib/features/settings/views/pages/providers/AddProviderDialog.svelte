@@ -91,12 +91,7 @@ onDestroy(() => void flowController.dispose());
           <ProviderIcon provider={item.key} class="size-4" />
         {/snippet}
         {#snippet row(item)}
-          <span
-            class="flex min-w-0 flex-1 items-center gap-2"
-            data-tour-id={item.key === "openai-codex"
-              ? "setup-auth-openai-codex-choice"
-              : undefined}
-          >
+          <span class="flex min-w-0 flex-1 items-center gap-2">
             <span class="truncate">{item.label}</span>
             <span class="truncate text-muted-foreground">{item.detail}</span>
             {#if kind !== "api_key" && item.provider.supportsOAuth && item.provider.warning}

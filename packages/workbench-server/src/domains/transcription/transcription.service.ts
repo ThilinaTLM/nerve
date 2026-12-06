@@ -256,6 +256,9 @@ export class TranscriptionService {
     if (model.provider === "chatgpt") {
       return connected ? { ready: true, model } : fail("chatgpt_not_connected");
     }
+    // A saved id that is not a transcription model has nothing to install.
+    if (!this.#find(model.pack)?.transcription)
+      return fail("model_not_installed");
     if (!this.#supported(model.pack)) return fail("unsupported_platform");
     const plan = [model.pack, ...this.#required(model.pack)];
     if (plan.some((id) => this.#deps.packStatus(id) === "downloading")) {

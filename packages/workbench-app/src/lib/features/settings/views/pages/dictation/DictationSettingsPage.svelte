@@ -70,7 +70,10 @@ import {
   uncoveredLanguages,
   vocabularyHint,
 } from "./dictation-settings";
-import type { DictationSettingsController } from "./dictation-settings-controller.svelte";
+import type {
+  DictationErrorSubject,
+  DictationSettingsController,
+} from "./dictation-settings-controller.svelte";
 
 type Props = {
   /** Shared with the header switch (`DictationPageActions`); started here. */
@@ -83,11 +86,8 @@ type Props = {
 
 let { controller, settingsDraft, onSettingsChange, signedIn }: Props = $props();
 
-onMount(() => {
-  controller.start();
-  void dictationStatus.refresh();
-  return () => controller.dispose();
-});
+// The controller is started where it is created, so the header switch works on its own.
+onMount(() => void dictationStatus.refresh());
 
 const transcription = $derived(settingsDraft.transcription);
 const localModels = $derived(transcriptionModelPacks(controller.packs));
@@ -130,12 +130,9 @@ function confirmDelete(): void {
   if (pack) void controller.deleteModel(pack.id, inEffect(pack), save);
 }
 
-function unload(): void {
-  void controller.run(
-    () => dictationStatus.unload(),
-    "Could not unload the model.",
-  );
-}
+const errors = $derived(
+  Object.entries(controller.errors) as [DictationErrorSubject, string][],
+);
 
 function initialLanguageText(): string {
   return formatSettingLines(settingsDraft.transcription.languages);
@@ -190,9 +187,17 @@ function saveVocabulary(): void {
 }
 </script>
 
-{#if controller.errorMessage}
-  <Callout layout="block" tone="destructive" text={controller.errorMessage} />
-{/if}
+{#each errors as [subject, text] (subject)}
+  <Callout layout="block" tone="destructive" {text}>
+    {#snippet actions()}
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={() => controller.dismissError(subject)}>Dismiss</Button
+      >
+    {/snippet}
+  </Callout>
+{/each}
 
 {#if notice?.kind === "connect"}
   <Callout layout="block" tone="warning" icon={KeyRound} text={notice.text}>
@@ -378,8 +383,10 @@ function saveVocabulary(): void {
                   <AudioLines class="size-3 flex-none" aria-hidden="true" />
                   <span class="truncate">{engineStatusLine(engine)}</span>
                   {#if engine?.state === "ready"}
-                    <Button variant="ghost" size="sm" onclick={unload}
-                      >Unload</Button
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onclick={() => void controller.unload()}>Unload</Button
                     >
                   {/if}
                 </div>

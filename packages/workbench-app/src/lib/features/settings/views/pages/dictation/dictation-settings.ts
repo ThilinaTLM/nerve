@@ -59,6 +59,25 @@ export function localModelName(pack: PackState): string {
   return pack.title.replace(/\s*\([^)]*\)$/, "");
 }
 
+/**
+ * The catalog from `packs.list`, except packs whose `packs.changed` arrived
+ * after the list was requested: those keep the newer state already shown.
+ */
+export function mergePackList(
+  listed: readonly PackState[],
+  current: readonly PackState[],
+  changedSince: ReadonlySet<string>,
+): PackState[] {
+  const newer = (id: string) =>
+    changedSince.has(id) ? current.find((pack) => pack.id === id) : undefined;
+  const merged = listed.map((pack) => newer(pack.id) ?? pack);
+  const missing = current.filter(
+    (pack) =>
+      changedSince.has(pack.id) && !listed.some((item) => item.id === pack.id),
+  );
+  return [...merged, ...missing];
+}
+
 export function transcriptionModelPacks(
   packs: readonly PackState[],
 ): PackState[] {

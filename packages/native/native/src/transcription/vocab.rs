@@ -22,16 +22,26 @@ impl Vocab {
         if entries.is_empty() {
             return Err("The vocabulary is empty".into());
         }
-        let mut tokens = vec![String::new(); entries.len()];
+        let mut slots: Vec<Option<String>> = vec![None; entries.len()];
         let mut blank = None;
         for (id, token) in entries {
-            if id >= tokens.len() {
-                return Err("The vocabulary ids are not contiguous".into());
+            if id >= slots.len() {
+                return Err(format!(
+                    "The vocabulary has token id {id} outside 0..{}; ids must be contiguous",
+                    slots.len()
+                ));
+            }
+            if slots[id].is_some() {
+                return Err(format!("The vocabulary repeats token id {id}"));
             }
             if token == "<blk>" {
                 blank = Some(id);
             }
-            tokens[id] = token.replace('▁', " ");
+            slots[id] = Some(token.replace('▁', " "));
+        }
+        let mut tokens = Vec::with_capacity(slots.len());
+        for (id, slot) in slots.into_iter().enumerate() {
+            tokens.push(slot.ok_or_else(|| format!("The vocabulary has no token id {id}"))?);
         }
         let blank = blank.ok_or("The vocabulary has no <blk> token")?;
         Ok(Self { tokens, blank })
@@ -85,5 +95,17 @@ mod tests {
         assert!(Vocab::parse("a 0\nb 1\n").is_err());
         assert!(Vocab::parse("").is_err());
         assert!(Vocab::parse("a 7\n<blk> 1\n").is_err());
+    }
+
+    #[test]
+    fn duplicate_and_out_of_range_ids_are_rejected() {
+        let dup = Vocab::parse("a 0\nb 0\n<blk> 2\n").err().unwrap();
+        assert!(dup.contains("repeats token id 0"), "{dup}");
+        let gap = Vocab::parse("a 0\nb 3\n<blk> 1\n").err().unwrap();
+        assert!(
+            gap.contains("token id 3") && gap.contains("contiguous"),
+            "{gap}"
+        );
+        assert!(Vocab::parse("a 0\n<blk> 1\n").is_ok());
     }
 }

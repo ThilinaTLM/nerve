@@ -1,4 +1,3 @@
-import type { PackState } from "@nervekit/contracts/packs";
 import type {
   DictationState,
   TranscriptionEngineStatus,
@@ -10,16 +9,20 @@ import {
 } from "$lib/application/events/workbench-event-bus";
 import { requestWorkbench } from "$lib/application/startup/workbench-connection";
 import { ControllerLifecycle } from "$lib/platform/lifecycle/controller-lifecycle";
+import { LatestUpdate } from "$lib/platform/lifecycle/latest-update";
 import { dictationSetupTitle } from "./dictation-readiness";
 
 /**
  * Whether dictation can record, and the local engine's status, for the whole
  * app (composer and ask_user mics, Settings › Dictation): read with
- * `transcription.status` and kept current by `transcription.changed`.
+ * `transcription.status` and kept current by `transcription.changed`, which
+ * the daemon also publishes when a model pack's install state changes.
  */
 class DictationStatus {
   status = $state.raw<TranscriptionStatus | undefined>();
   #life = new ControllerLifecycle();
+  /** A response to an older request never replaces a newer status. */
+  #latest = new LatestUpdate();
 
   /** Undefined until the first status arrives. */
   get dictation(): DictationState | undefined {
@@ -44,14 +47,8 @@ class DictationStatus {
     this.#life.restart((scope) => {
       scope.onDispose(
         onEvent("transcription.changed", (event) => {
+          this.#latest.touch();
           this.status = event.data as TranscriptionStatus;
-        }),
-      );
-      // A download that failed or was removed elsewhere can change readiness.
-      scope.onDispose(
-        onEvent("packs.changed", (event) => {
-          const pack = (event.data as { pack?: PackState }).pack;
-          if (pack && pack.status !== "downloading") void this.refresh();
         }),
       );
       scope.onDispose(onWorkbenchReconnect(() => void this.refresh()));
@@ -65,9 +62,10 @@ class DictationStatus {
 
   async refresh(): Promise<void> {
     const isCurrent = this.#life.capture();
+    const isLatest = this.#latest.begin();
     try {
       const status = await requestWorkbench("transcription.status", {});
-      if (isCurrent()) this.status = status;
+      if (isCurrent() && isLatest()) this.status = status;
     } catch {
       // Keep the last status; the next event or reconnect corrects it.
     }
@@ -75,7 +73,9 @@ class DictationStatus {
 
   /** Drops the loaded local model; throws when the daemon refuses. */
   async unload(): Promise<void> {
-    this.status = await requestWorkbench("transcription.unload", {});
+    const isLatest = this.#latest.begin();
+    const status = await requestWorkbench("transcription.unload", {});
+    if (isLatest()) this.status = status;
   }
 }
 

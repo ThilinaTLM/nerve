@@ -8,6 +8,7 @@ import {
   formatSettingLines,
   languagesLabel,
   localModelSummary,
+  mergePackList,
   modelChoiceValue,
   modelFromChoice,
   parseLanguageLines,
@@ -160,5 +161,27 @@ describe("transcription settings helpers", () => {
       values: ["Nerve", "Codex CLI"],
     });
     assert.match(parseVocabularyLines("bad<term").error ?? "", /cannot/);
+  });
+});
+
+describe("pack list after events", () => {
+  const listed = [pack(), pack({ id: "parakeet-tdt-0.6b-v3" })];
+
+  it("keeps a pack state that changed after the list was requested", () => {
+    const current = [pack({ status: "downloading", receivedBytes: 10 })];
+    assert.deepEqual(
+      mergePackList(listed, current, new Set(["parakeet-tdt-110m-en"])).map(
+        (item) => [item.id, item.status],
+      ),
+      [
+        ["parakeet-tdt-110m-en", "downloading"],
+        ["parakeet-tdt-0.6b-v3", "not_installed"],
+      ],
+    );
+  });
+
+  it("takes the list as is when nothing changed meanwhile", () => {
+    const current = [pack({ status: "installed" })];
+    assert.deepEqual(mergePackList(listed, current, new Set()), listed);
   });
 });

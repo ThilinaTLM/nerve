@@ -34,45 +34,68 @@ void test("words split by punctuation are not joined", () => {
   );
 });
 
-void test("a near miss within the allowed distance is replaced", () => {
+void test("a near miss across joined or split words is replaced", () => {
+  assert.equal(
+    correctVocabulary("use kuber netes here", ["Kubernetes"]),
+    "use Kubernetes here",
+  );
+  assert.equal(
+    correctVocabulary("the sub agent runs", ["Subagent"]),
+    "the Subagent runs",
+  );
+  assert.equal(correctVocabulary("nerve kitt", ["NerveKit"]), "NerveKit");
+});
+
+void test("a single word needs an exact match after normalization", () => {
+  assert.equal(
+    correctVocabulary("a sub-agent runs", ["Subagent"]),
+    "a Subagent runs",
+  );
   assert.equal(
     correctVocabulary("Use kubernetis here.", ["Kubernetes"]),
-    "Use Kubernetes here.",
+    "Use kubernetis here.",
   );
 });
 
-void test("the allowed distance scales with the term's length", () => {
-  // Short terms need an exact match; a long term tolerates two edits.
-  assert.equal(correctVocabulary("the mat is wet", ["Matt"]), "the mat is wet");
+void test("ordinary words close to a term are not rewritten", () => {
   assert.equal(
-    correctVocabulary("an anthropeck model", ["Anthropic"]),
-    "an anthropeck model",
+    correctVocabulary("I reach for it", ["React"]),
+    "I reach for it",
   );
   assert.equal(
-    correctVocabulary("an anthropik model", ["Anthropic"]),
+    correctVocabulary("it reacts fast", ["React"]),
+    "it reacts fast",
+  );
+  assert.equal(correctVocabulary("my nerves", ["Nerve"]), "my nerves");
+  assert.equal(correctVocabulary("two configs", ["Config"]), "two configs");
+});
+
+void test("the allowed distance across words scales with the term's length", () => {
+  assert.equal(
+    correctVocabulary("the ma t is wet", ["Matt"]),
+    "the ma t is wet",
+  );
+  assert.equal(
+    correctVocabulary("an anthro pick model", ["Anthropic"]),
     "an Anthropic model",
   );
   assert.equal(
-    correctVocabulary("with kubernets", ["Kubernetes"]),
-    "with Kubernetes",
-  );
-  assert.equal(
-    correctVocabulary("with kubernetties", ["Kubernetes"]),
-    "with Kubernetes",
+    correctVocabulary("an anth rope model", ["Anthropic"]),
+    "an anth rope model",
   );
 });
 
 void test("a near miss must keep its first letter", () => {
   assert.equal(
-    correctVocabulary("a lubernetes", ["Kubernetes"]),
-    "a lubernetes",
+    correctVocabulary("a lu bernetes", ["Kubernetes"]),
+    "a lu bernetes",
   );
 });
 
 void test("two different terms equally close: no change", () => {
   assert.equal(
-    correctVocabulary("meet Jonas today", ["Jonah", "Jonan"]),
-    "meet Jonas today",
+    correctVocabulary("meet jo nas today", ["Jonah", "Jonan"]),
+    "meet jo nas today",
   );
 });
 
@@ -82,7 +105,7 @@ void test("a closer term wins over a farther one", () => {
     "meet Jonah today",
   );
   assert.equal(
-    correctVocabulary("meet jonahh today", ["Jonan", "Jonah"]),
+    correctVocabulary("meet jon ahh today", ["Jonan", "Jonah"]),
     "meet Jonah today",
   );
 });
@@ -115,7 +138,7 @@ void test("terms with symbols match their spoken letters", () => {
 
 void test("several terms in one transcript", () => {
   assert.equal(
-    correctVocabulary("nerve kit uses kubernets", ["NerveKit", "Kubernetes"]),
+    correctVocabulary("nerve kit uses kuber netes", ["NerveKit", "Kubernetes"]),
     "NerveKit uses Kubernetes",
   );
 });

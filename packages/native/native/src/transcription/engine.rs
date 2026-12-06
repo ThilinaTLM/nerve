@@ -9,6 +9,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Longest clip the runner takes (the app records at most 8 minutes), plus a little tolerance.
 pub(crate) const MAX_SECONDS: usize = 8 * 60 + 5;
+/// Duration classes of the TDT joint (frame skips 0..=4); the joint's output is the token logits
+/// followed by this many duration logits.
+pub(crate) const DURATIONS: usize = 5;
 /// Chunks shorter than this (100 ms) hold no speech worth encoding.
 const MIN_CHUNK_SAMPLES: usize = SAMPLE_RATE / 10;
 
@@ -35,6 +38,12 @@ pub(crate) struct Engine {
     decoder_joint: Session,
     vocab: Vocab,
     state_shape: Vec<i64>,
+}
+
+fn mismatch(width: usize, vocab: usize) -> String {
+    format!(
+        "The decoder model and vocabulary do not match: the decoder outputs {width} values per step, expected {vocab} tokens plus {DURATIONS} durations"
+    )
 }
 
 fn err(e: ort::Error) -> String {
@@ -132,6 +141,18 @@ impl Engine {
             .filter(|s| s.len() == 3)
             .map(|s| vec![s[0].max(1), 1, s[2].max(1)])
             .ok_or("The decoder model has unexpected state inputs")?;
+        let width = vocab.len() + DURATIONS;
+        let declared = decoder_joint
+            .outputs()
+            .iter()
+            .find(|o| o.name() == "outputs")
+            .and_then(|o| o.dtype().tensor_shape().and_then(|s| s.last().copied()))
+            .filter(|w| *w > 0);
+        if let Some(declared) = declared
+            && declared as usize != width
+        {
+            return Err(mismatch(declared as usize, vocab.len()));
+        }
         if stop() {
             return Err("cancelled".into());
         }
@@ -167,6 +188,7 @@ impl Engine {
                 parts.push(text);
             }
         }
+        // Cuts land in the quietest 100 ms frame, so a plain space joins the chunk texts.
         Ok(parts.join(" "))
     }
 
@@ -259,6 +281,9 @@ impl Engine {
                 let (_, second) = outputs["output_states_2"]
                     .try_extract_tensor::<f32>()
                     .map_err(err)?;
+                if logits.len() != vocab_size + DURATIONS {
+                    return Err(mismatch(logits.len(), vocab_size));
+                }
                 Ok(JointOutput {
                     logits: logits.to_vec(),
                     state: DecoderState {

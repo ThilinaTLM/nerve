@@ -64,3 +64,24 @@ void test("other layouts and non-WAV data are rejected", () => {
     });
   }
 });
+
+void test("a WAV over 8 minutes is rejected from its own length, whatever the client says", async () => {
+  const { validateAudioUpload } = await import("./audio-input.js");
+  const data = wav(new Array(16000).fill(0));
+  // 1 s of audio: the header, not the claimed duration, decides.
+  assert.equal(
+    validateAudioUpload({ data, mimeType: "audio/wav", durationMs: 9 * 60_000 })
+      .durationMs,
+    1000,
+  );
+  const long = wav(new Array(16000 * 60 * 8 + 16000).fill(0));
+  assert.throws(
+    () =>
+      validateAudioUpload({
+        data: long,
+        mimeType: "audio/wav",
+        durationMs: 1000,
+      }),
+    { code: "AUDIO_DURATION_TOO_LONG", status: 413 },
+  );
+});

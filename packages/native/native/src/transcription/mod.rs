@@ -19,8 +19,13 @@ pub struct Shared {
 
 impl Shared {
     pub(crate) fn load(options: &LoadOptions, cancelled: &AtomicBool) -> Result<Self, String> {
+        let engine = Engine::load(options, cancelled)?;
+        // Cancelled while loading: drop the sessions here instead of handing them to JS.
+        if cancelled.load(Ordering::Acquire) {
+            return Err(CANCELLED.into());
+        }
         Ok(Self {
-            engine: Mutex::new(Some(Engine::load(options, cancelled)?)),
+            engine: Mutex::new(Some(engine)),
             closed: AtomicBool::new(false),
         })
     }
@@ -30,6 +35,10 @@ impl Shared {
         samples: &[i16],
         cancelled: &AtomicBool,
     ) -> Result<String, String> {
+        let closed = || Err("The transcription engine is closed".to_string());
+        if self.closed.load(Ordering::Acquire) {
+            return closed();
+        }
         let mut guard = match self.engine.try_lock() {
             Ok(guard) => guard,
             Err(std::sync::TryLockError::WouldBlock) => {
@@ -37,7 +46,13 @@ impl Shared {
             }
             Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
         };
-        let engine = guard.as_mut().ok_or("The transcription engine is closed")?;
+        // `close` may have won the lock between the check above and here.
+        if self.closed.load(Ordering::Acquire) {
+            return closed();
+        }
+        let Some(engine) = guard.as_mut() else {
+            return closed();
+        };
         engine.transcribe(samples, &|| {
             cancelled.load(Ordering::Acquire) || self.closed.load(Ordering::Acquire)
         })
@@ -48,6 +63,33 @@ impl Shared {
         self.closed.store(true, Ordering::Release);
         let mut guard = self.engine.lock().unwrap_or_else(|e| e.into_inner());
         guard.take();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_engine_reports_closed_even_while_the_lock_is_held() {
+        let shared = std::sync::Arc::new(Shared {
+            engine: Mutex::new(None),
+            closed: AtomicBool::new(false),
+        });
+        let guard = shared.engine.lock().unwrap();
+        // Lock held (as by a running transcription): busy until closed is set.
+        let busy = shared.transcribe(&[0; 8], &AtomicBool::new(false));
+        assert!(busy.unwrap_err().contains("busy"));
+        shared.closed.store(true, Ordering::Release);
+        let closed = shared.transcribe(&[0; 8], &AtomicBool::new(false));
+        assert!(closed.unwrap_err().contains("closed"));
+        drop(guard);
+        assert!(
+            shared
+                .transcribe(&[0; 8], &AtomicBool::new(false))
+                .unwrap_err()
+                .contains("closed")
+        );
     }
 }
 

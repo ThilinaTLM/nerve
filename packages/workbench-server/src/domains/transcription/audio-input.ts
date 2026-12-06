@@ -1,5 +1,6 @@
 import { AUDIO_TRANSCRIPTION_MAX_DURATION_MS } from "@nervekit/contracts/transcription";
 import { ApplicationError } from "../../core/application-error.js";
+import { wavDurationMs } from "./wav.js";
 import type { TranscriptionAudio } from "./transcription-engine.js";
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -72,8 +73,11 @@ export function validateAudioUpload(input: AudioUpload): TranscriptionAudio {
       `Unsupported audio MIME type: ${input.mimeType || "unknown"}.`,
     );
   }
+  // A WAV states its own length; the client's figure and the size estimate are only for other formats.
   const durationMs =
-    input.durationMs ?? estimateDurationMs(input.data.byteLength);
+    (format.extension === "wav" ? wavDurationMs(input.data) : undefined) ??
+    input.durationMs ??
+    estimateDurationMs(input.data.byteLength);
   if (durationMs > AUDIO_TRANSCRIPTION_MAX_DURATION_MS) {
     throw new ApplicationError(
       413,

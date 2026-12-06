@@ -57,9 +57,16 @@ test(
     });
     try {
       const samples = pcm(wavPath as string);
-      const first = engine.transcribe({ samples });
-      await assert.rejects(engine.transcribe({ samples }), /busy/);
-      const { text } = await first;
+      const results = await Promise.allSettled([
+        engine.transcribe({ samples }),
+        engine.transcribe({ samples }),
+      ]);
+      const fulfilled = results.filter((r) => r.status === "fulfilled");
+      const rejected = results.filter((r) => r.status === "rejected");
+      assert.equal(fulfilled.length, 1);
+      assert.equal(rejected.length, 1);
+      assert.match(String(rejected[0]?.reason), /busy/);
+      const { text } = fulfilled[0]?.value as { text: string };
       assert.ok(text.length > 0);
       const expected = process.env.NERVE_PARAKEET_E2E_EXPECT;
       if (expected) assert.ok(text.toLowerCase().includes(expected), text);

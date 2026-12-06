@@ -6,15 +6,19 @@
  * - A run of 1–4 words separated only by spaces is compared with each term,
  *   ignoring case, spaces and punctuation, so `nerve kit` can become
  *   `NerveKit` and `nervekit` can match `Nerve Kit`.
- * - A near miss is allowed an edit distance that grows with the term's length
- *   (none up to 4 letters, 1 up to 9, then 2) and must keep its first letter.
+ * - A single spoken word must match the term exactly after that normalization
+ *   (`sub-agent` becomes `Subagent`); `reach` and `nerves` never become `React`
+ *   and `Nerve`. Ordinary words are not near-miss corrected.
+ * - Near misses are only for a window of 2+ words joined or split: they are
+ *   allowed an edit distance that grows with the term's length (none up to 4
+ *   letters, 1 up to 9, then 2) and must keep their first letter.
  * - Two different terms equally close to the same words: no change.
  * - A single word that differs from its term only in case is left alone
  *   (`nerve` stays with `Nerve` in the vocabulary).
  */
 
 const MAX_WINDOW_WORDS = 4;
-const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
+const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
 
 interface Word {
   start: number;
@@ -96,7 +100,7 @@ function bestMatch(
       const limit = allowedEdits(term.key.length);
       const distance = editDistance(joined, term.key, limit);
       if (distance > limit) continue;
-      if (distance > 0 && joined[0] !== term.key[0]) continue;
+      if (distance > 0 && (count === 1 || joined[0] !== term.key[0])) continue;
       // One word that differs only in case is how people write it, not an error.
       if (
         count === 1 &&

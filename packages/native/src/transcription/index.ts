@@ -1,4 +1,5 @@
 import { binding } from "../binding/loader.js";
+import { withCancelToken } from "../core/cancel.js";
 import type {
   NativeParakeetEngine,
   NativeTranscriptionBinding,
@@ -22,30 +23,16 @@ export function isAvailable(): boolean {
   );
 }
 
-/**
- * Runs `start` with a native cancel token wired to `signal`. A pending abort
- * rejects before native work starts.
- */
-async function withSignal<T>(
+function withSignal<T>(
   signal: AbortSignal | undefined,
   start: (cancel: NativeTranscriptionCancel) => Promise<T>,
 ): Promise<T> {
-  const Cancel = native.NativeTranscriptionCancel;
-  if (typeof Cancel !== "function")
-    throw new Error("Native transcription support is not available");
-  signal?.throwIfAborted();
-  const token = new Cancel();
-  const onAbort = () => token.cancel();
-  signal?.addEventListener("abort", onAbort, { once: true });
-  try {
-    return await start(token);
-  } catch (error) {
-    // A cancelled native call rejects with its own message; report the abort reason.
-    if (signal?.aborted) signal.throwIfAborted();
-    throw error;
-  } finally {
-    signal?.removeEventListener("abort", onAbort);
-  }
+  return withCancelToken(
+    native.NativeTranscriptionCancel,
+    "Native transcription support is not available",
+    signal,
+    start,
+  );
 }
 
 /**

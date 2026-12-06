@@ -61,3 +61,34 @@ export function parseWavPcm16Mono16k(data: Uint8Array): Int16Array {
   }
   throw invalid("The WAV file has no audio data.");
 }
+
+/**
+ * Exact duration of a WAV clip from its header (`byteRate`) and data size, or
+ * undefined when the bytes are not a readable WAV. Not limited to 16 kHz mono.
+ */
+export function wavDurationMs(data: Uint8Array): number | undefined {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const tag = (offset: number) =>
+    offset + 4 <= data.byteLength
+      ? String.fromCharCode(...data.subarray(offset, offset + 4))
+      : "";
+  if (tag(0) !== "RIFF" || tag(8) !== "WAVE") return undefined;
+  let byteRate = 0;
+  let offset = 12;
+  while (offset + 8 <= data.byteLength) {
+    const id = tag(offset);
+    const declared = view.getUint32(offset + 4, true);
+    const start = offset + 8;
+    if (id === "fmt " && start + 16 <= data.byteLength) {
+      byteRate = view.getUint32(start + 8, true);
+    } else if (id === "data") {
+      if (byteRate === 0) return undefined;
+      const available = data.byteLength - start;
+      const bytes =
+        declared === 0 || declared > available ? available : declared;
+      return (bytes * 1000) / byteRate;
+    }
+    offset = start + declared + (declared % 2);
+  }
+  return undefined;
+}

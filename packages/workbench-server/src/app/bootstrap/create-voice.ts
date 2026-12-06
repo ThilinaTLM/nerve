@@ -82,12 +82,18 @@ export function createVoice(deps: {
       packActivities.report(pack);
       if (pack.status === "installed" || pack.status === "not_installed") {
         void speech.reconcile().catch((error) => warn(String(error)));
-        void transcription.reconcile().catch((error) => warn(String(error)));
       }
+      // Every status change (downloading, failed too) can change readiness; unchanged status is not republished.
+      void transcription.reconcile().catch((error) => warn(String(error)));
     },
     beforeRemove: async (id) => {
-      await speech.releasePack(id);
-      await transcription.releasePack(id);
+      const results = await Promise.allSettled([
+        speech.releasePack(id),
+        transcription.releasePack(id),
+      ]);
+      for (const result of results) {
+        if (result.status === "rejected") throw result.reason;
+      }
     },
     warn,
   });
