@@ -358,33 +358,23 @@ export function createWorkbenchGitPanelAdapter({
         notify.error("Could not cancel Git operation");
       }
     },
-    refreshAll: async () => {
-      const project = activeProject();
-      if (!project) return;
-      try {
-        await refreshGitWorkspaceNow(project.id);
-      } catch (error) {
-        showCriticalError(
-          "Could not refresh Git repositories",
-          errorMessage(error),
-        );
-      }
-    },
-    refreshRepository: async (repository) => {
+    /** Rediscovers added/removed repositories, re-reads every repository with
+     * detail demand and refreshes the selected repository's GitHub status. */
+    refresh: async () => {
       const project = activeProject();
       if (!project) return;
       await Promise.all([
-        refreshGitWorkspaceNow(project.id, repository).catch((error) =>
+        refreshGitWorkspaceNow(project.id).catch((error) =>
           showCriticalError(
-            "Could not refresh repository",
+            "Could not refresh Git repositories",
             errorMessage(error),
           ),
         ),
         refreshGithub(
           project.id,
-          repository,
+          selectedGitRepo(project.id),
           true,
-          "Could not refresh repository",
+          "Could not refresh Git repositories",
         ),
       ]);
     },

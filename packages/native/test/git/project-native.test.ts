@@ -292,3 +292,39 @@ test("actual addon metadata matches full fields without files and skips default 
     await writeFile(join(path, ".git", "index"), "not an index");
     assert.equal((await readGitMetadataSnapshot(path)).headOid, full.headOid);
   }));
+
+test("a gone upstream reads as no upstream instead of failing", async () =>
+  fixture(async (root, git) => {
+    const path = await repository(root, "gone", git);
+    await git(path, ["remote", "add", "origin", join(root, "local-remote")]);
+    await git(path, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    await git(path, ["branch", "--set-upstream-to=origin/main", "main"]);
+    await git(path, ["commit", "--allow-empty", "-qm", "ahead"]);
+    const discovery = await discoverGitRepositories(root);
+    const tracked = await readGitMetadataSnapshot(path);
+    assert.deepEqual(
+      [tracked.upstream, tracked.ahead, tracked.behind],
+      ["origin/main", 1, 0],
+    );
+    const [trackedProject] = await readGitProjectSnapshots(
+      discovery.repositories,
+    );
+    assert.deepEqual(
+      [
+        trackedProject!.snapshot!.upstream,
+        trackedProject!.snapshot!.ahead,
+        trackedProject!.snapshot!.behind,
+      ],
+      ["origin/main", 1, 0],
+    );
+
+    await git(path, ["update-ref", "-d", "refs/remotes/origin/main"]);
+    const metadata = await readGitMetadataSnapshot(path);
+    assert.equal(metadata.headBranch, "main");
+    assert.equal(metadata.upstream, undefined);
+    assert.equal(metadata.ahead, undefined);
+    const [result] = await readGitProjectSnapshots(discovery.repositories);
+    assert.equal(result!.error, undefined);
+    assert.equal(result!.snapshot!.branch, "main");
+    assert.equal(result!.snapshot!.upstream, undefined);
+  }));

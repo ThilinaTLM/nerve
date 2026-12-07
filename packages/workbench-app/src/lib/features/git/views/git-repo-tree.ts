@@ -1,4 +1,8 @@
-import type { GithubPr, GitRepoSummary } from "@nervekit/contracts/git";
+import type {
+  GithubPr,
+  GitProjectReadError,
+  GitRepoSummary,
+} from "@nervekit/contracts/git";
 import { repoButtonLabels } from "./git-change-format";
 
 /** Stable key of the repository (shared Git directory) a summary belongs to. */
@@ -21,6 +25,8 @@ export interface BranchStatusContext {
   readonly failed: (repo: GitRepoSummary) => boolean;
   readonly running: (repo: GitRepoSummary) => boolean;
   readonly pullRequest: (repo: GitRepoSummary) => GithubPr | undefined;
+  /** The last read of this worktree failed; its summary is the last known state. */
+  readonly readError: (repo: GitRepoSummary) => GitProjectReadError | undefined;
 }
 
 export type SyncKind =
@@ -93,15 +99,16 @@ export const isMergedPr = (pr: GithubPr | undefined): boolean =>
   pr?.state.toUpperCase() === "MERGED";
 
 /**
- * The last remote operation failed; the branch's PR has failing checks; the
- * branch is merged into its base; or it is behind its upstream and also has
- * local commits or uncommitted changes. Only being behind does not count.
+ * The worktree could not be read; the last remote operation failed; the
+ * branch's PR has failing checks; the branch is merged into its base; or it is
+ * behind its upstream and also has local commits or uncommitted changes. Only
+ * being behind does not count.
  */
 export function needsAttention(
   repo: GitRepoSummary,
   context: BranchStatusContext,
 ): boolean {
-  if (context.failed(repo)) return true;
+  if (context.readError(repo) || context.failed(repo)) return true;
   const pr = context.pullRequest(repo);
   if (isOpenPr(pr) && pr.checks.status === "failing") return true;
   if (isMergedPr(pr)) return true;

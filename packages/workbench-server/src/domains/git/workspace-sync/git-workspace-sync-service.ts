@@ -1,5 +1,6 @@
 import type {
   GitDiscoveryResponse,
+  GitProjectReadError,
   GitOverviewResponse,
   GitRepoDetailSnapshot,
   GitRepoSummary,
@@ -9,14 +10,16 @@ import type {
   GitWorkspaceWatchSyncRequest,
 } from "@nervekit/contracts/git";
 import type { FetchCandidate } from "./git-background-fetch-policy.js";
+import { gitProjectReadErrorFrom } from "@nervekit/tools/git";
 import { MonitorDemandSync } from "./git-workspace-monitor-demand.js";
 import {
   applyDetail,
-  errorCategory,
   fetchCandidates,
   isSuperseded,
   projectErrors,
   projectView,
+  reportChangedErrors,
+  settleBySummaryRead,
   statSignature,
   waitForRead,
   type ProjectEntry,
@@ -104,6 +107,11 @@ export class GitWorkspaceSync {
     readonly options: {
       now?: () => number;
       concurrency?: number;
+      /** The project's repository read errors changed (bell notices). */
+      onReadErrors?: (
+        projectId: string,
+        errors: readonly GitProjectReadError[],
+      ) => void;
       /** Hook for PR sync (wave 3): a worktree's branch moved. */
       onBranchChanged?: (change: GitBranchChange) => void;
       /** Content signature of changed files; default: size and mtime. */
@@ -609,12 +617,7 @@ export class GitWorkspaceSync {
       } else {
         entry.superseded = 0;
         const before = fingerprint(projectErrors(project));
-        entry.failed = {
-          repo: entry.repo,
-          category: errorCategory(error),
-          message: "Repository could not be read.",
-          retryable: true,
-        };
+        entry.failed = gitProjectReadErrorFrom(entry.repo, error);
         entry.lastReadAt = this.#now();
         if (before !== fingerprint(projectErrors(project)))
           this.#emit(project, { repos: [entry.repo], detail: [] });
@@ -696,13 +699,7 @@ export class GitWorkspaceSync {
         entry.lastReadAt = this.#now();
         entry.failed = undefined;
         if (this.#setSummary(project, entry, summary)) repos.push(entry.repo);
-        // Discovery just read this repository: earlier changes are included.
-        if (
-          entry.dirty &&
-          entry.dirty.lastAt <= startedAt &&
-          !(wantsDetail(demand, entry.repo) && !entry.detail)
-        )
-          entry.dirty = undefined;
+        settleBySummaryRead(entry, startedAt, wantsDetail(demand, entry.repo));
       }
       const errored = new Set((result.errors ?? []).map((e) => e.repo));
       for (const [repo, entry] of [...project.repos])
@@ -752,6 +749,7 @@ export class GitWorkspaceSync {
     structural = false,
   ) {
     if (!changes.repos.length && !changes.detail.length && !structural) return;
+    reportChangedErrors(project, this.options.onReadErrors);
     project.revision += 1;
     for (const repo of changes.detail) {
       const entry = project.repos.get(repo);

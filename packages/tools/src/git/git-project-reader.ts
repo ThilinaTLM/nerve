@@ -6,6 +6,7 @@ import type {
   GitRepoSummary,
 } from "@nervekit/contracts/git";
 import type { GitWorkspaceRef } from "./git-observability.js";
+import { gitProjectReadError } from "./git-read-errors.js";
 import { GitProjectReadCache } from "./read/project-read-cache.js";
 import type {
   GitReadBackend,
@@ -85,12 +86,7 @@ export class GitProjectReader {
       while (next < snapshots.length) {
         const { repository, snapshot, error } = snapshots[next++];
         if (!snapshot) {
-          errors.push({
-            repo: repository.relativePath,
-            category: error?.category ?? "internal",
-            message: "Repository could not be read.",
-            retryable: error?.retryable ?? true,
-          });
+          errors.push(gitProjectReadError(repository.relativePath, error));
           continue;
         }
         try {
@@ -111,12 +107,9 @@ export class GitProjectReader {
             ),
           );
         } catch {
-          errors.push({
-            repo: repository.relativePath,
-            category: "read",
-            message: "Repository metadata could not be read.",
-            retryable: true,
-          });
+          errors.push(
+            gitProjectReadError(repository.relativePath, { category: "read" }),
+          );
         }
       }
     };
@@ -148,12 +141,7 @@ export class GitProjectReader {
     for (const { repository, snapshot, error } of snapshots) {
       const repo = repository.relativePath;
       if (!snapshot) {
-        errors.push({
-          repo,
-          category: error?.category ?? "internal",
-          message: "Repository could not be read.",
-          retryable: error?.retryable ?? true,
-        });
+        errors.push(gitProjectReadError(repo, error));
         continue;
       }
       const prefix = repo === "." ? "" : `${repo}/`;

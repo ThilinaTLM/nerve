@@ -48,10 +48,20 @@ const context = (
   options: {
     failed?: string[];
     running?: string[];
+    unreadable?: string[];
     prs?: Record<string, GithubPr>;
   } = {},
 ): BranchStatusContext => ({
   failed: (r) => Boolean(options.failed?.includes(r.relativePath)),
+  readError: (r) =>
+    options.unreadable?.includes(r.relativePath)
+      ? {
+          repo: r.relativePath,
+          category: "corrupt",
+          message: "Repository data looks corrupt or unsupported.",
+          retryable: false,
+        }
+      : undefined,
   running: (r) => Boolean(options.running?.includes(r.relativePath)),
   pullRequest: (r) => options.prs?.[r.relativePath],
 });
@@ -63,7 +73,11 @@ const feature = (path: string, fields: Partial<GitRepoSummary> = {}) =>
     ...fields,
   });
 
-test("needs attention: failure, failing checks, merged, diverged or dirty behind", () => {
+test("needs attention: unreadable, failure, failing checks, merged, diverged or dirty behind", () => {
+  assert.equal(
+    needsAttention(feature("a"), context({ unreadable: ["a"] })),
+    true,
+  );
   assert.equal(needsAttention(feature("a"), context({ failed: ["a"] })), true);
   assert.equal(
     needsAttention(feature("a"), context({ prs: { a: pr("failing") } })),

@@ -32,6 +32,7 @@ import { UnifiedCompletionService } from "../../domains/completions/unified-comp
 import { createCompletionDependencies } from "./create-completion-dependencies.js";
 import { createWorkspaceMonitorPublisher } from "./workspace-monitor-publisher.js";
 import { ActivityService } from "../../domains/activity/activity.service.js";
+import { GitReadNotices } from "../../domains/git/git-read-notices.js";
 import {
   PromptSuggestionService,
   PromptSuggestionTrustRepository,
@@ -361,8 +362,14 @@ export function createRuntimeServices(deps: RuntimeDeps) {
       },
     },
   );
+  const gitReadNotices = new GitReadNotices(
+    activities,
+    (id) => conversationCore.projects.get(id)?.name,
+  );
   const workspaceSync = new GitWorkspaceSync(git, workspaceMonitor, events, {
     onBranchChanged: (change) => prSync.branchChanged(change),
+    onReadErrors: (projectId, errors) =>
+      gitReadNotices.report(projectId, errors),
   });
   workspaceSyncRef.current = workspaceSync;
   // Quiet `git fetch` for visible repositories; moved remote refs refresh summaries and PRs.

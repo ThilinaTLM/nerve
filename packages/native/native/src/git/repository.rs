@@ -330,16 +330,10 @@ pub fn count_unpublished(path: &str, remote: &str) -> Result<u32, GitReadError> 
 
 fn ahead_behind(
     repo: &gix::Repository,
-    head: &str,
-    upstream: &str,
+    head: gix::ObjectId,
+    upstream: gix::ObjectId,
     context: &ReadContext<'_>,
 ) -> Result<(Option<u32>, Option<u32>), GitReadError> {
-    let head = repo
-        .rev_parse_single(head)
-        .map_err(|error| GitReadError::from_gix("resolve HEAD", error))?;
-    let upstream = repo
-        .rev_parse_single(upstream)
-        .map_err(|error| GitReadError::from_gix("resolve upstream", error))?;
     let ahead = count_walk(
         repo.rev_walk([head])
             .with_hidden([upstream])
@@ -357,6 +351,36 @@ fn ahead_behind(
         context,
     )?;
     Ok((Some(to_u32(ahead)?), Some(to_u32(behind)?)))
+}
+
+/// The HEAD branch's fetch upstream: short name and tip. An upstream whose
+/// remote-tracking ref was deleted ("gone") is no upstream, as for `git rev-parse @{u}`,
+/// which push and pull rely on.
+pub(super) fn head_upstream(
+    repo: &gix::Repository,
+) -> Result<Option<(String, gix::ObjectId)>, GitReadError> {
+    let Some(head) = repo
+        .head_ref()
+        .map_err(|error| GitReadError::from_gix("read HEAD reference", error))?
+    else {
+        return Ok(None);
+    };
+    let name = match head.remote_tracking_ref_name(gix::remote::Direction::Fetch) {
+        Some(Ok(name)) => name,
+        Some(Err(error)) => return Err(GitReadError::from_gix("read HEAD upstream", error)),
+        None => return Ok(None),
+    };
+    let Some(mut reference) = repo
+        .try_find_reference(name.as_ref())
+        .map_err(|error| GitReadError::from_gix("read HEAD upstream", error))?
+    else {
+        return Ok(None);
+    };
+    let tip = reference
+        .peel_to_id()
+        .map_err(|error| GitReadError::from_gix("resolve upstream", error))?
+        .detach();
+    Ok(Some((name.shorten().to_str_lossy().into_owned(), tip)))
 }
 
 fn count_walk(
@@ -414,21 +438,12 @@ fn read_head(
         .referent_name()
         .map(|name| name.shorten().to_str_lossy().into_owned());
     let detached = head_branch.is_none() && head_oid.is_some();
-    let upstream = match repo
-        .head_ref()
-        .map_err(|error| GitReadError::from_gix("read HEAD reference", error))?
-        .and_then(|reference| reference.remote_tracking_ref_name(gix::remote::Direction::Fetch))
-    {
-        Some(Ok(name)) => Some(name.shorten().to_str_lossy().into_owned()),
-        Some(Err(error)) => {
-            return Err(GitReadError::from_gix("read HEAD upstream", error));
-        }
-        None => None,
-    };
-    let (ahead, behind) = match (head_oid.as_deref(), upstream.as_deref()) {
-        (Some(head), Some(upstream)) => ahead_behind(repo, head, upstream, context)?,
+    let upstream = head_upstream(repo)?;
+    let (ahead, behind) = match (head.id(), &upstream) {
+        (Some(head), Some((_, tip))) => ahead_behind(repo, head.detach(), *tip, context)?,
         _ => (None, None),
     };
+    let upstream = upstream.map(|(name, _)| name);
 
     context.account(
         128 + head_oid.as_ref().map_or(0, String::len)

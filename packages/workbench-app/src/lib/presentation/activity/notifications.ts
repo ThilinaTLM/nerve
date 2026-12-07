@@ -183,7 +183,9 @@ function activityItem(
     unreadableConversations: activity.unreadableConversations,
     settingsPage: activity.settingsPage,
     needsAttention:
-      !!activity.unreadableConversations?.length || !!activity.settingsPage,
+      !!activity.notice ||
+      !!activity.unreadableConversations?.length ||
+      !!activity.settingsPage,
     kind: running
       ? "running"
       : isFailure(activity)

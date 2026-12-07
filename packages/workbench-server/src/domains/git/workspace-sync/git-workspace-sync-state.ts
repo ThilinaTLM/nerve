@@ -42,6 +42,8 @@ export type ProjectEntry = {
   loaded: boolean;
   projectIsRepo: boolean;
   discoveryErrors: GitProjectReadError[];
+  /** Fingerprint of the read errors last reported to `onReadErrors`. */
+  errorsFp?: string;
   repos: Map<string, RepoEntry>;
   visible: boolean;
   selected?: string;
@@ -64,6 +66,22 @@ export function projectErrors(project: ProjectEntry): GitProjectReadError[] {
     ...project.discoveryErrors.filter((error) => !known.has(error.repo)),
     ...failed,
   ].sort((a, b) => a.repo.localeCompare(b.repo));
+}
+
+/** Tells `observer` the project's read errors when they changed since the last report. */
+export function reportChangedErrors(
+  project: ProjectEntry,
+  observer?: (projectId: string, errors: GitProjectReadError[]) => void,
+) {
+  const errors = projectErrors(project);
+  const fp = fingerprint(errors);
+  if (fp === (project.errorsFp ?? "[]")) return;
+  project.errorsFp = fp;
+  try {
+    observer?.(project.projectId, errors);
+  } catch {
+    /* Observers cannot fail a read. */
+  }
 }
 
 export function projectView(
@@ -111,14 +129,6 @@ export function isSuperseded(error: unknown): boolean {
   );
 }
 
-export function errorCategory(error: unknown): string {
-  return error instanceof Error &&
-    "category" in error &&
-    typeof error.category === "string"
-    ? error.category
-    : "internal";
-}
-
 /**
  * Resolves when the next read of `target` completes; gives up quietly after
  * `timeoutMs` so callers fall back to the latest known state.
@@ -162,6 +172,30 @@ export function fetchCandidates(
           primary: entry.summary.primaryWorktree,
         });
   return candidates;
+}
+
+/**
+ * Discovery read this repository's summary at `startedAt`: earlier summary-tier
+ * dirtiness is settled. Demanded or forced detail (files, stashes, commits) still
+ * needs its own read, so it stays dirty.
+ */
+export function settleBySummaryRead(
+  entry: RepoEntry,
+  startedAt: number,
+  detailWanted: boolean,
+) {
+  if (
+    !entry.dirty ||
+    entry.running ||
+    entry.forceDetail ||
+    detailWanted ||
+    entry.dirty.lastAt > startedAt
+  )
+    return;
+  entry.dirty = undefined;
+  entry.mutation = false;
+  entry.warmOnly = false;
+  for (const waiter of entry.waiters.splice(0)) waiter.resolve();
 }
 
 /** Store an overview's detail on the entry; true when its content changed. */

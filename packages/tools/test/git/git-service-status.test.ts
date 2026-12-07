@@ -197,7 +197,13 @@ void it("shares discovery/batch results between listing and status and exposes p
     );
     assert.equal(status.errors?.[0]?.repo, "b");
     assert.equal(listing.errors?.[0]?.repo, "b");
-    assert.doesNotMatch(JSON.stringify(status.errors), /raw private path/);
+    // User-facing text never carries the native diagnostic; only `detail` does,
+    // and the panel shows it next to the repository alone.
+    assert.equal(
+      status.errors?.[0]?.message,
+      "The repository files could not be read.",
+    );
+    assert.equal(status.errors?.[0]?.detail, "raw private path");
     service.invalidateProjectReads("proj_test");
     await service.projectFileStatus("proj_test");
     assert.equal(discoveries, 2);

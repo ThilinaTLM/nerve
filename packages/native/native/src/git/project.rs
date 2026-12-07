@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::project_status::{guard_external_filters, prepare_read_options, submodule_statuses};
+use super::repository::head_upstream;
 use super::{FileStatus, GitReadError};
 use crate::core::admission::ActivePermit;
 use crate::core::cancellation::CancellationToken;
@@ -423,22 +424,15 @@ fn snapshot_with_modules(
     let head_oid = head.id().map(|id| id.to_string());
     let branch = head.referent_name().map(|n| n.shorten().to_string());
     let detached = branch.is_none() && head_oid.is_some();
-    let upstream = match repo
-        .head_ref()
-        .map_err(|e| GitReadError::from_gix("read HEAD ref", e))?
-        .and_then(|r| r.remote_tracking_ref_name(gix::remote::Direction::Fetch))
-    {
-        Some(Ok(n)) => Some(n.shorten().to_string()),
-        Some(Err(e)) => return Err(GitReadError::from_gix("read upstream", e)),
-        None => None,
-    };
-    let (ahead, behind) = match (&head_oid, &upstream) {
-        (Some(a), Some(b)) => (
-            Some(count_walk(&repo, a, b, token)?),
-            Some(count_walk(&repo, b, a, token)?),
+    let upstream = head_upstream(&repo)?;
+    let (ahead, behind) = match (head.id(), &upstream) {
+        (Some(head), Some((_, tip))) => (
+            Some(count_walk(&repo, head.detach(), *tip, token)?),
+            Some(count_walk(&repo, *tip, head.detach(), token)?),
         ),
         _ => (None, None),
     };
+    let upstream = upstream.map(|(name, _)| name);
     check(token)?;
     let files = status(&mut repo, ignored, token, bytes, modules, 0, false)?.files;
     let mut counts = Counts::default();
@@ -497,16 +491,10 @@ pub(super) fn read_in_progress(
 
 fn count_walk(
     repo: &gix::Repository,
-    from: &str,
-    hidden: &str,
+    from: gix::ObjectId,
+    hidden: gix::ObjectId,
     token: &CancellationToken,
 ) -> Result<u32, GitReadError> {
-    let from = repo
-        .rev_parse_single(from)
-        .map_err(|e| GitReadError::from_gix("resolve revision", e))?;
-    let hidden = repo
-        .rev_parse_single(hidden)
-        .map_err(|e| GitReadError::from_gix("resolve upstream", e))?;
     let walk = repo
         .rev_walk([from])
         .with_hidden([hidden])

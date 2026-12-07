@@ -58,6 +58,7 @@ export class ActivityService implements ActivityProducerPort {
       | "id"
       | "kind"
       | "title"
+      | "scope"
       | "message"
       | "unreadableConversations"
       | "settingsPage"
@@ -71,6 +72,7 @@ export class ActivityService implements ActivityProducerPort {
     const now = new Date().toISOString();
     const entry: Activity = {
       ...structuredClone(input),
+      notice: true,
       status: "failed",
       revision: (previous?.revision ?? 0) + 1,
       startedAt: previous?.startedAt ?? now,
