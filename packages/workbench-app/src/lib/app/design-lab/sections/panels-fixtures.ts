@@ -494,8 +494,7 @@ export const pullRequestsModel: GitPanelModel = {
 
 export const gitActions: GitPanelActions = {
   runBulkRemoteOperation: noop,
-  refreshAll: noop,
-  refreshRepository: noop,
+  refresh: noop,
   loadStashes: async () => [],
   refreshBranches: noop,
   loadPullRequestBadges: noop,

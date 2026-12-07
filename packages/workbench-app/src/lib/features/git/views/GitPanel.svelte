@@ -220,6 +220,8 @@ const groupOf = (repo: GitRepoSummary): GitRepoGroup | undefined =>
   groups.find((group) => group.key === worktreeGroupOf(repo));
 const statusContext: BranchStatusContext = {
   failed: (repo) => Boolean(model.lastRemoteFailure?.(repo.relativePath)),
+  readError: (repo) =>
+    model.readErrors?.find((error) => error.repo === repo.relativePath),
   running: (repo) =>
     Boolean(
       runningRemoteActivity(model.activeOperations ?? [], repo.relativePath),
@@ -996,8 +998,7 @@ const stashesDisabled = (repo: GitRepoSummary) =>
             label="Refresh Git changes"
             loading={model.refreshing}
             disabled={!model.capabilities.refresh.enabled || model.refreshing}
-            onclick={() =>
-              void actions.refreshRepository(model.selectedRepository)}
+            onclick={() => void actions.refresh()}
           />
         {/snippet}
       </PanelHeader>

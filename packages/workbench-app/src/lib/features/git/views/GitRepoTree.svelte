@@ -3,9 +3,14 @@ import type { Snippet } from "svelte";
 import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import House from "@lucide/svelte/icons/house";
+import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 import Cloud from "@lucide/svelte/icons/cloud";
 import CloudOff from "@lucide/svelte/icons/cloud-off";
-import type { GithubPr, GitRepoSummary } from "@nervekit/contracts/git";
+import type {
+  GithubPr,
+  GitProjectReadError,
+  GitRepoSummary,
+} from "@nervekit/contracts/git";
 import { GithubMark } from "@nervekit/ui-kit/components/composites/github-mark";
 import { selectRowVariants } from "@nervekit/ui-kit/components/composites/select-row";
 import * as ContextMenu from "@nervekit/ui-kit/components/ui/context-menu";
@@ -264,6 +269,37 @@ $effect(() => () => clearTimeout(hintTimer));
   {/if}
 {/snippet}
 
+{#snippet readErrorMarker(
+  error: GitProjectReadError | undefined,
+  branch?: string | null,
+)}
+  {#if error}
+    <Tooltip.Root>
+      <Tooltip.Trigger>
+        {#snippet child({ props })}
+          <span {...props} class="flex shrink-0 self-center text-warning">
+            <TriangleAlert
+              class="size-3"
+              aria-label={`Couldn't read this repository. ${error.message}`}
+            />
+          </span>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content class="grid max-w-80 gap-1">
+        <!-- A long branch can be clipped next to the marker: name it here. -->
+        <span
+          >Couldn't read this repository. Showing the last known state{branch
+            ? ` (${branch})`
+            : ""}.</span
+        >
+        <span class="text-muted-foreground"
+          >{error.detail ?? error.message}</span
+        >
+      </Tooltip.Content>
+    </Tooltip.Root>
+  {/if}
+{/snippet}
+
 {#snippet branchName(repo: GitRepoSummary, emphasised: boolean)}
   {#if repo.detached || !repo.currentBranch}
     <span class="min-w-0 truncate text-warning" title={repo.absDir}
@@ -324,6 +360,10 @@ $effect(() => () => clearTimeout(hintTimer));
               class="max-w-full min-w-0 truncate text-foreground"
               title={group.primary.absDir}>{group.name}</span
             >
+            {@render readErrorMarker(
+              context.readError(only),
+              only.currentBranch,
+            )}
             {#if selectable}
               <button
                 type="button"
@@ -353,6 +393,12 @@ $effect(() => () => clearTimeout(hintTimer));
             class="min-w-0 truncate text-foreground"
             title={group.primary.absDir}>{group.name}</span
           >
+          <!-- Expanded, the branch rows carry the marker. -->
+          {#if !open}
+            {@render readErrorMarker(
+              group.repos.map(context.readError).find(Boolean),
+            )}
+          {/if}
         {/if}
         <!-- Expanded, the branch rows carry the status; nothing is shown twice.
              Collapsed, a glyph runs its action on the branch it describes,
@@ -438,6 +484,7 @@ $effect(() => () => clearTimeout(hintTimer));
           onRowKeydown(event, branchRowId(repo.relativePath))}
       >
         {@render branchName(repo, isSelected)}
+        {@render readErrorMarker(context.readError(repo))}
         {#if isPrimaryWorktree(repo) && group.repos.length > 1}
           <Tooltip.Root>
             <Tooltip.Trigger>

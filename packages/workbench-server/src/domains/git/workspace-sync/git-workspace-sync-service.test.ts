@@ -127,6 +127,7 @@ function fixture(concurrency?: number) {
   const events: Array<{ revision: number; repos: string[]; detail: string[] }> =
     [];
   const branches: GitBranchChange[] = [];
+  const readErrors: string[][] = [];
   const service = new GitWorkspaceSync(
     backend,
     monitor,
@@ -134,11 +135,13 @@ function fixture(concurrency?: number) {
     {
       concurrency,
       onBranchChanged: (change) => void branches.push(change),
+      onReadErrors: (_projectId, errors) =>
+        void readErrors.push(errors.map((error) => error.repo)),
       // The default stats real files, which `flush()` cannot reliably await.
       fileSignature: async () => "",
     },
   );
-  return { backend, monitor, events, branches, service };
+  return { backend, monitor, events, branches, readErrors, service };
 }
 
 beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"] }));
@@ -458,6 +461,12 @@ void test("failed reads surface as errors and stale flags without losing the las
   assert.equal(view.summaries.length, 1);
   assert.equal(view.errors[0]?.repo, "api");
   assert.deepEqual(view.staleRepos, ["api"]);
+
+  // Read errors are reported when they change, including the recovery.
+  f.backend.failing.delete("api");
+  f.service.onNotice(project, "api");
+  await tick(GIT_WORKSPACE_DEBOUNCE_MS);
+  assert.deepEqual(f.readErrors, [["api"], []]);
   await f.service.close();
 });
 
@@ -536,5 +545,45 @@ void test("worktree entry notices and the periodic structure check re-discover",
   await tick(GIT_WORKSPACE_STRUCTURE_CHECK_MS + 1_000);
   assert.equal(f.backend.discoveries, 3);
   assert.ok(f.backend.listings > listings);
+  await f.service.close();
+});
+
+void test("a project-wide manual refresh picks up added and removed repositories at once", async () => {
+  const f = fixture();
+  f.backend.add("api");
+  f.backend.add("old");
+  await f.service.sync("s1", { projectId: project, visible: true });
+  await flush();
+
+  f.backend.repos.delete("old");
+  f.backend.add("new");
+  await f.service.refresh(project, undefined, true);
+  assert.deepEqual(
+    (await f.service.snapshot(project)).summaries.map((s) => s.relativePath),
+    ["api", "new"],
+  );
+  await f.service.close();
+});
+
+void test("a project-wide manual refresh re-reads demanded detail even when discovery runs first", async () => {
+  const f = fixture(1);
+  f.backend.add("api");
+  await f.service.sync("s1", {
+    projectId: project,
+    visible: true,
+    detail: ["api"],
+  });
+  await tick(1_000);
+  const overviews = f.backend.overviews.length;
+  assert.ok(overviews > 0);
+
+  let settled = false;
+  const refresh = f.service
+    .refresh(project, undefined, true)
+    .then(() => (settled = true));
+  await tick(1_000);
+  assert.equal(settled, true);
+  assert.equal(f.backend.overviews.length, overviews + 1);
+  await refresh;
   await f.service.close();
 });

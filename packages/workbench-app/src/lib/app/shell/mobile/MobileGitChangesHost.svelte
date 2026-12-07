@@ -50,7 +50,7 @@ let remoteSheetOpen = $state(false);
       size="icon"
       ariaLabel="Refresh"
       disabled={model.refreshing}
-      onclick={() => void gitActions.refreshAll()}
+      onclick={() => void gitActions.refresh()}
     >
       <RefreshCw size={17} strokeWidth={1.9} />
     </Button>

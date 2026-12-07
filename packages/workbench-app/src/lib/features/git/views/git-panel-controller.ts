@@ -222,13 +222,9 @@ export function createGitPanelActions(
       )
         return host.cancelOperation?.(operationId);
     },
-    refreshAll: () => {
+    refresh: () => {
       if (available() && model().capabilities.refresh.enabled)
-        return host.refreshAll();
-    },
-    refreshRepository: (repository) => {
-      if (available() && model().capabilities.refresh.enabled)
-        return host.refreshRepository(repository);
+        return host.refresh();
     },
     loadStashes: (repository) => {
       if (available() && model().capabilities.stashes.enabled)

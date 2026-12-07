@@ -157,8 +157,7 @@ export interface GitPanelActions {
   readonly retryOperation?: (operationId: string) => void | Promise<void>;
   readonly dismissOperation?: (operationId: string) => void | Promise<void>;
   readonly cancelOperation?: (operationId: string) => void | Promise<void>;
-  readonly refreshAll: () => void | Promise<void>;
-  readonly refreshRepository: (repository: string) => void | Promise<void>;
+  readonly refresh: () => void | Promise<void>;
   readonly loadStashes: (
     repository: string,
   ) => Promise<readonly GitStashEntry[] | undefined>;

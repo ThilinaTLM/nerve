@@ -203,16 +203,13 @@ export function readGitRepoDetail(
   return detailReader(projectId, repo).fresh();
 }
 
-/** Manual refresh: the server re-reads at once, then the client reads the result. */
-export async function refreshGitWorkspaceNow(
-  projectId: string,
-  repo?: string,
-): Promise<void> {
+/** Manual refresh: the server rediscovers and re-reads at once, then the client reads the result. */
+export async function refreshGitWorkspaceNow(projectId: string): Promise<void> {
   const state = entry(projectId);
   state.refreshing = true;
   try {
-    await refreshGitWorkspace(projectId, repo, true);
-    await readHeld(projectId, repo);
+    await refreshGitWorkspace(projectId, undefined, true);
+    await readHeld(projectId);
   } finally {
     state.refreshing = false;
   }

@@ -1,6 +1,7 @@
 export * from "./git-branches.js";
 export * from "./git-command.js";
 export * from "./git-errors.js";
+export * from "./git-read-errors.js";
 export * from "./git-github-api-client.js";
 export * from "./git-github-parsers.js";
 export * from "./git-github-service.js";

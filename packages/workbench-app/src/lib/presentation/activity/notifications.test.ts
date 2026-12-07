@@ -224,3 +224,22 @@ test("unreadable conversations summarize projects and show a shared error once",
     undefined,
   );
 });
+
+test("producer notices need attention and are never offered for dismissal", () => {
+  const [item] = buildNotifications({
+    ...base,
+    activities: [
+      activity("notice", {
+        kind: "git.read-error",
+        status: "failed",
+        notice: true,
+        finishedAt: undefined,
+        message: "Repository data looks corrupt or unsupported.",
+        scope: { projectId: "p", projectName: "PPlied", repositoryPath: "api" },
+      }),
+    ],
+  });
+  assert.equal(item?.needsAttention, true);
+  assert.equal(notificationRank(item!), 0);
+  assert.equal(item?.context, "PPlied · api");
+});

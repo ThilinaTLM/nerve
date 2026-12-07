@@ -72,7 +72,10 @@ export type GitRepoSummary = z.infer<typeof gitRepoSummarySchema>;
 export const gitProjectReadErrorSchema = z.object({
   repo: z.string(),
   category: z.string(),
+  /** User-facing text for the category. */
   message: z.string(),
+  /** The native reader's own diagnostic (refs, paths), shown only next to the repository. */
+  detail: z.string().max(1000).optional(),
   retryable: z.boolean(),
 });
 export type GitProjectReadError = z.infer<typeof gitProjectReadErrorSchema>;

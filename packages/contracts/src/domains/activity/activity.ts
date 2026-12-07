@@ -34,6 +34,8 @@ export const activitySchema = z.object({
   status: activityStatusSchema,
   phase: z.string().optional(),
   message: z.string().optional(),
+  /** Producer-owned notice: stays until its problem is resolved; users cannot dismiss it. */
+  notice: z.boolean().optional(),
   unreadableConversations: z.array(unreadableConversationSchema).optional(),
   /** User settings page the notice points to (e.g. `background-jobs`). */
   settingsPage: z.string().min(1).optional(),
