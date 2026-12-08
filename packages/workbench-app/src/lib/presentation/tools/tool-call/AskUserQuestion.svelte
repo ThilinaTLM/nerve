@@ -4,12 +4,15 @@
 // and the choice is marked, the composer is the only transient control.
 import { formatElapsedClock } from "@nervekit/ui-kit/display/time";
 import { onDestroy, untrack } from "svelte";
+import { prefersReducedMotion } from "svelte/motion";
 import { fade, slide } from "svelte/transition";
 import Check from "@lucide/svelte/icons/check";
+import Info from "@lucide/svelte/icons/info";
 import Lightbulb from "@lucide/svelte/icons/lightbulb";
 import Mic from "@lucide/svelte/icons/mic";
 import { notify } from "@nervekit/ui-kit/browser/notifications";
 import { Skeleton } from "@nervekit/ui-kit/components/ui/skeleton";
+import { GroupLabel } from "@nervekit/ui-kit/components/composites/group-label";
 import Markdown from "@nervekit/ui-kit/renderers/markdown/Markdown.svelte";
 import { cn } from "@nervekit/ui-kit/utils";
 import ComposerEditor from "$lib/presentation/composer/ComposerEditor.svelte";
@@ -298,9 +301,20 @@ function pick(label: string | undefined) {
         >{index + 1}/{total}</span
       >
     {/if}
-    <p class="m-0 min-w-0 flex-1 text-body text-foreground">
-      <SlotText text={question.question} width="w-72" {streaming} />
-    </p>
+    <div class="min-w-0 flex-1 text-body text-foreground">
+      {#if question.question}
+        <div in:fade={{ duration: prefersReducedMotion.current ? 0 : 220 }}>
+          <Markdown
+            text={question.question}
+            preserveLineBreaks
+            {streaming}
+            {onOpenFile}
+          />
+        </div>
+      {:else}
+        <SlotText text={question.question} width="w-72" {streaming} />
+      {/if}
+    </div>
     {#if statusLabel}
       <span class="flex-none text-ui text-muted-foreground" in:fade
         >{statusLabel}</span
@@ -309,10 +323,26 @@ function pick(label: string | undefined) {
   </div>
 
   {#if question.context !== undefined}
-    <p class="m-0 text-ui whitespace-pre-wrap text-muted-foreground">
-      <span class="text-foreground">Context</span> ·
-      <SlotText text={question.context} width="w-64" {streaming} />
-    </p>
+    <!-- Background for the question: a quiet outlined block, one step below it. -->
+    <div
+      class="grid gap-0.5 rounded-md border border-border-subtle px-2.5 py-2"
+    >
+      <GroupLabel label="Context" icon={Info} />
+      <div class="ask-context min-w-0 text-ui text-muted-foreground">
+        {#if question.context}
+          <div in:fade={{ duration: prefersReducedMotion.current ? 0 : 220 }}>
+            <Markdown
+              text={question.context}
+              preserveLineBreaks
+              {streaming}
+              {onOpenFile}
+            />
+          </div>
+        {:else}
+          <SlotText text={question.context} width="w-64" {streaming} />
+        {/if}
+      </div>
+    </div>
   {/if}
 
   {#if question.recommendation !== undefined}
@@ -451,6 +481,12 @@ function pick(label: string | undefined) {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+}
+
+/* Context Markdown follows the block's smaller, muted text. */
+.ask-context :global(.markdown) {
+  font-size: var(--text-ui);
+  color: inherit;
 }
 
 .ask-answer :global(.cm-content) {
