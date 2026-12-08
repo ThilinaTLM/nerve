@@ -234,9 +234,8 @@ function setItemOpen(key: string, next: boolean): void {
             <Tooltip.Root>
               <!-- Reads like a card header: icon column, label, quiet facts. -->
               <Tooltip.Trigger
-                class="group -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-ui leading-6 hover:bg-hover"
+                class="group/expand -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-ui leading-6 hover:bg-hover"
                 aria-expanded={open}
-                data-expand-toggle
                 onclick={toggleGroup}
               >
                 <ExpandBadge {open}>

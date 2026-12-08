@@ -157,8 +157,7 @@ const activityVisible = $derived(
     {#if collapsible}
       <!-- The whole header row toggles; the argument link stays clickable above it. -->
       <div
-        class="relative -mx-1 flex min-w-0 items-start gap-2 rounded-sm px-1 py-0.5 hover:bg-hover"
-        data-expand-toggle
+        class="group/expand relative -mx-1 flex min-w-0 items-start gap-2 rounded-sm px-1 py-0.5 hover:bg-hover"
       >
         <button
           type="button"

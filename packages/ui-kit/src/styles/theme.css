@@ -150,6 +150,9 @@
   /* Neutral hover overlay: works on any surface in either mode. Kept below the
    * surface steps so a hovered row never out-shouts the surface it sits on. */
   --hover: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+  /* `--hover` laid on the page background, opaque: for marks that must cover
+   * what is under them on a hovered row (badges cut out of an icon). */
+  --hover-solid: color-mix(in oklab, var(--foreground) 4.5%, var(--background));
 
   /* Field fill: transparent on light surfaces, a faint lift in dark mode. */
   --input-background: transparent;
@@ -490,6 +493,7 @@
   --color-panel: var(--panel);
   --color-chrome-track: var(--chrome-track);
   --color-hover: var(--hover);
+  --color-hover-solid: var(--hover-solid);
   --color-input-background: var(--input-background);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);

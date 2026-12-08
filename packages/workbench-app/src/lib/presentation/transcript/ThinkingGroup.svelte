@@ -46,9 +46,8 @@ const summary = $derived(
 {#if collapsible}
   <button
     type="button"
-    class="group -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-ui leading-6 hover:bg-hover"
+    class="group/expand -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-ui leading-6 hover:bg-hover"
     aria-expanded={!collapsed}
-    data-expand-toggle
     onclick={() => onCollapsedChange?.(!collapsed)}
   >
     <ExpandBadge open={!collapsed}>

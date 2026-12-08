@@ -79,6 +79,9 @@ const PRESENTATION_EXEMPT: Record<string, string> = {
     "ConversationWelcome, TranscriptList",
   // Rendered as the project hero by the same specimens.
   "brand/ProjectIcon.svelte": "ConversationWelcome, TranscriptList",
+  // Expand badge on collapsible headers; shown by the collapsed ToolCallCard,
+  // ThinkingGroup and tool-group headers it sits in.
+  "cards/ExpandBadge.svelte": "ToolCallCard (collapsed), ThinkingGroup",
   // Hover wrapper shared by the settings layer parts; covered by OriginGroup and TipBadge.
   "settings/HoverTip.svelte": "OriginGroup, TipBadge",
 };
