@@ -26,11 +26,16 @@ import {
   OnDemandEngine,
 } from "../voice/on-demand-engine.js";
 import { validateAudioUpload, type AudioUpload } from "./audio-input.js";
+import type { DictationClip } from "./dictation-clip-recorder.js";
 import type {
   LocalTranscriptionEngine,
   ResolvedLocalTranscription,
 } from "./local-transcription-engine.js";
-import type { TranscriptionEngine } from "./transcription-engine.js";
+import type {
+  TranscriptionAudio,
+  TranscriptionEngine,
+  TranscriptionResult,
+} from "./transcription-engine.js";
 
 export interface TranscriptionServiceDeps {
   settings(): TranscriptionSettings;
@@ -53,6 +58,8 @@ export interface TranscriptionServiceDeps {
   clock?: DebounceClock;
   idleUnloadMs?: number;
   joinPath(directory: string, relative: string): string;
+  /** Stage 1 clip collection (temporary, opt-in): called after each transcription settles; must not throw. */
+  recordClip?(clip: DictationClip): void;
   warn?(message: string, context?: Record<string, unknown>): void;
 }
 
@@ -152,9 +159,9 @@ export class TranscriptionService {
     };
     const model = dictation.model;
     if (model.provider === "chatgpt") {
-      return await this.#deps
-        .createChatGptEngine(model.id)
-        .transcribe(audio, context);
+      return await this.#recorded(audio, settings, model, signal, () =>
+        this.#deps.createChatGptEngine(model.id).transcribe(audio, context),
+      );
     }
     const local = this.#resolveLocal(model.pack);
     if (!local) {
@@ -186,15 +193,71 @@ export class TranscriptionService {
         controller.signal,
       );
       controller.signal.throwIfAborted();
-      return await engine.transcribe(audio, {
-        ...context,
-        signal: controller.signal,
-      });
+      return await this.#recorded(
+        audio,
+        settings,
+        model,
+        controller.signal,
+        () =>
+          engine.transcribe(audio, { ...context, signal: controller.signal }),
+      );
     } finally {
       signal?.removeEventListener("abort", onAbort);
       this.#running = undefined;
       release();
       this.#lifecycle.scheduleIdle();
+    }
+  }
+
+  /**
+   * Runs the engine call and hands the clip and its outcome to `recordClip`
+   * after the response settles. Cancelled requests are not recorded.
+   */
+  async #recorded(
+    audio: TranscriptionAudio,
+    settings: TranscriptionSettings,
+    model: TranscriptionModelSelection,
+    signal: AbortSignal | undefined,
+    run: () => Promise<TranscriptionResult>,
+  ): Promise<AudioTranscriptionResponse> {
+    const createdAt = new Date();
+    let result: TranscriptionResult | undefined;
+    let error: string | null = null;
+    try {
+      result = await run();
+      return { text: result.text };
+    } catch (caught) {
+      error = caught instanceof ApplicationError ? caught.code : "ENGINE_ERROR";
+      throw caught;
+    } finally {
+      const record = this.#deps.recordClip;
+      const aborted = error !== null && signal?.aborted === true;
+      if (record && !aborted) {
+        const clip: DictationClip = {
+          createdAt,
+          audio: audio.data,
+          extension: audio.format.extension,
+          durationMs: audio.durationMs,
+          provider: model.provider,
+          model: model.provider === "chatgpt" ? model.id : model.pack,
+          packVersion:
+            model.provider === "local"
+              ? (this.#find(model.pack)?.version ?? null)
+              : null,
+          rawText: result ? (result.rawText ?? result.text) : null,
+          text: result?.text ?? null,
+          vocabularyTerms: settings.vocabulary.length,
+          languages: settings.languages,
+          error,
+        };
+        setImmediate(() => {
+          try {
+            record(clip);
+          } catch (caught) {
+            this.#warn(caught);
+          }
+        });
+      }
     }
   }
 

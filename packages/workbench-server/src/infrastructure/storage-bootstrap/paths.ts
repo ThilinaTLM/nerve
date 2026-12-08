@@ -38,6 +38,8 @@ export interface StoragePaths {
   agentProfilesConfigPath: string;
   /** Downloaded, versioned content (models, runtimes): `packs/<id>/<version>/`. Nerve-owned, not cache. */
   packsPath: string;
+  /** Stage 1 of the local language model proposal (temporary): saved dictation clips. Outside `data/`, so not backed up. */
+  dictateClipsPath: string;
   tlsPath: string;
   tmpPath: string;
   cachePath: string;
@@ -96,6 +98,7 @@ export function storagePaths(home = resolveDataDir()): StoragePaths {
     agentProfilesPath: join(agentPath, "agent-profiles"),
     agentProfilesConfigPath: join(dataPath, "agent-profiles"),
     packsPath: join(home, "packs"),
+    dictateClipsPath: join(home, "dictate-clips"),
     tlsPath: join(home, "tls"),
     tmpPath: join(home, "tmp"),
     cachePath,

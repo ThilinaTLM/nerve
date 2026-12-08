@@ -5,6 +5,7 @@ import type {
   TranscriptionAudio,
   TranscriptionContext,
   TranscriptionEngine,
+  TranscriptionResult,
 } from "./transcription-engine.js";
 import { correctVocabulary } from "./vocabulary-correction.js";
 import { parseWavPcm16Mono16k } from "./wav.js";
@@ -87,7 +88,7 @@ export class LocalTranscriptionEngine
   async transcribe(
     audio: TranscriptionAudio,
     context: TranscriptionContext,
-  ): Promise<{ text: string }> {
+  ): Promise<TranscriptionResult> {
     if (audio.format.extension !== "wav") {
       throw new ApplicationError(
         400,
@@ -109,7 +110,7 @@ export class LocalTranscriptionEngine
         "No speech was recognized in the recording.",
       );
     }
-    return { text: corrected };
+    return { text: corrected, rawText: text };
   }
 
   async unload(): Promise<void> {
