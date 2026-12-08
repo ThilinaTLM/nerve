@@ -57,7 +57,7 @@
     "@tanstack/svelte-virtual": "^3.13.29",
     "bits-ui": "^2.18.1",
     "clsx": "^2.1.1",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "mermaid": "11.16.1",
     "paneforge": "^1.0.2",
     "rehype-sanitize": "^6.0.0",
