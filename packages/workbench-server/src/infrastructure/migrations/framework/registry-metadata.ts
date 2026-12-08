@@ -81,6 +81,7 @@ export const MIGRATION_METADATA: readonly MigrationRegistryEntry[] =
       step: { id: "0008-dictation-settings" },
       checksum:
         "04c5231a7a16d85ddccf13343d5e3a60684182f134065d1666477549eebbcee3",
-      stage: "draft",
+      stage: "released",
+      releasedIn: "0.44.0",
     },
   ]);
