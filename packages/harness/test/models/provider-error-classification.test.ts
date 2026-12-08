@@ -24,6 +24,9 @@ describe("provider error classification", () => {
       "request timed out",
       "provider overloaded",
       "Claude Code's stream from Anthropic was cut short after the reply had begun",
+      "Throttling error: Too many tokens, please wait before trying again.",
+      "upstream_error: upstream SSE stream failed",
+      "Provider stopped with: MALFORMED_RESPONSE",
     ];
 
     for (const message of messages) {
