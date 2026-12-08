@@ -1,8 +1,8 @@
 <script lang="ts">
 import Brain from "@lucide/svelte/icons/brain";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import Markdown from "@nervekit/ui-kit/renderers/markdown/Markdown.svelte";
 import { notifyCopyResult } from "@nervekit/ui-kit/browser/notifications";
+import ExpandBadge from "../cards/ExpandBadge.svelte";
 import type { TranscriptItem } from "../state/transcript-types";
 
 type ThinkingGroupItem = Pick<
@@ -48,22 +48,16 @@ const summary = $derived(
     type="button"
     class="group -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-ui leading-6 hover:bg-hover"
     aria-expanded={!collapsed}
+    data-expand-toggle
     onclick={() => onCollapsedChange?.(!collapsed)}
   >
-    <Brain
-      size={14}
-      aria-hidden="true"
-      class="shrink-0 text-muted-foreground"
-    />
+    <ExpandBadge open={!collapsed}>
+      <Brain size={14} aria-hidden="true" class="text-muted-foreground" />
+    </ExpandBadge>
     <span class="shrink-0 font-medium text-muted-foreground">Thought</span>
     <span class="min-w-0 flex-1 truncate text-muted-foreground italic"
       >{collapsed ? summary : ""}</span
     >
-    <ChevronRight
-      size={14}
-      aria-hidden="true"
-      class={`shrink-0 text-muted-foreground transition-transform ${collapsed ? "invisible group-hover:visible" : "rotate-90"}`}
-    />
   </button>
 {/if}
 

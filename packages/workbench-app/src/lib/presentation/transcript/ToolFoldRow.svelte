@@ -1,5 +1,4 @@
 <script lang="ts">
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import Layers from "@lucide/svelte/icons/layers";
 import { HeightFollow } from "@nervekit/ui-kit/components/composites/height-follow";
 import * as Tooltip from "@nervekit/ui-kit/components/ui/tooltip";
@@ -7,6 +6,7 @@ import { untrack } from "svelte";
 import { cubicOut } from "svelte/easing";
 import { prefersReducedMotion } from "svelte/motion";
 import { SvelteMap } from "svelte/reactivity";
+import ExpandBadge from "../cards/ExpandBadge.svelte";
 import ToolCallCard from "../tools/ToolCallCard.svelte";
 import {
   formatDuration,
@@ -236,13 +236,18 @@ function setItemOpen(key: string, next: boolean): void {
               <Tooltip.Trigger
                 class="group -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-ui leading-6 hover:bg-hover"
                 aria-expanded={open}
+                data-expand-toggle
                 onclick={toggleGroup}
               >
-                <Layers
-                  size={14}
-                  aria-hidden="true"
-                  class={`shrink-0 ${summary.failures ? "text-warning" : "text-muted-foreground"}`}
-                />
+                <ExpandBadge {open}>
+                  <Layers
+                    size={14}
+                    aria-hidden="true"
+                    class={summary.failures
+                      ? "text-warning"
+                      : "text-muted-foreground"}
+                  />
+                </ExpandBadge>
                 <span class="font-medium text-foreground tabular-nums"
                   >{summary.tools} tool calls</span
                 >
@@ -252,12 +257,6 @@ function setItemOpen(key: string, next: boolean): void {
                 {#if summary.failures}
                   <span class="text-warning">· {summary.failures} failed</span>
                 {/if}
-                <span class="flex-1"></span>
-                <ChevronRight
-                  size={14}
-                  aria-hidden="true"
-                  class="invisible shrink-0 text-muted-foreground transition-transform group-hover:visible group-aria-expanded:visible group-aria-expanded:rotate-90"
-                />
               </Tooltip.Trigger>
               {#if preview.edited.length || preview.commands.length || preview.others.length}
                 <Tooltip.Content

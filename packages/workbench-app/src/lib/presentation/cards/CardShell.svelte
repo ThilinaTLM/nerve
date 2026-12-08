@@ -11,7 +11,6 @@ import type {
 } from "./card-presentation";
 import CardFooter from "./CardFooter.svelte";
 import CardHeader from "./CardHeader.svelte";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import LifecycleFrame from "./LifecycleFrame.svelte";
 
 type Props = {
@@ -141,6 +140,7 @@ const activityVisible = $derived(
     argPending={argPending && draftPhase === "drafting"}
     mono={monoHeader}
     singleLine={collapsible && collapsed}
+    expanded={collapsible ? !collapsed : undefined}
     {onOpenFile}
   />
 {/snippet}
@@ -157,7 +157,8 @@ const activityVisible = $derived(
     {#if collapsible}
       <!-- The whole header row toggles; the argument link stays clickable above it. -->
       <div
-        class="group/toggle relative -mx-1 flex min-w-0 items-start gap-2 rounded-sm px-1 py-0.5 hover:bg-hover"
+        class="relative -mx-1 flex min-w-0 items-start gap-2 rounded-sm px-1 py-0.5 hover:bg-hover"
+        data-expand-toggle
       >
         <button
           type="button"
@@ -169,11 +170,6 @@ const activityVisible = $derived(
         <div class="toggle-header pointer-events-none relative min-w-0 flex-1">
           {@render header()}
         </div>
-        <ChevronRight
-          size={14}
-          aria-hidden="true"
-          class={`pointer-events-none relative mt-1 shrink-0 text-muted-foreground transition-transform ${collapsed ? "invisible group-hover/toggle:visible" : "rotate-90"}`}
-        />
       </div>
     {:else}
       {@render header()}
