@@ -6,8 +6,8 @@ import { buildCommittedTimeline } from "../state/timeline";
 import {
   acceptedPromptRow,
   entranceEligible,
-  transcriptMessageMarks,
   transcriptRowIndexOfEntry,
+  userMessageRowIndexes,
 } from "./transcript-row-model";
 
 const prompt: QueuedPromptRecord = {
@@ -41,7 +41,7 @@ test("accepted and delivered user messages retain the same row key and event act
   assert.equal(entranceEligible(timeline.items[0]), false);
 });
 
-test("message marks index user messages and entries resolve to rows", () => {
+test("user messages are indexed by row and entries resolve to rows", () => {
   const rows = [
     acceptedPromptRow(prompt),
     {
@@ -55,9 +55,7 @@ test("message marks index user messages and entries resolve to rows", () => {
     },
     { kind: "activity" as const, key: "__activity__" },
   ];
-  assert.deepEqual(transcriptMessageMarks(rows), [
-    { index: 0, key: "input:input-1", text: "Review changes" },
-  ]);
+  assert.deepEqual(userMessageRowIndexes(rows), [0]);
   assert.equal(transcriptRowIndexOfEntry(rows, "a1"), 1);
   assert.equal(transcriptRowIndexOfEntry(rows, "missing"), undefined);
 });

@@ -94,6 +94,9 @@ type Props = {
   /** Recovery could not determine whether this call's side effect happened. */
   outcomeUnknown?: boolean;
   detailsEnabled?: boolean;
+  /** Header-only state; set with `onCollapsedChange` to make the card collapsible. */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
   planReviewModels?: ModelInfo[];
   planReviewModelKey?: string;
   planReviewThinkingLevel?: AgentRecord["thinkingLevel"];
@@ -136,6 +139,8 @@ let {
   hydrateBody = true,
   outcomeUnknown = false,
   detailsEnabled = true,
+  collapsed = false,
+  onCollapsedChange,
   planReviewModels = [],
   planReviewModelKey = "",
   planReviewThinkingLevel = "off",
@@ -370,6 +375,19 @@ const primaryArg = $derived(
     draft: draftArg,
   }),
 );
+const isCollapsed = $derived(Boolean(onCollapsedChange) && collapsed);
+// A collapsed header names the file, not its whole path; expanding shows the
+// full path.
+const headerArg = $derived(
+  isCollapsed && primaryArg?.openPath
+    ? {
+        ...primaryArg,
+        text: primaryArg.text.split("/").at(-1) ?? primaryArg.text,
+      }
+    : primaryArg,
+);
+// Collapsing is not a lifecycle milestone: the header must stay put while the
+// row's height follower reveals or hides the body.
 const layoutRevision = $derived(
   toolCardLayoutRevision({
     stage: visualStage,
@@ -551,7 +569,7 @@ provideToolMotion({
   {glyph}
   statusLabel={stageIndicator?.label}
   {badge}
-  arg={primaryArg}
+  arg={headerArg}
   argPending={!planInteractive}
   monoHeader
   {meta}
@@ -568,6 +586,8 @@ provideToolMotion({
         ? askUserActions
         : undefined}
   {onOpenFile}
+  collapsed={isCollapsed}
+  {onCollapsedChange}
 >
   {#if configurationBlocked}
     <CardSheet>

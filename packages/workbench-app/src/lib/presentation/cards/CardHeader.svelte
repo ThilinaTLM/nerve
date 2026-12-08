@@ -18,6 +18,8 @@ type Props = {
   argPending?: boolean;
   /** Tool call headers set the name and argument in monospace. */
   mono?: boolean;
+  /** Keep the header to one line, ending a long argument with an ellipsis. */
+  singleLine?: boolean;
   onOpenFile?: (path: string, line?: number) => void;
 };
 
@@ -31,11 +33,12 @@ let {
   arg,
   argPending = false,
   mono = false,
+  singleLine = false,
   onOpenFile,
 }: Props = $props();
 </script>
 
-<div class="card-header" class:mono>
+<div class="card-header" class:mono class:single-line={singleLine}>
   <StatusGlyph
     tone={dotTone}
     pulse={dotPulse}
@@ -85,6 +88,16 @@ let {
 .card-header {
   min-width: 0;
   line-height: 1.5;
+}
+
+.card-header.single-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-header.single-line .arg {
+  white-space: nowrap;
 }
 
 .card-header.mono {

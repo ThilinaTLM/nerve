@@ -69,6 +69,8 @@ export interface TranscriptMeasurementContext {
   readonly reviewsByToolCallId: ReadonlyMap<string, PlanReviewRecord>;
   readonly outcomeUnknownToolCallIds?: ReadonlySet<string>;
   readonly active: boolean;
+  /** Open folds and the open members inside them. */
+  readonly expandedKeys?: ReadonlySet<string>;
 }
 
 export function measurementVersionForRow(
@@ -77,6 +79,16 @@ export function measurementVersionForRow(
 ): string {
   if (row.kind === "activity") return "activity";
   const node = row.node;
+  if (node.kind === "tool_fold") {
+    const expanded = context.expandedKeys;
+    return [
+      "fold",
+      expanded?.has(node.key) ? "open" : "closed",
+      ...node.items.map(
+        (item) => `${item.key}:${expanded?.has(item.key) ? "open" : "closed"}`,
+      ),
+    ].join(":");
+  }
   if (node.kind === "thinking_group") {
     return node.items
       .map(
@@ -187,30 +199,17 @@ export function measurementVersionForRow(
   return node.key;
 }
 
-/** A user message in the transcript, for message navigation. */
-export type TranscriptMessageMark = {
-  index: number;
-  key: string;
-  text: string;
-};
-
-function isUserMessageRow(row: TranscriptRowItem): row is TimelineRowItem {
-  return (
+/** Row indexes of the user messages, for previous/next message navigation. */
+export function userMessageRowIndexes(
+  rows: readonly TranscriptRowItem[],
+): number[] {
+  return rows.flatMap((row, index) =>
     row.kind === "timeline" &&
     row.node.kind === "message" &&
     row.node.item.role === "user"
+      ? [index]
+      : [],
   );
-}
-
-export function transcriptMessageMarks(
-  rows: readonly TranscriptRowItem[],
-): TranscriptMessageMark[] {
-  const marks: TranscriptMessageMark[] = [];
-  rows.forEach((row, index) => {
-    if (isUserMessageRow(row) && row.node.kind === "message")
-      marks.push({ index, key: row.key, text: row.node.item.text });
-  });
-  return marks;
 }
 
 /** Row showing a stored entry's message, if it is in the transcript. */

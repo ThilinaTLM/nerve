@@ -22,6 +22,7 @@ import TaskNoticeCard from "./notice/TaskNoticeCard.svelte";
 import SystemEventNoticeCard from "./notice/SystemEventNoticeCard.svelte";
 import RunStatusNoticeCard from "./notice/RunStatusNoticeCard.svelte";
 import ThinkingGroup from "./ThinkingGroup.svelte";
+import ToolFoldRow from "./ToolFoldRow.svelte";
 import type { TranscriptDisplayNode } from "./transcript-presentation";
 import type { TranscriptEntranceMotion } from "./transcript-entry-motion";
 import TranscriptContextMenu from "./TranscriptContextMenu.svelte";
@@ -80,6 +81,11 @@ type Props = {
   ) => void | Promise<void>;
   onRejectPlanReview?: (toolCallId: string) => void | Promise<void>;
   onCancelCompaction?: () => void;
+  /** Open folds and the open members inside them, by key. */
+  expandedKeys?: ReadonlySet<string>;
+  onExpandedChange?: (key: string, expanded: boolean) => void;
+  /** The member a fold is taking in right now, animated as it joins. */
+  absorbing?: string;
   transcriptMenu: ConversationMenuBuilders["transcriptMenu"];
 };
 
@@ -112,6 +118,9 @@ let {
   onAcceptPlanReviewInNewChat,
   onRejectPlanReview,
   onCancelCompaction,
+  expandedKeys = new Set(),
+  onExpandedChange,
+  absorbing,
   transcriptMenu,
 }: Props = $props();
 
@@ -302,6 +311,22 @@ $effect(() => {
             {onRejectPlanReview}
           />
         </TranscriptContextMenu>
+      </div>
+    {:else if node.kind === "tool_fold"}
+      <div
+        class="relative min-w-0 px-[calc(var(--conversation-content-inset,1.5rem)/2)]"
+      >
+        <ToolFoldRow
+          {node}
+          open={expandedKeys.has(node.key)}
+          onOpenChange={(open) => onExpandedChange?.(node.key, open)}
+          isItemOpen={(key) => expandedKeys.has(key)}
+          onItemOpenChange={(key, open) => onExpandedChange?.(key, open)}
+          {absorbing}
+          cwd={activeProject?.dir}
+          {onOpenFile}
+          {onOpenTask}
+        />
       </div>
     {:else if noticeMenuTarget}
       <TranscriptContextMenu

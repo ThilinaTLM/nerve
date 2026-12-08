@@ -9,7 +9,24 @@ export type ThinkingGroupNode = {
   items: TimelineMessageItem[];
 };
 
-export type TranscriptDisplayNode = TimelineItem | ThinkingGroupNode;
+export type ToolActivityNode = Extract<TimelineItem, { kind: "tool" }>;
+
+/**
+ * Settled tool calls (and the reasoning between them) folded into one row:
+ * a run between two messages, shown as "N tool calls" or, for a single
+ * call, as its one-line header. The key is the first member's key, so the
+ * row keeps its identity while later calls join it.
+ */
+export type ToolFoldNode = {
+  kind: "tool_fold";
+  key: string;
+  items: (ToolActivityNode | ThinkingGroupNode)[];
+};
+
+export type TranscriptDisplayNode =
+  | TimelineItem
+  | ThinkingGroupNode
+  | ToolFoldNode;
 
 function isThinkingNode(node: TimelineItem): node is TimelineMessageItem {
   return (
