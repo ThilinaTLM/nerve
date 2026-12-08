@@ -7,6 +7,8 @@ import type {
 import type { TranscriptionSettings } from "@nervekit/contracts/settings";
 import type { TranscriptionStatus } from "@nervekit/contracts/transcription";
 import { createManualTimerCore, flush } from "@nervekit/test-kit";
+import { ApplicationError } from "../../core/application-error.js";
+import type { DictationClip } from "./dictation-clip-recorder.js";
 import type {
   LocalTranscriptionEngine,
   ResolvedLocalTranscription,
@@ -93,6 +95,7 @@ function setup(settings: Partial<TranscriptionSettings> = {}) {
   const published: TranscriptionStatus[] = [];
   const created: ResolvedLocalTranscription[] = [];
   const chatGptCalls: string[] = [];
+  const clips: DictationClip[] = [];
   const service = new TranscriptionService({
     settings: () => current,
     catalog,
@@ -115,8 +118,10 @@ function setup(settings: Partial<TranscriptionSettings> = {}) {
     nativeAvailable: () => state.native,
     clock,
     joinPath: (a, b) => `${a}/${b}`,
+    recordClip: (clip) => clips.push(clip),
   });
   return {
+    clips,
     service,
     current,
     status,
@@ -337,4 +342,37 @@ void test("a download in progress is published as model_downloading", async () =
   await ctx.service.reconcile();
   const last = ctx.published.at(-1)?.dictation;
   assert.equal(last && !last.ready && last.reason, "model_downloading");
+});
+
+void test("records each settled dictation after the response, with the pre-correction text and failures", async () => {
+  const ctx = setup();
+  ctx.engine.transcribe = async () => ({
+    text: "hello NerveKit",
+    rawText: "hello nerve kit",
+  });
+  assert.deepEqual(await ctx.service.transcribe(upload), {
+    text: "hello NerveKit",
+  });
+  assert.equal(ctx.clips.length, 0, "written after the response");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ctx.clips.length, 1);
+  assert.equal(ctx.clips[0]?.provider, "local");
+  assert.equal(ctx.clips[0]?.model, V3);
+  assert.equal(ctx.clips[0]?.rawText, "hello nerve kit");
+  assert.equal(ctx.clips[0]?.vocabularyTerms, 1);
+  assert.equal(ctx.clips[0]?.error, null);
+
+  ctx.engine.transcribe = async () => {
+    throw new ApplicationError(502, "EMPTY_TRANSCRIPTION", "No speech.");
+  };
+  await assert.rejects(ctx.service.transcribe(upload));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ctx.clips[1]?.error, "EMPTY_TRANSCRIPTION");
+  assert.equal(ctx.clips[1]?.text, null);
+
+  ctx.state.connected = true;
+  await ctx.service.transcribe(upload);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ctx.clips[2]?.provider, "chatgpt");
+  assert.equal(ctx.clips[2]?.rawText, "from chatgpt");
 });

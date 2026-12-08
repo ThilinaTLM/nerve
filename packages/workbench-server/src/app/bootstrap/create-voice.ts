@@ -13,6 +13,7 @@ import {
   ChatGptTranscriptionEngine,
   OPENAI_CODEX_PROVIDER,
 } from "../../domains/transcription/chatgpt-transcription-engine.js";
+import { DictationClipRecorder } from "../../domains/transcription/dictation-clip-recorder.js";
 import { LocalTranscriptionEngine } from "../../domains/transcription/local-transcription-engine.js";
 import { nativeTranscription } from "../../domains/transcription/native-transcription.js";
 import { TranscriptionService } from "../../domains/transcription/transcription.service.js";
@@ -20,6 +21,7 @@ import type { AuthManager } from "../../domains/auth/index.js";
 import type { ApplicationLogger } from "../../infrastructure/diagnostics/index.js";
 import type { WorkbenchNoticePublisher } from "../../infrastructure/events/index.js";
 import type { InitializedStorage } from "../../infrastructure/storage-bootstrap/index.js";
+import { version as nerveVersion } from "../version.js";
 
 /** Packs (downloadable models and runtimes) and the on-demand speech and dictation engines built from them. */
 export function createVoice(deps: {
@@ -48,6 +50,15 @@ export function createVoice(deps: {
     joinPath: join,
     warn,
   });
+  // Stage 1 of the local language model proposal (temporary): with NERVE_DICTATE_CLIPS=1, keep every dictation for the benchmark.
+  const clips =
+    process.env.NERVE_DICTATE_CLIPS === "1"
+      ? new DictationClipRecorder({
+          folder: storage.paths.dictateClipsPath,
+          nerveVersion,
+          warn,
+        })
+      : undefined;
   const transcription: TranscriptionService = new TranscriptionService({
     settings: () => storage.settings.transcription,
     catalog: packCatalog,
@@ -64,6 +75,7 @@ export function createVoice(deps: {
       events.publishBestEffort("transcription.changed", status),
     nativeAvailable: nativeTranscription.isAvailable,
     joinPath: join,
+    ...(clips ? { recordClip: (clip) => void clips.record(clip) } : {}),
     warn,
   });
   // Automatic follows the ChatGPT sign-in, so a change of providers can change what is in effect.

@@ -23,5 +23,11 @@ export interface TranscriptionEngine {
   transcribe(
     audio: TranscriptionAudio,
     context: TranscriptionContext,
-  ): Promise<{ text: string }>;
+  ): Promise<TranscriptionResult>;
+}
+
+export interface TranscriptionResult {
+  text: string;
+  /** The engine's output before vocabulary correction, when the engine corrects it (local models). */
+  rawText?: string;
 }
