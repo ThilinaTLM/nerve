@@ -13,15 +13,19 @@ const askUserParameters = Type.Object(
               pattern: "^[a-z0-9_-]+$",
             }),
           ),
-          question: Type.String(),
+          question: Type.String({
+            description: "The decision to make, in one or two sentences.",
+          }),
           context: Type.Optional(
             Type.String({
-              description: "One line of background.",
+              description:
+                "What the user needs to decide: findings, the plan, affected items, trade-offs. Markdown; use a list for several items.",
             }),
           ),
           recommendation: Type.Optional(
             Type.String({
-              description: "One line: your recommendation and why.",
+              description:
+                "One line: what you recommend and why. With options, also mark that option `recommended`.",
             }),
           ),
           options: Type.Optional(
@@ -32,7 +36,12 @@ const askUserParameters = Type.Object(
                     minLength: 1,
                     maxLength: 200,
                   }),
-                  description: Type.Optional(Type.String()),
+                  description: Type.Optional(
+                    Type.String({
+                      description:
+                        "A few words on what this choice means or costs.",
+                    }),
+                  ),
                   recommended: Type.Optional(Type.Boolean()),
                 },
                 { additionalProperties: false },
@@ -74,7 +83,7 @@ export const interactionToolDefinitions = [
     executionKind: "host",
     label: "Ask User",
     description:
-      "Ask focused questions when progress depends on the user's decision. Batch related questions. Offer options for clear choices, marking at most one recommended. Users can also answer in free text and attach images (returned as paths).",
+      "Ask the user when progress depends on their decision. Batch related questions in one call. Keep `question` to the decision itself and put what the user needs to decide in `context`. Offer options for clear choices and mark at most one `recommended`. Users can pick an option, write free text, or both, and attach images (returned as paths).",
     parameters: askUserParameters,
     normalizeArguments: normalizeAskUserArguments,
     executionMode: "sequential",
