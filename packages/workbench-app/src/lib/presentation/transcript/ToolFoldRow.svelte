@@ -12,9 +12,14 @@ import {
   formatDuration,
   formatElapsed,
 } from "../tools/views/tool-presentation-helpers";
+import type { ConversationMenuBuilders } from "../conversations/conversation-view-contracts";
 import ThinkingGroup from "./ThinkingGroup.svelte";
+import TranscriptContextMenu from "./TranscriptContextMenu.svelte";
 import { previewToolFold, summarizeToolFold } from "./tool-fold";
-import type { ToolFoldNode } from "./transcript-presentation";
+import {
+  thinkingMenuTarget,
+  type ToolFoldNode,
+} from "./transcript-presentation";
 
 type FoldMember = ToolFoldNode["items"][number];
 
@@ -31,6 +36,7 @@ type Props = {
   onOpenTask?: (taskId: string) => void;
   /** A member being taken in right now: it joins shrinking out of view. */
   absorbing?: string;
+  transcriptMenu: ConversationMenuBuilders["transcriptMenu"];
 };
 
 let {
@@ -43,9 +49,18 @@ let {
   onOpenFile,
   onOpenTask,
   absorbing,
+  transcriptMenu,
 }: Props = $props();
 
 const summary = $derived(summarizeToolFold(node));
+const groupCalls = $derived(
+  node.items.flatMap((item) =>
+    item.kind === "tool" && item.toolCall ? [item.toolCall] : [],
+  ),
+);
+const lastAnchor = $derived(
+  node.items.findLast((item) => item.kind === "tool")?.anchorEntryId,
+);
 // A lone call (with its reasoning) is shorter as itself than as a group.
 const grouped = $derived(summary.tools > 1);
 const duration = $derived(
@@ -136,20 +151,41 @@ function setItemOpen(key: string, next: boolean): void {
 
 {#snippet member(item: FoldMember, collapsed: boolean)}
   {#if item.kind === "tool"}
-    <ToolCallCard
-      toolCall={item.toolCall}
-      {cwd}
-      {collapsed}
-      onCollapsedChange={(next) => setItemOpen(item.key, !next)}
-      {onOpenFile}
-      {onOpenTask}
-    />
+    <TranscriptContextMenu
+      target={item.toolCall
+        ? {
+            kind: "tool",
+            anchorEntryId: item.anchorEntryId,
+            toolCall: item.toolCall,
+          }
+        : { kind: "tool_draft", toolName: "tool" }}
+      menu={transcriptMenu}
+      triggerClass="block min-w-0 select-text"
+    >
+      <ToolCallCard
+        toolCall={item.toolCall}
+        {cwd}
+        {collapsed}
+        onCollapsedChange={(next) => setItemOpen(item.key, !next)}
+        {onOpenFile}
+        {onOpenTask}
+      />
+    </TranscriptContextMenu>
   {:else}
-    <ThinkingGroup
-      items={item.items.map((thought) => thought.item)}
-      {collapsed}
-      onCollapsedChange={(next) => setItemOpen(item.key, !next)}
-    />
+    {@const target = thinkingMenuTarget(item)}
+    {#if target}
+      <TranscriptContextMenu
+        {target}
+        menu={transcriptMenu}
+        triggerClass="block min-w-0 select-text"
+      >
+        <ThinkingGroup
+          items={item.items.map((thought) => thought.item)}
+          {collapsed}
+          onCollapsedChange={(next) => setItemOpen(item.key, !next)}
+        />
+      </TranscriptContextMenu>
+    {/if}
   {/if}
 {/snippet}
 
@@ -182,93 +218,106 @@ function setItemOpen(key: string, next: boolean): void {
   <div class="py-1.5" data-tool-fold={node.key}>
     {#if grouped}
       {@const preview = previewToolFold(node)}
-      <div class="py-0.5">
-        <Tooltip.Provider delayDuration={400}>
-          <Tooltip.Root>
-            <!-- Reads like a card header: icon column, label, quiet facts. -->
-            <Tooltip.Trigger
-              class="group -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-ui leading-6 hover:bg-hover"
-              aria-expanded={open}
-              onclick={toggleGroup}
-            >
-              <Layers
-                size={14}
-                aria-hidden="true"
-                class={`shrink-0 ${summary.failures ? "text-warning" : "text-muted-foreground"}`}
-              />
-              <span class="font-medium text-foreground tabular-nums"
-                >{summary.tools} tool calls</span
+      <TranscriptContextMenu
+        target={{
+          kind: "tool_group",
+          calls: groupCalls,
+          anchorEntryId: lastAnchor,
+          open,
+          onToggle: toggleGroup,
+        }}
+        menu={transcriptMenu}
+        triggerClass="block min-w-0"
+      >
+        <div class="py-0.5">
+          <Tooltip.Provider delayDuration={400}>
+            <Tooltip.Root>
+              <!-- Reads like a card header: icon column, label, quiet facts. -->
+              <Tooltip.Trigger
+                class="group -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-ui leading-6 hover:bg-hover"
+                aria-expanded={open}
+                onclick={toggleGroup}
               >
-              <span class="text-muted-foreground tabular-nums"
-                >· {duration}</span
-              >
-              {#if summary.failures}
-                <span class="text-warning">· {summary.failures} failed</span>
-              {/if}
-              <span class="flex-1"></span>
-              <ChevronRight
-                size={14}
-                aria-hidden="true"
-                class="invisible shrink-0 text-muted-foreground transition-transform group-hover:visible group-aria-expanded:visible group-aria-expanded:rotate-90"
-              />
-            </Tooltip.Trigger>
-            {#if preview.edited.length || preview.commands.length || preview.others.length}
-              <Tooltip.Content
-                side="top"
-                align="start"
-                sideOffset={4}
-                class="max-w-sm flex-col items-stretch gap-1.5 py-2"
-              >
-                {#if preview.edited.length}
-                  <div class="grid gap-0.5">
-                    <span class="text-caption text-muted-foreground"
-                      >Edited</span
-                    >
-                    {#each preview.edited.slice(0, 5) as file (file.path)}
-                      <span class="flex min-w-0 items-baseline gap-2">
-                        <span class="min-w-0 flex-1 truncate font-mono"
-                          >{file.name}</span
-                        >
-                        {#if file.created}
-                          <span class="text-success">new</span>
-                        {/if}
-                        {#if file.added}
-                          <span class="font-mono text-success"
-                            >+{file.added}</span
-                          >
-                        {/if}
-                        {#if file.removed}
-                          <span class="font-mono text-destructive"
-                            >−{file.removed}</span
-                          >
-                        {/if}
-                      </span>
-                    {/each}
-                    {#if preview.edited.length > 5}
-                      <span class="text-muted-foreground"
-                        >and {preview.edited.length - 5} more</span
+                <Layers
+                  size={14}
+                  aria-hidden="true"
+                  class={`shrink-0 ${summary.failures ? "text-warning" : "text-muted-foreground"}`}
+                />
+                <span class="font-medium text-foreground tabular-nums"
+                  >{summary.tools} tool calls</span
+                >
+                <span class="text-muted-foreground tabular-nums"
+                  >· {duration}</span
+                >
+                {#if summary.failures}
+                  <span class="text-warning">· {summary.failures} failed</span>
+                {/if}
+                <span class="flex-1"></span>
+                <ChevronRight
+                  size={14}
+                  aria-hidden="true"
+                  class="invisible shrink-0 text-muted-foreground transition-transform group-hover:visible group-aria-expanded:visible group-aria-expanded:rotate-90"
+                />
+              </Tooltip.Trigger>
+              {#if preview.edited.length || preview.commands.length || preview.others.length}
+                <Tooltip.Content
+                  side="top"
+                  align="start"
+                  sideOffset={4}
+                  class="max-w-sm flex-col items-stretch gap-1.5 py-2"
+                >
+                  {#if preview.edited.length}
+                    <div class="grid gap-0.5">
+                      <span class="text-caption text-muted-foreground"
+                        >Edited</span
                       >
-                    {/if}
-                  </div>
-                {/if}
-                {#if preview.commands.length}
-                  <div class="grid gap-0.5">
-                    <span class="text-caption text-muted-foreground">Ran</span>
-                    {#each preview.commands.slice(0, 3) as command, index (index)}
-                      <span class="truncate font-mono">{command}</span>
-                    {/each}
-                  </div>
-                {/if}
-                {#if preview.others.length}
-                  <span class="text-muted-foreground"
-                    >{preview.others.join(" · ")}</span
-                  >
-                {/if}
-              </Tooltip.Content>
-            {/if}
-          </Tooltip.Root>
-        </Tooltip.Provider>
-      </div>
+                      {#each preview.edited.slice(0, 5) as file (file.path)}
+                        <span class="flex min-w-0 items-baseline gap-2">
+                          <span class="min-w-0 flex-1 truncate font-mono"
+                            >{file.name}</span
+                          >
+                          {#if file.created}
+                            <span class="text-success">new</span>
+                          {/if}
+                          {#if file.added}
+                            <span class="font-mono text-success"
+                              >+{file.added}</span
+                            >
+                          {/if}
+                          {#if file.removed}
+                            <span class="font-mono text-destructive"
+                              >−{file.removed}</span
+                            >
+                          {/if}
+                        </span>
+                      {/each}
+                      {#if preview.edited.length > 5}
+                        <span class="text-muted-foreground"
+                          >and {preview.edited.length - 5} more</span
+                        >
+                      {/if}
+                    </div>
+                  {/if}
+                  {#if preview.commands.length}
+                    <div class="grid gap-0.5">
+                      <span class="text-caption text-muted-foreground">Ran</span
+                      >
+                      {#each preview.commands.slice(0, 3) as command, index (index)}
+                        <span class="truncate font-mono">{command}</span>
+                      {/each}
+                    </div>
+                  {/if}
+                  {#if preview.others.length}
+                    <span class="text-muted-foreground"
+                      >{preview.others.join(" · ")}</span
+                    >
+                  {/if}
+                </Tooltip.Content>
+              {/if}
+            </Tooltip.Root>
+          </Tooltip.Provider>
+        </div>
+      </TranscriptContextMenu>
       {#if open}
         <div class="pb-1">{@render members()}</div>
       {:else if leaving}

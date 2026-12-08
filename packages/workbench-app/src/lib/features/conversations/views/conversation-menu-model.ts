@@ -9,6 +9,7 @@ import type {
   MessageActionsCapability,
   ReadAloudAction,
 } from "$lib/presentation/context.svelte";
+import type { ToolCallTranscriptRecord } from "$lib/presentation/state/tool-types";
 import type { TranscriptItem } from "$lib/presentation/state/transcript-types";
 
 /** Where the reading of one message stands. */
@@ -81,6 +82,19 @@ function joinDetails(parts: Array<string | undefined>): string | undefined {
   return content.length > 0 ? content.join("\n") : undefined;
 }
 
+function toolCallContent(call: ToolCallTranscriptRecord): string {
+  const args = formatValue(call.argsPreview);
+  const result = formatValue(call.resultPreview);
+  return (
+    joinDetails([
+      call.toolName,
+      args ? `Arguments:\n${args}` : undefined,
+      result ? `Result:\n${result}` : undefined,
+      call.error ? `Error:\n${call.error}` : undefined,
+    ]) ?? call.toolName
+  );
+}
+
 function targetDetails(
   target: TranscriptMenuTarget,
   treeEntriesById: Map<string, ConversationEntry>,
@@ -99,23 +113,20 @@ function targetDetails(
         entry,
       };
     }
-    case "tool": {
-      const args = formatValue(target.toolCall.argsPreview);
-      const result = formatValue(target.toolCall.resultPreview);
+    case "tool":
       return {
-        content: joinDetails([
-          target.toolCall.toolName,
-          args ? `Arguments:\n${args}` : undefined,
-          result ? `Result:\n${result}` : undefined,
-          target.toolCall.error
-            ? `Error:\n${target.toolCall.error}`
-            : undefined,
-        ]),
+        content: toolCallContent(target.toolCall),
         id: target.toolCall.id,
         idLabel: "tool id",
         entryId: target.anchorEntryId,
       };
-    }
+    case "tool_draft":
+      return {};
+    case "tool_group":
+      return {
+        content: target.calls.map(toolCallContent).join("\n\n"),
+        entryId: target.anchorEntryId,
+      };
     case "tool_result_error":
       return {
         content: joinDetails([target.toolName, target.error]),
@@ -325,6 +336,12 @@ export function transcriptMenuModel(
   }
 
   const actionGroup: ContextMenuItem[] = [];
+  if (target.kind === "tool_group") {
+    actionGroup.push({
+      label: target.open ? "Collapse group" : "Expand group",
+      onSelect: target.onToggle,
+    });
+  }
   const readAloudItem = readAloudMenuItem(target, selected, context.readAloud);
   if (readAloudItem) actionGroup.push(readAloudItem);
   if (

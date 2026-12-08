@@ -327,6 +327,17 @@ export type TranscriptMenuTarget =
       anchorEntryId?: string;
       toolCall: ToolCallTranscriptRecord;
     }
+  /** A call still being written by the model: nothing settled to act on yet. */
+  | { kind: "tool_draft"; toolName: string }
+  /** A folded group of tool calls (and the reasoning between them). */
+  | {
+      kind: "tool_group";
+      calls: ToolCallTranscriptRecord[];
+      /** Entry of the group's last call: rewinding keeps the whole group. */
+      anchorEntryId?: string;
+      open: boolean;
+      onToggle: () => void;
+    }
   | { kind: "tool_result_error"; toolName: string; error: string }
   | { kind: "run_status"; notice: RunStatusNotice }
   | { kind: "compaction"; notice: CompactionNotice }

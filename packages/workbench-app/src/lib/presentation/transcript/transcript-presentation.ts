@@ -60,3 +60,16 @@ export function groupConsecutiveThinking(
   }
   return result;
 }
+
+/** The context menu target of a reasoning row: its blocks as one text. */
+export function thinkingMenuTarget(group: ThinkingGroupNode) {
+  const first = group.items[0]?.item;
+  if (!first) return undefined;
+  return {
+    kind: "thinking" as const,
+    item: {
+      ...first,
+      text: group.items.map((member) => member.item.text).join("\n\n"),
+    },
+  };
+}

@@ -40,13 +40,41 @@ function hide() {
   placement = undefined;
 }
 
-function inside(node: Node | null): boolean {
-  if (!container || !node) return false;
+/** The quotable message text `node` sits in, if any. */
+function quotableOf(node: Node | null): Element | undefined {
+  if (!container || !node) return undefined;
   const element = node instanceof Element ? node : node.parentElement;
   const quotable = element?.closest(QUOTABLE);
-  return Boolean(
-    quotable && container.contains(quotable) && !element?.closest(EDITABLE),
-  );
+  if (!quotable || !container.contains(quotable)) return undefined;
+  return element?.closest(EDITABLE) ? undefined : quotable;
+}
+
+function inside(node: Node | null): boolean {
+  return Boolean(quotableOf(node));
+}
+
+/**
+ * Trims a selection that starts (or ends) in message text but runs past it
+ * back to that message. Selecting a message's last paragraph by double or
+ * triple click extends the range to the start of whatever follows, which
+ * for the last paragraph is outside the message (its action row or the
+ * next row), so it would not count as quotable.
+ */
+function clampToQuotable(): void {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
+    return;
+  }
+  const range = selection.getRangeAt(0);
+  const start = quotableOf(range.startContainer);
+  const end = quotableOf(range.endContainer);
+  if (Boolean(start) === Boolean(end)) return;
+  const clamped = range.cloneRange();
+  if (start) clamped.setEnd(start, start.childNodes.length);
+  else if (end) clamped.setStart(end, 0);
+  if (!clamped.toString().trim()) return;
+  selection.removeAllRanges();
+  selection.addRange(clamped);
 }
 
 /** The selection, when it is non-empty and fully within the transcript. */
@@ -63,6 +91,7 @@ function quotableSelection(): Selection | undefined {
 
 function show() {
   settleTimer = undefined;
+  if (enabled) clampToQuotable();
   const selection = quotableSelection();
   if (!enabled || !container || !selection) return hide();
   const range = selection.getRangeAt(selection.rangeCount - 1);
