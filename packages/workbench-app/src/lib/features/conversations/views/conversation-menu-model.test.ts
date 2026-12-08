@@ -286,3 +286,62 @@ void describe("message actions", () => {
     assert.equal(actions().model.readAloud(live)?.disabled, true);
   });
 });
+
+describe("tool menus", () => {
+  const call = (id: string, toolName: string) =>
+    ({
+      id,
+      toolName,
+      status: "completed",
+      argsPreview: { path: `${id}.ts` },
+      resultPreview: "ok",
+    }) as unknown as Extract<
+      TranscriptMenuTarget,
+      { kind: "tool" }
+    >["toolCall"];
+  const build = (menuTarget: TranscriptMenuTarget) => {
+    const copied: string[] = [];
+    const items = transcriptMenuModel(menuTarget, undefined, {
+      treeEntriesById: new Map(),
+      copyText: (text) => void copied.push(text),
+      quoteInComposer: () => undefined,
+      onNavigateToEntry: () => undefined,
+      onForkFromEntry: () => undefined,
+      onOpenHistory: () => undefined,
+    });
+    return { items, copied };
+  };
+  const select = (items: ContextMenuItem[], label: string) =>
+    (
+      items.find(
+        (candidate) =>
+          (candidate.type === undefined || candidate.type === "item") &&
+          candidate.label === label,
+      ) as { onSelect: () => void } | undefined
+    )?.onSelect();
+
+  test("a tool group copies every call, toggles, and rewinds to its last call", () => {
+    let toggled = false;
+    const { items, copied } = build({
+      kind: "tool_group",
+      calls: [call("a", "read"), call("b", "bash")],
+      anchorEntryId: "e9",
+      open: false,
+      onToggle: () => (toggled = true),
+    });
+    select(items, "Copy content");
+    assert.match(copied[0] ?? "", /^read\n[\s\S]*\n\nbash\n/);
+    select(items, "Expand group");
+    assert.equal(toggled, true);
+    assert.equal(item(items, "Rewind to here")?.disabled, undefined);
+    assert.equal(item(items, "Copy ID"), undefined);
+  });
+
+  test("a drafting call keeps a menu with nothing settled to act on", () => {
+    const { items } = build({ kind: "tool_draft", toolName: "bash" });
+    assert.equal(item(items, "Copy selection")?.disabled, true);
+    assert.equal(item(items, "Copy content")?.disabled, true);
+    assert.equal(item(items, "Rewind to here"), undefined);
+    assert.ok(item(items, "History"));
+  });
+});

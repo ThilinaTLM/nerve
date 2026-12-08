@@ -40,6 +40,13 @@ type Props = {
   /** Set the header (name and argument) in monospace, for tool calls. */
   monoHeader?: boolean;
   onOpenFile?: (path: string, line?: number) => void;
+  /**
+   * Header-only state of a collapsible card. Set with `onCollapsedChange`:
+   * the header then toggles the card and the body is not rendered while
+   * collapsed.
+   */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
   children?: Snippet;
 };
 let {
@@ -62,8 +69,13 @@ let {
   motionProfile = $bindable("standard"),
   monoHeader = false,
   onOpenFile,
+  collapsed = false,
+  onCollapsedChange,
   children,
 }: Props = $props();
+
+const collapsible = $derived(Boolean(onCollapsedChange));
+const showBody = $derived(!(collapsible && collapsed));
 
 const lifecycle = $derived.by<
   "queued" | "running" | "complete" | "error" | "idle"
@@ -112,38 +124,76 @@ const footerVisible = $derived(
   footer && (meta.length > 0 || cardActions.length > 0 || Boolean(actions)),
 );
 const activityVisible = $derived(
-  Boolean(error) || bodyVisible || footerVisible,
+  showBody && (Boolean(error) || bodyVisible || footerVisible),
 );
 </script>
 
+{#snippet header()}
+  <CardHeader
+    {dotTone}
+    {dotPulse}
+    waitingForUser={status === "waiting"}
+    {statusLabel}
+    {glyph}
+    {badge}
+    {arg}
+    argPending={argPending && draftPhase === "drafting"}
+    mono={monoHeader}
+    singleLine={collapsible && collapsed}
+    expanded={collapsible ? !collapsed : undefined}
+    {onOpenFile}
+  />
+{/snippet}
+
 <LifecycleFrame revision={layoutRevision} bind:profile={motionProfile}>
-  <article class="w-full py-2.5" data-state={draftPhase ?? lifecycle}>
-    <CardHeader
-      {dotTone}
-      {dotPulse}
-      waitingForUser={status === "waiting"}
-      {statusLabel}
-      {glyph}
-      {badge}
-      {arg}
-      argPending={argPending && draftPhase === "drafting"}
-      mono={monoHeader}
-      {onOpenFile}
-    />
+  <article
+    class={collapsible
+      ? collapsed
+        ? "w-full"
+        : "w-full pb-2"
+      : "w-full py-2.5"}
+    data-state={draftPhase ?? lifecycle}
+  >
+    {#if collapsible}
+      <!-- The whole header row toggles; the argument link stays clickable above it. -->
+      <div
+        class="group/expand relative -mx-1 flex min-w-0 items-start gap-2 rounded-sm px-1 py-0.5 hover:bg-hover"
+      >
+        <button
+          type="button"
+          class="absolute inset-0 rounded-sm"
+          aria-expanded={!collapsed}
+          aria-label={`${collapsed ? "Show" : "Hide"} ${badge} ${arg?.text ?? ""}`.trim()}
+          onclick={() => onCollapsedChange?.(!collapsed)}
+        ></button>
+        <div class="toggle-header pointer-events-none relative min-w-0 flex-1">
+          {@render header()}
+        </div>
+      </div>
+    {:else}
+      {@render header()}
+    {/if}
 
     <div class={`grid min-w-0 gap-1.5${activityVisible ? " pt-1.5" : ""}`}>
-      {#if error}
+      {#if showBody && error}
         <pre
           class="m-0 whitespace-pre-wrap break-words rounded-sm border border-destructive-strong bg-panel px-2.5 py-2 font-mono text-ui leading-snug text-destructive">{error}</pre>
       {/if}
 
-      {#if bodyVisible && children}
+      {#if showBody && bodyVisible && children}
         <div class="grid min-w-0 gap-1.5">{@render children()}</div>
       {/if}
 
-      {#if footerVisible}
+      {#if showBody && footerVisible}
         <CardFooter {meta} {cardActions} {actions} {onOpenFile} />
       {/if}
     </div>
   </article>
 </LifecycleFrame>
+
+<style>
+/* Links inside a toggling header (file paths) keep their own click. */
+.toggle-header :global(.link) {
+  pointer-events: auto;
+}
+</style>

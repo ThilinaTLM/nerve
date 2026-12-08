@@ -22,7 +22,11 @@ import TaskNoticeCard from "./notice/TaskNoticeCard.svelte";
 import SystemEventNoticeCard from "./notice/SystemEventNoticeCard.svelte";
 import RunStatusNoticeCard from "./notice/RunStatusNoticeCard.svelte";
 import ThinkingGroup from "./ThinkingGroup.svelte";
-import type { TranscriptDisplayNode } from "./transcript-presentation";
+import ToolFoldRow from "./ToolFoldRow.svelte";
+import {
+  thinkingMenuTarget,
+  type TranscriptDisplayNode,
+} from "./transcript-presentation";
 import type { TranscriptEntranceMotion } from "./transcript-entry-motion";
 import TranscriptContextMenu from "./TranscriptContextMenu.svelte";
 import { HeightFollow } from "@nervekit/ui-kit/components/composites/height-follow";
@@ -80,6 +84,11 @@ type Props = {
   ) => void | Promise<void>;
   onRejectPlanReview?: (toolCallId: string) => void | Promise<void>;
   onCancelCompaction?: () => void;
+  /** Open folds and the open members inside them, by key. */
+  expandedKeys?: ReadonlySet<string>;
+  onExpandedChange?: (key: string, expanded: boolean) => void;
+  /** The member a fold is taking in right now, animated as it joins. */
+  absorbing?: string;
   transcriptMenu: ConversationMenuBuilders["transcriptMenu"];
 };
 
@@ -112,21 +121,15 @@ let {
   onAcceptPlanReviewInNewChat,
   onRejectPlanReview,
   onCancelCompaction,
+  expandedKeys = new Set(),
+  onExpandedChange,
+  absorbing,
   transcriptMenu,
 }: Props = $props();
 
-const thinkingMenuTarget = $derived.by(() => {
-  if (node.kind !== "thinking_group") return undefined;
-  const first = node.items[0]?.item;
-  if (!first) return undefined;
-  return {
-    kind: "thinking" as const,
-    item: {
-      ...first,
-      text: node.items.map((member) => member.item.text).join("\n\n"),
-    },
-  };
-});
+const thinkingTarget = $derived(
+  node.kind === "thinking_group" ? thinkingMenuTarget(node) : undefined,
+);
 
 const noticeMenuTarget = $derived.by(() => {
   switch (node.kind) {
@@ -250,9 +253,8 @@ $effect(() => {
       <div
         class="relative min-w-0 px-[calc(var(--conversation-content-inset,1.5rem)/2)]"
       >
-        <!-- Keep one stable trigger across the whole tool lifecycle; it is inert
-         (not removed) while only a draft exists, so the handoff to the real
-         tool menu causes no layout shift. -->
+        <!-- Keep one stable trigger across the whole tool lifecycle, so the
+         handoff from the draft's menu to the call's causes no layout shift. -->
         <TranscriptContextMenu
           target={node.toolCall
             ? {
@@ -261,12 +263,10 @@ $effect(() => {
                 toolCall: node.toolCall,
               }
             : {
-                kind: "tool_result_error",
+                kind: "tool_draft",
                 toolName: node.draft?.block.toolName ?? "tool",
-                error: "",
               }}
           menu={transcriptMenu}
-          disabled={!node.toolCall}
           triggerClass="block min-w-0 select-text"
         >
           <ToolCallCard
@@ -303,6 +303,23 @@ $effect(() => {
           />
         </TranscriptContextMenu>
       </div>
+    {:else if node.kind === "tool_fold"}
+      <div
+        class="relative min-w-0 px-[calc(var(--conversation-content-inset,1.5rem)/2)]"
+      >
+        <ToolFoldRow
+          {node}
+          open={expandedKeys.has(node.key)}
+          onOpenChange={(open) => onExpandedChange?.(node.key, open)}
+          isItemOpen={(key) => expandedKeys.has(key)}
+          onItemOpenChange={(key, open) => onExpandedChange?.(key, open)}
+          {absorbing}
+          {transcriptMenu}
+          cwd={activeProject?.dir}
+          {onOpenFile}
+          {onOpenTask}
+        />
+      </div>
     {:else if noticeMenuTarget}
       <TranscriptContextMenu
         target={noticeMenuTarget}
@@ -325,9 +342,9 @@ $effect(() => {
           {/if}
         </div>
       </TranscriptContextMenu>
-    {:else if node.kind === "thinking_group" && thinkingMenuTarget}
+    {:else if node.kind === "thinking_group" && thinkingTarget}
       <TranscriptContextMenu
-        target={thinkingMenuTarget}
+        target={thinkingTarget}
         menu={transcriptMenu}
         triggerClass="select-text"
       >

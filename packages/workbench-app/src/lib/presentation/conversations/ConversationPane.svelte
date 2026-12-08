@@ -7,8 +7,7 @@ import MobileConversationPaneLayout from "./MobileConversationPaneLayout.svelte"
 import { isMobileSurface } from "../shell/mobile/mobile-surface.js";
 import TranscriptAnnouncer from "../transcript/TranscriptAnnouncer.svelte";
 import TranscriptList from "../transcript/TranscriptList.svelte";
-import TranscriptMessageRail from "../transcript/TranscriptMessageRail.svelte";
-import type { TranscriptMessageMark } from "../transcript/transcript-row-model.js";
+import { messageStepTarget } from "../transcript/message-step.js";
 import TranscriptSelectionToolbar from "../transcript/TranscriptSelectionToolbar.svelte";
 import { createConversationScrollController } from "../transcript/conversation-scroll.svelte.js";
 import AgentComposer from "./AgentComposer.svelte";
@@ -80,9 +79,6 @@ const scroll = createConversationScrollController({
 
 let transcriptEl = $state<HTMLDivElement>();
 let transcriptList = $state<TranscriptList>();
-let messageRail = $state<TranscriptMessageRail>();
-let messageMarks = $state<TranscriptMessageMark[]>([]);
-let rowCount = $state(0);
 const historyShowing = $derived(
   model.transcriptView === "history" && Boolean(history),
 );
@@ -93,7 +89,15 @@ $effect(() => {
   const request = model.messageStep;
   if (!request || request.token === handledStep) return;
   handledStep = request.token;
-  if (active && !historyShowing) messageRail?.step(request.direction);
+  if (!active || historyShowing) return;
+  const viewport = scroll.controller?.getViewportElement();
+  if (!viewport || !transcriptList) return;
+  const target = messageStepTarget(
+    viewport,
+    transcriptList.messageRowIndexes(),
+    request.direction,
+  );
+  if (target !== undefined) scroll.revealIndex(target);
 });
 
 const showLatest = $derived(active && scroll.showLatest && !historyShowing);
@@ -183,8 +187,6 @@ function goToQuestion(): void {
           bind:this={transcriptList}
           bind:controller={scroll.controller}
           bind:atEnd={scroll.atEnd}
-          bind:messageMarks
-          bind:rowCount
           paddingStart={marker ? 52 : 12}
           paddingEnd={18}
           heightCacheKey={model.transcriptHeightCacheKey ??
@@ -230,15 +232,6 @@ function goToQuestion(): void {
       </div>
       {#if marker && !historyShowing}
         {@render marker()}
-      {/if}
-      {#if !mobile}
-        <TranscriptMessageRail
-          bind:this={messageRail}
-          marks={messageMarks}
-          {rowCount}
-          viewport={scroll.controller?.getViewportElement()}
-          onReveal={(index) => scroll.revealIndex(index)}
-        />
       {/if}
       {#if menus.selectionActions}
         <TranscriptSelectionToolbar

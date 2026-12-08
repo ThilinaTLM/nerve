@@ -2,6 +2,7 @@
 import type { StatusTone } from "@nervekit/ui-kit/display/status";
 
 import type { CardGlyph, PrimaryArg } from "./card-presentation";
+import ExpandBadge from "./ExpandBadge.svelte";
 import StatusGlyph from "./StatusGlyph.svelte";
 import SlotText from "./SlotText.svelte";
 
@@ -18,6 +19,10 @@ type Props = {
   argPending?: boolean;
   /** Tool call headers set the name and argument in monospace. */
   mono?: boolean;
+  /** Keep the header to one line, ending a long argument with an ellipsis. */
+  singleLine?: boolean;
+  /** Set on a collapsible card: the status glyph wears the expand badge. */
+  expanded?: boolean;
   onOpenFile?: (path: string, line?: number) => void;
 };
 
@@ -31,20 +36,31 @@ let {
   arg,
   argPending = false,
   mono = false,
+  singleLine = false,
+  expanded,
   onOpenFile,
 }: Props = $props();
 </script>
 
-<div class="card-header" class:mono>
-  <StatusGlyph
-    tone={dotTone}
-    pulse={dotPulse}
-    {waitingForUser}
-    label={statusLabel}
-    {glyph}
-    size={14}
-    class="mr-1.5 align-middle"
-  /><span class="badge">{badge}</span>{#if argPending && !arg}
+<div class="card-header" class:mono class:single-line={singleLine}>
+  {#snippet status(className: string)}
+    <StatusGlyph
+      tone={dotTone}
+      pulse={dotPulse}
+      {waitingForUser}
+      label={statusLabel}
+      {glyph}
+      size={14}
+      class={className}
+    />
+  {/snippet}
+  {#if expanded === undefined}
+    {@render status("mr-1.5 align-middle")}
+  {:else}
+    <ExpandBadge open={expanded} class="mr-1.5 align-middle"
+      >{@render status("")}</ExpandBadge
+    >
+  {/if}<span class="badge">{badge}</span>{#if argPending && !arg}
     <SlotText
       width="w-40"
       streaming
@@ -85,6 +101,16 @@ let {
 .card-header {
   min-width: 0;
   line-height: 1.5;
+}
+
+.card-header.single-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-header.single-line .arg {
+  white-space: nowrap;
 }
 
 .card-header.mono {

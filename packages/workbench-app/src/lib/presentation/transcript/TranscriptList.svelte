@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { UserInputAnswer } from "@nervekit/contracts/core";
-import { untrack } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { autoHideScrollbar } from "./auto-hide-scrollbar";
 import type {
   AgentRecord,
   ApprovalWithToolCall,
@@ -29,16 +29,23 @@ import RunActivitySlot from "./activity/RunActivitySlot.svelte";
 import type { PendingWorkItem } from "./activity/run-activity";
 import { createRunActivityTracker } from "./activity/run-activity-tracker.svelte";
 import type { ConversationRunActivityModel } from "../conversations/conversation-view-contracts.js";
-import { groupConsecutiveThinking } from "./transcript-presentation";
+import {
+  groupConsecutiveThinking,
+  type TranscriptDisplayNode,
+} from "./transcript-presentation";
+import {
+  foldToolActivity,
+  liveTranscriptStart,
+  LiveTranscriptFolder,
+} from "./tool-fold";
 import {
   acceptedPromptRow,
   entranceEligible,
   measurementVersionForRow,
   type TimelineRowItem,
-  type TranscriptMessageMark,
   type TranscriptRowItem,
-  transcriptMessageMarks,
   transcriptRowIndexOfEntry,
+  userMessageRowIndexes,
   uniqueRowKey,
 } from "./transcript-row-model";
 import {
@@ -52,9 +59,6 @@ import { hasTranscriptContent } from "./transcript-content";
 type Props = {
   controller?: VirtualScrollerController;
   atEnd?: boolean;
-  /** User messages in row order, for message navigation. */
-  messageMarks?: TranscriptMessageMark[];
-  rowCount?: number;
   paddingStart?: number;
   paddingEnd?: number;
   heightCacheKey?: string;
@@ -122,8 +126,6 @@ type Props = {
 let {
   controller = $bindable(),
   atEnd = $bindable(true),
-  messageMarks = $bindable([]),
-  rowCount = $bindable(),
   paddingStart = 12,
   paddingEnd = 0,
   heightCacheKey,
@@ -180,22 +182,105 @@ let motionScope: string | undefined;
 
 type PrefixRows = {
   revision: number;
+  /** Turns before the recent window, folded once per prefix change. */
   rows: TimelineRowItem[];
   seenKeys: Map<string, number>;
+  /** The durable live part: from the user message before the recent window. */
+  current: TranscriptDisplayNode[];
 };
 
 let prefixRevision = 0;
 const prefixRows = $derived.by<PrefixRows>(() => {
+  const nodes = groupConsecutiveThinking(timelinePrefix);
+  const split = liveTranscriptStart(nodes);
   const seenKeys = new Map<string, number>();
-  const rows = groupConsecutiveThinking(timelinePrefix).map((node) => ({
+  const rows = foldToolActivity(nodes.slice(0, split), 0).map((node) => ({
     kind: "timeline" as const,
     key: uniqueRowKey(node.key, seenKeys),
     node,
   }));
   prefixRevision += 1;
-  return { revision: prefixRevision, rows, seenKeys };
+  return {
+    revision: prefixRevision,
+    rows,
+    seenKeys,
+    current: nodes.slice(split),
+  };
 });
 const tailDisplayNodes = $derived(groupConsecutiveThinking(timelineTail));
+
+const liveFolder = new LiveTranscriptFolder();
+const running = $derived(sending || Boolean(runActivity.activeRun));
+/** Bumped when a member is admitted, to fold the live part again. */
+let admitted = $state(0);
+
+// The live part changes every streamed frame: the conversation's recent tool
+// calls stay full cards while older ones are taken in by the folds.
+const liveFold = $derived.by(() => {
+  void admitted;
+  const current = [...prefixRows.current];
+  const live = [...tailDisplayNodes];
+  // Thinking can materialize into the durable prefix while the next reasoning
+  // block is still live. Preserve the original flat grouping at this seam.
+  const lastDurable = current.at(-1);
+  const firstLive = live[0];
+  if (
+    lastDurable?.kind === "thinking_group" &&
+    firstLive?.kind === "thinking_group"
+  ) {
+    current.pop();
+    live.shift();
+    live.unshift({
+      kind: "thinking_group",
+      key: lastDurable.key,
+      items: [...lastDurable.items, ...firstLive.items],
+    });
+  }
+  return liveFolder.fold(
+    [...current, ...live],
+    heightCacheKey ?? "",
+    running,
+    performance.now(),
+  );
+});
+const currentNodes = $derived(liveFold.nodes);
+
+// Members leave the recent window one at a time, each when the folder's
+// pacing allows: a card stays readable for a moment, and cards leave about
+// as fast as new ones arrive.
+const ABSORB_MOTION_MS = 700;
+const nextAbsorb = $derived(liveFold.next);
+const nextAbsorbAt = $derived(liveFold.nextAt);
+/** The member being taken in right now, which its fold animates. */
+let absorbing = $state<string>();
+$effect(() => {
+  const key = nextAbsorb;
+  if (!key) return;
+  const timer = setTimeout(
+    () => {
+      liveFolder.admit(key, performance.now());
+      absorbing = key;
+      admitted += 1;
+    },
+    Math.max(0, nextAbsorbAt - performance.now()),
+  );
+  return () => clearTimeout(timer);
+});
+$effect(() => {
+  const key = absorbing;
+  if (!key) return;
+  const timer = setTimeout(() => {
+    if (absorbing === key) absorbing = undefined;
+  }, ABSORB_MOTION_MS);
+  return () => clearTimeout(timer);
+});
+
+/** Open folds and the open members inside them; kept across virtualization. */
+const expandedKeys = new SvelteSet<string>();
+function setExpanded(key: string, expanded: boolean): void {
+  if (expanded) expandedKeys.add(key);
+  else expandedKeys.delete(key);
+}
 const compactionActivity = $derived.by(() => {
   for (const item of [...timelineTail, ...timelinePrefix].reverse()) {
     if (item.kind !== "compaction" || item.notice.state !== "running") continue;
@@ -220,30 +305,8 @@ let projectedEntranceMotions: ReadonlyMap<string, TranscriptEntranceMotion> =
   new SvelteMap();
 const rows = $derived.by<TranscriptRowItem[]>(() => {
   const seenKeys = new SvelteMap(prefixRows.seenKeys);
-  const stableRows = [...prefixRows.rows];
-  const liveNodes = [...tailDisplayNodes];
-
-  // Thinking can materialize into the durable prefix while the next reasoning
-  // block is still live. Preserve the original flat grouping at this one seam.
-  const lastPrefix = stableRows.at(-1);
-  const firstTail = liveNodes[0];
-  if (
-    lastPrefix?.node.kind === "thinking_group" &&
-    firstTail?.kind === "thinking_group"
-  ) {
-    stableRows.pop();
-    liveNodes.shift();
-    const count = seenKeys.get(lastPrefix.node.key) ?? 0;
-    if (count <= 1) seenKeys.delete(lastPrefix.node.key);
-    else seenKeys.set(lastPrefix.node.key, count - 1);
-    liveNodes.unshift({
-      kind: "thinking_group",
-      key: lastPrefix.node.key,
-      items: [...lastPrefix.node.items, ...firstTail.items],
-    });
-  }
-
-  const liveRows: TimelineRowItem[] = liveNodes.map((node) => ({
+  const stableRows = prefixRows.rows;
+  const liveRows: TimelineRowItem[] = currentNodes.map((node) => ({
     kind: "timeline",
     key: uniqueRowKey(node.key, seenKeys),
     node,
@@ -282,21 +345,10 @@ const rows = $derived.by<TranscriptRowItem[]>(() => {
   }
   return result;
 });
-// Rows change on every streamed frame; publish marks only when they move.
-$effect(() => {
-  if (rowCount !== rows.length) rowCount = rows.length;
-  const next = transcriptMessageMarks(rows);
-  const previous = untrack(() => messageMarks);
-  const same =
-    next.length === previous.length &&
-    next.every(
-      (mark, i) =>
-        mark.index === previous[i]!.index &&
-        mark.key === previous[i]!.key &&
-        mark.text === previous[i]!.text,
-    );
-  if (!same) messageMarks = next;
-});
+/** Row indexes of the user messages, for previous/next message navigation. */
+export function messageRowIndexes(): number[] {
+  return userMessageRowIndexes(rows);
+}
 
 /** Row index of a stored entry's message, when it is in this transcript. */
 export function rowIndexOfEntry(entryId: string): number | undefined {
@@ -313,7 +365,7 @@ const reviewsByToolCallId = $derived(
   new Map(pendingPlanReviews.map((item) => [item.toolCallId, item])),
 );
 const structureVersion = $derived(
-  `${prefixRows.revision}\0${tailDisplayNodes
+  `${prefixRows.revision}\0${currentNodes
     .map((node) => node.key)
     .join("|")}\0${activityMounted ? "activity" : ""}\0${queuedPrompts
     .map((prompt) => prompt.id)
@@ -331,6 +383,7 @@ function getMeasurementVersionForRow(row: TranscriptRowItem): string {
     reviewsByToolCallId,
     outcomeUnknownToolCallIds,
     active,
+    expandedKeys,
   });
 }
 
@@ -384,9 +437,12 @@ $effect(() => {
   <!-- The conversation controller owns the direct VirtualScroller viewport.
        Nested tool-output scrollports still use generic tab restoration. Keep
        the viewport a direct child of this ownership boundary. -->
+  <!-- The scrollbar shows only while the user scrolls, so streamed output
+       growing the transcript does not keep a creeping thumb in view. -->
   <div
-    class="relative isolate h-full min-h-0 overflow-hidden"
+    class="transcript-scroll relative isolate h-full min-h-0 overflow-hidden"
     data-center-scroll-restoration="self"
+    {@attach autoHideScrollbar}
   >
     <VirtualScroller
       bind:controller
@@ -417,6 +473,9 @@ $effect(() => {
             entranceMotion={item.entranceMotion}
             onClaimEntrance={(token) => claimEntrance(item.key, token)}
             hydrateToolBodies={active}
+            {expandedKeys}
+            onExpandedChange={setExpanded}
+            {absorbing}
             {activeProject}
             {approvalsByToolCallId}
             {questionsByToolCallId}
@@ -465,3 +524,20 @@ $effect(() => {
     ></div>
   </div>
 {/if}
+
+<style>
+/* Hidden until the user scrolls (see `autoHideScrollbar`); the lane stays
+   reserved, so showing it never shifts the rows. */
+.transcript-scroll > :global(.virtual-scroller-viewport) {
+  /* Fade from the thumb color at zero alpha: from plain `transparent`
+     (transparent black) the in-between frames render as a dark thumb. */
+  scrollbar-color: rgb(from var(--border) r g b / 0) transparent;
+  transition: scrollbar-color 200ms ease-out;
+}
+
+.transcript-scroll:global([data-scrollbar="shown"])
+  > :global(.virtual-scroller-viewport) {
+  scrollbar-color: var(--border) transparent;
+  transition-duration: 80ms;
+}
+</style>

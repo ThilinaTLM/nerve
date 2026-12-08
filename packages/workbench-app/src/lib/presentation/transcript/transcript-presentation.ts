@@ -9,7 +9,24 @@ export type ThinkingGroupNode = {
   items: TimelineMessageItem[];
 };
 
-export type TranscriptDisplayNode = TimelineItem | ThinkingGroupNode;
+export type ToolActivityNode = Extract<TimelineItem, { kind: "tool" }>;
+
+/**
+ * Settled tool calls (and the reasoning between them) folded into one row:
+ * a run between two messages, shown as "N tool calls" or, for a single
+ * call, as its one-line header. The key is the first member's key, so the
+ * row keeps its identity while later calls join it.
+ */
+export type ToolFoldNode = {
+  kind: "tool_fold";
+  key: string;
+  items: (ToolActivityNode | ThinkingGroupNode)[];
+};
+
+export type TranscriptDisplayNode =
+  | TimelineItem
+  | ThinkingGroupNode
+  | ToolFoldNode;
 
 function isThinkingNode(node: TimelineItem): node is TimelineMessageItem {
   return (
@@ -42,4 +59,17 @@ export function groupConsecutiveThinking(
     }
   }
   return result;
+}
+
+/** The context menu target of a reasoning row: its blocks as one text. */
+export function thinkingMenuTarget(group: ThinkingGroupNode) {
+  const first = group.items[0]?.item;
+  if (!first) return undefined;
+  return {
+    kind: "thinking" as const,
+    item: {
+      ...first,
+      text: group.items.map((member) => member.item.text).join("\n\n"),
+    },
+  };
 }
