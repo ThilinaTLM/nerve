@@ -238,6 +238,7 @@ export const labNotifications: NotificationItem[] = [
   {
     id: "act_approval",
     kind: "attention",
+    source: "approval",
     title: "Approval needed",
     context: "infra · Rotate staging credentials",
     at: stamp,
@@ -248,6 +249,7 @@ export const labNotifications: NotificationItem[] = [
   {
     id: "act_running",
     kind: "running",
+    source: "conversation",
     title: "Agent running",
     context: "web-app · Fix flaky reconnect test",
     at: stamp,

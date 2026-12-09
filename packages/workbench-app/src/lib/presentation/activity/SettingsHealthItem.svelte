@@ -4,6 +4,7 @@ import type {
   SettingsDocumentId,
   SettingsHealth,
 } from "@nervekit/contracts/settings";
+import Settings2 from "@lucide/svelte/icons/settings-2";
 import NotificationEntry from "./NotificationEntry.svelte";
 
 let {
@@ -24,12 +25,13 @@ let {
 </script>
 
 <section
-  class="grid gap-0"
+  class="grid gap-1"
   aria-label="Settings need attention"
   data-testid="settings-health-item"
 >
   {#each health.invalid as item (item.id)}
     <NotificationEntry
+      icon={Settings2}
       tone="failed"
       title={`${item.id}.json needs attention`}
       titleHint={item.path}
@@ -53,6 +55,7 @@ let {
   {/each}
   {#if error}
     <NotificationEntry
+      icon={Settings2}
       tone="warning"
       title="Couldn't check settings"
       detail={error}

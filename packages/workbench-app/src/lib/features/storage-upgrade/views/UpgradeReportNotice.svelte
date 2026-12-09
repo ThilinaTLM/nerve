@@ -1,4 +1,5 @@
 <script lang="ts">
+import Database from "@lucide/svelte/icons/database";
 import NotificationEntry from "$lib/presentation/activity/NotificationEntry.svelte";
 import {
   dismissUpgradeReports,
@@ -22,6 +23,7 @@ function dismiss(): void {
 
 {#if reports.length > 0}
   <NotificationEntry
+    icon={Database}
     tone={headline.title === "Upgrade finished" ? "succeeded" : "warning"}
     title={headline.title}
     context={headline.description}
