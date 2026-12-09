@@ -9,7 +9,7 @@ export const discoverNewsCatalog: readonly DiscoverNewsEntry[] = [
   {
     id: "prompt-engineering-skill",
     version: 1,
-    releasedIn: "next",
+    releasedIn: "0.44.1",
     title: "Built-in skill: prompt engineering",
     summary:
       "Let agents write, review, and debug prompts, tool descriptions, skills, and AGENTS.md files.",
