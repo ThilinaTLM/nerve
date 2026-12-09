@@ -1,6 +1,6 @@
 ---
 name: prompt-engineering
-description: Use when writing, reviewing or debugging text that a model reads (system prompts, task prompts and sub-agent briefs, skills, AGENTS.md-style instruction files, tool names, descriptions, schemas, results and errors, prompts in application code). Not for where Nerve configuration files go (configure-nerve) or for a project's architecture docs and proposals (engineering-docs).
+description: Use when you are about to create or change any file or text an LLM or agent will read, including prompts and tool definitions inside source code, AGENTS.md and SKILL.md files, and briefs for sub-agents. Gives the rules that make models follow such text reliably.
 ---
 
 # Prompt engineering
