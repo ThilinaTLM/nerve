@@ -87,7 +87,7 @@ function openRun(launchId: string): void {
         <p class="p-2 text-ui text-muted-foreground">No runs match.</p>
       {:else}
         <ScrollArea class="h-full">
-          <PanelList ariaLabel="All runs" class="gap-1">
+          <PanelList ariaLabel="All runs">
             {#each matches as entry (entry.key)}
               <LaunchRunRow
                 {entry}

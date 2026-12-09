@@ -16,10 +16,17 @@ export interface PanelRowFitOptions {
 export interface PanelRowFit {
   /** Rows that fit right now. Starts unbounded so the first paint is complete. */
   readonly count: number;
+  /**
+   * Region height that shows every row without a footer, in pixels; 0 until
+   * measured. Hosts use it to reserve space whose size does not depend on
+   * `count`.
+   */
+  readonly naturalHeight: number;
 }
 
 export function createPanelRowFit(options: PanelRowFitOptions): PanelRowFit {
   let count = $state(Number.MAX_SAFE_INTEGER);
+  let naturalHeight = $state(0);
   let rowHeight = 0;
   let frame: number | undefined;
 
@@ -39,10 +46,18 @@ export function createPanelRowFit(options: PanelRowFitOptions): PanelRowFit {
       Number.parseFloat(listStyle.paddingBottom);
     const footerHeight =
       options.footer?.()?.getBoundingClientRect().height ?? 0;
+    const regionTop = region.getBoundingClientRect().top;
+    const listTop = list.getBoundingClientRect().top;
+    const total = options.total();
+    const natural =
+      total > 0
+        ? listTop - regionTop + listPadding + total * rowHeight - rowGap
+        : 0;
+    if (natural !== naturalHeight) naturalHeight = natural;
     // Measuring from the list's top keeps section headers above it out of the budget.
     const available =
       region.getBoundingClientRect().bottom -
-      list.getBoundingClientRect().top -
+      listTop -
       footerHeight -
       listPadding;
     // Allow a small subpixel tolerance so app zoom and rem rounding do not
@@ -81,6 +96,9 @@ export function createPanelRowFit(options: PanelRowFitOptions): PanelRowFit {
   return {
     get count() {
       return count;
+    },
+    get naturalHeight() {
+      return naturalHeight;
     },
   };
 }

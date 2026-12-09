@@ -376,9 +376,13 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
     </div>
 
     {#if projected.runs.length > 0}
+      <!-- Runs take the space the tree leaves, but never less than all runs or
+           40% of the panel (whichever is smaller): a long tree scrolls
+           instead of squeezing Runs out of view. -->
       <div
         bind:this={runsRegion}
         class="flex min-h-0 min-w-0 flex-1 basis-0 flex-col overflow-hidden"
+        style:min-height={`min(40%, ${runsFit.naturalHeight}px)`}
       >
         <PanelSectionHeader title="Runs" count={projected.runs.length}>
           {#snippet actions()}
@@ -391,7 +395,7 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
             />
           {/snippet}
         </PanelSectionHeader>
-        <PanelList ariaLabel="Runs" class="shrink-0 gap-1">
+        <PanelList ariaLabel="Runs" class="shrink-0">
           {#each visibleRuns as entry (entry.key)}
             <LaunchRunRow
               {entry}

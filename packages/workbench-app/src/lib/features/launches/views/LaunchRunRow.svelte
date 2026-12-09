@@ -12,7 +12,6 @@ import type { LaunchRecord } from "@nervekit/contracts/launches";
 import type { ContextMenuItem } from "@nervekit/ui-kit/components/composites/context-menu-list";
 import {
   PanelRow,
-  PanelRowCard,
   PanelToolbarButton,
 } from "@nervekit/ui-kit/components/composites/panel";
 import {
@@ -147,55 +146,55 @@ const menuItems = $derived.by<ContextMenuItem[]>(() => {
 });
 </script>
 
-<PanelRowCard selected={active} {menuItems}>
-  <PanelRow
-    hoverable={false}
-    label={nested ? startedAt : label.text}
-    description={nested ? (unavailable ? description : undefined) : description}
-    title={tooltip}
-    mono={!nested && label.isCommand}
-    tone={nested || label.isCommand ? "neutral" : undefined}
-    indent={nested ? 1 : 0}
-    alwaysShowActions
-    {active}
-    onclick={() => onOpen?.(run.id)}
-  >
-    {#snippet leading()}
-      <LaunchStatusIcon status={run.status} />
-    {/snippet}
-    {#snippet actions()}
-      {#if run.status === "stopping"}
-        <PanelToolbarButton
-          icon={Skull}
-          label={`Force kill ${label.text}`}
-          dense
-          disabled={!capabilities.cancel}
-          onclick={() => onForceKill?.(run.id)}
-        />
-      {:else if entry.isActive}
-        <PanelToolbarButton
-          icon={RotateCw}
-          label={`Restart ${label.text}`}
-          dense
-          disabled={!capabilities.restart}
-          onclick={() => onRestart?.(run.id)}
-        />
-        <PanelToolbarButton
-          icon={Square}
-          label={`Stop ${label.text}`}
-          dense
-          disabled={!capabilities.cancel}
-          onclick={() => onCancel?.(run.id)}
-        />
-      {:else}
-        <PanelToolbarButton
-          icon={RotateCw}
-          label={`Restart ${label.text}`}
-          dense
-          disabled={!capabilities.restart}
-          onclick={() => onRestart?.(run.id)}
-        />
-      {/if}
-    {/snippet}
-  </PanelRow>
-</PanelRowCard>
+<PanelRow
+  dense
+  selected={active}
+  {menuItems}
+  label={nested ? startedAt : label.text}
+  description={nested ? (unavailable ? description : undefined) : description}
+  title={tooltip}
+  mono={!nested && label.isCommand}
+  tone={nested || label.isCommand ? "neutral" : undefined}
+  indent={nested ? 1 : 0}
+  alwaysShowActions
+  {active}
+  onclick={() => onOpen?.(run.id)}
+>
+  {#snippet leading()}
+    <LaunchStatusIcon status={run.status} />
+  {/snippet}
+  {#snippet actions()}
+    {#if run.status === "stopping"}
+      <PanelToolbarButton
+        icon={Skull}
+        label={`Force kill ${label.text}`}
+        dense
+        disabled={!capabilities.cancel}
+        onclick={() => onForceKill?.(run.id)}
+      />
+    {:else if entry.isActive}
+      <PanelToolbarButton
+        icon={RotateCw}
+        label={`Restart ${label.text}`}
+        dense
+        disabled={!capabilities.restart}
+        onclick={() => onRestart?.(run.id)}
+      />
+      <PanelToolbarButton
+        icon={Square}
+        label={`Stop ${label.text}`}
+        dense
+        disabled={!capabilities.cancel}
+        onclick={() => onCancel?.(run.id)}
+      />
+    {:else}
+      <PanelToolbarButton
+        icon={RotateCw}
+        label={`Restart ${label.text}`}
+        dense
+        disabled={!capabilities.restart}
+        onclick={() => onRestart?.(run.id)}
+      />
+    {/if}
+  {/snippet}
+</PanelRow>
