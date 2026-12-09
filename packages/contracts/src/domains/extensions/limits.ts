@@ -7,8 +7,8 @@ import type { InstalledExtensionManifest } from "./installed-manifest.js";
  */
 
 /**
- * Size limits on the text extensions put in front of a model (built-ins included) (docs/agent-facing.md:
- * descriptions are an index, detail is read on demand). The description of `quick_script` is read
+ * Size limits on the text extensions put in front of a model (built-ins included): descriptions are
+ * an index, detail is read on demand (the built-in `prompt-engineering` skill, rule 9). The description of `quick_script` is read
  * on every turn, so static text that is over its limit is rejected when the extension loads, with
  * the limit in the diagnostic. Error messages exist only at run time and are cut, not rejected.
  */

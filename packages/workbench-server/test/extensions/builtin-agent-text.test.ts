@@ -8,7 +8,7 @@ import type { InstalledExtensionManifest } from "@nervekit/contracts/extensions"
 import { extensionDefinitionData } from "@nervekit/extension-api/host";
 import { builtinExtensions } from "@nervekit/extensions";
 
-// The text limits of docs/agent-facing.md apply to every extension, built-ins included: the
+// The limits on agent-facing text (`agentTextLimits`) apply to every extension, built-ins included: the
 // `quick_script` description is read on every turn whoever wrote the namespace.
 const extensionsSource = join(
   dirname(fileURLToPath(import.meta.url)),

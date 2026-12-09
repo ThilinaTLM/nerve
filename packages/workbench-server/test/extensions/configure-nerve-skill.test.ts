@@ -47,9 +47,7 @@ void test("the skill's markdown links only to files that exist", async () => {
   let checked = 0;
   for (const file of await markdownFiles(skill)) {
     const text = await readFile(file, "utf8");
-    for (const [, path] of text.matchAll(
-      /`((?:reference\/[\w./-]+?)|writing-for-agents\.md)`/g,
-    )) {
+    for (const [, path] of text.matchAll(/`(reference\/[\w./-]+?)`/g)) {
       if (generated.some((root) => path!.startsWith(root))) continue;
       await stat(join(skill, path!.replace(/\/$/, ""))).catch(() =>
         assert.fail(`${file}: ${path} does not exist`),

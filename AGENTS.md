@@ -18,7 +18,8 @@
 
 **Agent-facing content**
 
-- When editing anything a model reads (prompts, tool descriptions/results/errors, skills, `AGENTS.md`, agent docs, prompt suggestions), follow `docs/agent-facing.md`.
+- When editing anything a model reads (prompts, tool descriptions/results/errors, skills, `AGENTS.md`, agent docs, prompt suggestions), follow `packages/workbench-server/src/builtin-skills/builtin/prompt-engineering/SKILL.md` (read it from this repository; an installed copy may be older) and Nerve's additions in `docs/architecture/system-prompt.md`.
+- A new or restructured prompt, tool or skill also needs a real run (`nerve-qa` skill) or a review of conversation traces (`nerve-debug` skill); a wording fix needs only the diff review.
 
 **UI**
 

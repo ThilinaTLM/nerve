@@ -7,7 +7,7 @@ A skill is a folder with a `SKILL.md`: a name and description in frontmatter, th
 1. Settle the trigger: what task should make the agent reach for the skill, and what it should do differently from today.
 2. Choose the scope: `<home>/agent/skills/<name>/` for a personal skill, `<project>/.nerve/skills/<name>/` for a team skill. The user approves either first.
 3. `configuration.list({ kind: "skill" })`: if the name exists, read that skill and confirm before replacing it.
-4. Write `SKILL.md` and any linked files. Read the description as the agent would: does it alone tell when to load the skill?
+4. Read `../prompt-engineering/reference/skills.md`, then write `SKILL.md` and any linked files by it. Read the description as the agent would: does it alone tell when to load the skill?
 5. `configuration.check(scope)`; fix what it reports. Hand over with the approval the skill needs (Settings → Skills).
 
 ## Locations
@@ -50,11 +50,10 @@ A skill is not used until the user approves the exact content of its folder in S
 
 ## Writing the body
 
-Follow `writing-for-agents.md`. For a skill in particular:
+`../prompt-engineering/reference/skills.md` (procedure step 4) covers the description, the layout of `SKILL.md` and its supporting files. In Nerve:
 
-- Keep `SKILL.md` short and procedural: steps, decision points (what to ask the user, what to choose alone), safety constraints and how to verify the result. Leave out background the agent does not need to act.
-- Put long material (templates, references, examples, scripts) in files beside `SKILL.md` and link them with relative paths; they resolve from the skill directory. List them in `SKILL.md` with when to read each, so the agent loads only what it needs.
-- Before writing, read applicable `AGENTS.md` files and nearby skills so the new skill fits and does not duplicate them.
+- Link supporting files with relative paths; they resolve from the skill directory.
+- Before writing, read applicable `AGENTS.md` files and `configuration.list({ kind: "skill" })`, so the new skill fits and does not duplicate them.
 
 ## Changing an existing skill
 

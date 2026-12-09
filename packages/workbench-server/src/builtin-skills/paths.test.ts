@@ -5,7 +5,11 @@ import test from "node:test";
 import { builtinSkillFilePath, resolveSkillPlaceholders } from "./index.js";
 
 void test("resolves bundled skills but rejects unknown names and traversal", () => {
-  for (const name of ["engineering-docs", "configure-nerve"]) {
+  for (const name of [
+    "engineering-docs",
+    "configure-nerve",
+    "prompt-engineering",
+  ]) {
     const path = builtinSkillFilePath(name);
     assert.ok(path);
     assert.ok(isAbsolute(path));

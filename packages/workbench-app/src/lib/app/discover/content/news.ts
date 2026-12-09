@@ -7,6 +7,20 @@ import type { DiscoverNewsEntry } from "./entries.js";
  */
 export const discoverNewsCatalog: readonly DiscoverNewsEntry[] = [
   {
+    id: "prompt-engineering-skill",
+    version: 1,
+    releasedIn: "next",
+    title: "Built-in skill: prompt engineering",
+    summary:
+      "Let agents write, review, and debug prompts, tool descriptions, skills, and AGENTS.md files.",
+    action: {
+      kind: "settings",
+      pageId: "skills",
+      sectionId: "skills",
+      label: "Turn on in Skills",
+    },
+  },
+  {
     id: "forge-self-configuration",
     version: 1,
     releasedIn: "0.42.0",
