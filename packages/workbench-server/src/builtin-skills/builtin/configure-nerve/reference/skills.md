@@ -50,11 +50,10 @@ A skill is not used until the user approves the exact content of its folder in S
 
 ## Writing the body
 
-Follow `writing-for-agents.md`. For a skill in particular:
+Follow `../prompt-engineering/reference/skills.md` for the description, the layout of `SKILL.md` and its supporting files. In Nerve:
 
-- Keep `SKILL.md` short and procedural: steps, decision points (what to ask the user, what to choose alone), safety constraints and how to verify the result. Leave out background the agent does not need to act.
-- Put long material (templates, references, examples, scripts) in files beside `SKILL.md` and link them with relative paths; they resolve from the skill directory. List them in `SKILL.md` with when to read each, so the agent loads only what it needs.
-- Before writing, read applicable `AGENTS.md` files and nearby skills so the new skill fits and does not duplicate them.
+- Link supporting files with relative paths; they resolve from the skill directory.
+- Before writing, read applicable `AGENTS.md` files and `configuration.list({ kind: "skill" })`, so the new skill fits and does not duplicate them.
 
 ## Changing an existing skill
 

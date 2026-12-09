@@ -54,7 +54,7 @@ Candidates are listed cheapest first. Take the first that solves the problem.
 
 Choose project scope for what the team should share, and name in your hand-over the approval the user must give. Choose user scope for what is personal: it works without approval (MCP servers excepted: the user approves every entry).
 
-For text an agent will read (a skill, `AGENTS.md`, profile instructions, an extension's summaries, doc comments, tool descriptions and errors), follow `writing-for-agents.md`.
+For text an agent will read (a skill, `AGENTS.md`, profile instructions, prompt suggestions, an extension's summaries, doc comments, tool descriptions and errors), follow the built-in `prompt-engineering` skill in the folder beside this one, starting at `../prompt-engineering/SKILL.md`.
 
 Model providers, accounts and credentials, extension settings, conversation defaults and appearance are the user's in Settings. Point them to the page instead of editing those files. A conversation's own files under `<home>/data/conversations/` are managed by Nerve; do not edit them.
 

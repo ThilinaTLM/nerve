@@ -36,7 +36,7 @@ The package depends on `extension-api` and nothing else. The workbench server ow
 
 ## Content extensions
 
-Skills and `AGENTS.md`/`APPEND_SYSTEM.md` resources extend instructions without code changes. Official built-in Nerve skills live in `@nervekit/workbench-server` (`src/builtin-skills/`; all off by default; the `forge` profile requires `configure-nerve`); generic parsing and prompt formatting stay in `@nervekit/harness`, while executable capabilities stay in `@nervekit/tools`. Prompt suggestions add contextual reusable prompts and optional explicitly trusted predicates. These content sources require clear precedence and trust documentation.
+Skills and `AGENTS.md`/`APPEND_SYSTEM.md` resources extend instructions without code changes. Official built-in Nerve skills live in `@nervekit/workbench-server` (`src/builtin-skills/`; all off by default; the `forge` profile requires `configure-nerve` and `prompt-engineering`); generic parsing and prompt formatting stay in `@nervekit/harness`, while executable capabilities stay in `@nervekit/tools`. Prompt suggestions add contextual reusable prompts and optional explicitly trusted predicates. These content sources require clear precedence and trust documentation.
 
 ## Package boundaries
 

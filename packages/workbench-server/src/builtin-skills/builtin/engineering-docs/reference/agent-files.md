@@ -14,23 +14,9 @@ Covers `AGENTS.md`, or the project's existing equivalent (`CLAUDE.md`, `.cursorr
 - Only the root file references `docs/`. Component files reference only paths inside their own repo, because outside paths break for anyone who cloned that repo alone.
 - Paths: code spans relative to the root of the git repo that contains the file (in a multi-repo workspace, the root file uses paths relative to the workspace root). No `..` and no Markdown links.
 
-## Content
+## Content and form
 
-Include only what an agent cannot cheaply discover and would otherwise get wrong:
-
-- exact commands: build, test (single file and focused variants), lint/format/typecheck, what must pass before work counts as done;
-- non-obvious conventions, and forbidden or dangerous actions with a short reason;
-- gotchas: generated files, required env vars, slow or flaky steps, ports, cross-component contracts;
-- where to look for X, when the location is not obvious from names.
-
-Exclude: project descriptions, directory tours `ls` reveals, rules a formatter, linter or CI enforces automatically (keep only the command to run), generic good practice, architecture content (the root file points to `docs/` instead), history and status.
-
-## Form
-
-- Flat imperative bullets. Group related rules with a bold lead-in word; use headings only when a file has several large groups. No intro, outro, emoji or decorative formatting.
-- One reading per rule: name the exact command, path or symbol. Add the reason as a short clause when it is not obvious, so the rule generalises.
-- Say what to do rather than only what to avoid. No capitals or "CRITICAL"; a reason works better.
-- Verify every command, path and name against the repo before writing it; run cheap commands.
+What earns a line and how to word it are covered by the built-in `prompt-engineering` skill, in the folder beside this skill's: read `../prompt-engineering/reference/instruction-files.md` ("What earns a line", "Form") before writing or optimizing a file. Architecture content never goes in an agent file; the root file points to `docs/` instead.
 
 ## Optimizing existing files
 

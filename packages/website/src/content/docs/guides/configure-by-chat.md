@@ -14,7 +14,7 @@ You don't have to learn Nerve's configuration files. Start a conversation with t
 - On an empty conversation, choose the **Forge** card. It is one of four starter cards (Coding, Planning, Lead, Forge) shown once a project is open.
 - Or select the **Forge** profile in the composer, or type `/profile forge`.
 
-Forge is a built-in lead profile. It requires the built-in **configure-nerve** skill, so the skill is on for that conversation without any change to your skill settings. In another profile, the agent only uses it when you turn it on in **Settings → Skills** and ask to configure or extend Nerve. See [Agent profiles](/reference/agent-profiles/).
+Forge is a built-in lead profile. It requires the built-in **configure-nerve** skill, so the skill is on for that conversation without any change to your skill settings. In another profile, the agent only uses it when you turn it on in **Settings → Skills** and ask to configure or extend Nerve. Forge also turns on **prompt-engineering**, which guides how the agent words the skills, instructions, and tool descriptions it writes for you. See [Agent profiles](/reference/agent-profiles/).
 
 ## What you can ask for
 

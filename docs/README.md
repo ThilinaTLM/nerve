@@ -4,7 +4,7 @@ Root `docs/` is for maintainers working across package boundaries. Public produc
 
 ## Guidelines
 
-- [Agent-facing content](agent-facing.md) — principles for prompts, tools, results, errors, skills and `AGENTS.md` files.
+- [Prompt engineering](../packages/workbench-server/src/builtin-skills/builtin/prompt-engineering/SKILL.md) — rules for anything a model reads: prompts, tools, results, errors, skills and `AGENTS.md` files. It is a built-in skill, so users' agents follow the same rules; Nerve's own additions are in [system prompt and tool descriptions](architecture/system-prompt.md).
 
 ## Current architecture
 

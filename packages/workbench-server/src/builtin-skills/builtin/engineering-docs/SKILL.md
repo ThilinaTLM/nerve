@@ -1,6 +1,6 @@
 ---
 name: engineering-docs
-description: Use when writing, restructuring, or auditing engineering docs or agent instruction files (AGENTS.md), recording an architecture decision, drafting or retiring a proposal, or checking docs for drift.
+description: Use when writing, restructuring, or auditing a project's engineering docs (architecture, proposals, the AGENTS.md files that point to them), recording a decision, or checking docs for drift.
 ---
 
 # Engineering docs
@@ -33,7 +33,7 @@ Refs: [reference/architecture.md](reference/architecture.md) · [reference/propo
 | new idea, feature, redesign, brainstorm; "record a decision" not yet built | PROPOSE      |
 | proposal shipped / "remove proposal"                                       | DECOMMISSION |
 | "review/check docs", "check for drift"                                     | AUDIT        |
-| "set up / improve AGENTS.md" (no docs work)                                | AGENT FILES  |
+| "set up AGENTS.md across components", agent files as part of docs work     | AGENT FILES  |
 
 ## Asking the user
 
@@ -113,6 +113,7 @@ Done when: every command and path in the files is verified; no content duplicate
 
 ## Style (all docs)
 
+- Agents read these docs at least as often as people do. Wording follows the built-in `prompt-engineering` skill, in the folder beside this skill's: read "Rules of thumb" in `../prompt-engineering/SKILL.md` before writing. Where it differs from this skill on structure, ownership or length, this skill wins.
 - Rules > prose. One fact in one place; link elsewhere. Use glossary.md terms exactly.
 - No test counts, run logs, dates-as-status, "reviewed by", artifact paths, status chatter.
 - State evidence limits once, plainly (e.g. "Windows unverified").
