@@ -173,9 +173,10 @@ let totalSize = $state(instance.getTotalSize());
 let visibleRange = $state(instance.range);
 let lastVisibleRange = instance.range;
 const renderedVirtualRows = $derived.by(() => {
-  const inRange = virtualItems.filter(
-    (virtualRow) => virtualRow.index >= 0 && virtualRow.index < items.length,
-  );
+  // Rows resolve by key (below), so a stale index is harmless. Filtering by
+  // `items.length` dropped the last rows for one render whenever the list
+  // shrank before the virtualizer caught up, remounting them.
+  const inRange = virtualItems.filter((virtualRow) => virtualRow.index >= 0);
   const identities = deriveVirtualDomIdentities(
     inRange.map((virtualRow) => virtualRow.key as VirtualScrollerItemKey),
   );
