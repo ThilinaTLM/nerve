@@ -26,14 +26,13 @@ import {
   PanelSectionHeader,
   PanelToolbarButton,
   PanelView,
-  createPanelRowFit,
 } from "@nervekit/ui-kit/components/composites/panel";
+import { ScrollArea } from "@nervekit/ui-kit/components/ui/scroll-area";
 import LaunchDefinitionDialog from "./LaunchDefinitionDialog.svelte";
 import LaunchDefinitionTree from "./LaunchDefinitionTree.svelte";
 import LaunchFolderDialog from "./LaunchFolderDialog.svelte";
 import LaunchOutputPane from "./LaunchOutputPane.svelte";
 import LaunchRunRow from "./LaunchRunRow.svelte";
-import LaunchRunsDialog from "./LaunchRunsDialog.svelte";
 import {
   projectLaunchPanel,
   launchPanelActiveItemKey,
@@ -125,9 +124,6 @@ let forceKillLaunch = $state<LaunchRecord | undefined>();
 let deleteDefinitions = $state<readonly LaunchPanelDefinition[]>([]);
 let cleanupRunIds = $state<readonly string[]>([]);
 let panelWidth = $state(0);
-let runsRegion = $state<HTMLDivElement | null>(null);
-let runsFooter = $state<HTMLDivElement | null>(null);
-let runsDialogOpen = $state(false);
 // The wide bottom dock can host the run output next to the list.
 const SPLIT_MIN_WIDTH = 720;
 const splitLayout = $derived(panelWidth >= SPLIT_MIN_WIDTH);
@@ -137,13 +133,6 @@ const portConflictDescription = $derived(
 const prunableRuns = $derived(
   projected.runs.filter((entry) => entry.isRemovable).length,
 );
-const runsFit = createPanelRowFit({
-  region: () => runsRegion,
-  footer: () => runsFooter,
-  total: () => projected.runs.length,
-});
-const visibleRuns = $derived(projected.runs.slice(0, runsFit.count));
-const hiddenRuns = $derived(projected.runs.length - visibleRuns.length);
 const capabilities = $derived<LaunchEntryCapabilities>({
   start: model.capabilities.start.enabled,
   cancel: model.capabilities.cancel.enabled,
@@ -168,7 +157,6 @@ $effect(() => {
   forceKillLaunch = undefined;
   cleanupRunIds = [];
   confirmPruneOpen = false;
-  runsDialogOpen = false;
   saveGeneration += 1;
   saving = false;
 });
@@ -305,15 +293,20 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
 </script>
 
 {#snippet launchList()}
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  <!-- One scroll region for launches and runs. Outside the split it bleeds
+       into PanelView's right padding so the scrollbar sits on the edge; the
+       viewport's stable scrollbar gutter then serves as the right padding. -->
+  <ScrollArea
+    class={splitLayout
+      ? "min-h-0 min-w-0 flex-1"
+      : "-mr-2 min-h-0 min-w-0 flex-1"}
+    viewportClass="flex flex-col"
+  >
     <div
-      class="flex min-w-0 flex-col overflow-y-auto"
+      class="flex min-w-0 shrink-0 flex-col"
       class:flex-1={!model.definitionsLoading &&
         projected.definitions.length === 0 &&
         projected.runs.length === 0}
-      class:shrink={model.definitionsLoading ||
-        projected.definitions.length > 0 ||
-        projected.runs.length > 0}
     >
       {#if model.configurationBlocked}
         <!-- The configuration notice is the only content. -->
@@ -376,10 +369,7 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
     </div>
 
     {#if projected.runs.length > 0}
-      <div
-        bind:this={runsRegion}
-        class="flex min-h-0 min-w-0 flex-1 basis-0 flex-col overflow-hidden"
-      >
+      <div class="flex min-w-0 shrink-0 flex-col">
         <PanelSectionHeader title="Runs" count={projected.runs.length}>
           {#snippet actions()}
             <PanelToolbarButton
@@ -391,8 +381,8 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
             />
           {/snippet}
         </PanelSectionHeader>
-        <PanelList ariaLabel="Runs" class="shrink-0 gap-1">
-          {#each visibleRuns as entry (entry.key)}
+        <PanelList ariaLabel="Runs" class="shrink-0">
+          {#each projected.runs as entry (entry.key)}
             <LaunchRunRow
               {entry}
               {capabilities}
@@ -401,6 +391,7 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
               onCancel={(id) => void panelActions.cancelLaunch(id)}
               onForceKill={requestForceKill}
               onRestart={(id) => void panelActions.restartLaunch(id)}
+              onRerunDefinition={() => rerunDefinition(entry)}
               onRemove={(id) => void panelActions.removeLaunch(id)}
               onCopy={(text) => void panelActions.copyText(text)}
               onSaveAsDefinition={(launch) =>
@@ -408,19 +399,9 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
             />
           {/each}
         </PanelList>
-        {#if hiddenRuns > 0}
-          <div bind:this={runsFooter} class="mt-auto shrink-0 p-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              class="w-full text-muted-foreground"
-              onclick={() => (runsDialogOpen = true)}>See More</Button
-            >
-          </div>
-        {/if}
       </div>
     {/if}
-  </div>
+  </ScrollArea>
 {/snippet}
 
 <div class="h-full min-h-0" bind:clientWidth={panelWidth}>
@@ -516,19 +497,6 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
   </PanelView>
 </div>
 
-<LaunchRunsDialog
-  bind:open={runsDialogOpen}
-  runs={projected.runs}
-  {capabilities}
-  onOpen={(id) => void panelActions.openLaunchOutput(id)}
-  onCancel={(id) => void panelActions.cancelLaunch(id)}
-  onForceKill={requestForceKill}
-  onRestart={(id) => void panelActions.restartLaunch(id)}
-  onRerunDefinition={rerunDefinition}
-  onRemove={(id) => void panelActions.removeLaunch(id)}
-  onCopy={(text) => void panelActions.copyText(text)}
-  onSaveAsDefinition={(launch) => (launchDialog = { kind: "save-run", launch })}
-/>
 {#if launchDialog}
   {@const session = launchDialog}
   {#key session}

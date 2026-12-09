@@ -724,7 +724,9 @@ function handleKeydown(event: KeyboardEvent, node: PanelTreeNode<T>): void {
       <div
         role="none"
         class={cn(
-          "min-h-6 rounded-sm transition-colors motion-reduce:transition-none",
+          "rounded-sm transition-colors motion-reduce:transition-none",
+          // A slim gap at rest; a full row-sized target once a drag starts.
+          dragSources ? "min-h-6" : "min-h-2",
           dropState?.id === ROOT_DROP &&
             "bg-primary-subtle ring-1 ring-primary-strong ring-inset",
         )}
