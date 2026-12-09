@@ -33,7 +33,6 @@ import LaunchDefinitionTree from "./LaunchDefinitionTree.svelte";
 import LaunchFolderDialog from "./LaunchFolderDialog.svelte";
 import LaunchOutputPane from "./LaunchOutputPane.svelte";
 import LaunchRunRow from "./LaunchRunRow.svelte";
-import LaunchRunsDialog from "./LaunchRunsDialog.svelte";
 import {
   projectLaunchPanel,
   launchPanelActiveItemKey,
@@ -125,7 +124,6 @@ let forceKillLaunch = $state<LaunchRecord | undefined>();
 let deleteDefinitions = $state<readonly LaunchPanelDefinition[]>([]);
 let cleanupRunIds = $state<readonly string[]>([]);
 let panelWidth = $state(0);
-let runsDialogOpen = $state(false);
 // The wide bottom dock can host the run output next to the list.
 const SPLIT_MIN_WIDTH = 720;
 const splitLayout = $derived(panelWidth >= SPLIT_MIN_WIDTH);
@@ -135,10 +133,6 @@ const portConflictDescription = $derived(
 const prunableRuns = $derived(
   projected.runs.filter((entry) => entry.isRemovable).length,
 );
-// The panel scrolls as a whole; the full history lives in the runs dialog.
-const RUNS_PREVIEW_LIMIT = 10;
-const visibleRuns = $derived(projected.runs.slice(0, RUNS_PREVIEW_LIMIT));
-const hiddenRuns = $derived(projected.runs.length - visibleRuns.length);
 const capabilities = $derived<LaunchEntryCapabilities>({
   start: model.capabilities.start.enabled,
   cancel: model.capabilities.cancel.enabled,
@@ -163,7 +157,6 @@ $effect(() => {
   forceKillLaunch = undefined;
   cleanupRunIds = [];
   confirmPruneOpen = false;
-  runsDialogOpen = false;
   saveGeneration += 1;
   saving = false;
 });
@@ -388,7 +381,7 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
           {/snippet}
         </PanelSectionHeader>
         <PanelList ariaLabel="Runs" class="shrink-0">
-          {#each visibleRuns as entry (entry.key)}
+          {#each projected.runs as entry (entry.key)}
             <LaunchRunRow
               {entry}
               {capabilities}
@@ -397,6 +390,7 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
               onCancel={(id) => void panelActions.cancelLaunch(id)}
               onForceKill={requestForceKill}
               onRestart={(id) => void panelActions.restartLaunch(id)}
+              onRerunDefinition={() => rerunDefinition(entry)}
               onRemove={(id) => void panelActions.removeLaunch(id)}
               onCopy={(text) => void panelActions.copyText(text)}
               onSaveAsDefinition={(launch) =>
@@ -404,16 +398,6 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
             />
           {/each}
         </PanelList>
-        {#if hiddenRuns > 0}
-          <div class="shrink-0 p-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              class="w-full text-muted-foreground"
-              onclick={() => (runsDialogOpen = true)}>See More</Button
-            >
-          </div>
-        {/if}
       </div>
     {/if}
   </ScrollArea>
@@ -512,19 +496,6 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
   </PanelView>
 </div>
 
-<LaunchRunsDialog
-  bind:open={runsDialogOpen}
-  runs={projected.runs}
-  {capabilities}
-  onOpen={(id) => void panelActions.openLaunchOutput(id)}
-  onCancel={(id) => void panelActions.cancelLaunch(id)}
-  onForceKill={requestForceKill}
-  onRestart={(id) => void panelActions.restartLaunch(id)}
-  onRerunDefinition={rerunDefinition}
-  onRemove={(id) => void panelActions.removeLaunch(id)}
-  onCopy={(text) => void panelActions.copyText(text)}
-  onSaveAsDefinition={(launch) => (launchDialog = { kind: "save-run", launch })}
-/>
 {#if launchDialog}
   {@const session = launchDialog}
   {#key session}
