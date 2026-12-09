@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { removeTree } from "@nervekit/test-kit";
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -199,6 +200,43 @@ describe("ProjectIconService", () => {
       "<svg>declared</svg>",
     );
     assert.equal(await service.get("proj_scaffold"), undefined);
+  });
+
+  it("ignores icons declared by apps embedded in a web root subfolder", async () => {
+    const dir = await projectDirectory("embedded");
+    await write(
+      join(dir, "web/src/app.html"),
+      '<link rel="icon" href="%sveltekit.assets%/favicon.svg">',
+    );
+    await write(join(dir, "web/static/favicon.svg"), "<svg>own</svg>");
+    await write(
+      join(dir, "web/static/drawio/index.html"),
+      '<link rel="apple-touch-icon" href="images/apple-touch-icon.png">',
+    );
+    await write(
+      join(dir, "web/static/drawio/images/apple-touch-icon.png"),
+      sizedPng("embedded", 180, 180),
+    );
+
+    const result = await icon(
+      serviceFor([project("proj_embedded", dir)]),
+      "proj_embedded",
+    );
+    assert.equal(result.buffer.toString(), "<svg>own</svg>");
+  });
+
+  it("skips git-ignored icons", async () => {
+    const dir = await projectDirectory("gitignored");
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    await write(join(dir, ".gitignore"), "vendor-kit/\n");
+    await write(join(dir, "vendor-kit/favicon.svg"), "<svg>vendored</svg>");
+
+    assert.equal(
+      await serviceFor([project("proj_gitignored", dir)]).get(
+        "proj_gitignored",
+      ),
+      undefined,
+    );
   });
 
   it("reads browser extension icon maps and prefers the largest size", async () => {

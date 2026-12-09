@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, posix, resolve } from "node:path";
+import { promisify } from "node:util";
 import { imageDimensions, iconMimeType } from "./project-icon-image.js";
 import {
   SKIPPED_DIRECTORIES,
@@ -21,8 +23,12 @@ import {
  * matches a fixed lookup order. Icons a project declares (web manifests, HTML
  * `<link rel=icon>`, extension/Tauri/Electron/Expo/Xcode/Linux desktop
  * metadata) outrank filename guesses; filename guesses are scored by icon
- * vocabulary, project-name matches, location and variant hints.
+ * vocabulary, project-name matches, location and variant hints. Git-ignored
+ * paths (vendored apps, generated output) are not part of the project's
+ * identity and are skipped.
  */
+
+const execFileAsync = promisify(execFile);
 
 const MAX_WALK_DEPTH = 5;
 const MAX_WALK_DIRECTORIES = 768;
@@ -136,6 +142,7 @@ export function dimensionScore(buffer: Buffer, path: string): number {
 }
 
 async function walkProject(root: string): Promise<WalkResult> {
+  const ignored = await gitIgnoredPaths(root);
   const images: WalkedImage[] = [];
   const declarations: Array<{ path: string; depth: number }> = [];
   const queue: Array<{ directory: string; depth: number }> = [
@@ -161,10 +168,14 @@ async function walkProject(root: string): Promise<WalkResult> {
         ? `${current.directory}/${entry.name}`
         : entry.name;
       if (entry.isDirectory()) {
-        if (current.depth < MAX_WALK_DEPTH && isWalkableDirectory(entry.name)) {
+        if (
+          current.depth < MAX_WALK_DEPTH &&
+          isWalkableDirectory(entry.name) &&
+          !ignored.has(`${path}/`)
+        ) {
           queue.push({ directory: path, depth: current.depth + 1 });
         }
-      } else if (entry.isFile()) {
+      } else if (entry.isFile() && !ignored.has(path)) {
         if (isDeclarationFile(path)) {
           declarations.push({ path, depth: current.depth });
         } else if (
@@ -187,6 +198,33 @@ async function walkProject(root: string): Promise<WalkResult> {
       .sort((left, right) => left.depth - right.depth)
       .map((declaration) => declaration.path),
   };
+}
+
+/**
+ * Root-relative ignored paths (directories end in `/`). Empty outside a git
+ * work tree or when git is unavailable, so discovery still works.
+ */
+async function gitIgnoredPaths(root: string): Promise<Set<string>> {
+  try {
+    const { stdout } = await execFileAsync(
+      "git",
+      [
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+        "-z",
+      ],
+      { cwd: root, timeout: 5_000, maxBuffer: 8 * 1024 * 1024 },
+    );
+    const paths = stdout.split("\0").filter(Boolean);
+    // The whole root is ignored by an enclosing repository: nothing to skip.
+    if (paths.includes("./")) return new Set();
+    return new Set(paths);
+  } catch {
+    return new Set();
+  }
 }
 
 function isWalkableDirectory(name: string): boolean {
@@ -356,6 +394,14 @@ function readDeclaration(
 ): void {
   const name = basename(file).toLowerCase();
   const directory = posix.dirname(file) === "." ? "" : posix.dirname(file);
+  if (
+    (name.endsWith(".html") || isWebManifest(name)) &&
+    isNestedInWebRoot(directory)
+  ) {
+    // Pages served from a web root subfolder are sub-pages or embedded apps
+    // (`static/drawio/index.html`), not the project's own entry point.
+    return;
+  }
   if (name.endsWith(".html")) {
     readHtmlIcons(directory, name, source, declare);
   } else if (name.endsWith(".desktop")) {
@@ -363,7 +409,7 @@ function readDeclaration(
   } else {
     const json = parseJson(source);
     if (!json) return;
-    if (name.endsWith(".webmanifest") || name === "manifest.json") {
+    if (isWebManifest(name)) {
       readManifestIcons(directory, json, declare);
     } else if (name === "package.json") {
       readPackageIcons(directory, json, declare);
@@ -384,6 +430,19 @@ function readDeclaration(
       }
     }
   }
+}
+
+function isWebManifest(name: string): boolean {
+  return name.endsWith(".webmanifest") || name === "manifest.json";
+}
+
+function isNestedInWebRoot(directory: string): boolean {
+  const segments = directory.toLowerCase().split("/");
+  return segments
+    .slice(0, -1)
+    .some((segment) =>
+      (WEB_ROOT_DIRECTORIES as readonly string[]).includes(segment),
+    );
 }
 
 function readManifestIcons(
