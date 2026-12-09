@@ -26,8 +26,8 @@ import {
   PanelSectionHeader,
   PanelToolbarButton,
   PanelView,
-  createPanelRowFit,
 } from "@nervekit/ui-kit/components/composites/panel";
+import { ScrollArea } from "@nervekit/ui-kit/components/ui/scroll-area";
 import LaunchDefinitionDialog from "./LaunchDefinitionDialog.svelte";
 import LaunchDefinitionTree from "./LaunchDefinitionTree.svelte";
 import LaunchFolderDialog from "./LaunchFolderDialog.svelte";
@@ -125,8 +125,6 @@ let forceKillLaunch = $state<LaunchRecord | undefined>();
 let deleteDefinitions = $state<readonly LaunchPanelDefinition[]>([]);
 let cleanupRunIds = $state<readonly string[]>([]);
 let panelWidth = $state(0);
-let runsRegion = $state<HTMLDivElement | null>(null);
-let runsFooter = $state<HTMLDivElement | null>(null);
 let runsDialogOpen = $state(false);
 // The wide bottom dock can host the run output next to the list.
 const SPLIT_MIN_WIDTH = 720;
@@ -137,12 +135,9 @@ const portConflictDescription = $derived(
 const prunableRuns = $derived(
   projected.runs.filter((entry) => entry.isRemovable).length,
 );
-const runsFit = createPanelRowFit({
-  region: () => runsRegion,
-  footer: () => runsFooter,
-  total: () => projected.runs.length,
-});
-const visibleRuns = $derived(projected.runs.slice(0, runsFit.count));
+// The panel scrolls as a whole; the full history lives in the runs dialog.
+const RUNS_PREVIEW_LIMIT = 10;
+const visibleRuns = $derived(projected.runs.slice(0, RUNS_PREVIEW_LIMIT));
 const hiddenRuns = $derived(projected.runs.length - visibleRuns.length);
 const capabilities = $derived<LaunchEntryCapabilities>({
   start: model.capabilities.start.enabled,
@@ -305,15 +300,19 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
 </script>
 
 {#snippet launchList()}
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  <!-- One scroll region for launches and runs. Outside the split it bleeds
+       into PanelView's right padding so the scrollbar sits on the edge. -->
+  <ScrollArea
+    class={splitLayout
+      ? "min-h-0 min-w-0 flex-1"
+      : "-mr-2 min-h-0 min-w-0 flex-1"}
+    viewportClass={splitLayout ? "flex flex-col" : "flex flex-col pr-2"}
+  >
     <div
-      class="flex min-w-0 flex-col overflow-y-auto"
+      class="flex min-w-0 shrink-0 flex-col"
       class:flex-1={!model.definitionsLoading &&
         projected.definitions.length === 0 &&
         projected.runs.length === 0}
-      class:shrink={model.definitionsLoading ||
-        projected.definitions.length > 0 ||
-        projected.runs.length > 0}
     >
       {#if model.configurationBlocked}
         <!-- The configuration notice is the only content. -->
@@ -376,14 +375,7 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
     </div>
 
     {#if projected.runs.length > 0}
-      <!-- Runs take the space the tree leaves, but never less than all runs or
-           40% of the panel (whichever is smaller): a long tree scrolls
-           instead of squeezing Runs out of view. -->
-      <div
-        bind:this={runsRegion}
-        class="flex min-h-0 min-w-0 flex-1 basis-0 flex-col overflow-hidden"
-        style:min-height={`min(40%, ${runsFit.naturalHeight}px)`}
-      >
+      <div class="flex min-w-0 shrink-0 flex-col">
         <PanelSectionHeader title="Runs" count={projected.runs.length}>
           {#snippet actions()}
             <PanelToolbarButton
@@ -413,7 +405,7 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
           {/each}
         </PanelList>
         {#if hiddenRuns > 0}
-          <div bind:this={runsFooter} class="mt-auto shrink-0 p-1">
+          <div class="shrink-0 p-1">
             <Button
               variant="ghost"
               size="sm"
@@ -424,7 +416,7 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
         {/if}
       </div>
     {/if}
-  </div>
+  </ScrollArea>
 {/snippet}
 
 <div class="h-full min-h-0" bind:clientWidth={panelWidth}>
