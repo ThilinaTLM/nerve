@@ -5,7 +5,8 @@ import * as Tooltip from "@nervekit/ui-kit/components/ui/tooltip";
 import { untrack } from "svelte";
 import { cubicOut } from "svelte/easing";
 import { prefersReducedMotion } from "svelte/motion";
-import { SvelteMap } from "svelte/reactivity";
+import { fly } from "svelte/transition";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import ExpandBadge from "../cards/ExpandBadge.svelte";
 import ToolCallCard from "../tools/ToolCallCard.svelte";
 import {
@@ -15,7 +16,8 @@ import {
 import type { ConversationMenuBuilders } from "../conversations/conversation-view-contracts";
 import ThinkingGroup from "./ThinkingGroup.svelte";
 import TranscriptContextMenu from "./TranscriptContextMenu.svelte";
-import { previewToolFold, summarizeToolFold } from "./tool-fold";
+import { flyIntoGroup } from "./absorb-flight";
+import { foldChipLabel, previewToolFold, summarizeToolFold } from "./tool-fold";
 import {
   thinkingMenuTarget,
   type ToolFoldNode,
@@ -88,7 +90,8 @@ $effect(() => () => {
 // A member taken in from the recent window first shows as it just was (the
 // full card or reasoning, in the same place), then a frame later shrinks and
 // fades away under the group header or its own one-line header, so the rows
-// below slide up instead of jumping.
+// below slide up instead of jumping. Into a closed group, a chip carries it
+// from there to the group icon, and the count goes up when it lands.
 const joining = $derived(
   absorbing && node.items.some((item) => item.key === absorbing)
     ? absorbing
@@ -96,21 +99,77 @@ const joining = $derived(
 );
 let joined = $state<string>();
 const leaving = $derived(joining && joining !== joined ? joining : undefined);
+/** The leaving copy of the member, where its chip takes off. */
+let leavingElement: HTMLElement | undefined;
+let groupIcon = $state<HTMLElement>();
+/** Calls on their way to the icon, not counted until they land. */
+let inFlight = $state(0);
+/** A call flies only into a closed group that was already a group. */
+function flies(member: FoldMember | undefined): boolean {
+  return (
+    member?.kind === "tool" &&
+    Boolean(member.toolCall) &&
+    summary.tools > 2 &&
+    !open &&
+    !prefersReducedMotion.current
+  );
+}
+// Held back from the moment it joins, not only once its chip takes off.
+const shownTools = $derived(
+  summary.tools -
+    inFlight -
+    (leaving && flies(node.items.find((item) => item.key === leaving)) ? 1 : 0),
+);
 $effect(() => {
   const key = joining;
   if (!key) return;
   let frame = requestAnimationFrame(() => {
     frame = requestAnimationFrame(() => {
+      untrack(() => launchChip(key));
       joined = key;
     });
   });
   return () => cancelAnimationFrame(frame);
 });
 
+const landings = new SvelteSet<() => void>();
+$effect(() => () => {
+  for (const land of landings) land();
+});
+
+function launchChip(key: string): void {
+  const member = node.items.find((item) => item.key === key);
+  if (!member || !flies(member) || !groupIcon || !leavingElement?.isConnected)
+    return;
+  inFlight += 1;
+  let landed = false;
+  let cancel: (() => void) | undefined;
+  cancel = flyIntoGroup({
+    label: foldChipLabel(member),
+    from: leavingElement.getBoundingClientRect(),
+    target: groupIcon,
+    onLand: () => {
+      landed = true;
+      if (cancel) landings.delete(cancel);
+      inFlight -= 1;
+    },
+  });
+  if (!landed) landings.add(cancel);
+}
+
+const countMotion = (ms: number) => (prefersReducedMotion.current ? 0 : ms);
+
+function trackLeaving(element: HTMLElement) {
+  leavingElement = element;
+  return () => {
+    if (leavingElement === element) leavingElement = undefined;
+  };
+}
+
 function absorbOut(element: HTMLElement) {
   const height = element.offsetHeight;
   return {
-    duration: prefersReducedMotion.current ? 0 : 320,
+    duration: prefersReducedMotion.current ? 0 : 380,
     easing: cubicOut,
     css: (t: number) =>
       `overflow: hidden; height: ${t * height}px; opacity: ${t * t};`,
@@ -190,7 +249,7 @@ function setItemOpen(key: string, next: boolean): void {
 {/snippet}
 
 {#snippet leavingMember(item: FoldMember)}
-  <div out:absorbOut|global>
+  <div out:absorbOut|global {@attach trackLeaving}>
     {#if item.kind === "tool"}
       <ToolCallCard toolCall={item.toolCall} {cwd} />
     {:else}
@@ -239,16 +298,33 @@ function setItemOpen(key: string, next: boolean): void {
                 onclick={toggleGroup}
               >
                 <ExpandBadge {open}>
-                  <Layers
-                    size={14}
-                    aria-hidden="true"
-                    class={summary.failures
-                      ? "text-warning"
-                      : "text-muted-foreground"}
-                  />
+                  <span class="inline-grid" bind:this={groupIcon}>
+                    <Layers
+                      size={14}
+                      aria-hidden="true"
+                      class={summary.failures
+                        ? "text-warning"
+                        : "text-muted-foreground"}
+                    />
+                  </span>
                 </ExpandBadge>
-                <span class="font-medium text-foreground tabular-nums"
-                  >{summary.tools} tool calls</span
+                <span class="font-medium text-foreground tabular-nums">
+                  <!-- The count rolls up as a call lands. -->
+                  <span class="inline-grid overflow-hidden align-bottom">
+                    {#key shownTools}
+                      <span
+                        class="col-start-1 row-start-1"
+                        in:fly={{
+                          y: 8,
+                          duration: countMotion(260),
+                          easing: cubicOut,
+                        }}
+                        out:fly={{ y: -8, duration: countMotion(200) }}
+                        >{shownTools}</span
+                      >
+                    {/key}
+                  </span>
+                  tool calls</span
                 >
                 <span class="text-muted-foreground tabular-nums"
                   >· {duration}</span

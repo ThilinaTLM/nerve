@@ -266,6 +266,21 @@ function presentation(call: ToolCallTranscriptRecord) {
   return toolPresentationCached(parseToolViewCached(call), call);
 }
 
+/**
+ * What the chip says while a member flies into its group: the tool and the
+ * last part of its main argument, as its card header shows them.
+ */
+export function foldChipLabel(member: ToolFoldNode["items"][number]): string {
+  if (member.kind !== "tool") return "Thought";
+  const call = member.toolCall;
+  if (!call) return "tool";
+  const { badge, primaryArg } = presentation(call);
+  const text = primaryArg?.text.trim().split("\n")[0] ?? "";
+  const tail = text.split("/").filter(Boolean).at(-1) ?? text;
+  if (!tail) return badge;
+  return `${badge} · ${tail.length > 32 ? `${tail.slice(0, 31)}…` : tail}`;
+}
+
 /** A call that did not succeed: the card shows it in a warning or error tone. */
 export function toolCallFailed(call: ToolCallTranscriptRecord): boolean {
   const tone = presentation(call).dotTone;
