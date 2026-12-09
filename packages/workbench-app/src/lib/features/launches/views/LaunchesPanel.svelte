@@ -294,12 +294,13 @@ function rerunDefinition(entry: { definition?: LaunchPanelDefinition }): void {
 
 {#snippet launchList()}
   <!-- One scroll region for launches and runs. Outside the split it bleeds
-       into PanelView's right padding so the scrollbar sits on the edge. -->
+       into PanelView's right padding so the scrollbar sits on the edge; the
+       viewport's stable scrollbar gutter then serves as the right padding. -->
   <ScrollArea
     class={splitLayout
       ? "min-h-0 min-w-0 flex-1"
       : "-mr-2 min-h-0 min-w-0 flex-1"}
-    viewportClass={splitLayout ? "flex flex-col" : "flex flex-col pr-2"}
+    viewportClass="flex flex-col"
   >
     <div
       class="flex min-w-0 shrink-0 flex-col"
