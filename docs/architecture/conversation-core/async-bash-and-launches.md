@@ -46,7 +46,7 @@ The [launch catalog](../launch-definitions.md) covers saved definitions and orga
 
 ## Background tasks
 
-Async bash and background sub-agents share one settle path, [`BackgroundTaskService`](../../../packages/conversation-core/src/background-tasks/background-task.service.ts). A `TaskRunner` per kind ([bash](../../../packages/conversation-core/src/background-tasks/bash-runner.ts), [sub-agent](../../../packages/conversation-core/src/background-tasks/subagent-runner.ts)) supplies recovery, a terminal description for outcomes it did not observe, and persistence; the service owns waiting, cancellation, startup recovery and transactional settling. Settling announces one parent-facing `task_result` input ([`buildTaskNotice`](../../../packages/conversation-core/src/background-tasks/task-notice.ts)) carrying the task kind, outcome and asset ids, deduplicated by a stable input id and waking an idle parent. Launches are not background tasks; the host queues their notice itself.
+Async bash and background sub-agents share one settle path, [`BackgroundTaskService`](../../../packages/conversation-core/src/background-tasks/background-task.service.ts). A `TaskRunner` per kind ([bash](../../../packages/conversation-core/src/background-tasks/bash-runner.ts), [sub-agent](../../../packages/conversation-core/src/background-tasks/subagent-runner.ts)) supplies recovery, a terminal description for outcomes it did not observe, and persistence; the service owns waiting, cancellation, startup recovery and transactional settling. Settling announces one parent-facing `task_result` input ([`buildTaskNotice`](../../../packages/conversation-core/src/background-tasks/task-notice.ts)) carrying the task kind, outcome and asset ids, deduplicated by a stable input id and waking an idle parent. Launches are not background tasks; the host queues their notice itself, as a `task_result` of kind `launch` that carries the run id, name, command and exit code.
 
 ## Async-bash lifecycle
 
@@ -97,7 +97,7 @@ await launches.stop("pnpm preview"); // command fallback for an unlabeled defini
 
 A restart uses the current saved definition; an existing run keeps the command it executed. A `single` definition that is already running returns outcome `already_running`. Port conflicts fail naming the listener's PID and process; agents never kill foreign listeners. A definition with a port waits up to 30 s for it to listen. Runs keep going after the script ends.
 
-The host remembers which conversation (the model) started a run and notifies it when the run exits on its own. This association is memory-only, so it lasts only for the host's lifetime. Explicit stops are handled separately from spontaneous exits.
+The host remembers which conversation (the model) started a run and notifies it when the run exits on its own. The transcript shows that notice as a launch card: the output tail without stream markers, and a link to the run's log. This association is memory-only, so it lasts only for the host's lifetime. Explicit stops are handled separately from spontaneous exits.
 
 Selection and execution preparation live in [`launches-agent-port.ts`](../../../packages/workbench-server/src/core-host/configuration/launches-agent-port.ts) and notification ownership in [`launch-runs.ts`](../../../packages/workbench-server/src/core-host/launch-runs.ts). Run policy, restart and cancellation live in the launch service linked above.
 

@@ -163,13 +163,13 @@ export function createConversationCore(
   const { hub: mcp, catalog: mcpCatalog } = mcpParts;
   const launchRuns = new LaunchRuns({
     launches: launchServices.launches,
-    notify: (conversationId, launch, text) => {
+    notify: (conversationId, { task, outcome, ...notice }) => {
       core.inputs.enqueueNotice({
         conversationId,
         inputId: createId("input"),
-        subtype: "notification",
-        producer: launch.id,
-        text,
+        subtype: "task_result",
+        ...notice,
+        details: { task, outcome, assetIds: [] },
         wakeWhenIdle: true,
       });
     },

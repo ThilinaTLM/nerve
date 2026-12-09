@@ -71,6 +71,8 @@ export type TaskResultNotice = {
   conversationId?: string;
   agentId?: string;
   runId?: string;
+  /** What ran: a background command (default) or a launch run. */
+  taskKind?: "bash" | "launch";
   taskId?: string;
   taskName?: string;
   groupId?: string;

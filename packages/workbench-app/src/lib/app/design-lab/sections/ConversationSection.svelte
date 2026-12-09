@@ -267,6 +267,18 @@ const taskNotices: TaskResultNotice[] = [
     commandPreview: "pnpm test",
     output: "FAIL src/store.test.ts\n1 failed",
   },
+  {
+    ...base,
+    taskKind: "launch",
+    event: "failed",
+    status: "failed",
+    exitCode: 1,
+    taskId: "launch_1",
+    taskName: "workbench-ui",
+    command: "pnpm dev:ui",
+    output:
+      "[stdout]\n  VITE v7.1.4  ready in 812 ms\n[stderr]\nError: listen EADDRINUSE: address already in use 127.0.0.1:5173\n ELIFECYCLE  Command failed with exit code 1.\nexit 1",
+  },
 ];
 
 const compactions: CompactionNotice[] = [
@@ -612,7 +624,7 @@ const contextTimeline: TimelineItem[] = [
 
     <GallerySpecimen
       title="TaskNoticeCard"
-      description="Completed and exited non-zero."
+      description="Completed, exited non-zero, and a failed launch run."
       source="presentation/transcript/notice/TaskNoticeCard"
       usage="1 file · conversation"
       layout="stack"

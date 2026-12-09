@@ -151,13 +151,17 @@ function targetDetails(
         id: target.notice.id,
         idLabel: "compaction id",
       };
-    case "task_result":
+    case "task_result": {
+      const noun = target.notice.taskKind === "launch" ? "Launch" : "Task";
       return {
         content: joinDetails([
           target.notice.taskName
-            ? `Task: ${target.notice.taskName}`
-            : "Task update",
-          target.notice.commandPreview,
+            ? `${noun}: ${target.notice.taskName}`
+            : `${noun} update`,
+          target.notice.commandPreview ??
+            (target.notice.taskKind === "launch"
+              ? target.notice.command
+              : undefined),
           target.notice.status ? `Status: ${target.notice.status}` : undefined,
           target.notice.exitCode !== undefined
             ? `Exit: ${target.notice.exitCode}`
@@ -165,8 +169,13 @@ function targetDetails(
           target.notice.signal ? `Signal: ${target.notice.signal}` : undefined,
         ]),
         id: target.notice.taskId ?? target.notice.entryId,
-        idLabel: target.notice.taskId ? "task id" : "entry id",
+        idLabel: target.notice.taskId
+          ? target.notice.taskKind === "launch"
+            ? "run id"
+            : "task id"
+          : "entry id",
       };
+    }
     case "system_event":
       return {
         content: joinDetails([target.notice.summary, target.notice.text]),

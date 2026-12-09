@@ -178,6 +178,26 @@ export function eventEntry(
             output: p.text,
           },
         };
+      if (p.subtype === "task_result" && p.task.kind === "launch")
+        return {
+          ...base,
+          kind: "task_result",
+          text: p.text,
+          details: {
+            type: "task_result",
+            taskKind: "launch",
+            taskId: p.task.id,
+            taskName: p.task.name,
+            command: p.task.command,
+            event: p.outcome,
+            status: p.outcome,
+            exitCode: p.task.exitCode ?? undefined,
+            // The first line restates the name, run, command and status for the agent.
+            output: p.text.includes("\n")
+              ? p.text.slice(p.text.indexOf("\n") + 1)
+              : "",
+          },
+        };
       // Never rendered: committedTranscript drops cache refreshes before they reach the transcript.
       if (p.subtype === "cache_warm") return { ...base, text: "", details: p };
       return {

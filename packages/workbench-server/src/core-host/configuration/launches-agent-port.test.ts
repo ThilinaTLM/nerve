@@ -9,7 +9,11 @@ import type { LaunchRecord } from "@nervekit/contracts/launches";
 import { LaunchDefinitionRepository } from "../../domains/launch-definitions/launch-definition.repository.js";
 import { LaunchDefinitionService } from "../../domains/launch-definitions/launch-definition.service.js";
 import { ProjectMigrationService } from "../../infrastructure/configuration/project-migration/project-migration.js";
-import { LaunchRuns, type LaunchRunsOptions } from "../launch-runs.js";
+import {
+  LaunchRuns,
+  type LaunchExitNotice,
+  type LaunchRunsOptions,
+} from "../launch-runs.js";
 import { createLaunchesAgentPort } from "./launches-agent-port.js";
 
 const run = (fields: Partial<LaunchRecord>): LaunchRecord => ({
@@ -43,7 +47,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
     getProject,
   );
   let rows: LaunchRecord[] = [];
-  const notices: { conversation: string; text: string }[] = [];
+  const notices: { conversation: string; notice: LaunchExitNotice }[] = [];
   const starts: { command: string; cwd: string; definitionId: string }[] = [];
   const restarts: string[] = [];
   let outcome:
@@ -100,8 +104,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
   };
   const options: LaunchRunsOptions = {
     launches,
-    notify: (conversation, _launch, text) =>
-      notices.push({ conversation, text }),
+    notify: (conversation, notice) => notices.push({ conversation, notice }),
   };
   const runs = new LaunchRuns(options);
   const portFor = (origin: "model" | "user" = "model") =>
@@ -343,11 +346,24 @@ void test("only runs a model started and that exit on their own notify the conve
   for (let i = 0; i < 2; i++)
     await f.runs.changed(
       "launch.completed",
-      run({ id: byModel.runId, status: "completed", exitCode: 0 }),
+      run({
+        id: byModel.runId,
+        displayName: "web",
+        status: "completed",
+        exitCode: 0,
+      }),
     );
   assert.equal(f.notices.length, 1);
   assert.equal(f.notices[0].conversation, "conv_one");
-  assert.match(f.notices[0].text, /exited: completed/);
+  assert.match(f.notices[0].notice.text, /exited: completed/);
+  assert.deepEqual(f.notices[0].notice.task, {
+    kind: "launch",
+    id: byModel.runId,
+    name: "web",
+    command: "pnpm dev",
+    exitCode: 0,
+  });
+  assert.equal(f.notices[0].notice.outcome, "completed");
   const stopped = await (
     await f.port.prepareStart({ name: "web" }, "start")
   ).start();

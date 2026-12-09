@@ -199,3 +199,44 @@ test("cache refreshes never reach the transcript or the history tree", () => {
   );
   assert.equal(visibleHeadEventId([reply, warm1, warm2]), "reply");
 });
+
+test("a launch exit is a task result with its run, name and output", () => {
+  const event: TransferredConversationEvent = {
+    id: "launch",
+    conversationId: "conversation",
+    previousEventId: null,
+    turnId: null,
+    inputId: null,
+    sequence: 1,
+    createdAt,
+    type: "system_event",
+    llmRepresentation: "user",
+    payload: {
+      subtype: "task_result",
+      producer: "launch_1",
+      task: {
+        kind: "launch",
+        id: "launch_1",
+        name: "web",
+        command: "pnpm dev",
+        exitCode: 1,
+      },
+      outcome: "failed",
+      text: 'Launch "web" (run launch_1, command "pnpm dev") exited: failed\n[stderr]\nboom\nexit 1',
+      assetIds: [],
+    },
+  };
+  const [entry] = committedTranscript({ snapshot, events: [event] }).entries;
+  assert.equal(entry.kind, "task_result");
+  assert.deepEqual(entry.details, {
+    type: "task_result",
+    taskKind: "launch",
+    taskId: "launch_1",
+    taskName: "web",
+    command: "pnpm dev",
+    event: "failed",
+    status: "failed",
+    exitCode: 1,
+    output: "[stderr]\nboom\nexit 1",
+  });
+});

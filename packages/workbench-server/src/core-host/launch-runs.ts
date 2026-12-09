@@ -4,7 +4,11 @@ import {
   projectProcessOutput,
   projectProcessOutputPage,
 } from "@nervekit/tools/result-projection";
-import type { Project, ToolCallOrigin } from "@nervekit/contracts/core";
+import type {
+  Project,
+  SystemNotice,
+  ToolCallOrigin,
+} from "@nervekit/contracts/core";
 import type { LaunchDefinition } from "@nervekit/contracts/launch-definitions";
 import type { LaunchRecord } from "@nervekit/contracts/launches";
 import type {
@@ -30,12 +34,20 @@ export interface LaunchRunsOptions {
     | "restartPrepared"
     | "cancel"
   >;
-  /** Queues `text` for the conversation that started `launch`. */
-  notify(conversationId: string, launch: LaunchRecord, text: string): void;
+  /** Queues the exit notice for the conversation that started the run. */
+  notify(conversationId: string, notice: LaunchExitNotice): void;
   inspectPort?: typeof inspectConfiguredPort;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
 }
+
+type TaskResultNotice = Extract<SystemNotice, { subtype: "task_result" }>;
+
+/** A `task_result` notice for a launch run, without its delivery fields. */
+export type LaunchExitNotice = Pick<
+  TaskResultNotice,
+  "producer" | "text" | "outcome"
+> & { task: Extract<TaskResultNotice["task"], { kind: "launch" }> };
 
 /** The label, or the command when there is no label: the name the user sees. */
 export function definitionName(definition: LaunchDefinition): string {
@@ -108,7 +120,12 @@ export class LaunchRuns {
       return;
     }
     this.owners.delete(launch.id);
-    if (launch.status === "cancelled") return;
+    if (
+      launch.status !== "completed" &&
+      launch.status !== "failed" &&
+      launch.status !== "timed_out"
+    )
+      return;
     const output = await projectProcessOutput({
       outputFiles: {
         combined: launch.combinedPath,
@@ -118,11 +135,19 @@ export class LaunchRuns {
       status: launch.status,
       exitCode: launch.exitCode,
     });
-    this.options.notify(
-      owner,
-      launch,
-      `Launch ${JSON.stringify(runName(launch))} (run ${launch.id}, command ${JSON.stringify(launch.command)}) exited: ${launch.status}\n${output}`,
-    );
+    const name = runName(launch);
+    this.options.notify(owner, {
+      producer: launch.id,
+      text: `Launch ${JSON.stringify(name)} (run ${launch.id}, command ${JSON.stringify(launch.command)}) exited: ${launch.status}\n${output}`,
+      task: {
+        kind: "launch",
+        id: launch.id,
+        name,
+        command: launch.command,
+        exitCode: launch.exitCode ?? null,
+      },
+      outcome: launch.status,
+    });
   }
 
   /**
