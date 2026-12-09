@@ -120,6 +120,32 @@ export function projectView(
   };
 }
 
+/**
+ * Drop a repository that no longer exists. Pending reads of it fail; `settled`
+ * (the waiters of a finished read) fail with `error`, or resolve without one.
+ */
+export function forgetRepo(
+  project: ProjectEntry,
+  entry: RepoEntry,
+  settled: Waiter[] = [],
+  error?: unknown,
+) {
+  if (project.repos.get(entry.repo) === entry) project.repos.delete(entry.repo);
+  for (const waiter of settled)
+    if (error === undefined) waiter.resolve();
+    else waiter.reject(error);
+  const gone = new Error(`Repository ${entry.repo} no longer exists`);
+  for (const waiter of entry.waiters.splice(0)) waiter.reject(gone);
+}
+
+/** Discovery dropped the entry, or no longer reports it (a stale demand re-created it). */
+export function isVanished(project: ProjectEntry, entry: RepoEntry): boolean {
+  return (
+    project.repos.get(entry.repo) !== entry ||
+    (project.loaded && !project.discoveredKeys.has(entry.repo))
+  );
+}
+
 /** A newer invalidation aborted the read. */
 export function isSuperseded(error: unknown): boolean {
   return (
