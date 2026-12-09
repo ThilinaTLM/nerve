@@ -33,6 +33,8 @@ import { handleComposerCompletionAction } from "./composer-completion-actions";
 import { selection } from "$lib/application/workspace/selection.svelte";
 import { workspaceState } from "$lib/application/workspace/workspace-state.svelte";
 import { openConversation } from "$lib/application/workspace/workspace-actions.svelte";
+import { launchSelectors, siblingLaunchRuns } from "$lib/features/launches";
+import type { LaunchRunState } from "$lib/presentation/transcript/notice/task-result-notice";
 
 // Promise cache only; mutations do not drive rendered state.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -58,6 +60,17 @@ function imageSource(path: string): Promise<string | undefined> {
     imageSources.set(key, pending);
   }
   return pending;
+}
+
+/** What a launch run has become since an exit notice named it. */
+function launchRun(runId: string): LaunchRunState {
+  const launches = launchSelectors.launches;
+  const run = launches.find((launch) => launch.id === runId);
+  if (!run) return { removed: true };
+  const newest = siblingLaunchRuns(launches, runId)[0];
+  return newest && newest.startedAt > run.startedAt
+    ? { removed: false, newerRunStatus: newest.status }
+    : { removed: false };
 }
 
 /**
@@ -101,6 +114,7 @@ export function workbenchConversationUiCapabilities(
         notify.error(error instanceof Error ? error.message : String(error)),
       );
     },
+    launchRun,
     imageSource,
     voice: {
       session: voiceInputSession,

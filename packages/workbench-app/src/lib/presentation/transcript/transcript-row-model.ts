@@ -155,7 +155,7 @@ export function measurementVersionForRow(
   if (node.kind === "task_result") {
     const notice = node.notice;
     return [
-      "task",
+      notice.taskKind ?? "task",
       notice.event ?? "unknown",
       notice.status ?? "none",
       notice.exitCode ?? "no-exit",

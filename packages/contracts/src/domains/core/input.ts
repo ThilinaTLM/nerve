@@ -36,6 +36,15 @@ export const systemNoticeSchema = z.discriminatedUnion("subtype", [
         id: z.string(),
         assignmentId: z.string(),
       }),
+      z.object({
+        kind: z.literal("launch"),
+        /** The launch run id. */
+        id: z.string(),
+        /** Name and command as they were at exit; the run may be removed later. */
+        name: z.string(),
+        command: z.string(),
+        exitCode: z.number().int().nullable(),
+      }),
     ]),
     outcome: taskOutcomeSchema,
     text: z.string(),

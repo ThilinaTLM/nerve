@@ -160,6 +160,10 @@ export interface ConversationUiCapabilities {
   subagents?: SubagentsCapability;
   /** Opens a top-level conversation in the workbench, e.g. a fork's source. */
   openConversation?: (conversationId: string) => void;
+  /** Reactive: what a launch run named by an exit notice has become since. */
+  launchRun?: (
+    runId: string,
+  ) => import("./transcript/notice/task-result-notice").LaunchRunState;
   /** Voice input integration for the ask-user card. */
   voice?: VoiceInputCapability;
   /** Copy, Quote and Read aloud under finished assistant messages. */

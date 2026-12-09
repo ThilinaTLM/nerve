@@ -214,6 +214,7 @@ function taskResultNotice(
     conversationId: entry.conversationId,
     agentId: stringValue(entry.agentId),
     runId: stringValue(entry.runId),
+    ...(details.taskKind === "launch" ? { taskKind: "launch" as const } : {}),
     taskId: stringValue(details.taskId),
     taskName: stringValue(details.taskName),
     groupId: stringValue(details.groupId),

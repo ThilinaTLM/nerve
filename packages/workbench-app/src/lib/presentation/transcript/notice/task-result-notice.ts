@@ -7,10 +7,8 @@ import type { NoticeChip, TranscriptNoticeModel } from "./notice-presentation";
 type EventVocabulary = {
   tone: StatusTone;
   glyph: CardGlyph;
-  /** Snake-case event name shown in the tool-name slot. */
-  badge: string;
-  /** Natural-language event name used by assistive technology. */
-  spokenLabel: string;
+  /** Snake-case event, shown after the task noun: `task_failed`, `launch_failed`. */
+  event: string;
   /** Task statuses this event already communicates through its name. */
   impliedStatuses: readonly string[];
 };
@@ -26,8 +24,7 @@ function vocabularyFor(notice: TaskResultNotice): EventVocabulary {
       return {
         tone: "info",
         glyph: "bell-ring",
-        badge: "task_ready",
-        spokenLabel: "task ready",
+        event: "ready",
         impliedStatuses: ["ready", "running"],
       };
     case "completed":
@@ -37,23 +34,20 @@ function vocabularyFor(notice: TaskResultNotice): EventVocabulary {
         ? {
             tone: "destructive",
             glyph: "bell-dot",
-            badge: "task_exited",
-            spokenLabel: "task exited",
+            event: "exited",
             impliedStatuses: ["completed", "exited", "stopped", "failed"],
           }
         : {
             tone: "success",
             glyph: "bell",
-            badge: "task_completed",
-            spokenLabel: "task completed",
+            event: "completed",
             impliedStatuses: ["completed", "exited", "stopped"],
           };
     case "failed":
       return {
         tone: "destructive",
         glyph: "bell-dot",
-        badge: "task_failed",
-        spokenLabel: "task failed",
+        event: "failed",
         impliedStatuses: ["failed"],
       };
     case "timed_out":
@@ -61,32 +55,28 @@ function vocabularyFor(notice: TaskResultNotice): EventVocabulary {
       return {
         tone: "destructive",
         glyph: "bell-dot",
-        badge: "task_timed_out",
-        spokenLabel: "task timed out",
+        event: "timed_out",
         impliedStatuses: ["timed_out", "running", "ready"],
       };
     case "interrupted":
       return {
         tone: "warning",
         glyph: "bell-dot",
-        badge: "task_interrupted",
-        spokenLabel: "task interrupted",
+        event: "interrupted",
         impliedStatuses: ["interrupted"],
       };
     case "cancelled":
       return {
         tone: "warning",
         glyph: "bell-dot",
-        badge: "task_cancelled",
-        spokenLabel: "task cancelled",
+        event: "cancelled",
         impliedStatuses: ["cancelled", "stopped", "aborted"],
       };
     default:
       return {
         tone: "neutral",
         glyph: "bell",
-        badge: "task_update",
-        spokenLabel: "task update",
+        event: "update",
         impliedStatuses: [],
       };
   }
@@ -114,11 +104,42 @@ function chipsFor(
   return chips;
 }
 
+/** What a launch notice's run has become since; `undefined` when unknown. */
+export type LaunchRunState = {
+  /** The run is no longer listed, so it cannot be opened. */
+  removed: boolean;
+  /** Status of the newest later run of the same launch, if there is one. */
+  newerRunStatus?: string;
+};
+
+/** Launch output preview: the combined log's `[stdout]`/`[stderr]` markers are dropped. */
+export function launchOutputPreview(output: string): string {
+  return output
+    .split("\n")
+    .filter((line) => !/^\[(?:stdout|stderr)\]$/.test(line))
+    .join("\n");
+}
+
+const ACTIVE_LAUNCH_STATUSES = new Set(["starting", "running", "ready"]);
+
+function newerRunChip(status: string): NoticeChip {
+  return {
+    text: `newer run ${status.replace(/_/g, " ")}`,
+    tone: ACTIVE_LAUNCH_STATUSES.has(status) ? "info" : taskTone(status),
+  };
+}
+
 export function taskResultNoticeModel(
   notice: TaskResultNotice,
-  options: { onOpenTask?: (taskId: string) => void } = {},
+  options: {
+    onOpenTask?: (taskId: string) => void;
+    launchRun?: LaunchRunState;
+  } = {},
 ): TranscriptNoticeModel {
   const vocabulary = vocabularyFor(notice);
+  const launch = notice.taskKind === "launch";
+  const noun = launch ? "launch" : "task";
+  const spoken = `${noun} ${vocabulary.event.replace(/_/g, " ")}`;
   const taskId = notice.taskId;
   const onOpenTask = options.onOpenTask;
   const name = notice.taskName ?? notice.groupName;
@@ -128,23 +149,32 @@ export function taskResultNoticeModel(
   const inlineCommand = commandIsMultiline
     ? undefined
     : (commandPreview ?? command);
-  const arg =
-    inlineCommand ?? name ?? (command ? "background task" : undefined);
+  const chips = chipsFor(notice, vocabulary.impliedStatuses);
+  if (launch && name && inlineCommand)
+    chips.push({ text: inlineCommand, mono: true });
+  if (launch && options.launchRun?.newerRunStatus)
+    chips.push(newerRunChip(options.launchRun.newerRunStatus));
+  const arg = launch
+    ? (name ?? inlineCommand)
+    : (inlineCommand ?? name ?? (command ? "background task" : undefined));
+  const label = launch
+    ? `${spoken[0]!.toUpperCase()}${spoken.slice(1)}`
+    : `Background ${spoken}`;
+  const openable =
+    Boolean(taskId && onOpenTask) && !(launch && options.launchRun?.removed);
   return {
-    kind: "task",
+    kind: noun,
     tone: vocabulary.tone,
     glyph: vocabulary.glyph,
-    badge: vocabulary.badge,
+    badge: `${noun}_${vocabulary.event}`,
     arg,
-    statusLabel: name
-      ? `Background ${vocabulary.spokenLabel}: ${name}`
-      : `Background ${vocabulary.spokenLabel}`,
-    chips: chipsFor(notice, vocabulary.impliedStatuses),
+    statusLabel: name ? `${label}: ${name}` : label,
+    chips,
     action:
-      taskId && onOpenTask
+      openable && taskId && onOpenTask
         ? {
-            label: "Open task",
-            ariaLabel: `Open task ${name ?? taskId}`,
+            label: launch ? "Open launch" : "Open task",
+            ariaLabel: `Open ${noun} ${name ?? taskId}`,
             onClick: () => onOpenTask(taskId),
           }
         : undefined,
