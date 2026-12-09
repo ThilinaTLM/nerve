@@ -7,6 +7,20 @@ export type NotificationKind =
   | "failed"
   | "cancelled"
   | "succeeded";
+/** What an item is about; the popover shows it as the entry's icon. */
+export type NotificationSource =
+  | "approval"
+  | "question"
+  | "plan"
+  | "configuration"
+  | "conversation"
+  | "conversations"
+  | "git"
+  | "download"
+  | "maintenance"
+  | "files"
+  | "background"
+  | "other";
 export type NotificationChild = {
   id: string;
   title: string;
@@ -19,6 +33,7 @@ export type NotificationAction = {
 export type NotificationItem = {
   id: string;
   kind: NotificationKind;
+  source: NotificationSource;
   title: string;
   /** Muted line: repo, or project · conversation. */
   context: string;
@@ -132,6 +147,39 @@ function unreadableContext(
   return names.length > 2 ? `${shown} +${names.length - 2} more` : shown;
 }
 
+const sourceByPrefix: Record<string, NotificationSource> = {
+  git: "git",
+  packs: "download",
+  maintenance: "maintenance",
+  files: "files",
+  "background-job": "background",
+};
+
+function activitySource(activity: Activity): NotificationSource {
+  if (activity.unreadableConversations?.length) return "conversations";
+  return sourceByPrefix[activity.kind.split(".")[0] ?? ""] ?? "other";
+}
+
+const inputSources: Record<
+  NonNullable<NeedsYouInput["pendingInput"]>,
+  NotificationSource
+> = {
+  approval: "approval",
+  user_input: "question",
+  plan_review: "plan",
+  configuration_blocked: "configuration",
+};
+
+/** Context segments the title already names ("Couldn't read api" · "api") are dropped. */
+function notInTitle(title: string) {
+  return (segment: string | undefined): segment is string =>
+    !!segment &&
+    !new RegExp(
+      `(^|[^\\p{L}\\p{N}])${segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`,
+      "iu",
+    ).test(title);
+}
+
 function childStatus(activity: Activity): NotificationChild["status"] {
   if (activity.status === "succeeded") return "done";
   if (activity.status === "queued") return "queued";
@@ -163,7 +211,7 @@ function activityItem(
           ? `${finishedChildren} of ${children.length}`
           : undefined,
       ]
-        .filter(Boolean)
+        .filter(notInTitle(activity.title))
         .join(" · ");
   const progress =
     activity.progress ??
@@ -182,10 +230,13 @@ function activityItem(
     id: activity.id,
     unreadableConversations: activity.unreadableConversations,
     settingsPage: activity.settingsPage,
+    source: activitySource(activity),
+    // A settings link means "fix it there" only when the work failed; a
+    // finished download that links to its settings is just finished.
     needsAttention:
       !!activity.notice ||
       !!activity.unreadableConversations?.length ||
-      !!activity.settingsPage,
+      (!!activity.settingsPage && isFailure(activity)),
     kind: running
       ? "running"
       : isFailure(activity)
@@ -236,6 +287,10 @@ export function buildNotifications(
           : entry.kind === "failed"
             ? "failed"
             : "succeeded",
+      source:
+        entry.kind === "attention" && entry.pendingInput
+          ? inputSources[entry.pendingInput]
+          : "conversation",
       title: entry.title,
       context: [
         entry.projectId === input.activeProjectId

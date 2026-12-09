@@ -23,6 +23,7 @@ export type ConfigurationAttentionRow = {
 
 <script lang="ts">
 import { GroupLabel } from "@nervekit/ui-kit/components/composites/group-label";
+import FileCog from "@lucide/svelte/icons/file-cog";
 import NotificationEntry from "./NotificationEntry.svelte";
 import { waitingLabel } from "./attention-island";
 
@@ -52,12 +53,13 @@ const groups = $derived([
 </script>
 
 <section
-  class="grid gap-0"
+  class="grid gap-1"
   aria-label="Configuration needs attention"
   data-testid="configuration-attention"
 >
   {#if review?.count}
     <NotificationEntry
+      icon={FileCog}
       tone="attention"
       title={waitingLabel(review.count)}
       context="Not used until you trust them"
@@ -72,6 +74,7 @@ const groups = $derived([
     />
     {#each group.rows as row (row.key)}
       <NotificationEntry
+        icon={FileCog}
         tone={group.tone}
         title={row.title}
         titleHint={row.titleHint}

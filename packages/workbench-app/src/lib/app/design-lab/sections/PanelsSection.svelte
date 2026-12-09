@@ -15,6 +15,9 @@ import ArrowDownToLineIcon from "@lucide/svelte/icons/arrow-down-to-line";
 import BookmarkIcon from "@lucide/svelte/icons/bookmark";
 import CloudDownloadIcon from "@lucide/svelte/icons/cloud-download";
 import FileIcon from "@lucide/svelte/icons/file";
+import GitBranchIcon from "@lucide/svelte/icons/git-branch";
+import MessageSquareIcon from "@lucide/svelte/icons/message-square";
+import ShieldQuestionMarkIcon from "@lucide/svelte/icons/shield-question-mark";
 import FileCodeIcon from "@lucide/svelte/icons/file-code";
 import FileTextIcon from "@lucide/svelte/icons/file-text";
 import NotebookPenIcon from "@lucide/svelte/icons/notebook-pen";
@@ -835,27 +838,46 @@ const splitAreas = [
       layout="stack"
     >
       <NotificationEntry
-        tone="succeeded"
-        title="Review complete"
-        context="Design-system cleanup"
+        tone="attention"
+        icon={ShieldQuestionMarkIcon}
+        title="Approval needed"
+        context="infra · Rotate staging credentials"
         time="2m"
         unread
         interactive
-        actions={[{ label: "Open conversation", onSelect: () => {} }]}
+        highlighted
       />
       <NotificationEntry
         tone="running"
-        title="Running unit tests"
-        progress={65}
+        icon={CloudDownloadIcon}
+        title="Download Whisper small"
+        context="182 of 466 MB"
+        time="1m 04s"
+        progress={39}
+        actions={[{ label: "Stop", onSelect: () => {} }]}
       />
       <NotificationEntry
         tone="failed"
-        title="Build failed"
-        detail="Cannot resolve the selected provider."
+        icon={GitBranchIcon}
+        title="Push"
+        context="nerve"
+        detail="Updates were rejected because the remote contains work you do not have."
+        time="25m"
         actions={[
           { label: "Retry", onSelect: () => {} },
           { label: "View logs", onSelect: () => {}, disabled: true },
         ]}
+        onDismiss={() => {}}
+      />
+      <NotificationEntry
+        tone="succeeded"
+        icon={MessageSquareIcon}
+        title="Agent finished"
+        context="Design-system cleanup"
+        time="40m"
+        interactive
+        compact
+        onDismiss={() => {}}
       />
     </GallerySpecimen>
     <GallerySpecimen

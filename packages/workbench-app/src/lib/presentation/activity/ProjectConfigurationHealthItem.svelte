@@ -1,6 +1,7 @@
 <!-- Persistent notification entries: one per project configuration issue. -->
 <script lang="ts">
 import type { ProjectConfigurationIssue } from "@nervekit/contracts/projects";
+import FolderCog from "@lucide/svelte/icons/folder-cog";
 import NotificationEntry from "./NotificationEntry.svelte";
 import {
   displayPath,
@@ -34,12 +35,13 @@ function hint(issue: ProjectConfigurationIssue): string {
 </script>
 
 <section
-  class="grid gap-0"
+  class="grid gap-1"
   aria-label="Project configuration"
   data-testid="project-configuration-health"
 >
   {#each issues as issue (`${issue.projectId}:${issue.type}`)}
     <NotificationEntry
+      icon={FolderCog}
       tone={issue.classification === "migrated"
         ? "info"
         : issue.classification === "corrupted"
@@ -72,6 +74,7 @@ function hint(issue: ProjectConfigurationIssue): string {
   {/each}
   {#if error}
     <NotificationEntry
+      icon={FolderCog}
       tone="failed"
       title="Couldn't update project configuration"
       detail={error}

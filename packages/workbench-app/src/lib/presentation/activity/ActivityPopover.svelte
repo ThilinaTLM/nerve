@@ -1,12 +1,23 @@
 <script lang="ts">
 import { createClock } from "../clock/clock.svelte";
-import type { Snippet } from "svelte";
+import type { Component, Snippet } from "svelte";
 import type { UnreadableConversation } from "@nervekit/contracts/activity";
 import Bell from "@lucide/svelte/icons/bell";
 import BellOff from "@lucide/svelte/icons/bell-off";
 import CircleAlert from "@lucide/svelte/icons/circle-alert";
 import CircleCheck from "@lucide/svelte/icons/circle-check";
 import CircleDashed from "@lucide/svelte/icons/circle-dashed";
+import Download from "@lucide/svelte/icons/download";
+import FileCog from "@lucide/svelte/icons/file-cog";
+import Folder from "@lucide/svelte/icons/folder";
+import GitBranch from "@lucide/svelte/icons/git-branch";
+import HardDrive from "@lucide/svelte/icons/hard-drive";
+import ListChecks from "@lucide/svelte/icons/list-checks";
+import MessageCircleQuestionMark from "@lucide/svelte/icons/message-circle-question-mark";
+import MessageSquare from "@lucide/svelte/icons/message-square";
+import MessagesSquare from "@lucide/svelte/icons/messages-square";
+import ShieldQuestionMark from "@lucide/svelte/icons/shield-question-mark";
+import Timer from "@lucide/svelte/icons/timer";
 import Popover, {
   PopoverHeader,
   PopoverCommandList,
@@ -24,6 +35,7 @@ import {
   notificationTime,
   type NotificationAction,
   type NotificationItem,
+  type NotificationSource,
 } from "./notifications";
 
 let {
@@ -157,6 +169,21 @@ function entryActions(item: NotificationItem): NotificationEntryAction[] {
   return actions;
 }
 
+const sourceIcons: Record<NotificationSource, Component | undefined> = {
+  approval: ShieldQuestionMark,
+  question: MessageCircleQuestionMark,
+  plan: ListChecks,
+  configuration: FileCog,
+  conversation: MessageSquare,
+  conversations: MessagesSquare,
+  git: GitBranch,
+  download: Download,
+  maintenance: HardDrive,
+  files: Folder,
+  background: Timer,
+  other: undefined,
+};
+
 const childLabel = {
   done: "Done",
   running: "Running",
@@ -249,7 +276,8 @@ const childLabel = {
       : "You're all caught up"}
   >
     {#snippet row(item)}
-      {@render notification(item)}
+      <!-- Spacing between the outlined entries. -->
+      <div class="py-0.5">{@render notification(item)}</div>
     {/snippet}
   </PopoverCommandList>
 </Popover>
@@ -273,8 +301,15 @@ const childLabel = {
 
 {#snippet notification(item: NotificationItem)}
   {@const unreadable = item.unreadableConversations ?? []}
+  {@const actions = entryActions(item)}
   <NotificationEntry
     tone={item.kind}
+    icon={sourceIcons[item.source]}
+    highlighted={item.kind === "attention"}
+    compact={notificationRank(item) === 2 &&
+      !item.detail &&
+      !actions.length &&
+      !item.children.length}
     title={item.title}
     context={item.context}
     detail={item.detail}
@@ -286,7 +321,7 @@ const childLabel = {
         ? Math.min(100, (item.progress.completed / item.progress.total) * 100)
         : 0
       : undefined}
-    actions={entryActions(item)}
+    {actions}
     onDismiss={notificationRank(item) === 2
       ? () => onDismiss?.(item.id)
       : undefined}

@@ -243,3 +243,69 @@ test("producer notices need attention and are never offered for dismissal", () =
   assert.equal(notificationRank(item!), 0);
   assert.equal(item?.context, "PPlied · api");
 });
+
+test("context drops segments the title already names", () => {
+  const [item] = buildNotifications({
+    ...base,
+    activities: [
+      activity("read", {
+        kind: "git.read-error",
+        title: "Couldn't read api",
+        status: "failed",
+        notice: true,
+        scope: { projectId: "p", projectName: "PPlied", repositoryPath: "api" },
+      }),
+    ],
+  });
+  assert.equal(item?.context, "PPlied");
+});
+
+test("a settings link needs attention only when the work failed", () => {
+  const items = buildNotifications({
+    ...base,
+    activities: [
+      activity("done", { kind: "packs.install", settingsPage: "voice" }),
+      activity("broken", {
+        kind: "packs.install",
+        settingsPage: "voice",
+        status: "failed",
+      }),
+    ],
+  });
+  const rank = Object.fromEntries(
+    items.map((item) => [item.id, notificationRank(item)]),
+  );
+  assert.deepEqual(rank, { broken: 0, done: 2 });
+  assert.equal(items[1]?.action?.intent, "settings");
+});
+
+test("sources come from the activity kind and the pending input", () => {
+  const items = buildNotifications({
+    ...base,
+    activities: [
+      activity("pull", { kind: "git.pull" }),
+      activity("pack", { kind: "packs.install", finishedAt: iso(6) }),
+      activity("misc", { kind: "client.notice", finishedAt: iso(7) }),
+    ],
+    needsYou: [
+      {
+        id: "q",
+        kind: "attention",
+        title: "Question for you",
+        conversationId: "q",
+        conversationTitle: "Plan",
+        pendingInput: "user_input",
+        at: iso(1),
+      },
+    ],
+  });
+  assert.deepEqual(
+    items.map((item) => [item.id, item.source]),
+    [
+      ["attention:q", "question"],
+      ["pull", "git"],
+      ["pack", "download"],
+      ["misc", "other"],
+    ],
+  );
+});
