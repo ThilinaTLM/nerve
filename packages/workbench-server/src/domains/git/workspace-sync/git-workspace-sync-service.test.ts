@@ -565,6 +565,41 @@ void test("a project-wide manual refresh picks up added and removed repositories
   await f.service.close();
 });
 
+void test("a removed worktree leaves the snapshot even while its detail is demanded", async () => {
+  const f = fixture();
+  f.backend.add("api");
+  f.backend.add("api-wt");
+  await f.service.sync("s1", {
+    projectId: project,
+    visible: true,
+    detail: ["api-wt"],
+  });
+  await tick(1_000);
+  assert.ok(f.backend.overviews.includes("api-wt"));
+
+  f.backend.repos.delete("api-wt");
+  f.service.onNotice(project, "api", { worktreesChanged: true });
+  await tick(1_000);
+  const view = await f.service.snapshot(project);
+  assert.deepEqual(
+    view.summaries.map((s) => s.relativePath),
+    ["api"],
+  );
+  assert.deepEqual(view.errors, []);
+  assert.ok(f.events.at(-1)?.repos.includes("api-wt"));
+
+  // The client's demand has not caught up yet: re-asserting it reports no read error.
+  await f.service.sync("s1", {
+    projectId: project,
+    visible: true,
+    detail: ["api-wt"],
+  });
+  await tick(1_000);
+  assert.deepEqual((await f.service.snapshot(project)).errors, []);
+  assert.deepEqual(f.readErrors, []);
+  await f.service.close();
+});
+
 void test("a project-wide manual refresh re-reads demanded detail even when discovery runs first", async () => {
   const f = fixture(1);
   f.backend.add("api");

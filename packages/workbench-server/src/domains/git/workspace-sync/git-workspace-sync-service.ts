@@ -15,7 +15,9 @@ import { MonitorDemandSync } from "./git-workspace-monitor-demand.js";
 import {
   applyDetail,
   fetchCandidates,
+  forgetRepo,
   isSuperseded,
+  isVanished,
   projectErrors,
   projectView,
   reportChangedErrors,
@@ -597,6 +599,9 @@ export class GitWorkspaceSync {
       entry.lastReadAt = this.#now();
       entry.running = false;
       entry.superseded = 0;
+      // Discovery dropped the repository while this read ran.
+      if (project.repos.get(entry.repo) !== entry)
+        return forgetRepo(project, entry, waiters);
       const changes = this.#applyOverview(
         project,
         entry,
@@ -614,6 +619,9 @@ export class GitWorkspaceSync {
         entry.forceDetail ||= forceDetail;
         this.#dirty(entry, false);
         entry.waiters.unshift(...waiters);
+      } else if (isVanished(project, entry)) {
+        // Not a read error: the repository is gone and is not reported.
+        forgetRepo(project, entry, waiters, error);
       } else {
         entry.superseded = 0;
         const before = fingerprint(projectErrors(project));
@@ -702,14 +710,10 @@ export class GitWorkspaceSync {
         settleBySummaryRead(entry, startedAt, wantsDetail(demand, entry.repo));
       }
       const errored = new Set((result.errors ?? []).map((e) => e.repo));
+      // Discovery is authoritative: drop vanished repositories even while demanded.
       for (const [repo, entry] of [...project.repos])
         if (!seen.has(repo) && !errored.has(repo) && entry.summary) {
-          if (wantsDetail(demand, repo)) {
-            // Keep a demanded repository; its own read reports the failure.
-            this.#dirty(entry, false);
-            continue;
-          }
-          project.repos.delete(repo);
+          forgetRepo(project, entry);
           repos.push(repo);
         }
       project.discoveredKeys = new Set([...seen, ...errored]);
