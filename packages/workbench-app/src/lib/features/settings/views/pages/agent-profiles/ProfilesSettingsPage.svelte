@@ -11,13 +11,15 @@ import {
 } from "$lib/application/events/workbench-event-bus";
 import { onConfigurationDecision } from "$lib/application/configuration-review/configuration-review-queue.svelte";
 import { modelDisplayName, modelKey } from "$lib/presentation/utils/model";
+import ProfileCreateDialog from "./ProfileCreateDialog.svelte";
 import ProfileDetail from "./ProfileDetail.svelte";
 import ProfilesList from "./ProfilesList.svelte";
 import type { ProfileRow } from "./profile-groups";
 import type { ProfileKind } from "./profile-kind";
 import type { ChangeTextDeps } from "./profile-summary";
 import { profilesPageState } from "./profiles-page-state.svelte";
-import { ProfilesStore } from "./profiles-store.svelte";
+import { duplicateProfileName } from "./profile-changes";
+import { ProfilesStore, type NewProfileHead } from "./profiles-store.svelte";
 
 let {
   kind,
@@ -73,7 +75,7 @@ $effect(() => {
   };
 });
 
-// The header's New profile button asks; the page creates and opens the profile.
+// The header's New profile button asks; the page names, creates and opens the profile.
 $effect(() => {
   profilesPageState.projectName = projectName;
   return () => {
@@ -84,24 +86,57 @@ $effect(() => {
   const request = profilesPageState.newProfile;
   if (!request || request.kind !== kind) return;
   profilesPageState.newProfile = undefined;
-  untrack(() => void create(request.layer));
+  untrack(() => create(request.layer));
 });
 
-async function create(layer: "user" | "project") {
-  actionError = undefined;
-  try {
-    onOpenItem?.(await store.createProfile(layer, kind));
-  } catch (error) {
-    actionError = error instanceof Error ? error.message : String(error);
+/** The profile the naming dialog creates: a blank one in a layer, or a copy. */
+type Draft =
+  | { mode: "new"; layer: "user" | "project" }
+  | { mode: "duplicate"; row: ProfileRow };
+let draft = $state<Draft>();
+let draftOpen = $state(false);
+const levelName = (layer: "user" | "project") =>
+  layer === "project"
+    ? `the ${projectName ?? "project"} project`
+    : "your user settings";
+const dialog = $derived.by(() => {
+  if (draft?.mode === "duplicate") {
+    const row = draft.row;
+    const label = row.entry.definition?.label ?? row.name;
+    return {
+      title: "Duplicate profile",
+      description: `A copy of ${label} in ${levelName(row.origin === "project" ? "project" : "user")}.`,
+      submitLabel: "Duplicate",
+      initialLabel: `${label} copy`,
+      fallbackId: duplicateProfileName(row.name),
+    };
   }
+  return {
+    title: "New profile",
+    description: `A new profile in ${levelName(draft?.layer ?? "user")}.`,
+    submitLabel: "Create",
+    initialLabel: "New profile",
+    fallbackId: "new-profile",
+  };
+});
+
+function create(layer: "user" | "project") {
+  actionError = undefined;
+  draft = { mode: "new", layer };
+  draftOpen = true;
 }
-async function duplicate(row: ProfileRow) {
+function duplicate(row: ProfileRow) {
   actionError = undefined;
-  try {
-    onOpenItem?.(await store.duplicate(row));
-  } catch (error) {
-    actionError = error instanceof Error ? error.message : String(error);
-  }
+  draft = { mode: "duplicate", row };
+  draftOpen = true;
+}
+async function submitDraft(head: NewProfileHead) {
+  if (!draft) return;
+  const id =
+    draft.mode === "new"
+      ? await store.createProfile(draft.layer, kind, head)
+      : await store.duplicate(draft.row, head);
+  onOpenItem?.(id);
 }
 
 const rules = $derived(permissionRuleSetCatalog.summaries(projectId));
@@ -160,6 +195,7 @@ const diagnostics = $derived([
         {textDeps}
         onBack={() => onCloseItem?.()}
         onOpen={(id) => onOpenItem?.(id)}
+        onDuplicate={duplicate}
         {onOpenFile}
       />
     {/key}
@@ -177,7 +213,14 @@ const diagnostics = $derived([
     {projectName}
     {textDeps}
     onOpen={(id) => onOpenItem?.(id)}
-    onNew={(layer) => void create(layer)}
-    onDuplicate={(row) => void duplicate(row)}
+    onNew={create}
+    onDuplicate={duplicate}
   />
 {/if}
+
+<ProfileCreateDialog
+  bind:open={draftOpen}
+  {...dialog}
+  taken={store.names()}
+  onSubmit={submitDraft}
+/>

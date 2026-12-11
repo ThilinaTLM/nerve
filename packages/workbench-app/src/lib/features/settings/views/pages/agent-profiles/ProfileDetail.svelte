@@ -89,6 +89,7 @@ let {
   textDeps,
   onBack,
   onOpen,
+  onDuplicate,
   onOpenFile,
 }: {
   row: ProfileRow;
@@ -102,6 +103,8 @@ let {
   onBack: () => void;
   /** Opens another profile's detail (the copy that replaces this one). */
   onOpen: (id: string) => void;
+  /** Asks for the copy's ID and label, then creates and opens it. */
+  onDuplicate: (row: ProfileRow) => void;
   onOpenFile?: (path: string) => void;
 } = $props();
 
@@ -283,14 +286,6 @@ async function customize(layer: "user" | "project") {
       cause instanceof Error ? cause.message : String(cause);
   }
 }
-async function duplicate() {
-  try {
-    onOpen(await store.duplicate(row));
-  } catch (cause) {
-    store.errors[row.id] =
-      cause instanceof Error ? cause.message : String(cause);
-  }
-}
 async function remove() {
   if (await store.remove(row)) onBack();
 }
@@ -344,7 +339,7 @@ async function remove() {
           variant="outline"
           aria-label={`Duplicate ${row.name}`}
           disabled={busy}
-          onclick={() => swallow(duplicate)}
+          onclick={() => onDuplicate(row)}
         >
           <Copy aria-hidden="true" />Duplicate
         </Button>
@@ -511,7 +506,7 @@ async function remove() {
     </FieldRow>
     <FieldRow
       label="ID"
-      description="Agents use this ID to refer to the profile. Duplicate to use a different ID."
+      description="Agents use this ID to refer to the profile. Duplicate to choose a different ID."
     >
       {#snippet control()}
         <span class="truncate font-mono text-ui text-muted-foreground"

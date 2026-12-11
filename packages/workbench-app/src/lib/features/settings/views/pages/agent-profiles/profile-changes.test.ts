@@ -10,6 +10,8 @@ import {
   normalizeProfileName,
   duplicateProfileName,
   uniqueProfileName,
+  profileIdFromLabel,
+  profileIdProblem,
 } from "./profile-changes";
 const model = { provider: "test", modelId: "one" };
 const base = profileDefinitionSchema.parse({
@@ -294,4 +296,30 @@ test("a taken profile name gets the next free number within the length limit", (
   );
   const long = "a".repeat(32);
   assert.equal(uniqueProfileName(long, [long]).length, 32);
+});
+
+test("new profile IDs come from the label and must be free slugs", () => {
+  assert.equal(
+    profileIdFromLabel("Developer II copy", "x", []),
+    "developer-ii-copy",
+  );
+  assert.equal(
+    profileIdFromLabel(" -- Fast / Review -- ", "x", []),
+    "fast-review",
+  );
+  assert.equal(
+    profileIdFromLabel("!!!", "developer-copy", []),
+    "developer-copy",
+  );
+  assert.equal(
+    profileIdFromLabel("Developer", "x", ["developer"]),
+    "developer-2",
+  );
+  assert.equal(profileIdProblem("reviewer", ["developer"]), undefined);
+  assert.match(
+    profileIdProblem("developer", ["developer"]) ?? "",
+    /Another profile/,
+  );
+  for (const bad of ["", "dev-", "-dev", "dev--ops", "Dev", "a".repeat(33)])
+    assert.match(profileIdProblem(bad, []) ?? "", /lowercase/);
 });
