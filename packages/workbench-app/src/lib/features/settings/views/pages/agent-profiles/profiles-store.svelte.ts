@@ -17,11 +17,7 @@ import {
 import { applyLayerChange } from "../../shared/layer-change";
 import type { Layered } from "../../../state/layered";
 import type { SettingsLayer } from "$lib/presentation/settings";
-import {
-  applyProfileChange,
-  duplicateProfileName,
-  uniqueProfileName,
-} from "./profile-changes";
+import { applyProfileChange } from "./profile-changes";
 import type { ChangeDraft } from "./profile-edit-context";
 import {
   groupProfiles,
@@ -30,6 +26,9 @@ import {
   type ProfileRow,
 } from "./profile-groups";
 import type { ProfileKind } from "./profile-kind";
+
+/** The ID and label a new or duplicated profile starts with. */
+export type NewProfileHead = { name: string; label: string };
 
 export type ProfileHeadPatch = Partial<
   Pick<ProfileDefinition, "label" | "whenToUse" | "usableBy">
@@ -79,7 +78,7 @@ export class ProfilesStore {
   }
 
   /** Every ID in use, whichever origin it comes from. */
-  private names(): string[] {
+  names(): string[] {
     return [
       ...(this.user?.profiles ?? []).map((entry) => entry.name),
       ...(this.project?.profiles ?? []).map((entry) => entry.name),
@@ -219,11 +218,14 @@ export class ProfilesStore {
   }
 
   /** A blank profile of `kind` in `layer`. */
-  createProfile(layer: "user" | "project", kind: ProfileKind) {
+  createProfile(
+    layer: "user" | "project",
+    kind: ProfileKind,
+    head: NewProfileHead,
+  ) {
     return this.createFile(layer, {
       schemaVersion: 1,
-      name: uniqueProfileName("new-profile", this.names()),
-      label: "New profile",
+      ...head,
       whenToUse: "Describe when to use this profile.",
       instructions: "",
       usableBy: kind,
@@ -231,13 +233,12 @@ export class ProfilesStore {
   }
 
   /** A copy under a new ID, in the profile's own layer (built-in ones go to User). */
-  duplicate(row: ProfileRow) {
+  duplicate(row: ProfileRow, head: NewProfileHead) {
     const source = row.entry.definition;
     if (!source) throw new Error("This profile has no readable definition.");
     return this.createFile(row.origin === "project" ? "project" : "user", {
       ...structuredClone($state.snapshot(source)),
-      name: uniqueProfileName(duplicateProfileName(row.name), this.names()),
-      label: `${source.label ?? row.name} copy`,
+      ...head,
     });
   }
 

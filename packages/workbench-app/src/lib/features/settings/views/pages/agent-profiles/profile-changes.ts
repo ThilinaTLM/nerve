@@ -1,4 +1,7 @@
-import { AGENT_PROFILE_NAME_MAX_LENGTH } from "@nervekit/contracts/agent-profiles";
+import {
+  AGENT_PROFILE_NAME_MAX_LENGTH,
+  agentProfileNameSchema,
+} from "@nervekit/contracts/agent-profiles";
 import {
   profileDefinitionSchema,
   type ProfileDefinition,
@@ -233,6 +236,29 @@ export function normalizeProfileName(name: string): string {
     .replace(/[^a-z0-9-]/g, "")
     .slice(0, AGENT_PROFILE_NAME_MAX_LENGTH);
 }
+/** A free ID made from `label`, or from `fallback` when the label has no usable characters. */
+export function profileIdFromLabel(
+  label: string,
+  fallback: string,
+  taken: Iterable<string>,
+): string {
+  const slug = normalizeProfileName(label)
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  return uniqueProfileName(slug || fallback, taken);
+}
+
+/** Why `name` cannot be a new profile's ID, or undefined when it can. */
+export function profileIdProblem(
+  name: string,
+  taken: Iterable<string>,
+): string | undefined {
+  if (!agentProfileNameSchema.safeParse(name).success)
+    return `Use lowercase letters and digits, words joined by single hyphens, at most ${AGENT_PROFILE_NAME_MAX_LENGTH} characters.`;
+  if (new Set(taken).has(name)) return `Another profile uses the ID ${name}.`;
+  return undefined;
+}
+
 export function duplicateProfileName(name: string): string {
   return `${name.slice(0, AGENT_PROFILE_NAME_MAX_LENGTH - 5).replace(/-+$/g, "")}-copy`;
 }
