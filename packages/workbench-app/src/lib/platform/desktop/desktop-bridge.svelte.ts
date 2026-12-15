@@ -1,3 +1,5 @@
+import { setClipboardBackend } from "@nervekit/ui-kit/browser/clipboard";
+
 export interface DesktopWindowState {
   maximized: boolean;
   focused: boolean;
@@ -61,6 +63,8 @@ export interface NerveDesktopBridge {
   clipboard: {
     readText: () => Promise<string>;
     writeText: (text: string) => Promise<{ ok: true }>;
+    /** PNG bytes. Optional on older desktop shells. */
+    writeImage?: (png: Uint8Array) => Promise<{ ok: true }>;
   };
   /** Optional on older desktop shells. */
   dialog?: {
@@ -128,6 +132,16 @@ export function initializeDesktopRuntime(): () => void {
   desktopRuntime.developmentSlot = bridge?.development?.slot;
   if (!bridge) return () => undefined;
 
+  // The web Clipboard API is unreliable in Electron; ui-kit copy actions
+  // (code, images, video frames) write through the shell instead.
+  const { writeImage } = bridge.clipboard;
+  setClipboardBackend({
+    writeText: async (text) => void (await bridge.clipboard.writeText(text)),
+    writeImage: writeImage
+      ? async (png) => void (await writeImage(png))
+      : undefined,
+  });
+
   let unsubscribeWindowState: () => void = () => undefined;
   let unsubscribeQuitStarted: () => void = () => undefined;
   void bridge.window
@@ -147,6 +161,7 @@ export function initializeDesktopRuntime(): () => void {
   return () => {
     unsubscribeWindowState();
     unsubscribeQuitStarted();
+    setClipboardBackend({});
   };
 }
 

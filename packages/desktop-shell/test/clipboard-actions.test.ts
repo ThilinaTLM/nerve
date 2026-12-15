@@ -15,6 +15,8 @@ function load<T>(path: string, dependencies: Record<string, unknown>): T {
     module,
     exports: module.exports,
     process,
+    Buffer,
+    Blob,
     require: (name: string) => {
       assert.ok(name in dependencies, `Unexpected dependency: ${name}`);
       return dependencies[name];
@@ -109,6 +111,61 @@ for (const kind of ["clipboard", "diagnostics"] as const) {
     });
   });
 }
+
+describe("image clipboard IPC", () => {
+  function imageFixture(empty: boolean) {
+    const images: Record<string, Blob>[] = [];
+    const decoded: Buffer[] = [];
+    const handlers = new Map<string, (...args: unknown[]) => unknown>();
+    const electron = {
+      clipboard: {
+        write: async (items: { items: Record<string, Blob> }[]) =>
+          void images.push(...items.map((item) => item.items)),
+      },
+      ClipboardItem: class {
+        constructor(readonly items: Record<string, Blob>) {}
+      },
+      nativeImage: {
+        createFromBuffer: (buffer: Buffer) => {
+          decoded.push(buffer);
+          return { isEmpty: () => empty };
+        },
+      },
+      ipcMain: {
+        handle: (name: string, callback: (...args: unknown[]) => unknown) =>
+          handlers.set(name, callback),
+      },
+    };
+    load<{ registerClipboardIpc: typeof registerClipboardIpc }>(
+      "../src/ipc/clipboard-ipc.ts",
+      { "../platform/electron/electron-api.js": electron },
+    ).registerClipboardIpc();
+    const handler = handlers.get("desktop.clipboard.writeImage")!;
+    return { images, decoded, invoke: (png: unknown) => handler({}, png) };
+  }
+
+  it("writes decoded PNG bytes as a native image", async () => {
+    const { images, decoded, invoke } = imageFixture(false);
+    const result = await invoke(new Uint8Array([1, 2, 3]));
+    assert.equal((result as { ok: boolean }).ok, true);
+    assert.deepEqual([...decoded[0]!], [1, 2, 3]);
+    const png = images[0]!["image/png"]!;
+    assert.deepEqual([...new Uint8Array(await png.arrayBuffer())], [1, 2, 3]);
+  });
+
+  it("rejects non-bytes and undecodable images without writing", async () => {
+    const { images, invoke } = imageFixture(true);
+    await assert.rejects(
+      Promise.resolve().then(() => invoke("png")),
+      /PNG bytes/,
+    );
+    await assert.rejects(
+      Promise.resolve().then(() => invoke(new Uint8Array([0]))),
+      /could not decode/,
+    );
+    assert.equal(images.length, 0);
+  });
+});
 
 it("rejects non-string clipboard writes without writing", async () => {
   const { write, invoke } = ipcFixture("clipboard");

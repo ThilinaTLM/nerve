@@ -62,6 +62,7 @@ const ipcChannels = [
   "desktop.daemon.restart",
   "desktop.clipboard.readText",
   "desktop.clipboard.writeText",
+  "desktop.clipboard.writeImage",
   "desktop.startup.retry",
   "desktop.startup.openHome",
   "desktop.startup.copyDiagnostics",

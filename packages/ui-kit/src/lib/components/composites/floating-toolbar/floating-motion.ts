@@ -33,14 +33,18 @@ function motionMs(node: Element, phase: Phase, scale = 1): number {
 
 function anchorOf(node: Element): {
   vertical: "top" | "bottom";
-  horizontal: "start" | "end";
+  horizontal: "start" | "center" | "end";
 } {
   const anchor =
     node.closest<HTMLElement>("[data-floating-anchor]")?.dataset
       .floatingAnchor ?? "top-end";
   return {
     vertical: anchor.startsWith("bottom") ? "bottom" : "top",
-    horizontal: anchor.endsWith("start") ? "start" : "end",
+    horizontal: anchor.endsWith("start")
+      ? "start"
+      : anchor.endsWith("end")
+        ? "end"
+        : "center",
   };
 }
 
@@ -49,7 +53,7 @@ function float(node: HTMLElement, phase: Phase) {
   const sideways = node.dataset.orientation === "vertical";
   const dx = sideways ? (horizontal === "end" ? 6 : -6) : 0;
   const dy = sideways ? 0 : vertical === "top" ? -6 : 6;
-  const origin = `${vertical} ${horizontal === "start" ? "left" : "right"}`;
+  const origin = `${vertical} ${{ start: "left", center: "center", end: "right" }[horizontal]}`;
   return {
     duration: motionMs(node, phase),
     easing: phase === "enter" ? cubicOut : cubicIn,

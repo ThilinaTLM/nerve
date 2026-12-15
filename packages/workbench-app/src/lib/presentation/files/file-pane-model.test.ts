@@ -76,4 +76,43 @@ describe("resolveFilePaneModel", () => {
       "raw",
     );
   });
+
+  it("streams video and audio from the media URL, versioned by mtime", () => {
+    const media = (type: "video" | "audio", path: string) => ({
+      path,
+      loading: false,
+      content: {
+        path: `/repo/${path}`,
+        relativePath: path,
+        name: path,
+        size: 1024,
+        mtimeMs: 42,
+        type,
+      },
+    });
+    const mediaUrl = (path: string, mtimeMs?: number) =>
+      `media:${path}@${mtimeMs}`;
+
+    const video = resolveFilePaneModel(media("video", "clip.mp4"), {
+      mediaUrl,
+    });
+    assert.equal(video.mediaKind, "video");
+    assert.equal(video.mediaSrc, "media:/repo/clip.mp4@42");
+    assert.equal(video.imageSrc, undefined);
+
+    const audio = resolveFilePaneModel(media("audio", "voice.mp3"), {
+      mediaUrl,
+    });
+    assert.equal(audio.mediaKind, "audio");
+    assert.equal(audio.mediaSrc, "media:/repo/voice.mp3@42");
+
+    assert.equal(
+      resolveFilePaneModel(view("notes.txt"), { mediaUrl }).mediaSrc,
+      undefined,
+    );
+    assert.equal(
+      resolveFilePaneModel(media("video", "clip.mp4")).mediaSrc,
+      undefined,
+    );
+  });
 });

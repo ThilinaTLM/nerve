@@ -2,6 +2,7 @@
 import type { Snippet } from "svelte";
 import ImageOff from "@lucide/svelte/icons/image-off";
 import {
+  blobFromSource,
   writeClipboardImage,
   writeClipboardText,
 } from "@nervekit/ui-kit/browser/clipboard";
@@ -61,9 +62,9 @@ function handleLoad(event: Event) {
 
 async function copy() {
   try {
-    const response = await fetch(src);
-    if (isSvg) await writeClipboardText(await response.text());
-    else await writeClipboardImage(await response.blob());
+    const image = await blobFromSource(src);
+    if (isSvg) await writeClipboardText(await image.text());
+    else await writeClipboardImage(image);
     onCopy?.(true);
   } catch {
     onCopy?.(false);

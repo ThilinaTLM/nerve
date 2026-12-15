@@ -24,6 +24,7 @@ import { Input } from "@nervekit/ui-kit/components/ui/input";
 import { Kbd } from "@nervekit/ui-kit/components/ui/kbd";
 import { Label } from "@nervekit/ui-kit/components/ui/label";
 import { Progress } from "@nervekit/ui-kit/components/ui/progress";
+import { Slider } from "@nervekit/ui-kit/components/ui/slider";
 import * as RadioGroup from "@nervekit/ui-kit/components/ui/radio-group";
 import * as Resizable from "@nervekit/ui-kit/components/ui/resizable";
 import { ScrollArea } from "@nervekit/ui-kit/components/ui/scroll-area";
@@ -76,6 +77,7 @@ const badgeVariants: BadgeVariant[] = [
 
 let checkboxOn = $state(true);
 let switchOn = $state(true);
+let sliderValue = $state(70);
 let radio = $state("b");
 let chip = $state("all");
 let outline = $state("left");
@@ -305,6 +307,18 @@ const rows = Array.from({ length: 14 }, (_, i) => `Row ${i + 1}`);
               aria-invalid="true"
             />
           </div>
+        </div>
+      </GallerySpecimen>
+
+      <GallerySpecimen
+        title="Slider"
+        source="ui/slider"
+        layout="stack"
+        description="Volume of a media transport; one thumb, keyboard steps. Disabled below."
+      >
+        <div class="flex max-w-xs flex-col gap-4">
+          <Slider type="single" bind:value={sliderValue} aria-label="Volume" />
+          <Slider type="single" value={30} disabled aria-label="Disabled" />
         </div>
       </GallerySpecimen>
 
