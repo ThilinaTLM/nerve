@@ -30,6 +30,8 @@ import {
   type FilesystemSignal,
   filesystemFileQuerySchema,
   filesystemFileSaveRequestSchema,
+  mediaKind,
+  mediaMimeType,
   filesystemProjectEntryCreateRequestSchema,
 } from "@nervekit/contracts/filesystem";
 import {
@@ -282,16 +284,6 @@ const maxImageBytes = 5 * 1024 * 1024;
 const lineWindowBefore = 200;
 const lineWindowAfter = 800;
 
-const imageMimeByExtension = new Map([
-  [".png", "image/png"],
-  [".jpg", "image/jpeg"],
-  [".jpeg", "image/jpeg"],
-  [".gif", "image/gif"],
-  [".webp", "image/webp"],
-  [".bmp", "image/bmp"],
-  [".avif", "image/avif"],
-]);
-
 const textExtensions = new Set([
   ".bash",
   ".c",
@@ -423,7 +415,24 @@ export async function fileContent(
     insideProject ? relative(root, target) : target
   ).replaceAll("\\", "/");
   const ext = extname(target).toLowerCase();
-  const imageMimeType = imageMimeByExtension.get(ext);
+  const kind = mediaKind(target);
+  const imageMimeType = kind === "image" ? mediaMimeType(target) : undefined;
+
+  if (kind === "video" || kind === "audio") {
+    return {
+      projectId: query.projectId,
+      path: target,
+      relativePath,
+      name: basename(target),
+      size: info.size,
+      mtimeMs: info.mtimeMs,
+      type: kind,
+      binary: false,
+      mimeType: mediaMimeType(target),
+      truncated: false,
+      editable: false,
+    };
+  }
 
   if (imageMimeType) {
     if (info.size > maxImageBytes) {

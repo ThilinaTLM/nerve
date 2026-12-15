@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { removeTree } from "@nervekit/test-kit";
+import { makeTempDir, removeTree } from "@nervekit/test-kit";
 import {
   mkdir,
   mkdtemp,
@@ -280,6 +280,21 @@ describe("filesystem application service", () => {
     assert.equal(result.text, "hello\nworld");
     assert.equal(result.relativePath, "hello.txt");
     assert.equal(result.editable, true);
+  });
+
+  it("returns metadata only for video and audio files", async (t) => {
+    const root = await makeTempDir(t);
+    await writeFile(join(root, "clip.MP4"), "not really a video");
+    const result = await fileContent(
+      { projectId: "proj_test", path: "clip.MP4" },
+      () => root,
+    );
+    assert.equal(result.type, "video");
+    assert.equal(result.mimeType, "video/mp4");
+    assert.equal(result.size, 18);
+    assert.equal(result.binary, false);
+    assert.equal(result.editable, false);
+    assert.equal("dataBase64" in result, false);
   });
 
   it("recognizes HTM files as editable text", async () => {

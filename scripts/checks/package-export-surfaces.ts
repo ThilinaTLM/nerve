@@ -113,6 +113,8 @@ export const packageExportSurfaces: Readonly<Record<string, string[]>> =
       "./renderers/mermaid/MermaidDiagram.svelte",
       "./renderers/mermaid/mermaid-blocks",
       "./renderers/media/ImageViewer.svelte",
+      "./renderers/media/MediaPlayer.svelte",
+      "./renderers/media/MediaTimeline.svelte",
       "./renderers/plain-text/PlainText.svelte",
       "./scheduling/*",
       "./terminal/*",

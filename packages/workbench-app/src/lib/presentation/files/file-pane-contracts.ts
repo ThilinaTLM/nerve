@@ -12,7 +12,10 @@ export type FilePaneContent = {
   relativePath?: string;
   name: string;
   size: number;
-  type: "text" | "image" | "binary";
+  /** Modification time; versions the media URL so rewrites reload. */
+  mtimeMs?: number;
+  /** `video`/`audio` carry no bytes; they stream from the media URL. */
+  type: "text" | "image" | "video" | "audio" | "binary";
   text?: string;
   dataBase64?: string;
   mimeType?: string;
@@ -35,3 +38,6 @@ export type FilePaneViewModel = {
   loading: boolean;
   error?: string;
 };
+
+/** Streaming URL of a video or audio file, versioned by its `mtimeMs`. */
+export type FileMediaUrl = (path: string, mtimeMs?: number) => string;

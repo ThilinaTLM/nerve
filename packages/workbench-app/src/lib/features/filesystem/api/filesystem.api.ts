@@ -176,6 +176,20 @@ export async function getFileContent(
   );
 }
 
+/**
+ * Streaming URL of a video or audio file (HTTP Range, session cookie), for
+ * `<video src>`. `mtimeMs` busts the cache when the file is rewritten.
+ */
+export function fileMediaUrl(
+  projectId: string,
+  path: string,
+  mtimeMs?: number,
+): string {
+  const params = new URLSearchParams({ projectId, path });
+  if (mtimeMs !== undefined) params.set("v", String(Math.trunc(mtimeMs)));
+  return `/api/filesystem/media?${params.toString()}`;
+}
+
 export async function saveFileContent(
   request: FilesystemFileSaveRequest,
 ): Promise<FilesystemFileResponse> {

@@ -12,6 +12,10 @@ import { FilePane } from "$lib/presentation/files";
 import type { FilePaneViewModel } from "$lib/presentation/files";
 import { MermaidPane } from "$lib/presentation/mermaid";
 import GitDiffPane from "$lib/features/git/views/GitDiffPane.svelte";
+import MediaPlayer from "@nervekit/ui-kit/renderers/media/MediaPlayer.svelte";
+import MediaTimeline from "@nervekit/ui-kit/renderers/media/MediaTimeline.svelte";
+import { notifyCopyResult } from "@nervekit/ui-kit/browser/notifications";
+import { brokenVideoUrl, recordedVideoUrl, toneWavUrl } from "./media-fixtures";
 import GalleryGroup from "../GalleryGroup.svelte";
 import GallerySpecimen from "../GallerySpecimen.svelte";
 
@@ -151,6 +155,26 @@ let jsonValue = $state(jsonSample);
 let wrap = $state(false);
 let diffLayout = $state<DiffLayout>("split");
 let findQuery = $state("handler");
+
+// Media is generated on mount: a tone, a short canvas recording, bad bytes.
+let audioUrl = $state<string | undefined>();
+let videoUrl = $state<string | undefined>();
+let brokenUrl = $state<string | undefined>();
+let timelineTime = $state(42);
+$effect(() => {
+  let live = true;
+  const urls = [toneWavUrl(), brokenVideoUrl()];
+  [audioUrl, brokenUrl] = urls;
+  void recordedVideoUrl().then((url) => {
+    if (!url) return;
+    if (live) videoUrl = url;
+    else URL.revokeObjectURL(url);
+  });
+  return () => {
+    live = false;
+    for (const url of [...urls, videoUrl]) if (url) URL.revokeObjectURL(url);
+  };
+});
 let caseSensitive = $state(false);
 let wholeWord = $state(false);
 let regexp = $state(false);
@@ -416,6 +440,130 @@ let regexp = $state(false);
             />
           {/snippet}
         </FloatingLayer>
+      </div>
+    </GallerySpecimen>
+  </GalleryGroup>
+
+  <GalleryGroup
+    title="Media"
+    description="Video and audio files in a file tab (pane) and quick_script artifacts in a tool call (inline). The lab plays generated media; the app streams files from /api/filesystem/media."
+  >
+    <GallerySpecimen
+      title="MediaPlayer — pane, video"
+      description="Readout, Copy frame, Download, picture-in-picture, full screen and the speed/loop menu; transport in the bottom anchor. The chrome fades after 2.5 s of playback without activity."
+      source="renderers/media/MediaPlayer"
+      usage="FilePane"
+      layout="bare"
+    >
+      <div
+        class="grid h-[420px] w-[900px] max-w-full overflow-hidden rounded-md border"
+      >
+        {#if videoUrl}
+          <MediaPlayer
+            src={videoUrl}
+            kind="video"
+            fileName="recording.webm"
+            mimeType="video/webm"
+            size={184_320}
+            onCopy={(ok) => notifyCopyResult(ok, "frame")}
+          />
+        {/if}
+      </div>
+    </GallerySpecimen>
+
+    <GallerySpecimen
+      title="MediaPlayer — pane, audio"
+      description="No picture: the chrome never hides."
+      source="renderers/media/MediaPlayer"
+      usage="FilePane"
+      layout="bare"
+    >
+      <div
+        class="grid h-[280px] w-[900px] max-w-full overflow-hidden rounded-md border"
+      >
+        {#if audioUrl}
+          <MediaPlayer
+            src={audioUrl}
+            kind="audio"
+            fileName="speech.wav"
+            mimeType="audio/wav"
+            size={264_644}
+          />
+        {/if}
+      </div>
+    </GallerySpecimen>
+
+    <GallerySpecimen
+      title="MediaPlayer — inline video · inline audio"
+      description="Artifacts in a tool call: a frame with a compact bar on hover or while playing, and a one-row audio player. Starting one pauses the others."
+      source="renderers/media/MediaPlayer"
+      usage="ArtifactList"
+      layout="stack"
+    >
+      {#if videoUrl}
+        <MediaPlayer
+          src={videoUrl}
+          kind="video"
+          variant="inline"
+          fileName="recording.webm"
+        />
+      {/if}
+      {#if audioUrl}
+        <MediaPlayer
+          src={audioUrl}
+          kind="audio"
+          variant="inline"
+          fileName="speech.wav"
+        />
+      {/if}
+    </GallerySpecimen>
+
+    <GallerySpecimen
+      title="MediaPlayer — error"
+      description="A file the browser cannot decode: pane and inline, each with Download."
+      source="renderers/media/MediaPlayer"
+      usage="FilePane · ArtifactList"
+      layout="stack"
+    >
+      {#if brokenUrl}
+        <div
+          class="grid h-[240px] w-[900px] max-w-full overflow-hidden rounded-md border"
+        >
+          <MediaPlayer
+            src={brokenUrl}
+            kind="video"
+            fileName="corrupt.mp4"
+            mimeType="video/mp4"
+            size={256}
+          />
+        </div>
+        <MediaPlayer
+          src={brokenUrl}
+          kind="video"
+          variant="inline"
+          fileName="corrupt.mp4"
+        />
+      {/if}
+    </GallerySpecimen>
+
+    <GallerySpecimen
+      title="MediaTimeline"
+      description="Played and buffered ranges, the time under the pointer; arrow keys seek 5 s. Unknown duration disables it."
+      source="renderers/media/MediaTimeline"
+      usage="MediaTransport"
+      layout="stack"
+    >
+      <div class="flex max-w-md flex-col gap-3 pt-6">
+        <MediaTimeline
+          currentTime={timelineTime}
+          duration={180}
+          buffered={[
+            { start: 0, end: 75 },
+            { start: 120, end: 140 },
+          ]}
+          onSeek={(seconds) => (timelineTime = seconds)}
+        />
+        <MediaTimeline currentTime={0} duration={0} onSeek={noop} />
       </div>
     </GallerySpecimen>
   </GalleryGroup>

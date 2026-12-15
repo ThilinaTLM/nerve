@@ -57,7 +57,7 @@ function preloadApiShape() {
     daemon: { getCapability: invoke, restart: invoke },
     settings: { setCloseToTray: invoke },
     notifications: { show: invoke },
-    clipboard: { readText: invoke, writeText: invoke },
+    clipboard: { readText: invoke, writeText: invoke, writeImage: invoke },
     dialog: { pickDirectory: invoke },
     files: {
       onOpenPathRequest: subscribe,
@@ -167,6 +167,7 @@ describe("desktop preload API", () => {
   it("forwards every invoke channel, argument, and returned value", async () => {
     const { api, invocations } = fixture();
     const target = { projectId: "proj_1", relativePath: "README.md" };
+    const png = new Uint8Array([137, 80, 78, 71]);
     const results = await Promise.all([
       api.window.minimize(),
       api.window.toggleMaximize(),
@@ -181,6 +182,7 @@ describe("desktop preload API", () => {
       api.notifications.show({ title: "Ready" }),
       api.clipboard.readText(),
       api.clipboard.writeText("text"),
+      api.clipboard.writeImage(png),
       api.files.openProjectEntry(target),
       api.files.revealProjectEntry(target),
       api.files.trashProjectEntry(target),
@@ -199,6 +201,7 @@ describe("desktop preload API", () => {
       ["desktop.notifications.show", { title: "Ready" }],
       ["desktop.clipboard.readText"],
       ["desktop.clipboard.writeText", "text"],
+      ["desktop.clipboard.writeImage", png],
       ["desktop.files.openProjectEntry", target],
       ["desktop.files.revealProjectEntry", target],
       ["desktop.files.trashProjectEntry", target],

@@ -1,6 +1,17 @@
 import { materialIconThemeData } from "virtual:material-icon-theme";
 import { resolveMaterialFileIcon } from "./material-file-icon-resolver";
 
+// The theme maps `.ogg` to video and lacks `.oga`; Nerve plays both as audio
+// (`MEDIA_MIME_BY_EXTENSION`).
+const iconData = {
+  ...materialIconThemeData,
+  fileExtensions: {
+    ...materialIconThemeData.fileExtensions,
+    ogg: "audio",
+    oga: "audio",
+  },
+};
+
 let spritePromise: Promise<void> | undefined;
 
 export function ensureMaterialFileIconSprite(): Promise<void> {
@@ -36,5 +47,5 @@ export function materialFileIcon(input: {
   kind: "file" | "directory" | "other";
   open?: boolean;
 }): string {
-  return resolveMaterialFileIcon(materialIconThemeData, input);
+  return resolveMaterialFileIcon(iconData, input);
 }

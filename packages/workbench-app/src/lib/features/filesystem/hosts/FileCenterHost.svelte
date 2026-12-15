@@ -1,7 +1,11 @@
 <script lang="ts">
 import { untrack } from "svelte";
 import ConfirmDialog from "@nervekit/ui-kit/components/composites/confirm-dialog";
-import { createHtmlPreview, revokeHtmlPreview } from "../api/filesystem.api";
+import {
+  createHtmlPreview,
+  fileMediaUrl,
+  revokeHtmlPreview,
+} from "../api/filesystem.api";
 import { createHtmlPreviewController } from "../state/html-preview-controller";
 import { htmlPreviewAvailability } from "../state/html-preview-source";
 import type { HtmlPreviewViewModel } from "$lib/presentation/files/file-pane-contracts";
@@ -68,6 +72,10 @@ function htmlResourceMessage(data: unknown) {
   htmlController.resource(data, window.location.origin);
 }
 
+function mediaUrl(path: string, mtimeMs?: number): string {
+  return fileMediaUrl(activeCenterFileView?.projectId ?? "", path, mtimeMs);
+}
+
 function openLinkedFile(path: string, line?: number): void {
   if (!activeCenterFileView) return;
   void openFilePane({
@@ -125,6 +133,7 @@ function openMermaid(block: MermaidMarkdownBlock): void {
     activeCenterFileView && toggleFileDisplayMode(activeCenterFileView.id)}
   documentId={activeCenterFileView?.id}
   {readAloud}
+  {mediaUrl}
 />
 
 {#if htmlPreview.pending}

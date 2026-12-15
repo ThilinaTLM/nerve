@@ -178,6 +178,11 @@ export interface ConversationUiCapabilities {
    * large; callers then keep their placeholder.
    */
   imageSource?: (path: string) => Promise<string | undefined>;
+  /**
+   * Streaming URL of a workspace video or audio file (absolute path) for
+   * `<video src>`/`<audio src>`; undefined without a selected project.
+   */
+  mediaSource?: (path: string) => string | undefined;
 }
 
 const KEY = Symbol.for("nerve.conversationUi.capabilities");

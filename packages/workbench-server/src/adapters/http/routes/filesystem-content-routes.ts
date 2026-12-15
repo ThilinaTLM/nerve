@@ -14,6 +14,7 @@ import {
   saveAttachment,
   saveFileContent,
 } from "../../../domains/filesystem/filesystem.service.js";
+import { openMediaResponse } from "../../../domains/filesystem/media-stream.js";
 import { routeHandler } from "../responses.js";
 
 export function createFilesystemContentRoutes(
@@ -32,6 +33,20 @@ export function createFilesystemContentRoutes(
           },
           (projectId) => state.getProject(projectId).directory,
         ),
+      ),
+    ),
+  );
+  app.get(
+    "/filesystem/media",
+    routeHandler((c) =>
+      openMediaResponse(
+        {
+          projectId: c.req.query("projectId"),
+          path: c.req.query("path"),
+          range: c.req.header("range"),
+          ifNoneMatch: c.req.header("if-none-match"),
+        },
+        (projectId) => state.getProject(projectId).directory,
       ),
     ),
   );

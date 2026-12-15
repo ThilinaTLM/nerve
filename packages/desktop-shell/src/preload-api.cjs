@@ -104,6 +104,8 @@ function createDesktopPreloadApi({
       readText: () => ipcRenderer.invoke("desktop.clipboard.readText"),
       writeText: (text) =>
         ipcRenderer.invoke("desktop.clipboard.writeText", text),
+      writeImage: (png) =>
+        ipcRenderer.invoke("desktop.clipboard.writeImage", png),
     },
     dialog: {
       pickDirectory: (options) =>

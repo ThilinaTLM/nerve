@@ -5,7 +5,7 @@ import {
   type FileRenderKind,
 } from "@nervekit/ui-kit/display/file-display";
 import { localPathDirectory } from "@nervekit/ui-kit/display/path-links";
-import type { FilePaneViewModel } from "./file-pane-contracts.js";
+import type { FileMediaUrl, FilePaneViewModel } from "./file-pane-contracts.js";
 
 export type ResolvedFilePaneModel = {
   filePath: string;
@@ -16,6 +16,9 @@ export type ResolvedFilePaneModel = {
   displayMode: FileDisplayMode;
   language?: string;
   imageSrc?: string;
+  /** Set for video and audio files, with `mediaSrc` when a URL resolver is given. */
+  mediaKind?: "video" | "audio";
+  mediaSrc?: string;
   textLength: number;
   scrollSignature?: string;
 };
@@ -35,8 +38,11 @@ function imageDataUrl(view: FilePaneViewModel): string | undefined {
 
 export function resolveFilePaneModel(
   view: FilePaneViewModel,
+  options: { mediaUrl?: FileMediaUrl } = {},
 ): ResolvedFilePaneModel {
   const file = view.content;
+  const mediaKind =
+    file?.type === "video" || file?.type === "audio" ? file.type : undefined;
   const filePath = file?.relativePath || view.path;
   const targetLine = view.line ?? file?.targetLine;
   const displayMode =
@@ -53,6 +59,11 @@ export function resolveFilePaneModel(
     displayMode,
     language: filePath,
     imageSrc: imageDataUrl(view),
+    mediaKind,
+    mediaSrc:
+      mediaKind && file && options.mediaUrl
+        ? options.mediaUrl(file.path, file.mtimeMs)
+        : undefined,
     textLength,
     scrollSignature:
       file?.type === "text" && targetLine

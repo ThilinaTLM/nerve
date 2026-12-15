@@ -4,6 +4,7 @@ import { Callout } from "@nervekit/ui-kit/components/composites/callout";
 import FileText from "@lucide/svelte/icons/file-text";
 import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 import ImageViewer from "@nervekit/ui-kit/renderers/media/ImageViewer.svelte";
+import MediaPlayer from "@nervekit/ui-kit/renderers/media/MediaPlayer.svelte";
 import { FloatingNotice } from "@nervekit/ui-kit/components/composites/floating-toolbar";
 import { isRenderedContentEmpty } from "@nervekit/ui-kit/display/file-display";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
@@ -16,6 +17,7 @@ import { CodeView } from "$lib/presentation/code";
 import { MermaidPane } from "$lib/presentation/mermaid";
 import { resolveFilePaneModel } from "./file-pane-model.js";
 import type {
+  FileMediaUrl,
   FilePaneViewModel,
   HtmlPreviewViewModel,
 } from "./file-pane-contracts.js";
@@ -42,6 +44,7 @@ let {
   onShowSource,
   documentId,
   readAloud,
+  mediaUrl,
 }: {
   view?: FilePaneViewModel;
   onOpenFile?: (path: string, line?: number) => void;
@@ -61,9 +64,13 @@ let {
   documentId?: string;
   /** Read aloud in the Markdown preview; without it the preview has none. */
   readAloud?: DocumentReadAloudCapability;
+  /** Streaming URL of video and audio files; without it they show as binary. */
+  mediaUrl?: FileMediaUrl;
 } = $props();
 
-const resolved = $derived(view ? resolveFilePaneModel(view) : undefined);
+const resolved = $derived(
+  view ? resolveFilePaneModel(view, { mediaUrl }) : undefined,
+);
 const file = $derived(view?.content);
 const showRawText = $derived(
   file?.type === "text" &&
@@ -232,6 +239,15 @@ const showMermaidPreview = $derived(
       onCopy={notifyCopyResult}
       {onOpenFile}
       {onOpenMermaid}
+    />
+  {:else if resolved?.mediaKind && resolved.mediaSrc && file}
+    <MediaPlayer
+      src={resolved.mediaSrc}
+      kind={resolved.mediaKind}
+      fileName={file.name}
+      mimeType={file.mimeType}
+      size={file.size}
+      onCopy={(ok) => notifyCopyResult(ok, "frame")}
     />
   {:else}
     <ScrollArea class="min-h-0 min-w-0" viewportClass="p-4" orientation="both">

@@ -17,6 +17,8 @@ void test("artifact names accept handles and reject folders", () => {
 void test("mediaTypeFor uses the last extension case-insensitively", () => {
   assert.equal(mediaTypeFor("a/b.PNG"), "image/png");
   assert.equal(mediaTypeFor("archive.tar.zip"), "application/zip");
+  assert.equal(mediaTypeFor("clip.MP4"), "video/mp4");
+  assert.equal(mediaTypeFor("song.flac"), "audio/flac");
   assert.equal(mediaTypeFor(".json"), "application/octet-stream");
   assert.equal(mediaTypeFor("noext"), "application/octet-stream");
 });

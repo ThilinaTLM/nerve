@@ -313,7 +313,8 @@ export const filesystemFileResponseSchema = z.object({
   name: z.string().min(1),
   size: z.number().nonnegative(),
   mtimeMs: z.number().nonnegative(),
-  type: z.enum(["text", "image", "binary"]),
+  /** `video`/`audio` carry no bytes; play them from `/api/filesystem/media`. */
+  type: z.enum(["text", "image", "video", "audio", "binary"]),
   binary: z.boolean(),
   text: z.string().optional(),
   dataBase64: z.string().optional(),

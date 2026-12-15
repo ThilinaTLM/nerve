@@ -41,6 +41,30 @@ describe("FloatingToolbar", () => {
     await userEvent.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(two);
   });
+
+  it("keeps presses from the content underneath, except on sliders", () => {
+    const content = createRawSnippet(() => ({
+      render: () =>
+        `<div><button>Play</button><span data-slider-root><span data-testid="track"></span></span></div>`,
+    }));
+    render(FloatingToolbar, { label: "Transport", children: content });
+    const reached: string[] = [];
+    const listener = (event: Event) =>
+      reached.push((event.target as HTMLElement).tagName);
+    document.addEventListener("pointerdown", listener);
+    try {
+      const press = (target: Element) =>
+        target.dispatchEvent(
+          new PointerEvent("pointerdown", { bubbles: true }),
+        );
+      press(screen.getByRole("button", { name: "Play" }));
+      press(screen.getByTestId("track"));
+    } finally {
+      document.removeEventListener("pointerdown", listener);
+    }
+    // bits-ui sliders track drags from `document`.
+    expect(reached).toEqual(["SPAN"]);
+  });
 });
 
 describe("FloatingToolbarButton", () => {

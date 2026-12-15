@@ -1,5 +1,8 @@
 <script lang="ts">
+import { mediaKind } from "@nervekit/contracts/filesystem";
 import type { QuickScriptArtifact } from "@nervekit/contracts/tools";
+import MediaPlayer from "@nervekit/ui-kit/renderers/media/MediaPlayer.svelte";
+import { getConversationUiCapabilities } from "../../context.svelte";
 import ImageFrame from "./ImageFrame.svelte";
 
 type Props = {
@@ -8,8 +11,20 @@ type Props = {
 };
 let { artifacts, onOpenFile }: Props = $props();
 
+const mediaSource = getConversationUiCapabilities().mediaSource;
+
 const previewable = (mediaType: string) =>
   mediaType === "image/png" || mediaType === "image/jpeg";
+
+/** Video or audio the browser plays: the media type and the extension agree. */
+function playable(
+  artifact: QuickScriptArtifact,
+): "video" | "audio" | undefined {
+  const kind = artifact.mediaType.split("/", 1)[0];
+  if (kind !== "video" && kind !== "audio") return undefined;
+  return mediaKind(artifact.path) === kind ? kind : undefined;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -19,6 +34,8 @@ function formatBytes(bytes: number): string {
 
 <ul class="m-0 list-none p-0" aria-label="Artifacts">
   {#each artifacts as artifact (artifact.handle)}
+    {@const kind = playable(artifact)}
+    {@const src = kind ? mediaSource?.(artifact.path) : undefined}
     <li>
       {#if previewable(artifact.mediaType)}
         <ImageFrame
@@ -32,6 +49,26 @@ function formatBytes(bytes: number): string {
           lightBackdrop
           onOpen={onOpenFile ? () => onOpenFile(artifact.path) : undefined}
         />
+      {:else if kind && src}
+        <div class="grid gap-1.5 p-2">
+          <MediaPlayer
+            {src}
+            {kind}
+            variant="inline"
+            fileName={artifact.path.split(/[\\/]/).at(-1) ?? artifact.handle}
+            mimeType={artifact.mediaType}
+            size={artifact.bytes}
+          />
+          <button
+            type="button"
+            class="min-w-0 cursor-pointer justify-self-start truncate border-0 bg-transparent p-0 text-left font-mono text-ui text-muted-foreground hover:text-foreground"
+            aria-label="Open artifact in a file tab"
+            title={artifact.handle}
+            disabled={!onOpenFile}
+            onclick={() => onOpenFile?.(artifact.path)}
+            >{artifact.handle} · {formatBytes(artifact.bytes)}</button
+          >
+        </div>
       {:else}
         <button
           type="button"

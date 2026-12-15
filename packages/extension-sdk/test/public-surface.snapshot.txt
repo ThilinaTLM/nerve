@@ -1887,14 +1887,17 @@ PageStatGrid
   class?: string | undefined
   items: PageStat[]
 FloatingLayer
+  bottom?: Snippet<[]> | undefined
   bottomEnd?: Snippet<[]> | undefined
   bottomStart?: Snippet<[]> | undefined
   class?: string | undefined
+  idle?: boolean | undefined
   topEnd?: Snippet<[]> | undefined
   topStart?: Snippet<[]> | undefined
 FloatingToolbar
   children: Snippet<[]>
   class?: string | undefined
+  fill?: boolean | undefined
   label: string
   orientation?: "vertical" | "horizontal" | undefined
   reveal?: "always" | "hover" | undefined

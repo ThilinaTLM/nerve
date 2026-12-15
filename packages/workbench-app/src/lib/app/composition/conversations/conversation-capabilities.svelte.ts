@@ -19,6 +19,7 @@ import {
   readToolCallResult,
 } from "$lib/features/conversations/adapters/core-tool-details.adapter";
 import {
+  fileMediaUrl,
   getFileContent,
   uploadAttachment,
 } from "$lib/features/filesystem/api/filesystem.api";
@@ -60,6 +61,12 @@ function imageSource(path: string): Promise<string | undefined> {
     imageSources.set(key, pending);
   }
   return pending;
+}
+
+/** Streaming URL of a video or audio file in the selected project. */
+function mediaSource(path: string): string | undefined {
+  const projectId = selection.projectId;
+  return projectId ? fileMediaUrl(projectId, path) : undefined;
 }
 
 /** What a launch run has become since an exit notice named it. */
@@ -116,6 +123,7 @@ export function workbenchConversationUiCapabilities(
     },
     launchRun,
     imageSource,
+    mediaSource,
     voice: {
       session: voiceInputSession,
       targetKey: voiceInputTargetKey,
