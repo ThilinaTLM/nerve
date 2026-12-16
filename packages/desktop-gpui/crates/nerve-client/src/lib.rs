@@ -6,10 +6,12 @@
 //! and read events from its own tasks.
 
 mod connection;
+mod daemon;
 mod discovery;
 mod envelope;
 
 pub use connection::{Client, ClientError, ClientEvent, StreamCursor, StreamEvent};
+pub use daemon::{Daemon, DaemonLaunch, OwnedDaemon, checkout_server_main, ensure_daemon};
 pub use discovery::{DaemonTarget, default_home};
 pub use nerve_contracts as contracts;
 

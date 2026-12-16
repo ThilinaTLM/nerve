@@ -432,7 +432,8 @@ class Session:
                    **({"VK_DRIVER_FILES": os.environ["NERVE_GPUI_QA_VULKAN_ICD"]}
                       if os.environ.get("NERVE_GPUI_QA_VULKAN_ICD") else {}))
         pids: dict[str, int] = {}
-        args = [str(binary), "--home", str(daemon_home), "--size", f"{size[0]}x{size[1]}", "--theme", theme]
+        # --attach: the session never starts a daemon of its own.
+        args = [str(binary), "--home", str(daemon_home), "--attach", "--size", f"{size[0]}x{size[1]}", "--theme", theme]
         args += list(extra_args)
         info = {"home": str(tmp), "daemon_home": str(daemon_home), "theme": theme, "env": env, "pids": pids,
                 "scale": scale, "binary": str(binary), "args": args}

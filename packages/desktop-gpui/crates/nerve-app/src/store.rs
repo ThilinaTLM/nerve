@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroU64;
 
 use futures::StreamExt;
+use futures::channel::oneshot;
 use gpui::{AppContext, Context, Entity, Task};
 use nerve_client::contracts::operations::{
     ConversationCreate, ConversationGetHistory, ConversationGetSnapshot, ConversationList,
@@ -47,7 +48,10 @@ pub struct Store {
     pub error: Option<String>,
     /// Recent client events, newest last, for the Logs panel.
     pub log: VecDeque<LogLine>,
+    /// Set when the daemon this app started has exited.
+    pub daemon_exit: Option<String>,
     _events: Task<()>,
+    _daemon: Option<Task<()>>,
 }
 
 #[derive(Clone, Debug)]
@@ -60,7 +64,12 @@ pub struct LogLine {
 const LOG_LIMIT: usize = 500;
 
 impl Store {
-    pub fn new(target: DaemonTarget, cx: &mut Context<Self>) -> Self {
+    /// `daemon_exit` resolves when the daemon this app started exits.
+    pub fn new(
+        target: DaemonTarget,
+        daemon_exit: Option<oneshot::Receiver<String>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let (client, mut events) = Client::connect(target);
         let pump = cx.spawn(async move |this, cx| {
             while let Some(event) = events.next().await {
@@ -83,7 +92,18 @@ impl Store {
             sending: false,
             error: None,
             log: VecDeque::new(),
+            daemon_exit: None,
             _events: pump,
+            _daemon: daemon_exit.map(|exit| {
+                cx.spawn(async move |this, cx| {
+                    let Ok(text) = exit.await else { return };
+                    let _ = this.update(cx, |store, cx| {
+                        store.push_log("daemon", text.clone());
+                        store.daemon_exit = Some(text);
+                        cx.notify();
+                    });
+                })
+            }),
         }
     }
 

@@ -662,6 +662,12 @@ impl Workspace {
     fn empty_state(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let store = self.store.read(cx);
         let (title, detail) = match &store.connection {
+            Connection::Connecting | Connection::Disconnected(_) if store.daemon_exit.is_some() => {
+                (
+                    "The Nerve daemon stopped",
+                    store.daemon_exit.clone().unwrap_or_default(),
+                )
+            }
             Connection::Connecting => ("Connecting to Nerve", "Waiting for the daemon".to_string()),
             Connection::Disconnected(reason) => ("Nerve is offline", reason.clone()),
             Connection::Connected => match store

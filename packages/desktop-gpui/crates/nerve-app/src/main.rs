@@ -1,9 +1,11 @@
-//! `nerve-gpui`: a native Nerve client. Connects to a running daemon.
+//! `nerve-gpui`: a native Nerve client. Uses the home's running daemon, or
+//! starts one and stops it on exit, like the Electron shell.
 //!
 //! ```sh
 //! nerve-gpui                 # $NERVE_HOME or ~/.nerve
-//! nerve-gpui --slot 3        # <repo>/data/storage-3 (a `pnpm dev --slot 3` daemon)
+//! nerve-gpui --slot 3        # <repo>/data/storage-3 on the slot's ports (`pnpm gpui:dev --slot 3` also builds and prepares it)
 //! nerve-gpui --home <dir>    # any Nerve home
+//! nerve-gpui --attach        # only connect; never start a daemon
 //! nerve-gpui --theme graphite
 //! ```
 
@@ -24,7 +26,10 @@ use gpui::{
     size,
 };
 use gpui_platform::application;
-use nerve_client::{DaemonTarget, default_home};
+use nerve_client::{
+    Daemon, DaemonLaunch, DaemonTarget, OwnedDaemon, checkout_server_main, default_home,
+    ensure_daemon,
+};
 use nerve_ui::{Assets, Theme, ThemeId};
 
 use crate::actions::Quit;
@@ -35,10 +40,24 @@ struct Args {
     home: PathBuf,
     theme: ThemeId,
     size: (f32, f32),
+    /// Only connect to a running daemon.
+    attach: bool,
+    server_main: Option<PathBuf>,
+    /// Environment for a daemon this app starts (a dev slot's ports).
+    daemon_env: Vec<(String, String)>,
 }
+
+/// Keeps the daemon this app started alive until the app exits.
+type DaemonExit = futures::channel::oneshot::Receiver<String>;
+
+struct DaemonOwner(#[allow(dead_code)] OwnedDaemon);
+impl gpui::Global for DaemonOwner {}
 
 fn parse_args() -> Result<Args> {
     let mut home = None;
+    let mut attach = false;
+    let mut server_main = None;
+    let mut daemon_env = Vec::new();
     let mut theme = ThemeId::NerveDark;
     let mut window_size = (1280., 840.);
     let mut args = std::env::args().skip(1);
@@ -48,6 +67,11 @@ fn parse_args() -> Result<Args> {
             "--slot" => {
                 let slot: u32 = args.next().context("--slot needs a number")?.parse()?;
                 home = Some(repo_root()?.join("data").join(format!("storage-{slot}")));
+                daemon_env = slot_env(slot);
+            }
+            "--attach" => attach = true,
+            "--server" => {
+                server_main = Some(PathBuf::from(args.next().context("--server needs a path")?))
             }
             "--theme" => {
                 let key = args.next().context("--theme needs a name")?;
@@ -64,7 +88,9 @@ fn parse_args() -> Result<Args> {
                 window_size = (w.parse()?, h.parse()?);
             }
             "-h" | "--help" => {
-                println!("nerve-gpui [--home <dir> | --slot <n>] [--theme <name>] [--size WxH]");
+                println!(
+                    "nerve-gpui [--home <dir> | --slot <n>] [--attach] [--server <main.js>] [--theme <name>] [--size WxH]"
+                );
                 std::process::exit(0);
             }
             other => bail!("unknown argument {other}"),
@@ -74,6 +100,49 @@ fn parse_args() -> Result<Args> {
         home: home.unwrap_or_else(default_home),
         theme,
         size: window_size,
+        attach,
+        server_main,
+        daemon_env,
+    })
+}
+
+/// A dev slot's daemon settings, as `scripts/development/storage-slot.ts`
+/// assigns them: HTTP on 43967 + 2(n-1), mobile HTTPS on the next port.
+fn slot_env(slot: u32) -> Vec<(String, String)> {
+    let http = 43967 + 2 * (slot.max(1) - 1);
+    [
+        ("NERVE_HOST", "127.0.0.1".to_string()),
+        ("NERVE_PORT", http.to_string()),
+        ("NERVE_HTTPS_PORT", (http + 1).to_string()),
+        ("NERVE_ALLOW_REMOTE", "0".to_string()),
+        ("NERVE_MOBILE_HTTPS", "1".to_string()),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect()
+}
+
+/// Uses the home's daemon or starts one; `None` when this app does not own it.
+fn start_daemon(args: &Args, target: &DaemonTarget) -> Result<Option<(OwnedDaemon, DaemonExit)>> {
+    if args.attach {
+        return Ok(None);
+    }
+    let server_main = match &args.server_main {
+        Some(path) => path.clone(),
+        None => std::env::current_exe()
+            .ok()
+            .and_then(|exe| checkout_server_main(&exe))
+            .or_else(|| checkout_server_main(&std::env::current_dir().ok()?))
+            .context("no Nerve checkout found for the daemon; pass --server <workbench-server main.js> or --attach")?,
+    };
+    let launch = DaemonLaunch {
+        server_main,
+        node: std::env::var_os("NERVE_NODE").unwrap_or_else(|| "node".into()),
+        env: args.daemon_env.clone(),
+    };
+    Ok(match ensure_daemon(target, &launch)? {
+        Daemon::Existing => None,
+        Daemon::Owned { daemon, exited } => Some((daemon, exited)),
     })
 }
 
@@ -90,6 +159,8 @@ fn repo_root() -> Result<PathBuf> {
 fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     let args = parse_args()?;
+    let target = DaemonTarget::new(args.home.clone());
+    let (owned, daemon_exit) = start_daemon(&args, &target)?.unzip();
     application().with_assets(Assets).run(move |cx: &mut App| {
         if let Err(e) = nerve_ui::load_fonts(cx) {
             log::error!("loading fonts: {e:#}");
@@ -105,7 +176,9 @@ fn main() -> Result<()> {
         })
         .detach();
 
-        let target = DaemonTarget::new(args.home.clone());
+        if let Some(owned) = owned {
+            cx.set_global(DaemonOwner(owned));
+        }
         let bounds = Bounds::centered(None, size(px(args.size.0), px(args.size.1)), cx);
         cx.open_window(
             WindowOptions {
@@ -123,7 +196,7 @@ fn main() -> Result<()> {
                 ..Default::default()
             },
             move |window, cx| {
-                let store = cx.new(|cx| Store::new(target, cx));
+                let store = cx.new(|cx| Store::new(target, daemon_exit, cx));
                 cx.new(|cx| Workspace::new(store, window, cx))
             },
         )

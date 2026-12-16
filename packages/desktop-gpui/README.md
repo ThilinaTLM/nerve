@@ -1,27 +1,33 @@
 # desktop-gpui
 
-An experimental native Nerve client built with Rust and [GPUI](https://gpui.rs), the UI framework behind Zed. It connects to a running daemon over the same Nerve Protocol v1 the web app uses, so the daemon needs no changes.
+An experimental native Nerve client built with Rust and [GPUI](https://gpui.rs), the UI framework behind Zed. It talks to the daemon over the same Nerve Protocol v1 the web app uses, so the daemon needs no changes. Like the Electron shell, it uses the home's running daemon or starts its own: `node packages/workbench-server/dist/main.js` in a delegated systemd scope on Linux, with `NERVE_SHUTDOWN_ON_STDIN_CLOSE=1`, so the daemon shuts down when the client exits.
 
 Scope so far: a workspace like the Electron app's (three docks of movable, resizable panels around conversation tabs), a live transcript, and a prompt composer (send, stop, start a new conversation). The layout and design system are described in [docs/design-system.md](docs/design-system.md); `docs/design-system-demo.html` is the HTML mock it was approved from.
 
 ```sh
+pnpm gpui:dev --slot 3                      # build, prepare data/storage-3, run (like `pnpm desktop:dev`)
+pnpm gpui:dev --slot 3 --theme graphite     # other arguments go to nerve-gpui
+
 cd packages/desktop-gpui
-cargo run -p nerve-app -- --slot 3          # daemon from `pnpm dev --slot 3`
+cargo run -p nerve-app -- --slot 3          # data/storage-3 on the slot's ports
 cargo run -p nerve-app -- --home ~/.nerve   # any Nerve home ($NERVE_HOME by default)
+cargo run -p nerve-app -- --attach          # only connect; never start a daemon
 cargo run -p nerve-app -- --theme graphite  # nerve-light, nerve-dark, melange-*, graphite, indigo
 ```
+
+A started daemon needs a built `workbench-server` (`pnpm gpui:dev` builds it; `--server <main.js>` picks another) and `node` on `PATH` (`NERVE_NODE` overrides).
 
 It is a separate Cargo workspace because GPUI tracks the newest stable Rust (`rust-toolchain.toml`), which is newer than the toolchain pinned for `packages/native`.
 
 ## Crates
 
-| Crate             | Responsibility                                                                                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nerve-contracts` | Rust types for the wire and domain contracts, generated from `packages/contracts`. Never edit `src/generated.rs`.                                                                                                   |
-| `nerve-codegen`   | Turns `nerve-contracts/schema/contracts.schema.json` into `generated.rs` with typify.                                                                                                                               |
-| `nerve-client`    | Daemon discovery (`daemon.json`, `secrets/daemon-token`), the `/ws/conversations` session (handshake, heartbeat, reconnect), typed RPC and stream/notice delivery. No GPUI; the API is executor-agnostic.           |
+| Crate             | Responsibility                                                                                                                                                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nerve-contracts` | Rust types for the wire and domain contracts, generated from `packages/contracts`. Never edit `src/generated.rs`.                                                                                                                      |
+| `nerve-codegen`   | Turns `nerve-contracts/schema/contracts.schema.json` into `generated.rs` with typify.                                                                                                                                                  |
+| `nerve-client`    | Daemon discovery (`daemon.json`, `secrets/daemon-token`), starting an owned daemon when none is healthy, the `/ws/conversations` session (handshake, heartbeat, reconnect), typed RPC and stream/notice delivery. No GPUI; the API is executor-agnostic.                              |
 | `nerve-ui`        | The design system (docs/design-system.md): semantic colour tokens derived from the ui-kit themes, rem-based sizes and type roles, Lucide icons, Outfit, `ButtonLike` and the components on it, `ContextMenu`, a multi-line `TextArea`. |
-| `nerve-app`       | The `nerve-gpui` binary: app state, transcript model, Markdown, the shell (title bar, docks of movable panels, centre tabs, status bar), the panels and the thread and composer views. |
+| `nerve-app`       | The `nerve-gpui` binary: app state, transcript model, Markdown, the shell (title bar, docks of movable panels, centre tabs, status bar), the panels and the thread and composer views.                                                 |
 
 ## Contracts
 
@@ -52,4 +58,4 @@ Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucid
 - No text selection or copy in the transcript, no approvals or question answering, no attachments, and no model picker.
 - The open conversation is the only subscribed stream. Other conversations update through `conversation.changed` notices.
 - The composer does not yet scroll its caret into view once it grows past its maximum height.
-- The daemon is not supervised: start it with `pnpm dev` or the desktop app.
+- The owned daemon is not restarted after a crash or checked for a version match; the window shows that it stopped.

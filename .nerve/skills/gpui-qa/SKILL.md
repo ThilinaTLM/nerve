@@ -39,22 +39,22 @@ Typing into the composer is safe. Pressing Enter or clicking `Send` creates a co
 
 ## Commands
 
-| Goal | Command |
-| --- | --- |
-| Accessibility tree | `tree [-i]`, `find SELECTOR`, add `--json` for machine output |
-| Windows | `windows` lists them (`*` = active), `window main` switches |
-| Click, hover | `click TARGET [--button 3] [--count 2] [--nth N]`, `hover TARGET` |
-| Keyboard | `key Tab shift+Tab Return Escape ctrl+k` (xdotool key names), `type "text"` |
-| Drag | `drag SOURCE TARGET`: press, move in steps, release (panel tabs between docks, dock resize handles as `X,Y`) |
-| Scroll | `scroll [TARGET] --dy 5` (wheel steps, positive is down; `--dx` sideways) |
-| Window size | `resize 1024x640` (logical px; the session `--scale` is applied) |
-| Wait | `wait SELECTOR [--gone] [--timeout 10]`, `settle` (`settled`, `animating` or `unsettled`) |
-| Screenshot | `shot out.png [--annotate]`; `--annotate` draws each ref and box |
-| Recording | `record start out.mp4 [--fps 30]` … actions … `record stop --strip` |
-| Look at a video | `frames video.mp4 [out.png] [--fps 4] [--crop X,Y,W,H]`: grid of timestamped frames (max 48); `--crop` enlarges one region. `--rate` prints distinct frames/s per burst of motion instead |
-| Compare images | `diff before.png after.png [--out marked.png] [--threshold N]`; exit 1 when they differ |
-| Layout audit | `audit --profile desktop` for the current size |
-| Every size at once | `sweep [--profiles compact,laptop] [--out DIR]` |
+| Goal               | Command                                                                                                                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accessibility tree | `tree [-i]`, `find SELECTOR`, add `--json` for machine output                                                                                                                             |
+| Windows            | `windows` lists them (`*` = active), `window main` switches                                                                                                                               |
+| Click, hover       | `click TARGET [--button 3] [--count 2] [--nth N]`, `hover TARGET`                                                                                                                         |
+| Keyboard           | `key Tab shift+Tab Return Escape ctrl+k` (xdotool key names), `type "text"`                                                                                                               |
+| Drag               | `drag SOURCE TARGET`: press, move in steps, release (panel tabs between docks, dock resize handles as `X,Y`)                                                                              |
+| Scroll             | `scroll [TARGET] --dy 5` (wheel steps, positive is down; `--dx` sideways)                                                                                                                 |
+| Window size        | `resize 1024x640` (logical px; the session `--scale` is applied)                                                                                                                          |
+| Wait               | `wait SELECTOR [--gone] [--timeout 10]`, `settle` (`settled`, `animating` or `unsettled`)                                                                                                 |
+| Screenshot         | `shot out.png [--annotate]`; `--annotate` draws each ref and box                                                                                                                          |
+| Recording          | `record start out.mp4 [--fps 30]` … actions … `record stop --strip`                                                                                                                       |
+| Look at a video    | `frames video.mp4 [out.png] [--fps 4] [--crop X,Y,W,H]`: grid of timestamped frames (max 48); `--crop` enlarges one region. `--rate` prints distinct frames/s per burst of motion instead |
+| Compare images     | `diff before.png after.png [--out marked.png] [--threshold N]`; exit 1 when they differ                                                                                                   |
+| Layout audit       | `audit --profile desktop` for the current size                                                                                                                                            |
+| Every size at once | `sweep [--profiles compact,laptop] [--out DIR]`                                                                                                                                           |
 
 **Targets:** a ref (`e12`), a selector, or `X,Y` in window pixels. Selectors: `role`, `role:text` (case-insensitive substring of the name), `role=Exact name`, `role~regex`; an empty role matches any (`:Send`). Roles are AT-SPI names; the client uses `button` (title-bar and panel actions, Send/Stop), `page tab` (dock rail tabs named after their panel, and centre conversation tabs), `list item` (conversations, tool calls), `menu item` (context menus), `entry` (the composer and the Filter field) and `log` (the transcript, Logs). A ref is re-found by its role/name path, so after the UI changes a ref may report as stale. Run `tree` again then.
 
@@ -70,22 +70,22 @@ Typing into the composer is safe. Pressing Enter or clicking `Send` creates a co
 
 `sweep` resizes the window through the profiles, with the pointer parked outside it, and writes per profile a screenshot, an annotated screenshot (findings boxed in red) and the findings, plus `contact.png` (all sizes) and `report.json`, to `packages/desktop-gpui/target/ui-driver/sweeps/` or `--out`. Read `contact.png` first, then the annotated image of each profile with findings.
 
-| Profile | Logical size |
-| --- | --- |
-| `compact` | 720×480 |
-| `small` | 1024×640 |
-| `laptop` | 1280×800 |
-| `desktop` | 1440×900 |
-| `wide` | 1920×1080 |
+| Profile   | Logical size |
+| --------- | ------------ |
+| `compact` | 720×480      |
+| `small`   | 1024×640     |
+| `laptop`  | 1280×800     |
+| `desktop` | 1440×900     |
+| `wide`    | 1920×1080    |
 
 Every profile uses a 24 px minimum target.
 
-| Rule | Means | Usually fix by |
-| --- | --- | --- |
-| `unlabeled` | Interactive element, or a list, menu or other group of controls, without an accessible name | `.aria_label(..)` on the component |
-| `overlap` | Two interactive elements collide by more than the 4 px focus-ring margin that button hosts may share. One may be completely hidden by the other: check the annotated image | Responsive layout at that size |
-| `cut-off` | Pushed past the window's left or right edge rather than clipped by a container (vertical overflow is normal scrolling) | Wrapping, shrinking or collapsing |
-| `small-target` | Element's full bounds are below 24 px | Larger hit area |
+| Rule           | Means                                                                                                                                                                      | Usually fix by                     |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `unlabeled`    | Interactive element, or a list, menu or other group of controls, without an accessible name                                                                                | `.aria_label(..)` on the component |
+| `overlap`      | Two interactive elements collide by more than the 4 px focus-ring margin that button hosts may share. One may be completely hidden by the other: check the annotated image | Responsive layout at that size     |
+| `cut-off`      | Pushed past the window's left or right edge rather than clipped by a container (vertical overflow is normal scrolling)                                                     | Wrapping, shrinking or collapsing  |
+| `small-target` | Element's full bounds are below 24 px                                                                                                                                      | Larger hit area                    |
 
 Judge findings against your change: a new `overlap` or `cut-off` is a regression. Report counts per profile before and after, and look at the images, because the audit sees only elements in the tree.
 
@@ -109,13 +109,13 @@ Needs Linux. Ubuntu: `apt install xvfb xdotool imagemagick dbus at-spi2-core pyt
 
 This skill improves through use. When it misled you, lacked something you needed, or cost you time, fix it before you finish, so the next agent does not pay again. Keep it small: every agent reads all of `SKILL.md` on every QA task.
 
-| You learned | Do |
-| --- | --- |
+| You learned                                                      | Do                                                                                                                                                              |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The driver has a bug or lacks a capability, and the fix is small | Fix `scripts/uidriver.py`, add a test to `scripts/test_uidriver.py`, and update the command table if the interface changed. A fixed tool needs no warning text. |
-| Text in this skill is wrong or misled you | Correct it in place. |
-| A way of using the driver that holds for any view | One or two sentences in the section of `SKILL.md` it belongs to. |
-| A quirk of one view or flow | An entry in [learnings.md](learnings.md), in the format at its top. |
-| A defect in the client or the daemon | Report it to the user. If agents need a workaround until it is fixed, also add a learnings entry, to be deleted with the fix. |
+| Text in this skill is wrong or misled you                        | Correct it in place.                                                                                                                                            |
+| A way of using the driver that holds for any view                | One or two sentences in the section of `SKILL.md` it belongs to.                                                                                                |
+| A quirk of one view or flow                                      | An entry in [learnings.md](learnings.md), in the format at its top.                                                                                             |
+| A defect in the client or the daemon                             | Report it to the user. If agents need a workaround until it is fixed, also add a learnings entry, to be deleted with the fix.                                   |
 
 - Record only what you confirmed by running it, not guesses or failures you could not reproduce.
 - Replace before you add: change the sentence or entry that already covers the topic, and delete what has gone stale (a workaround for something now fixed, a sentence the driver no longer matches).
