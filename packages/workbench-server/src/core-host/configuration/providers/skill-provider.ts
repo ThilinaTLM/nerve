@@ -36,7 +36,7 @@ const shadowed = (by: string): Diagnostic => ({
  */
 export function skillProvider(options: {
   storageHome: string;
-  /** Skills that ship with Nerve (its own and the agent-browser ones). */
+  /** Skills that ship with Nerve or a browser CLI (agent-browser, bvl). */
   builtin(): readonly Skill[];
   /** Project and user skills wait for the user's approval of their exact content. */
   trust: ProjectSkillTrust;

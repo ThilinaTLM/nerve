@@ -5,6 +5,7 @@ import {
   skillSourceOrder,
   sortBySkillSource,
   type AvailableSkill,
+  type SkillOverrideKind,
   type SkillSource,
 } from "@nervekit/contracts/skills";
 export type { AvailableSkill, SkillSource };
@@ -26,7 +27,7 @@ export function sourcesForScope(scope: SkillScope): SkillSource[] {
 export type SkillEntry = {
   skill: AvailableSkill;
   source: SkillSource;
-  kind: "file" | "nerve" | "agentBrowser";
+  kind: SkillOverrideKind;
   /** Effective value at the scope being edited. */
   enabled: boolean;
   /** Set at the scope being edited rather than inherited. */

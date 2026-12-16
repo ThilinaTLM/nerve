@@ -9,7 +9,7 @@ Open **Settings** from the title bar to find every preference in one place. This
 
 ## One surface, two layers
 
-Settings is one page, opened from the title bar. When a project is open, the pages that can differ per project (**General**, **Tools**, **Skills**, **Extensions**, **MCP servers**) show a **User** column and a column named after the project. The User switch applies in every project; the project switch applies there only and can be shared through the repository. Setting a project switch back to the User value clears the override, and anything left unset follows your user settings. Lists are grouped Project, then User, then other sources such as Agent Browser and extensions, then Built-in. Built-in items can be switched at both levels; items a project defines have only the project switch.
+Settings is one page, opened from the title bar. When a project is open, the pages that can differ per project (**General**, **Tools**, **Skills**, **Extensions**, **MCP servers**) show a **User** column and a column named after the project. The User switch applies in every project; the project switch applies there only and can be shared through the repository. Setting a project switch back to the User value clears the override, and anything left unset follows your user settings. Lists are grouped Project, then User, then other sources such as Agent Browser, Browser Valet and extensions, then Built-in. Built-in items can be switched at both levels; items a project defines have only the project switch.
 
 Without an open project the page shows only the User column. Phones show a small subset; see [Phone and remote access](/operations/lan-mobile/#what-the-phone-shows).
 
@@ -38,7 +38,7 @@ There are no separate Trust, Launch, or Instructions files pages. Review decisio
 ### Capabilities
 
 - **Tools** lists the core tools: Bash (background-command behavior), Python, [Quick script](/guides/quick-script/), Web fetch, Sub-agents, and Plan review. Quick script is on by default and lists the namespaces that are usable. Web search, Jira, Confluence, diagrams, and image generation are set up in their extensions.
-- **Skills** lists your, project, built-in, and Agent Browser skills. See [Skills and project resources](/guides/skills-and-resources/).
+- **Skills** lists your, project, built-in, Agent Browser and Browser Valet skills, with links to install the browser CLIs that are missing. See [Skills and project resources](/guides/skills-and-resources/).
 - **MCP servers** lists the servers in your `mcp.json` and the project's. **Add MCP server** offers a form or pasted JSON, and each server shows its tools after a connection test. See [MCP servers](/integrations/mcp/).
 - **Extensions** lists the five built-in extensions (Web Search, Atlassian, Diagrams, Image generation, Image explanation) and the extensions you installed. Each row has User and project switches; open one to see a problem and its fix, add accounts, change its settings, see its **Features**, and review or revoke consent. The page re-reads extension folders when you open it, and **Reload** does so again. A project's extension file is ignored until you trust it. See [Extensions](/integrations/extensions/).
 

@@ -40,7 +40,7 @@ import type {
   CredentialKeyService,
   SignInService,
 } from "../domains/auth/index.js";
-import type { AgentBrowserSkillCatalog } from "../core-host/agent-browser-skills.js";
+import type { CliSkillCatalog } from "../core-host/cli-skills.js";
 import type { ProviderCatalogStore } from "../domains/providers/index.js";
 import type { StorageUsageService } from "../domains/storage/index.js";
 import type { LatestReleaseService } from "../domains/status/latest-release-service.js";
@@ -87,7 +87,8 @@ export interface AdapterInfrastructure {
   signIn: SignInService;
   subscriptionUsage: SubscriptionUsageService;
   nerveSkills: NerveSkillCatalog;
-  agentBrowserSkills: AgentBrowserSkillCatalog;
+  agentBrowserSkills: CliSkillCatalog;
+  browserValetSkills: CliSkillCatalog;
   performanceDiagnostics: PerformanceDiagnosticsPort;
   applicationConfiguration: ApplicationConfigurationSnapshot;
   tunnel: TunnelService;

@@ -20,6 +20,7 @@ import {
   type LeadSettingsOverrides,
   type CompleteChildSettings,
 } from "./schemas.js";
+import { skillOverrideKinds, type SkillOverrideKind } from "../skills/skill.js";
 
 export type ConfigurationSource = z.infer<typeof configurationSourceSchema>;
 export type FieldProvenance = z.infer<typeof fieldProvenanceSchema>;
@@ -35,7 +36,7 @@ export interface ResolutionOptions {
   appliedProfile?: AppliedProfile | null;
   frozenDefaults?: CompleteChildSettings;
   launch?: z.infer<typeof childLaunchOverridesSchema>;
-  eligibleSkills?: Partial<Record<"file" | "nerve" | "agentBrowser", string[]>>;
+  eligibleSkills?: Partial<Record<SkillOverrideKind, string[]>>;
   /** MCP servers defined for the conversation's project after precedence (user and project files). */
   eligibleMcpServers?: string[];
   /** Inject the existing model-catalog clamp; required when checking model compatibility. */
@@ -66,10 +67,16 @@ const builtin: LeadSettingsOverrides = {
     subagents: { enabled: false },
   },
   skills: {
-    defaults: { file: true, nerve: false, agentBrowser: false },
+    defaults: {
+      file: true,
+      nerve: false,
+      agentBrowser: false,
+      browserValet: false,
+    },
     file: {},
     nerve: {},
     agentBrowser: {},
+    browserValet: {},
   },
 };
 function parts(pointer: string): string[] {
@@ -182,7 +189,7 @@ export function resolveAgentConfiguration(
   const result: ResolutionResult = {
     settings: {
       tools: { python_exec: { settings: {} } },
-      skills: { file: {}, nerve: {}, agentBrowser: {} },
+      skills: { file: {}, nerve: {}, agentBrowser: {}, browserValet: {} },
     },
     provenance: {},
     diagnostics: [],
@@ -198,9 +205,9 @@ export function resolveAgentConfiguration(
       };
     }
   // Named decisions and source defaults compete within each layer, not as generic object leaves.
-  for (const source of ["file", "nerve", "agentBrowser"] as const) {
+  for (const source of skillOverrideKinds) {
     const names = options.frozenDefaults
-      ? Object.keys(options.frozenDefaults.skills[source])
+      ? Object.keys(options.frozenDefaults.skills[source] ?? {})
       : [
           ...new Set(
             options.eligibleSkills?.[source] ??
@@ -335,10 +342,10 @@ export function freezeChildPreferences(
   if (result.diagnostics.some((d) => d.code === "unsupported-reasoning"))
     throw new Error("Unsupported child launch reasoning");
   const frozen = completeChildSettingsSchema.parse(result.settings);
-  for (const source of ["file", "nerve", "agentBrowser"] as const) {
+  for (const source of skillOverrideKinds) {
     const eligible = new Set(options.eligibleSkills?.[source] ?? []);
     frozen.skills[source] = Object.fromEntries(
-      Object.entries(frozen.skills[source]).filter(([name]) =>
+      Object.entries(frozen.skills[source] ?? {}).filter(([name]) =>
         eligible.has(name),
       ),
     );

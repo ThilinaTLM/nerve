@@ -6,6 +6,7 @@ import type { LeadSettingsOverrides } from "@nervekit/contracts/agent-configurat
 import type { ConfigurationPreviewInput } from "@nervekit/conversation-core";
 import type { ToolDefinition } from "@nervekit/tools/catalog";
 import type { Skill } from "@nervekit/harness/resources";
+import type { SkillOverrideKind } from "@nervekit/contracts/skills";
 import type { AgentConfigurationService } from "../../infrastructure/configuration/agent-configuration/agent-configuration-service.js";
 import { loadHarnessResources } from "./resource-loader.js";
 import { buildNerveSystemPrompt } from "./nerve-system-prompt.js";
@@ -44,6 +45,7 @@ export function scopedTurnResources(options: {
   ): Promise<ToolDefinition[]>;
   nerveSkills(): readonly Skill[];
   agentBrowserSkills(): readonly Skill[];
+  browserValetSkills(): readonly Skill[];
   /** Project skills reach the agent only after the user approved them. */
   projectSkillTrust: ProjectSkillTrust;
   hasChildren(id: string): boolean;
@@ -162,7 +164,7 @@ export function scopedTurnResources(options: {
           ? `\n\nWrite the plan under: ${join(options.home, "data", "plans")}`
           : ""),
     }));
-    const enabled = (source: "file" | "nerve" | "agentBrowser") =>
+    const enabled = (source: SkillOverrideKind) =>
       Object.entries(settings.skills?.[source] ?? {})
         .filter(([, enabled]) => enabled)
         .map(([name]) => name);
@@ -177,9 +179,11 @@ export function scopedTurnResources(options: {
         },
         nerveSkills: options.nerveSkills(),
         agentBrowserSkills: options.agentBrowserSkills(),
+        browserValetSkills: options.browserValetSkills(),
         enabledFileSkillNames: enabled("file"),
         enabledNerveSkillNames: enabled("nerve"),
         enabledAgentBrowserSkillNames: enabled("agentBrowser"),
+        enabledBrowserValetSkillNames: enabled("browserValet"),
         disabledSkillNames: Object.entries(settings.skills?.file ?? {})
           .filter(([, enabled]) => !enabled)
           .map(([name]) => name),

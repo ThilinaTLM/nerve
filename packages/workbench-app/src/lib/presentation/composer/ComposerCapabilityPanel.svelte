@@ -16,10 +16,11 @@ import {
 import { Button } from "@nervekit/ui-kit/components/ui/button";
 import { Skeleton } from "@nervekit/ui-kit/components/ui/skeleton";
 import { Switch } from "@nervekit/ui-kit/components/ui/switch";
-import type {
-  CapabilityKind,
-  CapabilityRow,
-  ComposerCapabilities,
+import {
+  skillGroupIcon,
+  type CapabilityKind,
+  type CapabilityRow,
+  type ComposerCapabilities,
 } from "./composer-capabilities.svelte.js";
 
 /** One capability list (skills or sub-agents), shared by the toolbar
@@ -193,6 +194,7 @@ onMount(() => capabilities.props.onRefresh?.());
     items={rows}
     bind:query
     ariaLabel={section.title}
+    groupIcon={kind === "skills" ? skillGroupIcon : undefined}
     placeholder={`Search ${noun}`}
     isSelected={(row) => row.enabled}
     isDisabled={(row) => capabilities.rowDisabled(row)}

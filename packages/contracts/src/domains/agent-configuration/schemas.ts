@@ -115,6 +115,9 @@ const sourceDefaults = z
     agentBrowser: z
       .boolean()
       .meta({ description: "Default for agent-browser skills." }),
+    browserValet: z
+      .boolean()
+      .meta({ description: "Default for Browser Valet (bvl) skills." }),
   })
   .meta({ description: sourceDefaultsDescription });
 const skills = capabilitySkillsSchema
@@ -128,7 +131,7 @@ const skills = capabilitySkillsSchema
   .strict()
   .meta({
     description:
-      "Per-skill overrides by source (`file`, `nerve`, `agentBrowser`) and source defaults.",
+      "Per-skill overrides by source (`file`, `nerve`, `agentBrowser`, `browserValet`) and source defaults.",
   });
 const mcpServersDescription =
   "Which MCP servers the agent may use, by server name. A named entry beats `defaults`; a server with no decision follows its own `enabled` in mcp.json (default on).";
@@ -290,7 +293,14 @@ export const completeChildSettingsSchema = childSettingsOverridesSchema.extend({
   cacheWarming: cacheWarming.optional(),
   toolOutputClearing: toolOutputClearing.optional(),
   tools: completeTools,
-  skills: capabilitySkillsSchema.extend({ defaults: sourceDefaults }).strict(),
+  // `browserValet` is optional: configurations frozen before that source existed omit it.
+  skills: capabilitySkillsSchema
+    .extend({
+      defaults: sourceDefaults.extend({
+        browserValet: sourceDefaults.shape.browserValet.optional(),
+      }),
+    })
+    .strict(),
   // Optional: configurations frozen before MCP settings existed omit it.
   mcpServers: mcpServers.optional(),
 });
@@ -309,7 +319,7 @@ const profileSettingsOverridesSchema = leadSettingsOverridesSchema.extend({
     .strict()
     .meta({
       description:
-        "Per-skill overrides by source (`file`, `nerve`, `agentBrowser`). Profiles cannot set `defaults`.",
+        "Per-skill overrides by source (`file`, `nerve`, `agentBrowser`, `browserValet`). Profiles cannot set `defaults`.",
     })
     .optional(),
   mcpServers: z

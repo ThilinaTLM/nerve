@@ -72,4 +72,4 @@ Skills written by the user are on by default. Built-in Nerve skills (other than 
 }
 ```
 
-`file` covers skills from files, `nerve` built-in skills, `agentBrowser` Agent Browser guidance. `skills.defaults` (`{ "file": true, "nerve": false, "agentBrowser": false }`) sets the default per source. A profile can turn single skills on or off but cannot set `defaults`. Users usually toggle skills in Settings → Skills.
+`file` covers skills from files, `nerve` built-in skills, `agentBrowser` Agent Browser guidance, `browserValet` Browser Valet guidance (names start with `bvl-`). `skills.defaults` (`{ "file": true, "nerve": false, "agentBrowser": false, "browserValet": false }`) sets the default per source. A profile can turn single skills on or off but cannot set `defaults`. Users usually toggle skills in Settings → Skills.

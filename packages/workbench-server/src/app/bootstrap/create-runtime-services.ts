@@ -55,7 +55,7 @@ import {
 import type { InitializedStorage } from "../../infrastructure/storage-bootstrap/index.js";
 import type { ResourceLimits } from "@nervekit/contracts/settings";
 import type { NerveSkillCatalog } from "../../builtin-skills/index.js";
-import type { AgentBrowserSkillCatalog } from "../../core-host/agent-browser-skills.js";
+import type { CliSkillCatalog } from "../../core-host/cli-skills.js";
 import { CoreScratchNoteService } from "../../core-host/scratch-note.service.js";
 import { ExtensionStore } from "../../core-host/extensions/extension-store/extension-store.js";
 import { createConversationCore } from "./create-conversation-core.js";
@@ -86,7 +86,8 @@ export interface RuntimeDeps {
   subscriptionUsage: SubscriptionUsageService;
   logger: ApplicationLogger;
   nerveSkills: NerveSkillCatalog;
-  agentBrowserSkills: AgentBrowserSkillCatalog;
+  agentBrowserSkills: CliSkillCatalog;
+  browserValetSkills: CliSkillCatalog;
   performanceDiagnostics: PerformanceDiagnosticsPort;
   resources: ResourceLimits & { controlWorkConcurrency: number };
   /** The extensions this home serves; default: the built-ins plus the home's and projects' installed extensions behind the host's trust gate. */
@@ -515,6 +516,7 @@ export function createRuntimeServices(deps: RuntimeDeps) {
               storageHome: storage.paths.home,
               nerveSkills: deps.nerveSkills.skills,
               agentBrowserSkills: deps.agentBrowserSkills.skills,
+              browserValetSkills: deps.browserValetSkills.skills,
               projectSkills: {
                 trust: createProjectSkillTrust(conversationCore.trust),
                 projectId: scope.projectId,

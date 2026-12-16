@@ -82,6 +82,7 @@ void test("actual server shutdown finalizes Activity and every outer resource af
         throw skillsFailure;
       },
     },
+    browserValetSkills: { shutdown: async () => {} },
     subscriptionUsage: {
       stop: () => {
         order.push("usage");
@@ -157,6 +158,7 @@ void test("successful server cleanup is idempotent and returns the same drain pr
         order.push("skills");
       },
     },
+    browserValetSkills: { shutdown: async () => {} },
     subscriptionUsage: {
       stop: () => {
         order.push("usage");

@@ -1,4 +1,7 @@
-import type { AvailableSkill } from "@nervekit/contracts/skills";
+import type {
+  AvailableSkill,
+  SkillOverrideKind,
+} from "@nervekit/contracts/skills";
 import type { ModelInfo } from "$lib/api";
 import type {
   AccountOptions,
@@ -13,10 +16,7 @@ export type ProfileEditContext = {
   permissionOptions: { value: string; label: string; detail?: string }[];
   skills: AvailableSkill[];
   /** Effective settings for this page scope, including inherited source defaults. */
-  skillEnabled: (
-    source: "file" | "nerve" | "agentBrowser",
-    name: string,
-  ) => boolean;
+  skillEnabled: (source: SkillOverrideKind, name: string) => boolean;
   defaultPermission?: string;
   accounts: AccountOptions;
   /** The user's current value of a tool, used as the starting point for a new change. */

@@ -82,6 +82,7 @@ import type { RuntimeDeps } from "./create-runtime-services.js";
 import { cacheWarmingHost } from "./cache-warming.js";
 import {
   discoverFileSkillNames,
+  skillNames,
   resourceGenerationOf,
   referenceAvailable,
 } from "./agent-resource-capture.js";
@@ -455,6 +456,7 @@ export function createConversationCore(
       models: deps.providerCatalog.resolvedModels(),
       nerve: deps.nerveSkills.skills,
       browser: deps.agentBrowserSkills.skills,
+      browserValet: deps.browserValetSkills.skills,
       trust: core.trust.generation,
       projects: core.projects.generation,
     });
@@ -508,11 +510,7 @@ export function createConversationCore(
       if (!pending) {
         pending = discoverFileSkillNames(
           storage.projects.get(projectId)!.directory,
-          {
-            storageHome: deps.storage.paths.home,
-            nerveSkills: deps.nerveSkills.skills,
-            agentBrowserSkills: deps.agentBrowserSkills.skills,
-          },
+          deps.storage.paths.home,
         ).then((names) => void discoveredSkills.set(projectId, names));
         discoveries.set(key, pending);
       }
@@ -526,10 +524,9 @@ export function createConversationCore(
           eligibleMcpServers: projectId ? mcpServerNames.get(projectId) : [],
           eligibleSkills: {
             file: projectId ? (discoveredSkills.get(projectId) ?? []) : [],
-            nerve: deps.nerveSkills.skills.map((skill) => skill.name),
-            agentBrowser: deps.agentBrowserSkills.skills.map(
-              (skill) => skill.name,
-            ),
+            nerve: skillNames(deps.nerveSkills),
+            agentBrowser: skillNames(deps.agentBrowserSkills),
+            browserValet: skillNames(deps.browserValetSkills),
           },
           clampThinking: (model, thinking) =>
             clampAgentThinkingLevel(model, thinking, models),
@@ -614,6 +611,7 @@ export function createConversationCore(
       tools: tools.definitions,
       nerveSkills: () => deps.nerveSkills.skills,
       agentBrowserSkills: () => deps.agentBrowserSkills.skills,
+      browserValetSkills: () => deps.browserValetSkills.skills,
       projectSkillTrust: createProjectSkillTrust(trustLookup),
       hasChildren: (id) =>
         (storage.conversations.getSummary(id)?.childCount ?? 0) > 0,
@@ -648,6 +646,7 @@ export function createConversationCore(
     builtinSkills: () => [
       ...deps.nerveSkills.skills,
       ...deps.agentBrowserSkills.skills,
+      ...deps.browserValetSkills.skills,
     ],
   });
   const mcpService = createMcpService({

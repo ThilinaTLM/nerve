@@ -22,17 +22,18 @@ Effective skill discovery is first-name-wins in this order:
 3. global `<NERVE_HOME>/agent` skills;
 4. global `~/.agents/skills`;
 5. enabled Built-in Nerve skills;
-6. enabled Agent Browser skill guidance.
+6. enabled Agent Browser skill guidance;
+7. enabled Browser Valet skill guidance.
 
 Within each skills root, Nerve recursively discovers `SKILL.md`, accepts direct root `.md` files, and honors `.gitignore`, `.ignore`, and `.fdignore`. Skills require a description; directory-based names must match their parent directory and use lowercase letters, digits, and single hyphens. Invalid files are omitted with diagnostics. `disable-model-invocation: true` keeps a skill out of model-visible discovery while preserving explicit application use.
 
-Built-in Nerve and Agent Browser skills are disabled by default. The built-in **Forge** profile requires `configure-nerve`. A disabled skill contributes neither metadata nor instructions to the agent system prompt. Settings toggles do not delete source files, and changes apply to subsequent agent runs.
+Built-in Nerve, Agent Browser and Browser Valet skills are disabled by default. The built-in **Forge** profile requires `configure-nerve`. A disabled skill contributes neither metadata nor instructions to the agent system prompt. Settings toggles do not delete source files, and changes apply to subsequent agent runs.
 
-Project definitions therefore take precedence over global, built-in, and Agent Browser definitions with the same name. Built-in Nerve skills take precedence over same-named Agent Browser guidance. Inspect the Settings Skills view to see discovered scope and effective state.
+Project definitions therefore take precedence over global, built-in, and browser CLI definitions with the same name. Built-in Nerve skills take precedence over same-named Agent Browser guidance. Inspect the Settings Skills view to see discovered scope and effective state.
 
 ## Toggles and defaults
 
-Skills support per-source defaults (`file`, `nerve`, `agentBrowser`) and named exceptions. Within a layer, a named choice beats its source default; otherwise resolution continues to lower layers. File skills default on. Built-in Nerve and Agent Browser guidance default off unless scoped settings or an applied profile enable them. File skills override both, and Built-in Nerve skills override same-named Agent Browser guidance.
+Skills support per-source defaults (`file`, `nerve`, `agentBrowser`, `browserValet`) and named exceptions. Within a layer, a named choice beats its source default; otherwise resolution continues to lower layers. File skills default on. Built-in Nerve, Agent Browser and Browser Valet guidance default off unless scoped settings or an applied profile enable them. File skills override both, and Built-in Nerve skills override same-named Agent Browser guidance.
 
 The User scope supplies defaults. The Project scope writes sparse, shareable overrides to `.nerve/config/agent.json`; a conversation's own choices live in that conversation's `config/agent.json`. Applied profile recommendations yield to conversation choices, and requirements control the effective value without overwriting them. Reset removes an editable override and inherits.
 
@@ -63,7 +64,7 @@ A project `config/agent.json` stores only its own choices:
 
 Missing fields inherit. Tool configuration merges by declared fields. Accounts for Jira, Confluence, and Web Search are selected in extension settings (`extensions.json`, see [Extensions](/integrations/extensions/)); credentials are never copied into project or conversation files. Missing references stay visible with readiness diagnostics. See [Agent profiles](/reference/agent-profiles/) for requirements, health and repair, and scope paths.
 
-Agent Browser skills are prompt guidance from an external CLI, not a native browser tool.
+Agent Browser and Browser Valet skills are prompt guidance from an external CLI, not a native browser tool.
 
 ## Unsupported legacy paths
 

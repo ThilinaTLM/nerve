@@ -80,6 +80,7 @@ import { isAccessCliCommand, runAccessCli } from "./cli/access-cli.js";
 import { createHostAllowlist } from "./adapters/http/host-allowlist.js";
 import { installProtocolWebSocketUpgrade } from "./adapters/protocol/protocol-websocket.js";
 import { watchStdinForShutdown } from "./shutdown-on-stdin-close.js";
+import { initializeCliSkillCatalogs } from "./core-host/cli-skills.js";
 
 function prepareEnterpriseNetworkEnvironment(): void {
   const proxyConfigured = Boolean(
@@ -439,20 +440,10 @@ async function main() {
       context: { count: state.nerveSkills.skills.length },
     });
     const browserSkillsStartedAt = performance.now();
-    await state.agentBrowserSkills
-      .initialize()
-      .then(async () => {
-        const count = state.agentBrowserSkills.skills.length;
-        if (count > 0) {
-          await state.logger.info("Agent Browser skills initialized", {
-            durationMs: Math.round(performance.now() - browserSkillsStartedAt),
-            context: { count },
-          });
-        }
-      })
-      .catch((error) =>
-        state.logger.warn("Agent Browser skill discovery failed", { error }),
-      );
+    await initializeCliSkillCatalogs(
+      [state.agentBrowserSkills, state.browserValetSkills],
+      state.logger,
+    );
     const agentSkillsDurationMs = Math.round(
       performance.now() - agentSkillsStartedAt,
     );

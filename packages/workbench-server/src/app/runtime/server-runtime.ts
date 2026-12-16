@@ -39,7 +39,11 @@ import {
 } from "../../domains/auth/index.js";
 import { PiAiCredentialStore } from "../../domains/auth/pi-ai-credential-store.js";
 import { PiAiModelsStore } from "../../domains/auth/pi-ai-models-store.js";
-import { AgentBrowserSkillCatalog } from "../../core-host/agent-browser-skills.js";
+import {
+  agentBrowserSkillSpec,
+  browserValetSkillSpec,
+  CliSkillCatalog,
+} from "../../core-host/cli-skills.js";
 import { ProviderCatalogStore } from "../../domains/providers/index.js";
 import {
   StorageCleanupExecutor,
@@ -116,7 +120,8 @@ export interface ServerRuntime {
   signIn: SignInService;
   subscriptionUsage: SubscriptionUsageService;
   nerveSkills: NerveSkillCatalog;
-  agentBrowserSkills: AgentBrowserSkillCatalog;
+  agentBrowserSkills: CliSkillCatalog;
+  browserValetSkills: CliSkillCatalog;
   performanceDiagnostics: PerformanceDiagnosticsPort;
   applicationConfiguration: ApplicationConfigurationSnapshot;
   resourceContainment: ManagedResourceContainmentStatus;
@@ -195,7 +200,8 @@ export function composeServerRuntime(
     cacheDir: join(storage.paths.home, "cache", "usage"),
   });
   const nerveSkills = new NerveSkillCatalog();
-  const agentBrowserSkills = new AgentBrowserSkillCatalog();
+  const agentBrowserSkills = new CliSkillCatalog(agentBrowserSkillSpec);
+  const browserValetSkills = new CliSkillCatalog(browserValetSkillSpec);
   const { lifecycle, services } = RuntimeLifecycle.compose({
     storage,
     events,
@@ -205,6 +211,7 @@ export function composeServerRuntime(
     logger,
     nerveSkills,
     agentBrowserSkills,
+    browserValetSkills,
     providerCatalog,
     performanceDiagnostics,
     resources: options.resources ?? {
@@ -369,6 +376,7 @@ export function composeServerRuntime(
     subscriptionUsage,
     nerveSkills,
     agentBrowserSkills,
+    browserValetSkills,
     performanceDiagnostics,
     applicationConfiguration,
     tunnel: tunnelRuntime.tunnel,
@@ -405,6 +413,7 @@ export function composeServerRuntime(
     signIn,
     nerveSkills,
     agentBrowserSkills,
+    browserValetSkills,
     subscriptionUsage,
     performanceDiagnostics,
     resourceContainment: options.resourceContainment ?? {
