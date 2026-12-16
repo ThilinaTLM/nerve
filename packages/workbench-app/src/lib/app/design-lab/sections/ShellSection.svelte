@@ -43,6 +43,9 @@ import Shield from "@lucide/svelte/icons/shield";
 import ShieldQuestionMark from "@lucide/svelte/icons/shield-question-mark";
 import Users from "@lucide/svelte/icons/users";
 import NerveMark from "$lib/presentation/brand/NerveMark.svelte";
+import AgentBrowserMark from "$lib/presentation/brand/AgentBrowserMark.svelte";
+import BrowserValetMark from "$lib/presentation/brand/BrowserValetMark.svelte";
+import NerveSkillMark from "$lib/presentation/brand/NerveSkillMark.svelte";
 import MaintenanceProgressView from "$lib/presentation/maintenance/MaintenanceProgressView.svelte";
 import {
   PanelHeader,
@@ -1084,6 +1087,20 @@ function openWhileVisible(
     >
       <NerveMark class="size-5 text-foreground" label="Nerve" />
       <NerveMark class="size-16 text-primary" label="Nerve" />
+    </GallerySpecimen>
+
+    <GallerySpecimen
+      title="Skill source marks"
+      source="presentation/brand/AgentBrowserMark, BrowserValetMark, NerveSkillMark"
+      usage="2 files · settings, composer"
+      description="Agent Browser, Browser Valet and built-in Nerve skills: group captions of Settings › Skills and the composer skills menu (size-3), and a large reference; inherit currentColor."
+    >
+      <AgentBrowserMark class="size-3 text-muted-foreground" />
+      <BrowserValetMark class="size-3 text-muted-foreground" />
+      <NerveSkillMark class="size-3 text-muted-foreground" />
+      <AgentBrowserMark class="size-16" />
+      <BrowserValetMark class="size-16" />
+      <NerveSkillMark class="size-16" />
     </GallerySpecimen>
   </GalleryGroup>
   <GalleryGroup title="Shared presentation">

@@ -1591,6 +1591,7 @@ CommandList
   ariaLabel: string
   autofocus?: boolean | undefined
   empty?: string | Snippet<[]> | undefined
+  groupIcon?: ((group: string) => Component<{ class?: string | undefined; "aria-hidden"?: "true" | undefined; }, {}, string> | undefined) | undefined
   icon?: Snippet<[Item]> | undefined
   isDisabled?: ((item: Item) => boolean) | undefined
   isSelected?: ((item: Item) => boolean) | undefined
