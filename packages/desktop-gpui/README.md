@@ -2,7 +2,7 @@
 
 An experimental native Nerve client built with Rust and [GPUI](https://gpui.rs), the UI framework behind Zed. It talks to the daemon over the same Nerve Protocol v1 the web app uses, so the daemon needs no changes. Like the Electron shell, it uses the home's running daemon or starts its own: `node packages/workbench-server/dist/main.js` in a delegated systemd scope on Linux, with `NERVE_SHUTDOWN_ON_STDIN_CLOSE=1`, so the daemon shuts down when the client exits.
 
-Scope so far: a workspace like the Electron app's (three docks of movable, resizable panels around conversation tabs), a live transcript, and a prompt composer (send, stop, start a new conversation). The layout and design system are described in [docs/design-system.md](docs/design-system.md); `docs/design-system-demo.html` is the HTML mock it was approved from.
+Scope so far: a workspace like the Electron app's (three docks of movable, resizable panels around conversation tabs), a live transcript, and the web app's prompt composer: agent profile, model and reasoning level, permissions, skills and sub-agent pickers; `/` commands and `@` mention completion; attachments (paths, pasted images); dictation; queued prompts; prompt suggestions; the Agents / Commands activity chips; and context usage with compaction. The layout and design system are described in [docs/design-system.md](docs/design-system.md); `docs/design-system-demo.html` is the HTML mock it was approved from.
 
 ```sh
 pnpm gpui:dev --slot 3                      # build, prepare data/storage-3, run (like `pnpm desktop:dev`)
@@ -21,13 +21,13 @@ It is a separate Cargo workspace because GPUI tracks the newest stable Rust (`ru
 
 ## Crates
 
-| Crate             | Responsibility                                                                                                                                                                                                                         |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nerve-contracts` | Rust types for the wire and domain contracts, generated from `packages/contracts`. Never edit `src/generated.rs`.                                                                                                                      |
-| `nerve-codegen`   | Turns `nerve-contracts/schema/contracts.schema.json` into `generated.rs` with typify.                                                                                                                                                  |
-| `nerve-client`    | Daemon discovery (`daemon.json`, `secrets/daemon-token`), starting an owned daemon when none is healthy, the `/ws/conversations` session (handshake, heartbeat, reconnect), typed RPC and stream/notice delivery. No GPUI; the API is executor-agnostic.                              |
-| `nerve-ui`        | The design system (docs/design-system.md): semantic colour tokens derived from the ui-kit themes, rem-based sizes and type roles, Lucide icons, Outfit, `ButtonLike` and the components on it, `ContextMenu`, a multi-line `TextArea`. |
-| `nerve-app`       | The `nerve-gpui` binary: app state, transcript model, Markdown, the shell (title bar, docks of movable panels, centre tabs, status bar), the panels and the thread and composer views.                                                 |
+| Crate             | Responsibility                                                                                                                                                                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nerve-contracts` | Rust types for the wire and domain contracts, generated from `packages/contracts`. Never edit `src/generated.rs`.                                                                                                                                        |
+| `nerve-codegen`   | Turns `nerve-contracts/schema/contracts.schema.json` into `generated.rs` with typify.                                                                                                                                                                    |
+| `nerve-client`    | Daemon discovery (`daemon.json`, `secrets/daemon-token`), starting an owned daemon when none is healthy, the `/ws/conversations` session (handshake, heartbeat, reconnect), typed RPC and stream/notice delivery. No GPUI; the API is executor-agnostic. |
+| `nerve-ui`        | The design system (docs/design-system.md): semantic colour tokens derived from the ui-kit themes, rem-based sizes and type roles, Lucide icons, Outfit, `ButtonLike` and the components on it, `ContextMenu`, a multi-line `TextArea`.                   |
+| `nerve-app`       | The `nerve-gpui` binary: app state, transcript model, Markdown, the shell (title bar, docks of movable panels, centre tabs, status bar), the panels and the thread and composer views.                                                                   |
 
 ## Contracts
 
@@ -55,7 +55,8 @@ Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucid
 
 ## Known gaps
 
-- No text selection or copy in the transcript, no approvals or question answering, no attachments, and no model picker.
+- No text selection or copy in the transcript, and no approvals or question answering.
+- Composer: `@` mentions are highlighted text, not chips; skills and tools that are off are inserted without turning them on (the web's "Enable & insert"); the History view, quote-from-transcript and the compact (narrow) toolbar are not built. Dictation needs the ALSA dev headers to build (`libasound2-dev`).
 - The open conversation is the only subscribed stream. Other conversations update through `conversation.changed` notices.
 - The composer does not yet scroll its caret into view once it grows past its maximum height.
 - The owned daemon is not restarted after a crash or checked for a version match; the window shows that it stopped.

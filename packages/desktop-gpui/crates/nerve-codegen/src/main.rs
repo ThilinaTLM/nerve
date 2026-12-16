@@ -98,6 +98,8 @@ fn rustfmt(source: &str) -> Result<String> {
 fn relax(value: &mut Value) {
     match value {
         Value::Object(map) => {
+            // Tuples (`items` as a list) keep their length: typify needs it.
+            let tuple = map.get("items").is_some_and(Value::is_array);
             for key in [
                 "pattern",
                 "format",
@@ -110,7 +112,9 @@ fn relax(value: &mut Value) {
                 "propertyNames",
                 "maxProperties",
             ] {
-                map.remove(key);
+                if !(tuple && matches!(key, "minItems" | "maxItems")) {
+                    map.remove(key);
+                }
             }
             if map.get("additionalProperties") == Some(&Value::Bool(false)) {
                 map.remove("additionalProperties");
@@ -202,7 +206,15 @@ fn hoist_in(schema: &mut Value, context: &str, hoisted: &mut Vec<(String, Value)
                     && ["properties", "oneOf", "anyOf", "enum", "const"]
                         .iter()
                         .any(|k| child.get(*k).is_some());
-                if inline {
+                if let Some(member) = nullable_member(child).filter(|_| inline) {
+                    // `T | null`: hoist T and keep the null alternative here,
+                    // or typify names the option and its object alike.
+                    let schema = std::mem::replace(
+                        member,
+                        serde_json::json!({ "$ref": format!("#/definitions/{name}") }),
+                    );
+                    hoisted.push((name, schema));
+                } else if inline {
                     let schema = std::mem::replace(
                         child,
                         serde_json::json!({ "$ref": format!("#/definitions/{name}") }),
@@ -226,6 +238,26 @@ fn hoist_in(schema: &mut Value, context: &str, hoisted: &mut Vec<(String, Value)
     if let Some(items) = schema.get_mut("items") {
         hoist_in(items, &format!("{context}Item"), hoisted);
     }
+}
+
+/// The non-null member of an inline `anyOf: [T, {type: null}]` whose T is an
+/// object or union.
+fn nullable_member(schema: &mut Value) -> Option<&mut Value> {
+    let Some(Value::Array(members)) = schema.get_mut("anyOf") else {
+        return None;
+    };
+    if members.len() != 2 {
+        return None;
+    }
+    let null_at = members
+        .iter()
+        .position(|m| m.get("type") == Some(&Value::String("null".into())))?;
+    let member = &mut members[1 - null_at];
+    let named = member.get("$ref").is_none()
+        && ["properties", "oneOf", "anyOf"]
+            .iter()
+            .any(|k| member.get(*k).is_some());
+    named.then_some(member)
 }
 
 /// The property that is a distinct string `const` in every variant: the union's tag.

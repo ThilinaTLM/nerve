@@ -9,10 +9,12 @@ mod connection;
 mod daemon;
 mod discovery;
 mod envelope;
+mod http;
 
-pub use connection::{Client, ClientError, ClientEvent, StreamCursor, StreamEvent};
+pub use connection::{Channel, Client, ClientError, ClientEvent, StreamCursor, StreamEvent};
 pub use daemon::{Daemon, DaemonLaunch, OwnedDaemon, checkout_server_main, ensure_daemon};
 pub use discovery::{DaemonTarget, default_home};
+pub use http::{ATTACHMENT_MAX_BYTES, TranscriptionError, transcribe, upload_attachment};
 pub use nerve_contracts as contracts;
 
 /// Generates a prefixed id like the web app's `createId` (`conv_…`, `input_…`).

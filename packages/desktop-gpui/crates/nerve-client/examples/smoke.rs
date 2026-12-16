@@ -15,7 +15,7 @@ use nerve_client::contracts::{
     ConversationGetHistoryParams, ConversationGetSnapshotParams, ConversationListParams,
     ProjectListParams,
 };
-use nerve_client::{Client, ClientError, ClientEvent, DaemonTarget, default_home};
+use nerve_client::{Channel, Client, ClientError, ClientEvent, DaemonTarget, default_home};
 
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
@@ -26,7 +26,7 @@ fn main() -> anyhow::Result<()> {
         .iter()
         .position(|arg| arg == "--conversation")
         .and_then(|i| rest.get(i + 1).cloned());
-    let (client, mut events) = Client::connect(DaemonTarget::new(home));
+    let (client, mut events) = Client::connect(DaemonTarget::new(home), Channel::Conversations);
     futures::executor::block_on(async move {
         while let Some(event) = events.next().await {
             match event {

@@ -3,9 +3,19 @@ mod button;
 mod context_menu;
 mod group_label;
 mod list_item;
+mod picker;
+mod popover;
+mod segmented_control;
+mod switch;
 
 pub use badge::{Badge, StatusDot};
 pub use button::{Button, ButtonLike, ButtonStyle, Disclosure, Divider, IconButton};
 pub use context_menu::{ContextMenu, MenuEntry};
 pub use group_label::GroupLabel;
 pub use list_item::ListItem;
+pub use picker::{
+    Picker, PickerEvent, PickerItem, PickerMode, PickerSection, PickerSwitch, PickerTrigger,
+};
+pub use popover::{Popover, PopoverPlacement};
+pub use segmented_control::{SegmentOption, SegmentedControl};
+pub use switch::Switch;

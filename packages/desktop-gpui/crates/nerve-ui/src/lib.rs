@@ -27,13 +27,14 @@ pub use assets::{Assets, load_fonts};
 pub use icon::{Icon, IconName, Spinner};
 pub use label::{Label, TextColor};
 pub use style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, v_flex};
+pub use text_area::{NavKey, TextArea, TextAreaEvent};
 pub use theme::{ActiveTheme, Theme, ThemeId, Tone, set_theme};
 
 /// Everything a view usually needs.
 pub mod prelude {
     pub use crate::components::*;
     pub use crate::{
-        ActiveTheme, ControlSize, Elevation, Icon, IconName, IconSize, Label, Spinner, StyledExt,
-        TextColor, TextRole, Tone, h_flex, v_flex,
+        ActiveTheme, ControlSize, Elevation, Icon, IconName, IconSize, Label, NavKey, Spinner,
+        StyledExt, TextArea, TextAreaEvent, TextColor, TextRole, Tone, h_flex, v_flex,
     };
 }

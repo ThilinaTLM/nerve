@@ -75,6 +75,24 @@ pub struct StreamCursor {
     pub processed_seq: u64,
 }
 
+/// The daemon's two protocol channels. Conversation state and agent
+/// configuration live on `Conversations`; project tools (mention search,
+/// profiles, providers, prompt suggestions, dictation) on `Workbench`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel {
+    Conversations,
+    Workbench,
+}
+
+impl Channel {
+    fn path(self) -> &'static str {
+        match self {
+            Channel::Conversations => "/ws/conversations",
+            Channel::Workbench => "/ws/workbench",
+        }
+    }
+}
+
 enum Command {
     Request {
         method: &'static str,
@@ -93,17 +111,20 @@ pub struct Client {
 impl Client {
     /// Starts the connection on a background thread. Events (including
     /// connection state) arrive on the returned receiver.
-    pub fn connect(target: DaemonTarget) -> (Client, fmpsc::UnboundedReceiver<ClientEvent>) {
+    pub fn connect(
+        target: DaemonTarget,
+        channel: Channel,
+    ) -> (Client, fmpsc::UnboundedReceiver<ClientEvent>) {
         let (commands, command_rx) = mpsc::unbounded_channel();
         let (events, event_rx) = fmpsc::unbounded();
         std::thread::Builder::new()
-            .name("nerve-client".into())
+            .name(format!("nerve-client{}", channel.path().replace('/', "-")))
             .spawn(move || {
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()
                     .expect("tokio runtime");
-                runtime.block_on(run(target, command_rx, events));
+                runtime.block_on(run(target, channel, command_rx, events));
             })
             .expect("spawn nerve-client thread");
         (Client { commands }, event_rx)
@@ -130,6 +151,20 @@ impl Client {
         })
     }
 
+    /// Calls an operation with JSON params and result. For sparse documents
+    /// edited by JSON pointer (agent settings), where the typed form adds nothing.
+    pub async fn request_json<O: Operation>(&self, params: Value) -> Result<Value, ClientError> {
+        let (reply, rx) = oneshot::channel();
+        self.commands
+            .send(Command::Request {
+                method: O::METHOD,
+                params,
+                reply,
+            })
+            .map_err(|_| ClientError::NotConnected)?;
+        rx.await.map_err(|_| ClientError::Disconnected)?
+    }
+
     /// Replaces the set of subscribed streams (the server's model is a full set).
     pub fn subscribe(&self, cursors: Vec<StreamCursor>) {
         let _ = self.commands.send(Command::Subscribe(cursors));
@@ -151,6 +186,7 @@ enum SessionEnd {
 
 async fn run(
     target: DaemonTarget,
+    channel: Channel,
     mut commands: mpsc::UnboundedReceiver<Command>,
     events: fmpsc::UnboundedSender<ClientEvent>,
 ) {
@@ -159,7 +195,16 @@ async fn run(
     let mut backoff = Duration::from_millis(500);
     loop {
         let _ = events.unbounded_send(ClientEvent::Connecting);
-        match session(&target, &client_id, &instance_id, &mut commands, &events).await {
+        match session(
+            &target,
+            channel,
+            &client_id,
+            &instance_id,
+            &mut commands,
+            &events,
+        )
+        .await
+        {
             SessionEnd::Shutdown => return,
             SessionEnd::Lost { reason, was_ready } => {
                 if was_ready {
@@ -198,6 +243,7 @@ fn lost(reason: impl Into<String>, was_ready: bool) -> SessionEnd {
 
 async fn session(
     target: &DaemonTarget,
+    channel: Channel,
     client_id: &str,
     instance_id: &str,
     commands: &mut mpsc::UnboundedReceiver<Command>,
@@ -212,7 +258,7 @@ async fn session(
         Err(e) => return lost(format!("{e:#}"), false),
     };
     // Always loopback: the local token is only accepted from a loopback peer and Host.
-    let url = format!("ws://127.0.0.1:{}/ws/conversations", daemon.port);
+    let url = format!("ws://127.0.0.1:{}{}", daemon.port, channel.path());
     let mut request = match url.as_str().into_client_request() {
         Ok(request) => request,
         Err(e) => return lost(e.to_string(), false),

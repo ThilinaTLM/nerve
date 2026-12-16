@@ -110,7 +110,7 @@ impl Workspace {
         if let Some(rem) = layout.rem_size {
             window.set_rem_size(px(rem));
         }
-        let composer = cx.new(|cx| Composer::new(store.clone(), cx));
+        let composer = cx.new(|cx| Composer::new(store.clone(), window, cx));
         cx.observe(&store, |this, _, cx| {
             this.sync_thread_views(cx);
             cx.notify();

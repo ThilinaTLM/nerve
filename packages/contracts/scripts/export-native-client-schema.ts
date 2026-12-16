@@ -26,6 +26,9 @@ import { transferredConversationEventSchema } from "../src/domains/core/event.js
 import { liveDeltaSchema } from "../src/domains/core/live.js";
 import { projectSchema } from "../src/domains/core/project.js";
 import { queuedInputSchema } from "../src/domains/core/input.js";
+import { asyncBashSchema } from "../src/domains/core/async-bash.js";
+import { compactionOperationSchema } from "../src/domains/core/compaction-operation.js";
+import { modelInfoSchema } from "../src/domains/models/models.js";
 import { toolCallSchema } from "../src/domains/core/tool-call.js";
 import {
   nerveMessageSchema,
@@ -62,6 +65,29 @@ const operations = [
   "conversation.stop",
   "input.submit",
   "input.cancel",
+  // Composer: pickers, capabilities, queue, context and completions
+  "model.list",
+  "permissionRuleSet.list",
+  "skill.list",
+  "agentConfiguration.get",
+  "agentConfiguration.save",
+  "agentConfiguration.getEffective",
+  "agentConfiguration.resolveProject",
+  "conversationDefaults.get",
+  "conversation.previewAgentProfile",
+  "conversation.setAgentProfile",
+  "conversation.compact",
+  "conversation.getUsage",
+  "conversation.forcePush",
+  "asyncBash.cancel",
+  "completion.slash.list",
+  // Workbench channel (`/ws/workbench`)
+  "agentProfiles.list",
+  "auth.providers.list",
+  "completion.search",
+  "completion.select",
+  "promptSuggestion.listForProject",
+  "transcription.status",
 ] as const satisfies readonly OperationName[];
 
 /** Notifications the native client handles, by event type. */
@@ -72,6 +98,10 @@ const notifications = [
   "conversation.live",
   "conversation.toolCall",
   "conversation.queue",
+  "conversation.asyncBash",
+  "conversation.compaction",
+  "agentConfiguration.changed",
+  "conversationDefaults.changed",
 ] as const satisfies readonly (keyof typeof conversationChannelEventSchemas)[];
 
 const named: Record<string, z.ZodType> = {
@@ -99,6 +129,9 @@ const named: Record<string, z.ZodType> = {
   LiveDelta: liveDeltaSchema,
   ToolCall: toolCallSchema,
   QueuedInput: queuedInputSchema,
+  AsyncBash: asyncBashSchema,
+  CompactionOperation: compactionOperationSchema,
+  ModelInfo: modelInfoSchema,
 };
 
 function pascal(name: string): string {

@@ -1,17 +1,23 @@
 //! `TextArea`: a multi-line, soft-wrapping plain-text editor with selection,
 //! IME composition, clipboard, word movement, undo and auto-grow. Embedders
 //! subscribe to [`TextAreaEvent`]; Enter submits and Shift+Enter inserts a
-//! newline when `submit_on_enter` is set.
+//! newline when `submit_on_enter` is set, and Mod+Enter always submits.
+//!
+//! For completion popups the owner can take over the navigation keys
+//! ([`TextArea::set_intercept_navigation`]), edit around the caret
+//! ([`TextArea::replace_range`]), anchor the popup on [`TextArea::caret_bounds`]
+//! and colour tokens with [`TextArea::set_highlights`].
 
 use std::ops::Range;
+use std::path::PathBuf;
 
 use gpui::{
-    App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, ElementId,
-    ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
-    GlobalElementId, Hsla, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, PaintQuad, Pixels, Point, Role, SharedString, Style, TextAlign, TextRun,
-    UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, div, fill, point, prelude::*, px,
-    relative, size,
+    App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, Context, CursorStyle, ElementId,
+    ElementInputHandler, Entity, EntityInputHandler, EventEmitter, ExternalPaths, FocusHandle,
+    Focusable, GlobalElementId, HighlightStyle, Hsla, ImageFormat, KeyBinding, LayoutId,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, Role,
+    SharedString, Style, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, WrappedLine,
+    actions, div, fill, point, prelude::*, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -45,6 +51,10 @@ actions!(
         DocumentEnd,
         Newline,
         Submit,
+        /// Mod+Enter: submits regardless of `submit_on_enter`.
+        ForceSubmit,
+        Tab,
+        Escape,
         Paste,
         Cut,
         Copy,
@@ -105,6 +115,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(crate::secondary!("end"), DocumentEnd, ctx),
         KeyBinding::new("enter", Submit, ctx),
         KeyBinding::new("shift-enter", Newline, ctx),
+        KeyBinding::new(crate::secondary!("enter"), ForceSubmit, ctx),
+        KeyBinding::new("tab", Tab, ctx),
+        KeyBinding::new("escape", Escape, ctx),
         KeyBinding::new(crate::secondary!("v"), Paste, ctx),
         KeyBinding::new(crate::secondary!("c"), Copy, ctx),
         KeyBinding::new(crate::secondary!("x"), Cut, ctx),
@@ -122,11 +135,34 @@ pub fn bind_keys(cx: &mut App) {
     }
 }
 
+/// A navigation key handed to the owner while it intercepts navigation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NavKey {
+    Up,
+    Down,
+    Enter,
+    Tab,
+    Escape,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TextAreaEvent {
     Changed,
-    /// Enter was pressed while `submit_on_enter` is set.
+    /// Enter was pressed while `submit_on_enter` is set (or in single-line
+    /// mode), or Mod+Enter was pressed.
     Submit,
+    /// The caret moved (by typing, editing, the keyboard or the mouse).
+    CursorMoved,
+    /// A navigation key while [`TextArea::set_intercept_navigation`] is on;
+    /// the editor did not handle it.
+    Navigate(NavKey),
+    /// Paste with an image on the clipboard; nothing was inserted.
+    PasteImage {
+        bytes: Vec<u8>,
+        format: ImageFormat,
+    },
+    /// Files were dropped on the editor, or pasted without any text.
+    DropPaths(Vec<PathBuf>),
 }
 
 #[derive(Clone)]
@@ -153,6 +189,11 @@ pub struct TextArea {
     /// Remembered x for vertical movement.
     goal_x: Option<Pixels>,
     submit_on_enter: bool,
+    single_line: bool,
+    intercept_navigation: bool,
+    highlights: Vec<(Range<usize>, HighlightStyle)>,
+    /// The caret offset last reported, for [`TextAreaEvent::CursorMoved`].
+    reported_cursor: usize,
     disabled: bool,
     is_selecting: bool,
     layout: Option<Layout>,
@@ -175,6 +216,10 @@ impl TextArea {
             marked_range: None,
             goal_x: None,
             submit_on_enter: false,
+            single_line: false,
+            intercept_navigation: false,
+            highlights: Vec::new(),
+            reported_cursor: 0,
             disabled: false,
             is_selecting: false,
             layout: None,
@@ -194,17 +239,106 @@ impl TextArea {
         self
     }
 
+    /// A one-line field: newlines become spaces, Shift+Enter does nothing and
+    /// Enter submits. The text still soft-wraps if it overflows.
+    pub fn single_line(mut self, single_line: bool) -> Self {
+        self.single_line = single_line;
+        self
+    }
+
     pub fn text(&self) -> &str {
         &self.content
+    }
+
+    /// The caret's byte offset (the moving end of the selection).
+    pub fn cursor_offset(&self) -> usize {
+        if self.selection_reversed {
+            self.selected_range.start
+        } else {
+            self.selected_range.end
+        }
+    }
+
+    /// The selected byte range (empty when there is only a caret).
+    pub fn selected_range(&self) -> Range<usize> {
+        self.selected_range.clone()
+    }
+
+    /// While on, Up, Down, Enter, Tab and Escape are not handled by the
+    /// editor but emitted as [`TextAreaEvent::Navigate`], so the owner can
+    /// drive a completion popup. Mod+Enter still submits.
+    pub fn set_intercept_navigation(&mut self, intercept: bool) {
+        self.intercept_navigation = intercept;
+    }
+
+    pub fn intercepts_navigation(&self) -> bool {
+        self.intercept_navigation
+    }
+
+    /// Styles byte ranges of the text (e.g. @mentions, a leading /command).
+    /// Ranges are clamped to the text, ones that split a character are
+    /// ignored, and later entries win where they overlap. The ranges are not
+    /// adjusted on edits: recompute them on [`TextAreaEvent::Changed`].
+    pub fn set_highlights(
+        &mut self,
+        highlights: Vec<(Range<usize>, HighlightStyle)>,
+        cx: &mut Context<Self>,
+    ) {
+        if highlights != self.highlights {
+            self.highlights = highlights;
+            cx.notify();
+        }
+    }
+
+    /// Replaces `range` (byte offsets, clamped and snapped outwards to
+    /// character boundaries) with `text` as one undoable edit and puts the
+    /// caret after the inserted text.
+    pub fn replace_range(&mut self, range: Range<usize>, text: &str, cx: &mut Context<Self>) {
+        let range = snap_range(&self.content, range);
+        self.replace(range, text, false, cx);
+    }
+
+    /// Inserts `text` at the caret, replacing the selection.
+    pub fn insert_at_cursor(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.replace(self.selected_range.clone(), text, false, cx);
+    }
+
+    /// The caret's window-space bounds from the last paint, e.g. to anchor a
+    /// completion popup. `None` before the first paint.
+    pub fn caret_bounds(&self) -> Option<Bounds<Pixels>> {
+        let layout = self.layout.as_ref()?;
+        let offset = self.cursor_offset().min(self.content.len());
+        let offset = if self.content.is_empty() { 0 } else { offset };
+        let p = layout.position_for_offset(offset)?;
+        Some(Bounds::new(
+            layout.bounds.origin + p,
+            size(px(1.5), layout.line_height),
+        ))
     }
 
     pub fn is_empty(&self) -> bool {
         self.content.is_empty()
     }
 
+    /// No-op (and no re-render) when unchanged, so owners can call it from render.
     pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
-        self.disabled = disabled;
-        cx.notify();
+        if self.disabled != disabled {
+            self.disabled = disabled;
+            cx.notify();
+        }
+    }
+
+    /// No-op (and no re-render) when unchanged, so owners can call it from render.
+    pub fn set_placeholder(
+        &mut self,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        let placeholder = placeholder.into();
+        if self.placeholder != placeholder {
+            self.placeholder = placeholder;
+            cx.notify();
+        }
     }
 
     /// Replaces the whole text (an undoable edit) and puts the cursor at the end.
@@ -217,6 +351,7 @@ impl TextArea {
         self.marked_range = None;
         self.goal_x = None;
         cx.emit(TextAreaEvent::Changed);
+        self.report_cursor(cx);
         cx.notify();
     }
 
@@ -224,12 +359,21 @@ impl TextArea {
         self.set_text("", cx);
     }
 
-    fn cursor_offset(&self) -> usize {
-        if self.selection_reversed {
-            self.selected_range.start
-        } else {
-            self.selected_range.end
+    /// Emits [`TextAreaEvent::CursorMoved`] if the caret moved since the last report.
+    fn report_cursor(&mut self, cx: &mut Context<Self>) {
+        let cursor = self.cursor_offset();
+        if cursor != self.reported_cursor {
+            self.reported_cursor = cursor;
+            cx.emit(TextAreaEvent::CursorMoved);
         }
+    }
+
+    /// Emits `Navigate(key)` and returns true while navigation is intercepted.
+    fn intercept(&mut self, key: NavKey, cx: &mut Context<Self>) -> bool {
+        if self.intercept_navigation {
+            cx.emit(TextAreaEvent::Navigate(key));
+        }
+        self.intercept_navigation
     }
 
     // ---- editing --------------------------------------------------------
@@ -259,13 +403,19 @@ impl TextArea {
             self.push_undo();
         }
         self.coalesce_typing = typing;
-        self.content.replace_range(range.clone(), text);
+        let text = if self.single_line && text.contains('\n') {
+            std::borrow::Cow::Owned(text.replace('\n', " "))
+        } else {
+            std::borrow::Cow::Borrowed(text)
+        };
+        self.content.replace_range(range.clone(), &text);
         let cursor = range.start + text.len();
         self.selected_range = cursor..cursor;
         self.selection_reversed = false;
         self.marked_range = None;
         self.goal_x = None;
         cx.emit(TextAreaEvent::Changed);
+        self.report_cursor(cx);
         cx.notify();
     }
 
@@ -276,6 +426,7 @@ impl TextArea {
         self.marked_range = None;
         self.coalesce_typing = false;
         cx.emit(TextAreaEvent::Changed);
+        self.report_cursor(cx);
         cx.notify();
     }
 
@@ -328,21 +479,77 @@ impl TextArea {
     }
 
     fn newline(&mut self, _: &Newline, _: &mut Window, cx: &mut Context<Self>) {
-        self.replace(self.selected_range.clone(), "\n", false, cx);
+        if !self.single_line {
+            self.replace(self.selected_range.clone(), "\n", false, cx);
+        }
     }
 
     fn submit(&mut self, _: &Submit, window: &mut Window, cx: &mut Context<Self>) {
-        if self.submit_on_enter {
+        if self.intercept(NavKey::Enter, cx) {
+            return;
+        }
+        if self.submit_on_enter || self.single_line {
             cx.emit(TextAreaEvent::Submit);
         } else {
             self.newline(&Newline, window, cx);
         }
     }
 
+    fn force_submit(&mut self, _: &ForceSubmit, _: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(TextAreaEvent::Submit);
+    }
+
+    fn tab(&mut self, _: &Tab, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.intercept(NavKey::Tab, cx) {
+            cx.propagate();
+        }
+    }
+
+    fn escape(&mut self, _: &Escape, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.intercept(NavKey::Escape, cx) {
+            cx.propagate();
+        }
+    }
+
+    /// Images on the clipboard become [`TextAreaEvent::PasteImage`]; text is
+    /// inserted; copied files without text become [`TextAreaEvent::DropPaths`].
     fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+        if self.disabled {
+            return;
+        }
+        let Some(item) = cx.read_from_clipboard() else {
+            return;
+        };
+        let mut pasted_image = false;
+        let mut text = String::new();
+        let mut paths = Vec::new();
+        for entry in item.into_entries() {
+            match entry {
+                ClipboardEntry::Image(image) => {
+                    pasted_image = true;
+                    cx.emit(TextAreaEvent::PasteImage {
+                        bytes: image.bytes,
+                        format: image.format,
+                    });
+                }
+                ClipboardEntry::String(s) => text.push_str(s.text()),
+                ClipboardEntry::ExternalPaths(p) => paths.extend(p.paths().iter().cloned()),
+            }
+        }
+        if pasted_image {
+            return;
+        }
+        if !text.is_empty() {
             let text = text.replace("\r\n", "\n");
             self.replace(self.selected_range.clone(), &text, false, cx);
+        } else if !paths.is_empty() {
+            cx.emit(TextAreaEvent::DropPaths(paths));
+        }
+    }
+
+    fn on_drop_paths(&mut self, paths: &ExternalPaths, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.disabled && !paths.paths().is_empty() {
+            cx.emit(TextAreaEvent::DropPaths(paths.paths().to_vec()));
         }
     }
 
@@ -367,6 +574,7 @@ impl TextArea {
         self.selected_range = offset..offset;
         self.selection_reversed = false;
         self.coalesce_typing = false;
+        self.report_cursor(cx);
         cx.notify();
     }
 
@@ -381,6 +589,7 @@ impl TextArea {
             self.selected_range = self.selected_range.end..self.selected_range.start;
         }
         self.coalesce_typing = false;
+        self.report_cursor(cx);
         cx.notify();
     }
 
@@ -435,6 +644,7 @@ impl TextArea {
     fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
         self.selected_range = 0..self.content.len();
         self.selection_reversed = false;
+        self.report_cursor(cx);
         cx.notify();
     }
 
@@ -477,12 +687,18 @@ impl TextArea {
     }
 
     fn up(&mut self, _: &Up, _: &mut Window, cx: &mut Context<Self>) {
+        if self.intercept(NavKey::Up, cx) {
+            return;
+        }
         if let Some(offset) = self.vertical_offset(-1.) {
             self.move_to(offset, cx);
         }
     }
 
     fn down(&mut self, _: &Down, _: &mut Window, cx: &mut Context<Self>) {
+        if self.intercept(NavKey::Down, cx) {
+            return;
+        }
         if let Some(offset) = self.vertical_offset(1.) {
             self.move_to(offset, cx);
         }
@@ -525,6 +741,7 @@ impl TextArea {
             let range = word_range_at(&self.content, offset);
             self.selected_range = range;
             self.selection_reversed = false;
+            self.report_cursor(cx);
             cx.notify();
             return;
         }
@@ -544,6 +761,32 @@ impl TextArea {
         if self.is_selecting {
             self.select_to(self.offset_for_mouse(event.position), cx);
         }
+    }
+}
+
+impl TextArea {
+    /// The displayed text (the placeholder when empty) and its styled runs.
+    fn display_runs(&self, window: &Window, placeholder_color: Hsla) -> (String, Vec<TextRun>) {
+        let style = window.text_style();
+        let is_placeholder = self.content.is_empty();
+        let (text, color) = if is_placeholder {
+            (self.placeholder.to_string(), placeholder_color)
+        } else {
+            (self.content.clone(), style.color)
+        };
+        let base = TextRun {
+            len: text.len(),
+            font: style.font(),
+            color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        if is_placeholder {
+            return (text, vec![base]);
+        }
+        let runs = build_runs(&text, &base, &self.highlights, self.marked_range.as_ref());
+        (text, runs)
     }
 }
 
@@ -612,6 +855,7 @@ impl EntityInputHandler for TextArea {
     ) {
         self.selected_range = range_from_utf16(&self.content, &range_utf16);
         self.selection_reversed = false;
+        self.report_cursor(cx);
         cx.notify();
     }
 
@@ -684,6 +928,7 @@ impl EntityInputHandler for TextArea {
             .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
         self.selection_reversed = false;
         cx.emit(TextAreaEvent::Changed);
+        self.report_cursor(cx);
         cx.notify();
     }
 
@@ -724,9 +969,14 @@ impl Focusable for TextArea {
 
 impl Render for TextArea {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let drop_target = cx.theme().colors.drop_target;
         div()
             .id("text-area")
-            .role(Role::MultilineTextInput)
+            .role(if self.single_line {
+                Role::TextInput
+            } else {
+                Role::MultilineTextInput
+            })
             .aria_label(self.placeholder.clone())
             .aria_placeholder(self.placeholder.clone())
             .aria_value(SharedString::from(self.content.clone()))
@@ -759,6 +1009,9 @@ impl Render for TextArea {
             .on_action(cx.listener(Self::document_end))
             .on_action(cx.listener(Self::newline))
             .on_action(cx.listener(Self::submit))
+            .on_action(cx.listener(Self::force_submit))
+            .on_action(cx.listener(Self::tab))
+            .on_action(cx.listener(Self::escape))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::cut))
@@ -768,6 +1021,8 @@ impl Render for TextArea {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(drop_target))
+            .on_drop(cx.listener(Self::on_drop_paths))
             .child(TextAreaElement { input: cx.entity() })
     }
 }
@@ -864,23 +1119,12 @@ impl Element for TextAreaElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
+        let placeholder_color = cx.theme().colors.text.placeholder;
         let input = self.input.read(cx);
-        let text = if input.content.is_empty() {
-            input.placeholder.to_string()
-        } else {
-            input.content.clone()
-        };
+        let (text, runs) = input.display_runs(window, placeholder_color);
         let style = window.text_style();
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line_height = window.line_height();
-        let run = TextRun {
-            len: text.len(),
-            font: style.font(),
-            color: style.color,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
         let mut layout_style = Style::default();
         layout_style.size.width = relative(1.).into();
         let layout_id =
@@ -889,14 +1133,7 @@ impl Element for TextAreaElement {
                     AvailableSpace::Definite(w) => Some(w),
                     _ => None,
                 });
-                let lines = shape(
-                    &text,
-                    std::slice::from_ref(&run),
-                    font_size,
-                    line_height,
-                    width,
-                    window,
-                );
+                let lines = shape(&text, &runs, font_size, line_height, width, window);
                 let height = lines
                     .last()
                     .map(|(_, top, line)| *top + line.size(line_height).height.max(line_height))
@@ -921,44 +1158,7 @@ impl Element for TextAreaElement {
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line_height = window.line_height();
         let is_placeholder = input.content.is_empty();
-        let (text, color): (String, Hsla) = if is_placeholder {
-            (input.placeholder.to_string(), theme_colors.text.placeholder)
-        } else {
-            (input.content.clone(), style.color)
-        };
-        let base = TextRun {
-            len: text.len(),
-            font: style.font(),
-            color,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let runs = match input.marked_range.as_ref().filter(|_| !is_placeholder) {
-            Some(marked) => vec![
-                TextRun {
-                    len: marked.start,
-                    ..base.clone()
-                },
-                TextRun {
-                    len: marked.end - marked.start,
-                    underline: Some(UnderlineStyle {
-                        color: Some(color),
-                        thickness: px(1.),
-                        wavy: false,
-                    }),
-                    ..base.clone()
-                },
-                TextRun {
-                    len: text.len() - marked.end,
-                    ..base
-                },
-            ]
-            .into_iter()
-            .filter(|run| run.len > 0)
-            .collect(),
-            None => vec![base],
-        };
+        let (text, runs) = input.display_runs(window, theme_colors.text.placeholder);
         let lines = shape(
             &text,
             &runs,
@@ -1043,6 +1243,16 @@ impl Element for TextAreaElement {
             ElementInputHandler::new(bounds, self.input.clone()),
             cx,
         );
+        for (_, top, line) in &prepaint.lines {
+            let _ = line.paint_background(
+                bounds.origin + point(Pixels::ZERO, *top),
+                prepaint.line_height,
+                TextAlign::Left,
+                Some(bounds),
+                window,
+                cx,
+            );
+        }
         for quad in prepaint.selection.drain(..) {
             window.paint_quad(quad);
         }
@@ -1069,6 +1279,111 @@ impl Element for TextAreaElement {
             });
         });
     }
+}
+
+/// Splits `text` into runs of `base` with `highlights` applied (later ones
+/// win) and the IME `marked` range underlined. Ranges past the end or
+/// splitting a character are ignored.
+fn build_runs(
+    text: &str,
+    base: &TextRun,
+    highlights: &[(Range<usize>, HighlightStyle)],
+    marked: Option<&Range<usize>>,
+) -> Vec<TextRun> {
+    let valid = |r: &Range<usize>| {
+        r.start < r.end
+            && r.end <= text.len()
+            && text.is_char_boundary(r.start)
+            && text.is_char_boundary(r.end)
+    };
+    let highlights: Vec<_> = highlights.iter().filter(|(r, _)| valid(r)).collect();
+    let marked = marked.filter(|r| valid(r));
+    let mut bounds = vec![0, text.len()];
+    for (range, _) in &highlights {
+        bounds.extend([range.start, range.end]);
+    }
+    if let Some(range) = marked {
+        bounds.extend([range.start, range.end]);
+    }
+    bounds.sort_unstable();
+    bounds.dedup();
+    let covers = |r: &Range<usize>, start: usize| r.start <= start && start < r.end;
+    let mut runs: Vec<TextRun> = Vec::new();
+    for pair in bounds.windows(2) {
+        let (start, end) = (pair[0], pair[1]);
+        let mut run = TextRun {
+            len: end - start,
+            ..base.clone()
+        };
+        for (range, style) in &highlights {
+            if covers(range, start) {
+                apply_highlight(&mut run, style);
+            }
+        }
+        if marked.is_some_and(|r| covers(r, start)) {
+            run.underline = Some(UnderlineStyle {
+                color: Some(run.color),
+                thickness: px(1.),
+                wavy: false,
+            });
+        }
+        match runs.last_mut() {
+            Some(last) if same_style(last, &run) => last.len += run.len,
+            _ => runs.push(run),
+        }
+    }
+    if runs.is_empty() {
+        runs.push(TextRun {
+            len: 0,
+            ..base.clone()
+        });
+    }
+    runs
+}
+
+fn apply_highlight(run: &mut TextRun, style: &HighlightStyle) {
+    if let Some(color) = style.color {
+        run.color = color;
+    }
+    if let Some(weight) = style.font_weight {
+        run.font.weight = weight;
+    }
+    if let Some(font_style) = style.font_style {
+        run.font.style = font_style;
+    }
+    if let Some(background) = style.background_color {
+        run.background_color = Some(background);
+    }
+    if let Some(underline) = style.underline {
+        run.underline = Some(underline);
+    }
+    if let Some(strikethrough) = style.strikethrough {
+        run.strikethrough = Some(strikethrough);
+    }
+    if let Some(fade) = style.fade_out {
+        run.color.fade_out(fade);
+    }
+}
+
+fn same_style(a: &TextRun, b: &TextRun) -> bool {
+    a.font == b.font
+        && a.color == b.color
+        && a.background_color == b.background_color
+        && a.underline == b.underline
+        && a.strikethrough == b.strikethrough
+}
+
+/// Clamps `range` to `text` and widens it to character boundaries.
+fn snap_range(text: &str, range: Range<usize>) -> Range<usize> {
+    let mut end = range.end.min(text.len());
+    let mut start = range.start.min(end);
+    while !text.is_char_boundary(start) {
+        start -= 1;
+    }
+    while !text.is_char_boundary(end) {
+        end += 1;
+    }
+    start..end
 }
 
 // ---- text helpers ------------------------------------------------------
@@ -1233,5 +1548,52 @@ mod tests {
             sliced.iter().map(|r| r.len).collect::<Vec<_>>(),
             vec![1, 4, 2]
         );
+    }
+
+    #[test]
+    fn builds_runs_from_highlights_and_marked_text() {
+        let base = TextRun {
+            len: 0,
+            font: gpui::font("Outfit"),
+            color: gpui::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let red = HighlightStyle {
+            color: Some(gpui::red()),
+            ..Default::default()
+        };
+        let bg = HighlightStyle {
+            background_color: Some(gpui::blue()),
+            ..Default::default()
+        };
+        let text = "/cmd hi @file é";
+        // Overlapping highlights, one invalid (splits é), one past the end.
+        let runs = build_runs(
+            text,
+            &base,
+            &[(0..4, red), (2..13, bg), (14..15, red), (10..99, red)],
+            Some(&(5..7)),
+        );
+        let lens: Vec<_> = runs.iter().map(|r| r.len).collect();
+        assert_eq!(lens, vec![2, 2, 1, 2, 6, 3]);
+        assert_eq!(lens.iter().sum::<usize>(), text.len());
+        assert_eq!(runs[0].color, gpui::red());
+        assert_eq!(runs[1].background_color, Some(gpui::blue()));
+        assert_eq!(runs[1].color, gpui::red());
+        assert!(runs[3].underline.is_some());
+        assert_eq!(runs[5].background_color, None);
+        // Empty text keeps one empty run for shaping.
+        assert_eq!(build_runs("", &base, &[], None).len(), 1);
+    }
+
+    #[test]
+    fn snaps_ranges_to_char_boundaries() {
+        let text = "aé🙂";
+        assert_eq!(snap_range(text, 2..4), 1..7);
+        assert_eq!(snap_range(text, 5..99), 3..7);
+        let (start, end) = (9, 3);
+        assert_eq!(snap_range(text, start..end), 3..3);
     }
 }

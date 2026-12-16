@@ -10,12 +10,14 @@
 //! ```
 
 mod actions;
+mod composer;
 mod markdown;
 mod panels;
 mod shell;
 mod store;
 mod transcript;
 mod views;
+mod voice;
 
 use std::path::{Path, PathBuf};
 

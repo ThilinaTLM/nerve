@@ -29,5 +29,6 @@ chrono = { version = "0.4", default-features = false, features = [
 ] }
 uuid = { version = "1", features = ["v4"] }
 dirs = "7"
+base64 = "0.22"
 # Loopback health checks only: no TLS.
 ureq = { version = "3", default-features = false }

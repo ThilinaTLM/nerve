@@ -56,6 +56,14 @@ enum Draft {
     Tool { name: String, args: String },
 }
 
+/// The context a conversation's latest response used.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ContextTokens {
+    pub tokens: u64,
+    pub provider: String,
+    pub model_id: String,
+}
+
 /// Events on the head path, oldest first, plus everything live.
 #[derive(Default)]
 pub struct Transcript {
@@ -85,6 +93,22 @@ impl Transcript {
 
     pub fn head(&self) -> Option<&str> {
         self.head.as_deref()
+    }
+
+    /// Prompt tokens of the latest response (input plus cache reads and
+    /// writes) and the model that produced it: the context in use. `None`
+    /// before any response or right after a compaction, until the next one.
+    pub fn context_tokens(&self) -> Option<ContextTokens> {
+        self.events.iter().rev().find_map(|event| match event {
+            ConversationEvent::AssistantMessage { payload, .. } => Some(Some(ContextTokens {
+                tokens: (payload.usage.input + payload.usage.cache_read + payload.usage.cache_write)
+                    as u64,
+                provider: payload.provider.clone(),
+                model_id: payload.model.clone(),
+            })),
+            ConversationEvent::Compaction { .. } => Some(None),
+            _ => None,
+        })?
     }
 
     /// Appends a stored event when it extends the head path. Returns false for

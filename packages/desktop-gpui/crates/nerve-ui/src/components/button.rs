@@ -4,8 +4,8 @@
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    px,
+    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled,
+    Window, div, px,
 };
 
 use crate::icon::{Icon, IconName};
@@ -110,9 +110,11 @@ pub struct ButtonLike {
     size: ControlSize,
     selected: bool,
     expanded: Option<bool>,
+    toggled: Option<bool>,
     disabled: bool,
     square: bool,
     full_width: bool,
+    auto_height: bool,
     on_click: Option<ClickHandler>,
     children: Vec<AnyElement>,
 }
@@ -128,9 +130,11 @@ impl ButtonLike {
             size: ControlSize::default(),
             selected: false,
             expanded: None,
+            toggled: None,
             disabled: false,
             square: false,
             full_width: false,
+            auto_height: false,
             on_click: None,
             children: Vec::new(),
         }
@@ -162,6 +166,12 @@ impl ButtonLike {
         self
     }
 
+    /// The checked state of switches, checkbox and radio menu items.
+    pub fn toggled(mut self, toggled: bool) -> Self {
+        self.toggled = Some(toggled);
+        self
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -175,6 +185,13 @@ impl ButtonLike {
 
     pub fn full_width(mut self) -> Self {
         self.full_width = true;
+        self
+    }
+
+    /// Grows past the control height for two-line content (e.g. a row with
+    /// a description); the control height becomes the minimum.
+    pub fn auto_height(mut self) -> Self {
+        self.auto_height = true;
         self
     }
 
@@ -230,10 +247,18 @@ impl RenderOnce for ButtonLike {
             .aria_label(self.name)
             .when(self.selected, |el| el.aria_selected(true))
             .when_some(self.expanded, |el, expanded| el.aria_expanded(expanded))
+            .when_some(self.toggled, |el, toggled| {
+                el.aria_toggled(if toggled {
+                    Toggled::True
+                } else {
+                    Toggled::False
+                })
+            })
             .h_flex()
             .flex_none()
             .gap_1()
-            .h(height)
+            .when(self.auto_height, |el| el.min_h(height).py_1())
+            .when(!self.auto_height, |el| el.h(height))
             .when(self.square, |el| el.w(height).justify_center())
             .when(!self.square, |el| match self.size {
                 ControlSize::Large | ControlSize::Medium => el.px_2(),

@@ -7,10 +7,19 @@ use std::num::NonZeroU64;
 
 use futures::StreamExt;
 use futures::channel::oneshot;
-use gpui::{AppContext, Context, Entity, Task};
+use gpui::{AppContext, Context, Entity, EventEmitter, Task};
 use nerve_client::contracts::operations::{
-    ConversationCreate, ConversationGetHistory, ConversationGetSnapshot, ConversationList,
-    ConversationStop, InputSubmit, ProjectList,
+    AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationForcePush,
+    ConversationGetHistory, ConversationGetSnapshot, ConversationList, ConversationStop,
+    InputCancel, InputSubmit, ProjectList,
+};
+use nerve_client::contracts::{
+    AgentConfigurationChangedNotice, AsyncBash, CompactionOperation, ConversationAsyncBashNotice,
+    ConversationCompactionNotice, ConversationDefaultsChangedNotice, ConversationQueueNotice,
+    QueuedInput,
+};
+use nerve_client::contracts::{
+    AsyncBashCancelParams, ConversationCreateParamsAgentProfile, InputCancelParams,
 };
 use nerve_client::contracts::{
     ConversationChangedNotice, ConversationCreateParams, ConversationCreateParamsConfig,
@@ -21,7 +30,8 @@ use nerve_client::contracts::{
     InputSubmitParamsSource, Notice, Project, ProjectListParams,
 };
 use nerve_client::{
-    Client, ClientEvent, DaemonTarget, StreamCursor, StreamEvent, conversation_stream, create_id,
+    Channel, Client, ClientEvent, DaemonTarget, StreamCursor, StreamEvent, conversation_stream,
+    create_id,
 };
 
 use crate::transcript::Transcript;
@@ -50,7 +60,13 @@ pub struct Store {
     pub log: VecDeque<LogLine>,
     /// Set when the daemon this app started has exited.
     pub daemon_exit: Option<String>,
+    /// The workbench channel: mention search, profiles, providers, prompt
+    /// suggestions, dictation status.
+    pub workbench: Client,
+    /// The daemon's home, for HTTP (attachments, dictation).
+    pub daemon: DaemonTarget,
     _events: Task<()>,
+    _workbench_events: Task<()>,
     _daemon: Option<Task<()>>,
 }
 
@@ -63,6 +79,20 @@ pub struct LogLine {
 
 const LOG_LIMIT: usize = 500;
 
+/// What the composer and catalogs react to.
+pub enum StoreEvent {
+    Connected,
+    WorkbenchConnected,
+    AgentConfigurationChanged(AgentConfigurationChangedNotice),
+    ConversationDefaultsChanged,
+    /// `completion.changed`, `agentProfiles.changed`, `transcription.changed`, …
+    WorkbenchNotice {
+        event_type: String,
+    },
+}
+
+impl EventEmitter<StoreEvent> for Store {}
+
 impl Store {
     /// `daemon_exit` resolves when the daemon this app started exits.
     pub fn new(
@@ -70,7 +100,22 @@ impl Store {
         daemon_exit: Option<oneshot::Receiver<String>>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (client, mut events) = Client::connect(target);
+        let (client, mut events) = Client::connect(target.clone(), Channel::Conversations);
+        let (workbench, mut workbench_events) = Client::connect(target.clone(), Channel::Workbench);
+        let workbench_pump = cx.spawn(async move |this, cx| {
+            while let Some(event) = workbench_events.next().await {
+                let event = match event {
+                    ClientEvent::Connected { .. } => StoreEvent::WorkbenchConnected,
+                    ClientEvent::Notice { event_type, .. } => {
+                        StoreEvent::WorkbenchNotice { event_type }
+                    }
+                    _ => continue,
+                };
+                if this.update(cx, |_, cx| cx.emit(event)).is_err() {
+                    break;
+                }
+            }
+        });
         let pump = cx.spawn(async move |this, cx| {
             while let Some(event) = events.next().await {
                 if this
@@ -93,7 +138,10 @@ impl Store {
             error: None,
             log: VecDeque::new(),
             daemon_exit: None,
+            workbench,
+            daemon: target,
             _events: pump,
+            _workbench_events: workbench_pump,
             _daemon: daemon_exit.map(|exit| {
                 cx.spawn(async move |this, cx| {
                     let Ok(text) = exit.await else { return };
@@ -105,6 +153,11 @@ impl Store {
                 })
             }),
         }
+    }
+
+    /// The conversation channel's client.
+    pub fn client(&self) -> Client {
+        self.client.clone()
     }
 
     pub fn selected_conversation(&self, _cx: &gpui::App) -> Option<String> {
@@ -148,6 +201,7 @@ impl Store {
                 self.connection = Connection::Connected;
                 self.push_log("client", "connected");
                 self.reload(cx);
+                cx.emit(StoreEvent::Connected);
             }
             ClientEvent::Disconnected { reason, .. } => {
                 self.push_log("client", format!("disconnected: {reason}"));
@@ -201,7 +255,12 @@ impl Store {
                 let Some(notice) = parse::<ConversationChangedNotice>(data) else {
                     return;
                 };
-                if notice.summary.parent_conversation_id.is_some() {
+                if let Some(parent) = notice.summary.parent_conversation_id.clone() {
+                    // A sub-agent: keep its parent's agent list current.
+                    self.update_thread(&parent, cx, |t| {
+                        t.children.retain(|c| c.id != notice.summary.id);
+                        t.children.push(notice.summary);
+                    });
                     return;
                 }
                 let list = self.conversations.entry(notice.project_id).or_default();
@@ -247,6 +306,38 @@ impl Store {
                     });
                 }
             }
+            t if t == ConversationQueueNotice::TYPE => {
+                let Some(notice) = parse::<ConversationQueueNotice>(data) else {
+                    return;
+                };
+                self.update_thread(&notice.conversation_id, cx, |t| t.queue = notice.queue);
+            }
+            t if t == ConversationAsyncBashNotice::TYPE => {
+                let Some(notice) = parse::<ConversationAsyncBashNotice>(data) else {
+                    return;
+                };
+                self.update_thread(&notice.conversation_id, cx, |t| {
+                    t.async_bash = notice.async_bash
+                });
+            }
+            t if t == ConversationCompactionNotice::TYPE => {
+                let Some(notice) = parse::<ConversationCompactionNotice>(data) else {
+                    return;
+                };
+                self.update_thread(&notice.conversation_id, cx, |t| {
+                    t.compaction = Some(notice.compaction)
+                });
+            }
+            t if t == AgentConfigurationChangedNotice::TYPE => {
+                if let Some(notice) = parse::<AgentConfigurationChangedNotice>(data) {
+                    cx.emit(StoreEvent::AgentConfigurationChanged(notice));
+                }
+            }
+            t if t == ConversationDefaultsChangedNotice::TYPE => {
+                if parse::<ConversationDefaultsChangedNotice>(data).is_some() {
+                    cx.emit(StoreEvent::ConversationDefaultsChanged);
+                }
+            }
             t if t == ConversationHeadNotice::TYPE => {
                 let Some(notice) = parse::<ConversationHeadNotice>(data) else {
                     return;
@@ -264,7 +355,21 @@ impl Store {
         cx.notify();
     }
 
-    fn thread_for(&self, conversation_id: &str, cx: &gpui::App) -> Option<Entity<Thread>> {
+    fn update_thread(
+        &self,
+        conversation_id: &str,
+        cx: &mut Context<Self>,
+        update: impl FnOnce(&mut Thread),
+    ) {
+        if let Some(thread) = self.thread_for(conversation_id, cx) {
+            thread.update(cx, |t, cx| {
+                update(t);
+                cx.notify();
+            });
+        }
+    }
+
+    pub fn thread_for(&self, conversation_id: &str, cx: &gpui::App) -> Option<Entity<Thread>> {
         self.threads
             .iter()
             .find(|t| t.read(cx).id == conversation_id)
@@ -448,6 +553,10 @@ impl Store {
                                 );
                             }
                             t.transcript = transcript;
+                            t.queue = snapshot.queue;
+                            t.async_bash = snapshot.async_bash;
+                            t.children = snapshot.children;
+                            t.compaction = snapshot.compaction;
                             t.processed_seq = snapshot.last_sequence;
                             t.loaded = true;
                             t.error = None;
@@ -480,8 +589,14 @@ impl Store {
         self.client.subscribe(cursors);
     }
 
-    /// Sends a prompt to the open conversation, or starts one in the selected project.
-    pub fn submit(&mut self, text: String, cx: &mut Context<Self>) -> bool {
+    /// Sends a prompt to the open conversation (queued for the next turn while
+    /// it runs), or starts one in the selected project with the draft's settings.
+    pub fn submit(
+        &mut self,
+        text: String,
+        launch: Option<crate::composer::state::DraftLaunch>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let text = text.trim().to_string();
         if text.is_empty() || self.sending || self.connection != Connection::Connected {
             return false;
@@ -499,6 +614,19 @@ impl Store {
                     Some(id) => id,
                     None => {
                         let id = create_id("conv");
+                        let launch =
+                            launch.unwrap_or_else(|| crate::composer::state::DraftLaunch {
+                                overrides: serde_json::json!({}),
+                                profile: None,
+                            });
+                        let overrides = serde_json::from_value(launch.overrides)
+                            .map_err(|e| nerve_client::ClientError::Decode(e.to_string()))?;
+                        let working_directory = this
+                            .read_with(cx, |s, _| {
+                                s.project(&project_id).map(|p| p.directory.clone())
+                            })
+                            .ok()
+                            .flatten();
                         client
                             .request::<ConversationCreate>(&ConversationCreateParams {
                                 id: id.clone(),
@@ -507,10 +635,12 @@ impl Store {
                                 config: ConversationCreateParamsConfig {
                                     instructions: None,
                                     system_prompt: None,
-                                    working_directory: None,
+                                    working_directory,
                                 },
-                                overrides: None,
-                                agent_profile: None,
+                                overrides: Some(overrides),
+                                agent_profile: launch.profile.map(|(name, digest)| {
+                                    ConversationCreateParamsAgentProfile { name, digest }
+                                }),
                                 parent_conversation_id: None,
                             })
                             .await?;
@@ -543,6 +673,88 @@ impl Store {
         })
         .detach();
         true
+    }
+
+    /// Runs `request` in the background and shows its error, if any.
+    fn run(
+        &mut self,
+        what: &'static str,
+        request: impl std::future::Future<Output = Result<(), nerve_client::ClientError>> + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |this, cx| {
+            if let Err(e) = request.await {
+                let _ = this.update(cx, |s, cx| {
+                    s.error = Some(format!("{what}: {e}"));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Interrupts the running turn and delivers the queued prompts now.
+    pub fn force_push(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not send now",
+            async move {
+                client
+                    .request::<ConversationForcePush>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Withdraws a queued prompt.
+    pub fn cancel_input(&mut self, input_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not discard the queued prompt",
+            async move {
+                client
+                    .request::<InputCancel>(&InputCancelParams { input_id })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Summarises the conversation to free context.
+    pub fn compact(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not compact",
+            async move {
+                client
+                    .request::<ConversationCompact>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Stops a background command.
+    pub fn cancel_async_bash(&mut self, bash_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not stop the command",
+            async move {
+                client
+                    .request::<AsyncBashCancel>(&AsyncBashCancelParams { bash_id })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
@@ -584,6 +796,13 @@ pub struct Thread {
     pub processed_seq: u64,
     pub loaded: bool,
     pub error: Option<String>,
+    /// Prompts waiting for the next turn, in order.
+    pub queue: Vec<QueuedInput>,
+    /// Background commands the conversation started.
+    pub async_bash: Vec<AsyncBash>,
+    /// Sub-agent conversations.
+    pub children: Vec<ConversationSummary>,
+    pub compaction: Option<CompactionOperation>,
     generation: u64,
 }
 
@@ -595,6 +814,10 @@ impl Thread {
             processed_seq: 0,
             loaded: false,
             error: None,
+            queue: Vec::new(),
+            async_bash: Vec::new(),
+            children: Vec::new(),
+            compaction: None,
             generation: 0,
         }
     }
