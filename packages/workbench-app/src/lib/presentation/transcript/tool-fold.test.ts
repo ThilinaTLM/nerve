@@ -229,7 +229,11 @@ test("the live part takes members in one at a time, oldest first, once admitted"
   const start = [user("u1"), call("c1")];
   assert.deepEqual(shape(folder.fold(start, "t", true, 0).nodes), ["u1", "c1"]);
 
+  // A watched pane gets new rows a frame at a time.
   const later = [...start, thought("t2"), call("c2"), call("c3"), call("c4")];
+  for (let shown = start.length + 1; shown < later.length; shown += 1) {
+    folder.fold(later.slice(0, shown), "t", true, 0);
+  }
   let turn = folder.fold(later, "t", true, 0);
   assert.equal(turn.next, "c1");
   assert.deepEqual(shape(turn.nodes), ["u1", "c1", "t2", "c2", "c3", "c4"]);
@@ -318,4 +322,34 @@ test("a finished run drains its recent calls steadily after a moment", () => {
     "fold(c1,c2)",
     "r1",
   ]);
+});
+
+test("an update that catches up folds what the reader never saw at once", () => {
+  // The pane showed c1 and c2, then was hidden while c3..c8 arrived and the
+  // run ended; it gets all of it in one update when shown again.
+  const folder = new LiveTranscriptFolder();
+  const shown = [user("u1"), call("c1"), call("c2")];
+  folder.fold([user("u1")], "t", true, 0);
+  folder.fold(shown, "t", true, 1000);
+  const missed = [
+    ...shown,
+    ...[3, 4, 5, 6, 7, 8].map((index) => call(`c${index}`)),
+    reply("r1"),
+  ];
+  const back = folder.fold(missed, "t", false, 60_000);
+  assert.deepEqual(shape(back.nodes), [
+    "u1",
+    "fold(c1,c2,c3,c4,c5,c6,c7,c8)",
+    "r1",
+  ]);
+  assert.equal(back.next, undefined);
+});
+
+test("a finished run drains a backlog bigger than the window quickly", () => {
+  const { burstGapMs } = ABSORB_PACING;
+  const backlog = arrive(8, 100);
+  backlog.folder.admit("c1", backlog.now);
+  const turn = backlog.folder.fold(backlog.nodes, "t", false, backlog.now);
+  assert.equal(turn.next, "c2");
+  assert.equal(turn.nextAt, backlog.now + burstGapMs);
 });

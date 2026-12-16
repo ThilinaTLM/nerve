@@ -162,7 +162,11 @@ const ARRIVAL_SMOOTHING = 0.4;
  * into its folds. Folding only moves forward: admitted members stay folded,
  * so a call briefly between its draft and its stored record does not bounce
  * the oldest card back out of its group. A conversation seen for the first
- * time (opened, or opened mid-run) folds at once.
+ * time (opened, or opened mid-run) folds at once. So does an update that
+ * catches up (a hidden pane or window gets everything it missed at once):
+ * when a member is due the moment it first shows, the reader saw none of it,
+ * and pacing that backlog would keep the transcript moving for as long as it
+ * takes to drain.
  */
 export class LiveTranscriptFolder {
   #conversation: string | undefined;
@@ -192,9 +196,12 @@ export class LiveTranscriptFolder {
     }
     if (running) this.#endedAt = undefined;
     else this.#endedAt ??= now;
-    for (const node of nodes) this.#see(node, now);
+    const arrived = new Set(
+      nodes.flatMap((node) => (this.#see(node, now) ? [node.key] : [])),
+    );
 
-    const due: string[] = [];
+    let due: string[] = [];
+    let unseenDue = false;
     for (const node of foldToolActivity(
       nodes,
       running ? RECENT_TOOL_CALLS : 0,
@@ -203,8 +210,15 @@ export class LiveTranscriptFolder {
       if (node.kind !== "tool_fold") continue;
       for (const item of node.items) {
         if (this.#fresh) this.#folded.add(item.key);
-        else if (!this.#folded.has(item.key)) due.push(item.key);
+        else if (!this.#folded.has(item.key)) {
+          due.push(item.key);
+          if (arrived.has(item.key)) unseenDue = true;
+        }
       }
+    }
+    if (unseenDue) {
+      for (const key of due) this.#folded.add(key);
+      due = [];
     }
     if (nodes.length > 0) this.#fresh = false;
     const next = due[0];
@@ -224,28 +238,30 @@ export class LiveTranscriptFolder {
     this.#lastAdmit = now;
   }
 
-  #see(node: TranscriptDisplayNode, now: number): void {
-    if (this.#seenAt.has(node.key)) return;
+  /** Records when a node first shows; true when that is now. */
+  #see(node: TranscriptDisplayNode, now: number): boolean {
+    if (this.#seenAt.has(node.key)) return false;
     this.#seenAt.set(node.key, now);
-    if (node.kind !== "tool" || this.#fresh) return;
+    if (node.kind !== "tool" || this.#fresh) return true;
     if (this.#lastArrival !== undefined) {
       this.#arrivalGap +=
         ARRIVAL_SMOOTHING * (now - this.#lastArrival - this.#arrivalGap);
     }
     this.#lastArrival = now;
+    return true;
   }
 
   #nextAt(key: string, waiting: number): number {
     const pacing = ABSORB_PACING;
+    if (waiting > pacing.burstBacklog) {
+      return this.#lastAdmit + pacing.burstGapMs;
+    }
     // A finished turn has nothing left arriving: it drains at a steady pace.
     if (this.#endedAt !== undefined) {
       return Math.max(
         this.#endedAt + pacing.endLingerMs,
         this.#lastAdmit + pacing.minGapMs,
       );
-    }
-    if (waiting > pacing.burstBacklog) {
-      return this.#lastAdmit + pacing.burstGapMs;
     }
     const gap = Math.min(
       pacing.maxGapMs,

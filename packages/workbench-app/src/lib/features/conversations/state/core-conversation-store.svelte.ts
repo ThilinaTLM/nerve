@@ -30,10 +30,16 @@ export interface LiveAssistantBlock {
   text: string;
   thinking: string;
   toolCall?: { providerCallId: string; name: string; partialArgsText: string };
+  /** A tool draft whose message is stored, kept until its record arrives. */
+  settled?: true;
 }
 
 import { patchChanged } from "$lib/domain/conversations/summary-patch";
-import { resetLiveTurnBlocks } from "./live-blocks";
+import {
+  dropSettledDraft,
+  resetLiveTurnBlocks,
+  settleLiveTurnBlocks,
+} from "./live-blocks";
 import {
   LiveDeltaBuffer,
   applyLiveBatch,
@@ -231,14 +237,17 @@ export class ConversationStore {
       snapshot.conversation.headEventId = event.id;
     }
     snapshot.lastSequence = Math.max(snapshot.lastSequence, event.sequence);
-    if (event.type === "assistant_message") {
-      if (event.turnId) {
-        this.liveTurns.finalize(event.turnId);
-        // The persisted message supersedes any not-yet-committed text.
-        this.liveDeltas.dropTurn(event.turnId);
-      }
-      this.liveBlocks = this.liveBlocks.filter(
-        (block) => block.turnId !== event.turnId,
+    if (event.type === "assistant_message" && event.turnId) {
+      const turnId = event.turnId;
+      this.liveTurns.finalize(turnId);
+      // The persisted message supersedes any not-yet-committed text. Tool
+      // drafts stay until their tool call records arrive.
+      this.liveDeltas.dropTurn(turnId);
+      this.liveBlocks = settleLiveTurnBlocks(this.liveBlocks, turnId, (block) =>
+        snapshot.toolCalls.some(
+          (call) =>
+            call.turnId === turnId && call.contentIndex === block.contentIndex,
+        ),
       );
     }
     if (event.type === "tool_call_response") {
@@ -246,6 +255,12 @@ export class ConversationStore {
         (call) => call.id !== event.payload.toolCallId,
       );
       this.dropToolOutput(event.payload.toolCallId);
+      if (event.turnId)
+        this.liveBlocks = dropSettledDraft(
+          this.liveBlocks,
+          event.turnId,
+          event.payload.contentIndex,
+        );
     }
     if (event.inputId)
       snapshot.queue = snapshot.queue.filter(
@@ -334,8 +349,14 @@ export class ConversationStore {
         snapshot.toolCalls = snapshot.toolCalls.filter(
           (item) => item.id !== call.id,
         );
-        if (!("removed" in call)) snapshot.toolCalls.push(call);
-        else this.dropToolOutput(call.id);
+        if (!("removed" in call)) {
+          snapshot.toolCalls.push(call);
+          this.liveBlocks = dropSettledDraft(
+            this.liveBlocks,
+            call.turnId,
+            call.contentIndex,
+          );
+        } else this.dropToolOutput(call.id);
         break;
       }
       case "conversation.live":
