@@ -32,11 +32,13 @@ actions!(nerve, [Quit, NewConversation, FocusComposer]);
 struct Args {
     home: PathBuf,
     theme: ThemeId,
+    size: (f32, f32),
 }
 
 fn parse_args() -> Result<Args> {
     let mut home = None;
     let mut theme = ThemeId::NerveDark;
+    let mut window_size = (1280., 840.);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -52,8 +54,15 @@ fn parse_args() -> Result<Args> {
                     format!("unknown theme {key}; one of {}", names.join(", "))
                 })?;
             }
+            "--size" => {
+                let value = args.next().context("--size needs WxH")?;
+                let (w, h) = value
+                    .split_once('x')
+                    .context("--size is WxH, e.g. 1280x800")?;
+                window_size = (w.parse()?, h.parse()?);
+            }
             "-h" | "--help" => {
-                println!("nerve-gpui [--home <dir> | --slot <n>] [--theme <name>]");
+                println!("nerve-gpui [--home <dir> | --slot <n>] [--theme <name>] [--size WxH]");
                 std::process::exit(0);
             }
             other => bail!("unknown argument {other}"),
@@ -62,6 +71,7 @@ fn parse_args() -> Result<Args> {
     Ok(Args {
         home: home.unwrap_or_else(default_home),
         theme,
+        size: window_size,
     })
 }
 
@@ -98,7 +108,7 @@ fn main() -> Result<()> {
         .detach();
 
         let target = DaemonTarget::new(args.home.clone());
-        let bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
+        let bounds = Bounds::centered(None, size(px(args.size.0), px(args.size.1)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

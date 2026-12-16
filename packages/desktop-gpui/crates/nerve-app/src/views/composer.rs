@@ -146,7 +146,7 @@ impl Render for Composer {
                                     )
                                     .when(busy && has_thread, |el| {
                                         el.child(
-                                            Button::icon("composer-stop", IconName::Square)
+                                            Button::icon("composer-stop", IconName::Square, "Stop")
                                                 .size(ButtonSize::IconSm)
                                                 .variant(ButtonVariant::Outline)
                                                 .on_click(
@@ -155,7 +155,7 @@ impl Render for Composer {
                                         )
                                     })
                                     .child(
-                                        Button::icon("composer-send", IconName::ArrowUp)
+                                        Button::icon("composer-send", IconName::ArrowUp, "Send")
                                             .size(ButtonSize::IconSm)
                                             .variant(ButtonVariant::Primary)
                                             .disabled(!can_send)

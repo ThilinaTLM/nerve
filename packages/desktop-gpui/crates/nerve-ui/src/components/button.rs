@@ -1,7 +1,7 @@
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::icon::{Icon, IconName};
@@ -39,6 +39,7 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 pub struct Button {
     id: ElementId,
     label: Option<SharedString>,
+    name: SharedString,
     icon: Option<IconName>,
     variant: ButtonVariant,
     size: ButtonSize,
@@ -48,9 +49,11 @@ pub struct Button {
 
 impl Button {
     pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        let label: SharedString = label.into();
         Self {
             id: id.into(),
-            label: Some(label.into()),
+            name: label.clone(),
+            label: Some(label),
             icon: None,
             variant: ButtonVariant::default(),
             size: ButtonSize::default(),
@@ -59,10 +62,12 @@ impl Button {
         }
     }
 
-    /// An icon-only button.
-    pub fn icon(id: impl Into<ElementId>, icon: IconName) -> Self {
+    /// An icon-only button. `name` is its accessible name (what a screen
+    /// reader announces), since there is no visible label.
+    pub fn icon(id: impl Into<ElementId>, icon: IconName, name: impl Into<SharedString>) -> Self {
         Self {
             label: None,
+            name: name.into(),
             icon: Some(icon),
             size: ButtonSize::Icon,
             ..Self::new(id, "")
@@ -135,6 +140,8 @@ impl RenderOnce for Button {
 
         let mut el = div()
             .id(self.id)
+            .role(Role::Button)
+            .aria_label(self.name)
             .flex()
             .flex_none()
             .items_center()
@@ -190,14 +197,17 @@ impl RenderOnce for Button {
 pub struct IconAction {
     id: ElementId,
     icon: IconName,
+    name: SharedString,
     on_click: Option<ClickHandler>,
 }
 
 impl IconAction {
-    pub fn new(id: impl Into<ElementId>, icon: IconName) -> Self {
+    /// `name` is the accessible name; the action has no visible label.
+    pub fn new(id: impl Into<ElementId>, icon: IconName, name: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
             icon,
+            name: name.into(),
             on_click: None,
         }
     }
@@ -218,6 +228,8 @@ impl RenderOnce for IconAction {
         let fg = c.foreground;
         div()
             .id(self.id)
+            .role(Role::Button)
+            .aria_label(self.name)
             .flex()
             .flex_none()
             .items_center()

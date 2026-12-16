@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use gpui::{
     AnyElement, App, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    Render, Role, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use nerve_client::contracts::{ConversationSummary, ConversationSummaryStatus};
 use nerve_ui::components::{GroupLabel, IconAction, ListRow, StatusDot};
@@ -60,6 +60,9 @@ impl Render for Sidebar {
                     .id(gpui::ElementId::Name(
                         format!("project-{}", project.id).into(),
                     ))
+                    .role(Role::Button)
+                    .aria_label(project.name.clone())
+                    .aria_expanded(!collapsed)
                     .group("project")
                     .flex()
                     .items_center()
@@ -103,6 +106,7 @@ impl Render for Sidebar {
                         IconAction::new(
                             gpui::ElementId::Name(format!("new-{}", project.id).into()),
                             IconName::Plus,
+                            format!("New conversation in {}", project.name),
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
@@ -132,6 +136,8 @@ impl Render for Sidebar {
                 rows.push(
                     div()
                         .id(gpui::ElementId::Name(format!("more-{}", project.id).into()))
+                        .role(Role::Button)
+                        .aria_label(format!("Show more conversations in {}", project.name))
                         .h(px(24.))
                         .pl(px(30.))
                         .flex()
@@ -182,6 +188,8 @@ impl Render for Sidebar {
             .child(
                 div()
                     .id("sidebar-scroll")
+                    .role(Role::List)
+                    .aria_label("Projects")
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()

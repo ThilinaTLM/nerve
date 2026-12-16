@@ -3,8 +3,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Entity, FollowMode, IntoElement, ListAlignment, ListState,
-    ParentElement, Render, Styled, Subscription, Window, div, list, prelude::FluentBuilder, px,
+    AnyElement, App, Context, Entity, FollowMode, InteractiveElement, IntoElement, ListAlignment,
+    ListState, ParentElement, Render, Role, StatefulInteractiveElement, Styled, Subscription,
+    Window, div, list, prelude::FluentBuilder, px,
 };
 use nerve_ui::style::radius;
 use nerve_ui::{ActiveTheme, Icon, IconName, Spinner, StyledExt, TextRole, Tone};
@@ -76,11 +77,18 @@ impl Render for ThreadView {
             return centered(Spinner::new().size(px(18.))).into_any_element();
         }
         let items = self.items.clone();
-        list(self.list_state.clone(), move |ix, _window, cx| {
-            render_item(&items[ix], ix, cx)
-        })
-        .size_full()
-        .into_any_element()
+        div()
+            .id("transcript")
+            .role(Role::Log)
+            .aria_label("Transcript")
+            .size_full()
+            .child(
+                list(self.list_state.clone(), move |ix, _window, cx| {
+                    render_item(&items[ix], ix, cx)
+                })
+                .size_full(),
+            )
+            .into_any_element()
     }
 }
 
