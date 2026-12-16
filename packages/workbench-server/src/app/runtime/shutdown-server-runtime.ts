@@ -9,6 +9,7 @@ export interface ServerShutdownResources {
   lifecycle: { shutdown(): Promise<void> };
   activities: { dispose(): void | Promise<void> };
   agentBrowserSkills: { shutdown(): Promise<void> };
+  browserValetSkills: { shutdown(): Promise<void> };
   subscriptionUsage: { stop(): void | Promise<void> };
   logger: { flush(): Promise<void> };
   /** Flushes buffered device `lastSeenAt` updates. */
@@ -67,6 +68,11 @@ export function shutdownServerRuntime(
     }
     try {
       await state.agentBrowserSkills.shutdown();
+    } catch (error) {
+      failures.push(error);
+    }
+    try {
+      await state.browserValetSkills.shutdown();
     } catch (error) {
       failures.push(error);
     }

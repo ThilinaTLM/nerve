@@ -32,6 +32,8 @@ export interface LoadHarnessResourcesOptions {
   nerveSkills?: readonly Skill[];
   enabledAgentBrowserSkillNames?: readonly string[];
   agentBrowserSkills?: readonly Skill[];
+  enabledBrowserValetSkillNames?: readonly string[];
+  browserValetSkills?: readonly Skill[];
   /**
    * Approval of project and user skills. With it, a skill the user has not approved (or whose
    * files changed since) is not loaded. Every host caller passes it; only standalone use omits it.
@@ -132,7 +134,11 @@ export async function listAvailableSkills(
   cwd: string | undefined,
   options: Pick<
     LoadHarnessResourcesOptions,
-    "storageHome" | "nerveSkills" | "agentBrowserSkills" | "projectSkills"
+    | "storageHome"
+    | "nerveSkills"
+    | "agentBrowserSkills"
+    | "browserValetSkills"
+    | "projectSkills"
   > = {},
 ): Promise<AvailableSkillsResponse> {
   const agentDir = join(resolveDataDir(options.storageHome), "agent");
@@ -178,6 +184,7 @@ export async function listAvailableSkills(
       ...userSkills,
       ...(options.nerveSkills ?? []).map(toMetadata("nerve")),
       ...(options.agentBrowserSkills ?? []).map(toMetadata("agentBrowser")),
+      ...(options.browserValetSkills ?? []).map(toMetadata("browserValet")),
     ],
   };
 }
@@ -236,6 +243,9 @@ function effectiveSkills(
   const enabledAgentBrowserSkillNames = new Set(
     options.enabledAgentBrowserSkillNames ?? [],
   );
+  const enabledBrowserValetSkillNames = new Set(
+    options.enabledBrowserValetSkillNames ?? [],
+  );
   const fileSkills = deduplicateSkills([
     ...groups.projectSkills,
     ...groups.userSkills,
@@ -251,10 +261,14 @@ function effectiveSkills(
   const agentBrowserSkills = (options.agentBrowserSkills ?? []).filter(
     (skill) => enabledAgentBrowserSkillNames.has(skill.name),
   );
+  const browserValetSkills = (options.browserValetSkills ?? []).filter(
+    (skill) => enabledBrowserValetSkillNames.has(skill.name),
+  );
   return deduplicateSkills([
     ...fileSkills,
     ...nerveSkills,
     ...agentBrowserSkills,
+    ...browserValetSkills,
   ]);
 }
 

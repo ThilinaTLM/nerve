@@ -9,6 +9,7 @@ import {
   leadSettingsOverridesSchema,
   type LeadSettingsOverrides,
 } from "./schemas.js";
+import { skillOverrideKinds } from "../skills/skill.js";
 
 /** Resolution below a conversation: retain recommendations, never requirements or choices. */
 export function resolveInheritedConversationSettings(
@@ -90,7 +91,7 @@ export function normalizeSettingsOverrides(
     if (!equal(value, inheritedEntries.get(pointer)))
       put(result, pointer, value);
   }
-  for (const source of ["file", "nerve", "agentBrowser"] as const) {
+  for (const source of skillOverrideKinds) {
     const named = current.skills?.[source] ?? {};
     const inheritedNamed = lower.skills?.[source] ?? {};
     const inheritedDefault = lower.skills?.defaults?.[source];

@@ -1,9 +1,10 @@
 import BookOpen from "@lucide/svelte/icons/book-open";
 import Users from "@lucide/svelte/icons/users";
 import Folder from "@lucide/svelte/icons/folder";
-import Globe from "@lucide/svelte/icons/globe";
+import AgentBrowserMark from "../brand/AgentBrowserMark.svelte";
+import BrowserValetMark from "../brand/BrowserValetMark.svelte";
 import User from "@lucide/svelte/icons/user";
-import Sparkles from "@lucide/svelte/icons/sparkles";
+import NerveSkillMark from "../brand/NerveSkillMark.svelte";
 import type { Component } from "svelte";
 import type { LeadSettingsOverrides } from "@nervekit/contracts/agent-configuration";
 import {
@@ -66,12 +67,22 @@ export type ComposerCapabilityProps = {
   subagentControlsEnabled?: boolean;
 };
 
-const skillSourceIcons = {
-  user: User,
-  project: Folder,
-  nerve: Sparkles,
-  agentBrowser: Globe,
+/** Skill groups of the list, by source: label and the mark before it. */
+const skillGroups = {
+  user: { label: "User", icon: User },
+  project: { label: "Project", icon: Folder },
+  nerve: { label: "Nerve", icon: NerveSkillMark },
+  agentBrowser: { label: "Agent Browser", icon: AgentBrowserMark },
+  browserValet: { label: "Browser Valet", icon: BrowserValetMark },
 };
+const skillGroupIcons = new Map(
+  Object.values(skillGroups).map(({ label, icon }) => [label, icon]),
+);
+
+/** The mark before a skill group's label. */
+export function skillGroupIcon(group: string) {
+  return skillGroupIcons.get(group);
+}
 
 const escape = (v: string) => v.replaceAll("~", "~0").replaceAll("/", "~1");
 
@@ -176,12 +187,7 @@ export class ComposerCapabilities {
       return {
         key: `${kind}:${skill.name}`,
         label: skill.name,
-        group: {
-          user: "User",
-          project: "Project",
-          nerve: "Nerve",
-          agentBrowser: "Agent Browser",
-        }[skill.source],
+        group: skillGroups[skill.source].label,
         keywords: [skill.source],
         enabled:
           configuration?.resolution.settings.skills?.[kind]?.[skill.name] ??
@@ -190,7 +196,6 @@ export class ComposerCapabilities {
         overridden:
           configuration?.overrides.skills?.[kind]?.[skill.name] !== undefined &&
           provenance?.source !== "requirement",
-        icon: skillSourceIcons[skill.source],
         lockedBy:
           provenance?.source === "requirement" ? provenance.profile : undefined,
         toggle: (enabled) =>

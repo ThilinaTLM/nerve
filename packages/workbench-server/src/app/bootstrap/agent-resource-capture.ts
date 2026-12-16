@@ -1,4 +1,5 @@
 import { resolveAgentModel } from "@nervekit/harness/models";
+import type { Skill } from "@nervekit/harness/resources";
 import { listAvailableSkills } from "../../core-host/resources/resource-loader.js";
 
 type Models = Parameters<typeof resolveAgentModel>[1];
@@ -22,13 +23,19 @@ export const referenceAvailable =
 /** The names of the user and project skills of a project, which its conversations' settings can switch. */
 export async function discoverFileSkillNames(
   projectDirectory: string,
-  sources: Parameters<typeof listAvailableSkills>[1],
+  storageHome: string,
 ): Promise<string[]> {
-  const { skills } = await listAvailableSkills(projectDirectory, sources);
+  const { skills } = await listAvailableSkills(projectDirectory, {
+    storageHome,
+  });
   return skills
     .filter((skill) => skill.source === "project" || skill.source === "user")
     .map((skill) => skill.name);
 }
+
+/** The names of a skill catalog's current skills. */
+export const skillNames = (catalog: { skills: readonly Skill[] }): string[] =>
+  catalog.skills.map((skill) => skill.name);
 
 /** A counter that advances whenever the fingerprint of the resources a configuration depends on changes. */
 export function resourceGenerationOf(fingerprint: () => string): () => number {

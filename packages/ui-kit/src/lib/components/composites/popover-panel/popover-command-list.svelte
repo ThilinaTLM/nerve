@@ -4,7 +4,7 @@ Command-palette list: a search field over grouped rows with arrow-key navigation
 -->
 
 <script lang="ts" generics="Item extends CommandItem">
-import { onMount, type Snippet } from "svelte";
+import { onMount, type Component, type Snippet } from "svelte";
 import Check from "@lucide/svelte/icons/check";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
 import {
@@ -30,6 +30,7 @@ let {
   onChoose,
   row,
   icon,
+  groupIcon,
   rowMode = "button",
   empty = "No matching choices.",
   stableHeight,
@@ -59,6 +60,10 @@ let {
   row?: Snippet<[Item, { active: boolean; selected: boolean }]>;
   /** Leading glyph for button rows, before the label. */
   icon?: Snippet<[Item]>;
+  /** Mark before a group's label, by group name. */
+  groupIcon?: (
+    group: string,
+  ) => Component<{ class?: string; "aria-hidden"?: "true" }> | undefined;
   /** Container rows render custom content directly and allow embedded controls.
    * Their controls never choose the row; disabled rows keep those controls usable. */
   rowMode?: "button" | "container";
@@ -172,7 +177,11 @@ function keydown(event: KeyboardEvent) {
         {@render leading()}
       </div>{/if}
     {#each groups as group (group.group)}
-      <PopoverSection label={group.group} class="gap-px">
+      <PopoverSection
+        label={group.group}
+        icon={group.group ? groupIcon?.(group.group) : undefined}
+        class="gap-px"
+      >
         {#each group.items as item (item.key)}
           {@const detail =
             !row && "detail" in item && typeof item.detail === "string"

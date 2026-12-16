@@ -7,6 +7,7 @@ export const skillSourceSchema = z.enum([
   "project",
   "nerve",
   "agentBrowser",
+  "browserValet",
 ]);
 export type SkillSource = z.infer<typeof skillSourceSchema>;
 
@@ -59,21 +60,25 @@ export type SkillReview = z.infer<typeof skillReviewSchema>;
 export type SkillReviewFile = z.infer<typeof skillReviewFileSchema>;
 
 /** Capability overrides bucket file skills together regardless of directory. */
-export const skillOverrideKind = (
-  source: SkillSource,
-): "file" | "nerve" | "agentBrowser" =>
-  source === "agentBrowser"
-    ? "agentBrowser"
-    : source === "nerve"
-      ? "nerve"
-      : "file";
+export const skillOverrideKind = (source: SkillSource): SkillOverrideKind =>
+  source === "user" || source === "project" ? "file" : source;
+
+/** Buckets of capability skill overrides. */
+export const skillOverrideKinds = [
+  "file",
+  "nerve",
+  "agentBrowser",
+  "browserValet",
+] as const;
+export type SkillOverrideKind = (typeof skillOverrideKinds)[number];
 
 /** Display order of skill sources: the user's own skills first (project,
- * then user), then Agent Browser guidance, then built-in Nerve skills. */
+ * then user), then browser CLI guidance, then built-in Nerve skills. */
 export const skillSourceOrder: readonly SkillSource[] = [
   "project",
   "user",
   "agentBrowser",
+  "browserValet",
   "nerve",
 ];
 

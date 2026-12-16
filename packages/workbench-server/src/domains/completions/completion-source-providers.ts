@@ -504,7 +504,12 @@ export function createCompletionProviders(
           const identity = `${skillOverrideKind(skill.source)}:${skill.name}`;
           if (!byIdentity.has(identity)) byIdentity.set(identity, skill);
         }
-        const priority = { file: 0, nerve: 1, agentBrowser: 2 };
+        const priority = {
+          file: 0,
+          nerve: 1,
+          agentBrowser: 2,
+          browserValet: 3,
+        };
         const enabledSkill = (skill: AvailableSkill) => {
           const bucket = skillOverrideKind(skill.source);
           return (

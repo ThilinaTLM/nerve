@@ -14,9 +14,10 @@ import {
 import Blocks from "@lucide/svelte/icons/blocks";
 import BriefcaseBusiness from "@lucide/svelte/icons/briefcase-business";
 import UserIcon from "@lucide/svelte/icons/circle-user";
-import Globe from "@lucide/svelte/icons/globe";
+import AgentBrowserMark from "../brand/AgentBrowserMark.svelte";
+import BrowserValetMark from "../brand/BrowserValetMark.svelte";
 import Package from "@lucide/svelte/icons/package";
-import type { Snippet } from "svelte";
+import type { Component, Snippet } from "svelte";
 import { GroupLabel } from "@nervekit/ui-kit/components/composites/group-label";
 import ColumnLabels from "./ColumnLabels.svelte";
 import HoverTip from "./HoverTip.svelte";
@@ -33,6 +34,8 @@ type Props = {
   locked?: boolean;
   /** Overrides the origin's tooltip copy. */
   note?: string;
+  /** Overrides the origin's icon (e.g. Nerve's skill mark for built-in skills). */
+  icon?: Component<{ class?: string; "aria-hidden"?: "true" }>;
   /** Rows end with a chevron slot (lists); cards do not. */
   chevron?: boolean;
   /** Wrap children in a PageList; off for card stacks. */
@@ -52,6 +55,7 @@ let {
   layers = true,
   locked = false,
   note,
+  icon: iconOverride,
   chevron = true,
   list = true,
   emptyText,
@@ -64,7 +68,7 @@ let {
 const label = $derived(originLabel(origin));
 const tip = $derived(note ?? originTip(origin, projectName));
 const showLabels = $derived(layers && origin.kind !== "project" && count !== 0);
-const icon = $derived(
+const originIcon = $derived(
   origin.kind === "project"
     ? BriefcaseBusiness
     : origin.kind === "user"
@@ -72,9 +76,12 @@ const icon = $derived(
       : origin.kind === "builtin"
         ? Package
         : origin.kind === "agent-browser"
-          ? Globe
-          : Blocks,
+          ? AgentBrowserMark
+          : origin.kind === "browser-valet"
+            ? BrowserValetMark
+            : Blocks,
 );
+const icon = $derived(iconOverride ?? originIcon);
 </script>
 
 {#if count !== 0 || emptyText}

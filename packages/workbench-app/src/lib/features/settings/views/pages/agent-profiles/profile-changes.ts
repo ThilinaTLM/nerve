@@ -8,6 +8,10 @@ import {
   type LeadSettingsOverrides,
 } from "@nervekit/contracts/agent-configuration";
 import type { ModelSelection, ThinkingLevel } from "@nervekit/contracts/models";
+import {
+  skillOverrideKinds,
+  type SkillOverrideKind,
+} from "@nervekit/contracts/skills";
 export type ChangeMode = "settings" | "recommend" | "require";
 export type ChangeKey =
   | "model"
@@ -15,7 +19,7 @@ export type ChangeKey =
   | "compaction"
   | "instructions"
   | `tool:${string}`
-  | `skill:${"file" | "nerve" | "agentBrowser"}:${string}`;
+  | `skill:${SkillOverrideKind}:${string}`;
 export type ModelChangeValue = {
   model?: ModelSelection;
   thinking?: ThinkingLevel;
@@ -104,7 +108,7 @@ export function changeRows(profile: ProfileDefinition): ChangeRow[] {
     if (value.value !== undefined)
       rows.push({ key, label: changeLabel(key), ...value });
   }
-  for (const source of ["file", "nerve", "agentBrowser"] as const) {
+  for (const source of skillOverrideKinds) {
     const recommended = profile.recommendations?.skills?.[source] ?? {};
     const required = profile.requirements?.skills?.[source] ?? {};
     for (const name of new Set([
@@ -179,7 +183,7 @@ export function applyProfileChange(
     for (const contribution of ["recommendations", "requirements"] as const) {
       const skills = next[contribution]?.skills;
       if (!skills) continue;
-      const bucket = skills[source as "file" | "nerve" | "agentBrowser"];
+      const bucket = skills[source as SkillOverrideKind];
       if (bucket) delete bucket[name];
     }
     if (change.mode !== "settings") {
@@ -190,7 +194,7 @@ export function applyProfileChange(
         skills: {
           ...skills,
           [source!]: {
-            ...skills[source as "file" | "nerve" | "agentBrowser"],
+            ...skills[source as SkillOverrideKind],
             [name]: Boolean(change.value),
           },
         },

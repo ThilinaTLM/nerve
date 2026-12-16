@@ -396,6 +396,7 @@ export function createConversationProtocolSession(
         storageHome: platform.storage.paths.home,
         nerveSkills: platform.nerveSkills.skills,
         agentBrowserSkills: platform.agentBrowserSkills.skills,
+        browserValetSkills: platform.browserValetSkills.skills,
         ...(project
           ? {
               projectSkills: {

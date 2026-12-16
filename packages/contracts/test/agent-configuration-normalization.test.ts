@@ -11,6 +11,7 @@ import {
   type ResolutionOptions,
 } from "../src/domains/agent-configuration/resolver.js";
 import type { LeadSettingsOverrides } from "../src/domains/agent-configuration/schemas.js";
+import { skillOverrideKinds } from "../src/domains/skills/skill.js";
 
 const model = { provider: "provider-a", modelId: "model-a" };
 
@@ -248,7 +249,7 @@ test("named values compare against retained local defaults, not inherited names"
 
 test("skill normalization preserves resolution and is idempotent for every decision combination", () => {
   const decisions = [undefined, false, true];
-  for (const source of ["file", "nerve", "agentBrowser"] as const)
+  for (const source of skillOverrideKinds)
     for (const lowerDefault of decisions)
       for (const lowerNamed of decisions)
         for (const upperDefault of decisions)

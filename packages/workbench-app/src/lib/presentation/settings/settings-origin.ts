@@ -5,6 +5,7 @@ export type SettingsOrigin =
   | { kind: "user" }
   | { kind: "builtin" }
   | { kind: "agent-browser" }
+  | { kind: "browser-valet" }
   | { kind: "extension"; name: string };
 
 /** The layer a switch, value or action applies to. */
@@ -32,6 +33,8 @@ export function originLabel(origin: SettingsOrigin): string {
       return "Built-in";
     case "agent-browser":
       return "Agent Browser";
+    case "browser-valet":
+      return "Browser Valet";
     case "extension":
       return origin.name;
   }
@@ -49,6 +52,8 @@ export function originTip(origin: SettingsOrigin, project?: string): string {
       return "Comes with Nerve.";
     case "agent-browser":
       return "Provided by Agent Browser.";
+    case "browser-valet":
+      return "Provided by Browser Valet (bvl). Drives your own Chrome.";
     case "extension":
       return `Provided by ${origin.name}.`;
   }

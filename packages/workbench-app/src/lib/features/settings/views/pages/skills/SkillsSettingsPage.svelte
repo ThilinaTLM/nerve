@@ -7,12 +7,17 @@ import { Callout } from "@nervekit/ui-kit/components/composites/callout";
 import { openConfigurationReview } from "$lib/application/configuration-review/configuration-review-queue.svelte";
 import ProjectCapabilityTrustNotice from "../capabilities/ProjectCapabilityTrustNotice.svelte";
 import FolderOpen from "@lucide/svelte/icons/folder-open";
-import FolderGit2 from "@lucide/svelte/icons/folder-git-2";
-import Globe from "@lucide/svelte/icons/globe";
-import Sparkles from "@lucide/svelte/icons/sparkles";
+import AgentBrowserMark from "$lib/presentation/brand/AgentBrowserMark.svelte";
+import BrowserValetMark from "$lib/presentation/brand/BrowserValetMark.svelte";
+import Info from "@lucide/svelte/icons/info";
+import NerveSkillMark from "$lib/presentation/brand/NerveSkillMark.svelte";
 import Trash2 from "@lucide/svelte/icons/trash-2";
 import type { AvailableSkill } from "@nervekit/contracts/skills";
-import { skillOverrideKind } from "@nervekit/contracts/skills";
+import {
+  skillOverrideKind,
+  skillOverrideKinds,
+  type SkillOverrideKind,
+} from "@nervekit/contracts/skills";
 import { IconAction } from "@nervekit/ui-kit/components/composites/icon-action";
 import SearchInput from "@nervekit/ui-kit/components/composites/search-input";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
@@ -152,14 +157,16 @@ const visible = $derived(
 );
 const visibleKeys = $derived(new Set(visible.map((e) => e.skill.filePath)));
 
-/** Project → User → other sources → Built-in. */
+/** Project → User → other sources → Built-in. The group caption carries the source mark; rows have none. */
 const groups = $derived(
   (
     [
-      ["project", { kind: "project" }, FolderGit2],
-      ["user", { kind: "user" }, FolderOpen],
-      ["agentBrowser", { kind: "agent-browser" }, Globe],
-      ["nerve", { kind: "builtin" }, Sparkles],
+      ["project", { kind: "project" }, undefined],
+      ["user", { kind: "user" }, undefined],
+      ["agentBrowser", { kind: "agent-browser" }, undefined],
+      ["browserValet", { kind: "browser-valet" }, undefined],
+      // Built-in here means Nerve's own skills.
+      ["nerve", { kind: "builtin" }, NerveSkillMark],
     ] as const
   ).map(([source, origin, icon]) => ({
     source,
@@ -198,14 +205,14 @@ function change(row: Row, layer: SettingsLayer, next: boolean) {
 const orphans = $derived.by(() => {
   const result: {
     layer: SettingsLayer;
-    kind: "file" | "nerve" | "agentBrowser";
+    kind: SkillOverrideKind;
     name: string;
     enabled: boolean;
   }[] = [];
   const editors: [SettingsLayer, ScopedAgentState][] = [["user", userEditor]];
   if (layered) editors.push(["project", projectEditor]);
   for (const [layer, editor] of editors)
-    for (const kind of ["file", "nerve", "agentBrowser"] as const)
+    for (const kind of skillOverrideKinds)
       for (const [name, enabled] of Object.entries(
         editor.overrides.skills?.[kind] ?? {},
       ))
@@ -250,6 +257,25 @@ function review(entry: SkillEntry): void {
     },
   ]);
 }
+/** Browser CLIs whose skills Nerve reads, with where to install them. */
+const browserClis = [
+  {
+    source: "agentBrowser",
+    name: "Agent Browser",
+    detail: "a separate, automated browser",
+    url: "https://github.com/vercel-labs/agent-browser#installation",
+  },
+  {
+    source: "browserValet",
+    name: "Browser Valet",
+    detail: "your own Chrome, with your logins",
+    url: "https://github.com/ThilinaTLM/browser-valet#quick-start",
+  },
+] as const;
+/** CLIs with no skills: not installed on the daemon host (or found nothing). */
+const missingClis = $derived(
+  browserClis.filter((cli) => !skills.some((s) => s.source === cli.source)),
+);
 function onRetry() {
   return agent.reload();
 }
@@ -265,6 +291,28 @@ function onRetry() {
     {#snippet actions()}
       <Button size="sm" variant="outline" onclick={onRetry}>Retry</Button>
     {/snippet}
+  </Callout>
+{/if}
+
+{#if ready && missingClis.length > 0}
+  <Callout
+    tone="info"
+    icon={Info}
+    title="Add browser skills"
+    text="Install a browser CLI on this computer, then restart Nerve to list its skills here."
+  >
+    <ul class="mt-1 grid gap-0.5">
+      {#each missingClis as cli (cli.source)}
+        <li>
+          <a
+            class="text-info underline underline-offset-2"
+            href={cli.url}
+            target="_blank"
+            rel="noreferrer">{cli.name}</a
+          ><span class="text-muted-foreground">: {cli.detail}</span>
+        </li>
+      {/each}
+    </ul>
   </Callout>
 {/if}
 
@@ -284,6 +332,7 @@ function onRetry() {
     <OriginGroup
       origin={group.origin}
       count={group.rows.length}
+      icon={group.icon}
       projectName={layered ? projectName : undefined}
       {locked}
     >
@@ -291,7 +340,6 @@ function onRetry() {
         {@const entry = row.entry}
         <PageItem
           title={entry.skill.name}
-          icon={group.icon}
           summary={entry.skill.description || entry.skill.filePath}
           mono={!entry.skill.description}
           problem={skillApprovalProblem(entry.skill)}
@@ -343,7 +391,7 @@ function onRetry() {
     <p class="text-ui text-muted-foreground">
       Skills come from your skills directory, {layered
         ? "this project, "
-        : ""}Nerve, and the agent-browser CLI.
+        : ""}Nerve, and the agent-browser and bvl CLIs.
     </p>
   {/if}
 
@@ -367,7 +415,11 @@ function onRetry() {
         {#each orphans as orphan (`${orphan.layer}:${orphan.kind}:${orphan.name}`)}
           <PageItem
             title={orphan.name}
-            icon={orphan.kind === "agentBrowser" ? Globe : FolderOpen}
+            icon={orphan.kind === "agentBrowser"
+              ? AgentBrowserMark
+              : orphan.kind === "browserValet"
+                ? BrowserValetMark
+                : FolderOpen}
             summary={`Saved ${orphan.layer === "user" ? "for you" : "in this project"} as ${orphan.enabled ? "enabled" : "disabled"}; no skill with this name is installed.`}
           >
             {#snippet actions()}

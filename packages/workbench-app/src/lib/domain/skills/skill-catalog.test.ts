@@ -12,12 +12,14 @@ describe("sourcesForScope", () => {
     assert.deepEqual(sourcesForScope("user"), [
       "user",
       "agentBrowser",
+      "browserValet",
       "nerve",
     ]);
     assert.deepEqual(sourcesForScope("project"), [
       "project",
       "user",
       "agentBrowser",
+      "browserValet",
       "nerve",
     ]);
   });

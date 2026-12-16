@@ -34,6 +34,8 @@ export const capabilitySkillsSchema = z
     file: skillOverridesSchema,
     nerve: skillOverridesSchema,
     agentBrowser: skillOverridesSchema,
+    // Optional: settings saved before this source existed (and the released 0002 step) omit it.
+    browserValet: skillOverridesSchema.optional(),
   })
   .strict();
 export type CapabilitySkills = z.infer<typeof capabilitySkillsSchema>;

@@ -229,6 +229,7 @@ export async function productionAdmissionFixture(
         logger: { warn: async () => {} },
         nerveSkills: { skills: [] },
         agentBrowserSkills: { skills: [] },
+        browserValetSkills: { skills: [] },
       } as unknown as Parameters<typeof createConversationCore>[0],
       { launches, definitions },
       undefined,
