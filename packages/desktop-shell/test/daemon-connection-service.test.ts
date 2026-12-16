@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DAEMON_LEASE_CONFLICT_CODE } from "@nervekit/contracts/storage";
+import {
+  DAEMON_LEASE_CONFLICT_CODE,
+  STORAGE_HOME_LOCKED_CODE,
+} from "@nervekit/contracts/storage";
+import { startupErrorRetryable } from "../src/window/loading-pages.js";
 import { ensureDaemonConnection } from "../src/daemon/connection.ts";
 import { DaemonAccessError } from "../src/daemon/ports.ts";
 import { fakeDaemonWorld, healthyDaemon } from "./support/fake-daemon-ports.ts";
@@ -260,7 +264,7 @@ describe("daemon connection service", () => {
     await rejected;
   });
 
-  it("fails clearly when a competing daemon never becomes healthy", async () => {
+  it("fails retryably when the process holding the home never becomes healthy", async () => {
     const world = fakeDaemonWorld({ discovery: [undefined] });
     const startup = ensureDaemonConnection(
       { startupTimeoutMs: 1_000 },
@@ -269,10 +273,14 @@ describe("daemon connection service", () => {
     await new Promise((resolve) => setImmediate(resolve));
     world.children[0]?.emitOutput(
       "stderr",
-      `[${DAEMON_LEASE_CONFLICT_CODE}] another daemon owns daemon.json\n`,
+      `StorageHomeLockedError: A live Nerve daemon (4289) is using this home. { code: '${STORAGE_HOME_LOCKED_CODE}' }\n`,
     );
     world.children[0]?.exit(1);
-    const rejected = assert.rejects(startup, /did not become ready within/);
+    const rejected = assert.rejects(startup, (error) => {
+      assert.match(String(error), /did not become ready within/);
+      assert.equal(startupErrorRetryable(error), true);
+      return true;
+    });
     await world.scheduler.advance(1_000);
     await rejected;
     assert.equal(world.crashReports.length, 0);

@@ -7,8 +7,10 @@ import {
   resolveReadinessTimeoutMs,
   wantsLanAccess,
 } from "./profile.js";
-import { DAEMON_LEASE_CONFLICT_CODE } from "@nervekit/contracts/storage";
-import { DaemonStartupError, isDaemonStartupErrorCode } from "./diagnostics.js";
+import {
+  DaemonStartupError,
+  isHomeOwnedElsewhereError,
+} from "./diagnostics.js";
 import { DAEMON_READY_POLL_INTERVAL_MS } from "./policy.js";
 import { resolveLoginShellPath } from "./login-shell-path.js";
 import { DaemonSupervisor } from "./supervisor.js";
@@ -244,7 +246,7 @@ async function ensureLocalDaemon(
   try {
     return await supervisor.startOwned();
   } catch (error) {
-    if (!isDaemonStartupErrorCode(error, DAEMON_LEASE_CONFLICT_CODE)) {
+    if (!isHomeOwnedElsewhereError(error)) {
       throw error;
     }
     ports.logger.log(
@@ -279,8 +281,9 @@ async function ensureLocalDaemon(
     } while (ports.scheduler.now() <= deadline);
 
     throw new DaemonStartupError(
-      `Another Nerve daemon owns the local data directory but did not become ready within ${readinessTimeoutMs}ms. Try again after the other instance finishes starting.`,
+      `Another Nerve process is using ${paths.home} and did not become ready within ${readinessTimeoutMs}ms.\n\nDaemon output:\n${error.daemonOutput}`,
       error.daemonOutput,
+      true,
     );
   }
 }

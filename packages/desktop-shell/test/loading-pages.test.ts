@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { HomeAdmissionError } from "@nervekit/contracts/settings";
+import { DaemonStartupError } from "../src/daemon/diagnostics.js";
 import {
   errorHtml,
   loadingHtml,
@@ -43,10 +44,25 @@ describe("errorHtml", () => {
     assert.doesNotMatch(html, /Restart Daemon/);
   });
 
-  it("omits retry scripting when retry is unavailable", () => {
+  it("omits retry when unavailable but keeps the copy and quit escapes", () => {
     const html = errorHtml(new Error("offline"));
     assert.doesNotMatch(html, /startup-retry/);
-    assert.doesNotMatch(html, /script-src/);
+    assert.match(html, /Copy diagnostics/);
+    assert.match(html, /Quit Nerve/);
+  });
+
+  it("explains a home owned by another process and offers retry", () => {
+    const error = new DaemonStartupError(
+      "Nerve daemon exited before it became ready with code 1.",
+      "[stderr] StorageHomeLockedError: A live Nerve daemon (4289) is using this home. { code: 'STORAGE_HOME_LOCKED' }",
+    );
+    assert.equal(startupErrorRetryable(error), true);
+    const html = errorHtml(error, "/home/me/.nerve", {
+      retry: true,
+      title: "Nerve couldn't start",
+    });
+    assert.match(html, /Nerve is already running/);
+    assert.match(html, /id="startup-retry"/);
   });
 
   it("renders only safe structured migration failure details", () => {
@@ -109,7 +125,6 @@ for (const kind of [
       kind === "too_old",
     );
     assert.equal(html.includes("Open folder"), kind !== "too_old");
-    assert.equal(html.includes("Copy diagnostics"), kind !== "too_old");
     assert.match(html, /preserve &lt;data&gt;/);
     assert.doesNotMatch(html, /<home>|preserve <data>/);
   });
