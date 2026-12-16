@@ -1,6 +1,11 @@
 # Design system: layout, tokens, primitives
 
-Status: proposal for review. Nothing here is implemented yet unless marked.
+Status: approved. Implemented: the colour, size and type tokens
+(`nerve-ui/src/theme.rs`, `style.rs`), the primitives (`ButtonLike`, `Button`,
+`IconButton`, `Disclosure`, `Divider`, `Label`, `ListItem`, `ContextMenu`), and
+the shell (`nerve-app/src/shell`: title bar, three docks with movable panels,
+centre conversation tabs, status bar). Not yet: pane splits, the ⌘K palette,
+the gallery window, approval/question cards.
 
 The native client should feel like a desktop app, not a web page: flat chrome,
 dense rows, panels instead of pages, keyboard first. It learns from Zed

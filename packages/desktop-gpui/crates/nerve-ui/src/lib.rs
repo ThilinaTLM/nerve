@@ -1,5 +1,5 @@
-//! Nerve's design system for GPUI. Tokens mirror `packages/ui-kit` so the
-//! native client and the web app look the same; see docs/ui/styling.md.
+//! Nerve's design system for GPUI: semantic tokens derived from the ui-kit
+//! themes, primitives and components. See docs/design-system.md.
 
 /// A keystroke with the platform's primary modifier: `cmd-` on macOS, `ctrl-`
 /// elsewhere. (GPUI 0.3.0 does not parse `secondary-` yet.)
@@ -18,11 +18,22 @@ pub mod assets;
 pub mod color;
 pub mod components;
 pub mod icon;
+pub mod label;
 pub mod style;
 pub mod text_area;
 pub mod theme;
 
 pub use assets::{Assets, load_fonts};
 pub use icon::{Icon, IconName, Spinner};
-pub use style::{StyledExt, TextRole};
+pub use label::{Label, TextColor};
+pub use style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, v_flex};
 pub use theme::{ActiveTheme, Theme, ThemeId, Tone, set_theme};
+
+/// Everything a view usually needs.
+pub mod prelude {
+    pub use crate::components::*;
+    pub use crate::{
+        ActiveTheme, ControlSize, Elevation, Icon, IconName, IconSize, Label, Spinner, StyledExt,
+        TextColor, TextRole, Tone, h_flex, v_flex,
+    };
+}

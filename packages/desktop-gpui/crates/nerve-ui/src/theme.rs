@@ -65,7 +65,6 @@ struct ThemeInputs {
 /// Lightness offsets of the surface ladder from the background.
 #[derive(Clone, Copy, Debug)]
 struct Steps {
-    card: f32,
     popover: f32,
     panel: f32,
     well: f32,
@@ -76,18 +75,15 @@ struct Steps {
 struct Mixes {
     muted: f32,
     border: f32,
-    input: f32,
     muted_foreground: f32,
 }
 
 const LIGHT_STEPS: Steps = Steps {
-    card: 0.02,
     popover: 0.03,
     panel: -0.025,
     well: -0.03,
 };
 const DARK_STEPS: Steps = Steps {
-    card: 0.03,
     popover: 0.05,
     panel: -0.03,
     well: -0.03,
@@ -95,13 +91,11 @@ const DARK_STEPS: Steps = Steps {
 const LIGHT_MIXES: Mixes = Mixes {
     muted: 0.09,
     border: 0.17,
-    input: 0.36,
     muted_foreground: 0.77,
 };
 const DARK_MIXES: Mixes = Mixes {
     muted: 0.10,
     border: 0.19,
-    input: 0.28,
     muted_foreground: 0.75,
 };
 
@@ -147,7 +141,6 @@ fn inputs(id: ThemeId) -> ThemeInputs {
             mixes: Mixes {
                 muted: 0.11,
                 border: 0.25,
-                input: 0.46,
                 muted_foreground: 0.89,
             },
         },
@@ -161,13 +154,11 @@ fn inputs(id: ThemeId) -> ThemeInputs {
             destructive: oklch(0.8, 0.105, 31.4),
             destructive_solid: oklch(0.55, 0.15, 25.0),
             steps: Steps {
-                card: 0.025,
                 popover: 0.044,
                 ..DARK_STEPS
             },
             mixes: Mixes {
                 border: 0.23,
-                input: 0.33,
                 muted_foreground: 0.88,
                 ..DARK_MIXES
             },
@@ -217,52 +208,96 @@ pub enum Tone {
     Destructive,
 }
 
-/// One tone's colours: readable text/icon colour, 8% tint and 40% edge.
+/// One status tone's colours.
 #[derive(Clone, Copy, Debug)]
-pub struct ToneColors {
-    pub base: Hsla,
-    pub subtle: Hsla,
-    pub strong: Hsla,
+pub struct StatusColors {
+    /// Readable text and icon colour.
+    pub fg: Hsla,
+    /// 10% tint for callouts and tinted controls.
+    pub background: Hsla,
+    /// 40% edge for callouts and pending outlines.
+    pub border: Hsla,
 }
 
+/// Surfaces, from the chrome (title bar, docks, tab bars, status bar) up to
+/// floating layers. The editor surface (panes, transcript) is the brightest
+/// flat surface; only `elevated` layers get a shadow.
+#[derive(Clone, Copy, Debug)]
+pub struct SurfaceColors {
+    pub chrome: Hsla,
+    pub editor: Hsla,
+    pub elevated: Hsla,
+    /// Inset for code, tool output and fields on the editor surface.
+    pub well: Hsla,
+    /// The same inset on the chrome.
+    pub well_chrome: Hsla,
+}
+
+/// Interaction states of a control. `element` is filled at rest; `ghost` is
+/// transparent until hovered (rows, icon buttons, tabs).
+#[derive(Clone, Copy, Debug)]
+pub struct ElementColors {
+    pub background: Hsla,
+    pub hover: Hsla,
+    pub active: Hsla,
+    pub selected: Hsla,
+    pub disabled: Hsla,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct BorderColors {
+    /// Region edges and outlines.
+    pub default: Hsla,
+    /// Dividers inside a surface.
+    pub variant: Hsla,
+    /// Focus ring.
+    pub focused: Hsla,
+    /// Selected outlined control.
+    pub selected: Hsla,
+}
+
+/// Foreground levels; used for both text and icons.
+#[derive(Clone, Copy, Debug)]
+pub struct TextColors {
+    pub default: Hsla,
+    pub muted: Hsla,
+    pub placeholder: Hsla,
+    pub disabled: Hsla,
+    pub accent: Hsla,
+}
+
+/// Solid fills for the one primary or destructive action in a view.
+#[derive(Clone, Copy, Debug)]
+pub struct SolidColors {
+    pub accent: Hsla,
+    pub on_accent: Hsla,
+    pub destructive: Hsla,
+    pub on_destructive: Hsla,
+}
+
+/// The semantic colour tokens views use (docs/design-system.md §2). Never
+/// pass raw colours to views; add a token here instead.
 #[derive(Clone, Debug)]
 pub struct Colors {
-    // Surfaces, deepest to highest, plus the inset.
-    pub panel: Hsla,
-    pub background: Hsla,
-    pub card: Hsla,
-    pub popover: Hsla,
-    pub well: Hsla,
-    pub well_on_panel: Hsla,
-    pub well_on_card: Hsla,
-    pub chrome_track: Hsla,
+    pub surface: SurfaceColors,
+    pub element: ElementColors,
+    pub ghost: ElementColors,
+    pub border: BorderColors,
+    pub text: TextColors,
+    pub solid: SolidColors,
 
-    pub foreground: Hsla,
-    pub muted_foreground: Hsla,
-    pub muted: Hsla,
-    pub border: Hsla,
-    pub border_subtle: Hsla,
-    pub input: Hsla,
-    pub input_background: Hsla,
-
-    pub primary: Hsla,
-    pub primary_foreground: Hsla,
-    pub destructive_solid: Hsla,
-    pub destructive_solid_foreground: Hsla,
-
-    pub hover: Hsla,
-    pub selected: Hsla,
-    pub focus: Hsla,
     pub text_selection: Hsla,
+    pub scrollbar_thumb: Hsla,
+    pub scrollbar_thumb_hover: Hsla,
+    pub drop_target: Hsla,
     pub scrim: Hsla,
     pub shadow: Hsla,
-    pub overlay_highlight: Hsla,
 
-    pub brand: ToneColors,
-    pub info: ToneColors,
-    pub success: ToneColors,
-    pub warning: ToneColors,
-    pub destructive: ToneColors,
+    pub brand: StatusColors,
+    pub info: StatusColors,
+    pub success: StatusColors,
+    pub warning: StatusColors,
+    pub destructive: StatusColors,
 }
 
 #[derive(Clone, Debug)]
@@ -285,74 +320,90 @@ impl Theme {
         };
         let bg = i.background;
         let fg = i.foreground;
-        let card = bg.lighten(i.steps.card);
-        let popover = bg.lighten(i.steps.popover);
-        let panel = bg.lighten(i.steps.panel);
+        let chrome = bg.lighten(i.steps.panel);
+        let element = fg.mix(i.mixes.muted, bg);
         let border = fg.mix(i.mixes.border, bg);
-        let input = fg.mix(i.mixes.input, bg);
         let on_solid = if dark {
             oklch(0.17, 0.008, 60.0)
         } else {
             oklch(0.99, 0.002, 70.0)
         };
-        let tone = |c: Oklch| ToneColors {
-            base: c.into(),
-            subtle: c.alpha(0.08).into(),
-            strong: c.alpha(0.40).into(),
+        let status = |c: Oklch| StatusColors {
+            fg: c.into(),
+            background: c.alpha(0.10).into(),
+            border: c.alpha(0.40).into(),
         };
         let shadow = if dark {
-            gpui::hsla(35.0 / 360.0, 0.30, 0.04, 0.22)
+            gpui::hsla(35.0 / 360.0, 0.30, 0.04, 0.35)
         } else {
-            gpui::hsla(35.0 / 360.0, 0.25, 0.25, 0.22)
+            gpui::hsla(35.0 / 360.0, 0.25, 0.25, 0.18)
         };
 
         let colors = Colors {
-            panel: panel.into(),
-            background: bg.into(),
-            card: card.into(),
-            popover: popover.into(),
-            well: bg.lighten(i.steps.well).into(),
-            well_on_panel: panel.lighten(i.steps.well).into(),
-            well_on_card: card.lighten(i.steps.well).into(),
-            chrome_track: panel.lighten(i.steps.well * 0.5).into(),
+            surface: SurfaceColors {
+                chrome: chrome.into(),
+                editor: bg.into(),
+                elevated: bg.lighten(i.steps.popover).into(),
+                well: bg.lighten(i.steps.well).into(),
+                well_chrome: chrome.lighten(i.steps.well).into(),
+            },
+            element: ElementColors {
+                background: element.into(),
+                hover: fg.mix(i.mixes.muted + 0.04, bg).into(),
+                active: fg.mix(i.mixes.muted + 0.08, bg).into(),
+                selected: i.primary.alpha(0.14).into(),
+                disabled: element.alpha(0.5).into(),
+            },
+            ghost: ElementColors {
+                background: transparent.into(),
+                hover: fg.alpha(0.045).into(),
+                active: fg.alpha(0.08).into(),
+                selected: i.primary.alpha(0.12).into(),
+                disabled: transparent.into(),
+            },
+            border: BorderColors {
+                default: border.into(),
+                variant: border.alpha(0.6).into(),
+                focused: i.primary.alpha(0.5).into(),
+                selected: i.primary.alpha(0.4).into(),
+            },
+            text: TextColors {
+                default: fg.into(),
+                muted: fg.mix(i.mixes.muted_foreground, bg).into(),
+                placeholder: fg.mix(0.55, bg).into(),
+                disabled: fg.mix(0.40, bg).into(),
+                accent: i.primary.into(),
+            },
+            solid: SolidColors {
+                accent: i.primary.into(),
+                on_accent: on_solid.into(),
+                destructive: i.destructive_solid.into(),
+                on_destructive: oklch(1.0, 0.0, 0.0).into(),
+            },
 
-            foreground: fg.into(),
-            muted_foreground: fg.mix(i.mixes.muted_foreground, bg).into(),
-            muted: fg.mix(i.mixes.muted, bg).into(),
-            border: border.into(),
-            border_subtle: border.alpha(0.6).into(),
-            input: input.into(),
-            input_background: if dark { input.alpha(0.3) } else { transparent }.into(),
-
-            primary: i.primary.into(),
-            primary_foreground: on_solid.into(),
-            destructive_solid: i.destructive_solid.into(),
-            destructive_solid_foreground: oklch(1.0, 0.0, 0.0).into(),
-
-            hover: fg.alpha(0.045).into(),
-            selected: i.primary.alpha(0.12).into(),
-            focus: i.primary.alpha(0.5).into(),
             text_selection: i.primary.alpha(0.22).into(),
+            scrollbar_thumb: fg.alpha(0.20).into(),
+            scrollbar_thumb_hover: fg.alpha(0.32).into(),
+            drop_target: i.primary.alpha(0.12).into(),
             scrim: bg.alpha(0.6).into(),
             shadow,
-            overlay_highlight: if dark { fg.alpha(0.07) } else { transparent }.into(),
 
-            brand: tone(i.primary),
-            info: tone(i.info),
-            success: tone(i.success),
-            warning: tone(i.warning),
-            destructive: tone(i.destructive),
+            brand: status(i.primary),
+            info: status(i.info),
+            success: status(i.success),
+            warning: status(i.warning),
+            destructive: status(i.destructive),
         };
         Theme { id, colors }
     }
 
-    pub fn tone(&self, tone: Tone) -> ToneColors {
+    pub fn status(&self, tone: Tone) -> StatusColors {
         let c = &self.colors;
         match tone {
-            Tone::Neutral => ToneColors {
-                base: c.muted_foreground,
-                subtle: c.muted,
-                strong: c.border,
+            Tone::Neutral => StatusColors {
+                fg: c.text.muted,
+                background: c.element.background,
+                border: c.border.default,
             },
             Tone::Brand => c.brand,
             Tone::Info => c.info,

@@ -833,6 +833,21 @@ class Session:
                 str(button))
         return x, y
 
+    def drag(self, source: str, target: str, steps: int = 12) -> tuple[tuple[int, int], tuple[int, int]]:
+        """Press on `source`, move to `target` in steps (so drag thresholds and
+        drag-over styles fire), release. Either end is a ref, selector or X,Y."""
+        (x0, y0), (x1, y1) = self._point(source), self._point(target)
+        self._x("windowraise", self.window, check=False)
+        self._x("mousemove", "--window", self.window, str(x0), str(y0), "mousedown", "1")
+        for i in range(1, steps + 1):
+            x = x0 + (x1 - x0) * i // steps
+            y = y0 + (y1 - y0) * i // steps
+            self._x("mousemove", "--window", self.window, str(x), str(y))
+            time.sleep(0.02)
+        time.sleep(0.1)
+        self._x("mouseup", "1")
+        return (x0, y0), (x1, y1)
+
     def park_pointer(self) -> None:
         """Move the pointer to the screen's far corner, outside every app window,
         so nothing shows hover."""
@@ -1147,6 +1162,9 @@ def main(argv=None) -> int:
         if verb == "click":
             p.add_argument("--button", type=int, default=1)
             p.add_argument("--count", type=int, default=1)
+    p = sub.add_parser("drag", help="press on SOURCE, move to TARGET, release (drag and drop, resize handles)")
+    p.add_argument("source", help="ref, selector or X,Y")
+    p.add_argument("target", help="ref, selector or X,Y")
     p = sub.add_parser("scroll", help="wheel-scroll at a target (or the window centre)")
     p.add_argument("target", nargs="?")
     p.add_argument("--dy", type=int, default=0, help="wheel steps; positive scrolls down")
@@ -1269,6 +1287,10 @@ def main(argv=None) -> int:
             s.settle()
             label = f"{node.ref} {node.role} {node.name!r}" if node else "point"
             _emit(args, {"point": point}, f"{args.cmd}ed {label} at {point[0]},{point[1]}")
+        elif args.cmd == "drag":
+            (x0, y0), (x1, y1) = s.drag(args.source, args.target)
+            s.settle()
+            _emit(args, {"from": [x0, y0], "to": [x1, y1]}, f"dragged {x0},{y0} -> {x1},{y1}")
         elif args.cmd == "scroll":
             s.scroll(args.target, args.dy, args.dx)
             s.settle()

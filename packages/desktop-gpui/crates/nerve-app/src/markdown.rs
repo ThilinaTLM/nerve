@@ -231,12 +231,12 @@ fn styled(inline: Inline, cx: &App) -> StyledText {
                     ..Default::default()
                 },
                 Span::Code => HighlightStyle {
-                    background_color: Some(c.muted),
-                    color: Some(c.foreground),
+                    background_color: Some(c.surface.well),
+                    color: Some(c.text.default),
                     ..Default::default()
                 },
                 Span::Link => HighlightStyle {
-                    color: Some(c.info.base),
+                    color: Some(c.text.accent),
                     ..Default::default()
                 },
             };
@@ -256,7 +256,7 @@ pub fn render(source: &str, cx: &App) -> AnyElement {
         .gap_2()
         .w_full()
         .text_role(TextRole::Body)
-        .text_color(c.foreground)
+        .text_color(c.text.default)
         .children(blocks.into_iter().map(|block| {
             match block {
                 Block::Paragraph(inline) => div().child(styled(inline, cx)).into_any_element(),
@@ -271,9 +271,9 @@ pub fn render(source: &str, cx: &App) -> AnyElement {
                     .px_3()
                     .py_2()
                     .rounded(radius::LG)
-                    .bg(c.well)
+                    .bg(c.surface.well)
                     .border_1()
-                    .border_color(c.border_subtle)
+                    .border_color(c.border.variant)
                     .font_mono()
                     .text_role(TextRole::Ui)
                     .child(code)
@@ -290,7 +290,7 @@ pub fn render(source: &str, cx: &App) -> AnyElement {
                         div()
                             .flex_none()
                             .min_w(px(14.))
-                            .text_color(c.muted_foreground)
+                            .text_color(c.text.muted)
                             .child(marker),
                     )
                     .child(div().flex_1().min_w_0().child(styled(content, cx)))
@@ -298,11 +298,15 @@ pub fn render(source: &str, cx: &App) -> AnyElement {
                 Block::Quote(inline) => div()
                     .pl_3()
                     .border_l_2()
-                    .border_color(c.border)
-                    .text_color(c.muted_foreground)
+                    .border_color(c.border.default)
+                    .text_color(c.text.muted)
                     .child(styled(inline, cx))
                     .into_any_element(),
-                Block::Rule => div().h(px(1.)).w_full().bg(c.border).into_any_element(),
+                Block::Rule => div()
+                    .h(px(1.))
+                    .w_full()
+                    .bg(c.border.variant)
+                    .into_any_element(),
             }
         }))
         .into_any_element()
@@ -311,7 +315,7 @@ pub fn render(source: &str, cx: &App) -> AnyElement {
 trait HeadingExt: Styled + Sized {
     fn when_title(self, level: u8) -> Self {
         if level <= 2 {
-            self.text_role(TextRole::Title)
+            self.text_role(TextRole::Heading)
         } else {
             self
         }

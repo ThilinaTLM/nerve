@@ -1,6 +1,9 @@
-//! Typography and geometry tokens (ui-kit `theme.css`, docs/ui/styling.md).
+//! Typography, size and elevation tokens (docs/design-system.md §2). Every
+//! size is in rem; only 1px borders, hairlines and handles use pixels.
 
-use gpui::{Pixels, Styled, px};
+use gpui::{App, BoxShadow, Div, Rems, Styled, div, point, px, rems};
+
+use crate::theme::ActiveTheme;
 
 /// Sans face for all UI text; bundled in `assets/fonts`.
 pub const FONT_SANS: &str = "Outfit";
@@ -37,63 +40,177 @@ pub fn mono_font() -> &'static str {
         .unwrap_or(MONO_FAMILIES[0])
 }
 
-/// The four type roles, 13–16px.
+/// Type roles (docs/design-system.md §2). Sizes are in rem, so the UI size
+/// setting (`window.set_rem_size`) scales all text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextRole {
-    /// 13px glanceable extras: timestamps, counts, chips, captions.
+    /// 12px glanceable extras: timestamps, counts, status bar.
     Caption,
     /// 13px for everything interactive or list-like.
     Ui,
     /// 15px prose the user reads (transcript, markdown).
     Body,
-    /// 16px page, dialog and card titles (always medium weight).
-    Title,
+    /// 16px dialog titles and empty states (medium weight).
+    Heading,
+    /// 13px monospace: code, commands, paths (with `.font_mono()`).
+    Code,
 }
 
 impl TextRole {
-    pub fn size(self) -> Pixels {
+    pub fn size(self) -> Rems {
         match self {
-            TextRole::Caption | TextRole::Ui => px(13.),
-            TextRole::Body => px(15.),
-            TextRole::Title => px(16.),
+            TextRole::Caption => rems(0.75),
+            TextRole::Ui | TextRole::Code => rems(0.8125),
+            TextRole::Body => rems(0.9375),
+            TextRole::Heading => rems(1.),
         }
     }
 
-    pub fn line_height(self) -> Pixels {
+    pub fn line_height(self) -> Rems {
         match self {
-            TextRole::Caption => px(18.),
-            TextRole::Ui => px(20.),
-            TextRole::Body => px(22.),
-            TextRole::Title => px(24.),
+            TextRole::Caption => rems(1.),
+            TextRole::Ui => rems(1.125),
+            TextRole::Code => rems(1.25),
+            TextRole::Body | TextRole::Heading => rems(1.375),
         }
     }
 }
 
-/// Control heights: default and small.
-pub const CONTROL_HEIGHT: Pixels = px(28.);
-pub const CONTROL_HEIGHT_SM: Pixels = px(24.);
-/// The one icon-action size.
-pub const ICON_ACTION_SIZE: Pixels = px(24.);
+/// The UI size: the rem in pixels. Every size token is in rem.
+pub const DEFAULT_REM_SIZE: f32 = 16.;
+pub const MIN_REM_SIZE: f32 = 10.;
+pub const MAX_REM_SIZE: f32 = 24.;
 
-/// Radii derived from the 6px base radius.
+/// Shell metrics.
+pub const TITLE_BAR_HEIGHT: Rems = rems(2.125);
+pub const TAB_BAR_HEIGHT: Rems = rems(2.);
+pub const STATUS_BAR_HEIGHT: Rems = rems(1.5);
+pub const ROW_HEIGHT: Rems = rems(1.75);
+/// Max width of the transcript and composer column.
+pub const TRANSCRIPT_MAX_WIDTH: Rems = rems(46.);
+
+/// Control heights.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ControlSize {
+    /// 32px.
+    Large,
+    /// 28px, the default.
+    #[default]
+    Medium,
+    /// 24px, also icon buttons.
+    Small,
+    /// 20px, dense chrome (status bar, tab close).
+    Compact,
+}
+
+impl ControlSize {
+    pub fn height(self) -> Rems {
+        match self {
+            ControlSize::Large => rems(2.),
+            ControlSize::Medium => rems(1.75),
+            ControlSize::Small => rems(1.5),
+            ControlSize::Compact => rems(1.25),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum IconSize {
+    /// 20px.
+    Large,
+    /// 16px, the default.
+    #[default]
+    Medium,
+    /// 14px.
+    Small,
+    /// 12px.
+    XSmall,
+}
+
+impl IconSize {
+    pub fn rems(self) -> Rems {
+        match self {
+            IconSize::Large => rems(1.25),
+            IconSize::Medium => rems(1.),
+            IconSize::Small => rems(0.875),
+            IconSize::XSmall => rems(0.75),
+        }
+    }
+}
+
+/// Radii.
 pub mod radius {
-    use gpui::{Pixels, px};
-    pub const SM: Pixels = px(3.);
-    pub const MD: Pixels = px(4.);
-    pub const LG: Pixels = px(6.);
-    pub const XL: Pixels = px(8.);
-    pub const XXL: Pixels = px(10.);
+    use gpui::{Rems, rems};
+    pub const SM: Rems = rems(0.1875);
+    pub const MD: Rems = rems(0.25);
+    pub const LG: Rems = rems(0.375);
+}
+
+/// How far a layer floats. Only floating layers get a shadow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Elevation {
+    /// Menus, popovers, tooltips.
+    Elevated,
+    /// Palette, dialogs.
+    Modal,
 }
 
 /// Styling helpers that apply design tokens to any element.
 pub trait StyledExt: Styled + Sized {
     fn text_role(self, role: TextRole) -> Self {
-        self.text_size(role.size()).line_height(role.line_height())
+        let el = self.text_size(role.size()).line_height(role.line_height());
+        if role == TextRole::Code {
+            el.font_mono()
+        } else {
+            el
+        }
     }
 
     fn font_mono(self) -> Self {
         self.font_family(mono_font())
     }
+
+    /// A horizontal flex row, items centred.
+    fn h_flex(self) -> Self {
+        self.flex().flex_row().items_center()
+    }
+
+    /// A vertical flex column.
+    fn v_flex(self) -> Self {
+        self.flex().flex_col()
+    }
+
+    /// A floating layer: elevated surface, border, radius and shadow.
+    fn elevation(self, level: Elevation, cx: &App) -> Self {
+        let c = &cx.theme().colors;
+        let shadow = c.shadow;
+        let layer = |y: f32, blur: f32| BoxShadow {
+            color: shadow,
+            offset: point(px(0.), px(y)),
+            blur_radius: px(blur),
+            spread_radius: px(0.),
+            inset: false,
+        };
+        let shadows = match level {
+            Elevation::Elevated => vec![layer(1., 2.), layer(3., 8.)],
+            Elevation::Modal => vec![layer(1., 2.), layer(6., 16.), layer(12., 32.)],
+        };
+        self.bg(c.surface.elevated)
+            .border_1()
+            .border_color(c.border.default)
+            .rounded(radius::LG)
+            .shadow(shadows)
+    }
 }
 
 impl<E: Styled> StyledExt for E {}
+
+/// A horizontal flex row, items centred.
+pub fn h_flex() -> Div {
+    div().h_flex()
+}
+
+/// A vertical flex column.
+pub fn v_flex() -> Div {
+    div().v_flex()
+}

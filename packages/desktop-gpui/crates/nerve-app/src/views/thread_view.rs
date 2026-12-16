@@ -5,17 +5,14 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Context, Entity, FollowMode, InteractiveElement, IntoElement, ListAlignment,
     ListState, ParentElement, Render, Role, StatefulInteractiveElement, Styled, Subscription,
-    Window, div, list, prelude::FluentBuilder, px,
+    Window, div, list, prelude::FluentBuilder, px, rems,
 };
-use nerve_ui::style::radius;
-use nerve_ui::{ActiveTheme, Icon, IconName, Spinner, StyledExt, TextRole, Tone};
+use nerve_ui::prelude::*;
+use nerve_ui::style::{TRANSCRIPT_MAX_WIDTH, radius};
 
 use crate::markdown;
 use crate::store::Thread;
 use crate::transcript::{Item, ToolStatus};
-
-/// Width of the reading column, like Zed's agent panel.
-pub const COLUMN_WIDTH: f32 = 760.;
 
 pub struct ThreadView {
     thread: Entity<Thread>,
@@ -39,10 +36,6 @@ impl ThreadView {
         view
     }
 
-    pub fn thread(&self) -> &Entity<Thread> {
-        &self.thread
-    }
-
     /// Recomputes items and re-measures only what changed (usually the tail).
     fn sync(&mut self, cx: &mut Context<Self>) {
         let next = self.thread.read(cx).transcript.items();
@@ -64,17 +57,15 @@ impl ThreadView {
 impl Render for ThreadView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let thread = self.thread.read(cx);
-        let c = cx.theme().colors.clone();
         if let Some(error) = &thread.error {
             return centered(
-                div()
-                    .text_color(c.destructive.base)
-                    .child(format!("Could not load the conversation: {error}")),
+                Label::new(format!("Could not load the conversation: {error}"))
+                    .color(Tone::Destructive),
             )
             .into_any_element();
         }
         if !thread.loaded {
-            return centered(Spinner::new().size(px(18.))).into_any_element();
+            return centered(Spinner::new().size(IconSize::Large)).into_any_element();
         }
         let items = self.items.clone();
         div()
@@ -107,39 +98,41 @@ fn column(child: impl IntoElement) -> gpui::Div {
         .flex()
         .justify_center()
         .px_6()
-        .child(div().w_full().max_w(px(COLUMN_WIDTH)).child(child))
+        .child(div().w_full().max_w(TRANSCRIPT_MAX_WIDTH).child(child))
 }
 
 fn render_item(item: &Item, ix: usize, cx: &mut App) -> AnyElement {
     let c = cx.theme().colors.clone();
-    let top = if ix == 0 { px(20.) } else { px(6.) };
+    let top = if ix == 0 { rems(1.25) } else { rems(0.375) };
     let body = match item {
         Item::User { text } => div()
             .flex()
             .justify_end()
-            .pt(px(10.))
+            .pt_2p5()
             .child(
                 div()
                     .max_w(gpui::relative(0.85))
                     .px_3()
                     .py_2()
-                    .rounded(radius::XL)
-                    .bg(c.selected)
+                    .rounded(radius::LG)
+                    .bg(c.element.background)
                     .text_role(TextRole::Body)
-                    .text_color(c.foreground)
+                    .text_color(c.text.default)
                     .child(text.clone()),
             )
             .into_any_element(),
         Item::Text { text, .. } => markdown::render(text, cx),
-        Item::Thinking { text, streaming } => div()
-            .flex()
+        Item::Thinking { text, streaming } => h_flex()
+            .items_start()
             .gap_2()
             .text_role(TextRole::Ui)
-            .text_color(c.muted_foreground)
-            .child(div().pt(px(2.)).child(if *streaming {
-                Spinner::new().size(px(14.)).into_any_element()
+            .text_color(c.text.muted)
+            .child(div().pt_0p5().child(if *streaming {
+                Spinner::new().into_any_element()
             } else {
-                Icon::new(IconName::Brain).size(px(14.)).into_any_element()
+                Icon::new(IconName::Lightbulb)
+                    .size(IconSize::Small)
+                    .into_any_element()
             }))
             .child(div().flex_1().min_w_0().line_clamp(4).child(text.clone()))
             .into_any_element(),
@@ -148,31 +141,30 @@ fn render_item(item: &Item, ix: usize, cx: &mut App) -> AnyElement {
             summary,
             status,
         } => {
-            let (tone, icon) = tool_indicator(*status);
-            let tone_colors = cx.theme().tone(tone);
-            div()
-                .flex()
-                .items_center()
+            let pending = matches!(
+                status,
+                ToolStatus::AwaitingApproval | ToolStatus::AwaitingInput
+            );
+            let warning = cx.theme().colors.warning;
+            h_flex()
                 .gap_2()
-                .h(px(28.))
-                .px_2()
+                .h(rems(2.))
+                .pl_2p5()
+                .pr_1()
                 .rounded(radius::LG)
                 .border_1()
-                .border_color(c.border_subtle)
-                .bg(c.card)
-                .text_role(TextRole::Ui)
-                .child(match icon {
-                    Some(icon) => Icon::new(icon)
-                        .size(px(14.))
-                        .color(tone_colors.base)
-                        .into_any_element(),
-                    None => Spinner::new().size(px(14.)).into_any_element(),
+                .border_color(if pending {
+                    warning.border
+                } else {
+                    c.border.default
                 })
+                .when(pending, |el| el.bg(warning.background))
+                .text_role(TextRole::Ui)
+                .child(crate::panels::details::tool_glyph(*status))
                 .child(
                     div()
                         .flex_none()
-                        .font_mono()
-                        .text_color(c.foreground)
+                        .text_color(c.text.default)
                         .child(name.clone()),
                 )
                 .child(
@@ -182,61 +174,51 @@ fn render_item(item: &Item, ix: usize, cx: &mut App) -> AnyElement {
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .font_mono()
-                        .text_color(c.muted_foreground)
+                        .text_role(TextRole::Code)
+                        .text_color(c.text.muted)
                         .child(summary.clone()),
                 )
                 .when(*status == ToolStatus::AwaitingApproval, |el| {
-                    el.child(nerve_ui::components::Badge::new("Needs approval").tone(Tone::Warning))
+                    el.child(Badge::new("Needs approval").tone(Tone::Warning))
                 })
                 .when(*status == ToolStatus::AwaitingInput, |el| {
-                    el.child(nerve_ui::components::Badge::new("Needs input").tone(Tone::Warning))
+                    el.child(Badge::new("Needs input").tone(Tone::Warning))
                 })
                 .into_any_element()
         }
         Item::Notice { text, error } => {
-            let tone = cx.theme().tone(if *error {
+            let tone = cx.theme().status(if *error {
                 Tone::Destructive
             } else {
                 Tone::Neutral
             });
-            div()
-                .flex()
+            h_flex()
+                .items_start()
                 .gap_2()
                 .px_3()
                 .py_2()
                 .rounded(radius::LG)
-                .bg(tone.subtle)
-                .text_role(TextRole::Ui)
-                .text_color(if *error {
-                    tone.base
+                .border_1()
+                .border_color(if *error {
+                    tone.border
                 } else {
-                    c.muted_foreground
+                    c.border.variant
                 })
+                .bg(tone.background)
+                .text_role(TextRole::Ui)
+                .text_color(if *error { tone.fg } else { c.text.muted })
                 .child(
                     Icon::new(if *error {
                         IconName::CircleAlert
                     } else {
                         IconName::FileText
                     })
-                    .size(px(14.))
-                    .color(tone.base),
+                    .size(IconSize::Small)
+                    .color(tone.fg),
                 )
                 .child(div().flex_1().min_w_0().child(text.clone()))
                 .into_any_element()
         }
     };
-    column(body).pt(top).pb(px(6.)).into_any_element()
-}
-
-fn tool_indicator(status: ToolStatus) -> (Tone, Option<IconName>) {
-    match status {
-        ToolStatus::Drafting | ToolStatus::Pending | ToolStatus::Running => (Tone::Neutral, None),
-        ToolStatus::AwaitingApproval | ToolStatus::AwaitingInput => {
-            (Tone::Warning, Some(IconName::CircleAlert))
-        }
-        ToolStatus::Completed => (Tone::Success, Some(IconName::Check)),
-        ToolStatus::Failed => (Tone::Destructive, Some(IconName::X)),
-        ToolStatus::Denied | ToolStatus::Cancelled => (Tone::Neutral, Some(IconName::X)),
-    }
+    column(body).pt(top).pb(rems(0.375)).into_any_element()
 }

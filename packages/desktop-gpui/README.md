@@ -2,7 +2,7 @@
 
 An experimental native Nerve client built with Rust and [GPUI](https://gpui.rs), the UI framework behind Zed. It connects to a running daemon over the same Nerve Protocol v1 the web app uses, so the daemon needs no changes.
 
-Scope so far: projects and their conversations, a live transcript, and a prompt composer (send, stop, start a new conversation).
+Scope so far: a workspace like the Electron app's (three docks of movable, resizable panels around conversation tabs), a live transcript, and a prompt composer (send, stop, start a new conversation). The layout and design system are described in [docs/design-system.md](docs/design-system.md); `docs/design-system-demo.html` is the HTML mock it was approved from.
 
 ```sh
 cd packages/desktop-gpui
@@ -20,8 +20,8 @@ It is a separate Cargo workspace because GPUI tracks the newest stable Rust (`ru
 | `nerve-contracts` | Rust types for the wire and domain contracts, generated from `packages/contracts`. Never edit `src/generated.rs`.                                                                                                   |
 | `nerve-codegen`   | Turns `nerve-contracts/schema/contracts.schema.json` into `generated.rs` with typify.                                                                                                                               |
 | `nerve-client`    | Daemon discovery (`daemon.json`, `secrets/daemon-token`), the `/ws/conversations` session (handshake, heartbeat, reconnect), typed RPC and stream/notice delivery. No GPUI; the API is executor-agnostic.           |
-| `nerve-ui`        | The design system: theme tokens derived exactly like `ui-kit/src/styles/theme.css` (OKLCH steps and oklab mixes), the four type roles, control sizes, Lucide icons, Outfit, components and a multi-line `TextArea`. |
-| `nerve-app`       | The `nerve-gpui` binary: app state, transcript model, Markdown, and the sidebar, thread and composer views.                                                                                                         |
+| `nerve-ui`        | The design system (docs/design-system.md): semantic colour tokens derived from the ui-kit themes, rem-based sizes and type roles, Lucide icons, Outfit, `ButtonLike` and the components on it, `ContextMenu`, a multi-line `TextArea`. |
+| `nerve-app`       | The `nerve-gpui` binary: app state, transcript model, Markdown, the shell (title bar, docks of movable panels, centre tabs, status bar), the panels and the thread and composer views. |
 
 ## Contracts
 

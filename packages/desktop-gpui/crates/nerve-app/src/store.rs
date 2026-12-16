@@ -1,7 +1,8 @@
-//! App state: connection, projects, conversation lists, the open thread and
-//! routing of live events. Views observe [`Store`] and [`Thread`].
+//! App state: connection, projects, conversation lists, the open threads (one
+//! per centre tab) and routing of live events. Views observe [`Store`] and
+//! [`Thread`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroU64;
 
 use futures::StreamExt;
@@ -38,11 +39,25 @@ pub struct Store {
     /// Top-level conversations per project, in display order.
     pub conversations: HashMap<String, Vec<ConversationSummary>>,
     pub selected_project: Option<String>,
-    pub thread: Option<Entity<Thread>>,
+    /// Open conversations, in tab order.
+    pub threads: Vec<Entity<Thread>>,
+    /// The active tab; `None` is the new-conversation draft.
+    pub active: Option<String>,
     pub sending: bool,
     pub error: Option<String>,
+    /// Recent client events, newest last, for the Logs panel.
+    pub log: VecDeque<LogLine>,
     _events: Task<()>,
 }
+
+#[derive(Clone, Debug)]
+pub struct LogLine {
+    pub time: String,
+    pub kind: &'static str,
+    pub text: String,
+}
+
+const LOG_LIMIT: usize = 500;
 
 impl Store {
     pub fn new(target: DaemonTarget, cx: &mut Context<Self>) -> Self {
@@ -63,15 +78,33 @@ impl Store {
             projects: Vec::new(),
             conversations: HashMap::new(),
             selected_project: None,
-            thread: None,
+            threads: Vec::new(),
+            active: None,
             sending: false,
             error: None,
+            log: VecDeque::new(),
             _events: pump,
         }
     }
 
-    pub fn selected_conversation(&self, cx: &gpui::App) -> Option<String> {
-        self.thread.as_ref().map(|t| t.read(cx).id.clone())
+    pub fn selected_conversation(&self, _cx: &gpui::App) -> Option<String> {
+        self.active.clone()
+    }
+
+    pub fn active_thread(&self, cx: &gpui::App) -> Option<Entity<Thread>> {
+        let id = self.active.as_deref()?;
+        self.thread_for(id, cx)
+    }
+
+    fn push_log(&mut self, kind: &'static str, text: impl Into<String>) {
+        if self.log.len() == LOG_LIMIT {
+            self.log.pop_front();
+        }
+        self.log.push_back(LogLine {
+            time: chrono::Local::now().format("%H:%M:%S").to_string(),
+            kind,
+            text: text.into(),
+        });
     }
 
     pub fn project(&self, id: &str) -> Option<&Project> {
@@ -87,23 +120,45 @@ impl Store {
 
     fn handle(&mut self, event: ClientEvent, cx: &mut Context<Self>) {
         match event {
-            ClientEvent::Connecting => self.connection = Connection::Connecting,
+            ClientEvent::Connecting => {
+                self.connection = Connection::Connecting;
+                self.push_log("client", "connecting");
+            }
             ClientEvent::Connected { .. } => {
                 self.connection = Connection::Connected;
+                self.push_log("client", "connected");
                 self.reload(cx);
             }
             ClientEvent::Disconnected { reason, .. } => {
+                self.push_log("client", format!("disconnected: {reason}"));
                 self.connection = Connection::Disconnected(reason);
-                if let Some(thread) = &self.thread {
+                for thread in &self.threads {
                     thread.update(cx, |t, cx| {
                         t.transcript.clear_live();
                         cx.notify();
                     });
                 }
             }
-            ClientEvent::Notice { event_type, data } => self.handle_notice(&event_type, data, cx),
+            ClientEvent::Notice { event_type, data } => {
+                if event_type != ConversationLiveNotice::TYPE {
+                    let id = data
+                        .get("conversationId")
+                        .or_else(|| data.get("summary").and_then(|s| s.get("id")))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_string();
+                    self.push_log("notice", format!("{event_type} {id}"));
+                }
+                self.handle_notice(&event_type, data, cx)
+            }
             ClientEvent::StreamEvents { stream, events } => {
-                if let Some(thread) = self.thread.clone() {
+                self.push_log("stream", format!("{stream} +{}", events.len()));
+                let thread = self
+                    .threads
+                    .iter()
+                    .find(|t| conversation_stream(&t.read(cx).id) == stream)
+                    .cloned();
+                if let Some(thread) = thread {
                     let gap = thread.update(cx, |t, cx| t.apply_stream(&stream, events, cx));
                     if gap {
                         self.load_thread(thread, cx);
@@ -121,7 +176,6 @@ impl Store {
                 .map_err(|e| log::warn!("bad {} notice: {e}", N::TYPE))
                 .ok()
         }
-        let thread_id = self.selected_conversation(cx);
         match event_type {
             t if t == ConversationChangedNotice::TYPE => {
                 let Some(notice) = parse::<ConversationChangedNotice>(data) else {
@@ -142,10 +196,7 @@ impl Store {
                 if let Some(list) = self.conversations.get_mut(&notice.project_id) {
                     list.retain(|c| c.id != notice.conversation_id);
                 }
-                if thread_id.as_deref() == Some(notice.conversation_id.as_str()) {
-                    self.thread = None;
-                    self.subscribe(cx);
-                }
+                self.close_conversation(&notice.conversation_id, cx);
             }
             t if t == ConversationLiveNotice::TYPE => {
                 let Some(notice) = parse::<ConversationLiveNotice>(data) else {
@@ -194,9 +245,10 @@ impl Store {
     }
 
     fn thread_for(&self, conversation_id: &str, cx: &gpui::App) -> Option<Entity<Thread>> {
-        self.thread
-            .clone()
-            .filter(|t| t.read(cx).id == conversation_id)
+        self.threads
+            .iter()
+            .find(|t| t.read(cx).id == conversation_id)
+            .cloned()
     }
 
     /// Loads projects and every project's conversations (listing a project is
@@ -248,7 +300,7 @@ impl Store {
                 });
             }
             let _ = this.update(cx, |s, cx| {
-                if let Some(thread) = s.thread.clone() {
+                for thread in s.threads.clone() {
                     s.load_thread(thread, cx);
                 }
             });
@@ -256,24 +308,67 @@ impl Store {
         .detach();
     }
 
+    /// Switches the project shown in the sidebar and starts a draft there.
+    /// Open tabs stay open.
     pub fn select_project(&mut self, project_id: String, cx: &mut Context<Self>) {
         self.selected_project = Some(project_id);
-        self.thread = None;
+        self.active = None;
+        cx.notify();
+    }
+
+    /// Activates the new-conversation draft in the selected project.
+    pub fn new_draft(&mut self, cx: &mut Context<Self>) {
+        self.active = None;
+        cx.notify();
+    }
+
+    /// Opens a conversation in a tab, or activates its tab if already open.
+    pub fn open_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        if let Some(summary) = self.summary(&conversation_id) {
+            self.selected_project = Some(summary.project_id.clone());
+        }
+        self.active = Some(conversation_id.clone());
+        if self.thread_for(&conversation_id, cx).is_none() {
+            let thread = cx.new(|_| Thread::new(conversation_id));
+            self.threads.push(thread.clone());
+            self.load_thread(thread, cx);
+        }
+        cx.notify();
+    }
+
+    /// Closes a tab; the neighbour to the right (else left) becomes active.
+    pub fn close_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
+        let Some(ix) = self
+            .threads
+            .iter()
+            .position(|t| t.read(cx).id == conversation_id)
+        else {
+            return;
+        };
+        self.threads.remove(ix);
+        if self.active.as_deref() == Some(conversation_id) {
+            self.active = self
+                .threads
+                .get(ix)
+                .or_else(|| ix.checked_sub(1).and_then(|i| self.threads.get(i)))
+                .map(|t| t.read(cx).id.clone());
+        }
         self.subscribe(cx);
         cx.notify();
     }
 
-    pub fn open_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
-        if self.selected_conversation(cx).as_deref() == Some(conversation_id.as_str()) {
+    /// Moves a tab to `to` (an index in the current order).
+    pub fn move_tab(&mut self, conversation_id: &str, to: usize, cx: &mut Context<Self>) {
+        let Some(from) = self
+            .threads
+            .iter()
+            .position(|t| t.read(cx).id == conversation_id)
+        else {
             return;
-        }
-        if let Some(summary) = self.summary(&conversation_id) {
-            self.selected_project = Some(summary.project_id.clone());
-        }
-        let thread = cx.new(|_| Thread::new(conversation_id));
-        self.thread = Some(thread.clone());
-        self.subscribe(cx);
-        self.load_thread(thread, cx);
+        };
+        let thread = self.threads.remove(from);
+        let to = if from < to { to - 1 } else { to };
+        self.threads.insert(to.min(self.threads.len()), thread);
         cx.notify();
     }
 
@@ -350,18 +445,17 @@ impl Store {
         .detach();
     }
 
-    /// The server's subscription model is a full set: just the open thread.
+    /// The server's subscription model is a full set: every open thread.
     fn subscribe(&self, cx: &gpui::App) {
         let cursors = self
-            .thread
-            .as_ref()
+            .threads
+            .iter()
             .map(|t| t.read(cx))
             .filter(|t| t.loaded)
             .map(|t| StreamCursor {
                 stream: conversation_stream(&t.id),
                 processed_seq: t.processed_seq,
             })
-            .into_iter()
             .collect();
         self.client.subscribe(cursors);
     }
@@ -463,7 +557,7 @@ impl Store {
     }
 }
 
-/// The open conversation's transcript and stream cursor.
+/// An open conversation's transcript and stream cursor.
 pub struct Thread {
     pub id: String,
     pub transcript: Transcript,

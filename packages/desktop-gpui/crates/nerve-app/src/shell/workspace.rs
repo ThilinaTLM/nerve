@@ -1,0 +1,1181 @@
+//! The window: title bar, three docks of panels around the centre tabs,
+//! status bar (docs/design-system.md §1).
+
+use std::collections::HashMap;
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    AnyElement, App, AppContext, ClickEvent, Context, CursorStyle, Decorations, DragMoveEvent,
+    Entity, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement, Pixels, Point, Render, ResizeEdge, Role, SharedString,
+    StatefulInteractiveElement, Styled, Window, WindowControlArea, anchored, deferred, div, px,
+    rems,
+};
+use nerve_client::contracts::ConversationSummaryStatus;
+use nerve_ui::components::{ContextMenu, MenuEntry};
+use nerve_ui::prelude::*;
+use nerve_ui::style::{
+    DEFAULT_REM_SIZE, FONT_SANS, MAX_REM_SIZE, MIN_REM_SIZE, STATUS_BAR_HEIGHT, TAB_BAR_HEIGHT,
+    TITLE_BAR_HEIGHT,
+};
+
+use crate::actions::*;
+use crate::panels::{ActivityPanel, ConversationsPanel, DetailsPanel, LogsPanel};
+use crate::shell::dock::{DockSide, Layout};
+use crate::shell::panel::PanelHandle;
+use crate::store::{Connection, Store};
+use crate::views::composer::Composer;
+use crate::views::thread_view::ThreadView;
+
+/// A panel being dragged by its rail tab.
+#[derive(Clone)]
+struct DraggedPanel {
+    id: &'static str,
+    icon: IconName,
+    title: SharedString,
+}
+
+/// A centre tab being dragged.
+#[derive(Clone)]
+struct DraggedTab {
+    id: String,
+    title: SharedString,
+}
+
+/// A dock's resize handle being dragged.
+#[derive(Clone, Copy)]
+struct DraggedHandle(DockSide);
+
+/// What follows the pointer while dragging.
+struct DragPreview {
+    icon: Option<IconName>,
+    title: SharedString,
+}
+
+impl Render for DragPreview {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .gap_1p5()
+            .px_2()
+            .h(rems(1.75))
+            .elevation(Elevation::Elevated, cx)
+            .text_role(TextRole::Ui)
+            .text_color(cx.theme().colors.text.default)
+            .font_family(FONT_SANS)
+            .when_some(self.icon, |el, icon| {
+                el.child(Icon::new(icon).size(IconSize::Small))
+            })
+            .child(self.title.clone())
+    }
+}
+
+struct EmptyView;
+
+impl Render for EmptyView {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+#[derive(Clone)]
+enum MenuKind {
+    PanelTab(&'static str),
+    HiddenPanels(DockSide),
+    Projects,
+}
+
+pub struct Workspace {
+    store: Entity<Store>,
+    layout: Layout,
+    panels: Vec<Box<dyn PanelHandle>>,
+    thread_views: HashMap<String, Entity<ThreadView>>,
+    composer: Entity<Composer>,
+    menu: Option<(MenuKind, Point<Pixels>)>,
+    /// A panel is being dragged: hidden docks open as drop targets.
+    dragging_panel: bool,
+    focus_handle: FocusHandle,
+}
+
+impl Workspace {
+    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let panels: Vec<Box<dyn PanelHandle>> = vec![
+            Box::new(cx.new(|cx| ConversationsPanel::new(store.clone(), cx))),
+            Box::new(cx.new(|cx| DetailsPanel::new(store.clone(), cx))),
+            Box::new(cx.new(|cx| ActivityPanel::new(store.clone(), cx))),
+            Box::new(cx.new(|cx| LogsPanel::new(store.clone(), cx))),
+        ];
+        let mut layout = Layout::load();
+        let registered: Vec<_> = panels.iter().map(|p| (p.id(), p.default_side())).collect();
+        layout.reconcile(&registered);
+        if let Some(rem) = layout.rem_size {
+            window.set_rem_size(px(rem));
+        }
+        let composer = cx.new(|cx| Composer::new(store.clone(), cx));
+        cx.observe(&store, |this, _, cx| {
+            this.sync_thread_views(cx);
+            cx.notify();
+        })
+        .detach();
+        let focus_handle = cx.focus_handle();
+        window.focus(&composer.focus_handle(cx), cx);
+        Self {
+            store,
+            layout,
+            panels,
+            thread_views: HashMap::new(),
+            composer,
+            menu: None,
+            dragging_panel: false,
+            focus_handle,
+        }
+    }
+
+    /// One `ThreadView` per open tab, created lazily and dropped on close.
+    fn sync_thread_views(&mut self, cx: &mut Context<Self>) {
+        let threads = self.store.read(cx).threads.clone();
+        let open: Vec<String> = threads.iter().map(|t| t.read(cx).id.clone()).collect();
+        self.thread_views.retain(|id, _| open.contains(id));
+        for thread in threads {
+            let id = thread.read(cx).id.clone();
+            self.thread_views
+                .entry(id)
+                .or_insert_with(|| cx.new(|cx| ThreadView::new(thread, cx)));
+        }
+    }
+
+    fn panel(&self, id: &str) -> Option<&dyn PanelHandle> {
+        self.panels
+            .iter()
+            .find(|p| p.id() == id)
+            .map(|p| p.as_ref())
+    }
+
+    fn update_layout(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Layout)) {
+        f(&mut self.layout);
+        self.layout.save();
+        cx.notify();
+    }
+
+    fn toggle_dock(&mut self, side: DockSide, cx: &mut Context<Self>) {
+        self.update_layout(cx, |l| {
+            let dock = l.dock_mut(side);
+            dock.open = !dock.visible() && !dock.panels.is_empty();
+        });
+    }
+
+    fn zoom(&mut self, delta: Option<f32>, window: &mut Window, cx: &mut Context<Self>) {
+        let current = f32::from(window.rem_size());
+        let next = match delta {
+            Some(d) => (current + d).clamp(MIN_REM_SIZE, MAX_REM_SIZE),
+            None => DEFAULT_REM_SIZE,
+        };
+        window.set_rem_size(px(next));
+        self.update_layout(cx, |l| {
+            l.rem_size = (next != DEFAULT_REM_SIZE).then_some(next)
+        });
+    }
+
+    fn open_menu(&mut self, kind: MenuKind, position: Point<Pixels>, cx: &mut Context<Self>) {
+        self.menu = Some((kind, position));
+        cx.notify();
+    }
+
+    fn close_menu(&mut self, cx: &mut Context<Self>) {
+        if self.menu.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    // ---------- title bar ----------
+
+    fn title_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = cx.theme().colors.clone();
+        let store = self.store.read(cx);
+        let project = store
+            .selected_project
+            .as_deref()
+            .and_then(|id| store.project(id))
+            .cloned();
+        let csd = matches!(window.window_decorations(), Decorations::Client { .. });
+        let drag_region = |id: &'static str| {
+            div()
+                .id(id)
+                .h_full()
+                .flex_1()
+                .window_control_area(WindowControlArea::Drag)
+                .on_mouse_down(MouseButton::Left, |e: &MouseDownEvent, window, _| {
+                    if e.click_count >= 2 {
+                        window.zoom_window();
+                    } else {
+                        window.start_window_move();
+                    }
+                })
+        };
+        h_flex()
+            .id("title-bar")
+            .flex_none()
+            .h(TITLE_BAR_HEIGHT)
+            .pl_2()
+            .gap_1()
+            .bg(c.surface.chrome)
+            .border_b_1()
+            .border_color(c.border.default)
+            .child(
+                div()
+                    .size(rems(1.))
+                    .mx_1()
+                    .rounded(nerve_ui::style::radius::MD)
+                    .bg(c.solid.accent),
+            )
+            .child(
+                ButtonLike::new("project-switcher", "Switch project")
+                    .size(ControlSize::Small)
+                    .on_click(cx.listener(|this, e: &ClickEvent, _, cx| {
+                        let pos = e.position();
+                        this.open_menu(MenuKind::Projects, pos, cx)
+                    }))
+                    .child(
+                        Label::new(
+                            project
+                                .as_ref()
+                                .map(|p| p.name.clone())
+                                .unwrap_or_else(|| "No project".into()),
+                        )
+                        .weight(FontWeight::MEDIUM),
+                    )
+                    .child(Icon::new(IconName::ChevronDown).size(IconSize::XSmall)),
+            )
+            .when_some(project, |el, p| {
+                el.child(
+                    Label::new(p.directory)
+                        .role(TextRole::Caption)
+                        .color(TextColor::Muted)
+                        .truncate(),
+                )
+            })
+            .child(drag_region("title-drag"))
+            .child(
+                IconButton::new("toggle-left", IconName::PanelLeft, "Toggle left dock")
+                    .selected(self.layout.left.visible())
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_dock(DockSide::Left, cx))),
+            )
+            .child(
+                IconButton::new("toggle-bottom", IconName::PanelBottom, "Toggle bottom dock")
+                    .selected(self.layout.bottom.visible())
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_dock(DockSide::Bottom, cx))),
+            )
+            .child(
+                IconButton::new("toggle-right", IconName::PanelRight, "Toggle right dock")
+                    .selected(self.layout.right.visible())
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_dock(DockSide::Right, cx))),
+            )
+            .when(!csd, |el| el.child(div().w_1()))
+            .when(csd, |el| el.child(window_controls(window, cx)))
+    }
+
+    // ---------- docks ----------
+
+    fn dock(&self, side: DockSide, dragging_panel: bool, cx: &mut Context<Self>) -> AnyElement {
+        let c = cx.theme().colors.clone();
+        let state = self.layout.dock(side);
+        if !state.visible() && !dragging_panel {
+            return div().into_any_element();
+        }
+        let size = if state.visible() {
+            rems(state.size)
+        } else {
+            rems(3.)
+        };
+        let active = state.active.clone();
+        let tabs: Vec<AnyElement> = state
+            .panels
+            .iter()
+            .enumerate()
+            .filter_map(|(ix, id)| self.panel(id).map(|p| (ix, p)))
+            .map(|(ix, p)| self.rail_tab(side, ix, p, active.as_deref() == Some(p.id()), cx))
+            .collect();
+        let accent = c.text.accent;
+        let drop_bg = c.drop_target;
+        let body = match active.as_deref().and_then(|id| self.panel(id)) {
+            Some(panel) if state.visible() => div()
+                .flex_1()
+                .min_h_0()
+                .child(panel.view())
+                .into_any_element(),
+            _ => div()
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .p_1()
+                .child(
+                    Label::new("Drop here")
+                        .role(TextRole::Caption)
+                        .color(TextColor::Muted),
+                )
+                .into_any_element(),
+        };
+        let has_hidden = !self.layout.hidden.is_empty();
+        let rail = h_flex()
+            .flex_none()
+            .h(TAB_BAR_HEIGHT)
+            .px_1()
+            .border_b_1()
+            .border_color(c.border.variant)
+            .id(SharedString::from(format!("rail-{}", side.label())))
+            .role(Role::TabList)
+            .aria_label(format!("{} dock", side.label()))
+            .children(tabs)
+            .child(
+                div()
+                    .id(SharedString::from(format!("rail-end-{}", side.label())))
+                    .flex_1()
+                    .h_full()
+                    .drag_over::<DraggedPanel>(move |s, _, _, _| {
+                        s.border_l_2().border_color(accent)
+                    })
+                    .on_drop(cx.listener(move |this, d: &DraggedPanel, _, cx| {
+                        cx.stop_propagation();
+                        this.update_layout(cx, |l| l.move_panel(d.id, side, None));
+                    })),
+            )
+            .when(has_hidden && state.visible(), |el| {
+                el.child(
+                    IconButton::new(
+                        SharedString::from(format!("show-hidden-{}", side.label())),
+                        IconName::Plus,
+                        "Show hidden panel",
+                    )
+                    .on_click(cx.listener(
+                        move |this, e: &ClickEvent, _, cx| {
+                            this.open_menu(MenuKind::HiddenPanels(side), e.position(), cx)
+                        },
+                    )),
+                )
+            });
+
+        let handle = div()
+            .id(SharedString::from(format!("dock-handle-{}", side.label())))
+            .absolute()
+            .map(|el| match side {
+                DockSide::Left => el.top_0().bottom_0().right_0().w(px(5.)),
+                DockSide::Right => el.top_0().bottom_0().left_0().w(px(5.)),
+                DockSide::Bottom => el.left_0().right_0().top_0().h(px(5.)),
+            })
+            .cursor(if side == DockSide::Bottom {
+                CursorStyle::ResizeUpDown
+            } else {
+                CursorStyle::ResizeLeftRight
+            })
+            .hover(move |s| s.bg(accent.opacity(0.5)))
+            .on_drag(DraggedHandle(side), |_, _, _, cx| cx.new(|_| EmptyView))
+            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                if e.click_count() >= 2 {
+                    this.update_layout(cx, |l| l.dock_mut(side).size = side.default_size());
+                }
+            }));
+
+        div()
+            .id(SharedString::from(format!("dock-{}", side.label())))
+            .relative()
+            .flex_none()
+            .v_flex()
+            .bg(c.surface.chrome)
+            .border_color(c.border.default)
+            .map(|el| match side {
+                DockSide::Left => el.w(size).h_full().border_r_1(),
+                DockSide::Right => el.w(size).h_full().border_l_1(),
+                DockSide::Bottom => el.h(size).w_full().border_t_1(),
+            })
+            .drag_over::<DraggedPanel>(move |s, _, _, _| s.bg(drop_bg))
+            .on_drop(cx.listener(move |this, d: &DraggedPanel, _, cx| {
+                this.update_layout(cx, |l| l.move_panel(d.id, side, None));
+            }))
+            .child(rail)
+            .child(body)
+            .when(state.visible(), |el| el.child(handle))
+            .into_any_element()
+    }
+
+    fn rail_tab(
+        &self,
+        side: DockSide,
+        index: usize,
+        panel: &dyn PanelHandle,
+        active: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let c = cx.theme().colors.clone();
+        let id = panel.id();
+        let title = panel.title(cx);
+        let badge = panel.badge(cx);
+        let accent = c.text.accent;
+        let dragged = DraggedPanel {
+            id,
+            icon: panel.icon(),
+            title: title.clone(),
+        };
+        div()
+            .id(SharedString::from(format!("panel-tab-{id}")))
+            .role(Role::Tab)
+            .aria_label(title.clone())
+            .aria_selected(active)
+            .tab_index(0)
+            .relative()
+            .w(rems(2.))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(|s| s.bg(c.ghost.hover))
+            .focus_visible(|s| s.border_1().border_color(c.border.focused))
+            .child(Icon::new(panel.icon()).color(if active {
+                TextColor::Default
+            } else {
+                TextColor::Muted
+            }))
+            .when(active, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_1()
+                        .right_1()
+                        .h(px(2.))
+                        .bg(accent),
+                )
+            })
+            .when(badge, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top_1()
+                        .right(rems(0.1875))
+                        .size(rems(0.375))
+                        .rounded_full()
+                        .bg(c.warning.fg),
+                )
+            })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.update_layout(cx, |l| l.dock_mut(side).active = Some(id.to_string()));
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+                    this.open_menu(MenuKind::PanelTab(id), e.position, cx)
+                }),
+            )
+            .on_drag(dragged, {
+                let this = cx.entity().downgrade();
+                move |d, _, _, cx| {
+                    let _ = this.update(cx, |w, cx| {
+                        w.dragging_panel = true;
+                        cx.notify();
+                    });
+                    cx.new(|_| DragPreview {
+                        icon: Some(d.icon),
+                        title: d.title.clone(),
+                    })
+                }
+            })
+            .drag_over::<DraggedPanel>(move |s, _, _, _| s.border_l_2().border_color(accent))
+            .on_drop(cx.listener(move |this, d: &DraggedPanel, _, cx| {
+                cx.stop_propagation();
+                this.update_layout(cx, |l| l.move_panel(d.id, side, Some(index)));
+            }))
+            .into_any_element()
+    }
+
+    // ---------- centre ----------
+
+    fn tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = cx.theme().colors.clone();
+        let store = self.store.read(cx);
+        let active = store.active.clone();
+        let tabs: Vec<(String, SharedString, bool)> = store
+            .threads
+            .iter()
+            .map(|t| {
+                let id = t.read(cx).id.clone();
+                let summary = store.summary(&id);
+                let title = summary
+                    .map(|s| s.title.clone())
+                    .unwrap_or_else(|| "Conversation".into());
+                let running = summary.is_some_and(|s| {
+                    matches!(
+                        s.status,
+                        ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting
+                    )
+                });
+                (id, title.into(), running)
+            })
+            .collect();
+        let draft = active.is_none();
+        let accent = c.text.accent;
+        let mut bar = h_flex()
+            .id("tab-bar")
+            .role(Role::TabList)
+            .aria_label("Open conversations")
+            .flex_none()
+            .h(TAB_BAR_HEIGHT)
+            .items_stretch()
+            .bg(c.surface.chrome)
+            .border_b_1()
+            .border_color(c.border.default)
+            .overflow_x_scroll();
+        for (ix, (id, title, running)) in tabs.into_iter().enumerate() {
+            let selected = active.as_deref() == Some(id.as_str());
+            bar = bar.child(self.centre_tab(ix, id, title, running, selected, cx));
+        }
+        if draft {
+            bar = bar.child(tab_shell(
+                "tab-draft",
+                "New conversation".into(),
+                true,
+                accent,
+                &c,
+                Icon::new(IconName::Pencil)
+                    .size(IconSize::XSmall)
+                    .into_any_element(),
+                None,
+            ));
+        }
+        bar.child(
+            div()
+                .id("tab-bar-end")
+                .flex_1()
+                .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
+                .on_drop(cx.listener(|this, d: &DraggedTab, _, cx| {
+                    let end = this.store.read(cx).threads.len();
+                    this.store.update(cx, |s, cx| s.move_tab(&d.id, end, cx));
+                })),
+        )
+        .child(
+            h_flex().px_1().child(
+                IconButton::new("tab-new", IconName::Plus, "New conversation").on_click(
+                    |_, window, cx| window.dispatch_action(Box::new(NewConversation), cx),
+                ),
+            ),
+        )
+    }
+
+    fn centre_tab(
+        &self,
+        ix: usize,
+        id: String,
+        title: SharedString,
+        running: bool,
+        selected: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let c = cx.theme().colors.clone();
+        let accent = c.text.accent;
+        let glyph = if running {
+            Spinner::new()
+                .size(IconSize::XSmall)
+                .color(Tone::Info)
+                .into_any_element()
+        } else {
+            StatusDot::new(Tone::Neutral).into_any_element()
+        };
+        let close_id = id.clone();
+        let close = IconButton::new(
+            SharedString::from(format!("tab-close-{id}")),
+            IconName::X,
+            "Close tab",
+        )
+        .size(ControlSize::Compact)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            cx.stop_propagation();
+            this.store
+                .update(cx, |s, cx| s.close_conversation(&close_id, cx));
+        }))
+        .into_any_element();
+        let open_id = id.clone();
+        let middle_id = id.clone();
+        let drag = DraggedTab {
+            id: id.clone(),
+            title: title.clone(),
+        };
+        tab_shell(
+            SharedString::from(format!("tab-{id}")),
+            title,
+            selected,
+            accent,
+            &c,
+            glyph,
+            Some(close),
+        )
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.store
+                .update(cx, |s, cx| s.open_conversation(open_id.clone(), cx));
+            window.focus(&this.composer.focus_handle(cx), cx);
+        }))
+        .on_mouse_down(
+            MouseButton::Middle,
+            cx.listener(move |this, _, _, cx| {
+                this.store
+                    .update(cx, |s, cx| s.close_conversation(&middle_id, cx));
+            }),
+        )
+        .on_drag(drag, |d, _, _, cx| {
+            cx.new(|_| DragPreview {
+                icon: Some(IconName::MessageSquare),
+                title: d.title.clone(),
+            })
+        })
+        .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
+        .on_drop(cx.listener(move |this, d: &DraggedTab, _, cx| {
+            this.store.update(cx, |s, cx| s.move_tab(&d.id, ix, cx));
+        }))
+        .into_any_element()
+    }
+
+    fn centre(&self, dragging_panel: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = cx.theme().colors.clone();
+        let active = self.store.read(cx).active.clone();
+        let content = match active.as_ref().and_then(|id| self.thread_views.get(id)) {
+            Some(view) => div()
+                .flex_1()
+                .min_h_0()
+                .child(view.clone())
+                .into_any_element(),
+            None => self.empty_state(cx).into_any_element(),
+        };
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .bg(c.surface.editor)
+                    .child(self.tab_bar(cx))
+                    .child(content)
+                    .child(self.composer.clone()),
+            )
+            .child(self.dock(DockSide::Bottom, dragging_panel, cx))
+    }
+
+    fn empty_state(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let store = self.store.read(cx);
+        let (title, detail) = match &store.connection {
+            Connection::Connecting => ("Connecting to Nerve", "Waiting for the daemon".to_string()),
+            Connection::Disconnected(reason) => ("Nerve is offline", reason.clone()),
+            Connection::Connected => match store
+                .selected_project
+                .as_deref()
+                .and_then(|id| store.project(id))
+            {
+                Some(project) => (
+                    "What should we work on?",
+                    format!("A new conversation in {}", project.name),
+                ),
+                None => (
+                    "No project selected",
+                    "Pick a project in the title bar".to_string(),
+                ),
+            },
+        };
+        v_flex()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .gap_1()
+            .px_6()
+            .child(Label::new(title).role(TextRole::Heading))
+            .child(Label::new(detail).color(TextColor::Muted))
+    }
+
+    // ---------- status bar ----------
+
+    fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = cx.theme().colors.clone();
+        let store = self.store.read(cx);
+        let (tone, label) = match &store.connection {
+            Connection::Connected => (Tone::Success, "Connected"),
+            Connection::Connecting => (Tone::Warning, "Connecting"),
+            Connection::Disconnected(_) => (Tone::Destructive, "Offline"),
+        };
+        let needs_you = store
+            .conversations
+            .values()
+            .flatten()
+            .filter(|c| c.pending_input.is_some())
+            .count();
+        let running = store
+            .conversations
+            .values()
+            .flatten()
+            .filter(|c| c.status == ConversationSummaryStatus::Running)
+            .count();
+        h_flex()
+            .id("status-bar")
+            .flex_none()
+            .h(STATUS_BAR_HEIGHT)
+            .px_1()
+            .gap_1()
+            .bg(c.surface.chrome)
+            .border_t_1()
+            .border_color(c.border.default)
+            .text_role(TextRole::Caption)
+            .when(running > 0, |el| {
+                el.child(
+                    h_flex()
+                        .gap_1()
+                        .px_1p5()
+                        .child(Spinner::new().size(IconSize::XSmall).color(Tone::Info))
+                        .child(
+                            Label::new(format!("{running} running"))
+                                .role(TextRole::Caption)
+                                .color(TextColor::Muted),
+                        ),
+                )
+            })
+            .when(needs_you > 0, |el| {
+                el.child(
+                    Button::new("status-needs-you", format!("{needs_you} need you"))
+                        .icon(IconName::Bell)
+                        .size(ControlSize::Compact)
+                        .style(ButtonStyle::Tinted(Tone::Warning)),
+                )
+            })
+            .child(div().flex_1())
+            .child(
+                h_flex()
+                    .gap_1p5()
+                    .px_1p5()
+                    .child(StatusDot::new(tone))
+                    .child(
+                        Label::new(label)
+                            .role(TextRole::Caption)
+                            .color(TextColor::Muted),
+                    ),
+            )
+    }
+
+    // ---------- overlays ----------
+
+    fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (kind, position) = self.menu.clone()?;
+        let this = cx.entity().downgrade();
+        let entries: Vec<MenuEntry> = match kind {
+            MenuKind::PanelTab(id) => {
+                let side = self.layout.side_of(id)?;
+                let dock = self.layout.dock(side);
+                let ix = dock.panels.iter().position(|p| p == id)?;
+                let last = dock.panels.len() - 1;
+                let title = self.panel(id).map(|p| p.title(cx)).unwrap_or_default();
+                let act = |f: Box<dyn Fn(&mut Layout)>| {
+                    let this = this.clone();
+                    move |_: &mut Window, cx: &mut App| {
+                        let _ = this.update(cx, |w, cx| w.update_layout(cx, |l| f(l)));
+                    }
+                };
+                let mut entries = Vec::new();
+                for (to, icon, label) in [
+                    (DockSide::Left, IconName::PanelLeft, "Move to left panel"),
+                    (DockSide::Right, IconName::PanelRight, "Move to right panel"),
+                    (
+                        DockSide::Bottom,
+                        IconName::PanelBottom,
+                        "Move to bottom panel",
+                    ),
+                ] {
+                    entries.push(
+                        MenuEntry::item(label, act(Box::new(move |l| l.move_panel(id, to, None))))
+                            .icon(icon)
+                            .disabled(to == side),
+                    );
+                }
+                entries.push(MenuEntry::Separator);
+                entries.push(
+                    MenuEntry::item("Move left", act(Box::new(move |l| l.shift_panel(id, -1))))
+                        .icon(IconName::ArrowLeft)
+                        .disabled(ix == 0),
+                );
+                entries.push(
+                    MenuEntry::item("Move right", act(Box::new(move |l| l.shift_panel(id, 1))))
+                        .icon(IconName::ArrowRight)
+                        .disabled(ix == last),
+                );
+                entries.push(MenuEntry::Separator);
+                entries.push(
+                    MenuEntry::item(
+                        format!("Hide \u{201c}{title}\u{201d}"),
+                        act(Box::new(move |l| l.hide_panel(id))),
+                    )
+                    .icon(IconName::EyeOff),
+                );
+                entries
+            }
+            MenuKind::HiddenPanels(side) => {
+                let mut entries = vec![MenuEntry::Header("Show panel".into())];
+                for id in self.layout.hidden.clone() {
+                    let Some(panel) = self.panel(&id) else {
+                        continue;
+                    };
+                    let pid = panel.id();
+                    let this = this.clone();
+                    entries.push(
+                        MenuEntry::item(panel.title(cx), move |_, cx| {
+                            let _ = this.update(cx, |w, cx| {
+                                w.update_layout(cx, |l| l.move_panel(pid, side, None))
+                            });
+                        })
+                        .icon(panel.icon()),
+                    );
+                }
+                entries
+            }
+            MenuKind::Projects => {
+                let store = self.store.read(cx);
+                let mut entries = vec![MenuEntry::Header("Projects".into())];
+                for project in &store.projects {
+                    let id = project.id.clone();
+                    let store = self.store.clone();
+                    let current = store.read(cx).selected_project.as_deref() == Some(&id);
+                    entries.push(
+                        MenuEntry::item(project.name.clone(), move |_, cx| {
+                            store.update(cx, |s, cx| s.select_project(id.clone(), cx));
+                        })
+                        .icon(if current {
+                            IconName::Check
+                        } else {
+                            IconName::Folder
+                        }),
+                    );
+                }
+                entries
+            }
+        };
+        let dismiss = this.clone();
+        Some(
+            deferred(
+                anchored().position(position).snap_to_window().child(
+                    div()
+                        .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_menu(cx)))
+                        .child(ContextMenu::new("menu", entries).on_dismiss(move |_, cx| {
+                            let _ = dismiss.update(cx, |w, cx| w.close_menu(cx));
+                        })),
+                ),
+            )
+            .with_priority(1)
+            .into_any_element(),
+        )
+    }
+}
+
+/// The frame shared by conversation tabs and the draft tab.
+fn tab_shell(
+    id: impl Into<SharedString>,
+    title: SharedString,
+    selected: bool,
+    accent: gpui::Hsla,
+    c: &nerve_ui::theme::Colors,
+    glyph: AnyElement,
+    close: Option<AnyElement>,
+) -> gpui::Stateful<gpui::Div> {
+    let id: SharedString = id.into();
+    let group = SharedString::from(format!("{id}-group"));
+    let hover = c.ghost.hover;
+    let focus = c.border.focused;
+    div()
+        .id(id)
+        .group(group.clone())
+        .role(Role::Tab)
+        .aria_label(title.clone())
+        .aria_selected(selected)
+        .tab_index(0)
+        .relative()
+        .h_flex()
+        .gap_1p5()
+        .pl_3()
+        .pr_1()
+        .max_w(rems(13.5))
+        .border_r_1()
+        .border_color(c.border.variant)
+        .text_role(TextRole::Ui)
+        .cursor_pointer()
+        .when(selected, |el| {
+            el.bg(c.surface.editor).text_color(c.text.default).child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(2.))
+                    .bg(accent),
+            )
+        })
+        .when(!selected, |el| {
+            el.text_color(c.text.muted).hover(move |s| s.bg(hover))
+        })
+        .focus_visible(move |s| s.border_1().border_color(focus))
+        .child(glyph)
+        .child(
+            div()
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .child(title),
+        )
+        .map(|el| match close {
+            Some(close) => el.child(
+                div()
+                    .when(!selected, |el| {
+                        el.invisible().group_hover(group, |s| s.visible())
+                    })
+                    .child(close),
+            ),
+            None => el.child(div().w(rems(1.25))),
+        })
+}
+
+fn window_controls(window: &Window, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let c = cx.theme().colors.clone();
+    let maximized = window.is_maximized();
+    let control = |id: &'static str, icon: IconName, name: &'static str, danger: bool| {
+        let hover = if danger {
+            c.solid.destructive
+        } else {
+            c.ghost.hover
+        };
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(name)
+            .h_full()
+            .w(rems(2.75))
+            .flex()
+            .items_center()
+            .justify_center()
+            .hover(move |s| s.bg(hover))
+            .child(Icon::new(icon).size(IconSize::Small))
+    };
+    h_flex()
+        .h_full()
+        .ml_1()
+        .child(
+            control("window-minimize", IconName::Minus, "Minimize", false)
+                .on_click(|_, window, _| window.minimize_window()),
+        )
+        .child(
+            control(
+                "window-maximize",
+                if maximized {
+                    IconName::Minimize2
+                } else {
+                    IconName::Maximize2
+                },
+                if maximized { "Restore" } else { "Maximize" },
+                false,
+            )
+            .on_click(|_, window, _| window.zoom_window()),
+        )
+        .child(
+            control("window-close", IconName::X, "Close", true)
+                .on_click(|_, window, _| window.remove_window()),
+        )
+}
+
+/// Invisible strips on the window edges that start a resize (client-side
+/// decorations only; the window manager does it otherwise).
+fn resize_edges(window: &Window) -> Option<AnyElement> {
+    let Decorations::Client { tiling } = window.window_decorations() else {
+        return None;
+    };
+    if window.is_maximized() || tiling.is_tiled() {
+        return None;
+    }
+    let t = px(4.);
+    let k = px(10.);
+    let edge = |id: &'static str, edge: ResizeEdge, cursor: CursorStyle| {
+        div().id(id).absolute().cursor(cursor).on_mouse_down(
+            MouseButton::Left,
+            move |_, window, cx| {
+                cx.stop_propagation();
+                window.start_window_resize(edge);
+            },
+        )
+    };
+    Some(
+        div()
+            .absolute()
+            .inset_0()
+            .child(
+                edge("edge-top", ResizeEdge::Top, CursorStyle::ResizeUpDown)
+                    .top_0()
+                    .left(k)
+                    .right(k)
+                    .h(t),
+            )
+            .child(
+                edge("edge-bottom", ResizeEdge::Bottom, CursorStyle::ResizeUpDown)
+                    .bottom_0()
+                    .left(k)
+                    .right(k)
+                    .h(t),
+            )
+            .child(
+                edge("edge-left", ResizeEdge::Left, CursorStyle::ResizeLeftRight)
+                    .left_0()
+                    .top(k)
+                    .bottom(k)
+                    .w(t),
+            )
+            .child(
+                edge(
+                    "edge-right",
+                    ResizeEdge::Right,
+                    CursorStyle::ResizeLeftRight,
+                )
+                .right_0()
+                .top(k)
+                .bottom(k)
+                .w(t),
+            )
+            .child(
+                edge(
+                    "edge-tl",
+                    ResizeEdge::TopLeft,
+                    CursorStyle::ResizeUpLeftDownRight,
+                )
+                .top_0()
+                .left_0()
+                .size(k),
+            )
+            .child(
+                edge(
+                    "edge-tr",
+                    ResizeEdge::TopRight,
+                    CursorStyle::ResizeUpRightDownLeft,
+                )
+                .top_0()
+                .right_0()
+                .size(k),
+            )
+            .child(
+                edge(
+                    "edge-bl",
+                    ResizeEdge::BottomLeft,
+                    CursorStyle::ResizeUpRightDownLeft,
+                )
+                .bottom_0()
+                .left_0()
+                .size(k),
+            )
+            .child(
+                edge(
+                    "edge-br",
+                    ResizeEdge::BottomRight,
+                    CursorStyle::ResizeUpLeftDownRight,
+                )
+                .bottom_0()
+                .right_0()
+                .size(k),
+            )
+            .into_any_element(),
+    )
+}
+
+impl Focusable for Workspace {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for Workspace {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = cx.theme().colors.clone();
+        if !cx.has_active_drag() {
+            self.dragging_panel = false;
+        }
+        // Keep shortcuts working after focus is dropped (e.g. a menu closed).
+        if window.focused(cx).is_none() {
+            window.focus(&self.focus_handle, cx);
+        }
+        let dragging_panel = self.dragging_panel;
+        let status_bar_px = STATUS_BAR_HEIGHT.to_pixels(window.rem_size());
+        let menu = self.menu_overlay(cx);
+        div()
+            .id("workspace")
+            .key_context("Workspace")
+            .track_focus(&self.focus_handle)
+            .relative()
+            .size_full()
+            .v_flex()
+            .font_family(FONT_SANS)
+            .bg(c.surface.chrome)
+            .text_color(c.text.default)
+            .text_role(TextRole::Ui)
+            .on_action(cx.listener(|this, _: &NewConversation, window, cx| {
+                this.store.update(cx, |s, cx| s.new_draft(cx));
+                window.focus(&this.composer.focus_handle(cx), cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusComposer, window, cx| {
+                window.focus(&this.composer.focus_handle(cx), cx);
+            }))
+            .on_action(cx.listener(|this, _: &CloseTab, _, cx| {
+                if let Some(id) = this.store.read(cx).active.clone() {
+                    this.store.update(cx, |s, cx| s.close_conversation(&id, cx));
+                }
+            }))
+            .on_action(
+                cx.listener(|this, _: &ToggleLeftDock, _, cx| this.toggle_dock(DockSide::Left, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &ToggleRightDock, _, cx| {
+                    this.toggle_dock(DockSide::Right, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &ToggleBottomDock, _, cx| {
+                this.toggle_dock(DockSide::Bottom, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ZoomIn, window, cx| this.zoom(Some(1.), window, cx)))
+            .on_action(
+                cx.listener(|this, _: &ZoomOut, window, cx| this.zoom(Some(-1.), window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &ZoomReset, window, cx| this.zoom(None, window, cx)))
+            .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(cx.listener(|this, _: &Dismiss, _, cx| this.close_menu(cx)))
+            .on_drag_move(
+                cx.listener(move |this, e: &DragMoveEvent<DraggedHandle>, window, cx| {
+                    let side = e.drag(cx).0;
+                    let rem = f32::from(window.rem_size());
+                    let pos = e.event.position;
+                    let b = e.bounds;
+                    let px_size = match side {
+                        DockSide::Left => pos.x - b.left(),
+                        DockSide::Right => b.right() - pos.x,
+                        DockSide::Bottom => b.bottom() - status_bar_px - pos.y,
+                    };
+                    let (min, max) = side.limits();
+                    let size = (f32::from(px_size) / rem).clamp(min, max);
+                    this.layout.dock_mut(side).size = size;
+                    cx.notify();
+                }),
+            )
+            .on_drop(cx.listener(|this, _: &DraggedHandle, _, cx| {
+                this.layout.save();
+                cx.notify();
+            }))
+            .child(self.title_bar(window, cx))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .items_stretch()
+                    .child(self.dock(DockSide::Left, dragging_panel, cx))
+                    .child(self.centre(dragging_panel, cx))
+                    .child(self.dock(DockSide::Right, dragging_panel, cx)),
+            )
+            .child(self.status_bar(cx))
+            .children(menu)
+            .children(resize_edges(window))
+    }
+}

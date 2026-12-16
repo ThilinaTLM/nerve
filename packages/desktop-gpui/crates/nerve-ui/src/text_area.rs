@@ -922,7 +922,7 @@ impl Element for TextAreaElement {
         let line_height = window.line_height();
         let is_placeholder = input.content.is_empty();
         let (text, color): (String, Hsla) = if is_placeholder {
-            (input.placeholder.to_string(), theme_colors.muted_foreground)
+            (input.placeholder.to_string(), theme_colors.text.placeholder)
         } else {
             (input.content.clone(), style.color)
         };
@@ -1015,7 +1015,7 @@ impl Element for TextAreaElement {
             if let Some(p) = layout.position_for_offset(offset) {
                 cursor = Some(fill(
                     Bounds::new(bounds.origin + p, size(px(1.5), line_height)),
-                    theme_colors.primary,
+                    theme_colors.text.accent,
                 ));
             }
         }

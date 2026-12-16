@@ -1,17 +1,15 @@
 //! The prompt composer: a growing text area with send and stop.
 
-use gpui::prelude::*;
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Render, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, px,
+    App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder, rems,
 };
-use nerve_ui::components::{Button, ButtonSize, ButtonVariant};
-use nerve_ui::style::radius;
+use nerve_ui::prelude::*;
+use nerve_ui::style::TRANSCRIPT_MAX_WIDTH;
 use nerve_ui::text_area::{TextArea, TextAreaEvent};
-use nerve_ui::{ActiveTheme, IconName, StyledExt, TextRole};
 
 use crate::store::{Connection, Store};
-use crate::views::thread_view::COLUMN_WIDTH;
 
 pub struct Composer {
     store: Entity<Store>,
@@ -65,9 +63,9 @@ impl Render for Composer {
         let store = self.store.read(cx);
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
-        let has_thread = store.thread.is_some();
+        let has_thread = store.active.is_some();
         let target = match (
-            &store.thread,
+            &store.active,
             store
                 .selected_project
                 .as_deref()
@@ -84,83 +82,68 @@ impl Render for Composer {
         let error = store.error.clone();
         let focused = self.input.focus_handle(cx).is_focused(window);
 
-        div()
+        v_flex()
+            .id("composer")
             .w_full()
-            .flex()
-            .justify_center()
+            .flex_none()
+            .items_center()
             .px_6()
-            .pb_4()
             .pt_2()
+            .pb_2()
+            .border_t_1()
+            .border_color(if focused {
+                c.border.focused
+            } else {
+                c.border.default
+            })
+            .bg(c.surface.editor)
             .child(
-                div()
+                v_flex()
                     .w_full()
-                    .max_w(px(COLUMN_WIDTH))
-                    .flex()
-                    .flex_col()
+                    .max_w(TRANSCRIPT_MAX_WIDTH)
                     .gap_1()
                     .when_some(error, |el, error| {
                         el.child(
-                            div()
-                                .px_1()
-                                .text_role(TextRole::Caption)
-                                .text_color(c.destructive.base)
-                                .child(error),
+                            Label::new(error)
+                                .role(TextRole::Caption)
+                                .color(Tone::Destructive),
                         )
                     })
                     .child(
                         div()
-                            .flex()
-                            .flex_col()
-                            .rounded(radius::XL)
-                            .border_1()
-                            .border_color(if focused { c.focus } else { c.border })
-                            .bg(c.card)
-                            .shadow_sm()
+                            .id("composer-scroll")
+                            .min_h(rems(2.75))
+                            .max_h(rems(16.))
+                            .cursor_text()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                window.focus(&this.input.focus_handle(cx), cx)
+                            }))
+                            .overflow_y_scroll()
+                            .text_role(TextRole::Body)
+                            .text_color(c.text.default)
+                            .child(self.input.clone()),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .child(div().flex_1().min_w_0().children(target.map(|t| {
+                                Label::new(t)
+                                    .role(TextRole::Caption)
+                                    .color(TextColor::Muted)
+                                    .truncate()
+                            })))
+                            .when(busy && has_thread, |el| {
+                                el.child(
+                                    IconButton::new("composer-stop", IconName::Square, "Stop")
+                                        .style(ButtonStyle::SolidDestructive)
+                                        .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
+                                )
+                            })
                             .child(
-                                div()
-                                    .id("composer-scroll")
-                                    .px_3()
-                                    .pt_3()
-                                    .pb_1()
-                                    .max_h(px(260.))
-                                    .overflow_y_scroll()
-                                    .text_role(TextRole::Body)
-                                    .text_color(c.foreground)
-                                    .child(self.input.clone()),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .px_2()
-                                    .pb_2()
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .px_1()
-                                            .text_role(TextRole::Caption)
-                                            .text_color(c.muted_foreground)
-                                            .children(target),
-                                    )
-                                    .when(busy && has_thread, |el| {
-                                        el.child(
-                                            Button::icon("composer-stop", IconName::Square, "Stop")
-                                                .size(ButtonSize::IconSm)
-                                                .variant(ButtonVariant::Outline)
-                                                .on_click(
-                                                    cx.listener(|this, _, _, cx| this.stop(cx)),
-                                                ),
-                                        )
-                                    })
-                                    .child(
-                                        Button::icon("composer-send", IconName::ArrowUp, "Send")
-                                            .size(ButtonSize::IconSm)
-                                            .variant(ButtonVariant::Primary)
-                                            .disabled(!can_send)
-                                            .on_click(cx.listener(|this, _, _, cx| this.send(cx))),
-                                    ),
+                                IconButton::new("composer-send", IconName::ArrowUp, "Send")
+                                    .style(ButtonStyle::Solid)
+                                    .disabled(!can_send)
+                                    .on_click(cx.listener(|this, _, _, cx| this.send(cx))),
                             ),
                     ),
             )

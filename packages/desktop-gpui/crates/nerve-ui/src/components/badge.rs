@@ -1,4 +1,4 @@
-use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px};
+use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, rems};
 
 use crate::style::{StyledExt, TextRole, radius};
 use crate::theme::{ActiveTheme, Tone};
@@ -26,13 +26,13 @@ impl Badge {
 
 impl RenderOnce for Badge {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tone = cx.theme().tone(self.tone);
+        let tone = cx.theme().status(self.tone);
         div()
             .flex_none()
-            .px(px(6.))
+            .px_1p5()
             .rounded(radius::SM)
-            .bg(tone.subtle)
-            .text_color(tone.base)
+            .bg(tone.background)
+            .text_color(tone.fg)
             .text_role(TextRole::Caption)
             .child(self.label)
     }
@@ -52,7 +52,11 @@ impl StatusDot {
 
 impl RenderOnce for StatusDot {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tone = cx.theme().tone(self.tone);
-        div().flex_none().size(px(6.)).rounded_full().bg(tone.base)
+        let tone = cx.theme().status(self.tone);
+        div()
+            .flex_none()
+            .size(rems(0.375))
+            .rounded_full()
+            .bg(tone.fg)
     }
 }

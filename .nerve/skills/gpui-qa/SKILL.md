@@ -30,7 +30,7 @@ The tree comes from GPUI's AccessKit output: only elements with an `.id(..)` **a
    - Size: `--profile NAME` (table below) or `--size WxH`; default 1280×800.
    - `--theme NAME` (`nerve-dark` default, `nerve-light`, `melange-dark`, `melange-light`, `graphite`, `indigo`), `--light` for `nerve-light`, `--scale 2` for HiDPI.
    - Parallel sessions: `--session NAME` before the command on every call (`$D --session wide tree`).
-5. **Observe:** `$D tree -i` lists interactive elements as `e12 button 'Send' [x, y, w, h] [states]`. Drop `-i` to see containers too, such as the `log 'Transcript'`.
+5. **Observe:** `$D tree -i` lists interactive elements as `e12 button 'Send' [x, y, w, h] [states]`. Drop `-i` to see containers too, such as the `log 'Transcript'`. Each session has a fresh HOME, so the dock layout (`~/.config/nerve-gpui/layout.json`) starts at the defaults.
 6. **Act** on a ref from the last `tree`/`find`, a selector, or `X,Y`. Every action waits for the UI to settle before it returns.
 7. **Verify** with a fresh `tree`, `find`, `wait`, `shot` or `diff`. Look at screenshots yourself with your image reader. A command that exited 0 only means the input was sent.
 8. **Stop** the session: `$D stop`. It kills every process and deletes the temporary HOME.
@@ -45,6 +45,7 @@ Typing into the composer is safe. Pressing Enter or clicking `Send` creates a co
 | Windows | `windows` lists them (`*` = active), `window main` switches |
 | Click, hover | `click TARGET [--button 3] [--count 2] [--nth N]`, `hover TARGET` |
 | Keyboard | `key Tab shift+Tab Return Escape ctrl+k` (xdotool key names), `type "text"` |
+| Drag | `drag SOURCE TARGET`: press, move in steps, release (panel tabs between docks, dock resize handles as `X,Y`) |
 | Scroll | `scroll [TARGET] --dy 5` (wheel steps, positive is down; `--dx` sideways) |
 | Window size | `resize 1024x640` (logical px; the session `--scale` is applied) |
 | Wait | `wait SELECTOR [--gone] [--timeout 10]`, `settle` (`settled`, `animating` or `unsettled`) |
@@ -55,7 +56,7 @@ Typing into the composer is safe. Pressing Enter or clicking `Send` creates a co
 | Layout audit | `audit --profile desktop` for the current size |
 | Every size at once | `sweep [--profiles compact,laptop] [--out DIR]` |
 
-**Targets:** a ref (`e12`), a selector, or `X,Y` in window pixels. Selectors: `role`, `role:text` (case-insensitive substring of the name), `role=Exact name`, `role~regex`; an empty role matches any (`:Send`). Roles are AT-SPI names; the client uses `button` (project headers, Send/Stop, icon actions), `list item` (conversations), `list` (the `Projects` sidebar), `entry` (the composer) and `log` (the transcript). A ref is re-found by its role/name path, so after the UI changes a ref may report as stale. Run `tree` again then.
+**Targets:** a ref (`e12`), a selector, or `X,Y` in window pixels. Selectors: `role`, `role:text` (case-insensitive substring of the name), `role=Exact name`, `role~regex`; an empty role matches any (`:Send`). Roles are AT-SPI names; the client uses `button` (title-bar and panel actions, Send/Stop), `page tab` (dock rail tabs named after their panel, and centre conversation tabs), `list item` (conversations, tool calls), `menu item` (context menus), `entry` (the composer and the Filter field) and `log` (the transcript, Logs). A ref is re-found by its role/name path, so after the UI changes a ref may report as stale. Run `tree` again then.
 
 **Screenshots:** save them under `.nerve/tmp/` (gitignored), not in the repository tree.
 

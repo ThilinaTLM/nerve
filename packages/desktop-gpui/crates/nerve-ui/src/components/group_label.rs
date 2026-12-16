@@ -1,9 +1,12 @@
-use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px};
+use gpui::{
+    App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
+    rems,
+};
 
-use crate::style::{StyledExt, TextRole};
+use crate::style::StyledExt;
 use crate::theme::ActiveTheme;
 
-/// The quiet sentence-case caption above a group of rows. Never uppercase.
+/// The small uppercase caption above a group of rows, with an optional count.
 #[derive(IntoElement)]
 pub struct GroupLabel {
     label: SharedString,
@@ -26,17 +29,21 @@ impl GroupLabel {
 
 impl RenderOnce for GroupLabel {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let c = &cx.theme().colors;
+        let muted = cx.theme().colors.text.muted;
         div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .px(px(8.))
-            .pt(px(10.))
-            .pb(px(2.))
-            .text_role(TextRole::Caption)
-            .text_color(c.muted_foreground)
-            .child(self.label)
+            .h_flex()
+            .gap_1p5()
+            .px_2()
+            .pt_2p5()
+            .pb_1()
+            .text_size(rems(0.6875))
+            .line_height(rems(1.))
+            .text_color(muted)
+            .child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(SharedString::from(self.label.to_uppercase())),
+            )
             .children(self.count.map(|n| n.to_string()))
     }
 }

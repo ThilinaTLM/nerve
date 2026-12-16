@@ -3378,6 +3378,7 @@ dependencies = [
  "nerve-client",
  "nerve-ui",
  "pulldown-cmark",
+ "serde",
  "serde_json",
 ]
 

@@ -7,7 +7,10 @@
 //! nerve-gpui --theme graphite
 //! ```
 
+mod actions;
 mod markdown;
+mod panels;
+mod shell;
 mod store;
 mod transcript;
 mod views;
@@ -17,17 +20,16 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, bail};
 use gpui::prelude::*;
 use gpui::{
-    App, AppContext, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions, actions, px,
+    App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions, px,
     size,
 };
 use gpui_platform::application;
 use nerve_client::{DaemonTarget, default_home};
 use nerve_ui::{Assets, Theme, ThemeId};
 
+use crate::actions::Quit;
+use crate::shell::workspace::Workspace;
 use crate::store::Store;
-use crate::views::workspace::Workspace;
-
-actions!(nerve, [Quit, NewConversation, FocusComposer]);
 
 struct Args {
     home: PathBuf,
@@ -94,11 +96,7 @@ fn main() -> Result<()> {
         }
         cx.set_global(Theme::new(args.theme));
         nerve_ui::text_area::bind_keys(cx);
-        cx.bind_keys([
-            KeyBinding::new(nerve_ui::secondary!("q"), Quit, None),
-            KeyBinding::new(nerve_ui::secondary!("n"), NewConversation, None),
-            KeyBinding::new(nerve_ui::secondary!("l"), FocusComposer, None),
-        ]);
+        actions::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -114,17 +112,19 @@ fn main() -> Result<()> {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
                     title: Some("Nerve".into()),
+                    appears_transparent: true,
                     ..Default::default()
                 }),
+                // Our own title bar (Linux, Windows); macOS keeps its traffic
+                // lights over the transparent title bar.
+                window_decorations: Some(WindowDecorations::Client),
                 app_id: Some("dev.nerve.gpui".into()),
                 window_min_size: Some(size(px(720.), px(480.))),
                 ..Default::default()
             },
             move |window, cx| {
                 let store = cx.new(|cx| Store::new(target, cx));
-                let workspace = cx.new(|cx| Workspace::new(store, cx));
-                window.focus(&workspace.read(cx).focus_handle.clone(), cx);
-                workspace
+                cx.new(|cx| Workspace::new(store, window, cx))
             },
         )
         .detach_and_log_err(cx);
