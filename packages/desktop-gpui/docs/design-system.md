@@ -1,0 +1,194 @@
+# Design system: layout, tokens, primitives
+
+Status: proposal for review. Nothing here is implemented yet unless marked.
+
+The native client should feel like a desktop app, not a web page: flat chrome,
+dense rows, panels instead of pages, keyboard first. It learns from Zed
+(`~/Projects/zed`, `crates/ui`, `crates/theme`, `crates/workspace`) and keeps
+Nerve's identity: the six OKLCH themes from `ui-kit/src/styles/theme.css` and
+Outfit as the only sans face.
+
+## 1. Layout
+
+```
+┌─[≡] ◆ nerve ▾ · feat/gpui-client ─────── ⌕ Search (⌘K) ──── 🔔2 ⚙ ─ □ ×┐  title bar
+│ Conversations  + │ [● Fix login ×][Review PR ×][+]        │ Changes Agents│  tab bars
+│ ⌕ filter         │                                         │──────────────│
+│ NEEDS YOU        │   transcript (centred column)           │ right dock    │
+│ RUNNING          │                                         │               │
+│ TODAY …          │ ─ composer ──────────────────────────── │               │
+├──────────────────┴─────────────────────────────────────────┴──────────────┤
+│ ⎇ branch +3 │ ▶ 1 launch │ ⚠ 1 approval │ ● Connected │ usage            │  status bar
+```
+
+| Region | Content | Size |
+| --- | --- | --- |
+| Title bar | App menu, project switcher popover, search field that opens the ⌘K palette, attention bell, settings, our own window controls. Empty area drags; double-click maximises. Client-side decorations. | 34px |
+| Left dock | Panels: Conversations (filter; groups Needs you, Running, Today, Yesterday, Previous 7 days, Older; single-line rows with activity glyph, title, relative time; context menu; virtualised), Files, Search, Launches. `⌘B`. | 280px default, 200–512 |
+| Centre | Pane group: tab bar per pane; conversations now, later files, diffs, settings. Split right/down, zoom one pane. The tab carries the title and run status, so there is no conversation header. | flexible |
+| Conversation | Transcript in a centred column; flat tool cards, folded tool runs, collapsible thinking; inline approval and question cards; an activity strip (sub-agents, async commands) above the composer; composer flat with a top border, grows to 40% of the pane, toolbar with agent, model, permissions, attach, send/stop. | column max 46rem |
+| Right dock | Panels: Git changes, Pull requests, Plan, Agents. `⌥⌘B`. | 320px default, 224–640 |
+| Bottom dock | Under the centre only. Panels: Logs, launch output. Closed by default. `⌘J`. | 192px default, 96–480 |
+| Status bar | Branch and diff, launches, pending approvals, connection, usage. | 24px |
+| Overlays | ⌘K palette (conversations, projects, commands), context menus, popovers, modals. Native notifications, no toasts. | |
+
+### Docks and panels
+
+Three columns, as in the Electron app: left dock, centre, right dock, with a
+resize handle on each inner edge, and a bottom dock under the centre. Every
+dock is the same component:
+
+- A **rail** of icon tabs (32px) at the top, one per panel; the active tab has a
+  2px accent rule. A panel can show a badge dot (e.g. Agents waiting).
+- Under the rail, the active panel's **header** (title, count, actions) and body.
+- **Moving panels:** right-click a rail tab for *Move to left / right / bottom
+  panel*, *Move left / right* (order in the rail) and *Hide*. Or drag the icon:
+  while dragging, every dock is a drop target, a hidden or empty dock opens as
+  a 3rem strip, the hovered dock is tinted `drop_target`, and a 2px accent bar
+  marks the insertion point. Hidden panels come back through the rail's `+`.
+- A dock with no panels collapses. Toggling a dock (`⌘B`, `⌥⌘B`, `⌘J`, status
+  bar buttons) keeps its panels and size.
+- **Resize:** a 6px handle centred on the border, accent line on hover and drag,
+  clamped to the dock's limits; double-click resets to the default.
+- Panels are a trait (`Panel`: id, title, icon, badge, default dock, render),
+  so a feature adds a panel without touching the shell.
+
+Rules:
+
+- Panel placement and order, dock sizes and open states, open tabs and splits persist per project. Double-clicking a
+  resize handle resets it.
+- Below ~900px the right dock hides; below ~720px the left dock becomes an
+  overlay.
+- Every interactive element is focusable, works from the keyboard, has an
+  AccessKit role and name, and is reachable through an action with a binding.
+
+## 2. Tokens
+
+### Colour
+
+Themes stay as today: a theme is only inputs (background, foreground, primary,
+status colours, lightness steps, mixes), and every token is derived from them
+in `nerve-ui/src/theme.rs`. What changes is the **output vocabulary**: today's
+CSS names (`card`, `muted`, `hover`) become Zed-style roles that say where a
+colour is used, `<role>[_<state>]`. Views use only these.
+
+Derived from the existing values (`bg` background, `fg` foreground, `panel` =
+bg + panel step, `popover` = bg + popover step, mixes as today):
+
+| Token | Derivation | Used for |
+| --- | --- | --- |
+| **Surfaces** | | |
+| `surface.chrome` | `panel` | title bar, status bar, tab bars, docks |
+| `surface.editor` | `bg` | centre panes, transcript, composer |
+| `surface.elevated` | `popover` | menus, popovers, tooltips, palette, modals |
+| `surface.well` | `bg` + well step (on chrome: `panel` + well step) | code blocks, tool output, inputs inside cards |
+| **Elements** (filled controls) | | |
+| `element.background` | `fg` mix `muted` | filled buttons, chips, inputs |
+| `element.hover` | `fg` mix `muted` + 0.04 | |
+| `element.active` | `fg` mix `muted` + 0.08 | pressed |
+| `element.selected` | `primary` α 0.14 | selected filled control |
+| `element.disabled` | `element.background` α 0.5 | |
+| **Ghost elements** (transparent until touched: rows, icon buttons, tabs) | | |
+| `ghost.background` | transparent | |
+| `ghost.hover` | `fg` α 0.045 (today's `hover`) | |
+| `ghost.active` | `fg` α 0.08 | |
+| `ghost.selected` | `primary` α 0.12 (today's `selected`) | selected row, active tab tint |
+| **Borders** | | |
+| `border.default` | `fg` mix `border` | dock edges, card outlines |
+| `border.variant` | `border.default` α 0.6 | dividers inside a surface |
+| `border.focused` | `primary` α 0.5 (today's `focus`) | focus ring |
+| `border.selected` | `primary` α 0.4 | selected outlined control |
+| **Text and icons** | | |
+| `text.default` | `fg` | |
+| `text.muted` | `fg` mix `muted_foreground` | secondary text, timestamps |
+| `text.placeholder` | `fg` mix 0.55 | |
+| `text.disabled` | `fg` mix 0.40 | |
+| `text.accent` | `primary` | links, active indicators |
+| `icon.default` / `icon.muted` / `icon.disabled` / `icon.accent` | as the text tokens | |
+| **Solid fills** (one primary action per view) | | |
+| `solid.accent`, `solid.on_accent` | `primary`, today's `primary_foreground` | Send, primary buttons |
+| `solid.destructive`, `solid.on_destructive` | today's values | Stop, Delete |
+| **Status** (`Tone`: neutral, brand, info, success, warning, destructive) | | |
+| `status(tone).fg` | the tone colour | glyphs, status text |
+| `status(tone).background` | α 0.10 | callouts, tinted chips |
+| `status(tone).border` | α 0.40 | callout and pending-approval outlines |
+| **Misc** | | |
+| `text_selection` | `primary` α 0.22 | |
+| `scrollbar.thumb`, `scrollbar.thumb_hover` | `fg` α 0.20 / 0.32 | |
+| `drop_target` | `primary` α 0.15 | tab and panel drag-and-drop |
+| `shadow`, `scrim` | as today | elevation, modal backdrop |
+
+The chrome sits *below* the editor surface (darker in dark themes, slightly
+darker in light ones), which is what Zed and most native IDEs do; the content
+is the brightest flat surface. `card` disappears: a tool card is
+`surface.editor` with a `border.default` outline and a `surface.well` body.
+
+### Size: everything in rem
+
+One rem is the UI scale, 16px by default; a "UI size" setting and `⌘=` `⌘-`
+`⌘0` change it with `window.set_rem_size`. GPUI's spacing and radius methods
+(`p_1`, `gap_2`, `rounded_md`) are already rem-based, so they **are** the
+spacing scale: `0.5` = 2px, `1` = 4px, `1.5` = 6px, `2` = 8px, `3` = 12px,
+`4` = 16px. Views never write `px(..)` except for 1px borders, hairlines and
+resize handles.
+
+| Token | rem | px at 16 |
+| --- | --- | --- |
+| `TITLE_BAR_HEIGHT` | 2.125 | 34 |
+| `TAB_BAR_HEIGHT` | 2 | 32 |
+| `STATUS_BAR_HEIGHT` | 1.5 | 24 |
+| `ROW_HEIGHT` | 1.75 | 28 |
+| `ControlSize::{Large, Medium, Small, Compact}` | 2 / 1.75 / 1.5 / 1.25 | 32 / 28 / 24 / 20 |
+| `IconSize::{Large, Medium, Small, XSmall}` | 1.25 / 1 / 0.875 / 0.75 | 20 / 16 / 14 / 12 |
+| `TRANSCRIPT_MAX_WIDTH` | 46 | 736 |
+| Radii `sm / md / lg` | 0.1875 / 0.25 / 0.375 | 3 / 4 / 6 |
+
+### Type (Outfit everywhere, mono for code and paths)
+
+| `TextRole` | rem size / line | px | Use |
+| --- | --- | --- | --- |
+| `Caption` | 0.75 / 1 | 12 / 16 | timestamps, counts, status bar |
+| `Ui` | 0.8125 / 1.125 | 13 / 18 | controls, rows, tabs, menus |
+| `Body` | 0.9375 / 1.375 | 15 / 22 | transcript prose |
+| `Heading` | 1 / 1.375 | 16 / 22 | dialog titles, empty states (medium weight) |
+| `Code` | 0.8125 / 1.25 | 13 / 20 | mono: code, tool commands, paths |
+
+Weights: regular for text, medium for headings and the active tab. Selection
+and focus never change weight (no layout shift).
+
+### Elevation
+
+| Level | Surface | Border | Shadow |
+| --- | --- | --- | --- |
+| `Flat` | chrome or editor | `border.default` on edges between regions | none |
+| `Elevated` | `surface.elevated` | `border.default` | 2 layers (1px y / 2px blur, 3px y / 8px blur) |
+| `Modal` | `surface.elevated` | `border.default` | 3 layers, plus `scrim` behind |
+
+Only floating things get a shadow; docks, tab bars and cards are flat.
+
+## 3. Primitives
+
+| Primitive | Responsibility |
+| --- | --- |
+| `h_flex()`, `v_flex()` | `div().flex().flex_row().items_center()` / `flex_col()`. |
+| `StyledExt` | `.text_role(..)`, `.font_mono()`, `.elevation(..)`, `.surface(..)`, `.border_default()`. |
+| `ButtonLike` | **The interaction contract.** Every clickable element is built on it: hover, active, selected, disabled (no hover, `cursor_not_allowed`, not a tab stop), focus-visible ring (`border.focused`), keyboard activation (Enter/Space), `role` + `aria_label` (+ `aria_selected`/`aria_expanded`/`aria_toggled`), tooltip with key binding. Styles: `Ghost` (default), `Filled`, `Outlined`, `Tinted(Tone)`, `Solid(Accent \| Destructive)`. |
+| `Label`, `Headline`, `Icon` | Text and icons that take a semantic colour (`TextColor::{Default, Muted, Placeholder, Disabled, Accent, Status(Tone)}`), never an `Hsla`. |
+| `ListItem` | Row on `ButtonLike`: `start` / title / `meta` / `end` / `end_on_hover` slots, indent, selected tint, focus ring. |
+| `Divider`, `Disclosure` | 1px `border.variant` line; chevron button with `aria_expanded`. |
+| Later, with the features that need them | `Tab`, `TabBar`, `Tooltip`, `ContextMenu`, `Popover`, `Modal`, `TextInput`, `Picker`, `Toggle`, `Checkbox`, `Callout`. |
+
+A `--gallery` window renders every component in every state and theme; the
+`gpui-qa` driver sweeps and diffs it, independent of daemon data.
+
+## 4. Order of work
+
+1. Tokens: rename the colour outputs, add rem sizes and the type scale, set
+   the rem size from a setting. Migrate existing views (mechanical).
+2. Primitives: `h_flex`/`v_flex`, `StyledExt`, `ButtonLike`, `Label`/`Icon`
+   colours, `ListItem`; rebuild Button, IconAction, ListRow on them; the
+   gallery window.
+3. Shell: title bar with client-side decorations, docks and panels, pane group
+   with tabs, status bar, ⌘K picker.
+4. Features into the shell: conversation groups, approvals and questions,
+   activity strip, composer toolbar, right-dock panels.
