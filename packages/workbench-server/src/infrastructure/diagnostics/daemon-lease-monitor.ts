@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
 import { type DaemonFile, daemonFileSchema } from "@nervekit/contracts/status";
 import { DAEMON_LEASE_CONFLICT_CODE } from "@nervekit/contracts/storage";
+import { isDaemonLeaseOwnerAlive } from "../storage-bootstrap/daemon-lease-owner.js";
 import { atomicWriteFileSync } from "../storage-bootstrap/file-mutations.js";
 import { writeCrashReportSync } from "./crash-reports.js";
 
@@ -119,7 +120,11 @@ function inspectPreviousLease(
   const previous = readJson(path);
   const parsed = daemonFileSchema.safeParse(previous);
   if (!parsed.success) return false;
-  if (parsed.data.pid === process.pid || alive(parsed.data.pid)) return true;
+  if (
+    parsed.data.pid === process.pid ||
+    isDaemonLeaseOwnerAlive(parsed.data, alive)
+  )
+    return true;
   if (!parsed.data.crashReportedAt) {
     reportPrevious(dataDir, { ...parsed.data }, parsed.data.lastHeartbeatAt);
   }

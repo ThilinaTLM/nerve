@@ -1,4 +1,7 @@
-import { DaemonStartupError } from "../daemon/diagnostics.js";
+import {
+  DaemonStartupError,
+  isHomeOwnedElsewhereError,
+} from "../daemon/diagnostics.js";
 import { homeAdmissionFailureKind } from "@nervekit/contracts/settings";
 import {
   STARTUP_SPLASH_STYLES,
@@ -66,6 +69,7 @@ export interface ErrorPageOptions {
 
 export function startupErrorRetryable(error: unknown): boolean {
   if (homeAdmissionFailureKind(error)) return false;
+  if (isHomeOwnedElsewhereError(error)) return true;
   const failure = structuredStartupFailure(error);
   return failure
     ? failure.retryable
@@ -78,6 +82,7 @@ export function errorHtml(
   options: ErrorPageOptions = {},
 ): string {
   const admission = homeAdmissionFailureKind(error);
+  const homeOwnedElsewhere = !admission && isHomeOwnedElsewhereError(error);
   const failure = structuredStartupFailure(error);
   const message = failure
     ? [
@@ -103,40 +108,45 @@ export function errorHtml(
       ? `${message}\n\nDaemon output:\n${daemonOutput}`
       : message;
   const retry = !admission && (options.retry ?? failure?.retryable ?? false);
-  const title =
-    options.title ??
-    (admission === "too_old"
-      ? "This Nerve home needs an older upgrade"
-      : admission
-        ? "This Nerve home could not be opened"
-        : "Nerve is unavailable");
-  const summary =
-    options.summary ??
-    (admission === "too_old"
-      ? "To keep your conversation history, run Nerve 0.34.1 once, then reopen this version."
-      : admission
-        ? "The home metadata is damaged or unrecognized."
-        : retry
-          ? "Nerve could not connect to its local service. You can try again without closing the app."
-          : "Nerve lost its connection to the local service. Technical details are available below.");
+  const title = homeOwnedElsewhere
+    ? "Nerve is already running"
+    : (options.title ??
+      (admission === "too_old"
+        ? "This Nerve home needs an older upgrade"
+        : admission
+          ? "This Nerve home could not be opened"
+          : "Nerve is unavailable"));
+  const summary = homeOwnedElsewhere
+    ? "Another Nerve process is using this home folder and isn't responding. Quit it or wait for it to finish starting, then try again."
+    : (options.summary ??
+      (admission === "too_old"
+        ? "To keep your conversation history, run Nerve 0.34.1 once, then reopen this version."
+        : admission
+          ? "The home metadata is damaged or unrecognized."
+          : retry
+            ? "Nerve could not connect to its local service. You can try again without closing the app."
+            : "Nerve's local service stopped. The technical details show what went wrong."));
   const escapedDataDir = escapeHtml(dataDir);
   const damaged = admission !== undefined && admission !== "too_old";
   const admissionMarkup = admission
-    ? `<p class="diagnostic-location">Home folder: ${escapedDataDir}</p>
-    <p>Close Nerve, delete or move this folder, then reopen Nerve to start with an empty home.</p>
-    ${damaged ? '<button id="open-home" type="button">Open folder</button><button id="copy-diagnostics" type="button">Copy diagnostics</button>' : ""}`
+    ? `<div class="note">
+        <p>Close Nerve, delete or move this folder, then reopen Nerve to start with an empty home.</p>
+        <p class="path">Home folder: ${escapedDataDir}</p>
+      </div>`
     : "";
-  const admissionScript = damaged
-    ? `<script>
-    document.getElementById("open-home")?.addEventListener("click", () => window.nerveDesktop?.app.openHomeFolder());
-    document.getElementById("copy-diagnostics")?.addEventListener("click", () => window.nerveDesktop?.app.copyStartupDiagnostics());
-  </script>`
-    : "";
-  const retryMarkup = retry
-    ? `<button id="startup-retry" type="button">Try again</button>`
-    : "";
+  // Quiet escape first, then secondary actions, then the way forward.
+  const actions = [
+    `<button id="quit" class="ghost" type="button">Quit Nerve</button>`,
+    `<button id="copy-diagnostics" class="outline" type="button">Copy diagnostics</button>`,
+    damaged
+      ? `<button id="open-home" class="outline" type="button">Open folder</button>`
+      : "",
+    retry
+      ? `<button id="startup-retry" class="primary" type="button">Try again</button>`
+      : "",
+  ].join("");
   const retryScript = retry
-    ? `<script>
+    ? `
       document.getElementById("startup-retry")?.addEventListener("click", () => {
         const button = document.getElementById("startup-retry");
         if (button instanceof HTMLButtonElement) button.disabled = true;
@@ -149,32 +159,42 @@ export function errorHtml(
         Promise.resolve(window.nerveDesktop?.app.retryStartup())
           .then((result) => { if (!result?.accepted) reset(); })
           .catch(reset);
-      });
-    </script>`
+      });`
     : "";
   return `<!doctype html>
 <html lang="en" ${modeAttribute(options.appearance)}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; ${retry || damaged ? "script-src 'unsafe-inline'; " : ""}style-src 'unsafe-inline'; img-src data:" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:" />
     <title>Nerve startup error</title>
     <style>${shellStyles(options.appearance)}</style>
   </head>
   <body>
     <main class="error">
-      <h1 class="error-title">${escapeHtml(title)}</h1>
-      <p id="startup-error-status" class="status">${escapeHtml(summary)}</p>
-      ${retryMarkup}
+      <div class="heading">
+        <h1 class="error-title">${escapeHtml(title)}</h1>
+        <p id="startup-error-status" class="status">${escapeHtml(summary)}</p>
+      </div>
       ${admissionMarkup}
       <details>
         <summary>Technical details</summary>
-        <p class="diagnostic-location">Logs: ${escapedDataDir}/logs</p>
         <pre>${escapeHtml(diagnostics)}</pre>
+        <p class="path">Logs: ${escapedDataDir}/logs</p>
       </details>
+      <div class="actions">${actions}</div>
     </main>
-    ${retryScript}
-    ${admissionScript}
+    <script>
+      const copy = document.getElementById("copy-diagnostics");
+      copy?.addEventListener("click", () => {
+        Promise.resolve(window.nerveDesktop?.app.copyStartupDiagnostics()).then(() => {
+          copy.textContent = "Copied";
+          setTimeout(() => (copy.textContent = "Copy diagnostics"), 1500);
+        });
+      });
+      document.getElementById("quit")?.addEventListener("click", () => window.nerveDesktop?.app.quit());
+      document.getElementById("open-home")?.addEventListener("click", () => window.nerveDesktop?.app.openHomeFolder());${retryScript}
+    </script>
   </body>
 </html>`;
 }
@@ -275,12 +295,19 @@ function shellStyles(appearance = DEFAULT_WINDOW_APPEARANCE): string {
       -webkit-app-region: drag;
     }
     main {
-      width: min(32rem, calc(100vw - 3rem));
+      width: min(34rem, calc(100vw - 3rem));
       display: grid;
-      justify-items: center;
       padding: 1.5rem;
-      text-align: center;
     }
+    .error {
+      gap: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      background: color-mix(in oklab, var(--foreground) 3%, var(--background));
+      box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.25);
+      -webkit-app-region: no-drag;
+    }
+    .heading { display: grid; gap: 0.25rem; }
     .error-title {
       margin: 0;
       color: var(--foreground);
@@ -289,56 +316,101 @@ function shellStyles(appearance = DEFAULT_WINDOW_APPEARANCE): string {
       line-height: 1.5rem;
       letter-spacing: -0.025em;
     }
-    .status {
+    .status, .note p {
       margin: 0;
       color: var(--muted-foreground);
       font-size: var(--text-ui);
       line-height: 1.625;
     }
-    .error {
-      gap: 1rem;
+    .note { display: grid; gap: 0.25rem; }
+    .path {
+      margin: 0;
+      color: var(--muted-foreground);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      overflow-wrap: anywhere;
+      user-select: text;
     }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
+    .actions .ghost { margin-right: auto; }
     button {
       min-height: 2rem;
-      border: 0;
+      border: 1px solid transparent;
       border-radius: var(--radius);
       padding: 0.375rem 0.875rem;
-      background: var(--primary);
-      color: var(--background);
+      background: transparent;
+      color: var(--foreground);
       font: inherit;
       font-size: var(--text-ui);
-      font-weight: 600;
+      font-weight: 500;
       cursor: pointer;
-      -webkit-app-region: no-drag;
     }
+    button.primary {
+      background: var(--primary);
+      color: var(--background);
+      font-weight: 600;
+    }
+    button.primary:hover { filter: brightness(1.08); }
+    button.outline { border-color: var(--border); }
+    button.outline:hover, button.ghost:hover {
+      background: color-mix(in oklab, var(--foreground) 7%, transparent);
+    }
+    button.ghost { color: var(--muted-foreground); }
+    button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     button:disabled { opacity: 0.6; cursor: default; }
     details {
-      width: 100%;
+      min-width: 0;
       color: var(--muted-foreground);
       font-size: var(--text-ui);
-      text-align: left;
-      user-select: text;
-      -webkit-app-region: no-drag;
     }
-    summary { cursor: pointer; text-align: center; }
-    .diagnostic-location { margin: 0.75rem 0 0; }
+    summary {
+      width: fit-content;
+      list-style: none;
+      cursor: pointer;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::before {
+      content: "";
+      display: inline-block;
+      width: 0.375rem;
+      height: 0.375rem;
+      margin: 0 0.5rem 0.1rem 0.125rem;
+      border-right: 1.5px solid currentColor;
+      border-bottom: 1.5px solid currentColor;
+      transform: rotate(-45deg);
+      transition: transform 120ms ease;
+    }
+    details[open] summary::before { transform: rotate(45deg); }
+    summary:hover { color: var(--foreground); }
+    details .path { margin-top: 0.5rem; }
     pre {
-      width: 100%;
-      max-height: 17.5rem;
-      margin: 0.25rem 0 0;
+      max-height: 15rem;
+      margin: 0.5rem 0 0;
       overflow: auto;
       user-select: text;
-      -webkit-app-region: no-drag;
       white-space: pre-wrap;
-      text-align: left;
-      border: 1px solid color-mix(in oklab, var(--destructive) 40%, transparent);
+      overflow-wrap: anywhere;
       border-radius: var(--radius);
-      padding: 0.75rem;
-      background: color-mix(in oklab, var(--destructive) 10%, transparent);
-      color: var(--destructive);
+      padding: 0.625rem 0.75rem;
+      background: color-mix(in oklab, var(--foreground) 6%, var(--background));
+      color: var(--foreground);
       font-family: var(--font-mono);
-      font-size: var(--text-ui);
+      font-size: 0.75rem;
       line-height: 1.5;
+    }
+    /* Standard scrollbar-width/color would disable these in Chromium. */
+    pre::-webkit-scrollbar { width: 0.5rem; height: 0.5rem; }
+    pre::-webkit-scrollbar-button { display: none; }
+    pre::-webkit-scrollbar-track { background: transparent; }
+    pre::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--foreground) 25%, transparent) padding-box;
     }
     ${STARTUP_SPLASH_STYLES}
   `;

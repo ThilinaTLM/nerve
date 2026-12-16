@@ -1,7 +1,11 @@
 import type { DaemonCrashReportKind } from "@nervekit/contracts/logs";
 import type { ServerLifecycleState } from "@nervekit/contracts/status";
-import { DAEMON_LEASE_CONFLICT_CODE } from "@nervekit/contracts/storage";
-import { daemonStartupError, formatExit, OutputBuffer } from "./diagnostics.js";
+import {
+  daemonStartupError,
+  formatExit,
+  isHomeOwnedElsewhereOutput,
+  OutputBuffer,
+} from "./diagnostics.js";
 import {
   DAEMON_HEALTH_POLL_INTERVAL_MS,
   DAEMON_MAX_RESTART_ATTEMPTS,
@@ -278,10 +282,10 @@ export class DaemonSupervisor {
       }
       if (child.exit) {
         const message = `Nerve daemon exited before it became ready${formatExit(child.exit)}.`;
-        if (output.tail().includes(DAEMON_LEASE_CONFLICT_CODE)) {
+        if (isHomeOwnedElsewhereOutput(output.tail())) {
           this.ports.logger.log(
             "info",
-            "Another local daemon won the startup lease",
+            "Another local process owns the Nerve home",
           );
           throw daemonStartupError(message, output, {
             dataDir: paths.home,

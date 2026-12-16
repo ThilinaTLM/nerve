@@ -1,4 +1,8 @@
 import { join } from "node:path";
+import {
+  DAEMON_LEASE_CONFLICT_CODE,
+  STORAGE_HOME_LOCKED_CODE,
+} from "@nervekit/contracts/storage";
 import type { ChildExit } from "./contracts.js";
 
 const MAX_OUTPUT_LINES = 200;
@@ -53,6 +57,25 @@ export function isDaemonStartupErrorCode(
   code: string,
 ): error is DaemonStartupError {
   return error instanceof DaemonStartupError && error.hasDaemonErrorCode(code);
+}
+
+/** Daemon output codes meaning another live process owns the home. */
+const HOME_OWNED_ELSEWHERE_CODES = [
+  DAEMON_LEASE_CONFLICT_CODE,
+  STORAGE_HOME_LOCKED_CODE,
+];
+
+export function isHomeOwnedElsewhereOutput(output: string): boolean {
+  return HOME_OWNED_ELSEWHERE_CODES.some((code) => output.includes(code));
+}
+
+/** The daemon exited because another live process owns its home. */
+export function isHomeOwnedElsewhereError(
+  error: unknown,
+): error is DaemonStartupError {
+  return HOME_OWNED_ELSEWHERE_CODES.some((code) =>
+    isDaemonStartupErrorCode(error, code),
+  );
 }
 
 export function isHeapExhaustionOutput(output: string): boolean {

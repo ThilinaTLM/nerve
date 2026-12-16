@@ -1,6 +1,7 @@
 import { lstat, readFile, realpath, unlink } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
+import { recordedBeforeBoot } from "../../packages/workbench-server/src/infrastructure/storage-bootstrap/daemon-lease-owner.ts";
 import { assertSlotPaths, type StorageSlot } from "./storage-slot.ts";
 
 type DaemonFile =
@@ -63,6 +64,9 @@ async function inspectDaemonRecord(
   // Never contact its URL, resolve its source path, or inspect/signal its PID.
   if (!record || record.foreign) return false;
   const { daemon } = record;
+  // A lease from before this boot is stale even if its PID was reused.
+  if (recordedBeforeBoot(daemon.lastHeartbeatAt ?? daemon.startedAt))
+    return false;
   // Crashed starts can leave incomplete metadata. A dead PID cannot own this
   // home; preflight still verifies both ports before allowing a new launch.
   try {

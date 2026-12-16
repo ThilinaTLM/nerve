@@ -1,5 +1,6 @@
 import { z } from "zod";
 export const DAEMON_LEASE_CONFLICT_CODE = "DAEMON_LEASE_CONFLICT";
+export const STORAGE_HOME_LOCKED_CODE = "STORAGE_HOME_LOCKED";
 
 export const storageCategoryKeySchema = z.enum([
   "database",

@@ -2,6 +2,11 @@ import { open, readFile, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { daemonFileSchema } from "@nervekit/contracts/status";
+import { STORAGE_HOME_LOCKED_CODE } from "@nervekit/contracts/storage";
+import {
+  isDaemonLeaseOwnerAlive,
+  recordedBeforeBoot,
+} from "./daemon-lease-owner.js";
 
 interface HomeLockDocument {
   format: "nerve-storage-migration-lock";
@@ -17,7 +22,7 @@ export interface StorageHomeLock {
 }
 
 export class StorageHomeLockedError extends Error {
-  readonly code = "STORAGE_HOME_LOCKED";
+  readonly code = STORAGE_HOME_LOCKED_CODE;
 
   constructor(message = "Nerve storage is owned by another live process.") {
     super(message);
@@ -67,7 +72,7 @@ export async function acquireStorageHomeLock(
       if (error instanceof StorageHomeLockedError) throw error;
       if (errorCode(error) !== "EEXIST") throw error;
       const owner = await readLock(path);
-      if (owner && !alive(owner.pid)) {
+      if (owner && !isLockOwnerAlive(owner, alive)) {
         // Removal is conditional on the token so a newly acquired lock cannot be
         // deleted after the stale lock was inspected.
         await releaseOwnedLock(path, owner.token);
@@ -94,12 +99,25 @@ async function assertNoLiveDaemon(
   if (
     parsed.success &&
     parsed.data.pid !== process.pid &&
-    alive(parsed.data.pid)
+    isDaemonLeaseOwnerAlive(parsed.data, alive)
   ) {
     throw new StorageHomeLockedError(
       `A live Nerve daemon (${parsed.data.pid}) is using this home.`,
     );
   }
+}
+
+function isLockOwnerAlive(
+  owner: HomeLockDocument,
+  alive: (pid: number) => boolean,
+): boolean {
+  // Legacy PID-only locks carry no acquisition time.
+  if (
+    !owner.token.startsWith("legacy:") &&
+    recordedBeforeBoot(owner.acquiredAt)
+  )
+    return false;
+  return alive(owner.pid);
 }
 
 async function readLock(path: string): Promise<HomeLockDocument | undefined> {
