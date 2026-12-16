@@ -240,3 +240,82 @@ test("a launch exit is a task result with its run, name and output", () => {
     output: "[stderr]\nboom\nexit 1",
   });
 });
+
+test("a tool call keeps one timeline row from draft to stored record", async () => {
+  const { buildConversationTimeline } =
+    await import("$lib/presentation/state/timeline");
+  const running = {
+    ...snapshot,
+    conversation: { ...snapshot.conversation, status: "running" },
+  } as ConversationSnapshot;
+  const draft = {
+    turnId: "turn_1",
+    contentIndex: 0,
+    text: "",
+    thinking: "",
+    toolCall: { providerCallId: "toolu_1", name: "bash", partialArgsText: "" },
+  };
+  const message = {
+    id: "evt_message",
+    conversationId: "conversation",
+    previousEventId: null,
+    turnId: "turn_1",
+    inputId: null,
+    sequence: 1,
+    createdAt,
+    type: "assistant_message",
+    llmRepresentation: "assistant",
+    payload: {
+      content: [
+        { type: "toolCall", id: "toolu_1", name: "bash", arguments: {} },
+      ],
+      usage: { cost: { total: 0 } },
+      stopReason: "toolUse",
+    },
+  } as unknown as TransferredConversationEvent;
+  const record = {
+    id: "tool_1",
+    conversationId: "conversation",
+    turnId: "turn_1",
+    providerCallId: "toolu_1",
+    assistantEventId: "evt_message",
+    contentIndex: 0,
+    origin: "model",
+    toolName: "bash",
+    arguments: { command: "ls" },
+    state: "running",
+    supervision: null,
+    interaction: null,
+    executionClaim: null,
+    updatedAt: createdAt,
+  } as unknown as ConversationSnapshot["toolCalls"][number];
+  const toolKeys = (
+    events: TransferredConversationEvent[],
+    toolCalls: ConversationSnapshot["toolCalls"],
+    liveBlocks: (typeof draft & { settled?: true })[],
+  ) => {
+    const view = conversationTranscript({
+      snapshot: { ...running, toolCalls },
+      events,
+      liveBlocks,
+      toolOutput: {},
+    });
+    return buildConversationTimeline(
+      view.entries,
+      view.toolCalls,
+      view.activeRun,
+    )
+      .filter((item) => item.kind === "tool")
+      .map((item) => item.key);
+  };
+
+  const streaming = toolKeys([], [], [draft]);
+  assert.equal(streaming.length, 1);
+  // The message is stored before its record arrives: the settled draft
+  // bridges the gap under the same key.
+  assert.deepEqual(
+    toolKeys([message], [], [{ ...draft, settled: true }]),
+    streaming,
+  );
+  assert.deepEqual(toolKeys([message], [record], []), streaming);
+});

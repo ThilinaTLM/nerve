@@ -70,13 +70,11 @@ export function liveBlockKey(
  * Stable identity for one tool content slot. Shared by draft-only, joined
  * draft+tool, active actual-tool, and committed actual-tool timeline nodes so
  * the rendered row survives the draft-to-tool and live-to-persisted
- * transitions.
+ * transitions. Keyed by turn: a turn is one model response, and a draft knows
+ * its turn long before the stored assistant message (and its id) exists.
  */
-export function toolSlotKey(
-  liveMessageId: string,
-  contentIndex: number,
-): string {
-  return `tool-slot:${liveMessageId}:${contentIndex}`;
+export function toolSlotKey(turnId: string, contentIndex: number): string {
+  return `tool-slot:${turnId}:${contentIndex}`;
 }
 
 /**

@@ -14,8 +14,8 @@ export function toolCallAliasIds(toolCall: ToolCallTranscriptRecord): string[] {
 export function toolCallSlotKey(
   toolCall: ToolCallTranscriptRecord,
 ): string | undefined {
-  return toolCall.liveMessageId && typeof toolCall.contentIndex === "number"
-    ? toolSlotKey(toolCall.liveMessageId, toolCall.contentIndex)
+  return toolCall.turnId && typeof toolCall.contentIndex === "number"
+    ? toolSlotKey(toolCall.turnId, toolCall.contentIndex)
     : undefined;
 }
 

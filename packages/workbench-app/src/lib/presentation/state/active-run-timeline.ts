@@ -269,7 +269,7 @@ function emitMessageSlots(
       continue;
     }
 
-    const slotKey = toolSlotKey(message.liveMessageId, block.contentIndex);
+    const slotKey = toolSlotKey(turn.turnId, block.contentIndex);
     // Coordinate-first joining keeps the retained materialized draft as one
     // handoff bridge; provider/source aliases are recovery-only fallbacks.
     const toolCall =
