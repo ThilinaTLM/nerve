@@ -1,0 +1,55 @@
+# desktop-gpui
+
+An experimental native Nerve client built with Rust and [GPUI](https://gpui.rs), the UI framework behind Zed. It connects to a running daemon over the same Nerve Protocol v1 the web app uses, so the daemon needs no changes.
+
+Scope so far: projects and their conversations, a live transcript, and a prompt composer (send, stop, start a new conversation).
+
+```sh
+cd packages/desktop-gpui
+cargo run -p nerve-app -- --slot 3          # daemon from `pnpm dev --slot 3`
+cargo run -p nerve-app -- --home ~/.nerve   # any Nerve home ($NERVE_HOME by default)
+cargo run -p nerve-app -- --theme graphite  # nerve-light, nerve-dark, melange-*, graphite, indigo
+```
+
+It is a separate Cargo workspace because GPUI tracks the newest stable Rust (`rust-toolchain.toml`), which is newer than the toolchain pinned for `packages/native`.
+
+## Crates
+
+| Crate             | Responsibility                                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nerve-contracts` | Rust types for the wire and domain contracts, generated from `packages/contracts`. Never edit `src/generated.rs`.                                                                                                   |
+| `nerve-codegen`   | Turns `nerve-contracts/schema/contracts.schema.json` into `generated.rs` with typify.                                                                                                                               |
+| `nerve-client`    | Daemon discovery (`daemon.json`, `secrets/daemon-token`), the `/ws/conversations` session (handshake, heartbeat, reconnect), typed RPC and stream/notice delivery. No GPUI; the API is executor-agnostic.           |
+| `nerve-ui`        | The design system: theme tokens derived exactly like `ui-kit/src/styles/theme.css` (OKLCH steps and oklab mixes), the four type roles, control sizes, Lucide icons, Outfit, components and a multi-line `TextArea`. |
+| `nerve-app`       | The `nerve-gpui` binary: app state, transcript model, Markdown, and the sidebar, thread and composer views.                                                                                                         |
+
+## Contracts
+
+The Rust types are generated from the zod schemas, never written by hand:
+
+```sh
+pnpm --filter @nervekit/contracts schema:native-client   # zod → JSON Schema
+cd packages/desktop-gpui && cargo run -p nerve-codegen    # JSON Schema → Rust
+cargo run -p nerve-codegen -- --check                     # fails when generated.rs is stale
+```
+
+To use another operation or notification, add it to the lists in `packages/contracts/scripts/export-native-client-schema.ts` and regenerate. Operations get a marker type (`operations::ConversationList`) for `Client::request`, and their method is advertised as a capability automatically.
+
+Codegen relaxes the schema on purpose: it drops patterns, lengths and `additionalProperties: false`, so a newer daemon can add fields and the daemon stays the validator. It also hoists inline properties of tagged-union variants into named types, because typify otherwise gives every variant's `payload` the same name. Smoke-test the types against real data with:
+
+```sh
+cargo run --release -p nerve-client --example smoke -- <nerve-home> --all
+```
+
+## Design system
+
+Tokens mirror [docs/ui/styling.md](../../docs/ui/styling.md): the surface ladder (`panel < background < card < popover`, `well` inset), `muted`/`border`/`input` as foreground mixes, tone colours with `subtle` (8%) and `strong` (40%) recipes, selection as a 12% brand tint, 13–16px type roles, and 28/24px controls. When a theme changes in `theme.css`, update `crates/nerve-ui/src/theme.rs`.
+
+Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucide icons (ISC). Monospace uses an installed Iosevka or a fallback, because the full font is too large to bundle.
+
+## Known gaps
+
+- No text selection or copy in the transcript, no approvals or question answering, no attachments, and no model picker.
+- The open conversation is the only subscribed stream. Other conversations update through `conversation.changed` notices.
+- The composer does not yet scroll its caret into view once it grows past its maximum height.
+- The daemon is not supervised: start it with `pnpm dev` or the desktop app.

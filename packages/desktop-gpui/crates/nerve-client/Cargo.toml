@@ -1,0 +1,31 @@
+[package]
+name = "nerve-client"
+description = "Nerve Protocol v1 client: daemon discovery, WebSocket session, RPC and streams."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nerve-contracts = { path = "../nerve-contracts" }
+serde.workspace = true
+serde_json.workspace = true
+futures.workspace = true
+anyhow.workspace = true
+log.workspace = true
+thiserror = "2"
+serde_path_to_error = "0.1"
+tokio = { version = "1.54", features = [
+  "rt-multi-thread",
+  "net",
+  "time",
+  "sync",
+  "macros",
+] }
+tokio-tungstenite = "0.30"
+chrono = { version = "0.4", default-features = false, features = [
+  "clock",
+  "std",
+] }
+uuid = { version = "1", features = ["v4"] }
+dirs = "7"

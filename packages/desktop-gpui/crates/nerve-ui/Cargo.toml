@@ -1,0 +1,12 @@
+[package]
+name = "nerve-ui"
+description = "Nerve's design system for GPUI: theme tokens, typography and components."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+anyhow.workspace = true
+unicode-segmentation = "1"

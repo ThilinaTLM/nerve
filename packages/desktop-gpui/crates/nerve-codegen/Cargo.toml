@@ -1,0 +1,16 @@
+[package]
+name = "nerve-codegen"
+description = "Generates nerve-contracts' Rust types from the exported contracts JSON Schema."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+typify = "=0.11.0"
+schemars = "0.8.22"
+quote = "1"
+proc-macro2 = "1"
+heck = "0.5"

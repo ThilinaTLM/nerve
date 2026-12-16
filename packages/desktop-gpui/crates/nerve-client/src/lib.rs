@@ -1,0 +1,24 @@
+//! A native client for the Nerve daemon's conversation channel
+//! (`/ws/conversations`, Nerve Protocol v1).
+//!
+//! The connection runs on its own Tokio thread. The public API is
+//! executor-agnostic (`futures` channels), so a GPUI app can await requests
+//! and read events from its own tasks.
+
+mod connection;
+mod discovery;
+mod envelope;
+
+pub use connection::{Client, ClientError, ClientEvent, StreamCursor, StreamEvent};
+pub use discovery::{DaemonTarget, default_home};
+pub use nerve_contracts as contracts;
+
+/// Generates a prefixed id like the web app's `createId` (`conv_…`, `input_…`).
+pub fn create_id(prefix: &str) -> String {
+    format!("{prefix}_{}", uuid::Uuid::new_v4().simple())
+}
+
+/// Stream id of a conversation's durable event log.
+pub fn conversation_stream(conversation_id: &str) -> String {
+    format!("conv/{conversation_id}")
+}
