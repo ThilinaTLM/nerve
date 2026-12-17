@@ -578,6 +578,7 @@ fn fitted_suggestions(
         let dismiss = actions.dismiss.clone();
         Popover::new("suggestions-more-popover", trigger)
             .placement(PopoverPlacement::AboveStart)
+            .list_navigation()
             .when(open, |p| {
                 p.content(suggestion_list(
                     model,
@@ -1098,6 +1099,7 @@ fn render_island(model: &HeaderModel, actions: &HeaderActions, cx: &App) -> Opti
                     trigger,
                 )
                 .placement(PopoverPlacement::AboveEnd)
+                .list_navigation()
                 .when(open, |p| {
                     p.content(section_list(section, model, actions, cx))
                 })

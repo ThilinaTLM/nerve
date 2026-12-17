@@ -668,3 +668,20 @@ fn a_loaded_call_that_never_ran_has_no_row() {
     live.append(assistant("evt_2", 2, "evt_1", json!([bash_call("fresh")])));
     assert!(matches!(live.rows().last().unwrap().kind, RowKind::Tool(_)));
 }
+
+#[test]
+fn a_model_result_without_its_call_on_the_path_has_no_row() {
+    // A late result of a call made on another branch: the web places cards
+    // only where the call was made, so it shows none.
+    let history = vec![
+        response("evt_2", 2, "evt_1", Some("elsewhere"), "rec_1", "completed"),
+        user("evt_1", 1, None, "hi"),
+    ];
+    let transcript = Transcript::loaded(history, Some("evt_2".into()), Vec::new());
+    assert!(
+        !transcript
+            .rows()
+            .iter()
+            .any(|r| matches!(r.kind, RowKind::Tool(_)))
+    );
+}

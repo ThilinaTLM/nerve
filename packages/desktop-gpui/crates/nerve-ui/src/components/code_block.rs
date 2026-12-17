@@ -10,7 +10,7 @@ use std::time::Duration;
 use gpui::{
     App, ClipboardItem, Font, FontStyle, FontWeight, Hsla, InteractiveElement, IntoElement,
     ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, StyledText,
-    TextRun, Window, div, prelude::FluentBuilder,
+    TextRun, Window, div,
 };
 
 use crate::components::{Button, ButtonStyle, IconButton};
@@ -197,18 +197,13 @@ impl RenderOnce for CodeBlock {
         } else {
             IconButton::new((self.id.clone(), "copy"), IconName::Copy, "Copy code")
                 .size(ControlSize::Compact)
+                .visible_on_hover(group.clone())
                 .on_click(copy)
                 .into_any_element()
         };
-        // Hidden until the block is hovered, as on the web; the confirmation
-        // stays visible.
-        let copy_slot = div()
-            .flex_none()
-            .when(!is_copied, |el| {
-                el.opacity(0.)
-                    .group_hover(group.clone(), |style| style.opacity(1.))
-            })
-            .child(copy_button);
+        // Copy is hidden until the block is hovered (as on the web) or the
+        // button is focused; the confirmation stays visible.
+        let copy_slot = div().flex_none().child(copy_button);
 
         let runs = match &self.spans {
             Some(spans) => code_runs(&self.code, spans, cx),

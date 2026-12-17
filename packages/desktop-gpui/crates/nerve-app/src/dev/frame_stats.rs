@@ -25,6 +25,8 @@ struct Counters {
     draws: Vec<f32>,
     transcript_renders: u64,
     row_renders: u64,
+    animation_frames: u64,
+    first_draw_logged: bool,
 }
 
 thread_local! {
@@ -34,6 +36,11 @@ thread_local! {
 /// Counts one `TranscriptView::render` (no-op unless statistics are on).
 pub fn count_transcript_render() {
     COUNTERS.with(|c| c.borrow_mut().transcript_renders += 1);
+}
+
+/// Counts one animation frame requested by the transcript.
+pub fn count_animation_frame() {
+    COUNTERS.with(|c| c.borrow_mut().animation_frames += 1);
 }
 
 /// Counts one row built for the list.
@@ -82,12 +89,13 @@ impl Render for StatsRoot {
 }
 
 fn report(elapsed: Duration) {
-    let (mut draws, transcript, rows) = COUNTERS.with(|c| {
+    let (mut draws, transcript, rows, anim) = COUNTERS.with(|c| {
         let mut c = c.borrow_mut();
         (
             std::mem::take(&mut c.draws),
             std::mem::take(&mut c.transcript_renders),
             std::mem::take(&mut c.row_renders),
+            std::mem::take(&mut c.animation_frames),
         )
     });
     let secs = elapsed.as_secs_f64();
@@ -99,13 +107,14 @@ fn report(elapsed: Duration) {
             .unwrap_or(0.)
     };
     eprintln!(
-        "frame-stats: draws {:.1}/s  p50 {:.2} ms  p95 {:.2} ms  max {:.2} ms  | transcript renders {:.1}/s  rows built {:.1}/s",
+        "frame-stats: draws {:.1}/s  p50 {:.2} ms  p95 {:.2} ms  max {:.2} ms  | transcript renders {:.1}/s  rows built {:.1}/s  animation frames requested {:.1}/s",
         draws.len() as f64 / secs,
         at(0.5),
         at(0.95),
         draws.last().copied().unwrap_or(0.),
         transcript as f64 / secs,
         rows as f64 / secs,
+        anim as f64 / secs,
     );
 }
 
@@ -168,6 +177,13 @@ impl Element for FrameProbe {
             child.paint(window, cx);
         }
         let ms = start.elapsed().as_secs_f32() * 1000.;
+        COUNTERS.with(|c| {
+            if c.borrow().first_draw_logged {
+                return;
+            }
+            c.borrow_mut().first_draw_logged = true;
+            eprintln!("frame-stats: first draw {ms:.2} ms");
+        });
         COUNTERS.with(|c| c.borrow_mut().draws.push(ms));
     }
 }

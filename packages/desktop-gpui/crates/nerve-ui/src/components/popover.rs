@@ -76,6 +76,7 @@ pub struct Popover {
     content: Option<AnyElement>,
     placement: PopoverPlacement,
     arrow: bool,
+    list_navigation: bool,
     on_dismiss: Option<DismissHandler>,
 }
 
@@ -87,8 +88,17 @@ impl Popover {
             content: None,
             placement: PopoverPlacement::default(),
             arrow: false,
+            list_navigation: false,
             on_dismiss: None,
         }
+    }
+
+    /// For panels that are lists of controls: opening focuses the first
+    /// control, and Up/Down move focus between the controls without
+    /// leaving the panel.
+    pub fn list_navigation(mut self) -> Self {
+        self.list_navigation = true;
+        self
     }
 
     pub fn placement(mut self, placement: PopoverPlacement) -> Self {
@@ -142,9 +152,13 @@ impl RenderOnce for Popover {
             if is_open {
                 *state.restore.borrow_mut() = window.focused(cx);
                 let focus = focus.clone();
+                let list = self.list_navigation;
                 window.defer(cx, move |window, cx| {
                     if !focus.contains_focused(window, cx) {
                         window.focus(&focus, cx);
+                        if list {
+                            step_within(&focus, true, window, cx);
+                        }
                     }
                 });
             } else if let Some(restore) = state.restore.take() {
@@ -200,6 +214,19 @@ impl RenderOnce for Popover {
                         dismiss(window, cx);
                     }
                 })
+                .when(self.list_navigation, |el| {
+                    let focus = focus.clone();
+                    el.on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+                        let forward = match event.keystroke.key.as_str() {
+                            _ if event.keystroke.modifiers.modified() => return,
+                            "down" => true,
+                            "up" => false,
+                            _ => return,
+                        };
+                        step_within(&focus, forward, window, cx);
+                        cx.stop_propagation();
+                    })
+                })
                 .key_context(super::modal::POPOVER_KEY_CONTEXT)
                 .on_action(move |_: &super::modal::Cancel, window, cx| {
                     if let Some(escape) = &escape {
@@ -224,6 +251,25 @@ impl RenderOnce for Popover {
             .child(self.trigger)
             .when_some(panel, |el, panel| el.child(panel))
             .when_some(arrow, |el, arrow| el.child(arrow))
+    }
+}
+
+/// Moves focus to the next (or previous) tab stop if it is inside the panel
+/// with `focus`; otherwise focus stays where it was.
+fn step_within(focus: &FocusHandle, forward: bool, window: &mut Window, cx: &mut App) {
+    let Some(before) = window.focused(cx) else {
+        return;
+    };
+    if forward {
+        window.focus_next(cx);
+    } else {
+        window.focus_prev(cx);
+    }
+    let inside = window
+        .focused(cx)
+        .is_some_and(|now| now != *focus && focus.contains_focused(window, cx));
+    if !inside {
+        window.focus(&before, cx);
     }
 }
 

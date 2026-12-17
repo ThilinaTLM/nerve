@@ -20,8 +20,8 @@ use crate::transcript::notice::{
 };
 use crate::transcript::rows::Notice;
 
-/// The web's label for the details action (`VIEW_TOOL_DETAILS_LABEL`).
-const VIEW_DETAILS: &str = "View details";
+/// The web's label for the details action, shared with tool cards.
+use super::tools::presentation::chips::VIEW_TOOL_DETAILS_LABEL as VIEW_DETAILS;
 
 fn tone(tone: NoticeTone) -> Tone {
     match tone {

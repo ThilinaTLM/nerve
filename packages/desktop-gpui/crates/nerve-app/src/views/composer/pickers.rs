@@ -592,15 +592,27 @@ impl Composer {
             .unwrap_or_else(|| profile_name.clone());
 
         let model = r.model();
+        // A model the picker does not offer (its provider is not configured,
+        // or it left the catalogue) is named by its key, as on the web.
+        let usable = |m: &ModelRef| {
+            state
+                .models(Some(&project))
+                .iter()
+                .any(|i| i.provider == m.provider && i.model_id == m.model_id)
+        };
         let (model_label, levels) = match &model {
-            Some(m) => (
+            Some(m) if usable(m) => (
                 state
                     .model_info(m)
                     .map(model_name)
                     .unwrap_or_else(|| m.model_id.clone()),
                 state.supported_levels(m),
             ),
-            None => ("Choose a model".to_string(), Vec::new()),
+            Some(m) => (
+                format!("{}:{} (unavailable)", m.provider, m.model_id),
+                Vec::new(),
+            ),
+            None => ("Select model".to_string(), Vec::new()),
         };
         let level = r.reasoning();
         let suffix = (levels.len() > 1 && level != ThinkingLevel::Off)

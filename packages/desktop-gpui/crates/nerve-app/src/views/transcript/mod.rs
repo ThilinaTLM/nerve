@@ -23,9 +23,9 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FollowMode, Global,
-    InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListState, MouseDownEvent,
-    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Subscription, Task, Window,
-    div, linear_color_stop, linear_gradient, list, prelude::FluentBuilder, px,
+    InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListState, ParentElement, Render,
+    Role, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, linear_color_stop,
+    linear_gradient, list, prelude::FluentBuilder, px,
 };
 use nerve_ui::prelude::*;
 
@@ -170,7 +170,8 @@ impl TranscriptView {
         let mut view = Self {
             thread,
             scroll: ScrollController::new(list_state.clone()),
-            focus: cx.focus_handle(),
+            // A tab stop, so the keyboard reaches the scroll keys.
+            focus: cx.focus_handle().tab_stop(true),
             latest,
             latest_wake: None,
             weak: cx.weak_entity(),
@@ -423,6 +424,7 @@ impl Render for TranscriptView {
         let now = Instant::now();
         let frame = self.scroll.frame(now, cx.reduce_motion());
         if frame.animating {
+            crate::dev::frame_stats::count_animation_frame();
             window.request_animation_frame();
         }
         self.publish_latest(frame.show_latest, cx);
@@ -454,19 +456,21 @@ impl Render for TranscriptView {
             .aria_label("Transcript")
             .relative()
             .size_full()
+            // `track_focus` focuses the transcript on a mouse down that no
+            // focusable descendant (a button, a text field) took: gpui's
+            // focus transfer stops at the innermost focusable element.
             .track_focus(&self.focus)
-            .on_mouse_down(
-                gpui::MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                    window.focus(&this.focus, cx);
-                }),
-            )
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let keystroke = &event.keystroke;
                 if keystroke.modifiers.platform
                     || keystroke.modifiers.control
                     || keystroke.modifiers.alt
                 {
+                    return;
+                }
+                // Space belongs to a focused button (activation) or text
+                // field (typing); it pages only from the transcript itself.
+                if keystroke.key == "space" && !this.focus.is_focused(window) {
                     return;
                 }
                 if let Some(key) = ScrollKey::parse(&keystroke.key, keystroke.modifiers.shift) {
@@ -510,6 +514,19 @@ impl Render for TranscriptView {
                 self.list_state.clone(),
             ))
             .children(self.menu_overlay(cx))
+            // The focus ring of the transcript itself, over its edges.
+            .when(
+                self.focus.is_focused(window) && window.last_input_was_keyboard(),
+                |el| {
+                    el.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .border_1()
+                            .border_color(colors.border.focused),
+                    )
+                },
+            )
             .into_any_element()
     }
 }

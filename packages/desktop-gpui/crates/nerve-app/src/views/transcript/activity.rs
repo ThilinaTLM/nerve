@@ -203,7 +203,7 @@ impl Render for ActivityRow {
         h_flex()
             .id(gpui::ElementId::Name(self.id.clone()))
             .role(gpui::Role::Status)
-            .aria_label(view.label.clone().unwrap_or_else(|| "Agent working".into()))
+            .aria_label(status_name(view))
             .w_full()
             .h(ROW_HEIGHT)
             .px_3()
@@ -455,6 +455,16 @@ fn stroke(points: &[Point<Pixels>], width: Pixels, color: Hsla, window: &mut Win
 
 /// The work the conversation still waits for: sub-agents (open them) and
 /// background commands, at most four and then `+N`.
+/// The row's accessible name: the label, with what it waits for.
+fn status_name(view: &RunActivityView) -> String {
+    let label = view.label.clone().unwrap_or_else(|| "Agent working".into());
+    if view.pending.is_empty() {
+        return label;
+    }
+    let work: Vec<&str> = view.pending.iter().map(|p| p.label.as_str()).collect();
+    format!("{label} {}", work.join(", "))
+}
+
 fn pending_chips(id: &SharedString, pending: &[PendingWork], cx: &App) -> AnyElement {
     let c = &cx.theme().colors;
     let overflow = pending.len().saturating_sub(MAX_CHIPS);

@@ -404,6 +404,7 @@ pub fn render(
                 join.leaving_since = Some(now);
             }
         }
+        crate::dev::frame_stats::count_animation_frame();
         window.request_animation_frame();
     }
     if state.join.as_ref().is_some_and(|join| join.done(now)) {
@@ -437,6 +438,7 @@ pub fn render(
         state.roll = None;
     }
     if state.roll.is_some() {
+        crate::dev::frame_stats::count_animation_frame();
         window.request_animation_frame();
     }
 

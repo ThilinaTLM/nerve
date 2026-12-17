@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
+    AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, rems,
 };
 
 use crate::components::{ButtonLike, ButtonStyle};
@@ -66,17 +67,54 @@ impl MenuEntry {
 #[derive(IntoElement)]
 pub struct ContextMenu {
     id: SharedString,
+    name: SharedString,
     entries: Vec<MenuEntry>,
     on_dismiss: Option<MenuHandler>,
+    focus_first: bool,
+}
+
+/// The items' focus handles, kept while the menu is shown.
+struct MenuFocus {
+    items: Vec<FocusHandle>,
+    focused_first: bool,
+}
+
+/// Where Up/Down/Home/End move focus among `len` items from `current`.
+fn menu_step(key: &str, current: Option<usize>, len: usize) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    Some(match (key, current) {
+        ("home", _) | ("down", None) => 0,
+        ("end", _) | ("up", None) => len - 1,
+        ("down", Some(ix)) => (ix + 1) % len,
+        ("up", Some(ix)) => (ix + len - 1) % len,
+        _ => return None,
+    })
 }
 
 impl ContextMenu {
     pub fn new(id: impl Into<SharedString>, entries: Vec<MenuEntry>) -> Self {
         Self {
             id: id.into(),
+            name: "Actions".into(),
             entries,
             on_dismiss: None,
+            focus_first: false,
         }
+    }
+
+    /// The menu's accessible name.
+    pub fn aria_label(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = name.into();
+        self
+    }
+
+    /// Moves focus to the first enabled item when the menu opens, for menus
+    /// whose owner gives focus back when they close.
+    pub fn focus_first(mut self) -> Self {
+        self.focus_first = true;
+        self
     }
 
     pub fn on_dismiss(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
@@ -86,8 +124,45 @@ impl ContextMenu {
 }
 
 impl RenderOnce for ContextMenu {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let dismiss = self.on_dismiss;
+        // One handle per enabled item: Up/Down move between them.
+        let enabled = self
+            .entries
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    MenuEntry::Item {
+                        disabled: false,
+                        ..
+                    }
+                )
+            })
+            .count();
+        let state = window.use_keyed_state(
+            ElementId::Name(format!("{}:focus", self.id).into()),
+            cx,
+            |_, _| MenuFocus {
+                items: Vec::new(),
+                focused_first: false,
+            },
+        );
+        let handles = state.update(cx, |state, cx| {
+            state
+                .items
+                .resize_with(enabled, || cx.focus_handle().tab_stop(true));
+            state.items.clone()
+        });
+        let first = state.update(cx, |state, _| {
+            let first = self.focus_first && !state.focused_first;
+            state.focused_first = true;
+            first
+        });
+        if first && let Some(handle) = handles.first().cloned() {
+            window.defer(cx, move |window, cx| window.focus(&handle, cx));
+        }
+        let mut next_handle = handles.iter().cloned();
         let rows: Vec<AnyElement> = self
             .entries
             .into_iter()
@@ -126,10 +201,12 @@ impl RenderOnce for ContextMenu {
                     } else {
                         TextColor::Default
                     };
+                    let handle = (!disabled).then(|| next_handle.next()).flatten();
                     ButtonLike::new(
                         SharedString::from(format!("{}-{ix}", self.id)),
                         label.clone(),
                     )
+                    .when_some(handle, |b, handle| b.track_focus(&handle))
                     .role(Role::MenuItem)
                     .size(ControlSize::Medium)
                     .when(destructive, |b| b.style(ButtonStyle::GhostDestructive))
@@ -163,6 +240,17 @@ impl RenderOnce for ContextMenu {
         div()
             .id(self.id)
             .role(Role::Menu)
+            .aria_label(self.name)
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let current = handles.iter().position(|h| h.is_focused(window));
+                if let Some(ix) = menu_step(&event.keystroke.key, current, handles.len()) {
+                    window.focus(&handles[ix], cx);
+                    cx.stop_propagation();
+                }
+            })
             .elevation(Elevation::Elevated, cx)
             .min_w(rems(13.))
             .p_1()
@@ -172,3 +260,7 @@ impl RenderOnce for ContextMenu {
             .children(rows)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/context_menu.rs"]
+mod tests;

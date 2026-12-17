@@ -109,6 +109,11 @@ latest` appears there after a wheel up. The scrollbar lingers only 1 s,
   (or `burst`, `slow`) to the fixture; it repeats a scripted run of eight
   calls that absorb into a fold at the live pace and drain after the run.
   It follows the tail, so fold headers move: `scroll --dy -3` first, then
-  `hover`/`click` by `X,Y` from a fresh `tree`. For a live daemon run, the
-  GPUI model picker does not list "Scripted Bench"; send from the web UI and
-  watch the conversation in GPUI. (confirmed 2026-12-18)
+  `hover`/`click` by `X,Y` from a fresh `tree`. (confirmed 2026-12-18)
+- **Keyboard checks work in the fixture and the island preview:** both bind
+  Tab, Shift+Tab and Escape as the workspace does. After `key Tab`, read
+  `[focused]` from `--json tree`; only rows on screen are tab stops (the list
+  is virtual). Shift+F10 opens the focused row's context menu. The
+  fixture's ask_user cards are not interactive (no form host): check
+  answer fields on a live conversation that awaits input.
+  (confirmed 2026-12-18)

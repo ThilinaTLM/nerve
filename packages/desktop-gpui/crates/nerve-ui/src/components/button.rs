@@ -3,9 +3,9 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled,
-    Window, div, px,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
+    Toggled, Window, div, px,
 };
 
 use crate::icon::{Icon, IconName};
@@ -133,6 +133,8 @@ pub struct ButtonLike {
     auto_height: bool,
     muted: bool,
     highlighted: bool,
+    reveal_group: Option<SharedString>,
+    focus_handle: Option<FocusHandle>,
     on_click: Option<ClickHandler>,
     children: Vec<AnyElement>,
 }
@@ -159,6 +161,8 @@ impl ButtonLike {
             auto_height: false,
             muted: false,
             highlighted: false,
+            reveal_group: None,
+            focus_handle: None,
             on_click: None,
             children: Vec::new(),
         }
@@ -230,6 +234,20 @@ impl ButtonLike {
     /// that set their own colour can follow with `group_hover(BUTTON_GROUP)`.
     pub fn muted(mut self) -> Self {
         self.muted = true;
+        self
+    }
+
+    /// Focus through the owner's handle, so it can move focus here (menus
+    /// moving between items with the arrow keys).
+    pub fn track_focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus_handle = Some(handle.clone());
+        self
+    }
+
+    /// Hidden until `group` is hovered or the button has focus, so a
+    /// keyboard user sees what they tabbed to (hover-revealed actions).
+    pub fn visible_on_hover(mut self, group: impl Into<SharedString>) -> Self {
+        self.reveal_group = Some(group.into());
         self
     }
 
@@ -329,10 +347,16 @@ impl RenderOnce for ButtonLike {
             .bg(bg)
             .text_role(TextRole::Ui)
             .text_color(fg)
+            .when_some(self.reveal_group, |el, group| {
+                el.opacity(0.)
+                    .group_hover(group, |st| st.opacity(1.))
+                    .when(!self.disabled, |el| el.focus(|st| st.opacity(1.)))
+            })
             .when(self.disabled, |el| el.cursor_not_allowed())
             .when(!self.disabled, |el| {
                 let (hover, active) = (s.hover, s.active);
-                el.tab_index(0)
+                el.when_some(self.focus_handle, |el, handle| el.track_focus(&handle))
+                    .tab_index(0)
                     .cursor_pointer()
                     .when(!self.selected, |el| {
                         el.hover(move |st| {
@@ -471,6 +495,12 @@ impl IconButton {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.base = self.base.disabled(disabled);
+        self
+    }
+
+    /// See [`ButtonLike::visible_on_hover`].
+    pub fn visible_on_hover(mut self, group: impl Into<SharedString>) -> Self {
+        self.base = self.base.visible_on_hover(group);
         self
     }
 

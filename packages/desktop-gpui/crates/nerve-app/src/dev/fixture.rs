@@ -46,7 +46,10 @@ impl Fixture {
 /// Opens the fixture window and returns; the app keeps running.
 pub fn open(fixture: Fixture, theme: Option<ThemeId>, window_size: (f32, f32), cx: &mut App) {
     cx.set_global(Theme::new(theme.unwrap_or(ThemeId::NerveDark)));
+    nerve_ui::text_area::bind_keys(cx);
     nerve_ui::prelude::bind_modal_keys(cx);
+    // Tab, Shift+Tab and Escape as in the workspace, for keyboard checks.
+    crate::actions::bind_keys(cx);
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
             cx.quit();
@@ -145,6 +148,9 @@ impl Render for FixtureRoot {
             }))
         });
         v_flex()
+            .key_context("Workspace")
+            .on_action(|_: &crate::actions::FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &crate::actions::FocusPrevious, window, cx| window.focus_prev(cx))
             .size_full()
             .bg(cx.theme().colors.surface.editor)
             .child(div().flex_1().min_h_0().child(self.view.clone()))

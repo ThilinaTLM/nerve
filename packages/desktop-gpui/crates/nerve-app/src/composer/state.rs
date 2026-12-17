@@ -645,22 +645,7 @@ impl ComposerState {
             .and_then(|p| self.defaults.get(p))
             .map(|d| d.scoped_models.as_slice())
             .unwrap_or_default();
-        self.models
-            .iter()
-            .filter(|m| {
-                m.faux == Some(true)
-                    || self
-                        .configured_providers
-                        .as_ref()
-                        .is_none_or(|configured| configured.contains(&m.provider))
-            })
-            .filter(|m| {
-                scoped.is_empty()
-                    || scoped
-                        .iter()
-                        .any(|s| s.provider == m.provider && s.model_id == m.model_id)
-            })
-            .collect()
+        usable_models(&self.models, self.configured_providers.as_ref(), scoped)
     }
 
     pub fn model_info(&self, model: &ModelRef) -> Option<&ModelInfo> {
@@ -974,6 +959,31 @@ impl ComposerState {
         }
         cx.notify();
     }
+}
+
+/// The web's `scopedUsableModelOptions`: models of configured providers,
+/// narrowed to `scoped` when set. Keyless dev models (`faux`, e.g. the
+/// Scripted Bench model) are offered regardless: they are never part of a
+/// configured scope.
+pub(crate) fn usable_models<'a>(
+    models: &'a [ModelInfo],
+    configured: Option<&HashSet<String>>,
+    scoped: &[ModelRef],
+) -> Vec<&'a ModelInfo> {
+    models
+        .iter()
+        .filter(|m| {
+            m.faux == Some(true)
+                || configured.is_none_or(|configured| configured.contains(&m.provider))
+        })
+        .filter(|m| {
+            m.faux == Some(true)
+                || scoped.is_empty()
+                || scoped
+                    .iter()
+                    .any(|s| s.provider == m.provider && s.model_id == m.model_id)
+        })
+        .collect()
 }
 
 #[cfg(test)]

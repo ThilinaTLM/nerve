@@ -3,8 +3,8 @@
 //! `Input` and field composites). The caller owns the `TextArea` entity.
 
 use gpui::{
-    App, Entity, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
-    div, prelude::FluentBuilder, rems,
+    App, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, rems,
 };
 
 use crate::icon::{Icon, IconName};
@@ -91,6 +91,7 @@ impl RenderOnce for TextInput {
             c.border.input
         };
         let line = TextRole::Ui.line_height();
+        let handle = self.input.read(cx).focus_handle_ref().clone();
         div()
             .v_flex()
             .gap_1()
@@ -117,6 +118,15 @@ impl RenderOnce for TextInput {
                     .bg(c.surface.well)
                     .text_role(TextRole::Ui)
                     .text_color(c.text.default)
+                    // A click anywhere in the box (padding, the empty lines
+                    // under the text) focuses the field, and no focusable
+                    // ancestor (a transcript, a list) takes focus after it.
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        if !handle.is_focused(window) {
+                            window.focus(&handle, cx);
+                        }
+                        window.prevent_default();
+                    })
                     .when_some(self.icon, |el, icon| {
                         el.child(
                             div().h(line).h_flex().child(

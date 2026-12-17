@@ -51,6 +51,10 @@ pub fn run(theme: ThemeId, window_size: (f32, f32)) -> Result<()> {
             log::error!("loading fonts: {e:#}");
         }
         cx.set_global(Theme::new(theme));
+        // Tab, Escape and the popovers' keys as in the workspace.
+        nerve_ui::text_area::bind_keys(cx);
+        nerve_ui::prelude::bind_modal_keys(cx);
+        crate::actions::bind_keys(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -380,6 +384,9 @@ impl Render for Preview {
                     ),
             );
         v_flex()
+            .key_context("Workspace")
+            .on_action(|_: &crate::actions::FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &crate::actions::FocusPrevious, window, cx| window.focus_prev(cx))
             .size_full()
             .font_family(nerve_ui::style::FONT_SANS)
             .bg(c.surface.editor)

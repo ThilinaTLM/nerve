@@ -128,7 +128,7 @@ impl RenderOnce for SplitButton {
         let toggle = set_open.clone();
         let trigger = ButtonLike::new(
             ElementId::Name(format!("{}:menu", self.id).into()),
-            self.trigger_label,
+            self.trigger_label.clone(),
         )
         .style(self.style)
         .size(self.size)
@@ -143,7 +143,10 @@ impl RenderOnce for SplitButton {
         );
         let dismiss = set_open.clone();
         let close = set_open;
+        let menu_name = self.trigger_label;
         let menu = ContextMenu::new(format!("{}-menu", self.id), self.menu)
+            .aria_label(menu_name)
+            .focus_first()
             .on_dismiss(move |_, cx| close(false, cx));
         // Two buttons with a hairline seam: gpui clips to rectangles, so a
         // shared rounded outline would need its own drawing.

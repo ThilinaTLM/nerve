@@ -296,6 +296,7 @@ fn streamed_markdown(
         return None;
     }
     if frame.animating {
+        crate::dev::frame_stats::count_animation_frame();
         window.request_animation_frame();
     }
     Some(frame.doc.render_with(
@@ -763,6 +764,7 @@ pub fn user_bubble(
         .skin
         .frame(Instant::now(), &is_queued, cx.reduce_motion());
     if skin.animating {
+        crate::dev::frame_stats::count_animation_frame();
         window.request_animation_frame();
     }
     let delivered = if is_queued {
@@ -812,7 +814,7 @@ pub fn user_bubble(
         )
         .child(div().relative().min_w_0().child(text.to_string()))
         .when_some(queued, |el, queued| {
-            el.child(queued_actions(group.clone(), queued, cx))
+            el.child(queued_actions(group.clone(), queued, window, cx))
         });
     h_flex()
         .w_full()
@@ -827,7 +829,22 @@ pub fn user_bubble(
 const QUEUED_BAR_HALF: f32 = (22. + 4. + 2.) / 2.;
 
 /// Force push, Cancel & Edit and Discard, shown while the bubble is hovered.
-fn queued_actions(group: SharedString, queued: &QueuedState, cx: &App) -> AnyElement {
+fn queued_actions(
+    group: SharedString,
+    queued: &QueuedState,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    // The bar also shows while one of its buttons has keyboard focus.
+    let focus = window
+        .use_keyed_state(
+            gpui::ElementId::Name(format!("{group}:actions-focus").into()),
+            cx,
+            |_, cx| cx.focus_handle().tab_stop(false),
+        )
+        .read(cx)
+        .clone();
+    let focused = focus.contains_focused(window, cx);
     let c = &cx.theme().colors;
     let input_id = queued.input_id.clone();
     let button =
@@ -845,6 +862,7 @@ fn queued_actions(group: SharedString, queued: &QueuedState, cx: &App) -> AnyEle
         .id(gpui::ElementId::Name(format!("{group}:actions").into()))
         .role(gpui::Role::Group)
         .aria_label("Queued prompt actions")
+        .track_focus(&focus)
         .absolute()
         .top(px(-QUEUED_BAR_HALF))
         .right_2()
@@ -855,8 +873,13 @@ fn queued_actions(group: SharedString, queued: &QueuedState, cx: &App) -> AnyEle
         .border_color(c.border.default)
         .bg(c.surface.elevated)
         .shadow_sm()
-        .invisible()
-        .group_hover(group.clone(), |s| s.visible())
+        // Transparent, not invisible: hidden elements are no tab stops.
+        // Shown while the bubble or the bar itself is hovered.
+        .when(!focused, |el| {
+            el.opacity(0.)
+                .group_hover(group.clone(), |s| s.opacity(1.))
+                .hover(|s| s.opacity(1.))
+        })
         .child(button(
             "force-push",
             IconName::ArrowUpToLine,

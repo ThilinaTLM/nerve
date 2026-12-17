@@ -8,7 +8,8 @@ use nerve_client::contracts::{
     ConversationEvent, ConversationEventAssistantMessagePayload as AssistantPayload,
     ConversationEventAssistantMessagePayloadContentItem as Block,
     ConversationEventAssistantMessagePayloadStopReason as StopReason,
-    ConversationEventToolCallResponsePayload as ResponsePayload, LiveDelta, ToolCall,
+    ConversationEventToolCallResponsePayload as ResponsePayload,
+    ConversationEventToolCallResponsePayloadOrigin as ResponseOrigin, LiveDelta, ToolCall,
     ToolCallState,
 };
 use serde_json::{Map, Value};
@@ -441,6 +442,10 @@ impl Transcript {
         };
         match self.tool_ix(&key) {
             Some(ix) => self.update_tool(ix, settle),
+            // A model call whose assistant message is not on this path (a
+            // late result from another branch) has no place: the web shows
+            // a card only where the call was made.
+            None if payload.origin == ResponseOrigin::Model => {}
             None => {
                 let mut row = self.tool_row(key.clone(), &payload.tool_name, Map::new(), None);
                 settle(&mut row);

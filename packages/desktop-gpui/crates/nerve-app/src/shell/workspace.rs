@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, CursorStyle, Decorations, DragMoveEvent,
     Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Pixels, Point, Render, ResizeEdge, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, px, rems,
+    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, px, relative, rems,
 };
 use nerve_client::contracts::ConversationSummaryStatus;
 use nerve_ui::components::{ContextMenu, MenuEntry, Picker};
@@ -97,6 +97,11 @@ pub struct Workspace {
     menu: Option<(MenuKind, Point<Pixels>)>,
     /// A panel is being dragged: hidden docks open as drop targets.
     dragging_panel: bool,
+    /// The window is too narrow for docks beside the centre (the web's
+    /// compact tier): docks open one at a time as drawers over it.
+    compact: bool,
+    /// The dock open as a drawer while compact; not persisted.
+    drawer: Option<DockSide>,
     focus_handle: FocusHandle,
     pub(super) projects_picker: Entity<Picker>,
     pub(super) projects_open: bool,
@@ -146,6 +151,8 @@ impl Workspace {
             composer,
             menu: None,
             dragging_panel: false,
+            compact: false,
+            drawer: None,
             focus_handle,
             projects_picker,
             projects_open: false,
@@ -191,6 +198,12 @@ impl Workspace {
     }
 
     fn toggle_dock(&mut self, side: DockSide, cx: &mut Context<Self>) {
+        if self.compact {
+            let has_panels = !self.layout.dock(side).panels.is_empty();
+            self.drawer = (self.drawer != Some(side) && has_panels).then_some(side);
+            cx.notify();
+            return;
+        }
         self.update_layout(cx, |l| {
             let dock = l.dock_mut(side);
             dock.open = !dock.visible() && !dock.panels.is_empty();
@@ -227,9 +240,43 @@ impl Workspace {
 
     // ---------- docks ----------
 
+    /// The dock open as a drawer while compact: over the centre, elevated,
+    /// closed by Escape, a click outside or its toggle.
+    fn drawer(&self, dragging_panel: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let side = self.drawer.filter(|_| self.compact && !dragging_panel)?;
+        let dock = self.dock(side, false, cx);
+        Some(
+            div()
+                .id("dock-drawer")
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .map(|el| match side {
+                    DockSide::Left => el.left_0(),
+                    DockSide::Right => el.right_0(),
+                })
+                .max_w(relative(0.9))
+                .flex()
+                .elevation(Elevation::Modal, cx)
+                .occlude()
+                .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                    if this.drawer.take().is_some() {
+                        cx.notify();
+                    }
+                }))
+                .child(dock)
+                .into_any_element(),
+        )
+    }
+
     fn dock(&self, side: DockSide, dragging_panel: bool, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
-        let state = self.layout.dock(side);
+        let mut state = self.layout.dock(side).clone();
+        // A drawer shows its dock whatever the stored open state.
+        if self.compact && self.drawer == Some(side) && !state.panels.is_empty() {
+            state.open = true;
+        }
+        let state = &state;
         if !state.visible() && !dragging_panel {
             return div().into_any_element();
         }
@@ -948,6 +995,9 @@ fn fork_status(store: &Entity<Store>, cx: &mut Context<Workspace>) -> Option<Any
 
 /// Centre tab width; long titles truncate.
 const TAB_WIDTH: gpui::Rems = rems(11.5);
+/// Window width (rem) below which docks open as drawers: the web's compact
+/// tier (`max-width: 1023px`).
+const COMPACT_WIDTH_REM: f32 = 64.;
 
 /// The frame shared by conversation tabs and the draft tab (the Electron
 /// editor tab): status glyph, title, close. The active tab is the editor
@@ -1192,6 +1242,13 @@ impl Render for Workspace {
         if !cx.has_active_drag() {
             self.dragging_panel = false;
         }
+        // Below the web's compact width the docks leave the row and open
+        // one at a time as drawers over the centre.
+        let width = window.viewport_size().width / window.rem_size();
+        self.compact = width < COMPACT_WIDTH_REM;
+        if !self.compact {
+            self.drawer = None;
+        }
         // Keep shortcuts working after focus is dropped (e.g. a menu closed).
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle, cx);
@@ -1239,7 +1296,12 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ZoomReset, window, cx| this.zoom(None, window, cx)))
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
-            .on_action(cx.listener(|this, _: &Dismiss, _, cx| this.close_menu(cx)))
+            .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
+                if this.menu.is_none() && this.drawer.take().is_some() {
+                    cx.notify();
+                }
+                this.close_menu(cx)
+            }))
             .on_drag_move(
                 cx.listener(move |this, e: &DragMoveEvent<DraggedHandle>, window, cx| {
                     let side = e.drag(cx).0;
@@ -1263,12 +1325,18 @@ impl Render for Workspace {
             .child(self.title_bar(window, cx))
             .child(
                 h_flex()
+                    .relative()
                     .flex_1()
                     .min_h_0()
                     .items_stretch()
-                    .child(self.dock(DockSide::Left, dragging_panel, cx))
+                    .when(!self.compact || dragging_panel, |el| {
+                        el.child(self.dock(DockSide::Left, dragging_panel, cx))
+                    })
                     .child(self.centre(window, cx))
-                    .child(self.dock(DockSide::Right, dragging_panel, cx)),
+                    .when(!self.compact || dragging_panel, |el| {
+                        el.child(self.dock(DockSide::Right, dragging_panel, cx))
+                    })
+                    .children(self.drawer(dragging_panel, cx)),
             )
             .child(self.status_bar(cx))
             .children(menu)

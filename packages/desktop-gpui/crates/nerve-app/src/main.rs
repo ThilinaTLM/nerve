@@ -192,6 +192,7 @@ fn main() -> Result<()> {
         if let Err(e) = nerve_ui::load_fonts(cx) {
             log::error!("loading fonts: {e:#}");
         }
+        dev::apply_motion_override(cx);
         if let Some(fixture) = fixture {
             dev::fixture::open(fixture, args.theme, args.size, cx);
             return;

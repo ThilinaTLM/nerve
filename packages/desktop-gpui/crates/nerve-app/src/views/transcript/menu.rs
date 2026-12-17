@@ -501,6 +501,8 @@ pub type OpenMenu = Rc<dyn Fn(Rc<Row>, Point<Pixels>, &mut Window, &mut App)>;
 pub struct MenuState {
     open: Option<Open>,
     focus: FocusHandle,
+    /// What had focus when the menu opened, to give it back.
+    previous: Option<FocusHandle>,
 }
 
 struct Open {
@@ -514,6 +516,7 @@ impl MenuState {
         Self {
             open: None,
             focus: cx.focus_handle(),
+            previous: None,
         }
     }
 }
@@ -528,17 +531,42 @@ pub(super) fn opener(view: WeakEntity<TranscriptView>) -> OpenMenu {
     })
 }
 
-/// `element` (a whole row) opening the menu for `row` on right-click.
+/// `element` (a whole row) opening the menu for `row` on right-click, or
+/// from the keyboard (Shift+F10 or the Menu key) while focus is inside it.
 pub(super) fn with_menu(element: AnyElement, row: Rc<Row>, open: &OpenMenu) -> AnyElement {
+    let on_mouse = open.clone();
+    let mouse_row = row.clone();
+    let bounds = Rc::new(std::cell::Cell::new(gpui::Bounds::<Pixels>::default()));
+    let measured = bounds.clone();
     let open = open.clone();
     div()
         .w_full()
+        .on_children_prepainted(move |children, _, _| {
+            if let Some(first) = children.first() {
+                measured.set(*first);
+            }
+        })
         .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-            open(row.clone(), event.position, window, cx);
+            on_mouse(mouse_row.clone(), event.position, window, cx);
             cx.stop_propagation();
+        })
+        .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+            if is_menu_key(&event.keystroke) {
+                // Under the row's first line, where a pointer would be.
+                let at = bounds.get().origin + gpui::point(px(24.), px(24.));
+                open(row.clone(), at, window, cx);
+                cx.stop_propagation();
+            }
         })
         .child(element)
         .into_any_element()
+}
+
+/// Shift+F10 or the Menu key: the keyboard's right-click.
+fn is_menu_key(keystroke: &gpui::Keystroke) -> bool {
+    let m = &keystroke.modifiers;
+    let plain = !m.control && !m.alt && !m.platform;
+    plain && ((keystroke.key == "f10" && m.shift) || keystroke.key == "menu")
 }
 
 impl TranscriptView {
@@ -576,6 +604,9 @@ impl TranscriptView {
             lines,
             position,
         });
+        if !self.menu.focus.contains_focused(window, cx) {
+            self.menu.previous = window.focused(cx);
+        }
         window.focus(&self.menu.focus, cx);
         cx.notify();
     }
@@ -593,10 +624,12 @@ impl TranscriptView {
 
     fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.menu.open.take().is_some() {
-            // Back to the transcript, unless the chosen item moved focus
-            // (Edit message and Rewind focus the composer).
-            if self.menu.focus.is_focused(window) {
-                window.focus(&self.focus, cx);
+            // Back to where it was (the transcript, or the control the
+            // menu was opened from with the keyboard), unless the chosen
+            // item moved focus (Edit message and Rewind focus the composer).
+            let previous = self.menu.previous.take();
+            if self.menu.focus.contains_focused(window, cx) || window.focused(cx).is_none() {
+                window.focus(previous.as_ref().unwrap_or(&self.focus), cx);
             }
             cx.notify();
         }
@@ -649,11 +682,15 @@ impl TranscriptView {
                             .on_mouse_down_out(cx.listener(
                                 |view, _: &MouseDownEvent, window, cx| view.close_menu(window, cx),
                             ))
-                            .child(ContextMenu::new("transcript-menu", entries).on_dismiss(
-                                move |window, cx| {
-                                    view.update(cx, |view, cx| view.close_menu(window, cx)).ok();
-                                },
-                            )),
+                            .child(
+                                ContextMenu::new("transcript-menu", entries)
+                                    .aria_label("Transcript actions")
+                                    .focus_first()
+                                    .on_dismiss(move |window, cx| {
+                                        view.update(cx, |view, cx| view.close_menu(window, cx))
+                                            .ok();
+                                    }),
+                            ),
                     ),
             )
             .with_priority(1)

@@ -12,8 +12,8 @@ use std::collections::HashMap;
 
 use gpui::{
     AnyElement, App, AppContext, ElementId, Entity, EntityId, FontWeight, Global,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
+    InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
@@ -598,19 +598,10 @@ fn question_section(input: &QuestionInput, window: &mut Window, cx: &mut App) ->
                 let handle = editor.read(cx).focus_handle_ref().clone();
                 window.defer(cx, move |window, cx| window.focus(&handle, cx));
             }
-            // The transcript focuses itself on mouse down after the field
-            // has; stop it here so a click leaves the caret in the field.
-            // A click on the empty lines below the text focuses it too.
-            let handle = editor.read(cx).focus_handle_ref().clone();
             Some(
-                div()
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        if !handle.is_focused(window) {
-                            window.focus(&handle, cx);
-                        }
-                        cx.stop_propagation();
-                    })
-                    .child(TextInput::new(&editor).min_lines(3.).max_lines(8.))
+                TextInput::new(&editor)
+                    .min_lines(3.)
+                    .max_lines(8.)
                     .into_any_element(),
             )
         }

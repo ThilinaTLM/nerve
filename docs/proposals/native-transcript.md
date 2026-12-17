@@ -1,6 +1,6 @@
 # Native transcript (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, native, desktop-gpui, ui, performance
+**Status:** Implemented · **Labels:** feature, native, desktop-gpui, ui, performance
 
 > Brings the GPUI client's conversation transcript (`packages/desktop-gpui`) to parity with the Svelte transcript: virtual scrolling, scroll control and scrollbars, every transcript item and tool view, real-time streaming, and the motion that goes with it. Nothing here changes the daemon or the database.
 
@@ -498,6 +498,25 @@ Load time (`load-timing:` line), slot 4, on real data:
 | "embedded MPV player…" (314 events)                | 451 ms (cold) | 175 ms        | 1.6 ms    | 77 ms       | 705 ms |
 
 First paint stays far below 1 s, so no tail-first loading follow-up is needed; the cold-connection snapshot dominates the slowest case.
+
+### Results (WP7)
+
+Release build (`cargo build --release -p nerve-app`), 1320×860, software rendering in a private Xvfb, driven by gpui-qa; draw times are CPU-side layout and paint as in the baseline. Frame stats now also log the first draw and the animation frames the transcript requested per second. Raw logs: `.nerve/tmp/transcript/wp7-perf/`.
+
+| Scenario | Target | Measured | Result |
+| --- | --- | --- | --- |
+| Streaming ~60 chars/s into 2000 rows (`NERVE_GPUI_FIXTURE=2000 …_STREAM=1`, 156 s, 78 windows) | p95 ≤ 16.7 ms, no frame over 50 ms | Worst window p95 1.13 ms; max 5.7 ms after the first draw; first draw 42.9 ms (startup) | Pass |
+| Same with every tool kind, steady folds and streaming (`…_TOOLS=1 …_FOLDS=steady`, 75 s) | same | Worst window p95 2.26 ms; max 11.2 ms after the first draw | Pass |
+| Wheel scrolling 2000 rows (±400 steps at 16 ms) | p95 ≤ 16.7 ms | p95 1.3–1.8 ms, max 1.8 ms | Pass |
+| Scrollbar thumb drag, top to bottom and back | p95 ≤ 16.7 ms | p95 1.1–3.5 ms, max 3.7 ms (about 25 frames; xdotool paces the drag) | Pass |
+| Idle with running spinners (`NERVE_GPUI_FIXTURE=30 …_TOOLS=1`, 7 spinners) | ≤ 1 transcript render/s | 0 renders/s, 0 draws/s; the spinners still turn (screenshot diff) because they animate in the scene, not in the view | Pass |
+| Appending to a 20 KB Markdown message | parse proportional to the tail | Test `markdown::tests::appending_parses_only_the_tail`: a 20.7 KB message re-parses 4, then 14 bytes per append, and one paragraph at a block boundary | Pass |
+| Opening the largest slot 4 conversations | first paint recorded; over 1 s opens a follow-up | Largest by size (9.7 MB, 314-event head path): first paint 35.8 ms, total 74.6 ms. Most rows ("Which one is more calm…", 1388 events, 1041 rows): first paint 48.1 ms, total 244 ms. Two more large ones: 65 ms and 54 ms first paint | Pass; no follow-up needed |
+| Reduced motion (`NERVE_GPUI_REDUCE_MOTION=1`, dev override of `cx.set_reduce_motion`; 2000 rows, tools, streaming, 74 s) | no animation frames requested | 0.0 animation frames/s in every window. The view still renders 20/s from streamed data | Pass |
+
+The unexplained 40 ms frame of the WP0 baseline is the very first draw (first layout of the list, glyph and font warm-up: 32–43 ms in every run, with or without streaming or tool bursts). Tool-output bursts never exceed 6 ms. Nothing needed fixing.
+
+While streaming, the transcript renders 20–31 times per second; that is the data rate (each text chunk and the pacing frames), not an idle cost, and a draw takes under 1 ms.
 
 ## Risks
 
