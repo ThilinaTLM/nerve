@@ -163,4 +163,5 @@ fn copy_limited(
 }
 
 #[cfg(test)]
+#[path = "tests/mod.rs"]
 mod tests;

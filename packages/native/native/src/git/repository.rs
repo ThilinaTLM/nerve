@@ -564,4 +564,5 @@ pub(crate) fn read_monitor_snapshot(path: &str) -> Result<Snapshot, GitReadError
 }
 
 #[cfg(test)]
+#[path = "tests/repository.rs"]
 mod tests;

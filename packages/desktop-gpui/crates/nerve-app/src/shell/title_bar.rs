@@ -496,21 +496,5 @@ fn window_controls(window: &Window, cx: &mut Context<Workspace>) -> impl IntoEle
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn recognises_dev_slots_and_typed_paths() {
-        assert_eq!(
-            dev_slot(std::path::Path::new("/r/nerve/data/storage-8")),
-            Some(8)
-        );
-        assert_eq!(dev_slot(std::path::Path::new("/home/me/.nerve")), None);
-        assert_eq!(
-            typed_path("~/src", Some("/home/me")).as_deref(),
-            Some("/home/me/src")
-        );
-        assert_eq!(typed_path("/tmp/x ", None).as_deref(), Some("/tmp/x"));
-        assert_eq!(typed_path("nerve", Some("/home/me")), None);
-    }
-}
+#[path = "tests/title_bar.rs"]
+mod tests;

@@ -1,6 +1,7 @@
 **Development and validation**
 
 - Testing: run only unit tests for touched code: `cd packages/<pkg> && pnpm exec tsx --test <file>.test.ts`. Add/update tests for important behavior only (not exports, pass-through adapters, cosmetics, or behavior covered at its owning layer).
+- Rust unit tests go in a `tests/` directory beside the source file, named after it (`foo.rs` → `tests/foo.rs`, `mod.rs` → `tests/mod.rs`), declared as `#[cfg(test)] #[path = "tests/foo.rs"] mod tests;`. This keeps source files short for agents that read them; the module is still a child, so `use super::*;` reaches private items. The `rust-test-modules` policy check rejects inline test modules.
 - Suites (`test:focused`, `test:full`, `test:browser`, `*.integration.test.ts`): only when the user asks. CI covers them.
 - Completion: code changes: `pnpm fix:focused && pnpm check:focused` plus relevant unit tests; fix and rerun until green. Docs-only: review diff, no validation. Flags, scope rules and fallbacks: `scripts/README.md`.
 - Pull requests: after opening a PR or pushing to one, watch its checks until they pass (`gh pr checks <number> --watch`); on a failure read the job log, fix, push and watch again. CI runs checks the focused commands skip, so run `pnpm knip` before pushing when you removed code, exports or dependencies.
