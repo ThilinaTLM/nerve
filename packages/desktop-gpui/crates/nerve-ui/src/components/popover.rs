@@ -1,14 +1,22 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Edges, ElementId, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, PathBuilder, Pixels, RenderOnce, Styled, Window, anchored, canvas,
-    deferred, div, point, prelude::FluentBuilder, px, rems,
+    Anchor, AnyElement, App, Bounds, Edges, ElementId, FocusHandle, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, PathBuilder, Pixels, RenderOnce, Styled, Window,
+    anchored, canvas, deferred, div, point, prelude::FluentBuilder, px, rems,
 };
 
 use crate::style::{Elevation, StyledExt};
 use crate::theme::ActiveTheme;
+
+struct PopoverState {
+    /// The trigger's bounds from the last prepaint.
+    trigger: Rc<Cell<Option<Bounds<Pixels>>>>,
+    focus: FocusHandle,
+    open: Cell<bool>,
+    restore: RefCell<Option<FocusHandle>>,
+}
 
 type DismissHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
@@ -113,12 +121,41 @@ impl RenderOnce for Popover {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // The trigger's bounds from the last prepaint: the panel attaches to
         // them, and clicks inside them are left to the trigger.
-        let trigger_bounds = window
-            .use_keyed_state(self.id.clone(), cx, |_, _| {
-                Rc::new(Cell::new(None::<Bounds<Pixels>>))
+        let state = window
+            .use_keyed_state(self.id.clone(), cx, |_, cx| {
+                Rc::new(PopoverState {
+                    trigger: Rc::new(Cell::new(None)),
+                    focus: cx.focus_handle(),
+                    open: Cell::new(false),
+                    restore: RefCell::new(None),
+                })
             })
             .read(cx)
             .clone();
+        let trigger_bounds = state.trigger.clone();
+        let focus = state.focus.clone();
+        // Opening moves focus into the panel (unless its content already
+        // took it, like a picker's search), so Escape reaches it; closing
+        // gives focus back if it was still in the panel.
+        let is_open = self.content.is_some();
+        if is_open != state.open.replace(is_open) {
+            if is_open {
+                *state.restore.borrow_mut() = window.focused(cx);
+                let focus = focus.clone();
+                window.defer(cx, move |window, cx| {
+                    if !focus.contains_focused(window, cx) {
+                        window.focus(&focus, cx);
+                    }
+                });
+            } else if let Some(restore) = state.restore.take() {
+                let focus = focus.clone();
+                window.defer(cx, move |window, cx| {
+                    if window.focused(cx).is_none_or(|f| f == focus) {
+                        window.focus(&restore, cx);
+                    }
+                });
+            }
+        }
         let (anchor, corner, direction) = self.placement.corners();
         let rem = window.rem_size();
         let gap = rems(if self.arrow { ARROW_GAP } else { GAP }).to_pixels(rem) * direction;
@@ -150,6 +187,7 @@ impl RenderOnce for Popover {
             let dismiss = self.on_dismiss.clone();
             let escape = self.on_dismiss.clone();
             let surface = div()
+                .track_focus(&focus)
                 .elevation(Elevation::Elevated, cx)
                 .overflow_hidden()
                 .occlude()
@@ -162,11 +200,9 @@ impl RenderOnce for Popover {
                         dismiss(window, cx);
                     }
                 })
-                .on_key_down(move |event, window, cx| {
-                    if event.keystroke.key == "escape"
-                        && let Some(escape) = &escape
-                    {
-                        cx.stop_propagation();
+                .key_context(super::modal::POPOVER_KEY_CONTEXT)
+                .on_action(move |_: &super::modal::Cancel, window, cx| {
+                    if let Some(escape) = &escape {
                         escape(window, cx);
                     }
                 })

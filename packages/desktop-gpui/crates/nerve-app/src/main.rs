@@ -189,6 +189,7 @@ fn main() -> Result<()> {
         };
         cx.set_global(Theme::new(theme));
         nerve_ui::text_area::bind_keys(cx);
+        nerve_ui::prelude::bind_modal_keys(cx);
         actions::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_window_closed(|cx, _| {
