@@ -75,3 +75,15 @@ that no longer matches what you see.
   composer drafts start empty. To check that state survives a restart, export
   `NERVE_GPUI_STORAGE=<file>` before both `start`s; the driver's `--theme`
   always overwrites the stored theme. (confirmed 2026-12-17)
+
+## Markdown sample (`NERVE_GPUI_MARKDOWN_SAMPLE`)
+
+- **No daemon needed, but `start` still wants a `daemon.json`:** export
+  `NERVE_GPUI_MARKDOWN_SAMPLE=1` (`=stream` streams and restarts after 3 s)
+  and pass `--home` a scratch dir under `.nerve/tmp/` holding `{}` as
+  `daemon.json`. Code-block Copy buttons are `button=Copy code` (hidden
+  until hovered); links are not in the tree, so click them as `X,Y`. A
+  `PATH` with a stub `xdg-open` that logs its arguments shows which link
+  opened. The web counterpart is the gitignored design-lab wireframe
+  `/dev/wireframes/markdown-parity` (local only; `?theme=`, `?scale=0.866667` for GPUI's
+  13px body, `?stream=1`). (confirmed 2026-12-18)

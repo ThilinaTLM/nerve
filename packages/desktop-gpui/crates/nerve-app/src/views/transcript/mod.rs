@@ -212,8 +212,9 @@ impl TranscriptView {
         let Some(row) = self.thread.read(cx).transcript.row(ix) else {
             return div().into_any_element();
         };
-        self.cache.state(&row).entered = true;
-        rows::render_row(&row, ix, cx)
+        let state = self.cache.state(&row);
+        state.entered = true;
+        rows::render_row(&row, ix, state, cx)
     }
 }
 

@@ -1,0 +1,152 @@
+//! Markdown for the transcript: GFM parsing into a block tree, the web's
+//! stable-prefix/tail streaming split, tree-sitter highlighting and GPUI
+//! rendering.
+//!
+//! A [`MarkdownDoc`] keeps the blocks of the stable prefix (cut at the last
+//! blank line outside a fence) and of the live tail. Appending re-parses only
+//! from the split; any other change re-parses everything.
+
+pub mod highlight;
+pub mod links;
+mod parse;
+mod render;
+pub mod sample;
+mod stream;
+mod table;
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div};
+use nerve_ui::{ActiveTheme, StyledExt, TextRole};
+
+pub use parse::Block;
+use render::Walk;
+
+/// A parsed Markdown message.
+pub struct MarkdownDoc {
+    /// Keeps this document's element ids (link and scroll state) apart.
+    id: usize,
+    source: String,
+    streaming: bool,
+    /// Byte offset where the live tail starts; the prefix before it is stable.
+    split: usize,
+    prefix: Vec<Block>,
+    tail: Vec<Block>,
+    /// Bytes the last `new`/`update` handed to the parser.
+    #[cfg(test)]
+    parsed_bytes: usize,
+}
+
+impl MarkdownDoc {
+    pub fn new(source: &str, streaming: bool) -> Self {
+        static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
+        let mut doc = Self {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            source: String::new(),
+            streaming,
+            split: 0,
+            prefix: Vec::new(),
+            tail: Vec::new(),
+            #[cfg(test)]
+            parsed_bytes: 0,
+        };
+        doc.reparse(source, streaming);
+        doc
+    }
+
+    /// Sets the source; returns whether anything changed. Appending to a
+    /// streaming source parses only from the split.
+    pub fn update(&mut self, source: &str, streaming: bool) -> bool {
+        if source == self.source && streaming == self.streaming {
+            return false;
+        }
+        if streaming && self.streaming && source.starts_with(&self.source) {
+            self.append(source);
+        } else {
+            self.reparse(source, streaming);
+        }
+        true
+    }
+
+    fn reparse(&mut self, source: &str, streaming: bool) {
+        self.source = source.to_string();
+        self.streaming = streaming;
+        self.split = if streaming { stream::split(source) } else { 0 };
+        self.prefix = parse::parse(&source[..self.split], 0);
+        self.tail = parse::parse(&source[self.split..], self.split);
+        #[cfg(test)]
+        {
+            self.parsed_bytes = source.len();
+        }
+    }
+
+    fn append(&mut self, source: &str) {
+        // The old split is a line start outside any fence, so scanning can
+        // resume there.
+        let boundary = stream::boundaries_from(source, self.split).last().copied();
+        #[cfg(test)]
+        let mut parsed = 0;
+        if let Some(boundary) = boundary.filter(|b| *b > self.split) {
+            // The text between the old and the new split became stable.
+            self.prefix
+                .extend(parse::parse(&source[self.split..boundary], self.split));
+            #[cfg(test)]
+            {
+                parsed += boundary - self.split;
+            }
+            self.split = boundary;
+        }
+        self.tail = parse::parse(&source[self.split..], self.split);
+        #[cfg(test)]
+        {
+            parsed += source.len() - self.split;
+        }
+        self.source.clear();
+        self.source.push_str(source);
+        #[cfg(test)]
+        {
+            self.parsed_bytes = parsed;
+        }
+    }
+
+    #[cfg(test)]
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// Blocks of the stable prefix, then of the tail.
+    pub fn blocks(&self) -> impl Iterator<Item = &Block> {
+        self.prefix.iter().chain(&self.tail)
+    }
+
+    /// How many source bytes the last `new` or `update` parsed (the tail, for
+    /// an append).
+    #[cfg(test)]
+    pub fn parsed_bytes(&self) -> usize {
+        self.parsed_bytes
+    }
+
+    pub fn render(&self, cx: &App) -> AnyElement {
+        let c = &cx.theme().colors;
+        let walk = Walk {
+            doc: self.id,
+            depth: 0,
+            // Only the tail's last block can still be open.
+            open_last: self.streaming && !self.tail.is_empty(),
+            cx,
+        };
+        let all: Vec<&Block> = self.blocks().collect();
+        div()
+            .v_flex()
+            .w_full()
+            .min_w_0()
+            .text_role(TextRole::Body)
+            .text_color(c.text.default)
+            .child(render::column(&all, walk, render::Gaps::Document))
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/mod.rs"]
+mod tests;

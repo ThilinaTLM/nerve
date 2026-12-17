@@ -4,22 +4,40 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::markdown::MarkdownDoc;
 use crate::transcript::Transcript;
 use crate::transcript::rows::{Row, RowKey};
 
-/// What the view remembers about one row. Later work packages add the parsed
-/// `MarkdownDoc`, highlights, expansion and the reveal pacer here; they are
-/// rebuilt when `version` no longer matches the row's.
-#[allow(
-    dead_code,
-    reason = "fields are read by the row renderers of later work packages"
-)]
+/// What the view remembers about one row: the parsed Markdown now, later
+/// expansion and the reveal pacer. Parts derived from the row are refreshed
+/// when `version` no longer matches the row's.
 pub struct RowState {
     /// The row version this state was last prepared for.
     pub version: u64,
     /// The row has been shown. Rows loaded with the conversation start
     /// entered; only rows created live play an entrance.
     pub entered: bool,
+    /// The row's Markdown text, parsed once and updated as the row changes.
+    markdown: Option<(u64, MarkdownDoc)>,
+}
+
+impl RowState {
+    /// The Markdown document for `text`, updated only when the row's
+    /// `version` changed. An appended draft re-parses from the split; the
+    /// stored event that replaces a draft keeps the key, so it updates the
+    /// same document.
+    pub fn markdown(&mut self, version: u64, text: &str, streaming: bool) -> &MarkdownDoc {
+        match &mut self.markdown {
+            Some((seen, doc)) => {
+                if *seen != version {
+                    doc.update(text, streaming);
+                    *seen = version;
+                }
+            }
+            slot => *slot = Some((version, MarkdownDoc::new(text, streaming))),
+        }
+        &self.markdown.as_ref().expect("set above").1
+    }
 }
 
 #[derive(Default)]
@@ -37,6 +55,7 @@ impl RowCache {
                 RowState {
                     version: row.version,
                     entered: true,
+                    markdown: None,
                 },
             )
         }));
@@ -47,6 +66,7 @@ impl RowCache {
         let state = self.states.entry(row.key.clone()).or_insert(RowState {
             version: row.version,
             entered: false,
+            markdown: None,
         });
         if state.version != row.version {
             state.version = row.version;

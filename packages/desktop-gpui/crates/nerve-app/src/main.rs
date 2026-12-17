@@ -172,6 +172,10 @@ fn repo_root() -> Result<PathBuf> {
 fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     let args = parse_args()?;
+    if let Ok(mode) = std::env::var("NERVE_GPUI_MARKDOWN_SAMPLE") {
+        markdown::sample::run(&mode, args.theme, args.size);
+        return Ok(());
+    }
     let target = DaemonTarget::new(args.home.clone());
     let fixture = dev::fixture::Fixture::from_env();
     let (owned, daemon_exit) = match fixture {

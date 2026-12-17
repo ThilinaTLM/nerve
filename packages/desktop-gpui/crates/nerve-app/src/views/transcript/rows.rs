@@ -8,20 +8,25 @@ use gpui::{
 use nerve_ui::prelude::*;
 use nerve_ui::style::{CONTENT_INSET, radius};
 
-use crate::markdown;
+use super::cache::RowState;
 use crate::transcript::ToolStatus;
 use crate::transcript::rows::{CompactionState, Row, RowKind, RunStatusKind, ToolRow};
 
 /// The row inside the transcript column, with an element id from its key (never
 /// from the list index) so element state follows the row.
-pub fn render_row(row: &Row, ix: usize, cx: &mut App) -> AnyElement {
+pub fn render_row(row: &Row, ix: usize, state: &mut RowState, cx: &mut App) -> AnyElement {
     let top = if ix == 0 { rems(1.) } else { rems(0.25) };
     let body = match &row.kind {
         RowKind::User { text, .. } => user(text, cx),
-        RowKind::Text { text, .. } => markdown::render(text, cx),
+        RowKind::Text {
+            text, streaming, ..
+        } => state.markdown(row.version, text, *streaming).render(cx),
         RowKind::ThinkingGroup {
             parts, streaming, ..
-        } => thinking(&parts.join("\n\n"), *streaming, cx),
+        } => {
+            let doc = state.markdown(row.version, &parts.join("\n\n"), *streaming);
+            thinking(doc.render(cx), *streaming, cx)
+        }
         RowKind::Tool(tool) => tool_row(tool, cx),
         RowKind::Fold(fold) => notice(
             &format!("{} tool calls", fold.calls.len()),
@@ -104,7 +109,7 @@ fn user(text: &str, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-fn thinking(text: &str, streaming: bool, cx: &mut App) -> AnyElement {
+fn thinking(text: AnyElement, streaming: bool, cx: &mut App) -> AnyElement {
     let c = cx.theme().colors.clone();
     h_flex()
         .items_start()
@@ -118,13 +123,7 @@ fn thinking(text: &str, streaming: bool, cx: &mut App) -> AnyElement {
                 .size(IconSize::Small)
                 .into_any_element()
         }))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .line_clamp(4)
-                .child(text.to_string()),
-        )
+        .child(div().flex_1().min_w_0().line_clamp(4).child(text))
         .into_any_element()
 }
 

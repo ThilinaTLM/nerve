@@ -1,5 +1,6 @@
 mod badge;
 mod button;
+mod code_block;
 mod context_menu;
 mod group_label;
 mod list_item;
@@ -17,6 +18,7 @@ mod tooltip;
 
 pub use badge::{Badge, StatusDot};
 pub use button::{BUTTON_GROUP, Button, ButtonLike, ButtonStyle, Disclosure, Divider, IconButton};
+pub use code_block::{COPIED_DURATION, CodeBlock, SyntaxRole, SyntaxSpans, code_runs};
 pub use context_menu::{ContextMenu, MenuEntry};
 pub use group_label::GroupLabel;
 pub use list_item::ListItem;
@@ -31,8 +33,8 @@ pub use picker::{
 pub use popover::{Popover, PopoverPlacement};
 pub use progress_ring::ProgressRing;
 pub use radio_group::{RadioGroup, RadioOption};
-pub use segmented_control::{SegmentOption, SegmentedControl};
 pub use scrollbar::{ScrollableHandle, Scrollbar, ScrollbarExt};
+pub use segmented_control::{SegmentOption, SegmentedControl};
 pub use select::Select;
 pub use switch::Switch;
 pub use text_input::TextInput;
