@@ -215,7 +215,7 @@ pub enum RowChange { Splice { range: Range<usize>, count: usize }, Updated(usize
 
 - **Stop following:** on user intent only: wheel up, `ArrowUp`/`PageUp`/`Home`, or a scrollbar drag. It calls `pause_following_tail`. Content growth never stops following.
 - **Resume:** within 32 px of the end, or through "Jump to latest".
-- **"Jump to latest":** shows 120 ms after leaving the end, with a presence fade. It animates `scroll_to` within 2400 px; beyond that, it jumps to one viewport above the end and animates the rest. Under reduced motion it jumps.
+- **"Jump to latest":** shows 120 ms after leaving the end, as a segment of the composer's activity island next to "Agents N" / "Commands N" (the island shows for it alone too), sliding in from the island's edge (the web's `transition:edge`). The controller owns the state; the view publishes it through a `LatestLink` entity, which the workspace hands to the composer for the active tab and which emits `JumpToLatest` back. It animates `scroll_to` within 2400 px; beyond that, it jumps to one viewport above the end and animates the rest. Under reduced motion it jumps.
 - **Restore:** `{ListOffset, at_end}` is remembered per conversation (in memory, as the web does). A conversation opens at the end unless it was remembered.
 - **Edge fades:** 24 px gradients at the top and bottom while more content lies in that direction (150 ms opacity).
 - **Expanding a row** while not at the end pauses following first (Zed does this), so the viewport doesn't jump.

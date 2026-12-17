@@ -162,6 +162,16 @@ impl Workspace {
                 .entry(id)
                 .or_insert_with(|| cx.new(|cx| TranscriptView::new(thread, window, cx)));
         }
+        // The composer shows the active transcript's "Jump to latest".
+        let latest = self
+            .store
+            .read(cx)
+            .active
+            .as_ref()
+            .and_then(|id| self.thread_views.get(id))
+            .map(|view| view.read(cx).latest());
+        self.composer
+            .update(cx, |composer, cx| composer.set_latest(latest, cx));
     }
 
     fn panel(&self, id: &str) -> Option<&dyn PanelHandle> {
@@ -299,8 +309,12 @@ impl Workspace {
         let handle = div()
             .id(SharedString::from(format!("dock-handle-{}", side.label())))
             .absolute()
+            // The left dock's handle straddles its border, mostly outside, so
+            // it never covers the dock's scrollbar lane on that edge. The
+            // right dock's handle sits on its inner edge, away from the
+            // transcript's lane.
             .map(|el| match side {
-                DockSide::Left => el.top_0().bottom_0().right_0().w(px(5.)),
+                DockSide::Left => el.top_0().bottom_0().right(px(-4.)).w(px(5.)),
                 DockSide::Right => el.top_0().bottom_0().left_0().w(px(5.)),
             })
             .cursor(CursorStyle::ResizeLeftRight)
@@ -329,7 +343,7 @@ impl Workspace {
             }))
             .child(rail)
             .child(body)
-            .when(state.visible(), |el| el.child(handle))
+            .when(state.visible(), |el| el.child(deferred(handle)))
             .into_any_element()
     }
 

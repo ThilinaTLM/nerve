@@ -20,6 +20,7 @@ use nerve_client::DaemonTarget;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
+pub(crate) use self::chips::{island_frame, latest_segment};
 use self::completions::CompletionPopup;
 use self::pickers::Pickers;
 use crate::composer::completion::{
@@ -28,6 +29,7 @@ use crate::composer::completion::{
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
 use crate::store::{Connection, Store};
+use crate::views::transcript::LatestLink;
 use crate::voice::VoiceRecorder;
 
 /// The floating panel that is open, if any.
@@ -75,6 +77,10 @@ pub struct Composer {
     target: Option<Target>,
     was_busy: bool,
     daemon: DaemonTarget,
+    /// The active transcript's "Jump to latest" state, set by the workspace.
+    latest: Option<(Entity<LatestLink>, Subscription)>,
+    /// The "Jump to latest" segment is rendered (shown, or sliding out).
+    latest_mounted: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -120,6 +126,8 @@ impl Composer {
             target: None,
             was_busy: false,
             daemon,
+            latest: None,
+            latest_mounted: false,
             _subscriptions: subscriptions,
         };
         this.sync_target(cx);
@@ -140,6 +148,22 @@ impl Composer {
             .and_then(|id| store.summary(id))
             .map(|s| s.project_id.clone())
             .or_else(|| store.selected_project.clone())
+    }
+
+    /// Follows the active transcript's "Jump to latest" (the workspace calls
+    /// this when the active tab changes).
+    pub fn set_latest(&mut self, latest: Option<Entity<LatestLink>>, cx: &mut Context<Self>) {
+        let current = self.latest.as_ref().map(|(l, _)| l.entity_id());
+        if current == latest.as_ref().map(|l| l.entity_id()) {
+            return;
+        }
+        // A new conversation does not inherit the previous one's exit.
+        self.latest_mounted = false;
+        self.latest = latest.map(|latest| {
+            let observe = cx.observe(&latest, |_, _, cx| cx.notify());
+            (latest, observe)
+        });
+        cx.notify();
     }
 
     fn conversation_id(&self) -> Option<&str> {

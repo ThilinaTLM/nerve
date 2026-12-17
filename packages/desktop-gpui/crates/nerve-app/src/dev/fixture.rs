@@ -8,18 +8,20 @@ use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Render, Styled, Window,
-    WindowOptions, div, px, size,
+    App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Render, Styled,
+    Subscription, Window, WindowOptions, div, px, rems, size,
 };
 use nerve_client::contracts::{ConversationEvent, LiveDelta, ToolCall};
 use nerve_ui::prelude::*;
+use nerve_ui::style::CONTENT_INSET;
 use nerve_ui::{Theme, ThemeId};
 use serde_json::{Value, json};
 
 use super::frame_stats::StatsRoot;
 use crate::store::Thread;
 use crate::transcript::Transcript;
-use crate::views::transcript::TranscriptView;
+use crate::views::composer::{island_frame, latest_segment};
+use crate::views::transcript::{LatestLink, TranscriptView};
 
 const CONVERSATION: &str = "conv_fixture";
 
@@ -83,7 +85,7 @@ pub fn open(fixture: Fixture, theme: Option<ThemeId>, window_size: (f32, f32), c
                 let simulation = Simulation::new(history.len() as u64 + 1, head);
                 spawn_simulation(thread, simulation, cx);
             }
-            let root = cx.new(|_| FixtureRoot { view });
+            let root = cx.new(|cx| FixtureRoot::new(view, cx));
             cx.new(|cx| StatsRoot::new(root, cx))
         },
     )
@@ -91,16 +93,55 @@ pub fn open(fixture: Fixture, theme: Option<ThemeId>, window_size: (f32, f32), c
     cx.activate(true);
 }
 
+/// The transcript, with the composer's activity island below it so "Jump
+/// to latest" can be checked without a daemon.
 struct FixtureRoot {
     view: Entity<TranscriptView>,
+    latest: Entity<LatestLink>,
+    latest_mounted: bool,
+    _observe: Subscription,
+}
+
+impl FixtureRoot {
+    fn new(view: Entity<TranscriptView>, cx: &mut Context<Self>) -> Self {
+        let latest = view.read(cx).latest();
+        let observe = cx.observe(&latest, |_, _, cx| cx.notify());
+        Self {
+            view,
+            latest,
+            latest_mounted: false,
+            _observe: observe,
+        }
+    }
 }
 
 impl Render for FixtureRoot {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let shown = self.latest.read(cx).shown();
+        self.latest_mounted |= shown;
+        let exited = cx.weak_entity();
+        let island = self.latest_mounted.then(|| {
+            island_frame(cx).child(latest_segment(&self.latest, shown, false, move |_, cx| {
+                exited
+                    .update(cx, |this, cx| {
+                        this.latest_mounted = false;
+                        cx.notify();
+                    })
+                    .ok();
+            }))
+        });
+        v_flex()
             .size_full()
             .bg(cx.theme().colors.surface.editor)
-            .child(self.view.clone())
+            .child(div().flex_1().min_h_0().child(self.view.clone()))
+            .child(
+                h_flex()
+                    .flex_none()
+                    .h(rems(2.5))
+                    .px(CONTENT_INSET)
+                    .justify_end()
+                    .children(island),
+            )
     }
 }
 

@@ -3,12 +3,19 @@
 //! exactly those to the `ListState` and keeps per-row state in a `RowCache`.
 
 mod cache;
+mod latest;
 mod rows;
+mod scroll;
+
+pub use latest::{JumpToLatest, LatestLink};
+
+use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, Context, Entity, FollowMode, Global, InteractiveElement, IntoElement,
-    ListAlignment, ListState, ParentElement, Render, Role, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, list, px,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FollowMode, Global,
+    InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListState, MouseDownEvent,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Subscription, Task, Window,
+    div, linear_color_stop, linear_gradient, list, prelude::FluentBuilder, px,
 };
 use nerve_ui::prelude::*;
 
@@ -18,6 +25,7 @@ use crate::transcript::RowChange;
 use crate::transcript::rows::RowKey;
 
 use cache::RowCache;
+use scroll::{EDGE_FADE_HEIGHT, RememberedScroll, ScrollController, ScrollKey};
 
 /// How far beyond the viewport rows are laid out, as in Zed.
 const OVERDRAW: gpui::Pixels = px(2048.);
@@ -71,18 +79,27 @@ pub struct TranscriptView {
     /// touch the draft rows after them.
     keys: Vec<RowKey>,
     cache: RowCache,
+    scroll: ScrollController,
+    focus: FocusHandle,
+    /// Whether "Jump to latest" is offered; the composer shows the button.
+    latest: Entity<LatestLink>,
+    latest_wake: Option<Task<()>>,
+    /// Where the reader left this conversation, applied once rows arrive.
+    pending_restore: Option<scroll::Remembered>,
     /// A frame is pending since a live change notified the view.
     frame_pending: bool,
     /// A live change arrived while a frame was pending.
     dirty_in_frame: bool,
     _observe: Subscription,
     _release: Subscription,
+    _jump: Subscription,
 }
 
 impl TranscriptView {
     pub fn new(thread: Entity<Thread>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let id = thread.read(cx).id.clone();
         let saved = cx.default_global::<SavedLists>().take(&id);
+        let restored = saved.is_none();
         let (list_state, keys, len) = match saved {
             Some(saved) => (saved.state, saved.keys, saved.len),
             None => {
@@ -91,8 +108,28 @@ impl TranscriptView {
                 (state, Vec::new(), 0)
             }
         };
+        // A saved list state keeps its own position; otherwise the position
+        // remembered for the conversation applies once its rows are in.
+        let pending_restore = restored
+            .then(|| cx.default_global::<RememberedScroll>().take(&id))
+            .flatten();
+        // The list calls this inside its own borrow: read after it returns.
+        let this = cx.weak_entity();
+        list_state.set_scroll_handler(move |_, _, cx| {
+            let this = this.clone();
+            cx.defer(move |cx| {
+                this.update(cx, |this, cx| {
+                    this.scroll.scrolled();
+                    cx.notify();
+                })
+                .ok();
+            });
+        });
         let observe = cx.observe_in(&thread, window, |this, _, window, cx| this.sync(window, cx));
         let release = cx.on_release(|this, cx| {
+            let id = this.thread.read(cx).id.clone();
+            cx.default_global::<RememberedScroll>()
+                .put(&id, this.scroll.remember());
             let thread = this.thread.read(cx);
             let saved = SavedList {
                 conversation_id: thread.id.clone(),
@@ -107,8 +144,19 @@ impl TranscriptView {
             };
             cx.default_global::<SavedLists>().put(saved);
         });
+        let latest = cx.new(|_| LatestLink::default());
+        let jump = cx.subscribe(&latest, |this, _, _: &JumpToLatest, cx| {
+            this.scroll
+                .jump_to_latest(cx.reduce_motion(), Instant::now());
+            cx.notify();
+        });
         let mut view = Self {
             thread,
+            scroll: ScrollController::new(list_state.clone()),
+            focus: cx.focus_handle(),
+            latest,
+            latest_wake: None,
+            pending_restore,
             list_state,
             epoch: 0,
             len,
@@ -118,9 +166,25 @@ impl TranscriptView {
             dirty_in_frame: false,
             _observe: observe,
             _release: release,
+            _jump: jump,
         };
         view.sync(window, cx);
         view
+    }
+
+    /// The "Jump to latest" state this view drives, for the composer.
+    pub fn latest(&self) -> Entity<LatestLink> {
+        self.latest.clone()
+    }
+
+    /// Publishes whether "Jump to latest" is offered. Deferred: the composer
+    /// observes it and must not be notified in the middle of this render.
+    fn publish_latest(&self, shown: bool, cx: &mut Context<Self>) {
+        if self.latest.read(cx).shown() == shown {
+            return;
+        }
+        let latest = self.latest.clone();
+        cx.defer(move |cx| latest.update(cx, |latest, cx| latest.set_shown(shown, cx)));
     }
 
     /// Applies what changed in the model to the list.
@@ -205,6 +269,11 @@ impl TranscriptView {
         self.keys = keys;
         self.cache.load(transcript.rows());
         self.epoch = epoch;
+        if !self.keys.is_empty()
+            && let Some(position) = self.pending_restore.take()
+        {
+            self.scroll.restore(position);
+        }
     }
 
     fn render_row(&mut self, ix: usize, _window: &mut Window, cx: &mut App) -> AnyElement {
@@ -228,22 +297,79 @@ impl Render for TranscriptView {
         {
             window.on_next_frame(move |_, _| timing.first_paint());
         }
-        let thread = self.thread.read(cx);
-        if let Some(error) = &thread.error {
+        let (error, loaded) = {
+            let thread = self.thread.read(cx);
+            (thread.error.clone(), thread.loaded)
+        };
+        if error.is_some() || !loaded {
+            self.publish_latest(false, cx);
+        }
+        if let Some(error) = error {
             return centered(
                 Label::new(format!("Could not load the conversation: {error}"))
                     .color(Tone::Destructive),
             )
             .into_any_element();
         }
-        if !thread.loaded {
+        if !loaded {
             return centered(Spinner::new().size(IconSize::Large)).into_any_element();
         }
+        let now = Instant::now();
+        let frame = self.scroll.frame(now, cx.reduce_motion());
+        if frame.animating {
+            window.request_animation_frame();
+        }
+        self.publish_latest(frame.show_latest, cx);
+        if let Some(wake_in) = frame.wake_in
+            && self.latest_wake.is_none()
+        {
+            self.latest_wake = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wake_in).await;
+                this.update(cx, |this, cx| {
+                    this.latest_wake = None;
+                    cx.notify();
+                })
+                .ok();
+            }));
+        }
+        let colors = cx.theme().colors.clone();
+        let fade = |angle: f32, opacity: f32| {
+            let from = colors.surface.editor.opacity(opacity);
+            let to = colors.surface.editor.opacity(0.);
+            linear_gradient(
+                angle,
+                linear_color_stop(from, 0.),
+                linear_color_stop(to, 1.),
+            )
+        };
         div()
             .id("transcript")
             .role(Role::Log)
             .aria_label("Transcript")
+            .relative()
             .size_full()
+            .track_focus(&self.focus)
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _: &MouseDownEvent, window, cx| {
+                    window.focus(&this.focus, cx);
+                }),
+            )
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                let keystroke = &event.keystroke;
+                if keystroke.modifiers.platform
+                    || keystroke.modifiers.control
+                    || keystroke.modifiers.alt
+                {
+                    return;
+                }
+                if let Some(key) = ScrollKey::parse(&keystroke.key, keystroke.modifiers.shift) {
+                    this.scroll.key(key);
+                    // No stop_propagation: gpui then skips keystroke
+                    // observers, and the scrollbar shows on keys through one.
+                    cx.notify();
+                }
+            }))
             .child(
                 list(
                     self.list_state.clone(),
@@ -251,7 +377,39 @@ impl Render for TranscriptView {
                 )
                 .size_full(),
             )
+            .when(frame.top_fade > 0., |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(EDGE_FADE_HEIGHT)
+                        .bg(fade(180., frame.top_fade)),
+                )
+            })
+            .when(frame.bottom_fade > 0., |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .bottom_0()
+                        .left_0()
+                        .right_0()
+                        .h(EDGE_FADE_HEIGHT)
+                        .bg(fade(0., frame.bottom_fade)),
+                )
+            })
+            .child(Scrollbar::new(
+                "transcript-scrollbar",
+                self.list_state.clone(),
+            ))
             .into_any_element()
+    }
+}
+
+impl Focusable for TranscriptView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
     }
 }
 

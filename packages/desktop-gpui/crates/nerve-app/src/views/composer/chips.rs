@@ -2,18 +2,21 @@
 //! activity chips above it, queued prompts, the context usage badge and the
 //! microphone.
 
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, Context, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder, pulsating_between,
-    px, rems,
+    Animation, AnimationExt, AnyElement, App, Context, ElementId, Entity, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, div,
+    prelude::FluentBuilder, pulsating_between, px, rems,
 };
 use nerve_client::contracts::{AsyncBashStatus, ConversationSummaryStatus, QueuedInputContent};
+use nerve_ui::motion::{MotionProfile, PresenceState};
 use nerve_ui::prelude::*;
 
 use super::{Composer, Panel, Voice};
 use crate::transcript::ContextTokens;
+use crate::views::transcript::LatestLink;
 
 fn suggestion_icon(name: &str) -> IconName {
     match name {
@@ -104,7 +107,7 @@ impl Composer {
             .into_any_element()
     }
 
-    /// "Agents N" and "Commands N" with their lists.
+    /// "Agents N" and "Commands N" with their lists, and "Jump to latest".
     fn render_activity(
         &mut self,
         _window: &mut Window,
@@ -129,10 +132,14 @@ impl Composer {
         settled.sort_by(|a, b| b.started_at.cmp(&a.started_at));
         settled.truncate(5);
         let commands: Vec<_> = running_commands.iter().cloned().chain(settled).collect();
-        if agents.is_empty() && commands.is_empty() {
+        let latest_shown = self
+            .latest
+            .as_ref()
+            .is_some_and(|(latest, _)| latest.read(cx).shown());
+        self.latest_mounted |= latest_shown;
+        if agents.is_empty() && commands.is_empty() && !self.latest_mounted {
             return None;
         }
-        let c = cx.theme().colors.clone();
         let agents_running = agents
             .iter()
             .filter(|a| {
@@ -150,13 +157,10 @@ impl Composer {
             }
         };
 
-        let mut row = h_flex()
-            .gap_0p5()
-            .p_0p5()
-            .rounded_md()
-            .border_1()
-            .border_color(c.border.default)
-            .bg(c.surface.elevated);
+        // "Jump to latest" sits outside the gapped row, so its slide carries
+        // its own gap and starts from nothing.
+        let mut row = h_flex().gap_0p5();
+        let island = island_frame(cx);
         if !agents.is_empty() {
             let open = self.panel == Some(Panel::ActivityAgents);
             let list = v_flex()
@@ -293,6 +297,22 @@ impl Composer {
                 .when(open, |p| p.content(list))
                 .on_dismiss(self.dismiss_handler(cx)),
             );
+        }
+        let lead = !agents.is_empty() || !commands.is_empty();
+        let island = island.when(lead, |el| el.child(row));
+        let mut row = island;
+        if self.latest_mounted
+            && let Some((latest, _)) = &self.latest
+        {
+            let exited = cx.weak_entity();
+            row = row.child(latest_segment(latest, latest_shown, lead, move |_, cx| {
+                exited
+                    .update(cx, |this, cx| {
+                        this.latest_mounted = false;
+                        cx.notify();
+                    })
+                    .ok();
+            }));
         }
         Some(row.into_any_element())
     }
@@ -708,5 +728,129 @@ impl Composer {
                 )
             })
             .into_any_element()
+    }
+}
+
+/// The activity island's frame, above the composer's end.
+pub(crate) fn island_frame(cx: &App) -> gpui::Div {
+    let c = &cx.theme().colors;
+    h_flex()
+        .p_0p5()
+        .rounded_md()
+        .border_1()
+        .border_color(c.border.default)
+        .bg(c.surface.elevated)
+}
+
+/// The island's "Jump to latest" segment (the web's ghost `ArrowDown` icon
+/// button with `transition:edge`). `lead`: it follows other segments. The
+/// owner keeps rendering it after `shown` turns false, until `on_exited`.
+pub(crate) fn latest_segment(
+    latest: &Entity<LatestLink>,
+    shown: bool,
+    lead: bool,
+    on_exited: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let latest = latest.downgrade();
+    EdgeSlide::new("jump-to-latest-edge", shown)
+        .lead(lead)
+        .on_exited(on_exited)
+        .child(
+            IconButton::new("jump-to-latest", IconName::ArrowDown, "Jump to latest")
+                .size(LATEST_SIZE)
+                .icon_size(IconSize::Large)
+                .on_click(move |_, _, cx| {
+                    if let Some(latest) = latest.upgrade() {
+                        latest.update(cx, |latest, cx| latest.jump(cx));
+                    }
+                }),
+        )
+}
+
+/// "Jump to latest" matches the island's triggers (`PickerTrigger` is Large).
+const LATEST_SIZE: ControlSize = ControlSize::Large;
+
+type ExitedHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// An island segment that slides in from its edge and back out (the web's
+/// `transition:edge`, Svelte's `slide` on the x axis): its width grows from
+/// zero over the entrance, clipping the content, with the opacity of a
+/// `Presence`. Reduced motion shows and hides it at once.
+#[derive(IntoElement)]
+struct EdgeSlide {
+    id: ElementId,
+    present: bool,
+    /// Follows other segments: the island's gap is part of the slide.
+    lead: bool,
+    on_exited: Option<ExitedHandler>,
+    child: Option<AnyElement>,
+}
+
+impl EdgeSlide {
+    fn new(id: impl Into<ElementId>, present: bool) -> Self {
+        Self {
+            id: id.into(),
+            present,
+            lead: false,
+            on_exited: None,
+            child: None,
+        }
+    }
+
+    fn lead(mut self, lead: bool) -> Self {
+        self.lead = lead;
+        self
+    }
+
+    fn on_exited(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_exited = Some(Rc::new(handler));
+        self
+    }
+
+    fn child(mut self, child: impl IntoElement) -> Self {
+        self.child = Some(child.into_any_element());
+        self
+    }
+}
+
+impl RenderOnce for EdgeSlide {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| PresenceState::default());
+        let now = cx.background_executor().now();
+        let reduce_motion = cx.reduce_motion();
+        let frame = state.update(cx, |state, _| {
+            state.frame(
+                now,
+                self.present,
+                true,
+                MotionProfile::Standard,
+                Duration::ZERO,
+                reduce_motion,
+            )
+        });
+        if frame.animating {
+            window.request_animation_frame();
+        }
+        if frame.just_exited
+            && let Some(handler) = self.on_exited
+        {
+            window.defer(cx, move |window, cx| handler(window, cx));
+        }
+        // The island's `gap_0p5` is 0.125 rem.
+        let gap = if self.lead { 0.125 } else { 0. };
+        let width = (LATEST_SIZE.height().0 + gap) * frame.opacity;
+        h_flex()
+            .id(self.id)
+            .flex_none()
+            .h(LATEST_SIZE.height())
+            .w(rems(width))
+            .overflow_hidden()
+            .opacity(frame.opacity)
+            .child(
+                h_flex()
+                    .flex_none()
+                    .when(self.lead, |el| el.pl(rems(gap)))
+                    .children(self.child),
+            )
     }
 }

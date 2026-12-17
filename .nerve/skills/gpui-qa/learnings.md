@@ -87,3 +87,13 @@ that no longer matches what you see.
   opened. The web counterpart is the gitignored design-lab wireframe
   `/dev/wireframes/markdown-parity` (local only; `?theme=`, `?scale=0.866667` for GPUI's
   13px body, `?stream=1`). (confirmed 2026-12-18)
+
+## Transcript and its fixture (`NERVE_GPUI_FIXTURE=N`)
+
+- **The fixture needs no daemon** but `start` wants a `--home` holding `{}`
+  as `daemon.json` (as the Markdown sample). Its window is the transcript
+  over a strip with the composer's activity island, so `button=Jump to
+  latest` appears there after a wheel up. The scrollbar lingers only 1 s,
+  and `shot` after an action can land after it has faded: `record` the
+  action and read the lane (rightmost 8 px) from the frames instead.
+  (confirmed 2026-12-18)
