@@ -55,7 +55,7 @@ UI state that is fine to lose lives in `crates/nerve-app/src/local_storage.rs`, 
 
 Tokens mirror [docs/ui/styling.md](../../docs/ui/styling.md): the surface ladder (`panel < background < card < popover`, `well` inset), `muted`/`border`/`input` as foreground mixes, tone colours with `subtle` (8%) and `strong` (40%) recipes, selection as a 12% brand tint, 13–16px type roles, and 28/24px controls. When a theme changes in `theme.css`, update `crates/nerve-ui/src/theme.rs`.
 
-Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucide icons (ISC). Monospace uses an installed Iosevka or a fallback, because the full font is too large to bundle.
+Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucide icons (ISC). Outfit has no italic design, so `scripts/slant-outfit.py` (`uv run packages/desktop-gpui/scripts/slant-outfit.py`) generates the `*Italic.ttf` faces from the upright ones with the web's synthetic 14° oblique; the license declares no Reserved Font Name, so they keep the family name under the same OFL. Monospace uses an installed Iosevka or a fallback, because the full font is too large to bundle.
 
 ## Known gaps
 
