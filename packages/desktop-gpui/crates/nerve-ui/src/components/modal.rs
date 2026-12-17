@@ -11,11 +11,11 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, AnyView, App, AppContext, ElementId, Entity, FocusHandle, Focusable, FontWeight,
     Global, InteractiveElement, IntoElement, KeyBinding, MouseButton, ParentElement, Pixels,
-    Render, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, actions,
-    anchored, deferred, div, point, prelude::FluentBuilder, px, rems,
+    Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    Window, actions, anchored, deferred, div, point, prelude::FluentBuilder, px, rems,
 };
 
-use crate::components::IconButton;
+use crate::components::{IconButton, Scrollbar};
 use crate::icon::IconName;
 use crate::style::{ControlSize, Elevation, StyledExt, TextRole};
 use crate::theme::ActiveTheme;
@@ -269,6 +269,10 @@ impl RenderOnce for DialogShell {
         let hairline = c.border.default.opacity(0.6);
         let max_h: Pixels = window.viewport_size().height - rems(2.).to_pixels(window.rem_size());
         let title = self.title.clone();
+        let body_scroll = window
+            .use_keyed_state("dialog-scroll", cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
         v_flex_div()
             .id(self.id)
             .track_focus(&self.focus)
@@ -320,18 +324,27 @@ impl RenderOnce for DialogShell {
             .when(!self.body.is_empty(), |el| {
                 el.child(
                     div()
-                        .id("dialog-body")
                         .v_flex()
+                        .relative()
                         .flex_1()
                         .min_h_0()
-                        .overflow_y_scroll()
-                        .gap_3()
-                        .px(rems(0.875))
-                        .py_3()
-                        .when(confirm, |el| el.pt_0().pb_1())
-                        .text_role(TextRole::Ui)
-                        .text_color(c.text.default)
-                        .children(self.body),
+                        .child(
+                            div()
+                                .id("dialog-body")
+                                .v_flex()
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .track_scroll(&body_scroll)
+                                .gap_3()
+                                .px(rems(0.875))
+                                .py_3()
+                                .when(confirm, |el| el.pt_0().pb_1())
+                                .text_role(TextRole::Ui)
+                                .text_color(c.text.default)
+                                .children(self.body),
+                        )
+                        .child(Scrollbar::new("dialog-scrollbar", body_scroll.clone())),
                 )
             })
             .when(!self.footer.is_empty(), |el| {

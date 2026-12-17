@@ -374,7 +374,21 @@ impl Composer {
             .bg(c.surface.elevated)
             .shadow_lg()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_completion(None, cx)))
-            .child(div().id("completion-list").overflow_y_scroll().child(list))
+            .child(
+                div()
+                    .relative()
+                    .child(
+                        div()
+                            .id("completion-list")
+                            .overflow_y_scroll()
+                            .track_scroll(&self.completion_scroll)
+                            .child(list),
+                    )
+                    .child(Scrollbar::new(
+                        "completion-scrollbar",
+                        self.completion_scroll.clone(),
+                    )),
+            )
             .when(empty, |el| {
                 el.child(
                     div().px_2().py_1p5().child(

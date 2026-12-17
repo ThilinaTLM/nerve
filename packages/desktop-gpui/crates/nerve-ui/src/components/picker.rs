@@ -14,7 +14,7 @@ use gpui::{
     prelude::FluentBuilder, rems, svg,
 };
 
-use crate::components::{BUTTON_GROUP, ButtonLike, GroupLabel, StatusDot, Switch};
+use crate::components::{BUTTON_GROUP, ButtonLike, GroupLabel, Scrollbar, StatusDot, Switch};
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::{Label, TextColor};
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
@@ -958,24 +958,29 @@ impl Render for Picker {
             })
             .child(
                 div()
-                    .id(SharedString::from(format!("{}-list", self.id)))
-                    .v_flex()
-                    .gap(gpui::px(1.))
-                    .max_h(self.max_list_height)
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .px_2()
-                    .pb_2()
-                    .when(!has_header && self.search.is_none(), |el| el.pt_2())
-                    .children(rows)
-                    .when(item_count == 0, |el| {
-                        el.child(
-                            div()
-                                .px_1p5()
-                                .py_1p5()
-                                .child(Label::new(self.empty_text.clone()).color(TextColor::Muted)),
-                        )
-                    }),
+                    .relative()
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("{}-list", self.id)))
+                            .v_flex()
+                            .gap(gpui::px(1.))
+                            .max_h(self.max_list_height)
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .px_2()
+                            .pb_2()
+                            .when(!has_header && self.search.is_none(), |el| el.pt_2())
+                            .children(rows)
+                            .when(item_count == 0, |el| {
+                                el.child(div().px_1p5().py_1p5().child(
+                                    Label::new(self.empty_text.clone()).color(TextColor::Muted),
+                                ))
+                            }),
+                    )
+                    .child(Scrollbar::new(
+                        SharedString::from(format!("{}-scrollbar", self.id)),
+                        self.scroll.clone(),
+                    )),
             )
             .when_some(footer, |el, footer| {
                 el.child(

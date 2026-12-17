@@ -610,6 +610,7 @@ impl Render for ConversationsPanel {
                 .aria_label("Conversations")
                 .flex_1()
                 .min_h_0()
+                .relative()
                 .px_1()
                 .child(
                     list(self.list.clone(), move |ix, _window, cx| {
@@ -639,6 +640,7 @@ impl Render for ConversationsPanel {
                     .size_full()
                     .pb_2(),
                 )
+                .child(Scrollbar::new("conversation-scrollbar", self.list.clone()))
                 .into_any_element()
         };
 

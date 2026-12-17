@@ -13,7 +13,7 @@ use std::time::Duration;
 use gpui::{
     App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable, HighlightStyle,
     InteractiveElement, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render,
-    StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, div,
+    ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, div,
     prelude::FluentBuilder, px, rems,
 };
 use nerve_client::DaemonTarget;
@@ -66,6 +66,8 @@ pub struct Composer {
     /// Token start the user dismissed with Escape; stays closed until it changes.
     completion_dismissed: Option<usize>,
     completion_task: Option<Task<()>>,
+    completion_scroll: ScrollHandle,
+    input_scroll: ScrollHandle,
     voice: Voice,
     /// Attachments being uploaded.
     uploading: usize,
@@ -110,6 +112,8 @@ impl Composer {
             completion: None,
             completion_dismissed: None,
             completion_task: None,
+            completion_scroll: ScrollHandle::new(),
+            input_scroll: ScrollHandle::new(),
             voice: Voice::Idle,
             uploading: 0,
             error: None,
@@ -715,30 +719,39 @@ impl Render for Composer {
             .shadow_sm()
             .child(
                 div()
-                    .id("composer-scroll")
-                    .px_3()
-                    .pt_2p5()
-                    .pb_1p5()
-                    // As in the web: about three lines tall when empty,
-                    // growing to 40% of the window (at most 20rem).
-                    .min_h(rems(5.75))
-                    .max_h(max_height)
-                    .cursor_text()
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        window.focus(&this.input.focus_handle(cx), cx)
-                    }))
-                    .overflow_y_scroll()
-                    .text_role(TextRole::Body)
-                    .text_color(c.text.default)
-                    .child(match self.render_dictation_chip(cx) {
-                        Some(chip) => h_flex()
-                            .items_start()
-                            .gap_1()
-                            .child(chip)
-                            .child(div().flex_1().min_w_0().child(self.input.clone()))
-                            .into_any_element(),
-                        None => self.input.clone().into_any_element(),
-                    }),
+                    .relative()
+                    .child(
+                        div()
+                            .id("composer-scroll")
+                            .px_3()
+                            .pt_2p5()
+                            .pb_1p5()
+                            // As in the web: about three lines tall when empty,
+                            // growing to 40% of the window (at most 20rem).
+                            .min_h(rems(5.75))
+                            .max_h(max_height)
+                            .cursor_text()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                window.focus(&this.input.focus_handle(cx), cx)
+                            }))
+                            .overflow_y_scroll()
+                            .track_scroll(&self.input_scroll)
+                            .text_role(TextRole::Body)
+                            .text_color(c.text.default)
+                            .child(match self.render_dictation_chip(cx) {
+                                Some(chip) => h_flex()
+                                    .items_start()
+                                    .gap_1()
+                                    .child(chip)
+                                    .child(div().flex_1().min_w_0().child(self.input.clone()))
+                                    .into_any_element(),
+                                None => self.input.clone().into_any_element(),
+                            }),
+                    )
+                    .child(Scrollbar::new(
+                        "composer-scrollbar",
+                        self.input_scroll.clone(),
+                    )),
             )
             .when(self.uploading > 0, |el| {
                 el.child(
