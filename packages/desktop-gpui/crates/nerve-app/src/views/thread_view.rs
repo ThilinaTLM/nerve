@@ -155,7 +155,7 @@ fn render_item(item: &Item, ix: usize, cx: &mut App) -> AnyElement {
                 })
                 .when(pending, |el| el.bg(warning.background))
                 .text_role(TextRole::Ui)
-                .child(crate::panels::details::tool_glyph(*status))
+                .child(tool_glyph(*status))
                 .child(
                     div()
                         .flex_none()
@@ -216,4 +216,23 @@ fn render_item(item: &Item, ix: usize, cx: &mut App) -> AnyElement {
         }
     };
     column(body).pt(top).pb(rems(0.25)).into_any_element()
+}
+
+fn tool_glyph(status: ToolStatus) -> AnyElement {
+    let icon = |name, color: TextColor| {
+        Icon::new(name)
+            .size(IconSize::Small)
+            .color(color)
+            .into_any_element()
+    };
+    match status {
+        ToolStatus::Drafting | ToolStatus::Pending | ToolStatus::Running => {
+            Spinner::new().color(Tone::Info).into_any_element()
+        }
+        ToolStatus::AwaitingApproval => icon(IconName::Shield, Tone::Warning.into()),
+        ToolStatus::AwaitingInput => icon(IconName::Bell, Tone::Warning.into()),
+        ToolStatus::Completed => icon(IconName::Check, Tone::Success.into()),
+        ToolStatus::Failed => icon(IconName::X, Tone::Destructive.into()),
+        ToolStatus::Denied | ToolStatus::Cancelled => icon(IconName::X, TextColor::Muted),
+    }
 }

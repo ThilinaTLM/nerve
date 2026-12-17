@@ -115,9 +115,15 @@ pub struct ButtonLike {
     square: bool,
     full_width: bool,
     auto_height: bool,
+    muted: bool,
+    highlighted: bool,
     on_click: Option<ClickHandler>,
     children: Vec<AnyElement>,
 }
+
+/// The hover group of a [`ButtonLike::muted`] button, for children that
+/// brighten with it (`group_hover`).
+pub const BUTTON_GROUP: &str = "button-like";
 
 impl ButtonLike {
     /// `name` is the accessible name a screen reader announces.
@@ -135,6 +141,8 @@ impl ButtonLike {
             square: false,
             full_width: false,
             auto_height: false,
+            muted: false,
+            highlighted: false,
             on_click: None,
             children: Vec::new(),
         }
@@ -195,6 +203,20 @@ impl ButtonLike {
         self
     }
 
+    /// The keyboard highlight in a list (pickers): a focus outline and,
+    /// unless selected, the hover tint.
+    pub fn highlighted(mut self, highlighted: bool) -> Self {
+        self.highlighted = highlighted;
+        self
+    }
+
+    /// Muted text until hovered or selected (toolbar triggers). Children
+    /// that set their own colour can follow with `group_hover(BUTTON_GROUP)`.
+    pub fn muted(mut self) -> Self {
+        self.muted = true;
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -205,6 +227,14 @@ impl ButtonLike {
 }
 
 impl ButtonLike {
+    pub fn is_disabled(&self) -> bool {
+        self.disabled
+    }
+
+    pub fn is_selected(&self) -> bool {
+        self.selected
+    }
+
     /// The text and icon colour for the current style and state.
     fn foreground(&self, cx: &App) -> Hsla {
         if self.disabled {
@@ -237,12 +267,19 @@ impl RenderOnce for ButtonLike {
             (bg, c.text.disabled)
         } else if self.selected && !self.style.is_solid() {
             (selected_bg, s.fg)
+        } else if self.highlighted {
+            (s.hover, s.fg)
+        } else if self.muted {
+            (s.bg, c.text.muted)
         } else {
             (s.bg, s.fg)
         };
+        let hover_fg = s.fg;
+        let muted = self.muted && !self.disabled;
 
         div()
             .id(self.id)
+            .when(self.muted, |el| el.group(BUTTON_GROUP))
             .role(self.role)
             .aria_label(self.name)
             .when(self.selected, |el| el.aria_selected(true))
@@ -268,7 +305,11 @@ impl RenderOnce for ButtonLike {
             .rounded(radius::MD)
             // A transparent border reserves the focus ring's space.
             .border_1()
-            .border_color(s.border.unwrap_or(gpui::transparent_black()))
+            .border_color(if self.highlighted && !self.disabled {
+                focus
+            } else {
+                s.border.unwrap_or(gpui::transparent_black())
+            })
             .bg(bg)
             .text_role(TextRole::Ui)
             .text_color(fg)
@@ -277,7 +318,12 @@ impl RenderOnce for ButtonLike {
                 let (hover, active) = (s.hover, s.active);
                 el.tab_index(0)
                     .cursor_pointer()
-                    .when(!self.selected, |el| el.hover(move |st| st.bg(hover)))
+                    .when(!self.selected, |el| {
+                        el.hover(move |st| {
+                            let st = st.bg(hover);
+                            if muted { st.text_color(hover_fg) } else { st }
+                        })
+                    })
                     .active(move |st| st.bg(active))
                     .focus_visible(move |st| st.border_color(focus))
                     .when_some(self.on_click, |el, handler| el.on_click(handler))

@@ -1,15 +1,17 @@
 //! The title bar's project list (the web app's `project-switcher.ts`):
 //! projects keyed by directory, ordered by when the user last visited them,
 //! and the alphabetical quick tabs. Visit times persist in
-//! `~/.config/nerve-gpui/projects.json`.
+//! [`LocalStorage`].
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+
+use gpui::App;
 
 use nerve_client::contracts::{ConversationSummary, Project};
 use serde::{Deserialize, Serialize};
 
 use crate::activity::{Indicator, most_urgent};
+use crate::local_storage::LocalStorage;
 
 #[derive(Clone, Debug)]
 pub struct ProjectItem {
@@ -183,41 +185,22 @@ pub struct ProjectMemory {
 }
 
 impl ProjectMemory {
-    pub fn load() -> Self {
-        memory_path()
-            .and_then(|path| std::fs::read(path).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
-    }
-
-    pub fn save(&self) {
-        let Some(path) = memory_path() else { return };
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Ok(bytes) = serde_json::to_vec_pretty(self)
-            && let Err(e) = std::fs::write(&path, bytes)
-        {
-            log::warn!("could not save {}: {e}", path.display());
-        }
+    pub fn load(cx: &App) -> Self {
+        LocalStorage::get(cx, STORAGE_KEY).unwrap_or_default()
     }
 
     /// Records a visit to `directory`.
-    pub fn visit(&mut self, directory: &str) {
+    pub fn visit(&mut self, directory: &str, cx: &mut App) {
         let key = project_key(directory);
         self.recency
             .insert(key.clone(), chrono::Utc::now().timestamp_millis());
         self.selected = Some(key);
-        self.save();
+        LocalStorage::set(cx, STORAGE_KEY, self);
     }
 }
 
-fn memory_path() -> Option<PathBuf> {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-    Some(config.join("nerve-gpui").join("projects.json"))
-}
+/// The project memory's key in [`LocalStorage`].
+const STORAGE_KEY: &str = "projects";
 
 #[cfg(test)]
 #[path = "tests/projects.rs"]

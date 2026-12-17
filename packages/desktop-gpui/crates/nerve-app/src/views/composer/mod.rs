@@ -22,7 +22,10 @@ use nerve_ui::style::CONTENT_INSET;
 
 use self::completions::CompletionPopup;
 use self::pickers::Pickers;
-use crate::composer::completion::{SlashCommand, highlight_ranges, parse_slash, path_reference};
+use crate::composer::completion::{
+    SlashCommand, highlight_ranges, parse_slash, path_reference, quote_ranges,
+};
+use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
 use crate::store::{Connection, Store};
 use crate::voice::VoiceRecorder;
@@ -158,6 +161,13 @@ impl Composer {
             self.panel = None;
             self.completion = None;
             self.error = None;
+            // Each conversation and project draft keeps its own unsent text.
+            let text = target
+                .as_ref()
+                .and_then(|t| drafts::load(t, cx))
+                .unwrap_or_default();
+            self.input
+                .update(cx, |input, cx| input.load_document(text, cx));
         }
         // A finished turn can change what is worth suggesting (git state).
         if self.was_busy && !busy {
@@ -189,6 +199,10 @@ impl Composer {
         match event {
             TextAreaEvent::Submit => self.send(window, cx),
             TextAreaEvent::Changed => {
+                if let Some(target) = self.target.clone() {
+                    let text = self.input.read(cx).text().to_string();
+                    drafts::save(&target, &text, cx);
+                }
                 self.update_highlights(cx);
                 self.update_completion(cx);
                 cx.notify();
@@ -210,10 +224,17 @@ impl Composer {
             background_color: Some(c.info.background),
             ..Default::default()
         };
-        let ranges = highlight_ranges(self.input.read(cx).text());
-        self.input.update(cx, |input, cx| {
-            input.set_highlights(ranges.into_iter().map(|r| (r, style)).collect(), cx)
-        });
+        // Quotes as in the web editor: muted text on the hover tint.
+        let quote = HighlightStyle {
+            color: Some(c.text.muted),
+            background_color: Some(c.ghost.hover),
+            ..Default::default()
+        };
+        let text = self.input.read(cx).text();
+        let mut highlights: Vec<_> = quote_ranges(text).into_iter().map(|r| (r, quote)).collect();
+        highlights.extend(highlight_ranges(text).into_iter().map(|r| (r, style)));
+        self.input
+            .update(cx, |input, cx| input.set_highlights(highlights, cx));
     }
 
     // --- availability --------------------------------------------------------
@@ -611,10 +632,12 @@ impl Render for Composer {
             Some("approval") | Some("plan_review") => c.warning.border,
             Some(_) => c.info.border,
             None if planning => c.info.fg,
-            None if focused => c.border.focused,
+            None if focused => c.text.accent,
             None => c.border.default,
         };
         let error = self.error.clone().or(store_error);
+        let max_height =
+            (window.viewport_size().height * 0.4).min(rems(20.).to_pixels(window.rem_size()));
         let send_label = if recording {
             "Transcribe and send prompt"
         } else if busy {
@@ -623,11 +646,19 @@ impl Render for Composer {
             "Send prompt"
         };
 
+        let divider = || {
+            div()
+                .flex_none()
+                .mx_0p5()
+                .h(rems(1.))
+                .w(px(1.))
+                .bg(c.border.default)
+        };
         let toolbar = h_flex()
             .w_full()
             .gap_0p5()
-            .px_1()
-            .pb_1()
+            .px_1p5()
+            .pb_1p5()
             .items_center()
             .child(
                 IconButton::new(
@@ -635,25 +666,39 @@ impl Render for Composer {
                     IconName::Paperclip,
                     "Attach images or files",
                 )
+                .size(ControlSize::Large)
+                .icon_size(IconSize::Large)
                 .disabled(!can_edit)
                 .on_click(cx.listener(|this, _, _, cx| this.attach(cx))),
             )
-            .child(div().mx_0p5().h(rems(0.875)).w(px(1.)).bg(c.border.default))
-            .children(self.render_pickers(can_edit, window, cx))
-            .child(div().flex_1())
+            .child(divider())
+            // The pickers give way (clipped) before the send button does on
+            // narrow panes; the web's compact toolbar is not built yet.
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .gap_0p5()
+                    .children(self.render_pickers(can_edit, window, cx)),
+            )
             .children(self.render_context_badge(window, cx))
-            .child(div().mx_0p5().h(rems(0.875)).w(px(1.)).bg(c.border.default))
+            .child(divider())
             .child(self.render_mic(can_edit, cx))
             .when(stoppable, |el| {
                 el.child(
                     IconButton::new("composer-stop", IconName::Square, "Stop")
-                        .style(ButtonStyle::SolidDestructive)
+                        .style(ButtonStyle::Tinted(Tone::Destructive))
+                        .size(ControlSize::Large)
+                        .icon_size(IconSize::Large)
                         .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
                 )
             })
             .child(
                 IconButton::new("composer-send", IconName::ArrowUp, send_label)
                     .style(ButtonStyle::Solid)
+                    .size(ControlSize::Large)
+                    .icon_size(IconSize::Large)
                     .disabled(!can_send)
                     .on_click(
                         cx.listener(|this, _: &ClickEvent, window, cx| this.send(window, cx)),
@@ -666,16 +711,18 @@ impl Render for Composer {
             .rounded_lg()
             .border_1()
             .border_color(edge)
-            .bg(c.surface.elevated)
+            .bg(c.surface.card)
             .shadow_sm()
             .child(
                 div()
                     .id("composer-scroll")
-                    .px_2p5()
-                    .pt_2()
-                    .pb_1()
-                    .min_h(rems(2.25))
-                    .max_h(rems(16.))
+                    .px_3()
+                    .pt_2p5()
+                    .pb_1p5()
+                    // As in the web: about three lines tall when empty,
+                    // growing to 40% of the window (at most 20rem).
+                    .min_h(rems(5.75))
+                    .max_h(max_height)
                     .cursor_text()
                     .on_click(cx.listener(|this, _, window, cx| {
                         window.focus(&this.input.focus_handle(cx), cx)
@@ -683,7 +730,15 @@ impl Render for Composer {
                     .overflow_y_scroll()
                     .text_role(TextRole::Body)
                     .text_color(c.text.default)
-                    .child(self.input.clone()),
+                    .child(match self.render_dictation_chip(cx) {
+                        Some(chip) => h_flex()
+                            .items_start()
+                            .gap_1()
+                            .child(chip)
+                            .child(div().flex_1().min_w_0().child(self.input.clone()))
+                            .into_any_element(),
+                        None => self.input.clone().into_any_element(),
+                    }),
             )
             .when(self.uploading > 0, |el| {
                 el.child(

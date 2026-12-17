@@ -57,3 +57,11 @@ fn expands_slash_rows() {
     );
     assert_eq!(path_reference("a b/c"), "\"@a b/c\"");
 }
+
+#[test]
+fn quote_ranges_skip_fences_and_deep_indent() {
+    let text = "> a\nplain\n   > b\n```\n> code\n```\n    > not";
+    let ranges = quote_ranges(text);
+    let quoted: Vec<&str> = ranges.iter().map(|r| &text[r.clone()]).collect();
+    assert_eq!(quoted, vec!["> a", "   > b"]);
+}

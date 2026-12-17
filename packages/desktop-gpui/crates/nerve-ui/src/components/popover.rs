@@ -2,12 +2,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, RenderOnce, Styled, Window, anchored, deferred, div, point,
-    prelude::FluentBuilder, rems,
+    Anchor, AnyElement, App, Bounds, Edges, ElementId, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, PathBuilder, Pixels, RenderOnce, Styled, Window, anchored, canvas,
+    deferred, div, point, prelude::FluentBuilder, px, rems,
 };
 
 use crate::style::{Elevation, StyledExt};
+use crate::theme::ActiveTheme;
 
 type DismissHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
@@ -36,7 +37,22 @@ impl PopoverPlacement {
             PopoverPlacement::BelowEnd => (Anchor::TopRight, Anchor::BottomRight, 1.),
         }
     }
+
+    fn above(self) -> bool {
+        matches!(
+            self,
+            PopoverPlacement::AboveStart | PopoverPlacement::AboveEnd
+        )
+    }
 }
+
+/// Distance between the trigger and the panel: 4px, or 12px with an arrow
+/// (the arrow sits in the gap).
+const GAP: f32 = 0.25;
+const ARROW_GAP: f32 = 0.75;
+/// The arrow's size in rem (16×8px).
+const ARROW_WIDTH: f32 = 1.;
+const ARROW_HEIGHT: f32 = 0.5;
 
 /// A trigger with a floating panel anchored to it: elevated surface, border
 /// and shadow; closes on Escape and on a click outside (`on_dismiss`). The
@@ -51,6 +67,7 @@ pub struct Popover {
     trigger: AnyElement,
     content: Option<AnyElement>,
     placement: PopoverPlacement,
+    arrow: bool,
     on_dismiss: Option<DismissHandler>,
 }
 
@@ -61,12 +78,21 @@ impl Popover {
             trigger: trigger.into_any_element(),
             content: None,
             placement: PopoverPlacement::default(),
+            arrow: false,
             on_dismiss: None,
         }
     }
 
     pub fn placement(mut self, placement: PopoverPlacement) -> Self {
         self.placement = placement;
+        self
+    }
+
+    /// An arrow from the panel to the centre of its trigger (toolbar
+    /// popovers). The panel then never flips to the other side; it shifts to
+    /// stay in the window instead.
+    pub fn arrow(mut self, arrow: bool) -> Self {
+        self.arrow = arrow;
         self
     }
 
@@ -94,8 +120,31 @@ impl RenderOnce for Popover {
             .read(cx)
             .clone();
         let (anchor, corner, direction) = self.placement.corners();
-        let gap = rems(0.25).to_pixels(window.rem_size()) * direction;
+        let rem = window.rem_size();
+        let gap = rems(if self.arrow { ARROW_GAP } else { GAP }).to_pixels(rem) * direction;
         let record = trigger_bounds.clone();
+        let above = self.placement.above();
+        let arrow = (self.arrow && self.content.is_some())
+            .then(|| record.get())
+            .flatten()
+            .map(|bounds| {
+                let height = rems(ARROW_HEIGHT).to_pixels(rem);
+                // The arrow overlaps the panel's border by 1px to hide it.
+                let offset = (rems(ARROW_GAP).to_pixels(rem) - height + px(1.)) * direction;
+                let (arrow_anchor, arrow_corner) = if above {
+                    (Anchor::BottomCenter, Anchor::TopCenter)
+                } else {
+                    (Anchor::TopCenter, Anchor::BottomCenter)
+                };
+                deferred(
+                    anchored()
+                        .anchor(arrow_anchor)
+                        .attach(bounds, arrow_corner)
+                        .offset(point(Pixels::ZERO, offset))
+                        .child(Arrow::render(above, cx)),
+                )
+                .with_priority(2)
+            });
 
         let panel = self.content.map(|content| {
             let dismiss = self.on_dismiss.clone();
@@ -123,6 +172,9 @@ impl RenderOnce for Popover {
                 })
                 .child(content);
             let mut panel = anchored().anchor(anchor).offset(point(Pixels::ZERO, gap));
+            if self.arrow {
+                panel = panel.snap_to_window_with_margin(Edges::all(px(8.)));
+            }
             if let Some(bounds) = record.get() {
                 panel = panel.attach(bounds, corner);
             }
@@ -135,5 +187,45 @@ impl RenderOnce for Popover {
             .on_children_prepainted(move |bounds, _, _| record.set(bounds.first().copied()))
             .child(self.trigger)
             .when_some(panel, |el, panel| el.child(panel))
+            .when_some(arrow, |el, arrow| el.child(arrow))
+    }
+}
+
+/// The popover's arrow: a triangle in the panel's surface with its two
+/// outer edges in the border colour.
+struct Arrow;
+
+impl Arrow {
+    fn render(pointing_down: bool, cx: &App) -> impl IntoElement {
+        let c = &cx.theme().colors;
+        let (fill, border) = (c.surface.elevated, c.border.default);
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let o = bounds.origin;
+                let (w, h) = (bounds.size.width, bounds.size.height);
+                // Base on the panel side, tip towards the trigger.
+                let (base_y, tip_y) = if pointing_down {
+                    (o.y, o.y + h)
+                } else {
+                    (o.y + h, o.y)
+                };
+                let left = point(o.x, base_y);
+                let right = point(o.x + w, base_y);
+                let tip = point(o.x + w / 2., tip_y);
+                let mut shape = PathBuilder::fill();
+                shape.add_polygon(&[left, tip, right], true);
+                if let Ok(path) = shape.build() {
+                    window.paint_path(path, fill);
+                }
+                let mut edge = PathBuilder::stroke(px(1.));
+                edge.add_polygon(&[left, tip, right], false);
+                if let Ok(path) = edge.build() {
+                    window.paint_path(path, border);
+                }
+            },
+        )
+        .w(rems(ARROW_WIDTH))
+        .h(rems(ARROW_HEIGHT))
     }
 }

@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
 use crate::components::ButtonLike;
@@ -44,6 +44,7 @@ pub struct SegmentedControl {
     options: Vec<SegmentOption>,
     selected: Option<SharedString>,
     size: ControlSize,
+    chips: bool,
     on_select: Option<SelectHandler>,
 }
 
@@ -56,6 +57,7 @@ impl SegmentedControl {
             options: Vec::new(),
             selected: None,
             size: ControlSize::Compact,
+            chips: false,
             on_select: None,
         }
     }
@@ -76,6 +78,13 @@ impl SegmentedControl {
     }
 
     /// `Compact` (20px) by default.
+    /// Loose chips without a track: the selected one is tinted and keeps
+    /// the default text colour (the model picker's reasoning levels).
+    pub fn chips(mut self) -> Self {
+        self.chips = true;
+        self
+    }
+
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = size;
         self
@@ -98,6 +107,8 @@ impl RenderOnce for SegmentedControl {
             let selected = self.selected.as_ref() == Some(&option.id);
             let color = if option.disabled {
                 TextColor::Disabled
+            } else if selected && self.chips {
+                TextColor::Default
             } else if selected {
                 TextColor::Accent
             } else {
@@ -124,10 +135,10 @@ impl RenderOnce for SegmentedControl {
             .aria_label(self.name)
             .h_flex()
             .flex_none()
-            .gap_0p5()
-            .p_0p5()
-            .rounded(radius::MD)
-            .bg(track)
+            .when(self.chips, |el| el.flex_wrap().gap_1())
+            .when(!self.chips, |el| {
+                el.gap_0p5().p_0p5().rounded(radius::MD).bg(track)
+            })
             .children(segments)
     }
 }

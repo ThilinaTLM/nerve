@@ -20,7 +20,7 @@ that no longer matches what you see.
 
 ## Docks and panels
 
-- **Rail tabs are `page tab` named after the panel** (`page tab=Activity`);
+- **Rail tabs are `page tab` named after the panel** (`page tab=Files`);
   right-click one (`click … --button 3`) for the move/hide menu. Dropping a
   tab with `drag` onto another rail tab inserts before it; onto a closed
   dock's edge (e.g. `1265,300` at 1280 wide) opens that dock.
@@ -70,5 +70,8 @@ that no longer matches what you see.
 - **Closing every tab** (`button=Close New conversation`, then each
   conversation's `Close <title>`) shows the empty centre with shortcut hints
   and no composer. (confirmed 2026-12-17)
-- **Sessions have a temporary HOME**, so `~` paths in the projects picker show
-  the session home, and project visit memory starts empty. (confirmed 2026-12-17)
+- **Sessions have a temporary HOME and their own local storage**, so `~` paths
+  in the projects picker show the session home, and layout, project visits and
+  composer drafts start empty. To check that state survives a restart, export
+  `NERVE_GPUI_STORAGE=<file>` before both `start`s; the driver's `--theme`
+  always overwrites the stored theme. (confirmed 2026-12-17)

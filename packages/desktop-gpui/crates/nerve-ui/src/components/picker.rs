@@ -8,12 +8,13 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Rems, Render,
-    RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Window, div, prelude::FluentBuilder, rems,
+    Focusable, FontWeight, HighlightStyle, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Rems, Render, RenderOnce, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, Window, div,
+    prelude::FluentBuilder, rems, svg,
 };
 
-use crate::components::{ButtonLike, GroupLabel, StatusDot, Switch};
+use crate::components::{BUTTON_GROUP, ButtonLike, GroupLabel, StatusDot, Switch};
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::{Label, TextColor};
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
@@ -33,6 +34,12 @@ pub struct PickerItem {
     pub secondary: Option<SharedString>,
     /// A muted second line (not searched).
     pub description: Option<SharedString>,
+    /// Muted text that runs on after the label and wraps, clamped to two
+    /// lines (profile and permission descriptions; not searched).
+    pub detail: Option<SharedString>,
+    /// Small icons at the end of the row (model capabilities). `None` keeps
+    /// the slot empty so the icons line up across rows.
+    pub badges: Vec<Option<(IconName, TextColor)>>,
     /// Right-aligned muted text, e.g. "Needs review" or a key hint.
     pub trailing: Option<SharedString>,
     pub checked: bool,
@@ -100,6 +107,18 @@ impl PickerItem {
         self
     }
 
+    /// Muted text after the label, wrapping to at most two lines.
+    pub fn detail(mut self, text: impl Into<SharedString>) -> Self {
+        self.detail = Some(text.into());
+        self
+    }
+
+    /// End-of-row icons; `None` is an empty slot.
+    pub fn badges(mut self, badges: Vec<Option<(IconName, TextColor)>>) -> Self {
+        self.badges = badges;
+        self
+    }
+
     pub fn trailing(mut self, text: impl Into<SharedString>) -> Self {
         self.trailing = Some(text.into());
         self
@@ -162,6 +181,7 @@ impl PickerItem {
 #[derive(Clone, Debug, Default)]
 pub struct PickerSection {
     pub title: Option<SharedString>,
+    pub icon: Option<IconName>,
     pub items: Vec<PickerItem>,
 }
 
@@ -169,8 +189,15 @@ impl PickerSection {
     pub fn new(title: Option<impl Into<SharedString>>, items: Vec<PickerItem>) -> Self {
         Self {
             title: title.map(Into::into),
+            icon: None,
             items,
         }
+    }
+
+    /// An icon before the section title.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
     }
 }
 
@@ -289,6 +316,7 @@ pub struct Picker {
     title: Option<SharedString>,
     header_actions: Option<RenderSlot>,
     footer: Option<RenderSlot>,
+    show_count: bool,
     empty_text: SharedString,
     width: Rems,
     max_list_height: Rems,
@@ -296,6 +324,8 @@ pub struct Picker {
     switch: Option<PickerSwitch>,
     entries: Vec<Entry>,
     highlighted: Option<usize>,
+    /// The highlight was moved with the keyboard (outlined), not the mouse.
+    keyboard_highlight: bool,
     scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -318,6 +348,7 @@ impl Picker {
             title: None,
             header_actions: None,
             footer: None,
+            show_count: false,
             empty_text: "No matches".into(),
             width: rems(20.),
             max_list_height: rems(22.),
@@ -325,6 +356,7 @@ impl Picker {
             switch: None,
             entries: Vec::new(),
             highlighted: None,
+            keyboard_highlight: false,
             scroll: ScrollHandle::new(),
             _subscriptions: Vec::new(),
         }
@@ -352,6 +384,12 @@ impl Picker {
         render: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
     ) -> Self {
         self.footer = Some(Rc::new(render));
+        self
+    }
+
+    /// The number of rows, muted on the right of the title row.
+    pub fn show_count(mut self, show: bool) -> Self {
+        self.show_count = show;
         self
     }
 
@@ -408,6 +446,7 @@ impl Picker {
     /// Clears the search and highlights the checked row; call when opening.
     pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.query.clear();
+        self.keyboard_highlight = false;
         if let Some(search) = &self.search {
             search.update(cx, |field, cx| field.clear(cx));
         }
@@ -480,6 +519,7 @@ impl Picker {
     fn move_highlight(&mut self, forward: bool, cx: &mut Context<Self>) {
         if let Some(ix) = step(&self.selectable(), self.highlighted, forward) {
             self.highlighted = Some(ix);
+            self.keyboard_highlight = true;
             self.scroll.scroll_to_item(ix);
             cx.notify();
         }
@@ -603,8 +643,11 @@ impl Picker {
     }
 
     fn hover(&mut self, ix: usize, cx: &mut Context<Self>) {
-        if self.highlighted != Some(ix) && self.selectable().get(ix) == Some(&true) {
+        if (self.highlighted != Some(ix) || self.keyboard_highlight)
+            && self.selectable().get(ix) == Some(&true)
+        {
             self.highlighted = Some(ix);
+            self.keyboard_highlight = false;
             cx.notify();
         }
     }
@@ -623,44 +666,94 @@ impl Picker {
         } else {
             row.description.clone()
         };
-        let name = match &row.secondary {
-            Some(secondary) => SharedString::from(format!("{}, {secondary}", row.label)),
-            None => row.label.clone(),
+        let name = match (&row.secondary, &row.detail) {
+            (Some(secondary), _) => SharedString::from(format!("{}, {secondary}", row.label)),
+            (None, Some(detail)) => SharedString::from(format!("{}, {detail}", row.label)),
+            (None, None) => row.label.clone(),
         };
-        let (role, label_color) = match (self.mode, row.disabled) {
-            (PickerMode::Single, false) => (Role::MenuItemRadio, TextColor::Default),
-            (PickerMode::Multi, false) => (Role::MenuItemCheckBox, TextColor::Default),
-            (PickerMode::Single, true) => (Role::MenuItemRadio, TextColor::Disabled),
-            (PickerMode::Multi, true) => (Role::MenuItemCheckBox, TextColor::Disabled),
+        let multi = self.mode == PickerMode::Multi;
+        let role = if multi {
+            Role::MenuItemCheckBox
+        } else {
+            Role::MenuItemRadio
+        };
+        let label_color = if row.disabled {
+            TextColor::Disabled
+        } else {
+            TextColor::Default
         };
         let muted = if row.disabled {
             TextColor::Disabled
         } else {
             TextColor::Muted
         };
-        let mut base = ButtonLike::new(
-            SharedString::from(format!("{}-item-{}", self.id, row.id)),
-            name,
-        )
-        .role(role)
-        .size(ControlSize::Medium)
-        .full_width()
-        .selected(highlighted)
-        .toggled(row.checked)
-        .disabled(row.disabled)
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.confirm(ix, cx)));
-        if second_line.is_some() {
-            base = base.auto_height();
-        }
-        let two_lines = second_line.is_some();
         let colors = cx.theme().colors.clone();
+        let two_lines = second_line.is_some();
         let description_color = row.description_color.filter(|_| !row.disabled);
         let description_mono = row.description_mono && !row.disabled;
+        // The mouse highlight is the button's own hover; a keyboard one is
+        // outlined.
+        let outline = highlighted && self.keyboard_highlight;
+
+        let leading = if multi {
+            let (icon, color) = match (row.checked, row.disabled) {
+                (true, false) => (IconName::CircleCheck, TextColor::Accent),
+                (true, true) => (IconName::CircleCheck, TextColor::Disabled),
+                (false, _) => (IconName::Circle, muted),
+            };
+            Some(
+                Icon::new(icon)
+                    .size(IconSize::Medium)
+                    .color(color)
+                    .into_any_element(),
+            )
+        } else {
+            None
+        };
+
+        let title = match &row.detail {
+            // Label and detail flow as one paragraph, clamped to two lines.
+            Some(detail) => {
+                let label_len = row.label.len();
+                let text = SharedString::from(format!("{}  {detail}", row.label));
+                let detail_color = muted.hsla(cx);
+                let label_hsla = label_color.hsla(cx);
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .line_clamp(2)
+                    .text_ellipsis()
+                    .text_color(detail_color)
+                    .child(StyledText::new(text).with_highlights([(
+                        0..label_len,
+                        HighlightStyle {
+                            color: Some(label_hsla),
+                            font_weight: Some(FontWeight::MEDIUM),
+                            ..Default::default()
+                        },
+                    )]))
+                    .into_any_element()
+            }
+            None => div()
+                .h_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_1p5()
+                .child(Label::new(row.label.clone()).color(label_color).truncate())
+                .when_some(row.glyph, |el, glyph| el.child(glyph.render()))
+                .when_some(row.secondary.clone(), |el, secondary| {
+                    el.child(Label::new(secondary).color(muted).truncate())
+                })
+                .into_any_element(),
+        };
+
         let content = div()
             .h_flex()
+            .when(row.detail.is_some(), |el| el.items_start())
             .flex_1()
             .min_w_0()
             .gap_2()
+            .children(leading)
             .when_some(row.monogram.clone(), |el, text| {
                 let size = if two_lines { rems(1.75) } else { rems(1.) };
                 el.child(
@@ -686,59 +779,72 @@ impl Picker {
             })
             .when(row.monogram.is_none(), |el| {
                 el.when_some(row.icon, |el, icon| {
-                    el.child(Icon::new(icon).size(IconSize::Small).color(muted))
+                    // Centred on the first line of text.
+                    el.child(
+                        div()
+                            .flex_none()
+                            .h(TextRole::Ui.line_height())
+                            .flex()
+                            .items_center()
+                            .child(Icon::new(icon).size(IconSize::Medium).color(muted)),
+                    )
                 })
             })
-            .child(
-                div()
-                    .v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .h_flex()
-                            .min_w_0()
-                            .gap_1p5()
-                            .child(Label::new(row.label.clone()).color(label_color).truncate())
-                            .when_some(row.glyph, |el, glyph| el.child(glyph.render()))
-                            .when_some(row.secondary.clone(), |el, secondary| {
-                                el.child(Label::new(secondary).color(muted).truncate())
-                            }),
+            .child(div().v_flex().flex_1().min_w_0().child(title).when_some(
+                second_line,
+                |el, text| {
+                    el.child(
+                        Label::new(text)
+                            .role(TextRole::Caption)
+                            .color(description_color.unwrap_or(muted))
+                            .when(description_mono, |l| l.mono())
+                            .truncate(),
                     )
-                    .when_some(second_line, |el, text| {
-                        el.child(
-                            Label::new(text)
-                                .role(TextRole::Caption)
-                                .color(description_color.unwrap_or(muted))
-                                .when(description_mono, |l| l.mono())
-                                .truncate(),
-                        )
-                    }),
-            )
+                },
+            ))
             .when_some(row.trailing.clone(), |el, trailing| {
+                el.child(div().flex_none().child(Label::new(trailing).color(muted)))
+            })
+            .when(!row.badges.is_empty(), |el| {
                 el.child(
                     div()
+                        .h_flex()
                         .flex_none()
-                        .child(Label::new(trailing).role(TextRole::Caption).color(muted)),
+                        .gap_2()
+                        .children(row.badges.iter().map(|badge| {
+                            match badge {
+                                Some((icon, color)) => Icon::new(*icon)
+                                    .size(IconSize::Medium)
+                                    .color(if row.disabled {
+                                        TextColor::Disabled
+                                    } else {
+                                        *color
+                                    })
+                                    .into_any_element(),
+                                None => div().size(IconSize::Medium.rems()).into_any_element(),
+                            }
+                        })),
                 )
-            })
-            .child(
-                div()
-                    .flex_none()
-                    .size(IconSize::Small.rems())
-                    .when(row.checked, |el| {
-                        el.child(Icon::new(IconName::Check).size(IconSize::Small).color(
-                            if row.disabled {
-                                TextColor::Disabled
-                            } else {
-                                TextColor::Accent
-                            },
-                        ))
-                    }),
-            );
+            });
+
+        let base = ButtonLike::new(
+            SharedString::from(format!("{}-item-{}", self.id, row.id)),
+            name,
+        )
+        .role(role)
+        .size(ControlSize::Large)
+        .auto_height()
+        .full_width()
+        // Checked rows carry the selection tint, as in the web app.
+        .selected(row.checked && !row.disabled)
+        .highlighted(outline)
+        .toggled(row.checked)
+        .disabled(row.disabled)
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.confirm(ix, cx)))
+        .child(content);
         div()
             .on_mouse_move(cx.listener(move |this, _, _, cx| this.hover(ix, cx)))
-            .child(base.child(content))
+            .child(base)
             .into_any_element()
     }
 }
@@ -754,27 +860,46 @@ impl Focusable for Picker {
 
 impl Render for Picker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let border = cx.theme().colors.border.variant;
-        let has_items = self
+        let colors = cx.theme().colors.clone();
+        let item_count = self
             .entries
             .iter()
-            .any(|entry| matches!(entry, Entry::Item { .. }));
-        let rows: Vec<AnyElement> = self
-            .entries
-            .clone()
-            .into_iter()
-            .enumerate()
-            .map(|(ix, entry)| match entry {
+            .filter(|entry| matches!(entry, Entry::Item { .. }))
+            .count();
+        // Rows of a section sit 1px apart; sections are 8px apart.
+        let mut rows: Vec<AnyElement> = Vec::new();
+        for (ix, entry) in self.entries.clone().into_iter().enumerate() {
+            let row = match entry {
                 Entry::Switch => self.render_switch(ix, cx),
                 Entry::Header(section) => {
-                    let title = self.sections[section].title.clone().unwrap_or_default();
-                    GroupLabel::new(title).into_any_element()
+                    let section = &self.sections[section];
+                    let mut label =
+                        GroupLabel::new(section.title.clone().unwrap_or_default()).dense();
+                    if let Some(icon) = section.icon {
+                        label = label.icon(icon);
+                    }
+                    let first = ix == 0;
+                    div()
+                        .when(!first, |el| el.pt_2())
+                        .child(label)
+                        .into_any_element()
                 }
-                Entry::Item { section, item } => self.render_item(ix, section, item, cx),
-            })
-            .collect();
+                Entry::Item { .. } => {
+                    let Entry::Item { section, item } = entry else {
+                        unreachable!()
+                    };
+                    self.render_item(ix, section, item, cx)
+                }
+            };
+            rows.push(row);
+        }
         let header_actions = self.header_actions.clone().map(|render| render(window, cx));
         let footer = self.footer.clone().map(|render| render(window, cx));
+        let has_header = self.title.is_some();
+        let search_focused = self
+            .search
+            .as_ref()
+            .is_some_and(|search| search.focus_handle(cx).is_focused(window));
 
         div()
             .id(self.id.clone())
@@ -786,15 +911,16 @@ impl Render for Picker {
             .on_key_down(cx.listener(Self::on_key_down))
             .v_flex()
             .w(self.width)
+            .text_role(TextRole::Ui)
             .when_some(self.title.clone(), |el, title| {
                 el.child(
                     div()
                         .h_flex()
-                        .gap_1()
+                        .gap_3()
                         .pl_2p5()
-                        .pr_1()
-                        .pt_1()
-                        .min_h(ControlSize::Medium.height())
+                        .pr_1p5()
+                        .py_1()
+                        .min_h(rems(2.))
                         .child(
                             div().flex_1().min_w_0().child(
                                 Label::new(title)
@@ -802,36 +928,50 @@ impl Render for Picker {
                                     .truncate(),
                             ),
                         )
-                        .children(header_actions),
+                        .when(self.show_count, |el| {
+                            el.child(Label::new(item_count.to_string()).color(TextColor::Muted))
+                        })
+                        .when_some(header_actions, |el, actions| {
+                            el.child(div().h_flex().gap_0p5().child(actions))
+                        }),
                 )
             })
             .when_some(self.search.clone(), |el, search| {
                 el.child(
-                    div()
-                        .h_flex()
-                        .gap_2()
-                        .px_2p5()
-                        .py_1p5()
-                        .border_b_1()
-                        .border_color(border)
-                        .text_role(TextRole::Ui)
-                        .child(Icon::new(IconName::Search).size(IconSize::Small))
-                        .child(div().flex_1().min_w_0().child(search)),
+                    div().px_2().pb_2().when(!has_header, |el| el.pt_2()).child(
+                        div()
+                            .h_flex()
+                            .h(ControlSize::Large.height())
+                            .gap_2()
+                            .px_2()
+                            .rounded(crate::style::radius::MD)
+                            .border_1()
+                            .border_color(if search_focused {
+                                colors.text.accent
+                            } else {
+                                colors.border.input
+                            })
+                            .child(Icon::new(IconName::Search).size(IconSize::Medium))
+                            .child(div().flex_1().min_w_0().child(search)),
+                    ),
                 )
             })
             .child(
                 div()
                     .id(SharedString::from(format!("{}-list", self.id)))
                     .v_flex()
+                    .gap(gpui::px(1.))
                     .max_h(self.max_list_height)
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .p_1()
+                    .px_2()
+                    .pb_2()
+                    .when(!has_header && self.search.is_none(), |el| el.pt_2())
                     .children(rows)
-                    .when(!has_items, |el| {
+                    .when(item_count == 0, |el| {
                         el.child(
                             div()
-                                .px_2()
+                                .px_1p5()
                                 .py_1p5()
                                 .child(Label::new(self.empty_text.clone()).color(TextColor::Muted)),
                         )
@@ -840,10 +980,9 @@ impl Render for Picker {
             .when_some(footer, |el, footer| {
                 el.child(
                     div()
-                        .px_2()
-                        .py_1p5()
                         .border_t_1()
-                        .border_color(border)
+                        .border_color(colors.border.default)
+                        .p_1p5()
                         .child(footer),
                 )
             })
@@ -876,7 +1015,8 @@ impl PickerTrigger {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
         Self {
             base: ButtonLike::new(id, name)
-                .size(ControlSize::Small)
+                .size(ControlSize::Large)
+                .muted()
                 .expanded(false),
             icon: None,
             label: None,
@@ -935,33 +1075,61 @@ impl PickerTrigger {
 }
 
 impl RenderOnce for PickerTrigger {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let c = cx.theme().colors.clone();
         let mut base = self.base;
         if self.label.is_none() && !self.chevron {
             base = base.square();
         }
+        // The icon follows the button's text: muted until hovered or open.
+        let (rest, hover) = if base.is_disabled() {
+            (c.text.disabled, c.text.disabled)
+        } else if base.is_selected() {
+            (c.text.default, c.text.default)
+        } else {
+            (c.text.muted, c.text.default)
+        };
         base.when_some(self.icon, |el, icon| {
             el.child(
                 div()
                     .relative()
                     .flex_none()
-                    .child(Icon::new(icon).size(IconSize::Small))
+                    .child(
+                        svg()
+                            .path(icon.path())
+                            .flex_none()
+                            .size(IconSize::Large.rems())
+                            .text_color(rest)
+                            .group_hover(BUTTON_GROUP, move |st| st.text_color(hover)),
+                    )
                     .when(self.dot, |el| {
                         el.child(
                             div()
                                 .absolute()
-                                .top(rems(-0.125))
-                                .right(rems(-0.125))
+                                .top(rems(-0.25))
+                                .right(rems(-0.375))
                                 .child(StatusDot::new(Tone::Brand)),
                         )
                     }),
             )
         })
         .when_some(self.label, |el, label| {
-            el.child(div().whitespace_nowrap().child(label))
+            el.child(
+                div()
+                    .min_w_0()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(label),
+            )
         })
         .when_some(self.suffix, |el, suffix| {
-            el.child(Label::new(suffix).color(TextColor::Muted))
+            el.child(
+                div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .text_color(c.text.muted)
+                    .child(suffix),
+            )
         })
         .when(self.chevron, |el| {
             el.child(

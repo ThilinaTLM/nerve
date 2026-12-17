@@ -1,4 +1,4 @@
-//! The window: title bar, three docks of panels around the centre tabs,
+//! The window: title bar, two docks of panels around the centre tabs,
 //! status bar (docs/design-system.md §1).
 
 use std::collections::HashMap;
@@ -19,7 +19,10 @@ use nerve_ui::style::{
 
 use crate::actions::*;
 use crate::activity::Indicator;
-use crate::panels::{ActivityPanel, ConversationsPanel, DetailsPanel, LogsPanel};
+use crate::panels::{
+    ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel,
+    SearchPanel,
+};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
 use crate::store::{Connection, Store};
@@ -106,11 +109,14 @@ impl Workspace {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let panels: Vec<Box<dyn PanelHandle>> = vec![
             Box::new(cx.new(|cx| ConversationsPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|cx| DetailsPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|cx| ActivityPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|cx| LogsPanel::new(store.clone(), cx))),
+            Box::new(cx.new(|_| FilesPanel)),
+            Box::new(cx.new(|_| SearchPanel)),
+            Box::new(cx.new(|_| LaunchesPanel)),
+            Box::new(cx.new(|_| GitPanel)),
+            Box::new(cx.new(|_| PullRequestsPanel)),
+            Box::new(cx.new(|_| NotesPanel)),
         ];
-        let mut layout = Layout::load();
+        let mut layout = Layout::load(cx);
         let registered: Vec<_> = panels.iter().map(|p| (p.id(), p.default_side())).collect();
         layout.reconcile(&registered);
         if let Some(rem) = layout.rem_size {
@@ -167,7 +173,7 @@ impl Workspace {
 
     fn update_layout(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Layout)) {
         f(&mut self.layout);
-        self.layout.save();
+        self.layout.save(cx);
         cx.notify();
     }
 
@@ -296,13 +302,8 @@ impl Workspace {
             .map(|el| match side {
                 DockSide::Left => el.top_0().bottom_0().right_0().w(px(5.)),
                 DockSide::Right => el.top_0().bottom_0().left_0().w(px(5.)),
-                DockSide::Bottom => el.left_0().right_0().top_0().h(px(5.)),
             })
-            .cursor(if side == DockSide::Bottom {
-                CursorStyle::ResizeUpDown
-            } else {
-                CursorStyle::ResizeLeftRight
-            })
+            .cursor(CursorStyle::ResizeLeftRight)
             .hover(move |s| s.bg(accent.opacity(0.5)))
             .on_drag(DraggedHandle(side), |_, _, _, cx| cx.new(|_| EmptyView))
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
@@ -321,7 +322,6 @@ impl Workspace {
             .map(|el| match side {
                 DockSide::Left => el.w(size).h_full().border_r_1(),
                 DockSide::Right => el.w(size).h_full().border_l_1(),
-                DockSide::Bottom => el.h(size).w_full().border_t_1(),
             })
             .drag_over::<DraggedPanel>(move |s, _, _, _| s.bg(drop_bg))
             .on_drop(cx.listener(move |this, d: &DraggedPanel, _, cx| {
@@ -575,12 +575,7 @@ impl Workspace {
         .into_any_element()
     }
 
-    fn centre(
-        &self,
-        dragging_panel: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn centre(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
         let empty = store.centre_empty() && store.connection == Connection::Connected;
@@ -597,20 +592,15 @@ impl Workspace {
                 None => self.empty_state(cx).into_any_element(),
             }
         };
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .bg(c.surface.editor)
-                    .child(self.tab_bar(cx))
-                    .child(content)
-                    .when(!empty, |el| el.child(self.composer.clone())),
-            )
-            .child(self.dock(DockSide::Bottom, dragging_panel, cx))
+        v_flex().flex_1().min_w_0().h_full().child(
+            v_flex()
+                .flex_1()
+                .min_h_0()
+                .bg(c.surface.editor)
+                .child(self.tab_bar(cx))
+                .child(content)
+                .when(!empty, |el| el.child(self.composer.clone())),
+        )
     }
 
     /// The centre with every tab closed: the mark and the main shortcuts.
@@ -674,11 +664,6 @@ impl Workspace {
                         "hint-right-dock",
                         "Toggle right panel",
                         Box::new(ToggleRightDock),
-                    ))
-                    .child(hint(
-                        "hint-bottom-dock",
-                        "Toggle bottom panel",
-                        Box::new(ToggleBottomDock),
                     )),
             )
     }
@@ -791,16 +776,6 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_dock(DockSide::Left, cx))),
             )
             .child(
-                IconButton::new(
-                    "toggle-bottom",
-                    IconName::PanelBottom,
-                    "Toggle bottom panel",
-                )
-                .size(ControlSize::Compact)
-                .selected(self.layout.bottom.visible())
-                .on_click(cx.listener(|this, _, _, cx| this.toggle_dock(DockSide::Bottom, cx))),
-            )
-            .child(
                 IconButton::new("toggle-right", IconName::PanelRight, "Toggle right panel")
                     .size(ControlSize::Compact)
                     .selected(self.layout.right.visible())
@@ -830,11 +805,6 @@ impl Workspace {
                 for (to, icon, label) in [
                     (DockSide::Left, IconName::PanelLeft, "Move to left panel"),
                     (DockSide::Right, IconName::PanelRight, "Move to right panel"),
-                    (
-                        DockSide::Bottom,
-                        IconName::PanelBottom,
-                        "Move to bottom panel",
-                    ),
                 ] {
                     entries.push(
                         MenuEntry::item(label, act(Box::new(move |l| l.move_panel(id, to, None))))
@@ -1169,7 +1139,6 @@ impl Render for Workspace {
             window.focus(&self.focus_handle, cx);
         }
         let dragging_panel = self.dragging_panel;
-        let status_bar_px = STATUS_BAR_HEIGHT.to_pixels(window.rem_size());
         let menu = self.menu_overlay(cx);
         div()
             .id("workspace")
@@ -1205,9 +1174,6 @@ impl Render for Workspace {
                     this.toggle_dock(DockSide::Right, cx)
                 }),
             )
-            .on_action(cx.listener(|this, _: &ToggleBottomDock, _, cx| {
-                this.toggle_dock(DockSide::Bottom, cx)
-            }))
             .on_action(cx.listener(|this, _: &ZoomIn, window, cx| this.zoom(Some(1.), window, cx)))
             .on_action(
                 cx.listener(|this, _: &ZoomOut, window, cx| this.zoom(Some(-1.), window, cx)),
@@ -1225,7 +1191,6 @@ impl Render for Workspace {
                     let px_size = match side {
                         DockSide::Left => pos.x - b.left(),
                         DockSide::Right => b.right() - pos.x,
-                        DockSide::Bottom => b.bottom() - status_bar_px - pos.y,
                     };
                     let (min, max) = side.limits();
                     let size = (f32::from(px_size) / rem).clamp(min, max);
@@ -1234,7 +1199,7 @@ impl Render for Workspace {
                 }),
             )
             .on_drop(cx.listener(|this, _: &DraggedHandle, _, cx| {
-                this.layout.save();
+                this.layout.save(cx);
                 cx.notify();
             }))
             .child(self.title_bar(window, cx))
@@ -1244,7 +1209,7 @@ impl Render for Workspace {
                     .min_h_0()
                     .items_stretch()
                     .child(self.dock(DockSide::Left, dragging_panel, cx))
-                    .child(self.centre(dragging_panel, window, cx))
+                    .child(self.centre(window, cx))
                     .child(self.dock(DockSide::Right, dragging_panel, cx)),
             )
             .child(self.status_bar(cx))

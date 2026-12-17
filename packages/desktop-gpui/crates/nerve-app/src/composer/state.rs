@@ -62,6 +62,8 @@ pub struct Profile {
     /// Authored launch default for sub-agents.
     pub default_enabled: bool,
     pub needs_review: bool,
+    /// When to pick it (`definition.whenToUse`), shown in the pickers.
+    pub when_to_use: Option<String>,
     /// Usable as the lead in this scope (sub-agent-only profiles are not).
     pub applicable: bool,
     /// Why it cannot be used, when it cannot.
@@ -99,6 +101,7 @@ impl Profile {
             usable_by_subagent: usable_by != "lead",
             default_enabled: definition["enabled"].as_bool().unwrap_or(true),
             needs_review: trust == "needs_review" && applicable,
+            when_to_use: definition["whenToUse"].as_str().map(str::to_string),
             applicable,
             error,
             name,

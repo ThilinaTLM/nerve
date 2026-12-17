@@ -19,6 +19,7 @@ pub mod color;
 pub mod components;
 pub mod icon;
 pub mod label;
+pub mod provider_icon;
 pub mod style;
 pub mod text_area;
 pub mod theme;
@@ -26,6 +27,7 @@ pub mod theme;
 pub use assets::{Assets, load_fonts};
 pub use icon::{Icon, IconName, Spinner};
 pub use label::{Label, TextColor};
+pub use provider_icon::provider_icon;
 pub use style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, v_flex};
 pub use text_area::{NavKey, TextArea, TextAreaEvent};
 pub use theme::{ActiveTheme, Theme, ThemeId, Tone, set_theme};
@@ -35,6 +37,7 @@ pub mod prelude {
     pub use crate::components::*;
     pub use crate::{
         ActiveTheme, ControlSize, Elevation, Icon, IconName, IconSize, Label, NavKey, Spinner,
-        StyledExt, TextArea, TextAreaEvent, TextColor, TextRole, Tone, h_flex, v_flex,
+        StyledExt, TextArea, TextAreaEvent, TextColor, TextRole, Tone, h_flex, provider_icon,
+        v_flex,
     };
 }

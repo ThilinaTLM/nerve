@@ -65,6 +65,7 @@ struct ThemeInputs {
 /// Lightness offsets of the surface ladder from the background.
 #[derive(Clone, Copy, Debug)]
 struct Steps {
+    card: f32,
     popover: f32,
     panel: f32,
     well: f32,
@@ -75,15 +76,19 @@ struct Steps {
 struct Mixes {
     muted: f32,
     border: f32,
+    /// Field outlines (`--input`).
+    input: f32,
     muted_foreground: f32,
 }
 
 const LIGHT_STEPS: Steps = Steps {
+    card: 0.02,
     popover: 0.03,
     panel: -0.025,
     well: -0.03,
 };
 const DARK_STEPS: Steps = Steps {
+    card: 0.03,
     popover: 0.05,
     panel: -0.03,
     well: -0.03,
@@ -91,11 +96,13 @@ const DARK_STEPS: Steps = Steps {
 const LIGHT_MIXES: Mixes = Mixes {
     muted: 0.09,
     border: 0.17,
+    input: 0.36,
     muted_foreground: 0.77,
 };
 const DARK_MIXES: Mixes = Mixes {
     muted: 0.10,
     border: 0.19,
+    input: 0.28,
     muted_foreground: 0.75,
 };
 
@@ -141,6 +148,7 @@ fn inputs(id: ThemeId) -> ThemeInputs {
             mixes: Mixes {
                 muted: 0.11,
                 border: 0.25,
+                input: 0.46,
                 muted_foreground: 0.89,
             },
         },
@@ -154,11 +162,13 @@ fn inputs(id: ThemeId) -> ThemeInputs {
             destructive: oklch(0.8, 0.105, 31.4),
             destructive_solid: oklch(0.55, 0.15, 25.0),
             steps: Steps {
+                card: 0.025,
                 popover: 0.044,
                 ..DARK_STEPS
             },
             mixes: Mixes {
                 border: 0.23,
+                input: 0.33,
                 muted_foreground: 0.88,
                 ..DARK_MIXES
             },
@@ -226,6 +236,9 @@ pub struct StatusColors {
 pub struct SurfaceColors {
     pub chrome: Hsla,
     pub editor: Hsla,
+    /// A raised card on the editor surface (the composer), between the
+    /// editor and `elevated`.
+    pub card: Hsla,
     pub elevated: Hsla,
     /// Inset for code, tool output and fields on the editor surface.
     pub well: Hsla,
@@ -258,6 +271,8 @@ pub struct BorderColors {
     pub focused: Hsla,
     /// Selected outlined control.
     pub selected: Hsla,
+    /// Text field outlines.
+    pub input: Hsla,
 }
 
 /// Foreground levels; used for both text and icons.
@@ -347,6 +362,7 @@ impl Theme {
             surface: SurfaceColors {
                 chrome: chrome.into(),
                 editor: bg.into(),
+                card: bg.lighten(i.steps.card).into(),
                 elevated: bg.lighten(i.steps.popover).into(),
                 well: bg.lighten(i.steps.well).into(),
                 well_chrome: chrome.lighten(i.steps.well).into(),
@@ -371,6 +387,7 @@ impl Theme {
                 variant: border.alpha(0.6).into(),
                 focused: i.primary.alpha(0.5).into(),
                 selected: i.primary.alpha(0.4).into(),
+                input: fg.mix(i.mixes.input, bg).into(),
             },
             text: TextColors {
                 default: fg.into(),

@@ -2,7 +2,7 @@
 //! per centre tab) and routing of live events. Views observe [`Store`] and
 //! [`Thread`].
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::num::NonZeroU64;
 
 use futures::StreamExt;
@@ -63,8 +63,6 @@ pub struct Store {
     pub home: Option<String>,
     pub sending: bool,
     pub error: Option<String>,
-    /// Recent client events, newest last, for the Logs panel.
-    pub log: VecDeque<LogLine>,
     /// Set when the daemon this app started has exited.
     pub daemon_exit: Option<String>,
     /// The workbench channel: mention search, profiles, providers, prompt
@@ -76,15 +74,6 @@ pub struct Store {
     _workbench_events: Task<()>,
     _daemon: Option<Task<()>>,
 }
-
-#[derive(Clone, Debug)]
-pub struct LogLine {
-    pub time: String,
-    pub kind: &'static str,
-    pub text: String,
-}
-
-const LOG_LIMIT: usize = 500;
 
 /// What the composer and catalogs react to.
 pub enum StoreEvent {
@@ -143,11 +132,10 @@ impl Store {
             threads: Vec::new(),
             active: None,
             draft: true,
-            memory: crate::projects::ProjectMemory::load(),
+            memory: crate::projects::ProjectMemory::load(cx),
             home: std::env::var("HOME").ok(),
             sending: false,
             error: None,
-            log: VecDeque::new(),
             daemon_exit: None,
             workbench,
             daemon: target,
@@ -175,20 +163,8 @@ impl Store {
         self.active.clone()
     }
 
-    pub fn active_thread(&self, cx: &gpui::App) -> Option<Entity<Thread>> {
-        let id = self.active.as_deref()?;
-        self.thread_for(id, cx)
-    }
-
     fn push_log(&mut self, kind: &'static str, text: impl Into<String>) {
-        if self.log.len() == LOG_LIMIT {
-            self.log.pop_front();
-        }
-        self.log.push_back(LogLine {
-            time: chrono::Local::now().format("%H:%M:%S").to_string(),
-            kind,
-            text: text.into(),
-        });
+        log::debug!("{kind}: {}", text.into());
     }
 
     pub fn project(&self, id: &str) -> Option<&Project> {
@@ -461,7 +437,7 @@ impl Store {
     /// Switches the project shown in the sidebar and starts a draft there.
     /// Open tabs stay open.
     pub fn select_project(&mut self, project_id: String, cx: &mut Context<Self>) {
-        self.visit(&project_id);
+        self.visit(&project_id, cx);
         self.selected_project = Some(project_id);
         self.active = None;
         self.draft = true;
@@ -469,9 +445,9 @@ impl Store {
     }
 
     /// Remembers that the user worked in `project_id` now.
-    fn visit(&mut self, project_id: &str) {
+    fn visit(&mut self, project_id: &str, cx: &mut gpui::App) {
         if let Some(dir) = self.project(project_id).map(|p| p.directory.clone()) {
-            self.memory.visit(&dir);
+            self.memory.visit(&dir, cx);
         }
     }
 
@@ -550,7 +526,7 @@ impl Store {
     pub fn open_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         if let Some(project_id) = self.summary(&conversation_id).map(|s| s.project_id.clone()) {
             if self.selected_project.as_deref() != Some(project_id.as_str()) {
-                self.visit(&project_id);
+                self.visit(&project_id, cx);
             }
             self.selected_project = Some(project_id);
         }

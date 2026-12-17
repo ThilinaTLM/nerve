@@ -2,9 +2,12 @@
 //! activity chips above it, queued prompts, the context usage badge and the
 //! microphone.
 
+use std::time::Duration;
+
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
-    Styled, Window, div, prelude::FluentBuilder, px, rems,
+    Animation, AnimationExt, AnyElement, Context, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder, pulsating_between,
+    px, rems,
 };
 use nerve_client::contracts::{AsyncBashStatus, ConversationSummaryStatus, QueuedInputContent};
 use nerve_ui::prelude::*;
@@ -22,9 +25,12 @@ fn suggestion_icon(name: &str) -> IconName {
     }
 }
 
+/// Token counts as the web's context panel shows them: `818`, `4.5k`,
+/// `39k`, `1.0M`.
 fn format_tokens(tokens: u64) -> String {
     match tokens {
         t if t >= 1_000_000 => format!("{:.1}M", t as f64 / 1_000_000.0),
+        t if t >= 10_000 => format!("{}k", (t as f64 / 1_000.0).round() as u64),
         t if t >= 1_000 => format!("{:.1}k", t as f64 / 1_000.0),
         t => t.to_string(),
     }
@@ -429,91 +435,223 @@ impl Composer {
         };
         let open = self.panel == Some(Panel::Context);
 
-        let meter = |fraction: f64| {
-            div()
-                .w_full()
-                .h(px(6.))
-                .rounded_full()
-                .bg(c.element.background)
-                .child(
+        let fraction = percent.unwrap_or(0.0) / 100.0;
+        // A thin bar with a tick where auto-compaction starts.
+        let meter = div()
+            .relative()
+            .w_full()
+            .h(px(4.))
+            .rounded_full()
+            .bg(c.element.background)
+            .child(
+                div()
+                    .h_full()
+                    .rounded_full()
+                    .bg(tone_color)
+                    .w(gpui::relative(fraction.clamp(0.0, 1.0) as f32)),
+            )
+            .when_some(auto_compact, |el, at| {
+                el.child(
                     div()
-                        .h_full()
-                        .rounded_full()
-                        .bg(tone_color)
-                        .w(gpui::relative(fraction.clamp(0.0, 1.0) as f32)),
+                        .absolute()
+                        .top(px(-2.))
+                        .left(gpui::relative((at / 100.0).clamp(0.0, 1.0) as f32))
+                        .w(px(1.))
+                        .h(px(8.))
+                        .bg(c.text.muted),
                 )
-        };
-        let row = |label: &str, value: String| {
+            });
+        let row = |label: String, value: String| {
             h_flex()
                 .gap_2()
-                .child(Label::new(label.to_string()).color(TextColor::Muted))
+                .child(Label::new(label).color(TextColor::Muted))
                 .child(div().flex_1())
-                .child(Label::new(value).role(TextRole::Code))
+                .child(Label::new(value))
+        };
+        let divider = || div().h(px(1.)).w_full().bg(c.border.default);
+        let summary = {
+            let mut parts = Vec::new();
+            if let Some(p) = percent {
+                parts.push(format!("{}% used", p.round() as u64));
+            }
+            if let (Some(at), Some(w)) = (auto_compact, window_size) {
+                let at_tokens = (w as f64 * at / 100.0) as u64;
+                parts.push(format!("auto-compacts at {}", format_tokens(at_tokens)));
+                if let Some(t) = tokens {
+                    parts.push(format!(
+                        "{} left",
+                        format_tokens(at_tokens.saturating_sub(t))
+                    ));
+                }
+            }
+            parts.join(" · ")
+        };
+        let used = match (tokens, window_size) {
+            (Some(t), Some(w)) => format!("{} / {}", format_tokens(t), format_tokens(w)),
+            (None, Some(w)) => format!("— / {}", format_tokens(w)),
+            _ => "—".to_string(),
         };
         let panel = v_flex()
             .w(rems(20.))
-            .p_3()
-            .gap_2()
-            .child(Label::new("Context").weight(gpui::FontWeight::SEMIBOLD))
+            .text_role(TextRole::Ui)
             .child(
-                Label::new(title.clone())
-                    .role(TextRole::Caption)
-                    .color(TextColor::Muted),
+                h_flex()
+                    .min_h(rems(2.))
+                    .px_2p5()
+                    .child(Label::new("Context").weight(gpui::FontWeight::MEDIUM)),
             )
-            .child(meter(percent.unwrap_or(0.0) / 100.0))
-            .when_some(auto_compact, |el, at| {
-                el.child(
-                    Label::new(format!("Compacts automatically at {at:.0}%"))
-                        .role(TextRole::Caption)
-                        .color(TextColor::Muted),
-                )
-            })
-            .when_some(usage, |el, usage| {
-                el.child(GroupLabel::new("Token usage"))
-                    .child(row("Input", format_tokens(usage.total.input as u64)))
-                    .child(row(
-                        "Cached input",
-                        format_tokens(usage.total.cache_read as u64),
-                    ))
-                    .child(row("Output", format_tokens(usage.total.output as u64)))
-                    .when(usage.subagent_count > 0, |el| {
-                        el.child(row(
-                            &format!("Sub-agents ({})", usage.subagent_count),
-                            format_tokens(usage.subagents.total_tokens as u64),
-                        ))
-                    })
-                    .child(row("Cost", format!("${:.2}", usage.total.cost)))
-            })
             .child(
-                Button::new(
-                    "context-compact",
-                    if compacting {
-                        "Compacting…"
-                    } else {
-                        "Compact context"
-                    },
+                v_flex()
+                    .px_2p5()
+                    .pb_2p5()
+                    .gap_2()
+                    .child(row("Used".into(), used))
+                    .child(meter)
+                    .when(!summary.is_empty(), |el| {
+                        el.child(Label::new(summary).color(TextColor::Muted))
+                    }),
+            )
+            .when_some(usage, |el, usage| {
+                let tokens = |n: u64| format!("{} tokens", format_tokens(n));
+                // Prompt tokens include cache reads and writes (web metrics).
+                let input = usage.total.input as u64
+                    + usage.total.cache_read as u64
+                    + usage.total.cache_write as u64;
+                let cached = usage.total.cache_read as u64;
+                let cached_share = if input > 0 {
+                    format!(
+                        " · {}%",
+                        (cached as f64 / input as f64 * 100.0).round() as u64
+                    )
+                } else {
+                    String::new()
+                };
+                el.child(divider()).child(
+                    v_flex()
+                        .px_2p5()
+                        .py_2p5()
+                        .gap_2()
+                        .child(Label::new("Token usage"))
+                        .child(row("Input".into(), tokens(input)))
+                        .child(row(
+                            "Cached input".into(),
+                            format!("{}{cached_share}", tokens(cached)),
+                        ))
+                        .child(row("Output".into(), tokens(usage.total.output as u64)))
+                        .when(usage.subagent_count > 0, |el| {
+                            el.child(row(
+                                format!("Sub-agents ({})", usage.subagent_count),
+                                tokens(usage.subagents.total_tokens as u64),
+                            ))
+                        })
+                        .when(usage.total.cost > 0.0, |el| {
+                            el.child(row("Cost".into(), format!("${:.2}", usage.total.cost)))
+                        }),
                 )
-                .icon(IconName::Minimize2)
-                .style(ButtonStyle::Outlined)
-                .disabled(compacting || busy)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    let id = id.clone();
-                    this.store.update(cx, |s, cx| s.compact(id, cx));
-                    this.close_panel(window, cx);
-                })),
+            })
+            .child(divider())
+            .child(
+                h_flex().p_1().justify_center().child(
+                    Button::new(
+                        "context-compact",
+                        if compacting {
+                            "Compacting…"
+                        } else {
+                            "Compact context"
+                        },
+                    )
+                    .icon(IconName::FoldVertical)
+                    .disabled(compacting || busy)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let id = id.clone();
+                        this.store.update(cx, |s, cx| s.compact(id, cx));
+                        this.close_panel(window, cx);
+                    })),
+                ),
             );
-        let trigger = PickerTrigger::new("composer-context", SharedString::from(title))
-            .icon(IconName::Gauge)
-            .label(label)
-            .open(open)
+        // As the web's context tab: a usage ring and the percentage.
+        let trigger = ButtonLike::new("composer-context", SharedString::from(title))
+            .size(ControlSize::Large)
+            .muted()
+            .expanded(open)
+            .selected(open)
+            .child(
+                ProgressRing::new((percent.unwrap_or(0.0) / 100.0) as f32)
+                    .color(tone_color)
+                    .hole(c.surface.card),
+            )
+            .when(percent.is_some(), |el| {
+                el.child(
+                    div()
+                        .whitespace_nowrap()
+                        .when(tone_color != c.text.muted, |el| el.text_color(tone_color))
+                        .child(label),
+                )
+            })
             .on_click(
                 cx.listener(|this, _, window, cx| this.toggle_panel(Panel::Context, window, cx)),
             );
         Some(
             Popover::new("context-popover", trigger)
                 .placement(PopoverPlacement::AboveEnd)
+                .arrow(true)
                 .when(open, |p| p.content(panel))
                 .on_dismiss(self.dismiss_handler(cx))
+                .into_any_element(),
+        )
+    }
+
+    /// The dictation chip at the start of the editor while recording or
+    /// transcribing ("Listening 0:15"), as in the web composer.
+    pub(super) fn render_dictation_chip(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (label, elapsed) = match &self.voice {
+            Voice::Recording { recorder, .. } => ("Listening", Some(recorder.elapsed())),
+            Voice::Transcribing { .. } => ("Transcribing", None),
+            Voice::Idle => return None,
+        };
+        let c = cx.theme().colors.clone();
+        let dot = match elapsed {
+            Some(_) => div()
+                .flex_none()
+                .size(rems(0.625))
+                .rounded_full()
+                .bg(c.destructive.fg)
+                .with_animation(
+                    "dictation-pulse",
+                    Animation::new(Duration::from_millis(1200))
+                        .repeat()
+                        .with_easing(pulsating_between(0.35, 1.0)),
+                    |dot, delta| dot.opacity(delta),
+                )
+                .into_any_element(),
+            None => Spinner::new()
+                .size(IconSize::XSmall)
+                .color(TextColor::Muted)
+                .into_any_element(),
+        };
+        Some(
+            h_flex()
+                .id("composer-dictation")
+                .flex_none()
+                .w(rems(8.75))
+                .h(rems(1.25))
+                .mt(rems(0.0625))
+                .px_1p5()
+                .gap_1()
+                .rounded(rems(0.25))
+                .border_1()
+                .border_color(c.destructive.border)
+                .bg(c.element.background)
+                .text_role(TextRole::Ui)
+                .child(dot)
+                .child(div().flex_1().child(label))
+                .when_some(elapsed, |el, elapsed| {
+                    let secs = elapsed.as_secs();
+                    el.child(
+                        Label::new(format!("{}:{:02}", secs / 60, secs % 60))
+                            .color(TextColor::Muted),
+                    )
+                })
                 .into_any_element(),
         )
     }
@@ -521,7 +659,7 @@ impl Composer {
     /// Record a voice prompt; right-click cancels.
     pub(super) fn render_mic(&mut self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
         let (icon, name, style) = match &self.voice {
-            Voice::Idle => (IconName::Mic, "Record voice prompt", ButtonStyle::Ghost),
+            Voice::Idle => (IconName::Mic, "Record voice prompt", ButtonStyle::Filled),
             Voice::Recording { .. } => (
                 IconName::Mic,
                 "Stop recording; right-click to cancel",
@@ -529,9 +667,9 @@ impl Composer {
             ),
             Voice::Transcribing { .. } => (IconName::X, "Cancel transcription", ButtonStyle::Ghost),
         };
-        let (level, elapsed) = match &self.voice {
-            Voice::Recording { recorder, .. } => (Some(recorder.level()), Some(recorder.elapsed())),
-            _ => (None, None),
+        let level = match &self.voice {
+            Voice::Recording { recorder, .. } => Some(recorder.level()),
+            _ => None,
         };
         let c = cx.theme().colors.clone();
         h_flex()
@@ -551,17 +689,11 @@ impl Composer {
             .child(
                 IconButton::new("composer-mic", icon, name)
                     .style(style)
+                    .size(ControlSize::Large)
+                    .icon_size(IconSize::Large)
                     .disabled(!enabled && matches!(self.voice, Voice::Idle))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_recording(cx))),
             )
-            .when_some(elapsed, |el, elapsed| {
-                let secs = elapsed.as_secs();
-                el.child(
-                    Label::new(format!("{}:{:02}", secs / 60, secs % 60))
-                        .role(TextRole::Caption)
-                        .color(Tone::Destructive),
-                )
-            })
             .when_some(level, |el, level| {
                 // A dot that grows with the input level.
                 let size = 4.0 + 6.0 * level.clamp(0.0, 1.0);

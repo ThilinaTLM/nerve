@@ -12,6 +12,7 @@
 mod actions;
 mod activity;
 mod composer;
+mod local_storage;
 mod markdown;
 mod notifications;
 mod panels;
@@ -38,12 +39,17 @@ use nerve_client::{
 use nerve_ui::{Assets, Theme, ThemeId};
 
 use crate::actions::Quit;
+use crate::local_storage::LocalStorage;
+
+/// The theme's key in [`LocalStorage`].
+const THEME_KEY: &str = "theme";
 use crate::shell::workspace::Workspace;
 use crate::store::Store;
 
 struct Args {
     home: PathBuf,
-    theme: ThemeId,
+    /// `--theme`, which also becomes the stored theme.
+    theme: Option<ThemeId>,
     size: (f32, f32),
     /// Only connect to a running daemon.
     attach: bool,
@@ -63,7 +69,7 @@ fn parse_args() -> Result<Args> {
     let mut attach = false;
     let mut server_main = None;
     let mut daemon_env = Vec::new();
-    let mut theme = ThemeId::NerveDark;
+    let mut theme = None;
     let mut window_size = (1280., 840.);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -80,10 +86,10 @@ fn parse_args() -> Result<Args> {
             }
             "--theme" => {
                 let key = args.next().context("--theme needs a name")?;
-                theme = ThemeId::from_key(&key).with_context(|| {
+                theme = Some(ThemeId::from_key(&key).with_context(|| {
                     let names: Vec<_> = ThemeId::ALL.iter().map(|t| t.key()).collect();
                     format!("unknown theme {key}; one of {}", names.join(", "))
-                })?;
+                })?);
             }
             "--size" => {
                 let value = args.next().context("--size needs WxH")?;
@@ -170,7 +176,17 @@ fn main() -> Result<()> {
         if let Err(e) = nerve_ui::load_fonts(cx) {
             log::error!("loading fonts: {e:#}");
         }
-        cx.set_global(Theme::new(args.theme));
+        LocalStorage::init(&args.home, cx);
+        let theme = match args.theme {
+            Some(theme) => {
+                LocalStorage::set(cx, THEME_KEY, theme.key());
+                theme
+            }
+            None => LocalStorage::get::<String>(cx, THEME_KEY)
+                .and_then(|key| ThemeId::from_key(&key))
+                .unwrap_or(ThemeId::NerveDark),
+        };
+        cx.set_global(Theme::new(theme));
         nerve_ui::text_area::bind_keys(cx);
         actions::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());

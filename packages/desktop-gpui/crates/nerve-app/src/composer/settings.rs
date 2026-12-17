@@ -69,7 +69,7 @@ impl ThinkingLevel {
             Self::Low => "Low",
             Self::Medium => "Medium",
             Self::High => "High",
-            Self::XHigh => "XHigh",
+            Self::XHigh => "Xhigh",
             Self::Max => "Max",
         }
     }
@@ -113,6 +113,47 @@ pub fn skill_kind(source: &str) -> &str {
         "user" | "project" => "file",
         other => other,
     }
+}
+
+/// A provider id as people read it (`providerDisplayName` in the web app):
+/// known brands, else title-cased tokens.
+pub fn provider_display_name(provider: &str) -> String {
+    let known = match provider {
+        "nerve-faux" => "Nerve Faux",
+        "anthropic" => "Anthropic",
+        "amazon-bedrock" => "Amazon Bedrock",
+        "deepseek" => "DeepSeek",
+        "github-copilot" => "GitHub Copilot",
+        "google" => "Google",
+        "google-vertex" => "Google Vertex",
+        "openai" => "OpenAI",
+        "openai-codex" => "OpenAI Codex",
+        "openrouter" => "OpenRouter",
+        "xai" => "xAI",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.to_string();
+    }
+    provider
+        .split(['-', '_', ' ', '/'])
+        .filter(|t| !t.is_empty())
+        .map(|token| {
+            let lower = token.to_lowercase();
+            match lower.as_str() {
+                "ai" | "api" | "aws" | "cn" | "gpt" | "ui" => lower.to_uppercase(),
+                "oauth" => "OAuth".to_string(),
+                _ => {
+                    let mut chars = lower.chars();
+                    chars
+                        .next()
+                        .map(|c| c.to_uppercase().chain(chars).collect())
+                        .unwrap_or_default()
+                }
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// RFC 6901 escaping of one pointer segment.
