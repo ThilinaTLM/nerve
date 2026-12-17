@@ -35,6 +35,7 @@ use nerve_client::{
     create_id,
 };
 
+use crate::dev::frame_stats::LoadTiming;
 use crate::transcript::Transcript;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -299,11 +300,11 @@ impl Store {
                 if let Some(thread) = self.thread_for(&notice.conversation_id, cx) {
                     thread.update(cx, |t, cx| {
                         match notice.tool_call {
-                            ConversationToolCallNoticeToolCall::ToolCall(call) => t
-                                .transcript
-                                .set_tool_state(call.id, call.provider_call_id, call.state),
+                            ConversationToolCallNoticeToolCall::ToolCall(call) => {
+                                t.transcript.set_tool_state(call);
+                            }
                             ConversationToolCallNoticeToolCall::Object { id, .. } => {
-                                t.transcript.remove_tool_state(&id)
+                                t.transcript.remove_tool_state(&id);
                             }
                         }
                         cx.notify();
@@ -620,13 +621,16 @@ impl Store {
             t.generation += 1;
             t.generation
         });
+        let timing = LoadTiming::start();
         cx.spawn(async move |this, cx| {
+            let mut timing = timing;
             let loaded = async {
                 let snapshot = client
                     .request::<ConversationGetSnapshot>(&ConversationGetSnapshotParams {
                         conversation_id: id.clone(),
                     })
                     .await?;
+                timing.snapshot_fetched();
                 let mut history: Vec<ConversationEvent> = Vec::new();
                 let mut before = None;
                 loop {
@@ -645,6 +649,7 @@ impl Store {
                         break;
                     }
                 }
+                timing.history_fetched(history.len());
                 Ok::<_, nerve_client::ClientError>((snapshot, history))
             }
             .await;
@@ -661,12 +666,10 @@ impl Store {
                                 snapshot.conversation.head_event_id.clone(),
                             );
                             for call in snapshot.tool_calls {
-                                transcript.set_tool_state(
-                                    call.id,
-                                    call.provider_call_id,
-                                    call.state,
-                                );
+                                transcript.set_tool_state(call);
                             }
+                            timing.reduced(transcript.len());
+                            t.load_timing = Some(timing);
                             t.transcript = transcript;
                             t.queue = snapshot.queue;
                             t.async_bash = snapshot.async_bash;
@@ -1001,6 +1004,8 @@ pub struct Thread {
     /// Sub-agent conversations.
     pub children: Vec<ConversationSummary>,
     pub compaction: Option<CompactionOperation>,
+    /// Load measurements until the first paint reports them (`NERVE_GPUI_FRAME_STATS`).
+    pub load_timing: Option<LoadTiming>,
     generation: u64,
 }
 
@@ -1016,7 +1021,17 @@ impl Thread {
             async_bash: Vec::new(),
             children: Vec::new(),
             compaction: None,
+            load_timing: None,
             generation: 0,
+        }
+    }
+
+    /// A loaded thread with a ready transcript, for the perf fixture.
+    pub fn loaded(id: String, transcript: Transcript) -> Self {
+        Self {
+            transcript,
+            loaded: true,
+            ..Self::new(id)
         }
     }
 

@@ -28,7 +28,7 @@ use crate::shell::panel::PanelHandle;
 use crate::store::{Connection, Store};
 use crate::views::composer::Composer;
 use crate::views::notifications::Notifications;
-use crate::views::thread_view::ThreadView;
+use crate::views::transcript::TranscriptView;
 
 /// A panel being dragged by its rail tab.
 #[derive(Clone)]
@@ -92,7 +92,7 @@ pub struct Workspace {
     pub(super) store: Entity<Store>,
     layout: Layout,
     panels: Vec<Box<dyn PanelHandle>>,
-    thread_views: HashMap<String, Entity<ThreadView>>,
+    thread_views: HashMap<String, Entity<TranscriptView>>,
     pub(super) composer: Entity<Composer>,
     menu: Option<(MenuKind, Point<Pixels>)>,
     /// A panel is being dragged: hidden docks open as drop targets.
@@ -123,8 +123,8 @@ impl Workspace {
             window.set_rem_size(px(rem));
         }
         let composer = cx.new(|cx| Composer::new(store.clone(), window, cx));
-        cx.observe(&store, |this, _, cx| {
-            this.sync_thread_views(cx);
+        cx.observe_in(&store, window, |this, _, window, cx| {
+            this.sync_thread_views(window, cx);
             if this.projects_open {
                 this.refresh_project_sections(cx);
             }
@@ -151,8 +151,8 @@ impl Workspace {
         }
     }
 
-    /// One `ThreadView` per open tab, created lazily and dropped on close.
-    fn sync_thread_views(&mut self, cx: &mut Context<Self>) {
+    /// One `TranscriptView` per open tab, created lazily and dropped on close.
+    fn sync_thread_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let threads = self.store.read(cx).threads.clone();
         let open: Vec<String> = threads.iter().map(|t| t.read(cx).id.clone()).collect();
         self.thread_views.retain(|id, _| open.contains(id));
@@ -160,7 +160,7 @@ impl Workspace {
             let id = thread.read(cx).id.clone();
             self.thread_views
                 .entry(id)
-                .or_insert_with(|| cx.new(|cx| ThreadView::new(thread, cx)));
+                .or_insert_with(|| cx.new(|cx| TranscriptView::new(thread, window, cx)));
         }
     }
 

@@ -13,6 +13,7 @@ mod actions;
 mod activity;
 mod composer;
 mod conversation_list;
+mod dev;
 mod local_storage;
 mod markdown;
 mod notifications;
@@ -172,10 +173,18 @@ fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     let args = parse_args()?;
     let target = DaemonTarget::new(args.home.clone());
-    let (owned, daemon_exit) = start_daemon(&args, &target)?.unzip();
+    let fixture = dev::fixture::Fixture::from_env();
+    let (owned, daemon_exit) = match fixture {
+        Some(_) => (None, None),
+        None => start_daemon(&args, &target)?.unzip(),
+    };
     application().with_assets(Assets).run(move |cx: &mut App| {
         if let Err(e) = nerve_ui::load_fonts(cx) {
             log::error!("loading fonts: {e:#}");
+        }
+        if let Some(fixture) = fixture {
+            dev::fixture::open(fixture, args.theme, args.size, cx);
+            return;
         }
         LocalStorage::init(&args.home, cx);
         let theme = match args.theme {
@@ -220,7 +229,8 @@ fn main() -> Result<()> {
             },
             move |window, cx| {
                 let store = cx.new(|cx| Store::new(target, daemon_exit, cx));
-                cx.new(|cx| Workspace::new(store, window, cx))
+                let workspace = cx.new(|cx| Workspace::new(store, window, cx));
+                cx.new(|cx| dev::frame_stats::StatsRoot::new(workspace, cx))
             },
         )
         .detach_and_log_err(cx);
