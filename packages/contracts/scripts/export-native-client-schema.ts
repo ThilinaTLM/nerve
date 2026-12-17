@@ -1,15 +1,14 @@
 /**
  * Exports the contracts the native (GPUI) client uses as one JSON Schema
- * document. `packages/desktop-gpui` generates its Rust types from it:
- * `pnpm --filter @nervekit/contracts schema:native-client`, then
- * `cargo run -p nerve-codegen` in packages/desktop-gpui.
+ * document, written to the path given as the first argument. The
+ * `nerve-contracts` crate's build script (packages/desktop-gpui) runs it and
+ * generates its Rust types from the output; nothing generated is checked in.
  *
  * Named schemas become `definitions`; operations map a method to the
  * definition names of its params and result.
  */
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
   operationParamsSchema,
@@ -235,15 +234,11 @@ const document = {
   definitions,
 };
 
-const output = resolve(
-  process.argv[2] ??
-    fileURLToPath(
-      new URL(
-        "../../desktop-gpui/crates/nerve-contracts/schema/contracts.schema.json",
-        import.meta.url,
-      ),
-    ),
-);
+const target = process.argv[2];
+if (!target) {
+  throw new Error("Usage: export-native-client-schema.ts <output.json>");
+}
+const output = resolve(target);
 await writeFile(output, `${JSON.stringify(document, null, 2)}\n`);
 console.log(
   `Wrote ${Object.keys(definitions).length} definitions to ${output}`,

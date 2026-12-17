@@ -186,7 +186,6 @@
   "scripts": {
     "build": "tsc -b",
     "schema:agent-configuration": "tsx scripts/export-agent-configuration-json-schema.ts",
-    "schema:native-client": "tsx scripts/export-native-client-schema.ts",
     "check": "tsc -b --pretty false",
     "test": "tsx --test \"test/**/*.test.ts\""
   },

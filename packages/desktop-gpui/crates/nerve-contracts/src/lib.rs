@@ -1,14 +1,14 @@
 //! Nerve's wire and domain contracts for Rust clients.
 //!
-//! `generated.rs` is produced from the zod schemas in `packages/contracts`;
-//! never edit it by hand. To regenerate after a contracts change:
-//!
-//! ```sh
-//! pnpm --filter @nervekit/contracts schema:native-client
-//! cd packages/desktop-gpui && cargo run -p nerve-codegen
-//! ```
+//! The types are generated at build time from the zod schemas in
+//! `packages/contracts` (see `build.rs`), so a contracts change is picked up
+//! by the next `cargo build`. Building needs Node and `pnpm install` at the
+//! repository root.
 
-mod generated;
+#[allow(clippy::all, unused, irrefutable_let_patterns)]
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/generated.rs"));
+}
 
 pub use generated::*;
 

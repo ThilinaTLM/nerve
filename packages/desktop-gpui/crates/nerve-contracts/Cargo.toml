@@ -10,3 +10,6 @@ publish.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 json-serde = "1"
+
+[build-dependencies]
+nerve-codegen = { path = "../nerve-codegen" }

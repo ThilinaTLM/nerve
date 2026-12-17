@@ -3549,6 +3549,7 @@ name = "nerve-contracts"
 version = "0.44.1"
 dependencies = [
  "json-serde",
+ "nerve-codegen",
  "serde",
  "serde_json",
 ]

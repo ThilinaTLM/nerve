@@ -23,23 +23,23 @@ It is a separate Cargo workspace because GPUI tracks the newest stable Rust (`ru
 
 | Crate             | Responsibility                                                                                                                                                                                                                                           |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nerve-contracts` | Rust types for the wire and domain contracts, generated from `packages/contracts`. Never edit `src/generated.rs`.                                                                                                                                        |
-| `nerve-codegen`   | Turns `nerve-contracts/schema/contracts.schema.json` into `generated.rs` with typify.                                                                                                                                                                    |
+| `nerve-contracts` | Rust types for the wire and domain contracts, generated at build time from `packages/contracts` (`build.rs`).                                                                                                                                            |
+| `nerve-codegen`   | Library used by that build script: turns the exported JSON Schema into Rust types with typify.                                                                                                                                                           |
 | `nerve-client`    | Daemon discovery (`daemon.json`, `secrets/daemon-token`), starting an owned daemon when none is healthy, the `/ws/conversations` session (handshake, heartbeat, reconnect), typed RPC and stream/notice delivery. No GPUI; the API is executor-agnostic. |
 | `nerve-ui`        | The design system (docs/design-system.md): semantic colour tokens derived from the ui-kit themes, rem-based sizes and type roles, Lucide icons, Outfit, `ButtonLike` and the components on it, `ContextMenu`, a multi-line `TextArea`.                   |
 | `nerve-app`       | The `nerve-gpui` binary: app state, transcript model, Markdown, the shell (title bar, docks of movable panels, centre tabs, status bar), the panels and the thread and composer views.                                                                   |
 
 ## Contracts
 
-The Rust types are generated from the zod schemas, never written by hand:
+The Rust types are generated from the zod schemas at build time, never
+written by hand or checked in. `nerve-contracts`' build script runs
+`packages/contracts/scripts/export-native-client-schema.ts` with the repo's
+`tsx` (zod → JSON Schema in `OUT_DIR`), then `nerve-codegen` (JSON Schema →
+Rust), and reruns when `packages/contracts/src` changes. So **Node and
+`pnpm install` at the repository root are prerequisites** for building the
+client.
 
-```sh
-pnpm --filter @nervekit/contracts schema:native-client   # zod → JSON Schema
-cd packages/desktop-gpui && cargo run -p nerve-codegen    # JSON Schema → Rust
-cargo run -p nerve-codegen -- --check                     # fails when generated.rs is stale
-```
-
-To use another operation or notification, add it to the lists in `packages/contracts/scripts/export-native-client-schema.ts` and regenerate. Operations get a marker type (`operations::ConversationList`) for `Client::request`, and their method is advertised as a capability automatically.
+To use another operation or notification, add it to the lists in `packages/contracts/scripts/export-native-client-schema.ts`; the next `cargo build` picks it up. Operations get a marker type (`operations::ConversationList`) for `Client::request`, and their method is advertised as a capability automatically.
 
 Codegen relaxes the schema on purpose: it drops patterns, lengths and `additionalProperties: false`, so a newer daemon can add fields and the daemon stays the validator. It also hoists inline properties of tagged-union variants into named types, because typify otherwise gives every variant's `payload` the same name. Smoke-test the types against real data with:
 

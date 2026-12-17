@@ -1,6 +1,6 @@
 [package]
 name = "nerve-codegen"
-description = "Generates nerve-contracts' Rust types from the exported contracts JSON Schema."
+description = "Generates nerve-contracts' Rust types from the exported contracts JSON Schema (used by its build script)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
