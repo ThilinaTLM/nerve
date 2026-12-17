@@ -1,6 +1,6 @@
 # Markdown sample
 
-A paragraph with **strong text**, *emphasis*, ***both***, ~~strikethrough~~ and `inline code`. It also has a [web link](https://example.com/docs), an autolink <https://nerve.dev>, and a [local file](/home/tlm/Projects/nerve/README.md:12) link.
+A paragraph with **strong text**, _emphasis_, _**both**_, ~~strikethrough~~ and `inline code`. It also has a [web link](https://example.com/docs), an autolink <https://nerve.dev>, and a [local file](/home/tlm/Projects/nerve/README.md:12) link.
 A soft break stays on the line.  
 A hard break starts a new one.
 
@@ -35,16 +35,16 @@ A hard break starts a new one.
 
 ## Table
 
-| Tool  | Status  | Notes                                  |
-| ----- | :-----: | -------------------------------------: |
-| read  | done    | Reads a file                           |
-| bash  | running | Runs a command in the project          |
-| edit  | failed  | `old_text` did not match               |
+| Tool | Status  |                         Notes |
+| ---- | :-----: | ----------------------------: |
+| read |  done   |                  Reads a file |
+| bash | running | Runs a command in the project |
+| edit | failed  |      `old_text` did not match |
 
-| Column A | Column B | Column C | Column D | Column E | Column F |
-| -------- | -------- | -------- | -------- | -------- | -------- |
-| A very long cell that keeps going and going so the table is wider than the message | second | third | fourth | fifth | sixth |
-| short | short | short | short | short | short |
+| Column A                                                                           | Column B | Column C | Column D | Column E | Column F |
+| ---------------------------------------------------------------------------------- | -------- | -------- | -------- | -------- | -------- |
+| A very long cell that keeps going and going so the table is wider than the message | second   | third    | fourth   | fifth    | sixth    |
+| short                                                                              | short    | short    | short    | short    | short    |
 
 ## Code
 
@@ -57,7 +57,10 @@ fn main() {
 ```
 
 ```typescript
-interface User { id: number; name?: string }
+interface User {
+  id: number;
+  name?: string;
+}
 export async function load(id: number): Promise<User> {
   const res = await fetch(`/api/users/${id}`);
   return (await res.json()) as User;

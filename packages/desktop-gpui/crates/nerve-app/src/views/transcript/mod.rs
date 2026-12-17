@@ -4,7 +4,9 @@
 
 mod activity;
 mod cache;
+mod fold;
 mod latest;
+mod menu;
 mod messages;
 mod notices;
 mod rows;
@@ -12,9 +14,12 @@ mod scroll;
 mod tools;
 
 pub use latest::{JumpToLatest, LatestLink};
+pub use menu::install_menu_host;
 pub use messages::install_message_host;
+pub use tools::ExtensionTools;
+pub use tools::install_subagent_host;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FollowMode, Global,
@@ -27,6 +32,7 @@ use nerve_ui::prelude::*;
 use crate::dev::frame_stats;
 use crate::store::Thread;
 use crate::transcript::RowChange;
+use crate::transcript::fold::FoldedRows;
 use crate::transcript::rows::RowKey;
 
 use cache::RowCache;
@@ -84,11 +90,19 @@ pub struct TranscriptView {
     /// touch the draft rows after them.
     keys: Vec<RowKey>,
     cache: RowCache,
+    /// The transcript's rows with tool folds applied: what the list shows.
+    folded: FoldedRows,
+    /// Origin of the folding clock.
+    clock: Instant,
+    /// The timer that takes the next member into its fold.
+    absorb_task: Option<(RowKey, i64, Task<()>)>,
     scroll: ScrollController,
     focus: FocusHandle,
     /// Whether "Jump to latest" is offered; the composer shows the button.
     latest: Entity<LatestLink>,
     latest_wake: Option<Task<()>>,
+    /// This view, for handlers that run outside it (row remeasures).
+    weak: gpui::WeakEntity<Self>,
     /// Where the reader left this conversation, applied once rows arrive.
     pending_restore: Option<scroll::Remembered>,
     /// A frame is pending since a live change notified the view.
@@ -98,6 +112,9 @@ pub struct TranscriptView {
     _observe: Subscription,
     _release: Subscription,
     _jump: Subscription,
+    /// The transcript menu (`menu.rs`) and the handler rows open it with.
+    menu: menu::MenuState,
+    open_menu: menu::OpenMenu,
 }
 
 impl TranscriptView {
@@ -139,12 +156,7 @@ impl TranscriptView {
             let saved = SavedList {
                 conversation_id: thread.id.clone(),
                 state: this.list_state.clone(),
-                keys: thread
-                    .transcript
-                    .rows()
-                    .iter()
-                    .map(|r| r.key.clone())
-                    .collect(),
+                keys: this.folded.keys(),
                 len: this.len,
             };
             cx.default_global::<SavedLists>().put(saved);
@@ -161,17 +173,23 @@ impl TranscriptView {
             focus: cx.focus_handle(),
             latest,
             latest_wake: None,
+            weak: cx.weak_entity(),
             pending_restore,
             list_state,
             epoch: 0,
             len,
             keys,
             cache: RowCache::default(),
+            folded: FoldedRows::default(),
+            clock: Instant::now(),
+            absorb_task: None,
             frame_pending: false,
             dirty_in_frame: false,
             _observe: observe,
             _release: release,
             _jump: jump,
+            menu: menu::MenuState::new(cx),
+            open_menu: menu::opener(cx.weak_entity()),
         };
         view.sync(window, cx);
         view
@@ -200,18 +218,37 @@ impl TranscriptView {
         });
         if epoch != self.epoch {
             self.reload(epoch, cx);
+            self.schedule_absorb(cx);
             cx.notify();
             return;
         }
-        let removed = changes
-            .iter()
-            .any(|c| matches!(c, RowChange::Splice { range, .. } if !range.is_empty()));
+        let now = self.fold_now();
+        let changes = {
+            let transcript = &self.thread.read(cx).transcript;
+            self.folded
+                .apply(transcript.rows(), &changes, transcript.running(), now)
+        };
+        self.apply_shown_changes(&changes, cx);
+        self.schedule_absorb(cx);
+        if changes.is_empty() || !live_only {
+            cx.notify();
+        } else {
+            self.notify_once_per_frame(window, cx);
+        }
+    }
+
+    /// Applies changes of the shown rows to the list and the row cache.
+    fn apply_shown_changes(&mut self, changes: &[RowChange], cx: &mut Context<Self>) {
+        let mut spliced = false;
+        let mut removed = false;
         let mut last_updated = None;
-        for change in &changes {
+        for change in changes {
             match change {
                 RowChange::Splice { range, count } => {
                     self.list_state.splice(range.clone(), *count);
                     self.len = self.len - range.len() + count;
+                    spliced = true;
+                    removed |= !range.is_empty();
                 }
                 RowChange::Updated(ix) if last_updated != Some(*ix) => {
                     self.list_state.remeasure_items(*ix..*ix + 1);
@@ -222,23 +259,52 @@ impl TranscriptView {
         }
         if removed {
             let transcript = &self.thread.read(cx).transcript;
-            self.cache.retain_rows(transcript);
+            self.cache.retain_rows(transcript, &self.folded);
         }
-        if !live_only {
-            self.keys = self
-                .thread
-                .read(cx)
-                .transcript
-                .rows()
-                .iter()
-                .map(|r| r.key.clone())
-                .collect();
+        if spliced {
+            self.keys = self.folded.keys();
         }
-        if changes.is_empty() || !live_only {
-            cx.notify();
-        } else {
-            self.notify_once_per_frame(window, cx);
+    }
+
+    /// Milliseconds on the folding clock.
+    fn fold_now(&self) -> i64 {
+        self.clock.elapsed().as_millis() as i64
+    }
+
+    /// Arms the timer for the next member due to join its fold.
+    fn schedule_absorb(&mut self, cx: &mut Context<Self>) {
+        let Some((key, at)) = self.folded.next_absorb().cloned() else {
+            self.absorb_task = None;
+            return;
+        };
+        if self
+            .absorb_task
+            .as_ref()
+            .is_some_and(|(k, a, _)| *k == key && *a == at)
+        {
+            return;
         }
+        let delay = Duration::from_millis((at - self.fold_now()).max(0) as u64);
+        let admit = key.clone();
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            this.update(cx, |this, cx| this.absorb(admit, cx)).ok();
+        });
+        self.absorb_task = Some((key, at, task));
+    }
+
+    /// Takes `key` into its fold.
+    fn absorb(&mut self, key: RowKey, cx: &mut Context<Self>) {
+        self.absorb_task = None;
+        let now = self.fold_now();
+        let changes = {
+            let transcript = &self.thread.read(cx).transcript;
+            self.folded
+                .admit(key, transcript.rows(), transcript.running(), now)
+        };
+        self.apply_shown_changes(&changes, cx);
+        self.schedule_absorb(cx);
+        cx.notify();
     }
 
     /// The first live change of a frame notifies at once; the rest wait for
@@ -261,8 +327,11 @@ impl TranscriptView {
     /// A different transcript was loaded: keep the heights of the leading
     /// rows that are still there, replace the rest.
     fn reload(&mut self, epoch: u64, cx: &mut Context<Self>) {
+        let now = self.fold_now();
         let transcript = &self.thread.read(cx).transcript;
-        let keys: Vec<RowKey> = transcript.rows().iter().map(|r| r.key.clone()).collect();
+        self.folded
+            .refold(transcript.rows(), transcript.running(), now);
+        let keys = self.folded.keys();
         let common = keys
             .iter()
             .zip(&self.keys)
@@ -270,7 +339,14 @@ impl TranscriptView {
             .count();
         self.list_state
             .splice(common..self.len, keys.len() - common);
-        self.len = keys.len();
+        // A fold keeps its key (its first member) when the branch changes
+        // inside it, so its height may not hold.
+        for (ix, key) in keys[..common].iter().enumerate() {
+            if matches!(key, RowKey::Fold { .. }) {
+                self.list_state.remeasure_items(ix..ix + 1);
+            }
+        }
+        self.len = self.folded.len();
         self.keys = keys;
         self.cache.load(transcript.rows());
         self.epoch = epoch;
@@ -283,16 +359,20 @@ impl TranscriptView {
 
     fn render_row(&mut self, ix: usize, window: &mut Window, cx: &mut App) -> AnyElement {
         frame_stats::count_row_render();
-        let Some(row) = self.thread.read(cx).transcript.row(ix) else {
+        let Some(row) = self.folded.row(ix, self.thread.read(cx).transcript.rows()) else {
             return div().into_any_element();
         };
+        let now = self.fold_now();
         let ctx = rows::RowContext {
+            absorbing: self.folded.absorbing(now).cloned(),
+            list: self.list_state.clone(),
             settled: self.settled_handler(&row.key),
             cwd: self.thread.read(cx).working_directory.clone().into(),
             conversation_id: self.thread.read(cx).id.clone().into(),
         };
         let state = self.cache.state(&row);
-        rows::render_row(&row, ix, state, &ctx, window, cx)
+        let element = rows::render_row(&row, ix, state, &ctx, window, cx);
+        menu::with_menu(element, row, &self.open_menu)
     }
 
     /// Remeasures the row with `key` once a height animation inside it comes
@@ -300,13 +380,13 @@ impl TranscriptView {
     /// right. Looked up by key: the row's index may have moved meanwhile.
     fn settled_handler(&self, key: &RowKey) -> rows::Settled {
         let list = self.list_state.clone();
-        let thread = self.thread.downgrade();
+        let view = self.weak.clone();
         let key = key.clone();
         std::rc::Rc::new(move |_, cx| {
-            let Some(thread) = thread.upgrade() else {
+            let Some(view) = view.upgrade() else {
                 return;
             };
-            if let Some(ix) = thread.read(cx).transcript.index_of(&key) {
+            if let Some(ix) = view.read(cx).folded.index_of(&key) {
                 list.remeasure_items(ix..ix + 1);
             }
         })
@@ -429,6 +509,7 @@ impl Render for TranscriptView {
                 "transcript-scrollbar",
                 self.list_state.clone(),
             ))
+            .children(self.menu_overlay(cx))
             .into_any_element()
     }
 }

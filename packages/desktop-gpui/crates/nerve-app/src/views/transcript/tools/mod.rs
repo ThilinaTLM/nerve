@@ -10,13 +10,22 @@
 //! and in the section renderers (grep rows, ls entries, diffs, ...).
 
 mod ansi;
+mod approval;
+mod artifacts;
+mod ask_user;
 mod card;
 mod details;
+mod extension;
 mod image;
+mod interactive;
 mod output;
+mod plan;
 pub mod presentation;
+mod python;
+mod quick_script;
 mod sections;
 mod skeleton;
+mod subagent;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -31,10 +40,12 @@ use nerve_ui::prelude::*;
 
 pub use card::{CardAction, CardGlyph, Chip, GlyphSpec, OpenTarget, PrimaryArg, ToolCard};
 pub(super) use card::{TOGGLE_GROUP, expand_badge};
+pub use extension::ExtensionTools;
 pub use output::{Direction, OutputBlock, OutputKind};
 pub use skeleton::{Skeleton, SkeletonVariant};
+pub use subagent::install_subagent_host;
 
-use presentation::{Glyph, PresentCtx, ResultMode, ToolPresentation, VisualStage};
+use presentation::{Glyph, PresentCtx, ResultMode, ToolPresentation, ToolView, VisualStage};
 
 use crate::transcript::ToolStatus;
 use crate::transcript::rows::ToolRow;
@@ -161,6 +172,8 @@ fn now_ms() -> i64 {
 struct CardState {
     /// The presentation for `(row version, queued_visible)`.
     cached: Option<(u64, bool, Rc<ToolPresentation>)>,
+    /// The extension tool catalog the presentation was made with.
+    catalog: u64,
     /// When the call was first seen approved and waiting.
     pending_since: Option<Instant>,
     /// The card showed its executing skeleton: the result fades in.
@@ -186,6 +199,11 @@ pub fn render(row: &ToolRow, ctx: &ToolContext, window: &mut Window, cx: &mut Ap
         |_, _| CardState::default(),
     );
     let now = Instant::now();
+    // An extension tool presents with the view it declares (`tool.list`).
+    let declared = (!presentation::arguments::is_core_tool(&row.name))
+        .then(|| extension::ExtensionTools::declared(&row.name, cx))
+        .flatten();
+    let catalog = extension::ExtensionTools::generation(cx);
     let (pres, queued_pending, showed_skeleton) = state.update(cx, |state, _| {
         let queued_visible = if row.status == ToolStatus::Pending {
             let since = *state.pending_since.get_or_insert(now);
@@ -196,7 +214,9 @@ pub fn render(row: &ToolRow, ctx: &ToolContext, window: &mut Window, cx: &mut Ap
         };
         let pres = match &state.cached {
             Some((version, queued, pres))
-                if *version == ctx.version && *queued == queued_visible =>
+                if *version == ctx.version
+                    && *queued == queued_visible
+                    && state.catalog == catalog =>
             {
                 pres.clone()
             }
@@ -206,8 +226,10 @@ pub fn render(row: &ToolRow, ctx: &ToolContext, window: &mut Window, cx: &mut Ap
                     &PresentCtx {
                         cwd: &ctx.cwd,
                         queued_visible,
+                        extension: declared.as_deref(),
                     },
                 ));
+                state.catalog = catalog;
                 state.cached = Some((ctx.version, queued_visible, pres.clone()));
                 pres
             }
@@ -246,7 +268,34 @@ pub fn render(row: &ToolRow, ctx: &ToolContext, window: &mut Window, cx: &mut Ap
             state.update(cx, |state, _| state.tick = Some(task));
         }
     }
-    render_card(row, &pres, ctx, showed_skeleton, view, cx)
+    let custom = interactive::parts(row, &pres, ctx, view, window, cx);
+    render_card(row, &pres, ctx, showed_skeleton, custom, view, cx)
+}
+
+/// Result sections a tool's own view renders: `(true, parts)` replaces the
+/// shared result sections, `(false, parts)` follows them.
+fn view_result(
+    row: &ToolRow,
+    pres: &ToolPresentation,
+    id: &str,
+    view: EntityId,
+    cx: &App,
+) -> (bool, Vec<AnyElement>) {
+    if pres.sections.result_mode != ResultMode::Output {
+        return (false, Vec::new());
+    }
+    match &pres.view {
+        ToolView::QuickScript(v) => (
+            true,
+            quick_script::render(id, v, row.status, false, view, cx),
+        ),
+        ToolView::Extension(v) => (
+            true,
+            extension::render(id, v, row.status == ToolStatus::Completed, false, cx),
+        ),
+        ToolView::Python(v) => (false, python::render(id, v, cx)),
+        _ => (false, Vec::new()),
+    }
 }
 
 fn render_card(
@@ -254,6 +303,7 @@ fn render_card(
     pres: &Rc<ToolPresentation>,
     ctx: &ToolContext,
     result_enters: bool,
+    custom: Option<interactive::Parts>,
     view: EntityId,
     cx: &mut App,
 ) -> AnyElement {
@@ -272,9 +322,13 @@ fn render_card(
     let result_mode = pres.sections.result_mode;
     let argument_count = usize::from(pres.sections.argument_visible).min(pres.body.len());
     let mut sheet: Vec<AnyElement> = Vec::new();
+    let (view_replaces, view_parts) = view_result(row, pres, id, view, cx);
     for (ix, section) in pres.body.iter().enumerate() {
-        let parts = sections::render(id, ix, section, false, cx);
         let is_result = ix >= argument_count;
+        if is_result && view_replaces {
+            continue;
+        }
+        let parts = sections::render(id, ix, section, false, cx);
         for (part_ix, part) in parts.into_iter().enumerate() {
             if is_result && result_enters {
                 sheet.push(
@@ -289,6 +343,18 @@ fn render_card(
                 sheet.push(part);
             }
         }
+    }
+    for (part_ix, part) in view_parts.into_iter().enumerate() {
+        sheet.push(if result_enters {
+            Presence::new(ElementId::Name(
+                format!("result:{id}:view:{part_ix}").into(),
+            ))
+            .enter(true)
+            .child(part)
+            .into_any_element()
+        } else {
+            part
+        });
     }
     if result_mode == ResultMode::Placeholder
         && let Some(placeholder) = pres.skeleton
@@ -314,11 +380,8 @@ fn render_card(
     {
         sheet.push(card::error_section(error.clone(), cx));
     }
-    card = card.sections(sheet);
-
-    if pres.sections.footer_visible {
-        card = card.meta(pres.footer_chips(now_ms()).into_iter().map(card_chip));
-    }
+    // Sheet and footer chips; interactive views and pending decisions.
+    card = interactive::finish(card, sheet, custom, row, pres, id, view, cx);
     if pres.can_view_details {
         let row = row.clone();
         let pres = pres.clone();

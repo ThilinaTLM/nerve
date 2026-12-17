@@ -27,8 +27,9 @@ pub enum RowKey {
         index: u32,
     },
     Tool(ToolKey),
+    /// A fold of settled calls and reasoning, keyed by its first member.
     Fold {
-        first: ToolKey,
+        first: Box<RowKey>,
     },
     Queued {
         input_id: String,
@@ -123,10 +124,13 @@ pub struct QueuedState {
     pub waiting: bool,
 }
 
-/// A run of settled tool calls shown as one row (behaviour: `fold.rs`).
+/// A run of settled tool calls and finished reasoning shown as one row
+/// (behaviour: `fold.rs`). Folds are made by `FoldedRows`, never by the
+/// reducer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FoldSummary {
-    pub calls: Vec<ToolKey>,
+    /// The member rows (tool calls and thinking groups), in order.
+    pub members: Vec<std::rc::Rc<Row>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

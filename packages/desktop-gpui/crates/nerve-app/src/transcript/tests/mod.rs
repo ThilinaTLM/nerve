@@ -555,3 +555,116 @@ fn clearing_live_state_drops_the_drafts() {
     );
     assert_eq!(transcript.len(), 1);
 }
+
+#[test]
+fn rows_anchor_to_their_stored_event() {
+    let mut transcript = with_user();
+    transcript.append(assistant(
+        "evt_2",
+        2,
+        "evt_1",
+        json!([{ "type": "text", "text": "Looking" }, bash_call("call_1")]),
+    ));
+    let anchor = |ix: usize, transcript: &Transcript| {
+        transcript
+            .anchor(&transcript.rows()[ix].key)
+            .map(|a| (a.event_id.clone(), a.previous_event_id.clone()))
+    };
+    assert_eq!(anchor(0, &transcript), Some(("evt_1".into(), None)));
+    assert_eq!(
+        anchor(1, &transcript),
+        Some(("evt_2".into(), Some("evt_1".into())))
+    );
+    // An open call anchors to its assistant message, a settled one to its
+    // response (the web's `anchorEntryId`).
+    assert_eq!(
+        anchor(2, &transcript),
+        Some(("evt_2".into(), Some("evt_1".into())))
+    );
+    transcript.append(response(
+        "evt_3",
+        3,
+        "evt_2",
+        Some("call_1"),
+        "tool_1",
+        "completed",
+    ));
+    assert_eq!(
+        anchor(2, &transcript),
+        Some(("evt_3".into(), Some("evt_2".into())))
+    );
+    // Drafts have no stored event.
+    transcript.apply_live(text_delta("turn_2", 0, "Hel"));
+    assert_eq!(anchor(3, &transcript), None);
+}
+
+#[test]
+fn anchors_skip_hidden_cache_refreshes() {
+    let warm = system(
+        "evt_2",
+        2,
+        "evt_1",
+        json!({ "subtype": "cache_warm", "api": "x", "provider": "p", "model": "m",
+                "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
+                           "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } } }),
+    );
+    let mut transcript = with_user();
+    transcript.append(warm);
+    transcript.append(user("evt_3", 3, Some("evt_2"), "again"));
+    let last = transcript.rows().last().expect("user row");
+    let anchor = transcript.anchor(&last.key).expect("stored");
+    assert_eq!(anchor.event_id, "evt_3");
+    assert_eq!(anchor.previous_event_id.as_deref(), Some("evt_1"));
+}
+
+#[test]
+fn a_loaded_call_that_never_ran_has_no_row() {
+    // A fork copies the path, including calls that never got a response.
+    // The web builds cards only from responses and snapshot calls.
+    let history = vec![
+        assistant(
+            "evt_2",
+            2,
+            "evt_1",
+            json!([
+                bash_call("answered"),
+                bash_call("open"),
+                bash_call("orphan")
+            ]),
+        ),
+        user("evt_1", 1, None, "hi"),
+    ];
+    let mut with_response = history.clone();
+    with_response.insert(
+        0,
+        response("evt_3", 3, "evt_2", Some("answered"), "rec_1", "completed"),
+    );
+    let transcript = Transcript::loaded(
+        with_response,
+        Some("evt_3".into()),
+        vec![tool_call("rec_2", Some("open"), "running")],
+    );
+    let names: Vec<_> = transcript
+        .rows()
+        .iter()
+        .filter_map(|r| match &r.kind {
+            RowKind::Tool(t) => Some(t.key.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            ToolKey::Provider("answered".into()),
+            ToolKey::Provider("open".into())
+        ]
+    );
+    // Live, the assistant message arrives before the call's state.
+    let mut live = Transcript::loaded(
+        vec![user("evt_1", 1, None, "hi")],
+        Some("evt_1".into()),
+        Vec::new(),
+    );
+    live.append(assistant("evt_2", 2, "evt_1", json!([bash_call("fresh")])));
+    assert!(matches!(live.rows().last().unwrap().kind, RowKind::Tool(_)));
+}

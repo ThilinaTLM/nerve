@@ -21,7 +21,11 @@ pub mod activity;
 pub mod args;
 pub mod arguments;
 pub mod chips;
+pub mod extension;
+pub mod interactive;
 pub mod paths;
+pub mod python;
+pub mod quick_script;
 pub mod result;
 pub mod reveal;
 pub mod summary;
@@ -57,6 +61,9 @@ pub struct PresentCtx<'a> {
     /// The call has been queued long enough to show as queued
     /// ([`activity::QUEUED_INDICATOR_DELAY_MS`]); otherwise it reads as running.
     pub queued_visible: bool,
+    /// The view the call's tool declares, when an extension contributes it
+    /// (`tool.list`).
+    pub extension: Option<&'a extension::ExtensionToolDecl>,
 }
 
 /// One block of a card body, in display order.
@@ -176,10 +183,10 @@ fn preview_text(value: &Value) -> String {
     }
 }
 
-fn kind_of(row: &ToolRow, view: &ToolView) -> ToolKind {
+fn kind_of(row: &ToolRow, view: &ToolView, declared: bool) -> ToolKind {
     if is_core_tool(&row.name) {
         ToolKind::Core
-    } else if matches!(view, ToolView::Extension(_)) {
+    } else if declared || matches!(view, ToolView::Extension(_)) {
         ToolKind::Extension
     } else {
         ToolKind::Unknown
@@ -523,9 +530,29 @@ fn push_output(
 
 /// Everything a card needs for `row`.
 pub fn present(row: &ToolRow, ctx: &PresentCtx) -> ToolPresentation {
-    let view = parse_tool_view(&ParseInput { row, cwd: ctx.cwd });
-    let kind = kind_of(row, &view);
+    let mut view = parse_tool_view(&ParseInput { row, cwd: ctx.cwd });
+    let declared = ctx.extension.filter(|_| !is_core_tool(&row.name));
+    // A declared tool's call without a stored result: its live sections.
+    if let Some(decl) = declared
+        && matches!(view, ToolView::Generic(_))
+        && result::parse_tool_result(&row.result_preview).is_none()
+    {
+        view = ToolView::Extension(extension::pending_view(
+            &row.name,
+            decl,
+            row.status == ToolStatus::Running,
+            &row.live_output,
+        ));
+    }
+    let kind = kind_of(row, &view, declared.is_some());
     let source = ArgSource::new(None, row.partial_args.as_deref(), &raw_args(row));
+    let present_arguments = |name: &str, kind, source: &ArgSource, stage, cwd: &str| {
+        if kind == ToolKind::Extension {
+            extension::arguments(source, stage, cwd, declared)
+        } else {
+            present_arguments(name, kind, source, stage, cwd)
+        }
+    };
     let drafting = row.status == ToolStatus::Drafting;
     let stage = visual_stage(row);
     let visible = visible_stage(stage, ctx.queued_visible);

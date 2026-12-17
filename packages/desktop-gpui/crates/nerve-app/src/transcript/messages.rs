@@ -141,6 +141,13 @@ pub(super) struct MessageState {
     tasks: HashMap<RowKey, (String, TaskNotice)>,
 }
 
+impl MessageState {
+    /// The conversation is running or waiting (tool folds keep recent calls).
+    pub(super) fn running(&self) -> bool {
+        self.ctx.running
+    }
+}
+
 /// A user message carries its queued prompt's key, so delivery keeps the row.
 fn user_key(id: &str, input_id: Option<&str>) -> RowKey {
     match input_id {
@@ -318,6 +325,7 @@ impl Transcript {
             attempt: p["retry"]["attempt"].as_u64(),
             max_retries: p["retry"]["maxAttempts"].as_u64(),
         };
+        self.run_ids.insert(event_key(id, 0), run);
         vec![(
             event_key(id, 0),
             RowKind::RunStatus(run_status_notice(&notice)),

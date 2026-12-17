@@ -80,6 +80,10 @@ pub fn open(fixture: Fixture, theme: Option<ThemeId>, window_size: (f32, f32), c
                     history.len() as u64 + 1,
                     head.clone(),
                 );
+                crate::views::transcript::ExtensionTools::install(
+                    &super::fixture_scripts::tool_list(),
+                    cx,
+                );
             }
             eprintln!(
                 "fixture: {} rows from {} events in {:.1} ms",
@@ -89,6 +93,7 @@ pub fn open(fixture: Fixture, theme: Option<ThemeId>, window_size: (f32, f32), c
             );
             let thread = cx.new(|_| Thread::loaded(CONVERSATION.into(), transcript));
             super::fixture_messages::apply(&thread, cx);
+            super::fixture_folds::apply(&thread, cx);
             let view = cx.new(|cx| TranscriptView::new(thread.clone(), window, cx));
             if fixture.stream {
                 let simulation = Simulation::new(history.len() as u64 + 1, head);

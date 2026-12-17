@@ -479,23 +479,23 @@ Every row kind and tool view has a gpui-qa screenshot next to the web app's, sav
 
 Release build, 1320×860, software rendering in a private Xvfb (draw times are CPU-side layout and paint, without GPU submit). Fixture: `NERVE_GPUI_FIXTURE=2000 NERVE_GPUI_FIXTURE_STREAM=1 NERVE_GPUI_FRAME_STATS=1`, 2002 rows built from 1716 events in 17 ms. Filmstrip of streaming: `.nerve/tmp/transcript/wp0/stream.frames.png`.
 
-| Metric (2 s windows, ~30 s)    | Value                                                                  |
-| ------------------------------ | ---------------------------------------------------------------------- |
-| Draw time p50                  | 0.8–1.4 ms                                                             |
-| Draw time p95                  | 1.1–3.8 ms (one window 6.3 ms)                                         |
-| Draw time max                  | ≤ 13 ms steady; 39–61 ms in the first window only                     |
-| Draws = TranscriptView renders | 7–40 per s while streaming (every draw re-renders the view)            |
-| Rows built per s               | 70–370 (about 14 visible rows per render)                              |
+| Metric (2 s windows, ~30 s)    | Value                                                       |
+| ------------------------------ | ----------------------------------------------------------- |
+| Draw time p50                  | 0.8–1.4 ms                                                  |
+| Draw time p95                  | 1.1–3.8 ms (one window 6.3 ms)                              |
+| Draw time max                  | ≤ 13 ms steady; 39–61 ms in the first window only           |
+| Draws = TranscriptView renders | 7–40 per s while streaming (every draw re-renders the view) |
+| Rows built per s               | 70–370 (about 14 visible rows per render)                   |
 
 The first-window outlier is startup: first layout of the list and font/glyph warm-up, not streaming. Later windows stay under 13 ms.
 
 Load time (`load-timing:` line), slot 4, on real data:
 
-| Conversation (head path)                      | Snapshot | History fetch | Reduction | First paint | Total  |
-| --------------------------------------------- | -------- | ------------- | --------- | ----------- | ------ |
-| "Which one is more calm…" (1388 events, 1041 rows) | 6 ms     | 116 ms        | 3.5 ms    | 43 ms       | 169 ms |
-| "Review their output yourself" (476 events)   | 24 ms    | 35 ms         | 0.9 ms    | 42 ms       | 102 ms |
-| "embedded MPV player…" (314 events)           | 451 ms (cold) | 175 ms   | 1.6 ms    | 77 ms       | 705 ms |
+| Conversation (head path)                           | Snapshot      | History fetch | Reduction | First paint | Total  |
+| -------------------------------------------------- | ------------- | ------------- | --------- | ----------- | ------ |
+| "Which one is more calm…" (1388 events, 1041 rows) | 6 ms          | 116 ms        | 3.5 ms    | 43 ms       | 169 ms |
+| "Review their output yourself" (476 events)        | 24 ms         | 35 ms         | 0.9 ms    | 42 ms       | 102 ms |
+| "embedded MPV player…" (314 events)                | 451 ms (cold) | 175 ms        | 1.6 ms    | 77 ms       | 705 ms |
 
 First paint stays far below 1 s, so no tail-first loading follow-up is needed; the cold-connection snapshot dominates the slowest case.
 

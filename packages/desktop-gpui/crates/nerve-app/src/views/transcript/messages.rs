@@ -254,6 +254,20 @@ pub struct MessageState {
     skin: CrossfadeState<bool>,
     /// A thinking group that streamed in this session starts open.
     streamed: bool,
+    /// Shown as a member of a tool fold: no padding of its own, the fold
+    /// spaces its members (`ThinkingGroup` with `onCollapsedChange`).
+    pub in_fold: bool,
+}
+
+impl MessageState {
+    /// A thinking group shown open, as it was while it streamed (the copy a
+    /// tool fold shrinks away as it takes the group in).
+    pub fn opened() -> Self {
+        Self {
+            streamed: true,
+            ..Self::default()
+        }
+    }
 }
 
 /// Paced Markdown for `text` while it streams in, or `None` when nothing is
@@ -665,10 +679,11 @@ pub fn thinking_group(
         after(window, cx);
     })
     .child(div().w_full().pt_1().pb_2().child(content));
+    let in_fold = state.in_fold;
     v_flex()
         .w_full()
         .min_w_0()
-        .py_1p5()
+        .when(!in_fold, |el| el.py_1p5())
         .child(header)
         .child(body)
         .into_any_element()

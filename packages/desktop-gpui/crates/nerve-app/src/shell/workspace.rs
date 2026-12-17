@@ -124,6 +124,8 @@ impl Workspace {
         }
         let composer = cx.new(|cx| Composer::new(store.clone(), window, cx));
         crate::views::transcript::install_message_host(store.clone(), composer.downgrade(), cx);
+        crate::views::transcript::install_menu_host(store.clone(), composer.downgrade(), cx);
+        crate::views::transcript::install_subagent_host(&store, cx);
         cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_thread_views(window, cx);
             if this.projects_open {
@@ -725,6 +727,7 @@ impl Workspace {
 
     fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
+        let fork = fork_status(&self.store, cx);
         let store = self.store.read(cx);
         let (tone, label) = match &store.connection {
             Connection::Connected => (Tone::Success, "Connected"),
@@ -766,6 +769,7 @@ impl Workspace {
                         ),
                 )
             })
+            .children(fork)
             .when(needs_you > 0, |el| {
                 el.child(
                     Button::new("status-needs-you", format!("{needs_you} need you"))
@@ -903,6 +907,43 @@ impl Workspace {
             .into_any_element(),
         )
     }
+}
+
+/// Forks in flight ("Forking conversation…"), then a fork that finished
+/// while its source was out of view, offered to open. The web shows both as
+/// toasts; this app has none (design-system.md), so the status bar carries
+/// the progress, as it does for runs.
+fn fork_status(store: &Entity<Store>, cx: &mut Context<Workspace>) -> Option<AnyElement> {
+    let store = store.read(cx);
+    if !store.forking.is_empty() {
+        return Some(
+            h_flex()
+                .id("status-forking")
+                .role(Role::Status)
+                .gap_1()
+                .px_1p5()
+                .child(Spinner::new().size(IconSize::XSmall).color(Tone::Info))
+                .child(
+                    Label::new("Forking conversation…")
+                        .role(TextRole::Caption)
+                        .color(TextColor::Muted),
+                )
+                .into_any_element(),
+        );
+    }
+    let (_, title) = store.forked.as_ref()?;
+    let label = format!("Forked to «{title}»");
+    Some(
+        Button::new("status-forked", label)
+            .icon(IconName::GitFork)
+            .size(ControlSize::Compact)
+            .style(ButtonStyle::Tinted(Tone::Success))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.store.update(cx, |s, cx| s.open_forked(cx));
+                window.focus(&this.composer.focus_handle(cx), cx);
+            }))
+            .into_any_element(),
+    )
 }
 
 /// Centre tab width; long titles truncate.

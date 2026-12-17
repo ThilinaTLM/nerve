@@ -16,6 +16,7 @@ use nerve_client::contracts::operations::{
 use nerve_client::contracts::operations::{
     ConversationCancelCompaction, ConversationContinue, ConversationRetryResponse,
 };
+use nerve_client::contracts::operations::{ConversationFork, ConversationSelectHead};
 use nerve_client::contracts::{
     AgentConfigurationChangedNotice, AsyncBash, CompactionOperation, ConversationAsyncBashNotice,
     ConversationCompactionNotice, ConversationDefaultsChangedNotice, ConversationQueueNotice,
@@ -33,6 +34,7 @@ use nerve_client::contracts::{
     ConversationToolCallNotice, ConversationToolCallNoticeToolCall, InputSubmitParams,
     InputSubmitParamsSource, Notice, Project, ProjectCreateParams, ProjectListParams,
 };
+use nerve_client::contracts::{ConversationForkParams, ConversationSelectHeadParams};
 use nerve_client::{
     Channel, Client, ClientEvent, DaemonTarget, StreamCursor, StreamEvent, conversation_stream,
     create_id,
@@ -40,6 +42,9 @@ use nerve_client::{
 
 use crate::dev::frame_stats::LoadTiming;
 use crate::transcript::{RunContext, Transcript};
+
+/// How long the status bar offers a fork that finished out of view.
+const FORKED_OFFER: std::time::Duration = std::time::Duration::from_secs(8);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Connection {
@@ -70,6 +75,14 @@ pub struct Store {
     /// The user's home directory, for `~` paths.
     pub home: Option<String>,
     pub sending: bool,
+    /// Source conversations with a fork in flight. A second fork of the same
+    /// source is ignored until the first ends, and their history actions
+    /// stay locked meanwhile (the web's `isForking`).
+    pub forking: std::collections::HashSet<String>,
+    /// A fork that finished while its source was not in view: the status
+    /// bar offers to open it for a while (id, title).
+    pub forked: Option<(String, String)>,
+    forked_clear: Option<Task<()>>,
     pub error: Option<String>,
     /// Set when the daemon this app started has exited.
     pub daemon_exit: Option<String>,
@@ -133,6 +146,54 @@ impl DaemonAccess {
                 .await
         }
     }
+
+    /// Resolves a pending approval, question, plan review or configuration
+    /// block (`interaction.resolve`). `resolution` is the contract's
+    /// `InteractionResolution` as JSON; each call gets a fresh request id.
+    /// The caller awaits it on its own task and shows failures inline.
+    pub fn resolve_interaction(
+        &self,
+        tool_call_id: String,
+        resolution: serde_json::Value,
+    ) -> impl std::future::Future<Output = Result<InteractionOutcome, String>> + use<> {
+        let client = self.client.clone();
+        async move {
+            let params: nerve_client::contracts::InteractionResolveParams =
+                serde_json::from_value(serde_json::json!({
+                    "toolCallId": tool_call_id,
+                    "resolutionRequestId": create_id("input"),
+                    "resolution": resolution,
+                }))
+                .map_err(|e| format!("Invalid resolution: {e}"))?;
+            let result = client
+                .request::<nerve_client::contracts::operations::InteractionResolve>(&params)
+                .await
+                .map_err(|e| e.to_string())?;
+            let status = serde_json::to_value(&result)
+                .ok()
+                .and_then(|v| v.get("status").and_then(|s| s.as_str()).map(str::to_string));
+            let reason = serde_json::to_value(&result)
+                .ok()
+                .and_then(|v| v.get("reason").and_then(|s| s.as_str()).map(str::to_string));
+            Ok(match status.as_deref() {
+                Some("refresh_required") => InteractionOutcome::RefreshRequired { reason },
+                Some("unavailable") => InteractionOutcome::Unavailable,
+                _ => InteractionOutcome::Resolved,
+            })
+        }
+    }
+}
+
+/// What `interaction.resolve` reported.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InteractionOutcome {
+    /// Resolved, or applied (a plan review that changed the profile).
+    Resolved,
+    /// A plan review whose profile or configuration changed meanwhile; it
+    /// stays open for a new confirmation.
+    RefreshRequired { reason: Option<String> },
+    /// The configuration could not be read; the review stays open.
+    Unavailable,
 }
 
 impl Store {
@@ -185,6 +246,9 @@ impl Store {
             memory: crate::projects::ProjectMemory::load(cx),
             home: std::env::var("HOME").ok(),
             sending: false,
+            forking: Default::default(),
+            forked: None,
+            forked_clear: None,
             error: None,
             daemon_exit: None,
             workbench,
@@ -733,13 +797,11 @@ impl Store {
                     }
                     match loaded {
                         Ok((snapshot, history)) => {
-                            let mut transcript = Transcript::new(
+                            let transcript = Transcript::loaded(
                                 history,
                                 snapshot.conversation.head_event_id.clone(),
+                                snapshot.tool_calls,
                             );
-                            for call in snapshot.tool_calls {
-                                transcript.set_tool_state(call);
-                            }
                             timing.reduced(transcript.len());
                             t.load_timing = Some(timing);
                             t.transcript = transcript;
@@ -1128,6 +1190,172 @@ impl Store {
             }
         })
         .detach();
+    }
+
+    /// Moves the conversation's head ("Rewind to here"; `None` before the
+    /// first event). The `conversation.head` notice then reloads the
+    /// transcript for the new branch.
+    pub fn select_head(
+        &mut self,
+        conversation_id: String,
+        event_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let client = self.client.clone();
+        self.run(
+            "Could not rewind",
+            async move {
+                client
+                    .request::<ConversationSelectHead>(&ConversationSelectHeadParams {
+                        conversation_id,
+                        event_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Sends an edited message: rewinds to the event before the edited one,
+    /// then submits the new text there (the web's `ComposerSession.submit`
+    /// with an edit target). False when it cannot be sent now.
+    pub fn submit_edit(
+        &mut self,
+        conversation_id: String,
+        previous_event_id: Option<String>,
+        text: String,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let text = text.trim().to_string();
+        if text.is_empty() || self.sending || self.connection != Connection::Connected {
+            return false;
+        }
+        self.sending = true;
+        self.error = None;
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let result = async {
+                client
+                    .request::<ConversationSelectHead>(&ConversationSelectHeadParams {
+                        conversation_id: conversation_id.clone(),
+                        event_id: previous_event_id,
+                    })
+                    .await?;
+                client
+                    .request::<InputSubmit>(&InputSubmitParams {
+                        conversation_id,
+                        input_id: create_id("input"),
+                        text,
+                        source: InputSubmitParamsSource::User,
+                        delivery_target: None,
+                        sender_conversation_id: None,
+                        target_execution_id: None,
+                        wake_when_idle: None,
+                    })
+                    .await?;
+                Ok::<_, nerve_client::ClientError>(())
+            }
+            .await;
+            let _ = this.update(cx, |s, cx| {
+                s.sending = false;
+                if let Err(e) = result {
+                    s.error = Some(format!("Could not send the edited message: {e}"));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        true
+    }
+
+    /// Forks the conversation at `event_id` into a new one ("Fork from
+    /// here"). The new conversation opens if its source is still in view;
+    /// otherwise the status bar offers it. Ignored while the same source is
+    /// forking.
+    pub fn fork(&mut self, conversation_id: String, event_id: String, cx: &mut Context<Self>) {
+        if !self.forking.insert(conversation_id.clone()) {
+            return;
+        }
+        let client = self.client.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = client
+                .request::<ConversationFork>(&ConversationForkParams {
+                    conversation_id: conversation_id.clone(),
+                    event_id,
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                s.forking.remove(&conversation_id);
+                match result {
+                    Ok(snapshot) => {
+                        let id = snapshot.conversation.id.clone();
+                        let title = snapshot.conversation.title.clone();
+                        if s.active.as_deref() == Some(conversation_id.as_str()) {
+                            s.open_conversation(id, cx);
+                        } else {
+                            s.show_forked(id, title, cx);
+                        }
+                    }
+                    Err(e) => s.error = Some(format!("Could not fork: {e}")),
+                }
+                // The new conversation's summary arrives with its
+                // `conversation.changed` notice.
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Offers a finished fork in the status bar for a while.
+    fn show_forked(&mut self, id: String, title: String, cx: &mut Context<Self>) {
+        self.forked = Some((id, title));
+        self.forked_clear = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FORKED_OFFER).await;
+            let _ = this.update(cx, |s, cx| {
+                s.forked = None;
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Opens the fork the status bar offers.
+    pub fn open_forked(&mut self, cx: &mut Context<Self>) {
+        if let Some((id, _)) = self.forked.take() {
+            self.forked_clear = None;
+            self.open_conversation(id, cx);
+        }
+    }
+
+    /// Rewinding, editing and forking wait while the conversation has work
+    /// that could be stopped (its run, background commands, sub-agents) or a
+    /// fork in flight (the web's `rewindLocked`).
+    pub fn rewind_locked(&self, conversation_id: &str, cx: &gpui::App) -> bool {
+        let active = |status: ConversationSummaryStatus| {
+            matches!(
+                status,
+                ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting
+            )
+        };
+        if self.forking.contains(conversation_id)
+            || self
+                .summary(conversation_id)
+                .is_some_and(|c| active(c.status))
+        {
+            return true;
+        }
+        self.thread_for(conversation_id, cx).is_some_and(|thread| {
+            let thread = thread.read(cx);
+            thread
+                .async_bash
+                .iter()
+                .any(|b| b.status == nerve_client::contracts::AsyncBashStatus::Running)
+                || thread
+                    .children
+                    .iter()
+                    .any(|child| active(child.status) || child.pending_work)
+        })
     }
 
     /// Whether the open conversation is running (or waiting on a tool/sub-agent).

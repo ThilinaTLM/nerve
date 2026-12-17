@@ -184,6 +184,7 @@ fn real_calls() {
                     &PresentCtx {
                         cwd: "",
                         queued_visible: true,
+                        extension: None,
                     },
                 );
                 describe(&presentation, &mut out);

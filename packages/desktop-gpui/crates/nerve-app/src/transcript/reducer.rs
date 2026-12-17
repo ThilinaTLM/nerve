@@ -1,6 +1,7 @@
 //! Events and live deltas → rows. Every method updates only the rows it
 //! touches and records the matching [`RowChange`]s in `pending`.
 
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use nerve_client::contracts::{
@@ -16,7 +17,7 @@ use super::rows::{
     LiveOutput, PreviewOverflow, Row, RowChange, RowKey, RowKind, ToolKey, ToolRow, ToolStatus,
     ToolSupervision,
 };
-use super::{ContextTokens, Draft, Transcript, outcome_status, state_status};
+use super::{Anchor, ContextTokens, Draft, Transcript, outcome_status, state_status};
 
 /// A row before it has a version.
 pub(super) type NewRow = (RowKey, RowKind);
@@ -77,7 +78,17 @@ impl Transcript {
     /// Applies a stored event. `live` is false while loading history, when
     /// there are no drafts to replace.
     pub(super) fn ingest(&mut self, event: ConversationEvent, live: bool) {
-        let (id, _, turn, created_at) = meta(&event);
+        let (id, mut previous, turn, created_at) = meta(&event);
+        while let Some(hidden) = previous.as_ref().and_then(|p| self.cache_warms.get(p)) {
+            previous = hidden.clone();
+        }
+        if is_cache_warm(&event) {
+            self.cache_warms.insert(id.clone(), previous.clone());
+        }
+        let anchor = Anchor {
+            event_id: id.clone(),
+            previous_event_id: previous,
+        };
         self.track_event(&event);
         let rows = match &event {
             ConversationEvent::UserMessage {
@@ -116,10 +127,15 @@ impl Transcript {
                 )
             }
             ConversationEvent::ToolCallResponse { payload, .. } => {
+                self.anchors
+                    .insert(RowKey::Tool(response_key(payload)), anchor);
                 self.apply_response(&created_at, payload);
                 return;
             }
         };
+        for (key, _) in &rows {
+            self.anchors.insert(key.clone(), anchor.clone());
+        }
         self.append_stored(rows);
     }
 
@@ -313,6 +329,9 @@ impl Transcript {
                 } => {
                     flush(&mut group, &mut out);
                     let key = ToolKey::Provider(id.clone());
+                    if self.announced.as_ref().is_some_and(|a| !a.contains(&key)) {
+                        continue;
+                    }
                     let row = self.tool_row(key.clone(), name, arguments.clone(), None);
                     out.push((RowKey::Tool(key), RowKind::Tool(Box::new(row))));
                 }
@@ -383,10 +402,7 @@ impl Transcript {
     /// A tool response settles its call's row, or creates it for a call that
     /// has no assistant message (a user-origin call).
     fn apply_response(&mut self, created_at: &str, payload: &ResponsePayload) {
-        let key = match &payload.provider_call_id {
-            Some(provider) => ToolKey::Provider(provider.clone()),
-            None => ToolKey::Record(payload.tool_call_id.clone()),
-        };
+        let key = response_key(payload);
         self.record_ids
             .insert(payload.tool_call_id.clone(), key.clone());
         self.pending_live.remove(&payload.tool_call_id);
@@ -529,10 +545,7 @@ impl Transcript {
     }
 
     pub(super) fn tool_state(&mut self, call: ToolCall) {
-        let key = match &call.provider_call_id {
-            Some(provider) => ToolKey::Provider(provider.clone()),
-            None => ToolKey::Record(call.id.clone()),
-        };
+        let key = call_key(&call);
         let ix = self.tool_ix(&key);
         if ix
             .and_then(|ix| self.tool_status_at(ix))
@@ -598,6 +611,42 @@ impl Transcript {
             tool.status = ToolStatus::Pending;
             tool.interaction = None;
         });
+    }
+}
+
+/// A cache refresh: hidden, and skipped by anchors.
+fn is_cache_warm(event: &ConversationEvent) -> bool {
+    let ConversationEvent::SystemEvent { payload, .. } = event else {
+        return false;
+    };
+    serde_json::to_value(payload)
+        .is_ok_and(|p| p.get("subtype").and_then(Value::as_str) == Some("cache_warm"))
+}
+
+/// The row key of an open call.
+pub(super) fn call_key(call: &ToolCall) -> ToolKey {
+    match &call.provider_call_id {
+        Some(provider) => ToolKey::Provider(provider.clone()),
+        None => ToolKey::Record(call.id.clone()),
+    }
+}
+
+/// The calls that have a stored response.
+pub(super) fn announced_calls(history: &[ConversationEvent]) -> HashSet<ToolKey> {
+    history
+        .iter()
+        .filter_map(|event| match event {
+            ConversationEvent::ToolCallResponse { payload, .. } => Some(response_key(payload)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The row key of a response's call.
+fn response_key(payload: &ResponsePayload) -> ToolKey {
+    match &payload.provider_call_id {
+        Some(provider) => ToolKey::Provider(provider.clone()),
+        None => ToolKey::Record(payload.tool_call_id.clone()),
     }
 }
 

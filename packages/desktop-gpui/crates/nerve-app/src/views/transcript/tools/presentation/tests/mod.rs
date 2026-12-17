@@ -41,6 +41,7 @@ pub fn ctx() -> PresentCtx<'static> {
     PresentCtx {
         cwd: "/workspace",
         queued_visible: true,
+        extension: None,
     }
 }
 

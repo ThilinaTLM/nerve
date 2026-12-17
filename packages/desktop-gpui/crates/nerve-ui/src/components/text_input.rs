@@ -22,6 +22,8 @@ pub struct TextInput {
     error: Option<SharedString>,
     /// Lines the field grows to before scrolling (1 = one line).
     max_lines: f32,
+    /// Lines of height the field keeps when empty, as a textarea's `rows`.
+    min_lines: f32,
 }
 
 impl TextInput {
@@ -33,6 +35,7 @@ impl TextInput {
             hint: None,
             error: None,
             max_lines: 1.,
+            min_lines: 1.,
         }
     }
 
@@ -62,6 +65,12 @@ impl TextInput {
     /// Let the text wrap onto up to `lines` lines.
     pub fn max_lines(mut self, lines: f32) -> Self {
         self.max_lines = lines.max(1.);
+        self
+    }
+
+    /// Keep at least `lines` lines of height, like a textarea's `rows`.
+    pub fn min_lines(mut self, lines: f32) -> Self {
+        self.min_lines = lines.max(1.);
         self
     }
 }
@@ -121,7 +130,8 @@ impl RenderOnce for TextInput {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .max_h(rems(line.0 * self.max_lines))
+                            .min_h(rems(line.0 * self.min_lines))
+                            .max_h(rems(line.0 * self.max_lines.max(self.min_lines)))
                             .overflow_hidden()
                             .child(self.input),
                     ),

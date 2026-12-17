@@ -109,7 +109,9 @@ pub struct PythonView {
     pub timeout_killed: bool,
     pub env_keys: Vec<String>,
     pub artifact_dir: Option<String>,
-    pub artifacts: Vec<String>,
+    /// Files the script wrote under its artifact directory; handles are
+    /// their paths inside it.
+    pub artifacts: Vec<Artifact>,
     pub stdout_truncated: bool,
     pub stderr_truncated: bool,
     pub limits: Option<OutputLimits>,
@@ -227,9 +229,13 @@ pub struct WebFetchView {
 pub struct HostCall {
     pub method: String,
     pub summary: Option<String>,
-    /// `completed`, `failed` or `denied`.
+    /// `completed`, `failed` or `denied`; `running` for a live row.
     pub outcome: String,
     pub error: Option<String>,
+    pub duration_ms: Option<f64>,
+    /// What the call touched (`jira:issue/SCRUM-1`), for its tooltip.
+    pub targets: Vec<String>,
+    pub edit: Option<super::quick_script::CallEdit>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -252,7 +258,10 @@ pub struct QuickScriptView {
     pub error: Option<String>,
     pub duration_ms: Option<f64>,
     pub output_truncated: bool,
+    /// The stored calls, or the live rows while the script runs.
     pub host_calls: Vec<HostCall>,
+    /// `host_calls` are live rows of a running script.
+    pub live_calls: bool,
     pub planned_operations: Vec<PlannedOperation>,
     pub artifacts: Vec<Artifact>,
     pub created: Vec<String>,
@@ -265,6 +274,8 @@ pub struct ExtensionSection {
     pub kind: String,
     pub label: Option<String>,
     pub value: Value,
+    /// Text streaming in while the call runs.
+    pub live: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -272,6 +283,8 @@ pub struct ExtensionView {
     pub tool_name: String,
     pub extension: String,
     pub sections: Vec<ExtensionSection>,
+    /// Sections hold live text of a running call.
+    pub live: bool,
     pub artifacts: Vec<Artifact>,
     /// The result text the agent saw; the fallback without section values.
     pub result_text: String,
@@ -558,17 +571,10 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
                     .map(|d| d.env_keys.clone())
                     .unwrap_or_default(),
                 artifact_dir: typed.as_ref().and_then(|d| d.artifact_dir.clone()),
-                artifacts: details
-                    .as_ref()
-                    .and_then(|d| d.get("artifacts"))
-                    .and_then(Value::as_array)
-                    .map(|items| {
-                        items
-                            .iter()
-                            .filter_map(|a| a.get("path")?.as_str().map(str::to_string))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                artifacts: super::python::artifacts(
+                    details.as_ref().and_then(|d| d.get("artifacts")),
+                    typed.as_ref().and_then(|d| d.artifact_dir.as_deref()),
+                ),
                 stdout_truncated: stream_truncated("stdout"),
                 stderr_truncated: stream_truncated("stderr"),
                 limits,
@@ -798,9 +804,40 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
         }
         "quick_script" => {
             let data: Option<QuickScriptResultDetails> = decode(details.as_ref());
+            // While running, the live stream carries SDK-call rows, never
+            // script output.
+            let live_calls = if settled {
+                Vec::new()
+            } else {
+                row.live_output
+                    .stream(super::quick_script::CALLS_STREAM)
+                    .map(|ring| super::quick_script::live_calls(ring.text()))
+                    .unwrap_or_default()
+            };
+            let stored_calls = data.as_ref().map(|d| {
+                d.host_calls
+                    .iter()
+                    .map(|c| HostCall {
+                        method: c.method.clone(),
+                        summary: c.summary.clone(),
+                        outcome: enum_text(&c.outcome).unwrap_or_default(),
+                        error: c.error.clone(),
+                        duration_ms: Some(c.duration_ms),
+                        targets: c.targets.clone(),
+                        edit: c.edit.as_ref().map(|e| super::quick_script::CallEdit {
+                            files: e.files,
+                            added: e.added,
+                            removed: e.removed,
+                            dry_run: e.dry_run == Some(true),
+                            diff: e.diff.clone(),
+                            diff_file: e.diff_file.clone(),
+                        }),
+                    })
+                    .collect::<Vec<_>>()
+            });
             ToolView::QuickScript(QuickScriptView {
                 code: string_arg(&args, "code"),
-                output: output(result.as_ref()),
+                output: result_output_text(result.as_ref(), &raw_result, None),
                 status: data.as_ref().and_then(|d| enum_text(&d.status)),
                 error: data.as_ref().and_then(|d| d.error.clone()),
                 duration_ms: data.as_ref().map(|d| d.duration_ms),
@@ -808,20 +845,8 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
                     .as_ref()
                     .and_then(|d| d.output_truncated)
                     .unwrap_or(false),
-                host_calls: data
-                    .as_ref()
-                    .map(|d| {
-                        d.host_calls
-                            .iter()
-                            .map(|c| HostCall {
-                                method: c.method.clone(),
-                                summary: c.summary.clone(),
-                                outcome: enum_text(&c.outcome).unwrap_or_default(),
-                                error: c.error.clone(),
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                live_calls: stored_calls.is_none() && !live_calls.is_empty(),
+                host_calls: stored_calls.unwrap_or(live_calls),
                 planned_operations: row
                     .supervision
                     .as_ref()
@@ -857,8 +882,10 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
                             kind: enum_text(&s.type_).unwrap_or_default(),
                             label: s.label.clone(),
                             value: s.value.clone(),
+                            live: false,
                         })
                         .collect(),
+                    live: false,
                     artifacts: artifact_list(ext.extra.get("artifacts")),
                     result_text: output(result.as_ref()),
                 });

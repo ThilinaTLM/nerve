@@ -7,10 +7,12 @@ use std::rc::Rc;
 use gpui::Entity;
 
 use super::activity::ActivityRow;
+use super::fold::FoldState;
 use super::messages::MessageState;
 use super::rows::Entrance;
 use crate::markdown::MarkdownDoc;
 use crate::transcript::Transcript;
+use crate::transcript::fold::FoldedRows;
 use crate::transcript::rows::{Row, RowKey};
 
 /// What the view remembers about one row: the parsed Markdown now, later
@@ -30,6 +32,8 @@ pub struct RowState {
     pub entrance: Option<Entrance>,
     /// The activity row's own view.
     pub activity: Option<Entity<ActivityRow>>,
+    /// Fold rows: summary, member states and the absorb animation.
+    pub fold: FoldState,
 }
 
 impl RowState {
@@ -57,10 +61,15 @@ pub struct RowCache {
 }
 
 impl RowCache {
-    /// Marks the rows of a freshly loaded conversation as entered.
+    /// Marks the rows of a freshly loaded conversation as entered. Rows
+    /// that were already there (a reload, another branch of the same
+    /// conversation) keep their state: parsed Markdown, open thoughts.
     pub fn load(&mut self, rows: &[Rc<Row>]) {
-        self.states.clear();
+        let mut kept = std::mem::take(&mut self.states);
         self.states.extend(rows.iter().map(|row| {
+            if let Some(state) = kept.remove(&row.key) {
+                return (row.key.clone(), state);
+            }
             (
                 row.key.clone(),
                 RowState {
@@ -70,6 +79,7 @@ impl RowCache {
                     message: MessageState::default(),
                     entrance: None,
                     activity: None,
+                    fold: FoldState::default(),
                 },
             )
         }));
@@ -84,6 +94,7 @@ impl RowCache {
             message: MessageState::default(),
             entrance: None,
             activity: None,
+            fold: FoldState::default(),
         });
         if state.version != row.version {
             state.version = row.version;
@@ -91,9 +102,10 @@ impl RowCache {
         state
     }
 
-    /// Drops the state of rows that left the transcript.
-    pub fn retain_rows(&mut self, transcript: &Transcript) {
+    /// Drops the state of rows that left the transcript: neither a
+    /// transcript row nor a shown row (a fold) any more.
+    pub fn retain_rows(&mut self, transcript: &Transcript, folded: &FoldedRows) {
         self.states
-            .retain(|key, _| transcript.index_of(key).is_some());
+            .retain(|key, _| transcript.index_of(key).is_some() || folded.index_of(key).is_some());
     }
 }

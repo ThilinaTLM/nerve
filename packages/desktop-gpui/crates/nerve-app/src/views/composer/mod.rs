@@ -5,8 +5,11 @@
 
 mod chips;
 mod completions;
+mod edit;
 mod island;
 mod pickers;
+
+pub use self::edit::EditTarget;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -89,6 +92,8 @@ pub struct Composer {
     /// Older settled rows of the open island list are unfolded.
     show_folded: bool,
     header_layout: std::rc::Rc<HeaderLayout>,
+    /// A sent message being edited (`edit.rs`); its text replaces the draft.
+    edit: Option<EditTarget>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -138,6 +143,7 @@ impl Composer {
             latest_mounted: false,
             show_folded: false,
             header_layout: Default::default(),
+            edit: None,
             _subscriptions: subscriptions,
         };
         this.sync_target(cx);
@@ -196,6 +202,8 @@ impl Composer {
         let project = self.project_id(cx);
         if target != self.target {
             self.target = target.clone();
+            // An edit belongs to its conversation's tab.
+            self.edit = None;
             self.panel = None;
             self.completion = None;
             self.error = None;
@@ -237,7 +245,9 @@ impl Composer {
         match event {
             TextAreaEvent::Submit => self.send(window, cx),
             TextAreaEvent::Changed => {
-                if let Some(target) = self.target.clone() {
+                if let Some(target) = self.target.clone()
+                    && self.edit.is_none()
+                {
                     let text = self.input.read(cx).text().to_string();
                     drafts::save(&target, &text, cx);
                 }
@@ -347,6 +357,9 @@ impl Composer {
 
     /// Sends the composer text, or runs it as a slash command.
     fn submit(&mut self, cx: &mut Context<Self>) {
+        if self.submit_edit(cx) {
+            return;
+        }
         let text = self.input.read(cx).text().trim().to_string();
         if text.is_empty() || !self.can_edit(cx) {
             return;
@@ -686,6 +699,7 @@ impl Render for Composer {
         let edge = match pending_kind.as_deref() {
             Some("approval") | Some("plan_review") => c.warning.border,
             Some(_) => c.info.border,
+            None if self.edit.is_some() => c.info.fg,
             None if planning => c.info.fg,
             None if focused => c.text.accent,
             None => c.border.default,
@@ -693,7 +707,9 @@ impl Render for Composer {
         let error = self.error.clone().or(store_error);
         let max_height =
             (window.viewport_size().height * 0.4).min(rems(20.).to_pixels(window.rem_size()));
-        let send_label = if recording {
+        let send_label = if self.edit.is_some() {
+            "Send edited message"
+        } else if recording {
             "Transcribe and send prompt"
         } else if busy {
             "Queue prompt"
@@ -770,6 +786,7 @@ impl Render for Composer {
             .border_color(edge)
             .bg(c.surface.card)
             .shadow_sm()
+            .children(self.render_edit_band(cx))
             .child(
                 div()
                     .relative()
@@ -826,6 +843,14 @@ impl Render for Composer {
             .pb_2p5()
             .bg(c.surface.editor)
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
+            // Escape the editor did not use leaves edit mode.
+            .when(self.edit.is_some(), |el| {
+                el.on_action(
+                    cx.listener(|this, _: &nerve_ui::text_area::Escape, window, cx| {
+                        this.cancel_edit(window, cx)
+                    }),
+                )
+            })
             .child(
                 v_flex()
                     .w_full()

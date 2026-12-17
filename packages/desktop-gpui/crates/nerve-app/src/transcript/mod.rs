@@ -6,7 +6,7 @@
 //! list instead of diffing the whole conversation.
 
 pub mod activity;
-mod fold;
+pub mod fold;
 mod messages;
 pub mod notice;
 mod reducer;
@@ -56,6 +56,14 @@ struct ToolData {
     live: LiveOutput,
 }
 
+/// The stored event behind a row, for the transcript menu: Rewind and Fork
+/// act on `event_id`, Edit message rewinds to `previous_event_id`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Anchor {
+    pub event_id: String,
+    pub previous_event_id: Option<String>,
+}
+
 static NEXT_EPOCH: AtomicU64 = AtomicU64::new(1);
 
 /// The head path as rows: stored rows first, then the drafts of the live turn.
@@ -87,6 +95,18 @@ pub struct Transcript {
     pub activity: Option<String>,
     /// Notices, queued prompts and the activity row's state.
     msg: messages::MessageState,
+    /// The stored event of each stored row; a tool row's is its response
+    /// once settled (the web's `anchorEntryId`). Drafts have none.
+    anchors: HashMap<RowKey, Anchor>,
+    /// Cache refreshes on the path → the event before them. They are hidden,
+    /// so an anchor's previous event skips them, as the web's tree does.
+    cache_warms: HashMap<String, Option<String>>,
+    /// While loading stored history: the calls that exist (answered, or in
+    /// the snapshot). A stored call outside it never ran on this path (a
+    /// fork copies the active path), and the web shows no card for it.
+    announced: Option<HashSet<ToolKey>>,
+    /// Run-status rows → the run they report (the menu's Copy ID).
+    run_ids: HashMap<RowKey, String>,
 }
 
 impl Default for Transcript {
@@ -108,6 +128,10 @@ impl Default for Transcript {
             pending_live_only: true,
             activity: None,
             msg: messages::MessageState::default(),
+            anchors: HashMap::new(),
+            cache_warms: HashMap::new(),
+            announced: None,
+            run_ids: HashMap::new(),
         }
     }
 }
@@ -118,6 +142,31 @@ impl Transcript {
         let mut transcript = Self::default();
         for event in history.into_iter().rev() {
             transcript.ingest(event, false);
+        }
+        transcript.head = head;
+        transcript.pending.clear();
+        transcript
+    }
+
+    /// A conversation as loaded: `history` plus the snapshot's open calls.
+    /// Stored calls with neither a response nor an open call get no row.
+    pub fn loaded(
+        history: Vec<ConversationEvent>,
+        head: Option<String>,
+        calls: Vec<ToolCall>,
+    ) -> Self {
+        let mut announced = reducer::announced_calls(&history);
+        announced.extend(calls.iter().map(reducer::call_key));
+        let mut transcript = Self {
+            announced: Some(announced),
+            ..Self::default()
+        };
+        for event in history.into_iter().rev() {
+            transcript.ingest(event, false);
+        }
+        transcript.announced = None;
+        for call in calls {
+            transcript.tool_state(call);
         }
         transcript.head = head;
         transcript.pending.clear();
@@ -140,12 +189,18 @@ impl Transcript {
         self.rows.len()
     }
 
-    pub fn row(&self, ix: usize) -> Option<Rc<Row>> {
-        self.rows.get(ix).cloned()
-    }
-
     pub fn index_of(&self, key: &RowKey) -> Option<usize> {
         self.index.get(key).copied()
+    }
+
+    /// The stored event behind the row with `key`; `None` for drafts.
+    pub fn anchor(&self, key: &RowKey) -> Option<&Anchor> {
+        self.anchors.get(key)
+    }
+
+    /// The run a run-status row reports.
+    pub fn run_id(&self, key: &RowKey) -> Option<&str> {
+        self.run_ids.get(key).map(String::as_str)
     }
 
     /// Prompt tokens of the latest response (input plus cache reads and

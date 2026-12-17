@@ -111,6 +111,8 @@ const operations = [
   "interaction.resolve",
   "conversation.fork",
   "conversation.selectHead",
+  // Extension tools' declared card views
+  "tool.list",
   // Workbench channel (`/ws/workbench`)
   "agentProfiles.list",
   "auth.providers.list",

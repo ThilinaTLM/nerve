@@ -51,6 +51,8 @@ struct Sample {
     live: Vec<(&'static str, String)>,
     /// `{ hidden, noun, direction }` of a trimmed preview.
     overflow: Option<Value>,
+    /// The supervision record (a quick_script's planned operations).
+    supervision: Option<Value>,
 }
 
 fn sample(tool: &'static str, args: Value, result: Value) -> Sample {
@@ -60,6 +62,7 @@ fn sample(tool: &'static str, args: Value, result: Value) -> Sample {
         result,
         live: Vec::new(),
         overflow: None,
+        supervision: None,
     }
 }
 
@@ -189,6 +192,28 @@ fn samples() -> Vec<Sample> {
             json!({ "content": "explorer (explore): created" }),
         ),
     ]
+    .into_iter()
+    .chain(super::fixture_scripts::samples().into_iter().map(|s| Sample {
+        tool: s.tool,
+        args: s.args,
+        result: s.result,
+        live: s.live,
+        overflow: None,
+        supervision: s.supervision,
+    }))
+    .filter(|s| shown(s.tool))
+    .collect()
+}
+
+/// `NERVE_GPUI_FIXTURE_TOOLS=read,quick_script` limits the showcase to those
+/// tools (`1` shows every tool).
+fn shown(tool: &str) -> bool {
+    match std::env::var("NERVE_GPUI_FIXTURE_TOOLS") {
+        Ok(list) if list.contains(|c: char| c.is_ascii_alphabetic()) => {
+            list.split(',').any(|name| name.trim() == tool)
+        }
+        _ => true,
+    }
 }
 
 /// The result a settled call stores for a state.
@@ -278,7 +303,7 @@ fn response(
             "arguments": s.args, "assetIds": [], "assistantEventId": assistant_id,
             "contentIndex": 0, "origin": "model", "outcome": state.outcome(),
             "providerCallId": call, "resolutionRequestId": null,
-            "supervision": null, "interactionResolution": null,
+            "supervision": s.supervision, "interactionResolution": null,
             "startedAt": "2026-12-17T10:00:00.000Z",
             "toolCallId": format!("tool_{call}"), "toolName": s.tool,
             "userProjection": projection,
@@ -291,7 +316,7 @@ fn tool_state(call: &str, turn: &str, assistant_id: &str, s: &Sample, state: &st
         "arguments": s.args, "assistantEventId": assistant_id, "contentIndex": 0,
         "conversationId": CONVERSATION, "executionClaim": null, "id": format!("tool_{call}"),
         "interaction": null, "origin": "model", "providerCallId": call, "state": state,
-        "supervision": null, "toolName": s.tool, "turnId": turn,
+        "supervision": s.supervision, "toolName": s.tool, "turnId": turn,
         "updatedAt": "2026-12-17T10:00:01.000Z",
     }))
     .expect("tool call")

@@ -81,3 +81,20 @@ pub const STANDARD: CubicBezier = CubicBezier::new(0.4, 0., 0.2, 1.);
 pub const EASE_IN: CubicBezier = CubicBezier::new(0.42, 0., 1., 1.);
 /// The shimmer's `cubic-bezier(0.4, 0, 0.6, 1)`.
 pub const SHIMMER_EASING: CubicBezier = CubicBezier::new(0.4, 0., 0.6, 1.);
+
+/// Tool fold absorb (`ToolFoldRow.svelte`, `absorb-flight.ts`): the card a
+/// fold takes in shrinks away, its one-line header grows in, and in a closed
+/// group a chip flies to the group icon, which bumps as it lands.
+pub const ABSORB_OUT: Duration = Duration::from_millis(380);
+pub const ABSORB_IN: Duration = Duration::from_millis(320);
+pub const ABSORB_FLIGHT: Duration = Duration::from_millis(560);
+pub const ABSORB_LAND: Duration = Duration::from_millis(360);
+/// The fold count rolling up as a call lands (in, then the old number out).
+pub const COUNT_ROLL_IN: Duration = Duration::from_millis(260);
+pub const COUNT_ROLL_OUT: Duration = Duration::from_millis(200);
+/// Svelte's `cubicOut`.
+pub const CUBIC_OUT: CubicBezier = CubicBezier::new(0.33, 1., 0.68, 1.);
+/// Quadratic ease-in-out (the absorb chip's flight).
+pub const EASE_IN_OUT: CubicBezier = CubicBezier::new(0.45, 0., 0.55, 1.);
+/// `cubic-bezier(0.22, 1, 0.36, 1)`: the landing bump and ring.
+pub const EMPHASIZED_OUT: CubicBezier = CubicBezier::new(0.22, 1., 0.36, 1.);

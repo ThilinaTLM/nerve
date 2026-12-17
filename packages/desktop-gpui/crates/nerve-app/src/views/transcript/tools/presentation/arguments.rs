@@ -370,7 +370,7 @@ pub fn edit_stats(source: &ArgSource) -> (usize, usize, usize) {
 
 /// An argument chip: `key` is `arg:` plus the text with numbers masked unless
 /// given, so a chip keeps its identity while its count changes.
-fn arg_chip(chip: Chip) -> Chip {
+pub(super) fn arg_chip(chip: Chip) -> Chip {
     if chip.key.is_empty() {
         let key = format!("arg:{}", super::chips::mask_numbers(&chip.text));
         Chip { key, ..chip }

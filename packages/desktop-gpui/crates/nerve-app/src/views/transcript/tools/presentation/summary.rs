@@ -420,9 +420,13 @@ pub fn summarize(view: &ToolView, row: &ToolRow, arg: &ArgPresentation) -> Summa
         }
         ToolView::Extension(v) => {
             let items = sections_item_count(&v.sections);
-            summary.meta = items
-                .map(|(count, noun)| vec![Chip::new(plural_s(count, noun))])
-                .unwrap_or_default();
+            summary.meta = if v.live {
+                vec![Chip::new("generating").tone(Tone::Info)]
+            } else {
+                items
+                    .map(|(count, noun)| vec![Chip::new(plural_s(count, noun))])
+                    .unwrap_or_default()
+            };
             summary.details = match items {
                 Some((count, _)) => {
                     preview_details.or_else(|| details_action_for(count, COLLAPSED_LINES))
