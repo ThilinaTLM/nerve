@@ -329,7 +329,7 @@ export function createConversationCore(
                 conversationId: input.conversationId,
                 projectDirectory: input.projectDir ?? input.cwd,
                 cwd: input.cwd,
-                availableModels: () => deps.providerCatalog.resolvedModels(),
+                customModels: () => deps.providerCatalog.resolvedModels(),
               }),
               launchesAgent: createLaunchesAgentPort({
                 definitions: launchServices.definitions,

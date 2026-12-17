@@ -44,9 +44,21 @@ export type ConfigurationDescription = {
   };
   /** The applied profile; `requirements` are the settings it locks. */
   profile?: { name: string; source: string; requirements: unknown };
-  availableModels: { provider: string; modelId: string }[];
+  /** The models the user scoped for picking; empty when none are scoped. */
+  scopedModels: ConfigurationScopedModel[];
   /** Why the configuration cannot be resolved, when it cannot. */
   problem?: string;
+};
+
+/** A scoped model; capabilities are absent when the model catalog does not know it. */
+export type ConfigurationScopedModel = {
+  provider: string;
+  modelId: string;
+  name?: string;
+  input?: ("text" | "image")[];
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  reasoningLevels?: string[];
 };
 
 /** A tool as permission rules match it. */

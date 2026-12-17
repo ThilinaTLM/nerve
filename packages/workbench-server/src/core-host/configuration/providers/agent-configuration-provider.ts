@@ -162,6 +162,43 @@ export function agentConfigurationProvider(options: {
     });
   }
 
+  /** Sub-agent settings that name a profile that no longer exists (renamed or deleted). */
+  async function missingSubagents(
+    context: ResourceContext,
+  ): Promise<ResourceFinding[]> {
+    const scope = target(context);
+    const state = await service.ensureLoaded(scope);
+    if (state.status === "unavailable") return [];
+    const { overrides } = state.value.document;
+    const names = Object.keys(
+      ("subagents" in overrides ? overrides.subagents : undefined) ?? {},
+    );
+    const found: ResourceFinding[] = [];
+    for (const name of names) {
+      const lookup = await service.profiles.get(
+        name,
+        context.scope === "project" ? projectOf(context) : undefined,
+        "child",
+      );
+      if (
+        lookup.status === "unavailable" &&
+        lookup.diagnostics.some((issue) => issue.code === "missing-profile")
+      )
+        found.push({
+          ...identify("agent"),
+          scope: context.scope,
+          path: service.paths.agent(scope),
+          diagnostic: {
+            level: "warning",
+            code: "missing-profile",
+            pointer: `/overrides/subagents/${name}`,
+            message: `No profile is named "${name}", so this setting has no effect. Remove the entry, or rename it if the profile was renamed.`,
+          },
+        });
+    }
+    return found;
+  }
+
   function profile(
     entry: ProfileCatalogEntry,
     ruleSetIds: readonly string[],
@@ -204,6 +241,7 @@ export function agentConfigurationProvider(options: {
         .filter(own(context))
         .filter((issue) => !issue.document.startsWith("profile:"))
         .map((issue) => finding(issue)),
+      ...(await missingSubagents(context)),
       ...(await untrusted(context)),
     ]);
   }
@@ -297,6 +335,7 @@ export function agentConfigurationProvider(options: {
           .filter(own(context))
           .map((issue) => finding(issue)),
         ...(await profileWarnings(context, facts.ruleSetIds)),
+        ...(await missingSubagents(context)),
         ...(await untrusted(context)),
       ]);
     },

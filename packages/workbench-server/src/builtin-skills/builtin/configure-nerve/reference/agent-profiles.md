@@ -9,7 +9,7 @@ A profile packages how an agent works: instructions plus settings for model, thi
 ## Procedure
 
 1. Settle the role (lead, sub-agent or both), the job and what it may do. For a sub-agent, agree on `whenToUse` with the user; the lead picks by that line.
-2. Choose settings: permission rule set first (`configuration.list({ kind: "rule-set" })`), then model (`configuration.describe()` lists `availableModels`) and thinking if the user has a preference, then tools and skills. Recommend by default; require only what the purpose depends on. If no rule set gives the needed behavior, create one first (`reference/permissions.md`).
+2. Choose settings: permission rule set first (`configuration.list({ kind: "rule-set" })`), then model and thinking (pick from `configuration.describe()` `scopedModels`, the user's chosen models with their reasoning levels; if it is empty or lacks the model the user means, ask) if the user has a preference, then tools and skills. Recommend by default; require only what the purpose depends on. If no rule set gives the needed behavior, create one first (`reference/permissions.md`).
 3. Write the file: user scope for a personal profile, project scope for a team one.
 4. `configuration.check`, then `configuration.reload`.
 5. Tell the user how to use it: a lead profile from the composer's profile picker or `/profile <name>`; a sub-agent profile is offered to the lead when delegation is on. A project profile first needs approval in Settings → Agents or Sub-agents. A profile already in use needs **Apply updated profile**.
@@ -73,7 +73,7 @@ All fields optional; include only what the profile needs.
 
 | Field                 | Value                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`               | `{ "provider": "<provider id>", "modelId": "<model id>" }`. Take both from the user's configured models (Settings → Models, or `<home>/config/providers.json`); never guess an id.                                                                                                                                                                                                                                  |
+| `model`               | `{ "provider": "<provider id>", "modelId": "<model id>" }`. Take both from `configuration.describe()` `scopedModels`, the models the user chose to work with; never guess an id.                                                                                                                                                                                                                                    |
 | `reasoningLevel`      | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. A level the model does not support is a conflict when required.                                                                                                                                                                                                                                                                                        |
 | `permissionRuleSetId` | Id of a built-in or user rule set (`reference/permissions.md`).                                                                                                                                                                                                                                                                                                                                                     |
 | `compaction`          | Any of `auto` (boolean), `profile` (`aggressive`, `balanced`, `conservative`, `custom`), `customTriggerPercent` (integer 60–90), `triggerTokenLimit` (integer 20000–10000000 or `null`; compacts at this token count when it comes before the percent).                                                                                                                                                             |
@@ -102,6 +102,10 @@ Rules every sub-agent follows regardless of its profile:
 - Sub-agent `whenToUse`: specific enough that the lead picks it for the right tasks and not others ("Review a finished change…", not "Helps with code").
 - Instructions: the role, how to approach the work, and what the final report must contain. Sub-agents do not see the lead's conversation, so instruct them to report findings with evidence (paths, commands run).
 - Keep permissions as narrow as the purpose allows, and require them when the purpose depends on them.
+
+## Renaming or removing a profile
+
+The file name is the profile's identity. To rename, write the new file with the new `name` and delete the old file; to remove, delete the file (back up first, see the loop in `../SKILL.md`). Then remove or rename the entries that name the old profile under `subagents` in `<home>/config/agent.json` and `<project>/.nerve/config/agent.json`; `configuration.reload` reports any left as `missing-profile` warnings. A renamed profile is new content and waits for the user's approval again.
 
 ## Applying changes
 

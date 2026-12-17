@@ -204,7 +204,18 @@ const diagnostics = $derived([
       variant="card"
       title="Profile not found"
       description={`No profile is registered as “${itemId}”.`}
-    />
+    >
+      {#snippet actions()}
+        <Button size="sm" variant="outline" onclick={() => onCloseItem?.()}
+          >Back to profiles</Button
+        >
+        <Button
+          size="sm"
+          variant="outline"
+          onclick={() => void store.reloadFiles()}>Reload</Button
+        >
+      {/snippet}
+    </PageEmptyState>
   {/if}
 {:else if store.loaded}
   <ProfilesList

@@ -43,9 +43,22 @@ interface ConfigurationDescription {
   model?: { provider: string; modelId: string; selectedBy?: ConfigurationOrigin };
   /** The applied profile. Its requirements win over every file. */
   profile?: { name: string; source: string; requirements: unknown };
-  /** Values valid for a \`model\` setting. */
-  availableModels: { provider: string; modelId: string }[];
+  /** The models the user scoped for picking: the values to use for a \`model\` setting. Empty: none are scoped; ask the user which model. */
+  scopedModels: ConfigurationScopedModel[];
   problem?: string;
+}
+/** Capabilities are absent when the model catalog does not know the model. */
+interface ConfigurationScopedModel {
+  provider: string;
+  modelId: string;
+  name?: string;
+  /** ["text", "image"]: accepts images. */
+  input?: ("text" | "image")[];
+  /** Tokens. */
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  /** Values valid for \`reasoningLevel\` with this model; ["off"]: no reasoning. */
+  reasoningLevels?: string[];
 }
 interface ConfigurationTool {
   /** Exact, case-sensitive name for a rule's toolNames. */

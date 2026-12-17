@@ -657,6 +657,14 @@ export class AgentProfileCatalog {
           return [];
         }
         const result = await this.store.reloadKeepingLoaded(entry);
+        // A deleted file is not an invalid edit: unload it instead of keeping the last version.
+        if (
+          result.rejected?.length &&
+          result.rejected.every((issue) => issue.code === "missing-required")
+        ) {
+          await this.store.reload(entry);
+          return [];
+        }
         return issueDiagnostics(
           entry,
           `profile:${entry.name}`,
