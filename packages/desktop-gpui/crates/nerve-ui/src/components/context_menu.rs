@@ -5,7 +5,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
 };
 
-use crate::components::ButtonLike;
+use crate::components::{ButtonLike, ButtonStyle};
 use crate::icon::{Icon, IconName};
 use crate::label::{Label, TextColor};
 use crate::style::{ControlSize, Elevation, IconSize, StyledExt, TextRole};
@@ -132,6 +132,7 @@ impl RenderOnce for ContextMenu {
                     )
                     .role(Role::MenuItem)
                     .size(ControlSize::Medium)
+                    .when(destructive, |b| b.style(ButtonStyle::GhostDestructive))
                     .full_width()
                     .disabled(disabled)
                     .on_click(move |_, window, cx| {

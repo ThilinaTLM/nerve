@@ -26,8 +26,11 @@ pub enum ButtonStyle {
     Tinted(Tone),
     /// Solid accent fill for the one primary action in a view.
     Solid,
-    /// Solid destructive fill (Stop, Delete).
-    SolidDestructive,
+    /// Destructive action (Delete, Clean up): a faint destructive tint with
+    /// destructive text, as the ui-kit's `destructive` button variant.
+    Destructive,
+    /// Transparent until hovered, destructive text (menu items).
+    GhostDestructive,
 }
 
 struct StateColors {
@@ -80,18 +83,31 @@ impl ButtonStyle {
                 fg: c.solid.on_accent,
                 border: None,
             },
-            ButtonStyle::SolidDestructive => StateColors {
-                bg: c.solid.destructive,
-                hover: c.solid.destructive.opacity(0.88),
-                active: c.solid.destructive.opacity(0.78),
-                fg: c.solid.on_destructive,
-                border: None,
-            },
+            ButtonStyle::Destructive => {
+                let fg = c.destructive.fg;
+                StateColors {
+                    bg: fg.opacity(0.08),
+                    hover: fg.opacity(0.15),
+                    active: fg.opacity(0.22),
+                    fg,
+                    border: None,
+                }
+            }
+            ButtonStyle::GhostDestructive => {
+                let fg = c.destructive.fg;
+                StateColors {
+                    bg: c.ghost.background,
+                    hover: fg.opacity(0.08),
+                    active: fg.opacity(0.15),
+                    fg,
+                    border: None,
+                }
+            }
         }
     }
 
     fn is_solid(self) -> bool {
-        matches!(self, ButtonStyle::Solid | ButtonStyle::SolidDestructive)
+        matches!(self, ButtonStyle::Solid)
     }
 }
 

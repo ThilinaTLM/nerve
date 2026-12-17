@@ -277,7 +277,7 @@ impl Render for CleanUpDialog {
             )
             .footer(
                 Button::new("cleanup-confirm", "Clean up")
-                    .style(ButtonStyle::SolidDestructive)
+                    .style(ButtonStyle::Destructive)
                     .disabled(remove == 0)
                     .on_click(move |_, window, cx| {
                         let ids = ids.clone();

@@ -281,7 +281,7 @@ impl ConversationsPanel {
                     )
                     .child(Divider::horizontal())
                     .child(
-                        Button::new("clean-up", "Clean up conversations…")
+                        Button::new("clean-up", "Clean up conversations")
                             .icon(IconName::Trash2)
                             .disabled(!can_clean_up)
                             .on_click(move |_, window, cx| {

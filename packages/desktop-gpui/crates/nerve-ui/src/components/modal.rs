@@ -355,7 +355,7 @@ fn v_flex_div() -> gpui::Div {
 }
 
 /// A confirmation: title, description, Cancel and a confirm button
-/// (destructive for deletions). Confirm runs `on_confirm`, then closes.
+/// (the destructive style for deletions). Confirm runs `on_confirm`, then closes.
 pub struct ConfirmDialog {
     focus: FocusHandle,
     title: SharedString,
@@ -413,7 +413,7 @@ impl Render for ConfirmDialog {
             .footer(
                 Button::new("confirm-ok", self.confirm_label.clone())
                     .style(if self.destructive {
-                        ButtonStyle::SolidDestructive
+                        ButtonStyle::Destructive
                     } else {
                         ButtonStyle::Solid
                     })
