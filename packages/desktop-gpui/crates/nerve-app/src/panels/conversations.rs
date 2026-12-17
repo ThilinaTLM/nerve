@@ -4,6 +4,8 @@
 //! needs the user and linked pull requests or issues. Search ranks titles,
 //! status words and references.
 
+use std::cell::Cell;
+use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
@@ -11,9 +13,9 @@ use std::time::Duration;
 
 use chrono::Local;
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, AppContext, ClickEvent, Context, Entity, FocusHandle,
-    FontWeight, HighlightStyle, InteractiveElement, IntoElement, ListAlignment, ListOffset,
-    ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role,
+    Animation, AnimationExt, AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity,
+    FocusHandle, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ListAlignment,
+    ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role,
     SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription, Window, anchored,
     deferred, div, list, prelude::FluentBuilder, pulsating_between, px, rems,
 };
@@ -29,6 +31,7 @@ use crate::actions::{Dismiss, NewConversation};
 use crate::activity::{Indicator, pending_input_title};
 use crate::conversation_list::{self as model, Row, SectionKey};
 use crate::local_storage::LocalStorage;
+use crate::panels::conversation_dialogs::{CleanUpDialog, RenameEvent, RenameForm};
 use crate::shell::dock::DockSide;
 use crate::shell::panel::{Panel, panel_header};
 use crate::store::Store;
@@ -52,6 +55,13 @@ impl Entry {
     }
 }
 
+struct Rename {
+    id: String,
+    form: Entity<RenameForm>,
+    anchor: Rc<Cell<Option<Bounds<Pixels>>>>,
+    _subscription: Subscription,
+}
+
 pub struct ConversationsPanel {
     store: Entity<Store>,
     search: Entity<TextArea>,
@@ -69,6 +79,13 @@ pub struct ConversationsPanel {
     menu: Option<(Rc<ConversationSummary>, Point<Pixels>)>,
     /// Focused while the menu is open, so Escape reaches it.
     menu_focus: FocusHandle,
+    /// The conversation being renamed, its form, and its row's bounds (the
+    /// popover hangs below the row).
+    rename: Option<Rename>,
+    /// Short repository names for reference tags.
+    repo_labels: Rc<HashMap<String, String>>,
+    /// Each project folder's GitHub `origin` (`host/owner/repo`), read once.
+    remotes: HashMap<String, Option<String>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -103,6 +120,9 @@ impl ConversationsPanel {
             settings_open: false,
             menu: None,
             menu_focus: cx.focus_handle(),
+            rename: None,
+            repo_labels: Rc::new(HashMap::new()),
+            remotes: HashMap::new(),
             _subscriptions: subscriptions,
         };
         panel.rebuild(cx);
@@ -119,10 +139,15 @@ impl ConversationsPanel {
             .unwrap_or(&[])
     }
 
-    fn project_dir(&self, cx: &App) -> Option<String> {
+    /// The selected project's GitHub repository, from its `origin` remote.
+    fn current_repository(&mut self, cx: &App) -> Option<String> {
         let store = self.store.read(cx);
         let id = store.selected_project.as_deref()?;
-        store.project(id).map(|p| p.directory.clone())
+        let directory = store.project(id)?.directory.clone();
+        self.remotes
+            .entry(directory)
+            .or_insert_with_key(|d| model::github_repository(d))
+            .clone()
     }
 
     /// Rebuilds the entries when the conversations, the query or the
@@ -133,6 +158,10 @@ impl ConversationsPanel {
         let mut hasher = DefaultHasher::new();
         self.store.read(cx).selected_project.hash(&mut hasher);
         (&query, self.hide_completed).hash(&mut hasher);
+        let unseen = self.store.read(cx).unseen.clone();
+        let mut unseen_ids: Vec<_> = unseen.iter().collect();
+        unseen_ids.sort();
+        unseen_ids.hash(&mut hasher);
         for c in conversations {
             (
                 &c.id,
@@ -156,6 +185,9 @@ impl ConversationsPanel {
             return;
         }
         self.fingerprint = fingerprint;
+        self.repo_labels = Rc::new(model::repository_labels(
+            conversations.iter().flat_map(|c| &c.references),
+        ));
 
         let mut entries = Vec::new();
         let mut count = 0;
@@ -176,7 +208,7 @@ impl ConversationsPanel {
                 push(section.key, section.rows);
             }
         } else {
-            let hits = model::search(conversations, &query);
+            let hits = model::search(conversations, &query, &unseen);
             if !hits.is_empty() {
                 push(SectionKey::Results, hits);
             }
@@ -216,6 +248,8 @@ impl ConversationsPanel {
         let hide = self.hide_completed;
         let this = cx.entity().downgrade();
         let dismiss = this.clone();
+        let clean_up = this.clone();
+        let can_clean_up = !self.conversations(cx).is_empty();
         Popover::new(
             "conversation-settings-popover",
             IconButton::new(
@@ -243,6 +277,22 @@ impl ConversationsPanel {
                             .full_width()
                             .on_toggle(move |on, _, cx| {
                                 let _ = this.update(cx, |p, cx| p.set_hide_completed(on, cx));
+                            }),
+                    )
+                    .child(Divider::horizontal())
+                    .child(
+                        Button::new("clean-up", "Clean up conversations…")
+                            .icon(IconName::Trash2)
+                            .disabled(!can_clean_up)
+                            .on_click(move |_, window, cx| {
+                                let _ = clean_up.update(cx, |p, cx| {
+                                    p.settings_open = false;
+                                    let project = p.store.read(cx).selected_project.clone();
+                                    if let Some(project) = project {
+                                        CleanUpDialog::open(p.store.clone(), project, window, cx);
+                                    }
+                                    cx.notify();
+                                });
                             }),
                     ),
             )
@@ -301,6 +351,62 @@ impl ConversationsPanel {
         empty(Some(IconName::MessagesSquare), title, detail, true)
     }
 
+    fn start_rename(
+        &mut self,
+        conv: &ConversationSummary,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let form = cx.new(|cx| RenameForm::new(&conv.title, window, cx));
+        let id = conv.id.clone();
+        let subscription = cx.subscribe(&form, move |this, _, e: &RenameEvent, cx| {
+            if let RenameEvent::Save(title) = e {
+                let patch = ConversationUpdateParamsPatch {
+                    title: Some(title.clone()),
+                    ..Default::default()
+                };
+                let id = id.clone();
+                this.store
+                    .update(cx, |s, cx| s.update_conversation(id, patch, cx));
+            }
+            this.rename = None;
+            cx.notify();
+        });
+        self.rename = Some(Rename {
+            id: conv.id.clone(),
+            form,
+            anchor: Rc::new(Cell::new(None)),
+            _subscription: subscription,
+        });
+        self.menu = None;
+        cx.notify();
+    }
+
+    /// The rename popover, below its row (once the row has been laid out).
+    fn rename_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let rename = self.rename.as_ref()?;
+        let bounds = rename.anchor.get()?;
+        Some(
+            deferred(
+                anchored()
+                    .position(bounds.bottom_left() + gpui::point(px(4.), px(2.)))
+                    .snap_to_window_with_margin(gpui::Edges::all(px(8.)))
+                    .child(
+                        div()
+                            .occlude()
+                            .elevation(Elevation::Elevated, cx)
+                            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                this.rename = None;
+                                cx.notify();
+                            }))
+                            .child(rename.form.clone()),
+                    ),
+            )
+            .with_priority(1)
+            .into_any_element(),
+        )
+    }
+
     fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (conv, position) = self.menu.clone()?;
         let store = self.store.clone();
@@ -323,6 +429,33 @@ impl ConversationsPanel {
         };
         let pinned = conv.pinned_at.is_some();
         let done = conv.completed_at.is_some();
+        let panel = cx.entity().downgrade();
+        let rename = {
+            let conv = conv.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let _ = panel.update(cx, |p, cx| p.start_rename(&conv, window, cx));
+            }
+        };
+        let delete = {
+            let store = store.clone();
+            let id = id.clone();
+            let title = model::plain_title(&conv.title);
+            move |window: &mut Window, cx: &mut App| {
+                let store = store.clone();
+                let id = id.clone();
+                ConfirmDialog::open(
+                    Confirm {
+                        title: "Delete conversation?".into(),
+                        description: Some(format!("This permanently removes “{title}”.").into()),
+                        confirm_label: "Delete".into(),
+                        destructive: true,
+                    },
+                    move |_, cx| store.update(cx, |s, cx| s.delete_conversation(id.clone(), cx)),
+                    window,
+                    cx,
+                );
+            }
+        };
         let mut entries = vec![
             MenuEntry::item("Open", open).icon(IconName::MessageSquareText),
             MenuEntry::item("New chat", |window, cx| {
@@ -330,6 +463,7 @@ impl ConversationsPanel {
             })
             .icon(IconName::MessageSquarePlus),
             MenuEntry::Separator,
+            MenuEntry::item("Rename", rename).icon(IconName::NotebookPen),
             MenuEntry::item(
                 if pinned { "Unpin" } else { "Pin" },
                 update(ConversationUpdateParamsPatch {
@@ -355,7 +489,7 @@ impl ConversationsPanel {
                 IconName::CircleCheck
             }),
         ];
-        if Indicator::of(&conv) == Indicator::Error {
+        if matches!(Indicator::of(&conv), Indicator::Error | Indicator::Aborted) {
             entries.push(
                 MenuEntry::item(
                     "Clear status",
@@ -388,6 +522,11 @@ impl ConversationsPanel {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(id.clone()))
             })
             .icon(IconName::Copy),
+        );
+        entries.push(
+            MenuEntry::item("Delete", delete)
+                .icon(IconName::Trash2)
+                .destructive(),
         );
         let this = cx.entity().downgrade();
         Some(
@@ -451,7 +590,13 @@ impl Render for ConversationsPanel {
                 .collect(),
         );
         let has_project = store.selected_project.is_some();
-        let project_dir: Rc<Option<String>> = Rc::new(self.project_dir(cx));
+        let unseen = Rc::new(store.unseen.clone());
+        let current_repo: Rc<Option<String>> = Rc::new(self.current_repository(cx));
+        let labels = self.repo_labels.clone();
+        let renaming = self
+            .rename
+            .as_ref()
+            .map(|r| (r.id.clone(), r.anchor.clone()));
         let entries = self.entries.clone();
         let menu_open = self.menu.is_some();
         let this = cx.entity().downgrade();
@@ -477,7 +622,13 @@ impl Render for ConversationsPanel {
                                     faded: *faded,
                                     active: active.as_deref() == Some(id.as_str()),
                                     open: open.contains(id),
-                                    project_dir: project_dir.clone(),
+                                    unseen: unseen.contains(id),
+                                    current_repo: current_repo.clone(),
+                                    labels: labels.clone(),
+                                    anchor: renaming
+                                        .as_ref()
+                                        .filter(|(rid, _)| rid == id)
+                                        .map(|(_, a)| a.clone()),
                                     menu_open,
                                     panel: this.clone(),
                                 }
@@ -509,6 +660,7 @@ impl Render for ConversationsPanel {
             .child(self.search_field(cx))
             .child(body)
             .children(self.menu_overlay(cx))
+            .children(self.rename_overlay(cx))
     }
 }
 
@@ -571,7 +723,12 @@ struct RowView {
     faded: bool,
     active: bool,
     open: bool,
-    project_dir: Rc<Option<String>>,
+    /// Has a result the user has not opened.
+    unseen: bool,
+    current_repo: Rc<Option<String>>,
+    labels: Rc<HashMap<String, String>>,
+    /// Set on the row being renamed: records its bounds for the popover.
+    anchor: Option<Rc<Cell<Option<Bounds<Pixels>>>>>,
     /// A context menu is open: no tooltips over it.
     menu_open: bool,
     panel: gpui::WeakEntity<ConversationsPanel>,
@@ -581,7 +738,7 @@ impl RowView {
     fn render(self, cx: &mut App) -> AnyElement {
         let c = cx.theme().colors.clone();
         let conv = self.row.conversation.clone();
-        let indicator = Indicator::of(&conv);
+        let indicator = Indicator::of(&conv).with_unseen(self.unseen);
         let title = model::plain_title(&conv.title);
         let prompt_at = model::last_prompt_at(&conv).to_string();
         let status = status_label(&conv, indicator);
@@ -637,8 +794,8 @@ impl RowView {
                 }))
                 .children(refs.iter().map(|r| {
                     reference_tag(
+                        model::reference_label(r, &self.labels, self.current_repo.as_deref()),
                         r,
-                        self.project_dir.as_deref(),
                         self.row.matched_reference.as_deref() == Some(r.resource_key.as_str()),
                         &c,
                     )
@@ -682,6 +839,25 @@ impl RowView {
                     window.focus(&p.menu_focus, cx);
                     cx.notify();
                 });
+            })
+            .when_some(self.anchor, |el, anchor| {
+                let notify = self.panel.clone();
+                el.relative().child(
+                    gpui::canvas(
+                        move |bounds, window, cx| {
+                            // The popover waits for the row's first layout.
+                            if anchor.replace(Some(bounds)).is_none() {
+                                let panel = notify.clone();
+                                window.defer(cx, move |_, cx| {
+                                    let _ = panel.update(cx, |_, cx| cx.notify());
+                                });
+                            }
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
             })
             .child(
                 h_flex()
@@ -754,6 +930,7 @@ fn glyph(indicator: Indicator, open: bool, c: &nerve_ui::theme::Colors) -> AnyEl
                 |el, t| el.opacity(t),
             )
             .into_any_element(),
+        Indicator::ResultReady => dot(0.625, c.success.fg),
         Indicator::NeedsUser => icon(IconName::Bell, Tone::Warning.into()),
         Indicator::AwaitingAsync => icon(IconName::ClockAlert, Tone::Info.into()),
         Indicator::Error => icon(IconName::TriangleAlert, Tone::Destructive.into()),
@@ -788,8 +965,8 @@ fn status_label(conv: &ConversationSummary, indicator: Indicator) -> Option<(Str
 }
 
 fn reference_tag(
+    label: String,
     r: &Reference,
-    project_dir: Option<&str>,
     matched: bool,
     c: &nerve_ui::theme::Colors,
 ) -> AnyElement {
@@ -820,7 +997,7 @@ fn reference_tag(
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
-                .child(model::reference_label(r, project_dir)),
+                .child(label),
         )
         .into_any_element()
 }

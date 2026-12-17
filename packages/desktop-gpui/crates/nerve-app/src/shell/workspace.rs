@@ -447,7 +447,9 @@ impl Workspace {
                 let title = summary
                     .map(|s| s.title.clone())
                     .unwrap_or_else(|| "Conversation".into());
-                let indicator = summary.map(Indicator::of).unwrap_or(Indicator::Idle);
+                let indicator = summary
+                    .map(|s| store.indicator(s))
+                    .unwrap_or(Indicator::Idle);
                 (id, title.into(), indicator)
             })
             .collect();
@@ -1214,6 +1216,7 @@ impl Render for Workspace {
             )
             .child(self.status_bar(cx))
             .children(menu)
+            .children(nerve_ui::prelude::ModalLayer::render(window, cx))
             .children(resize_edges(window))
     }
 }

@@ -4,6 +4,7 @@
 //! UI so it can be tested.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use chrono::{DateTime, Local, NaiveDate};
@@ -264,8 +265,7 @@ fn fuzzy(text: &[char], term: &[char]) -> Option<TermMatch> {
 }
 
 /// Words a status search matches: "failed", "done", "pinned", "needs", …
-fn status_words(c: &ConversationSummary) -> Vec<&'static str> {
-    let indicator = Indicator::of(c);
+fn status_words(c: &ConversationSummary, indicator: Indicator) -> Vec<&'static str> {
     let mut words = vec![match indicator {
         Indicator::NeedsUser => match c.pending_input.as_ref().map(|p| &p.kind) {
             Some(PendingKind::UserInput) => "question",
@@ -275,6 +275,7 @@ fn status_words(c: &ConversationSummary) -> Vec<&'static str> {
         Indicator::Error => "failed",
         Indicator::Aborted => "stopped",
         Indicator::Running | Indicator::AwaitingAsync => "running",
+        Indicator::ResultReady => "finished",
         Indicator::Completed => "done",
         Indicator::Idle => "",
     }];
@@ -290,11 +291,14 @@ fn status_words(c: &ConversationSummary) -> Vec<&'static str> {
     if indicator == Indicator::Error {
         words.push("error");
     }
+    if indicator == Indicator::ResultReady {
+        words.extend(["needs", "attention", "ready", "review"]);
+    }
     words
 }
 
 /// The repository part of a resource key (`github.com/owner/repo#12`).
-fn repository_key(r: &Reference) -> &str {
+pub fn repository_key(r: &Reference) -> &str {
     r.resource_key
         .rsplit_once('#')
         .map_or(r.resource_key.as_str(), |(repo, _)| repo)
@@ -388,7 +392,12 @@ fn match_reference(references: &[Reference], term: &str) -> Option<TermMatch> {
 
 /// Every term must match the title, a status word or a reference. Best
 /// first; weak hits far below the best are dropped.
-pub fn search(conversations: &[ConversationSummary], query: &str) -> Vec<Row> {
+/// `unseen` holds conversations with a result the user has not opened.
+pub fn search(
+    conversations: &[ConversationSummary],
+    query: &str,
+    unseen: &std::collections::HashSet<String>,
+) -> Vec<Row> {
     let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
     if terms.is_empty() {
         return Vec::new();
@@ -400,7 +409,7 @@ pub fn search(conversations: &[ConversationSummary], query: &str) -> Vec<Row> {
             .map(|ch| ch.to_lowercase().next().unwrap_or(ch))
             .collect();
         let has_image = c.title.contains(IMAGE_MARKER);
-        let words = status_words(c);
+        let words = status_words(c, Indicator::of(c).with_unseen(unseen.contains(&c.id)));
         let mut score = 0.;
         let mut indexes = Vec::new();
         let mut reference: Option<(f32, String)> = None;
@@ -489,17 +498,154 @@ pub fn reference_slots<'a>(
     (shown, references.len().saturating_sub(2))
 }
 
-/// `#12` for the project's own repository (named like its folder),
-/// otherwise `repo#12`.
-pub fn reference_label(r: &Reference, project_dir: Option<&str>) -> String {
-    let name = r.container.rsplit('/').next().unwrap_or(&r.container);
-    let own = project_dir
-        .and_then(|d| d.trim_end_matches('/').rsplit('/').next())
-        .is_some_and(|folder| folder.eq_ignore_ascii_case(name));
-    if own {
-        format!("#{}", r.identifier)
+/// Short names for the repositories `references` point at, keyed by
+/// [`repository_key`]: the repository name, or `owner/name` when two
+/// owners share a name.
+pub fn repository_labels<'a>(
+    references: impl IntoIterator<Item = &'a Reference>,
+) -> HashMap<String, String> {
+    let mut containers: HashMap<String, String> = HashMap::new();
+    for r in references {
+        containers
+            .entry(repository_key(r).to_lowercase())
+            .or_insert_with(|| r.container.clone());
+    }
+    let name = |c: &str| c.rsplit('/').next().unwrap_or(c).to_string();
+    let mut uses: HashMap<String, usize> = HashMap::new();
+    for container in containers.values() {
+        *uses.entry(name(container).to_lowercase()).or_default() += 1;
+    }
+    containers
+        .into_iter()
+        .map(|(key, container)| {
+            let short = name(&container);
+            let label = if uses[&short.to_lowercase()] > 1 {
+                container
+            } else {
+                short
+            };
+            (key, label)
+        })
+        .collect()
+}
+
+/// `#12` in the project's own repository (`current`, as
+/// [`github_repository`] returns it), otherwise `repo#12`.
+pub fn reference_label(
+    r: &Reference,
+    labels: &HashMap<String, String>,
+    current: Option<&str>,
+) -> String {
+    let key = repository_key(r).to_lowercase();
+    if current == Some(key.as_str()) {
+        return format!("#{}", r.identifier);
+    }
+    let label = labels.get(&key).cloned().unwrap_or_else(|| {
+        r.container
+            .rsplit('/')
+            .next()
+            .unwrap_or(&r.container)
+            .to_string()
+    });
+    format!("{label}#{}", r.identifier)
+}
+
+/// `host/owner/repo` (lowercase) for a GitHub remote URL: https, ssh or
+/// `git@host:owner/repo`, with or without `.git`.
+pub fn remote_repository_key(url: &str) -> Option<String> {
+    let url = url.trim();
+    let rest = if let Some(rest) = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .or_else(|| url.strip_prefix("ssh://"))
+        .or_else(|| url.strip_prefix("git://"))
+    {
+        let rest = rest.rsplit_once('@').map_or(rest, |(_, r)| r);
+        let (host, path) = rest.split_once('/')?;
+        // Drop a port.
+        format!("{}/{path}", host.split(':').next()?)
     } else {
-        format!("{name}#{}", r.identifier)
+        let (user_host, path) = url.split_once(':')?;
+        let host = user_host.rsplit_once('@').map_or(user_host, |(_, h)| h);
+        format!("{host}/{path}")
+    };
+    let rest = rest.trim_end_matches('/');
+    let rest = rest.strip_suffix(".git").unwrap_or(rest);
+    let parts: Vec<&str> = rest.split('/').collect();
+    (parts.len() == 3 && parts.iter().all(|p| !p.is_empty())).then(|| rest.to_lowercase())
+}
+
+/// The `origin` remote of the repository at `directory` as
+/// `host/owner/repo`, read from `.git/config` (following a worktree's
+/// `.git` file to the shared config).
+pub fn github_repository(directory: &str) -> Option<String> {
+    let dot_git = std::path::Path::new(directory).join(".git");
+    let git_dir = if dot_git.is_file() {
+        let text = std::fs::read_to_string(&dot_git).ok()?;
+        let target = text.trim().strip_prefix("gitdir:")?.trim();
+        let dir = std::path::Path::new(directory).join(target);
+        match std::fs::read_to_string(dir.join("commondir")) {
+            Ok(common) => dir.join(common.trim()),
+            Err(_) => dir,
+        }
+    } else {
+        dot_git
+    };
+    let config = std::fs::read_to_string(git_dir.join("config")).ok()?;
+    origin_url(&config).and_then(|url| remote_repository_key(&url))
+}
+
+/// `url` of `[remote "origin"]` in a git config.
+fn origin_url(config: &str) -> Option<String> {
+    let mut in_origin = false;
+    for line in config.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_origin = line.replace(' ', "") == "[remote\"origin\"]";
+        } else if in_origin
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim() == "url"
+        {
+            return Some(value.trim().to_string());
+        }
+    }
+    None
+}
+
+/// How the Clean up dialog picks conversations to delete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Prune {
+    /// Not updated within this many days.
+    OlderThanDays(i64),
+    /// All but the most recently updated.
+    KeepLatest(usize),
+    /// Marked done.
+    Completed,
+}
+
+/// The conversations [`Prune`] would delete (the web app's
+/// `pruneProjectConversationsAndRefresh`); busy ones are skipped later.
+pub fn prune_candidates(conversations: &[ConversationSummary], prune: Prune) -> Vec<String> {
+    let mut ordered: Vec<&ConversationSummary> = conversations.iter().collect();
+    ordered.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    match prune {
+        Prune::KeepLatest(keep) => ordered
+            .into_iter()
+            .skip(keep)
+            .map(|c| c.id.clone())
+            .collect(),
+        Prune::Completed => ordered
+            .into_iter()
+            .filter(|c| c.completed_at.is_some())
+            .map(|c| c.id.clone())
+            .collect(),
+        Prune::OlderThanDays(days) => {
+            let cutoff = chrono::Utc::now() - chrono::Duration::days(days);
+            ordered
+                .into_iter()
+                .filter(|c| DateTime::parse_from_rfc3339(&c.updated_at).is_ok_and(|t| t < cutoff))
+                .map(|c| c.id.clone())
+                .collect()
+        }
     }
 }
 

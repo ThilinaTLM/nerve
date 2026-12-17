@@ -18,6 +18,9 @@ pub enum Indicator {
     Running,
     /// Idle, but sub-agents or background commands are still working.
     AwaitingAsync,
+    /// Finished, failed or stopped while the user was elsewhere, not yet
+    /// opened (session-only; see `Store::unseen`).
+    ResultReady,
     Completed,
     Idle,
 }
@@ -42,6 +45,15 @@ impl Indicator {
         }
     }
 
+    /// An unseen result turns a quiet conversation into [`Indicator::ResultReady`].
+    pub fn with_unseen(self, unseen: bool) -> Self {
+        if unseen && matches!(self, Indicator::Idle | Indicator::Completed) {
+            Indicator::ResultReady
+        } else {
+            self
+        }
+    }
+
     /// Waiting on the user, failed or interrupted.
     pub fn needs_attention(self) -> bool {
         matches!(
@@ -62,6 +74,7 @@ impl Indicator {
             Indicator::Aborted => "Interrupted",
             Indicator::Running => "Agent running",
             Indicator::AwaitingAsync => "Waiting for sub-agents or commands",
+            Indicator::ResultReady => "Finished",
             Indicator::Completed => "Completed",
             Indicator::Idle => "Idle",
         }
@@ -86,10 +99,27 @@ impl Indicator {
                 .color(Tone::Info)
                 .into_any_element(),
             Indicator::AwaitingAsync => StatusDot::new(Tone::Info).into_any_element(),
+            Indicator::ResultReady => StatusDot::new(Tone::Success).into_any_element(),
             Indicator::Completed => StatusDot::new(Tone::Success).into_any_element(),
             Indicator::Idle => StatusDot::new(Tone::Neutral).into_any_element(),
         }
     }
+}
+
+/// Whether `next` ends a run with a result the user should see: it
+/// finished (nothing left running), failed or was interrupted (the web app's
+/// attention edges, without the input edge).
+pub fn ends_with_result(previous: &ConversationSummary, next: &ConversationSummary) -> bool {
+    use ConversationSummaryStatus as S;
+    let busy =
+        |c: &ConversationSummary| matches!(c.status, S::Running | S::Waiting) || c.pending_work;
+    let finished = busy(previous)
+        && next.status == S::Idle
+        && !next.pending_work
+        && next.pending_input.is_none();
+    let failed = next.status == S::Failed && previous.status != S::Failed;
+    let interrupted = next.status == S::Interrupted && previous.status != S::Interrupted;
+    finished || failed || interrupted
 }
 
 /// The most urgent indicator among `conversations` (`Idle` when none).

@@ -61,7 +61,7 @@ Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucid
 
 - No text selection or copy in the transcript, and no approvals or question answering.
 - Only the Conversations panel is built; Files, Search, Launches, Git Changes, Pull Requests and Scratch Notes hold their dock slots and show "Coming soon".
-- Conversations panel: no Rename, Delete or Clean up yet (they need a dialog); no unseen-result ("Finished") state; reference tags drop the repository name when it matches the project folder rather than the checked-out remote.
+- Conversations panel: unseen results ("Finished") are tracked per session from live changes only, as on the web, and only the active tab counts as seen (window focus is not checked). The current repository for reference tags comes from the project folder's `origin` in `.git/config`.
 - Composer: `@` mentions are highlighted text, not chips; quoted lines are tinted but keep their `>` marker; the dictation chip sits before the text, not at the caret; skills and tools that are off are inserted without turning them on (the web's "Enable & insert"); the History view, quote-from-transcript and the compact (narrow) toolbar are not built. Dictation needs the ALSA dev headers to build (`libasound2-dev`).
 - The open conversation is the only subscribed stream. Other conversations update through `conversation.changed` notices.
 - The composer does not yet scroll its caret into view once it grows past its maximum height.

@@ -100,22 +100,30 @@ fn search_matches_titles_status_words_and_references() {
             serde_json::json!({"references": [reference("acme/web", "514", "created")]}),
         ),
     ];
-    let hit = search(&list, "login");
+    let hit = search(&list, "login", &Default::default());
     assert_eq!(hit.len(), 1);
     assert_eq!(hit[0].conversation.id, "a");
     assert_eq!(hit[0].highlight, (8..13).collect::<Vec<_>>());
 
-    assert_eq!(search(&list, "fai")[0].conversation.id, "b");
+    assert_eq!(
+        search(&list, "fai", &Default::default())[0].conversation.id,
+        "b"
+    );
 
-    let by_number = search(&list, "#514");
+    let by_number = search(&list, "#514", &Default::default());
     assert_eq!(by_number[0].conversation.id, "c");
     assert_eq!(
         by_number[0].matched_reference.as_deref(),
         Some("github.com/acme/web#514")
     );
-    assert!(search(&list, "login zzz").is_empty());
+    assert!(search(&list, "login zzz", &Default::default()).is_empty());
     // Letters in order across word starts.
-    assert_eq!(search(&list, "fxlb")[0].conversation.id, "a");
+    assert_eq!(
+        search(&list, "fxlb", &Default::default())[0]
+            .conversation
+            .id,
+        "a"
+    );
 }
 
 #[test]
@@ -134,6 +142,67 @@ fn reference_slots_show_one_created_and_one_referenced() {
     assert_eq!((n, more), (vec!["3", "1"], 1));
     let (shown, _) = reference_slots(&c.references, Some("github.com/acme/web#2"));
     assert_eq!(shown[0].identifier, "2");
-    assert_eq!(reference_label(shown[0], Some("/home/me/web")), "#2");
-    assert_eq!(reference_label(shown[0], Some("/home/me/api")), "web#2");
+    let labels = repository_labels(&c.references);
+    assert_eq!(
+        reference_label(shown[0], &labels, Some("github.com/acme/web")),
+        "#2"
+    );
+    assert_eq!(reference_label(shown[0], &labels, None), "web#2");
+}
+
+#[test]
+fn repository_labels_add_the_owner_only_when_names_collide() {
+    let c = conv(
+        "c",
+        "T",
+        serde_json::json!({"references": [
+            reference("acme/web", "1", "created"),
+            reference("other/web", "2", "created"),
+            reference("acme/api", "3", "created"),
+        ]}),
+    );
+    let labels = repository_labels(&c.references);
+    assert_eq!(labels["github.com/acme/web"], "acme/web");
+    assert_eq!(labels["github.com/acme/api"], "api");
+}
+
+#[test]
+fn remote_urls_become_repository_keys() {
+    for url in [
+        "git@github.com:Acme/Web.git",
+        "https://github.com/acme/web",
+        "https://token@github.com/acme/web.git/",
+        "ssh://git@github.com:22/acme/web.git",
+    ] {
+        assert_eq!(
+            remote_repository_key(url).as_deref(),
+            Some("github.com/acme/web"),
+            "{url}"
+        );
+    }
+    assert_eq!(remote_repository_key("/srv/repos/web.git"), None);
+    let config = "[core]\n\turl = nope\n[remote \"origin\"]\n\turl = git@github.com:acme/web.git\n";
+    assert_eq!(
+        origin_url(config).as_deref(),
+        Some("git@github.com:acme/web.git")
+    );
+}
+
+#[test]
+fn prune_candidates_follow_the_strategy() {
+    let list = [
+        conv("new", "A", serde_json::json!({"updatedAt": ago(0)})),
+        conv(
+            "mid",
+            "B",
+            serde_json::json!({"updatedAt": ago(3), "completedAt": ago(3)}),
+        ),
+        conv("old", "C", serde_json::json!({"updatedAt": ago(40)})),
+    ];
+    assert_eq!(prune_candidates(&list, Prune::OlderThanDays(7)), ["old"]);
+    assert_eq!(
+        prune_candidates(&list, Prune::KeepLatest(1)),
+        ["mid", "old"]
+    );
+    assert_eq!(prune_candidates(&list, Prune::Completed), ["mid"]);
 }

@@ -9,9 +9,9 @@ use futures::StreamExt;
 use futures::channel::oneshot;
 use gpui::{AppContext, Context, Entity, EventEmitter, Task};
 use nerve_client::contracts::operations::{
-    AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationForcePush,
-    ConversationGetHistory, ConversationGetSnapshot, ConversationList, ConversationStop,
-    ConversationUpdate, InputCancel, InputSubmit, ProjectCreate, ProjectList,
+    AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationDelete,
+    ConversationForcePush, ConversationGetHistory, ConversationGetSnapshot, ConversationList,
+    ConversationStop, ConversationUpdate, InputCancel, InputSubmit, ProjectCreate, ProjectList,
 };
 use nerve_client::contracts::{
     AgentConfigurationChangedNotice, AsyncBash, CompactionOperation, ConversationAsyncBashNotice,
@@ -53,6 +53,9 @@ pub struct Store {
     pub selected_project: Option<String>,
     /// Open conversations, in tab order.
     pub threads: Vec<Entity<Thread>>,
+    /// Root conversations whose finished, failed or interrupted result the
+    /// user has not opened yet. Session-only.
+    pub unseen: std::collections::HashSet<String>,
     /// The active tab; `None` is the new-conversation draft when `draft` is
     /// open, else the empty centre.
     pub active: Option<String>,
@@ -132,6 +135,7 @@ impl Store {
             selected_project: None,
             threads: Vec::new(),
             active: None,
+            unseen: Default::default(),
             draft: true,
             memory: crate::projects::ProjectMemory::load(cx),
             home: std::env::var("HOME").ok(),
@@ -252,7 +256,19 @@ impl Store {
                     return;
                 }
                 let list = self.conversations.entry(notice.project_id).or_default();
-                list.retain(|c| c.id != notice.summary.id);
+                let previous = list
+                    .iter()
+                    .position(|c| c.id == notice.summary.id)
+                    .map(|ix| list.remove(ix));
+                // A result the user is not looking at stays marked until
+                // they open it (the web app's `unseen-results`).
+                if previous
+                    .as_ref()
+                    .is_some_and(|p| crate::activity::ends_with_result(p, &notice.summary))
+                    && self.active.as_deref() != Some(notice.summary.id.as_str())
+                {
+                    self.unseen.insert(notice.summary.id.clone());
+                }
                 list.push(notice.summary);
                 sort_conversations(list);
             }
@@ -514,8 +530,21 @@ impl Store {
         self.draft = false;
         if self.active.is_none() {
             self.active = self.threads.last().map(|t| t.read(cx).id.clone());
+            self.mark_active_seen();
         }
         cx.notify();
+    }
+
+    fn mark_active_seen(&mut self) {
+        if let Some(id) = &self.active {
+            self.unseen.remove(id);
+        }
+    }
+
+    /// The conversation's indicator, with an unseen result shown as
+    /// [`Indicator::ResultReady`].
+    pub fn indicator(&self, summary: &ConversationSummary) -> crate::activity::Indicator {
+        crate::activity::Indicator::of(summary).with_unseen(self.unseen.contains(&summary.id))
     }
 
     /// Nothing is open in the centre: no conversation and no draft.
@@ -531,6 +560,7 @@ impl Store {
             }
             self.selected_project = Some(project_id);
         }
+        self.unseen.remove(&conversation_id);
         self.active = Some(conversation_id.clone());
         if self.thread_for(&conversation_id, cx).is_none() {
             let thread = cx.new(|_| Thread::new(conversation_id));
@@ -561,6 +591,7 @@ impl Store {
                     .and_then(|i| self.threads.get(i))
                     .map(|t| t.read(cx).id.clone()),
             };
+            self.mark_active_seen();
         }
         self.subscribe(cx);
         cx.notify();
@@ -803,6 +834,61 @@ impl Store {
             },
             cx,
         );
+    }
+
+    /// Deletes a conversation; the list and tabs update from the
+    /// `conversation.deleted` notice.
+    pub fn delete_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not delete the conversation",
+            async move {
+                client
+                    .request::<ConversationDelete>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Deletes `ids` one by one (the Clean up dialog), skipping any that are
+    /// busy by the time their turn comes.
+    pub fn delete_conversations(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            for conversation_id in ids {
+                let busy = this
+                    .update(cx, |s, _| {
+                        s.summary(&conversation_id).is_some_and(|c| {
+                            matches!(
+                                c.status,
+                                ConversationSummaryStatus::Running
+                                    | ConversationSummaryStatus::Waiting
+                            ) || c.pending_work
+                        })
+                    })
+                    .unwrap_or(true);
+                if busy {
+                    continue;
+                }
+                if let Err(e) = client
+                    .request::<ConversationDelete>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                {
+                    let _ = this.update(cx, |s, cx| {
+                        s.error = Some(format!("Could not clean up conversations: {e}"));
+                        cx.notify();
+                    });
+                    return;
+                }
+            }
+        })
+        .detach();
     }
 
     /// Interrupts the running turn and delivers the queued prompts now.
