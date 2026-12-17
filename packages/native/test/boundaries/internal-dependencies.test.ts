@@ -47,12 +47,24 @@ test("Rust domains and core reject sibling, grouped, escaping and N-API dependen
     ["native/src/core/error.rs", "use napi::Error;"],
     ["native/src/search/query.rs", "use napi::Task;"],
     ["native/src/search/mod.rs", '#[path = "../git/mod.rs"] mod sibling;'],
+    ["native/src/search/mod.rs", '#[path = "tests/mod.rs"] mod tests;'],
+    [
+      "native/src/search/mod.rs",
+      '#[cfg(test)] #[path = "tests/../../git/mod.rs"] mod tests;',
+    ],
   ])
     assert.notEqual(checkSource(path, source).length, 0, source);
   assert.deepEqual(
     checkSource(
       "native/src/search/query.rs",
       "use crate::core::cancellation::CancellationToken; use super::Query;",
+    ),
+    [],
+  );
+  assert.deepEqual(
+    checkSource(
+      "native/src/search/query.rs",
+      '#[cfg(test)]\n#[path = "tests/query.rs"]\nmod tests;',
     ),
     [],
   );

@@ -493,4 +493,5 @@ fn describe_value<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> String {
 }
 
 #[cfg(test)]
+#[path = "tests/mod.rs"]
 mod tests;

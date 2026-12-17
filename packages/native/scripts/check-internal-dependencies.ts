@@ -163,7 +163,12 @@ export function checkSource(path: string, source: string): string[] {
         if (module) inlineDepth++;
       } else if (blocks.pop()) inlineDepth--;
     }
-    if (/#\s*\[\s*path\s*=/.test(code))
+    // The only allowed path is a unit test file in the `tests/` directory beside the source.
+    const unitTestPaths = source.replaceAll(
+      /#\[cfg\(test\)\]\s*#\[path = "tests\/[a-z0-9_]+\.rs"\]/g,
+      "",
+    );
+    if (/#\s*\[\s*path\s*=/.test(rustCode(unitTestPaths)))
       fail("Rust path attributes bypass domain layout");
     if (owner === "core" && /\bnapi(?:_derive)?\b/.test(code))
       fail("core must remain N-API independent");
