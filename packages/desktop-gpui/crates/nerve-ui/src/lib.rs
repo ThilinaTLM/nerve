@@ -19,6 +19,7 @@ pub mod color;
 pub mod components;
 pub mod icon;
 pub mod label;
+pub mod motion;
 pub mod provider_icon;
 pub mod style;
 pub mod text_area;

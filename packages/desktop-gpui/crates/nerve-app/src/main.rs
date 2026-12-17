@@ -172,6 +172,9 @@ fn repo_root() -> Result<PathBuf> {
 fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     let args = parse_args()?;
+    if std::env::var_os("NERVE_GPUI_MOTION_DEMO").is_some() {
+        return dev::motion_demo::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
     if let Ok(mode) = std::env::var("NERVE_GPUI_MARKDOWN_SAMPLE") {
         markdown::sample::run(&mode, args.theme, args.size);
         return Ok(());

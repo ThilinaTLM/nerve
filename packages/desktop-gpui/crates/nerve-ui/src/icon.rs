@@ -1,11 +1,6 @@
 //! Lucide icons (ISC), rendered as monochrome masks in the text colour.
 
-use std::time::Duration;
-
-use gpui::{
-    Animation, AnimationExt, App, IntoElement, RenderOnce, Styled, Transformation, Window,
-    percentage, svg,
-};
+use gpui::{App, IntoElement, RenderOnce, Styled, Window, svg};
 
 use crate::label::TextColor;
 use crate::style::IconSize;
@@ -215,49 +210,4 @@ impl RenderOnce for Icon {
     }
 }
 
-/// The shared loading indicator.
-#[derive(IntoElement)]
-pub struct Spinner {
-    size: IconSize,
-    color: TextColor,
-}
-
-impl Spinner {
-    pub fn new() -> Self {
-        Self {
-            size: IconSize::Small,
-            color: TextColor::Muted,
-        }
-    }
-
-    pub fn size(mut self, size: IconSize) -> Self {
-        self.size = size;
-        self
-    }
-
-    pub fn color(mut self, color: impl Into<TextColor>) -> Self {
-        self.color = color.into();
-        self
-    }
-}
-
-impl Default for Spinner {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl RenderOnce for Spinner {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        svg()
-            .path(IconName::LoaderCircle.path())
-            .flex_none()
-            .size(self.size.rems())
-            .text_color(self.color.hsla(cx))
-            .with_animation(
-                "spinner",
-                Animation::new(Duration::from_millis(900)).repeat(),
-                |svg, delta| svg.with_transformation(Transformation::rotate(percentage(delta))),
-            )
-    }
-}
+pub use crate::motion::Spinner;

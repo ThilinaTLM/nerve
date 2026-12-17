@@ -3,3 +3,4 @@
 
 pub mod fixture;
 pub mod frame_stats;
+pub mod motion_demo;
