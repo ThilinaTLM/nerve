@@ -1,0 +1,245 @@
+/**
+ * Exports the contracts the native (GPUI) client uses as one JSON Schema
+ * document, written to the path given as the first argument. The
+ * `nerve-contracts` crate's build script (packages/desktop-gpui) runs it and
+ * generates its Rust types from the output; nothing generated is checked in.
+ *
+ * Named schemas become `definitions`; operations map a method to the
+ * definition names of its params and result.
+ */
+import { writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { z } from "zod";
+import {
+  operationParamsSchema,
+  operationResultSchema,
+  type OperationName,
+} from "../src/operations/catalog.js";
+import { conversationChannelEventSchemas } from "../src/domains/core/channel.js";
+import {
+  activitySchema,
+  activityUpdatedEventSchema,
+} from "../src/domains/activity/activity.js";
+import {
+  conversationSchema,
+  conversationSnapshotSchema,
+  conversationSummarySchema,
+} from "../src/domains/core/conversation.js";
+import { transferredConversationEventSchema } from "../src/domains/core/event.js";
+import { liveDeltaSchema } from "../src/domains/core/live.js";
+import { projectSchema } from "../src/domains/core/project.js";
+import { queuedInputSchema } from "../src/domains/core/input.js";
+import { asyncBashSchema } from "../src/domains/core/async-bash.js";
+import { compactionOperationSchema } from "../src/domains/core/compaction-operation.js";
+import { modelInfoSchema } from "../src/domains/models/models.js";
+import { toolCallSchema } from "../src/domains/core/tool-call.js";
+import {
+  nerveMessageSchema,
+  peerDescriptorSchema,
+} from "../src/wire/envelope.js";
+import { protocolErrorDataSchema } from "../src/wire/errors.js";
+import { eventBatchDataSchema } from "../src/wire/event-stream.js";
+import { eventNotifyDataSchema } from "../src/wire/notifications.js";
+import {
+  protocolRequestDataSchema,
+  protocolResponseDataSchema,
+} from "../src/wire/rpc.js";
+import {
+  goodbyeDataSchema,
+  heartbeatDataSchema,
+  helloDataSchema,
+  readyDataSchema,
+  welcomeDataSchema,
+} from "../src/wire/session.js";
+import {
+  streamSubscriptionSetDataSchema,
+  streamSubscriptionUpdatedDataSchema,
+} from "../src/wire/subscriptions.js";
+
+/** Operations the native client calls. Add a method here to get its types. */
+const operations = [
+  "project.list",
+  "project.create",
+  "conversation.list",
+  "conversation.create",
+  "conversation.getSnapshot",
+  "conversation.getHistory",
+  "conversation.getEventsSince",
+  "conversation.continue",
+  "conversation.stop",
+  "input.submit",
+  "input.cancel",
+  // Composer: pickers, capabilities, queue, context and completions
+  "model.list",
+  "permissionRuleSet.list",
+  "skill.list",
+  "agentConfiguration.get",
+  "agentConfiguration.save",
+  "agentConfiguration.getEffective",
+  "agentConfiguration.resolveProject",
+  "conversationDefaults.get",
+  "conversation.previewAgentProfile",
+  "conversation.setAgentProfile",
+  "conversation.compact",
+  "conversation.getUsage",
+  "conversation.forcePush",
+  "asyncBash.cancel",
+  "completion.slash.list",
+  // Workbench channel (`/ws/workbench`)
+  "agentProfiles.list",
+  "auth.providers.list",
+  "completion.search",
+  "completion.select",
+  "promptSuggestion.listForProject",
+  "transcription.status",
+  "activity.list",
+  "activity.cancel",
+  "activity.retry",
+  "activity.dismiss",
+  "activity.clear",
+] as const satisfies readonly OperationName[];
+
+/** Notifications the native client handles, by event type. */
+const notifications = [
+  "conversation.changed",
+  "conversation.deleted",
+  "conversation.head",
+  "conversation.live",
+  "conversation.toolCall",
+  "conversation.queue",
+  "conversation.asyncBash",
+  "conversation.compaction",
+  "agentConfiguration.changed",
+  "conversationDefaults.changed",
+] as const satisfies readonly (keyof typeof conversationChannelEventSchemas)[];
+
+/** Workbench-channel (`/ws/workbench`) notifications: event type to payload. */
+const workbenchNotifications: Record<string, z.ZodType> = {
+  "activity.updated": activityUpdatedEventSchema,
+};
+
+const named: Record<string, z.ZodType> = {
+  // Wire
+  NerveMessage: nerveMessageSchema,
+  PeerDescriptor: peerDescriptorSchema,
+  HelloData: helloDataSchema,
+  WelcomeData: welcomeDataSchema,
+  ReadyData: readyDataSchema,
+  HeartbeatData: heartbeatDataSchema,
+  GoodbyeData: goodbyeDataSchema,
+  RequestData: protocolRequestDataSchema,
+  ResponseData: protocolResponseDataSchema,
+  ErrorData: protocolErrorDataSchema,
+  EventBatchData: eventBatchDataSchema,
+  EventNotifyData: eventNotifyDataSchema,
+  SubscriptionSetData: streamSubscriptionSetDataSchema,
+  SubscriptionUpdatedData: streamSubscriptionUpdatedDataSchema,
+  // Domain
+  Project: projectSchema,
+  Conversation: conversationSchema,
+  ConversationSummary: conversationSummarySchema,
+  ConversationSnapshot: conversationSnapshotSchema,
+  ConversationEvent: transferredConversationEventSchema,
+  LiveDelta: liveDeltaSchema,
+  ToolCall: toolCallSchema,
+  QueuedInput: queuedInputSchema,
+  AsyncBash: asyncBashSchema,
+  CompactionOperation: compactionOperationSchema,
+  ModelInfo: modelInfoSchema,
+  Activity: activitySchema,
+};
+
+function pascal(name: string): string {
+  return name
+    .split(/[._-]/)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
+}
+
+const registry = z.registry<{ id: string }>();
+const idOf = new Map<z.ZodType, string>();
+function register(id: string, schema: z.ZodType): string {
+  const existing = idOf.get(schema);
+  if (existing) return existing;
+  registry.add(schema, { id });
+  idOf.set(schema, id);
+  return id;
+}
+
+for (const [id, schema] of Object.entries(named)) register(id, schema);
+
+const operationTable: Record<string, { params: string; result: string }> = {};
+for (const method of operations) {
+  operationTable[method] = {
+    params: register(
+      `${pascal(method)}Params`,
+      operationParamsSchema(method) as z.ZodType,
+    ),
+    result: register(
+      `${pascal(method)}Result`,
+      operationResultSchema(method) as z.ZodType,
+    ),
+  };
+}
+
+const notificationTable: Record<string, string> = {};
+for (const type of notifications) {
+  notificationTable[type] = register(
+    `${pascal(type)}Notice`,
+    conversationChannelEventSchemas[type] as z.ZodType,
+  );
+}
+for (const [type, schema] of Object.entries(workbenchNotifications)) {
+  notificationTable[type] = register(`${pascal(type)}Notice`, schema);
+}
+
+const exported = z.toJSONSchema(registry, {
+  target: "draft-7",
+  io: "output",
+  unrepresentable: "any",
+  uri: (id) => `#/definitions/${id}`,
+});
+
+/**
+ * Anonymous shared schemas land in a synthetic `__shared` document. The only
+ * ones in this set are recursive `z.json()` values, which a consumer models as
+ * any JSON, so their refs become `{}`.
+ */
+function inlineShared(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(inlineShared);
+  if (value === null || typeof value !== "object") return value;
+  const record = value as Record<string, unknown>;
+  if (typeof record.$ref === "string" && record.$ref.includes("__shared")) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(record).map(([key, child]) => [key, inlineShared(child)]),
+  );
+}
+
+const definitions: Record<string, unknown> = {};
+for (const [id, schema] of Object.entries(exported.schemas)) {
+  if (id === "__shared") continue;
+  const rest: Record<string, unknown> = { ...schema };
+  delete rest.$schema;
+  delete rest.$id;
+  definitions[id] = inlineShared(rest);
+}
+
+const document = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  title: "Nerve native client contracts",
+  "x-operations": operationTable,
+  "x-notifications": notificationTable,
+  definitions,
+};
+
+const target = process.argv[2];
+if (!target) {
+  throw new Error("Usage: export-native-client-schema.ts <output.json>");
+}
+const output = resolve(target);
+await writeFile(output, `${JSON.stringify(document, null, 2)}\n`);
+console.log(
+  `Wrote ${Object.keys(definitions).length} definitions to ${output}`,
+);

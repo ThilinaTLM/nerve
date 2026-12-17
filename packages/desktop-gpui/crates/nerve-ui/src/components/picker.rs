@@ -1,0 +1,1047 @@
+//! `Picker`: a searchable, grouped list for popovers (model, agent,
+//! permission, skills and sub-agent pickers), and `PickerTrigger`, the
+//! toolbar button that opens one. Modelled on Zed's picker, without the
+//! delegate: the owner sets sections of [`PickerItem`]s and subscribes to
+//! [`PickerEvent`].
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, AppContext, ClickEvent, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    Focusable, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Rems, Render,
+    RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Window, div, prelude::FluentBuilder, rems,
+};
+
+use crate::components::{ButtonLike, GroupLabel, StatusDot, Switch};
+use crate::icon::{Icon, IconName, Spinner};
+use crate::label::{Label, TextColor};
+use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
+use crate::text_area::{NavKey, TextArea, TextAreaEvent};
+use crate::theme::{ActiveTheme, Tone};
+
+type RenderSlot = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
+
+/// One row of a [`Picker`].
+#[derive(Clone, Debug, Default)]
+pub struct PickerItem {
+    /// Emitted on confirm or toggle.
+    pub id: SharedString,
+    pub label: SharedString,
+    pub icon: Option<IconName>,
+    /// Muted text after the label; searched with it.
+    pub secondary: Option<SharedString>,
+    /// A muted second line (not searched).
+    pub description: Option<SharedString>,
+    /// Right-aligned muted text, e.g. "Needs review" or a key hint.
+    pub trailing: Option<SharedString>,
+    pub checked: bool,
+    pub disabled: bool,
+    /// Why the row is disabled; shown as its second line.
+    pub disabled_reason: Option<SharedString>,
+    /// A letter tile instead of the icon (projects); two lines tall when the
+    /// row has a description.
+    pub monogram: Option<SharedString>,
+    /// A status glyph after the label.
+    pub glyph: Option<PickerGlyph>,
+    /// Extra searched text (not shown), e.g. a path.
+    pub keywords: Vec<SharedString>,
+    /// The description's colour (default muted).
+    pub description_color: Option<TextColor>,
+    /// Render the description in the monospace face (paths).
+    pub description_mono: bool,
+}
+
+/// A small status glyph in a picker row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PickerGlyph {
+    Icon(IconName, TextColor),
+    Spinner(TextColor),
+    Dot(Tone),
+}
+
+impl PickerGlyph {
+    fn render(self) -> AnyElement {
+        match self {
+            PickerGlyph::Icon(icon, color) => Icon::new(icon)
+                .size(IconSize::XSmall)
+                .color(color)
+                .into_any_element(),
+            PickerGlyph::Spinner(color) => Spinner::new()
+                .size(IconSize::XSmall)
+                .color(color)
+                .into_any_element(),
+            PickerGlyph::Dot(tone) => StatusDot::new(tone).into_any_element(),
+        }
+    }
+}
+
+impl PickerItem {
+    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            ..Default::default()
+        }
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn secondary(mut self, text: impl Into<SharedString>) -> Self {
+        self.secondary = Some(text.into());
+        self
+    }
+
+    pub fn description(mut self, text: impl Into<SharedString>) -> Self {
+        self.description = Some(text.into());
+        self
+    }
+
+    pub fn trailing(mut self, text: impl Into<SharedString>) -> Self {
+        self.trailing = Some(text.into());
+        self
+    }
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    /// Disables the row when `reason` is `Some`; the reason replaces its
+    /// description. `None` leaves the row enabled.
+    pub fn disabled(mut self, reason: Option<impl Into<SharedString>>) -> Self {
+        if let Some(reason) = reason {
+            self.disabled = true;
+            self.disabled_reason = Some(reason.into());
+        }
+        self
+    }
+
+    /// A letter tile in place of the icon.
+    pub fn monogram(mut self, text: impl Into<SharedString>) -> Self {
+        self.monogram = Some(text.into());
+        self
+    }
+
+    pub fn glyph(mut self, glyph: PickerGlyph) -> Self {
+        self.glyph = Some(glyph);
+        self
+    }
+
+    /// Searched but not shown.
+    pub fn keyword(mut self, keyword: impl Into<SharedString>) -> Self {
+        self.keywords.push(keyword.into());
+        self
+    }
+
+    pub fn description_color(mut self, color: impl Into<TextColor>) -> Self {
+        self.description_color = Some(color.into());
+        self
+    }
+
+    pub fn description_mono(mut self) -> Self {
+        self.description_mono = true;
+        self
+    }
+
+    fn matches(&self, query: &str) -> bool {
+        query.is_empty()
+            || self.label.to_lowercase().contains(query)
+            || self
+                .secondary
+                .iter()
+                .chain(&self.keywords)
+                .any(|s| s.to_lowercase().contains(query))
+    }
+}
+
+/// A group of rows under an optional [`GroupLabel`] header.
+#[derive(Clone, Debug, Default)]
+pub struct PickerSection {
+    pub title: Option<SharedString>,
+    pub items: Vec<PickerItem>,
+}
+
+impl PickerSection {
+    pub fn new(title: Option<impl Into<SharedString>>, items: Vec<PickerItem>) -> Self {
+        Self {
+            title: title.map(Into::into),
+            items,
+        }
+    }
+}
+
+/// The optional switch row above the list (e.g. "Delegation").
+#[derive(Clone, Debug)]
+pub struct PickerSwitch {
+    pub label: SharedString,
+    pub description: Option<SharedString>,
+    pub on: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum PickerMode {
+    /// Confirming a row emits `Confirm` and `Dismiss`.
+    #[default]
+    Single,
+    /// Confirming a row toggles it (`Toggle`); the picker stays open.
+    Multi,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PickerEvent {
+    /// Single mode: a row was chosen.
+    Confirm(SharedString),
+    /// Multi mode: a row was toggled to `checked`.
+    Toggle { id: SharedString, checked: bool },
+    /// The switch row was toggled to the given state.
+    SwitchToggled(bool),
+    /// Escape, or a row was chosen in single mode: close the popover.
+    Dismiss,
+    /// The search text changed (the owner may add rows for it, e.g. "Open <path>").
+    QueryChanged(String),
+}
+
+/// A row of the filtered list, in render order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Entry {
+    Switch,
+    Header(usize),
+    Item { section: usize, item: usize },
+}
+
+/// The visible entries for `query` (lower-cased): the switch row (only while
+/// not searching), then each section with matches under its header.
+fn filter_entries(sections: &[PickerSection], has_switch: bool, query: &str) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    if has_switch && query.is_empty() {
+        entries.push(Entry::Switch);
+    }
+    for (s, section) in sections.iter().enumerate() {
+        let mut header = section.title.is_some();
+        for (i, item) in section.items.iter().enumerate() {
+            if item.matches(query) {
+                if header {
+                    entries.push(Entry::Header(s));
+                    header = false;
+                }
+                entries.push(Entry::Item {
+                    section: s,
+                    item: i,
+                });
+            }
+        }
+    }
+    entries
+}
+
+/// The next selectable index after (or before) `from`, wrapping around.
+fn step(selectable: &[bool], from: Option<usize>, forward: bool) -> Option<usize> {
+    let len = selectable.len();
+    if len == 0 {
+        return None;
+    }
+    let start = match (from, forward) {
+        (Some(ix), true) => ix + 1,
+        (Some(ix), false) => ix + len - 1,
+        (None, true) => 0,
+        (None, false) => len - 1,
+    };
+    (0..len)
+        .map(|k| {
+            if forward {
+                (start + k) % len
+            } else {
+                (start + len - k) % len
+            }
+        })
+        .find(|&ix| selectable[ix])
+}
+
+/// A searchable list of grouped rows for a popover. Up/Down move the
+/// highlight past disabled rows, Enter confirms, Escape dismisses, typing
+/// filters (case-insensitive, label and secondary text). Mouse hover moves
+/// the highlight.
+///
+/// ```ignore
+/// let picker = cx.new(|cx| {
+///     Picker::new("model-picker", PickerMode::Single, window, cx)
+///         .title("Model")
+///         .searchable("Search models", window, cx)
+///         .footer(|_, _| SegmentedControl::new("thinking", "Thinking").into_any_element())
+/// });
+/// picker.update(cx, |p, cx| p.set_sections(sections, cx));
+/// cx.subscribe(&picker, |this, _, event: &PickerEvent, cx| match event {
+///     PickerEvent::Confirm(id) => this.select_model(id, cx),
+///     PickerEvent::Dismiss => this.close_popover(cx),
+///     _ => {}
+/// });
+/// ```
+pub struct Picker {
+    id: SharedString,
+    mode: PickerMode,
+    focus_handle: FocusHandle,
+    search: Option<Entity<TextArea>>,
+    query: String,
+    title: Option<SharedString>,
+    header_actions: Option<RenderSlot>,
+    footer: Option<RenderSlot>,
+    empty_text: SharedString,
+    width: Rems,
+    max_list_height: Rems,
+    sections: Vec<PickerSection>,
+    switch: Option<PickerSwitch>,
+    entries: Vec<Entry>,
+    highlighted: Option<usize>,
+    scroll: ScrollHandle,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<PickerEvent> for Picker {}
+
+impl Picker {
+    pub fn new(
+        id: impl Into<SharedString>,
+        mode: PickerMode,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            mode,
+            focus_handle: cx.focus_handle(),
+            search: None,
+            query: String::new(),
+            title: None,
+            header_actions: None,
+            footer: None,
+            empty_text: "No matches".into(),
+            width: rems(20.),
+            max_list_height: rems(22.),
+            sections: Vec::new(),
+            switch: None,
+            entries: Vec::new(),
+            highlighted: None,
+            scroll: ScrollHandle::new(),
+            _subscriptions: Vec::new(),
+        }
+    }
+
+    /// A title row above the list.
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Elements on the right of the title row (e.g. refresh or settings
+    /// [`IconButton`](crate::components::IconButton)s). Needs a title.
+    pub fn header_actions(
+        mut self,
+        render: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.header_actions = Some(Rc::new(render));
+        self
+    }
+
+    /// Arbitrary elements under the list (e.g. a [`SegmentedControl`](crate::components::SegmentedControl)).
+    pub fn footer(
+        mut self,
+        render: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.footer = Some(Rc::new(render));
+        self
+    }
+
+    /// Shown when nothing matches (default "No matches").
+    pub fn empty_text(mut self, text: impl Into<SharedString>) -> Self {
+        self.empty_text = text.into();
+        self
+    }
+
+    /// The panel width (default 20rem).
+    pub fn width(mut self, width: Rems) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// The list's maximum height before it scrolls (default 22rem).
+    pub fn max_list_height(mut self, height: Rems) -> Self {
+        self.max_list_height = height;
+        self
+    }
+
+    /// Adds a single-line search field that filters the rows and owns the
+    /// keyboard focus.
+    pub fn searchable(
+        mut self,
+        placeholder: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let placeholder = placeholder.into();
+        let search = cx.new(|cx| {
+            let mut field = TextArea::new(cx).placeholder(placeholder).single_line(true);
+            field.set_intercept_navigation(true);
+            field
+        });
+        self._subscriptions
+            .push(cx.subscribe_in(&search, window, Self::on_search_event));
+        self.search = Some(search);
+        self
+    }
+
+    pub fn set_sections(&mut self, sections: Vec<PickerSection>, cx: &mut Context<Self>) {
+        self.sections = sections;
+        self.refilter(false);
+        cx.notify();
+    }
+
+    pub fn set_switch(&mut self, switch: Option<PickerSwitch>, cx: &mut Context<Self>) {
+        self.switch = switch;
+        self.refilter(false);
+        cx.notify();
+    }
+
+    /// Clears the search and highlights the checked row; call when opening.
+    pub fn reset(&mut self, cx: &mut Context<Self>) {
+        self.query.clear();
+        if let Some(search) = &self.search {
+            search.update(cx, |field, cx| field.clear(cx));
+        }
+        self.refilter(true);
+        cx.notify();
+    }
+
+    /// Focuses the search field, or the list when there is none.
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.focus_handle(cx), cx);
+    }
+
+    /// The id of the highlighted row.
+    pub fn highlighted_id(&self) -> Option<&SharedString> {
+        match self.highlighted.and_then(|ix| self.entries.get(ix)) {
+            Some(Entry::Item { section, item }) => Some(&self.sections[*section].items[*item].id),
+            _ => None,
+        }
+    }
+
+    fn item(&self, section: usize, item: usize) -> &PickerItem {
+        &self.sections[section].items[item]
+    }
+
+    fn selectable(&self) -> Vec<bool> {
+        self.entries
+            .iter()
+            .map(|entry| match entry {
+                Entry::Switch => true,
+                Entry::Header(_) => false,
+                Entry::Item { section, item } => !self.item(*section, *item).disabled,
+            })
+            .collect()
+    }
+
+    /// Rebuilds the visible rows. Keeps the highlighted row when it is still
+    /// visible unless `reset`; otherwise highlights the checked row (no query)
+    /// or the first match.
+    fn refilter(&mut self, reset: bool) {
+        let previous = (!reset)
+            .then(|| {
+                self.highlighted
+                    .and_then(|ix| self.entries.get(ix).copied())
+            })
+            .flatten();
+        let query = self.query.trim().to_lowercase();
+        self.entries = filter_entries(&self.sections, self.switch.is_some(), &query);
+        let selectable = self.selectable();
+        let is_item = |ix: &usize| matches!(self.entries[*ix], Entry::Item { .. });
+        let kept = previous.and_then(|p| self.entries.iter().position(|e| *e == p));
+        let checked = query.is_empty().then(|| {
+            self.entries.iter().position(|entry| match entry {
+                Entry::Item { section, item } => {
+                    let item = self.item(*section, *item);
+                    item.checked && !item.disabled
+                }
+                _ => false,
+            })
+        });
+        self.highlighted = kept
+            .filter(|ix| selectable[*ix])
+            .or(checked.flatten())
+            .or_else(|| (0..selectable.len()).find(|ix| selectable[*ix] && is_item(ix)))
+            .or_else(|| step(&selectable, None, true));
+        if let Some(ix) = self.highlighted {
+            self.scroll.scroll_to_item(ix);
+        }
+    }
+
+    fn move_highlight(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if let Some(ix) = step(&self.selectable(), self.highlighted, forward) {
+            self.highlighted = Some(ix);
+            self.scroll.scroll_to_item(ix);
+            cx.notify();
+        }
+    }
+
+    fn confirm(&mut self, ix: usize, cx: &mut Context<Self>) {
+        match self.entries.get(ix).copied() {
+            Some(Entry::Switch) => {
+                if let Some(switch) = &mut self.switch {
+                    switch.on = !switch.on;
+                    let on = switch.on;
+                    cx.emit(PickerEvent::SwitchToggled(on));
+                }
+            }
+            Some(Entry::Item { section, item }) => {
+                let row = &mut self.sections[section].items[item];
+                if row.disabled {
+                    return;
+                }
+                match self.mode {
+                    PickerMode::Single => {
+                        cx.emit(PickerEvent::Confirm(row.id.clone()));
+                        cx.emit(PickerEvent::Dismiss);
+                    }
+                    PickerMode::Multi => {
+                        row.checked = !row.checked;
+                        cx.emit(PickerEvent::Toggle {
+                            id: row.id.clone(),
+                            checked: row.checked,
+                        });
+                    }
+                }
+            }
+            _ => return,
+        }
+        self.highlighted = Some(ix);
+        cx.notify();
+    }
+
+    fn on_nav(&mut self, key: NavKey, window: &mut Window, cx: &mut Context<Self>) {
+        match key {
+            NavKey::Up => self.move_highlight(false, cx),
+            NavKey::Down => self.move_highlight(true, cx),
+            NavKey::Enter => {
+                if let Some(ix) = self.highlighted {
+                    self.confirm(ix, cx);
+                }
+            }
+            NavKey::Tab => window.focus_next(cx),
+            NavKey::Escape => cx.emit(PickerEvent::Dismiss),
+        }
+    }
+
+    fn on_search_event(
+        &mut self,
+        search: &Entity<TextArea>,
+        event: &TextAreaEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            TextAreaEvent::Changed => {
+                let text = search.read(cx).text().to_string();
+                if text != self.query {
+                    self.query = text.clone();
+                    self.refilter(true);
+                    cx.emit(PickerEvent::QueryChanged(text));
+                    cx.notify();
+                }
+            }
+            TextAreaEvent::Navigate(key) => self.on_nav(*key, window, cx),
+            TextAreaEvent::Submit => self.on_nav(NavKey::Enter, window, cx),
+            _ => {}
+        }
+    }
+
+    /// Keys while the list itself is focused (no search field).
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.focus_handle.is_focused(window) {
+            return;
+        }
+        let key = match event.keystroke.key.as_str() {
+            "up" => NavKey::Up,
+            "down" => NavKey::Down,
+            "enter" | "space" => NavKey::Enter,
+            "escape" => NavKey::Escape,
+            _ => return,
+        };
+        cx.stop_propagation();
+        self.on_nav(key, window, cx);
+    }
+
+    fn render_switch(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        let Some(switch) = &self.switch else {
+            return div().into_any_element();
+        };
+        let highlighted = self.highlighted == Some(ix);
+        let hover = cx.theme().colors.ghost.hover;
+        let mut row = Switch::new(
+            SharedString::from(format!("{}-switch", self.id)),
+            switch.label.clone(),
+            switch.on,
+        )
+        .full_width()
+        .on_toggle({
+            let picker = cx.entity().downgrade();
+            move |_, _, cx| {
+                let _ = picker.update(cx, |picker, cx| picker.confirm(ix, cx));
+            }
+        });
+        if let Some(description) = &switch.description {
+            row = row.description(description.clone());
+        }
+        div()
+            .id(SharedString::from(format!("{}-switch-row", self.id)))
+            .rounded(crate::style::radius::MD)
+            .when(highlighted, |el| el.bg(hover))
+            .on_mouse_move(cx.listener(move |this, _, _, cx| this.hover(ix, cx)))
+            .child(row)
+            .into_any_element()
+    }
+
+    fn hover(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if self.highlighted != Some(ix) && self.selectable().get(ix) == Some(&true) {
+            self.highlighted = Some(ix);
+            cx.notify();
+        }
+    }
+
+    fn render_item(
+        &self,
+        ix: usize,
+        section: usize,
+        item: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let row = self.item(section, item);
+        let highlighted = self.highlighted == Some(ix);
+        let second_line = if row.disabled {
+            row.disabled_reason.clone().or(row.description.clone())
+        } else {
+            row.description.clone()
+        };
+        let name = match &row.secondary {
+            Some(secondary) => SharedString::from(format!("{}, {secondary}", row.label)),
+            None => row.label.clone(),
+        };
+        let (role, label_color) = match (self.mode, row.disabled) {
+            (PickerMode::Single, false) => (Role::MenuItemRadio, TextColor::Default),
+            (PickerMode::Multi, false) => (Role::MenuItemCheckBox, TextColor::Default),
+            (PickerMode::Single, true) => (Role::MenuItemRadio, TextColor::Disabled),
+            (PickerMode::Multi, true) => (Role::MenuItemCheckBox, TextColor::Disabled),
+        };
+        let muted = if row.disabled {
+            TextColor::Disabled
+        } else {
+            TextColor::Muted
+        };
+        let mut base = ButtonLike::new(
+            SharedString::from(format!("{}-item-{}", self.id, row.id)),
+            name,
+        )
+        .role(role)
+        .size(ControlSize::Medium)
+        .full_width()
+        .selected(highlighted)
+        .toggled(row.checked)
+        .disabled(row.disabled)
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.confirm(ix, cx)));
+        if second_line.is_some() {
+            base = base.auto_height();
+        }
+        let two_lines = second_line.is_some();
+        let colors = cx.theme().colors.clone();
+        let description_color = row.description_color.filter(|_| !row.disabled);
+        let description_mono = row.description_mono && !row.disabled;
+        let content = div()
+            .h_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_2()
+            .when_some(row.monogram.clone(), |el, text| {
+                let size = if two_lines { rems(1.75) } else { rems(1.) };
+                el.child(
+                    div()
+                        .flex_none()
+                        .size(size)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(crate::style::radius::MD)
+                        .border_1()
+                        .border_color(colors.border.variant)
+                        .bg(colors.element.background)
+                        .text_color(colors.text.muted)
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_role(if two_lines {
+                            TextRole::Ui
+                        } else {
+                            TextRole::Caption
+                        })
+                        .child(text),
+                )
+            })
+            .when(row.monogram.is_none(), |el| {
+                el.when_some(row.icon, |el, icon| {
+                    el.child(Icon::new(icon).size(IconSize::Small).color(muted))
+                })
+            })
+            .child(
+                div()
+                    .v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .h_flex()
+                            .min_w_0()
+                            .gap_1p5()
+                            .child(Label::new(row.label.clone()).color(label_color).truncate())
+                            .when_some(row.glyph, |el, glyph| el.child(glyph.render()))
+                            .when_some(row.secondary.clone(), |el, secondary| {
+                                el.child(Label::new(secondary).color(muted).truncate())
+                            }),
+                    )
+                    .when_some(second_line, |el, text| {
+                        el.child(
+                            Label::new(text)
+                                .role(TextRole::Caption)
+                                .color(description_color.unwrap_or(muted))
+                                .when(description_mono, |l| l.mono())
+                                .truncate(),
+                        )
+                    }),
+            )
+            .when_some(row.trailing.clone(), |el, trailing| {
+                el.child(
+                    div()
+                        .flex_none()
+                        .child(Label::new(trailing).role(TextRole::Caption).color(muted)),
+                )
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .size(IconSize::Small.rems())
+                    .when(row.checked, |el| {
+                        el.child(Icon::new(IconName::Check).size(IconSize::Small).color(
+                            if row.disabled {
+                                TextColor::Disabled
+                            } else {
+                                TextColor::Accent
+                            },
+                        ))
+                    }),
+            );
+        div()
+            .on_mouse_move(cx.listener(move |this, _, _, cx| this.hover(ix, cx)))
+            .child(base.child(content))
+            .into_any_element()
+    }
+}
+
+impl Focusable for Picker {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        match &self.search {
+            Some(search) => search.focus_handle(cx),
+            None => self.focus_handle.clone(),
+        }
+    }
+}
+
+impl Render for Picker {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let border = cx.theme().colors.border.variant;
+        let has_items = self
+            .entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::Item { .. }));
+        let rows: Vec<AnyElement> = self
+            .entries
+            .clone()
+            .into_iter()
+            .enumerate()
+            .map(|(ix, entry)| match entry {
+                Entry::Switch => self.render_switch(ix, cx),
+                Entry::Header(section) => {
+                    let title = self.sections[section].title.clone().unwrap_or_default();
+                    GroupLabel::new(title).into_any_element()
+                }
+                Entry::Item { section, item } => self.render_item(ix, section, item, cx),
+            })
+            .collect();
+        let header_actions = self.header_actions.clone().map(|render| render(window, cx));
+        let footer = self.footer.clone().map(|render| render(window, cx));
+
+        div()
+            .id(self.id.clone())
+            .role(Role::Menu)
+            .aria_label(self.title.clone().unwrap_or_else(|| self.id.clone()))
+            .when(self.search.is_none(), |el| {
+                el.track_focus(&self.focus_handle)
+            })
+            .on_key_down(cx.listener(Self::on_key_down))
+            .v_flex()
+            .w(self.width)
+            .when_some(self.title.clone(), |el, title| {
+                el.child(
+                    div()
+                        .h_flex()
+                        .gap_1()
+                        .pl_2p5()
+                        .pr_1()
+                        .pt_1()
+                        .min_h(ControlSize::Medium.height())
+                        .child(
+                            div().flex_1().min_w_0().child(
+                                Label::new(title)
+                                    .weight(gpui::FontWeight::MEDIUM)
+                                    .truncate(),
+                            ),
+                        )
+                        .children(header_actions),
+                )
+            })
+            .when_some(self.search.clone(), |el, search| {
+                el.child(
+                    div()
+                        .h_flex()
+                        .gap_2()
+                        .px_2p5()
+                        .py_1p5()
+                        .border_b_1()
+                        .border_color(border)
+                        .text_role(TextRole::Ui)
+                        .child(Icon::new(IconName::Search).size(IconSize::Small))
+                        .child(div().flex_1().min_w_0().child(search)),
+                )
+            })
+            .child(
+                div()
+                    .id(SharedString::from(format!("{}-list", self.id)))
+                    .v_flex()
+                    .max_h(self.max_list_height)
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .p_1()
+                    .children(rows)
+                    .when(!has_items, |el| {
+                        el.child(
+                            div()
+                                .px_2()
+                                .py_1p5()
+                                .child(Label::new(self.empty_text.clone()).color(TextColor::Muted)),
+                        )
+                    }),
+            )
+            .when_some(footer, |el, footer| {
+                el.child(
+                    div()
+                        .px_2()
+                        .py_1p5()
+                        .border_t_1()
+                        .border_color(border)
+                        .child(footer),
+                )
+            })
+    }
+}
+
+/// A ghost toolbar button that opens a picker: icon, optional label, muted
+/// suffix (e.g. "(M)"), optional chevron and an accent dot badge. Icon-only
+/// when there is no label; `name` is always the accessible name.
+///
+/// ```ignore
+/// PickerTrigger::new("model", "Model: Claude Opus 5.5")
+///     .icon(IconName::Sparkles)
+///     .label("Claude Opus 5.5")
+///     .suffix("(M)")
+///     .open(self.model_open)
+///     .on_click(cx.listener(|this, _, window, cx| this.toggle_model(window, cx)))
+/// ```
+#[derive(IntoElement)]
+pub struct PickerTrigger {
+    base: ButtonLike,
+    icon: Option<IconName>,
+    label: Option<SharedString>,
+    suffix: Option<SharedString>,
+    chevron: bool,
+    dot: bool,
+}
+
+impl PickerTrigger {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
+        Self {
+            base: ButtonLike::new(id, name)
+                .size(ControlSize::Small)
+                .expanded(false),
+            icon: None,
+            label: None,
+            suffix: None,
+            chevron: false,
+            dot: false,
+        }
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Muted text after the label.
+    pub fn suffix(mut self, suffix: impl Into<SharedString>) -> Self {
+        self.suffix = Some(suffix.into());
+        self
+    }
+
+    /// A trailing chevron.
+    pub fn chevron(mut self, chevron: bool) -> Self {
+        self.chevron = chevron;
+        self
+    }
+
+    /// A small accent dot on the icon (e.g. something is active).
+    pub fn dot(mut self, dot: bool) -> Self {
+        self.dot = dot;
+        self
+    }
+
+    /// Whether its popover is open (`aria-expanded`, tinted).
+    pub fn open(mut self, open: bool) -> Self {
+        self.base = self.base.expanded(open).selected(open);
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.base = self.base.disabled(disabled);
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.base = self.base.on_click(handler);
+        self
+    }
+}
+
+impl RenderOnce for PickerTrigger {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let mut base = self.base;
+        if self.label.is_none() && !self.chevron {
+            base = base.square();
+        }
+        base.when_some(self.icon, |el, icon| {
+            el.child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(Icon::new(icon).size(IconSize::Small))
+                    .when(self.dot, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .top(rems(-0.125))
+                                .right(rems(-0.125))
+                                .child(StatusDot::new(Tone::Brand)),
+                        )
+                    }),
+            )
+        })
+        .when_some(self.label, |el, label| {
+            el.child(div().whitespace_nowrap().child(label))
+        })
+        .when_some(self.suffix, |el, suffix| {
+            el.child(Label::new(suffix).color(TextColor::Muted))
+        })
+        .when(self.chevron, |el| {
+            el.child(
+                Icon::new(IconName::ChevronDown)
+                    .size(IconSize::XSmall)
+                    .color(TextColor::Muted),
+            )
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sections() -> Vec<PickerSection> {
+        vec![
+            PickerSection::new(
+                Some("Anthropic"),
+                vec![
+                    PickerItem::new("opus", "Claude Opus").secondary("anthropic"),
+                    PickerItem::new("haiku", "Claude Haiku").disabled(Some("No key")),
+                ],
+            ),
+            PickerSection::new(
+                None::<SharedString>,
+                vec![PickerItem::new("gpt", "GPT").secondary("OpenAI")],
+            ),
+        ]
+    }
+
+    #[test]
+    fn filters_on_label_and_secondary_and_drops_empty_groups() {
+        let s = sections();
+        assert_eq!(
+            filter_entries(&s, true, ""),
+            vec![
+                Entry::Switch,
+                Entry::Header(0),
+                Entry::Item {
+                    section: 0,
+                    item: 0
+                },
+                Entry::Item {
+                    section: 0,
+                    item: 1
+                },
+                Entry::Item {
+                    section: 1,
+                    item: 0
+                },
+            ]
+        );
+        assert_eq!(
+            filter_entries(&s, true, "openai"),
+            vec![Entry::Item {
+                section: 1,
+                item: 0
+            }]
+        );
+        assert_eq!(
+            filter_entries(&s, false, "haiku"),
+            vec![
+                Entry::Header(0),
+                Entry::Item {
+                    section: 0,
+                    item: 1
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn step_skips_unselectable_and_wraps() {
+        let selectable = [false, true, false, true];
+        assert_eq!(step(&selectable, None, true), Some(1));
+        assert_eq!(step(&selectable, Some(1), true), Some(3));
+        assert_eq!(step(&selectable, Some(3), true), Some(1));
+        assert_eq!(step(&selectable, Some(1), false), Some(3));
+        assert_eq!(step(&[false, false], None, true), None);
+        assert_eq!(step(&[], Some(0), true), None);
+    }
+}

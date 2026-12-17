@@ -1,0 +1,994 @@
+//! App state: connection, projects, conversation lists, the open threads (one
+//! per centre tab) and routing of live events. Views observe [`Store`] and
+//! [`Thread`].
+
+use std::collections::{HashMap, VecDeque};
+use std::num::NonZeroU64;
+
+use futures::StreamExt;
+use futures::channel::oneshot;
+use gpui::{AppContext, Context, Entity, EventEmitter, Task};
+use nerve_client::contracts::operations::{
+    AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationForcePush,
+    ConversationGetHistory, ConversationGetSnapshot, ConversationList, ConversationStop,
+    InputCancel, InputSubmit, ProjectCreate, ProjectList,
+};
+use nerve_client::contracts::{
+    AgentConfigurationChangedNotice, AsyncBash, CompactionOperation, ConversationAsyncBashNotice,
+    ConversationCompactionNotice, ConversationDefaultsChangedNotice, ConversationQueueNotice,
+    QueuedInput,
+};
+use nerve_client::contracts::{
+    AsyncBashCancelParams, ConversationCreateParamsAgentProfile, InputCancelParams,
+};
+use nerve_client::contracts::{
+    ConversationChangedNotice, ConversationCreateParams, ConversationCreateParamsConfig,
+    ConversationDeletedNotice, ConversationEvent, ConversationGetHistoryParams,
+    ConversationGetSnapshotParams, ConversationHeadNotice, ConversationListParams,
+    ConversationLiveNotice, ConversationStopParams, ConversationSummary, ConversationSummaryStatus,
+    ConversationToolCallNotice, ConversationToolCallNoticeToolCall, InputSubmitParams,
+    InputSubmitParamsSource, Notice, Project, ProjectCreateParams, ProjectListParams,
+};
+use nerve_client::{
+    Channel, Client, ClientEvent, DaemonTarget, StreamCursor, StreamEvent, conversation_stream,
+    create_id,
+};
+
+use crate::transcript::Transcript;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Connection {
+    Connecting,
+    Connected,
+    Disconnected(String),
+}
+
+pub struct Store {
+    client: Client,
+    pub connection: Connection,
+    pub projects: Vec<Project>,
+    /// Top-level conversations per project, in display order.
+    pub conversations: HashMap<String, Vec<ConversationSummary>>,
+    pub selected_project: Option<String>,
+    /// Open conversations, in tab order.
+    pub threads: Vec<Entity<Thread>>,
+    /// The active tab; `None` is the new-conversation draft when `draft` is
+    /// open, else the empty centre.
+    pub active: Option<String>,
+    /// The new-conversation tab is open (it sits after the conversation tabs).
+    pub draft: bool,
+    /// Project visit times and the last selected project.
+    pub memory: crate::projects::ProjectMemory,
+    /// The user's home directory, for `~` paths.
+    pub home: Option<String>,
+    pub sending: bool,
+    pub error: Option<String>,
+    /// Recent client events, newest last, for the Logs panel.
+    pub log: VecDeque<LogLine>,
+    /// Set when the daemon this app started has exited.
+    pub daemon_exit: Option<String>,
+    /// The workbench channel: mention search, profiles, providers, prompt
+    /// suggestions, dictation status.
+    pub workbench: Client,
+    /// The daemon's home, for HTTP (attachments, dictation).
+    pub daemon: DaemonTarget,
+    _events: Task<()>,
+    _workbench_events: Task<()>,
+    _daemon: Option<Task<()>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct LogLine {
+    pub time: String,
+    pub kind: &'static str,
+    pub text: String,
+}
+
+const LOG_LIMIT: usize = 500;
+
+/// What the composer and catalogs react to.
+pub enum StoreEvent {
+    Connected,
+    WorkbenchConnected,
+    AgentConfigurationChanged(AgentConfigurationChangedNotice),
+    ConversationDefaultsChanged,
+    /// `completion.changed`, `agentProfiles.changed`, `transcription.changed`, …
+    WorkbenchNotice {
+        event_type: String,
+        data: serde_json::Value,
+    },
+}
+
+impl EventEmitter<StoreEvent> for Store {}
+
+impl Store {
+    /// `daemon_exit` resolves when the daemon this app started exits.
+    pub fn new(
+        target: DaemonTarget,
+        daemon_exit: Option<oneshot::Receiver<String>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let (client, mut events) = Client::connect(target.clone(), Channel::Conversations);
+        let (workbench, mut workbench_events) = Client::connect(target.clone(), Channel::Workbench);
+        let workbench_pump = cx.spawn(async move |this, cx| {
+            while let Some(event) = workbench_events.next().await {
+                let event = match event {
+                    ClientEvent::Connected { .. } => StoreEvent::WorkbenchConnected,
+                    ClientEvent::Notice { event_type, data } => {
+                        StoreEvent::WorkbenchNotice { event_type, data }
+                    }
+                    _ => continue,
+                };
+                if this.update(cx, |_, cx| cx.emit(event)).is_err() {
+                    break;
+                }
+            }
+        });
+        let pump = cx.spawn(async move |this, cx| {
+            while let Some(event) = events.next().await {
+                if this
+                    .update(cx, |store, cx| store.handle(event, cx))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Self {
+            client,
+            connection: Connection::Connecting,
+            projects: Vec::new(),
+            conversations: HashMap::new(),
+            selected_project: None,
+            threads: Vec::new(),
+            active: None,
+            draft: true,
+            memory: crate::projects::ProjectMemory::load(),
+            home: std::env::var("HOME").ok(),
+            sending: false,
+            error: None,
+            log: VecDeque::new(),
+            daemon_exit: None,
+            workbench,
+            daemon: target,
+            _events: pump,
+            _workbench_events: workbench_pump,
+            _daemon: daemon_exit.map(|exit| {
+                cx.spawn(async move |this, cx| {
+                    let Ok(text) = exit.await else { return };
+                    let _ = this.update(cx, |store, cx| {
+                        store.push_log("daemon", text.clone());
+                        store.daemon_exit = Some(text);
+                        cx.notify();
+                    });
+                })
+            }),
+        }
+    }
+
+    /// The conversation channel's client.
+    pub fn client(&self) -> Client {
+        self.client.clone()
+    }
+
+    pub fn selected_conversation(&self, _cx: &gpui::App) -> Option<String> {
+        self.active.clone()
+    }
+
+    pub fn active_thread(&self, cx: &gpui::App) -> Option<Entity<Thread>> {
+        let id = self.active.as_deref()?;
+        self.thread_for(id, cx)
+    }
+
+    fn push_log(&mut self, kind: &'static str, text: impl Into<String>) {
+        if self.log.len() == LOG_LIMIT {
+            self.log.pop_front();
+        }
+        self.log.push_back(LogLine {
+            time: chrono::Local::now().format("%H:%M:%S").to_string(),
+            kind,
+            text: text.into(),
+        });
+    }
+
+    pub fn project(&self, id: &str) -> Option<&Project> {
+        self.projects.iter().find(|p| p.id == id)
+    }
+
+    pub fn summary(&self, conversation_id: &str) -> Option<&ConversationSummary> {
+        self.conversations
+            .values()
+            .flatten()
+            .find(|c| c.id == conversation_id)
+    }
+
+    fn handle(&mut self, event: ClientEvent, cx: &mut Context<Self>) {
+        match event {
+            ClientEvent::Connecting => {
+                self.connection = Connection::Connecting;
+                self.push_log("client", "connecting");
+            }
+            ClientEvent::Connected { .. } => {
+                self.connection = Connection::Connected;
+                self.push_log("client", "connected");
+                self.reload(cx);
+                cx.emit(StoreEvent::Connected);
+            }
+            ClientEvent::Disconnected { reason, .. } => {
+                self.push_log("client", format!("disconnected: {reason}"));
+                self.connection = Connection::Disconnected(reason);
+                for thread in &self.threads {
+                    thread.update(cx, |t, cx| {
+                        t.transcript.clear_live();
+                        cx.notify();
+                    });
+                }
+            }
+            ClientEvent::Notice { event_type, data } => {
+                if event_type != ConversationLiveNotice::TYPE {
+                    let id = data
+                        .get("conversationId")
+                        .or_else(|| data.get("summary").and_then(|s| s.get("id")))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_string();
+                    self.push_log("notice", format!("{event_type} {id}"));
+                }
+                self.handle_notice(&event_type, data, cx)
+            }
+            ClientEvent::StreamEvents { stream, events } => {
+                self.push_log("stream", format!("{stream} +{}", events.len()));
+                let thread = self
+                    .threads
+                    .iter()
+                    .find(|t| conversation_stream(&t.read(cx).id) == stream)
+                    .cloned();
+                if let Some(thread) = thread {
+                    let gap = thread.update(cx, |t, cx| t.apply_stream(&stream, events, cx));
+                    if gap {
+                        self.load_thread(thread, cx);
+                    }
+                }
+            }
+            ClientEvent::SubscriptionUpdated(_) => {}
+        }
+        cx.notify();
+    }
+
+    fn handle_notice(&mut self, event_type: &str, data: serde_json::Value, cx: &mut Context<Self>) {
+        fn parse<N: Notice>(data: serde_json::Value) -> Option<N> {
+            serde_json::from_value(data)
+                .map_err(|e| log::warn!("bad {} notice: {e}", N::TYPE))
+                .ok()
+        }
+        match event_type {
+            t if t == ConversationChangedNotice::TYPE => {
+                let Some(notice) = parse::<ConversationChangedNotice>(data) else {
+                    return;
+                };
+                if let Some(parent) = notice.summary.parent_conversation_id.clone() {
+                    // A sub-agent: keep its parent's agent list current.
+                    self.update_thread(&parent, cx, |t| {
+                        t.children.retain(|c| c.id != notice.summary.id);
+                        t.children.push(notice.summary);
+                    });
+                    return;
+                }
+                let list = self.conversations.entry(notice.project_id).or_default();
+                list.retain(|c| c.id != notice.summary.id);
+                list.push(notice.summary);
+                sort_conversations(list);
+            }
+            t if t == ConversationDeletedNotice::TYPE => {
+                let Some(notice) = parse::<ConversationDeletedNotice>(data) else {
+                    return;
+                };
+                if let Some(list) = self.conversations.get_mut(&notice.project_id) {
+                    list.retain(|c| c.id != notice.conversation_id);
+                }
+                self.close_conversation(&notice.conversation_id, cx);
+            }
+            t if t == ConversationLiveNotice::TYPE => {
+                let Some(notice) = parse::<ConversationLiveNotice>(data) else {
+                    return;
+                };
+                if let Some(thread) = self.thread_for(&notice.conversation_id, cx) {
+                    thread.update(cx, |t, cx| {
+                        t.transcript.apply_live(notice.delta);
+                        cx.notify();
+                    });
+                }
+            }
+            t if t == ConversationToolCallNotice::TYPE => {
+                let Some(notice) = parse::<ConversationToolCallNotice>(data) else {
+                    return;
+                };
+                if let Some(thread) = self.thread_for(&notice.conversation_id, cx) {
+                    thread.update(cx, |t, cx| {
+                        match notice.tool_call {
+                            ConversationToolCallNoticeToolCall::ToolCall(call) => t
+                                .transcript
+                                .set_tool_state(call.id, call.provider_call_id, call.state),
+                            ConversationToolCallNoticeToolCall::Object { id, .. } => {
+                                t.transcript.remove_tool_state(&id)
+                            }
+                        }
+                        cx.notify();
+                    });
+                }
+            }
+            t if t == ConversationQueueNotice::TYPE => {
+                let Some(notice) = parse::<ConversationQueueNotice>(data) else {
+                    return;
+                };
+                self.update_thread(&notice.conversation_id, cx, |t| t.queue = notice.queue);
+            }
+            t if t == ConversationAsyncBashNotice::TYPE => {
+                let Some(notice) = parse::<ConversationAsyncBashNotice>(data) else {
+                    return;
+                };
+                self.update_thread(&notice.conversation_id, cx, |t| {
+                    t.async_bash = notice.async_bash
+                });
+            }
+            t if t == ConversationCompactionNotice::TYPE => {
+                let Some(notice) = parse::<ConversationCompactionNotice>(data) else {
+                    return;
+                };
+                self.update_thread(&notice.conversation_id, cx, |t| {
+                    t.compaction = Some(notice.compaction)
+                });
+            }
+            t if t == AgentConfigurationChangedNotice::TYPE => {
+                if let Some(notice) = parse::<AgentConfigurationChangedNotice>(data) {
+                    cx.emit(StoreEvent::AgentConfigurationChanged(notice));
+                }
+            }
+            t if t == ConversationDefaultsChangedNotice::TYPE => {
+                if parse::<ConversationDefaultsChangedNotice>(data).is_some() {
+                    cx.emit(StoreEvent::ConversationDefaultsChanged);
+                }
+            }
+            t if t == ConversationHeadNotice::TYPE => {
+                let Some(notice) = parse::<ConversationHeadNotice>(data) else {
+                    return;
+                };
+                if let Some(thread) = self.thread_for(&notice.conversation_id, cx) {
+                    // A head that is not ours means a branch switch: reload.
+                    let ours = thread.read(cx).transcript.head().map(str::to_string);
+                    if notice.head_event_id != ours && thread.read(cx).loaded {
+                        self.load_thread(thread, cx);
+                    }
+                }
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    fn update_thread(
+        &self,
+        conversation_id: &str,
+        cx: &mut Context<Self>,
+        update: impl FnOnce(&mut Thread),
+    ) {
+        if let Some(thread) = self.thread_for(conversation_id, cx) {
+            thread.update(cx, |t, cx| {
+                update(t);
+                cx.notify();
+            });
+        }
+    }
+
+    pub fn thread_for(&self, conversation_id: &str, cx: &gpui::App) -> Option<Entity<Thread>> {
+        self.threads
+            .iter()
+            .find(|t| t.read(cx).id == conversation_id)
+            .cloned()
+    }
+
+    /// Loads projects and every project's conversations (listing a project is
+    /// also what makes the daemon send its `conversation.changed` notices).
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let projects = match client
+                .request::<ProjectList>(&ProjectListParams::default())
+                .await
+            {
+                Ok(projects) => projects.0,
+                Err(e) => {
+                    let _ = this.update(cx, |s, cx| {
+                        s.error = Some(e.to_string());
+                        cx.notify();
+                    });
+                    return;
+                }
+            };
+            let _ = this.update(cx, |s, cx| {
+                if s.selected_project.is_none() {
+                    // The last selected project, else the most recently visited.
+                    let key = |p: &Project| crate::projects::project_key(&p.directory);
+                    let remembered = s.memory.selected.as_deref();
+                    s.selected_project = projects
+                        .iter()
+                        .find(|p| Some(key(p).as_str()) == remembered)
+                        .or_else(|| {
+                            projects
+                                .iter()
+                                .filter_map(|p| s.memory.recency.get(&key(p)).map(|t| (t, p)))
+                                .max_by_key(|(t, _)| **t)
+                                .map(|(_, p)| p)
+                        })
+                        .or(projects.first())
+                        .map(|p| p.id.clone());
+                }
+                s.projects = projects.clone();
+                cx.notify();
+            });
+            for project in projects {
+                let result = client
+                    .request::<ConversationList>(&ConversationListParams {
+                        project_id: project.id.clone(),
+                        parent_conversation_id: None,
+                    })
+                    .await;
+                let _ = this.update(cx, |s, cx| {
+                    match result {
+                        Ok(list) => {
+                            let mut list: Vec<_> = list
+                                .0
+                                .into_iter()
+                                .filter(|c| c.parent_conversation_id.is_none())
+                                .collect();
+                            sort_conversations(&mut list);
+                            s.conversations.insert(project.id.clone(), list);
+                        }
+                        Err(e) => s.error = Some(e.to_string()),
+                    }
+                    cx.notify();
+                });
+            }
+            let _ = this.update(cx, |s, cx| {
+                for thread in s.threads.clone() {
+                    s.load_thread(thread, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Switches the project shown in the sidebar and starts a draft there.
+    /// Open tabs stay open.
+    pub fn select_project(&mut self, project_id: String, cx: &mut Context<Self>) {
+        self.visit(&project_id);
+        self.selected_project = Some(project_id);
+        self.active = None;
+        self.draft = true;
+        cx.notify();
+    }
+
+    /// Remembers that the user worked in `project_id` now.
+    fn visit(&mut self, project_id: &str) {
+        if let Some(dir) = self.project(project_id).map(|p| p.directory.clone()) {
+            self.memory.visit(&dir);
+        }
+    }
+
+    /// Every project for the title bar, most recently visited first.
+    pub fn project_items(&self) -> Vec<crate::projects::ProjectItem> {
+        crate::projects::build_items(
+            &self.projects,
+            &self.conversations,
+            self.home.as_deref(),
+            &self.memory.recency,
+        )
+    }
+
+    /// Selects the project at `directory`, adding it to Nerve first when it
+    /// is new.
+    pub fn open_folder(&mut self, directory: String, cx: &mut Context<Self>) {
+        let key = crate::projects::project_key(&directory);
+        if let Some(id) = self
+            .projects
+            .iter()
+            .find(|p| crate::projects::project_key(&p.directory) == key)
+            .map(|p| p.id.clone())
+        {
+            self.select_project(id, cx);
+            return;
+        }
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let result = client
+                .request::<ProjectCreate>(&ProjectCreateParams {
+                    id: create_id("proj"),
+                    name: crate::projects::folder_name(&key).to_string(),
+                    directory: key.clone(),
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| match result {
+                Ok(project) => {
+                    let id = project.id.clone();
+                    s.projects.retain(|p| p.id != id);
+                    s.projects.push(project);
+                    s.conversations.entry(id.clone()).or_default();
+                    s.select_project(id, cx);
+                }
+                Err(e) => {
+                    s.error = Some(format!("Could not open {key}: {e}"));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Opens (or activates) the new-conversation tab in the selected project.
+    pub fn new_draft(&mut self, cx: &mut Context<Self>) {
+        self.active = None;
+        self.draft = true;
+        cx.notify();
+    }
+
+    /// Closes the new-conversation tab; the last conversation tab becomes
+    /// active, or the centre is empty.
+    pub fn close_draft(&mut self, cx: &mut Context<Self>) {
+        self.draft = false;
+        if self.active.is_none() {
+            self.active = self.threads.last().map(|t| t.read(cx).id.clone());
+        }
+        cx.notify();
+    }
+
+    /// Nothing is open in the centre: no conversation and no draft.
+    pub fn centre_empty(&self) -> bool {
+        self.active.is_none() && !self.draft
+    }
+
+    /// Opens a conversation in a tab, or activates its tab if already open.
+    pub fn open_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        if let Some(project_id) = self.summary(&conversation_id).map(|s| s.project_id.clone()) {
+            if self.selected_project.as_deref() != Some(project_id.as_str()) {
+                self.visit(&project_id);
+            }
+            self.selected_project = Some(project_id);
+        }
+        self.active = Some(conversation_id.clone());
+        if self.thread_for(&conversation_id, cx).is_none() {
+            let thread = cx.new(|_| Thread::new(conversation_id));
+            self.threads.push(thread.clone());
+            self.load_thread(thread, cx);
+        }
+        cx.notify();
+    }
+
+    /// Closes a tab; the neighbour to the right (else left) becomes active.
+    pub fn close_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
+        let Some(ix) = self
+            .threads
+            .iter()
+            .position(|t| t.read(cx).id == conversation_id)
+        else {
+            return;
+        };
+        self.threads.remove(ix);
+        if self.active.as_deref() == Some(conversation_id) {
+            // The neighbour to the right (the draft, when open, is rightmost),
+            // else to the left.
+            self.active = match self.threads.get(ix) {
+                Some(t) => Some(t.read(cx).id.clone()),
+                None if self.draft => None,
+                None => ix
+                    .checked_sub(1)
+                    .and_then(|i| self.threads.get(i))
+                    .map(|t| t.read(cx).id.clone()),
+            };
+        }
+        self.subscribe(cx);
+        cx.notify();
+    }
+
+    /// Moves a tab to `to` (an index in the current order).
+    pub fn move_tab(&mut self, conversation_id: &str, to: usize, cx: &mut Context<Self>) {
+        let Some(from) = self
+            .threads
+            .iter()
+            .position(|t| t.read(cx).id == conversation_id)
+        else {
+            return;
+        };
+        let thread = self.threads.remove(from);
+        let to = if from < to { to - 1 } else { to };
+        self.threads.insert(to.min(self.threads.len()), thread);
+        cx.notify();
+    }
+
+    /// Fetches snapshot and full history, then subscribes from the snapshot's sequence.
+    fn load_thread(&mut self, thread: Entity<Thread>, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        let id = thread.read(cx).id.clone();
+        let generation = thread.update(cx, |t, _| {
+            t.generation += 1;
+            t.generation
+        });
+        cx.spawn(async move |this, cx| {
+            let loaded = async {
+                let snapshot = client
+                    .request::<ConversationGetSnapshot>(&ConversationGetSnapshotParams {
+                        conversation_id: id.clone(),
+                    })
+                    .await?;
+                let mut history: Vec<ConversationEvent> = Vec::new();
+                let mut before = None;
+                loop {
+                    let page = client
+                        .request::<ConversationGetHistory>(&ConversationGetHistoryParams {
+                            conversation_id: id.clone(),
+                            before_event_id: before.clone(),
+                            limit: NonZeroU64::new(500).unwrap(),
+                        })
+                        .await?
+                        .0;
+                    let done = page.len() < 500;
+                    before = page.last().map(event_id);
+                    history.extend(page);
+                    if done {
+                        break;
+                    }
+                }
+                Ok::<_, nerve_client::ClientError>((snapshot, history))
+            }
+            .await;
+            let _ = this.update(cx, |store, cx| {
+                let mut subscribe = false;
+                thread.update(cx, |t, cx| {
+                    if t.generation != generation {
+                        return;
+                    }
+                    match loaded {
+                        Ok((snapshot, history)) => {
+                            let mut transcript = Transcript::new(
+                                history,
+                                snapshot.conversation.head_event_id.clone(),
+                            );
+                            for call in snapshot.tool_calls {
+                                transcript.set_tool_state(
+                                    call.id,
+                                    call.provider_call_id,
+                                    call.state,
+                                );
+                            }
+                            t.transcript = transcript;
+                            t.queue = snapshot.queue;
+                            t.async_bash = snapshot.async_bash;
+                            t.children = snapshot.children;
+                            t.compaction = snapshot.compaction;
+                            t.processed_seq = snapshot.last_sequence;
+                            t.loaded = true;
+                            t.error = None;
+                            subscribe = true;
+                        }
+                        Err(e) => t.error = Some(e.to_string()),
+                    }
+                    cx.notify();
+                });
+                if subscribe {
+                    store.subscribe(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The server's subscription model is a full set: every open thread.
+    fn subscribe(&self, cx: &gpui::App) {
+        let cursors = self
+            .threads
+            .iter()
+            .map(|t| t.read(cx))
+            .filter(|t| t.loaded)
+            .map(|t| StreamCursor {
+                stream: conversation_stream(&t.id),
+                processed_seq: t.processed_seq,
+            })
+            .collect();
+        self.client.subscribe(cursors);
+    }
+
+    /// Sends a prompt to the open conversation (queued for the next turn while
+    /// it runs), or starts one in the selected project with the draft's settings.
+    pub fn submit(
+        &mut self,
+        text: String,
+        launch: Option<crate::composer::state::DraftLaunch>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let text = text.trim().to_string();
+        if text.is_empty() || self.sending || self.connection != Connection::Connected {
+            return false;
+        }
+        let existing = self.selected_conversation(cx);
+        let Some(project_id) = self.selected_project.clone() else {
+            return false;
+        };
+        self.sending = true;
+        self.error = None;
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let result = async {
+                let conversation_id = match existing {
+                    Some(id) => id,
+                    None => {
+                        let id = create_id("conv");
+                        let launch =
+                            launch.unwrap_or_else(|| crate::composer::state::DraftLaunch {
+                                overrides: serde_json::json!({}),
+                                profile: None,
+                            });
+                        let overrides = serde_json::from_value(launch.overrides)
+                            .map_err(|e| nerve_client::ClientError::Decode(e.to_string()))?;
+                        let working_directory = this
+                            .read_with(cx, |s, _| {
+                                s.project(&project_id).map(|p| p.directory.clone())
+                            })
+                            .ok()
+                            .flatten();
+                        client
+                            .request::<ConversationCreate>(&ConversationCreateParams {
+                                id: id.clone(),
+                                project_id,
+                                title: "New Conversation".into(),
+                                config: ConversationCreateParamsConfig {
+                                    instructions: None,
+                                    system_prompt: None,
+                                    working_directory,
+                                },
+                                overrides: Some(overrides),
+                                agent_profile: launch.profile.map(|(name, digest)| {
+                                    ConversationCreateParamsAgentProfile { name, digest }
+                                }),
+                                parent_conversation_id: None,
+                            })
+                            .await?;
+                        let _ = this.update(cx, |s, cx| {
+                            // The draft became this conversation.
+                            s.draft = false;
+                            s.open_conversation(id.clone(), cx)
+                        });
+                        id
+                    }
+                };
+                client
+                    .request::<InputSubmit>(&InputSubmitParams {
+                        conversation_id,
+                        input_id: create_id("input"),
+                        text,
+                        source: InputSubmitParamsSource::User,
+                        delivery_target: None,
+                        sender_conversation_id: None,
+                        target_execution_id: None,
+                        wake_when_idle: None,
+                    })
+                    .await?;
+                Ok::<_, nerve_client::ClientError>(())
+            }
+            .await;
+            let _ = this.update(cx, |s, cx| {
+                s.sending = false;
+                if let Err(e) = result {
+                    s.error = Some(e.to_string());
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        true
+    }
+
+    /// Runs `request` in the background and shows its error, if any.
+    fn run(
+        &mut self,
+        what: &'static str,
+        request: impl std::future::Future<Output = Result<(), nerve_client::ClientError>> + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |this, cx| {
+            if let Err(e) = request.await {
+                let _ = this.update(cx, |s, cx| {
+                    s.error = Some(format!("{what}: {e}"));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Interrupts the running turn and delivers the queued prompts now.
+    pub fn force_push(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not send now",
+            async move {
+                client
+                    .request::<ConversationForcePush>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Withdraws a queued prompt.
+    pub fn cancel_input(&mut self, input_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not discard the queued prompt",
+            async move {
+                client
+                    .request::<InputCancel>(&InputCancelParams { input_id })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Summarises the conversation to free context.
+    pub fn compact(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not compact",
+            async move {
+                client
+                    .request::<ConversationCompact>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Stops a background command.
+    pub fn cancel_async_bash(&mut self, bash_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not stop the command",
+            async move {
+                client
+                    .request::<AsyncBashCancel>(&AsyncBashCancelParams { bash_id })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
+        let Some(conversation_id) = self.selected_conversation(cx) else {
+            return;
+        };
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            if let Err(e) = client
+                .request::<ConversationStop>(&ConversationStopParams { conversation_id })
+                .await
+            {
+                let _ = this.update(cx, |s, cx| {
+                    s.error = Some(e.to_string());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Whether the open conversation is running (or waiting on a tool/sub-agent).
+    pub fn is_busy(&self, cx: &gpui::App) -> bool {
+        self.selected_conversation(cx)
+            .and_then(|id| self.summary(&id))
+            .is_some_and(|c| {
+                matches!(
+                    c.status,
+                    ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting
+                )
+            })
+    }
+}
+
+/// An open conversation's transcript and stream cursor.
+pub struct Thread {
+    pub id: String,
+    pub transcript: Transcript,
+    pub processed_seq: u64,
+    pub loaded: bool,
+    pub error: Option<String>,
+    /// Prompts waiting for the next turn, in order.
+    pub queue: Vec<QueuedInput>,
+    /// Background commands the conversation started.
+    pub async_bash: Vec<AsyncBash>,
+    /// Sub-agent conversations.
+    pub children: Vec<ConversationSummary>,
+    pub compaction: Option<CompactionOperation>,
+    generation: u64,
+}
+
+impl Thread {
+    fn new(id: String) -> Self {
+        Self {
+            id,
+            transcript: Transcript::default(),
+            processed_seq: 0,
+            loaded: false,
+            error: None,
+            queue: Vec::new(),
+            async_bash: Vec::new(),
+            children: Vec::new(),
+            compaction: None,
+            generation: 0,
+        }
+    }
+
+    /// Applies sequenced stream events. Returns true on a sequence gap, when
+    /// the caller must reload.
+    fn apply_stream(
+        &mut self,
+        stream: &str,
+        events: Vec<StreamEvent>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if stream != conversation_stream(&self.id) || !self.loaded {
+            return false;
+        }
+        for event in events {
+            if event.seq <= self.processed_seq {
+                continue;
+            }
+            if event.seq != self.processed_seq + 1 {
+                log::warn!(
+                    "stream gap in {stream}: {} after {}",
+                    event.seq,
+                    self.processed_seq
+                );
+                return true;
+            }
+            self.processed_seq = event.seq;
+            if event.event_type == "conversation.event" {
+                match serde_json::from_value::<ConversationEvent>(event.data) {
+                    Ok(stored) => {
+                        self.transcript.append(stored);
+                    }
+                    Err(e) => log::error!("undecodable conversation event: {e}"),
+                }
+            }
+        }
+        cx.notify();
+        false
+    }
+}
+
+fn event_id(event: &ConversationEvent) -> String {
+    match event {
+        ConversationEvent::UserMessage { id, .. }
+        | ConversationEvent::AssistantMessage { id, .. }
+        | ConversationEvent::SystemEvent { id, .. }
+        | ConversationEvent::Compaction { id, .. }
+        | ConversationEvent::ToolCallResponse { id, .. } => id.clone(),
+    }
+}
+
+/// Pinned first (newest pin first), then most recently updated.
+fn sort_conversations(list: &mut [ConversationSummary]) {
+    list.sort_by(|a, b| {
+        b.pinned_at
+            .is_some()
+            .cmp(&a.pinned_at.is_some())
+            .then_with(|| b.pinned_at.cmp(&a.pinned_at))
+            .then_with(|| b.updated_at.cmp(&a.updated_at))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+}

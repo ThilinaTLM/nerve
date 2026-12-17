@@ -29,6 +29,7 @@
     "dev:ui": "tsx scripts/development/dev-workbench.ts ui",
     "desktop:dev": "tsx packages/desktop-shell/scripts/dev-desktop.ts",
     "desktop:prod": "pnpm --filter @nervekit/desktop-shell dev:prod --",
+    "gpui:dev": "tsx packages/desktop-gpui/scripts/dev-gpui.ts",
     "storage:checksums": "tsx scripts/storage-migrations/run.ts checksums",
     "storage:copy": "tsx scripts/storage-migrations/run.ts copy",
     "storage:rehearse": "tsx scripts/storage-migrations/run.ts rehearse",

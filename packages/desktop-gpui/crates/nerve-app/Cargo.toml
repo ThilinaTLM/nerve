@@ -1,0 +1,29 @@
+[package]
+name = "nerve-app"
+description = "Nerve's native desktop client built on GPUI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nerve-gpui"
+path = "src/main.rs"
+
+[dependencies]
+nerve-client = { path = "../nerve-client" }
+nerve-ui = { path = "../nerve-ui" }
+gpui.workspace = true
+gpui_platform.workspace = true
+anyhow.workspace = true
+futures.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono = { version = "0.4", default-features = false, features = [
+  "clock",
+  "std",
+] }
+pulldown-cmark = { version = "0.13", default-features = false }
+env_logger = "0.11"
+cpal = "0.18.2"

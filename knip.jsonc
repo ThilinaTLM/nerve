@@ -24,6 +24,13 @@
     "packages/website": {
       "entry": ["scripts/**/*.ts"],
     },
+    "packages/contracts": {
+      // Run by the native client's build (packages/desktop-gpui/crates/nerve-contracts/build.rs).
+      "entry": [
+        "{test,src}/**/*.test.ts",
+        "scripts/export-native-client-schema.ts",
+      ],
+    },
     "packages/tools": {
       // Spawned as a worker by path string in git-isolated-reader.ts.
       // The extension sandbox runtime is bundled into an asset, not imported.

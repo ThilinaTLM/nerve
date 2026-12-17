@@ -1,0 +1,40 @@
+//! Nerve's design system for GPUI: semantic tokens derived from the ui-kit
+//! themes, primitives and components. See docs/design-system.md.
+
+/// A keystroke with the platform's primary modifier: `cmd-` on macOS, `ctrl-`
+/// elsewhere. (GPUI 0.3.0 does not parse `secondary-` yet.)
+#[macro_export]
+macro_rules! secondary {
+    ($keys:literal) => {
+        if cfg!(target_os = "macos") {
+            concat!("cmd-", $keys)
+        } else {
+            concat!("ctrl-", $keys)
+        }
+    };
+}
+
+pub mod assets;
+pub mod color;
+pub mod components;
+pub mod icon;
+pub mod label;
+pub mod style;
+pub mod text_area;
+pub mod theme;
+
+pub use assets::{Assets, load_fonts};
+pub use icon::{Icon, IconName, Spinner};
+pub use label::{Label, TextColor};
+pub use style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, v_flex};
+pub use text_area::{NavKey, TextArea, TextAreaEvent};
+pub use theme::{ActiveTheme, Theme, ThemeId, Tone, set_theme};
+
+/// Everything a view usually needs.
+pub mod prelude {
+    pub use crate::components::*;
+    pub use crate::{
+        ActiveTheme, ControlSize, Elevation, Icon, IconName, IconSize, Label, NavKey, Spinner,
+        StyledExt, TextArea, TextAreaEvent, TextColor, TextRole, Tone, h_flex, v_flex,
+    };
+}

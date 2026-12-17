@@ -1,0 +1,743 @@
+//! The prompt composer, as in the web app: a card with the editor and a
+//! toolbar (attach · profile · model · permissions · skills · sub-agents ·
+//! context · mic · stop · send), prompt suggestions and the activity chips
+//! above it, queued prompts, slash commands and `@` mention completion.
+
+mod chips;
+mod completions;
+mod pickers;
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use gpui::{
+    App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable, HighlightStyle,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render,
+    StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, div,
+    prelude::FluentBuilder, px, rems,
+};
+use nerve_client::DaemonTarget;
+use nerve_ui::prelude::*;
+use nerve_ui::style::CONTENT_INSET;
+
+use self::completions::CompletionPopup;
+use self::pickers::Pickers;
+use crate::composer::completion::{SlashCommand, highlight_ranges, parse_slash, path_reference};
+use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
+use crate::store::{Connection, Store};
+use crate::voice::VoiceRecorder;
+
+/// The floating panel that is open, if any.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Panel {
+    Profile,
+    Model,
+    Permission,
+    Skills,
+    Agents,
+    Context,
+    ActivityAgents,
+    ActivityCommands,
+}
+
+enum Voice {
+    Idle,
+    Recording {
+        recorder: VoiceRecorder,
+        /// Re-renders the level meter; also sends once the recording stops.
+        _tick: Task<()>,
+        send_after: bool,
+    },
+    Transcribing {
+        _task: Task<()>,
+    },
+}
+
+pub struct Composer {
+    store: Entity<Store>,
+    state: Entity<ComposerState>,
+    input: Entity<TextArea>,
+    pickers: Pickers,
+    panel: Option<Panel>,
+    completion: Option<CompletionPopup>,
+    /// Token start the user dismissed with Escape; stays closed until it changes.
+    completion_dismissed: Option<usize>,
+    completion_task: Option<Task<()>>,
+    voice: Voice,
+    /// Attachments being uploaded.
+    uploading: usize,
+    error: Option<String>,
+    target: Option<Target>,
+    was_busy: bool,
+    daemon: DaemonTarget,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Composer {
+    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let daemon = store.read(cx).daemon.clone();
+        let state = cx.new(|cx| ComposerState::new(store.clone(), cx));
+        let input = cx.new(|cx| {
+            TextArea::new(cx)
+                .placeholder("Ask the local Nerve agent")
+                .submit_on_enter(true)
+        });
+        let pickers = Pickers::new(cx.entity().downgrade(), window, cx);
+        let mut subscriptions = vec![
+            cx.subscribe_in(&input, window, Self::on_input_event),
+            cx.observe(&store, |this, _, cx| this.sync_target(cx)),
+            cx.observe_in(&state, window, |this, _, window, cx| {
+                this.refresh_open_picker(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe(&state, |this, _, event, cx| match event {
+                ComposerStateEvent::Error(text) => {
+                    this.error = Some(text.clone());
+                    cx.notify();
+                }
+            }),
+        ];
+        subscriptions.extend(pickers.subscribe(window, cx));
+        let mut this = Self {
+            store,
+            state,
+            input,
+            pickers,
+            panel: None,
+            completion: None,
+            completion_dismissed: None,
+            completion_task: None,
+            voice: Voice::Idle,
+            uploading: 0,
+            error: None,
+            target: None,
+            was_busy: false,
+            daemon,
+            _subscriptions: subscriptions,
+        };
+        this.sync_target(cx);
+        this
+    }
+
+    fn weak(&self, cx: &Context<Self>) -> WeakEntity<Self> {
+        cx.entity().downgrade()
+    }
+
+    /// The project the composer works in: the open conversation's, else the
+    /// selected one.
+    fn project_id(&self, cx: &App) -> Option<String> {
+        let store = self.store.read(cx);
+        store
+            .active
+            .as_deref()
+            .and_then(|id| store.summary(id))
+            .map(|s| s.project_id.clone())
+            .or_else(|| store.selected_project.clone())
+    }
+
+    fn conversation_id(&self) -> Option<&str> {
+        match &self.target {
+            Some(Target::Conversation(id)) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Follows the active tab: loads its settings and suggestions, closes panels.
+    fn sync_target(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        let target = store
+            .active
+            .clone()
+            .map(Target::Conversation)
+            .or_else(|| store.selected_project.clone().map(Target::Draft));
+        let busy = store.is_busy(cx);
+        let connected = store.connection == Connection::Connected;
+        let project = self.project_id(cx);
+        if target != self.target {
+            self.target = target.clone();
+            self.panel = None;
+            self.completion = None;
+            self.error = None;
+        }
+        // A finished turn can change what is worth suggesting (git state).
+        if self.was_busy && !busy {
+            self.state.update(cx, |s, cx| s.invalidate_suggestions(cx));
+        }
+        self.was_busy = busy;
+        if connected && let Some(target) = target {
+            let conversation = self.conversation_id().map(str::to_string);
+            self.state.update(cx, |s, cx| {
+                s.ensure_target(&target, cx);
+                if let Some(project) = &project {
+                    s.ensure_project(project, cx);
+                    if s.suggestions(project, conversation.as_deref()).is_none() {
+                        s.load_suggestions(project, conversation.as_deref(), cx);
+                    }
+                }
+            });
+        }
+        cx.notify();
+    }
+
+    fn on_input_event(
+        &mut self,
+        _: &Entity<TextArea>,
+        event: &TextAreaEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            TextAreaEvent::Submit => self.send(window, cx),
+            TextAreaEvent::Changed => {
+                self.update_highlights(cx);
+                self.update_completion(cx);
+                cx.notify();
+            }
+            TextAreaEvent::CursorMoved => self.update_completion(cx),
+            TextAreaEvent::Navigate(key) => self.completion_navigate(*key, window, cx),
+            TextAreaEvent::PasteImage { bytes, format } => {
+                let mime = format!("image/{}", format!("{format:?}").to_lowercase());
+                self.upload(None, mime, bytes.clone(), cx);
+            }
+            TextAreaEvent::DropPaths(paths) => self.insert_paths(paths, cx),
+        }
+    }
+
+    fn update_highlights(&mut self, cx: &mut Context<Self>) {
+        let c = cx.theme().colors.clone();
+        let style = HighlightStyle {
+            color: Some(c.text.accent),
+            background_color: Some(c.info.background),
+            ..Default::default()
+        };
+        let ranges = highlight_ranges(self.input.read(cx).text());
+        self.input.update(cx, |input, cx| {
+            input.set_highlights(ranges.into_iter().map(|r| (r, style)).collect(), cx)
+        });
+    }
+
+    // --- availability --------------------------------------------------------
+
+    /// Why the composer cannot take a prompt right now, as its placeholder.
+    fn placeholder(&self, cx: &App) -> &'static str {
+        let store = self.store.read(cx);
+        let summary = self.conversation_id().and_then(|id| store.summary(id));
+        let compacting = self.compacting(cx);
+        if let Some(pending) = summary.and_then(|s| s.pending_input.as_ref()) {
+            return match pending.kind.to_string().as_str() {
+                "approval" => "Approval required before the agent can continue",
+                "plan_review" => "Review the plan in the transcript before the agent can continue",
+                _ => "Reply in the transcript before the agent can continue",
+            };
+        }
+        if compacting {
+            return "Compacting context…";
+        }
+        if store.is_busy(cx) {
+            return "Queue a prompt for the next agent turn";
+        }
+        "Ask the local Nerve agent"
+    }
+
+    fn compacting(&self, cx: &App) -> bool {
+        let Some(id) = self.conversation_id() else {
+            return false;
+        };
+        let store = self.store.read(cx);
+        store.thread_for(id, cx).is_some_and(|t| {
+            t.read(cx).compaction.as_ref().is_some_and(|c| {
+                matches!(
+                    c.status.to_string().as_str(),
+                    "queued" | "running" | "stopping"
+                )
+            })
+        })
+    }
+
+    fn blocked_for_review(&self, cx: &App) -> bool {
+        let store = self.store.read(cx);
+        self.conversation_id()
+            .and_then(|id| store.summary(id))
+            .is_some_and(|s| s.pending_input.is_some())
+    }
+
+    fn can_edit(&self, cx: &App) -> bool {
+        let store = self.store.read(cx);
+        store.connection == Connection::Connected
+            && self.target.is_some()
+            && self.project_id(cx).is_some()
+            && !self.blocked_for_review(cx)
+            && !self.compacting(cx)
+    }
+
+    // --- actions -------------------------------------------------------------
+
+    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Voice::Recording { send_after, .. } = &mut self.voice {
+            // Enter while dictating: transcribe, then send.
+            *send_after = true;
+            self.stop_recording(cx);
+            return;
+        }
+        let _ = window;
+        if self.completion.is_some() {
+            return self.completion_navigate(NavKey::Enter, window, cx);
+        }
+        self.submit(cx);
+    }
+
+    /// Sends the composer text, or runs it as a slash command.
+    fn submit(&mut self, cx: &mut Context<Self>) {
+        let text = self.input.read(cx).text().trim().to_string();
+        if text.is_empty() || !self.can_edit(cx) {
+            return;
+        }
+        if let Some(command) = parse_slash(&text) {
+            self.run_slash(command, cx);
+            self.input.update(cx, |input, cx| input.clear(cx));
+            return;
+        }
+        let launch = match &self.target {
+            Some(Target::Draft(project)) => Some(self.state.read(cx).draft_launch(project)),
+            _ => None,
+        };
+        let draft_project = match &self.target {
+            Some(Target::Draft(project)) => Some(project.clone()),
+            _ => None,
+        };
+        let sent = self
+            .store
+            .update(cx, |store, cx| store.submit(text, launch, cx));
+        if sent {
+            self.input.update(cx, |input, cx| input.clear(cx));
+            self.error = None;
+            if let Some(project) = draft_project {
+                self.state.update(cx, |s, cx| s.reset_draft(&project, cx));
+            }
+        }
+    }
+
+    /// Sends a suggestion's prompt as is (queued while the agent runs).
+    fn send_text(&mut self, text: String, cx: &mut Context<Self>) {
+        if !self.can_edit(cx) {
+            return;
+        }
+        let launch = match &self.target {
+            Some(Target::Draft(project)) => Some(self.state.read(cx).draft_launch(project)),
+            _ => None,
+        };
+        self.store
+            .update(cx, |store, cx| store.submit(text, launch, cx));
+    }
+
+    fn run_slash(&mut self, command: SlashCommand, cx: &mut Context<Self>) {
+        let Some(target) = self.target.clone() else {
+            return;
+        };
+        match command {
+            SlashCommand::Plan => self
+                .state
+                .update(cx, |s, cx| s.set_profile(&target, "planning", cx)),
+            SlashCommand::Profile(name) => self
+                .state
+                .update(cx, |s, cx| s.set_profile(&target, &name, cx)),
+            SlashCommand::Compact => {
+                if let Some(id) = self.conversation_id().map(str::to_string) {
+                    self.store.update(cx, |s, cx| s.compact(id, cx));
+                }
+            }
+            SlashCommand::Abort => self.store.update(cx, |s, cx| s.stop(cx)),
+            SlashCommand::New => self.store.update(cx, |s, cx| s.new_draft(cx)),
+        }
+    }
+
+    fn stop(&mut self, cx: &mut Context<Self>) {
+        self.store.update(cx, |store, cx| store.stop(cx));
+    }
+
+    /// Replaces the composer text (e.g. "Edit" on a queued prompt).
+    pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| input.set_text(text, cx));
+        window.focus(&self.input.focus_handle(cx), cx);
+    }
+
+    /// Appends `text` as a new paragraph (suggestion drafts, quotes).
+    pub fn append_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let current = self.input.read(cx).text().trim_end().to_string();
+        let next = if current.is_empty() {
+            text.to_string()
+        } else {
+            format!("{current}\n\n{text}")
+        };
+        self.set_text(next, window, cx);
+    }
+
+    // --- attachments ---------------------------------------------------------
+
+    fn attach(&mut self, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some("Attach".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = paths.await {
+                let _ = this.update(cx, |this, cx| this.insert_paths(&paths, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// The daemon is local, so files are referenced where they are.
+    fn insert_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        let text: String = paths
+            .iter()
+            .map(|p| format!("{} ", path_reference(&p.to_string_lossy())))
+            .collect();
+        self.insert_reference(&text, cx);
+    }
+
+    fn insert_reference(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| {
+            let before = &input.text()[..input.cursor_offset()];
+            let pad = if before.is_empty() || before.ends_with(char::is_whitespace) {
+                ""
+            } else {
+                " "
+            };
+            input.insert_at_cursor(&format!("{pad}{text}"), cx);
+        });
+    }
+
+    /// Pasted images have no file: save them through the daemon.
+    fn upload(
+        &mut self,
+        name: Option<String>,
+        mime: String,
+        bytes: Vec<u8>,
+        cx: &mut Context<Self>,
+    ) {
+        let daemon = self.daemon.clone();
+        self.uploading += 1;
+        cx.notify();
+        let task = cx.background_executor().spawn(async move {
+            nerve_client::upload_attachment(&daemon, name.as_deref(), &mime, &bytes)
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.uploading -= 1;
+                match result {
+                    Ok(path) => {
+                        let text = format!("{} ", path_reference(&path.to_string_lossy()));
+                        this.insert_reference(&text, cx);
+                    }
+                    Err(e) => this.error = Some(format!("Could not attach the image: {e:#}")),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    // --- voice ---------------------------------------------------------------
+
+    fn toggle_recording(&mut self, cx: &mut Context<Self>) {
+        match self.voice {
+            Voice::Idle => self.start_recording(cx),
+            Voice::Recording { .. } => self.stop_recording(cx),
+            Voice::Transcribing { .. } => self.voice = Voice::Idle,
+        }
+        cx.notify();
+    }
+
+    fn start_recording(&mut self, cx: &mut Context<Self>) {
+        match VoiceRecorder::start() {
+            Ok(recorder) => {
+                let tick = cx.spawn(async move |this, cx| {
+                    loop {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(120))
+                            .await;
+                        let capped = this
+                            .update(cx, |this, cx| {
+                                cx.notify();
+                                matches!(&this.voice, Voice::Recording { recorder, .. } if recorder.is_capped())
+                            })
+                            .unwrap_or(true);
+                        if capped {
+                            let _ = this.update(cx, |this, cx| this.stop_recording(cx));
+                            break;
+                        }
+                    }
+                });
+                self.voice = Voice::Recording {
+                    recorder,
+                    _tick: tick,
+                    send_after: false,
+                };
+                self.error = None;
+            }
+            Err(e) => self.error = Some(format!("Could not start the microphone: {e:#}")),
+        }
+    }
+
+    fn cancel_recording(&mut self, cx: &mut Context<Self>) {
+        if let Voice::Recording { recorder, .. } = std::mem::replace(&mut self.voice, Voice::Idle) {
+            recorder.cancel();
+        }
+        self.voice = Voice::Idle;
+        cx.notify();
+    }
+
+    fn stop_recording(&mut self, cx: &mut Context<Self>) {
+        let Voice::Recording {
+            recorder,
+            send_after,
+            ..
+        } = std::mem::replace(&mut self.voice, Voice::Idle)
+        else {
+            return;
+        };
+        let recording = match recorder.stop() {
+            Ok(recording) => recording,
+            Err(e) => {
+                self.error = Some(format!("Recording failed: {e:#}"));
+                cx.notify();
+                return;
+            }
+        };
+        let daemon = self.daemon.clone();
+        let job = cx.background_executor().spawn(async move {
+            nerve_client::transcribe(&daemon, recording.wav, recording.duration)
+        });
+        let task = cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |this, cx| {
+                if !matches!(this.voice, Voice::Transcribing { .. }) {
+                    return; // cancelled
+                }
+                this.voice = Voice::Idle;
+                match result {
+                    Ok(text) if !text.trim().is_empty() => {
+                        this.insert_reference(&format!("{} ", text.trim()), cx);
+                        if send_after {
+                            this.submit(cx);
+                        }
+                    }
+                    Ok(_) => this.error = Some("Nothing was heard".into()),
+                    Err(e) => this.error = Some(format!("Dictation failed: {e}")),
+                }
+                cx.notify();
+            });
+        });
+        self.voice = Voice::Transcribing { _task: task };
+        cx.notify();
+    }
+
+    // --- panels --------------------------------------------------------------
+
+    fn toggle_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        if self.panel == Some(panel) {
+            self.close_panel(window, cx);
+            return;
+        }
+        self.panel = Some(panel);
+        self.completion = None;
+        if panel == Panel::Context
+            && let Some(id) = self.conversation_id().map(str::to_string)
+        {
+            self.state.update(cx, |s, cx| s.load_usage(&id, cx));
+        }
+        self.open_picker(panel, window, cx);
+        cx.notify();
+    }
+
+    fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panel = None;
+        window.focus(&self.input.focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    /// A dismiss callback for [`Popover::on_dismiss`].
+    fn dismiss_handler(&self, cx: &Context<Self>) -> impl Fn(&mut Window, &mut App) + 'static {
+        let this = self.weak(cx);
+        move |window, cx| {
+            let _ = this.update(cx, |this, cx| this.close_panel(window, cx));
+        }
+    }
+}
+
+impl Focusable for Composer {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.focus_handle(cx)
+    }
+}
+
+impl Render for Composer {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = cx.theme().colors.clone();
+        let store = self.store.read(cx);
+        let busy = store.is_busy(cx);
+        let connected = store.connection == Connection::Connected;
+        let stoppable = busy && self.conversation_id().is_some();
+        let can_edit = self.can_edit(cx);
+        let input_empty = self.input.read(cx).is_empty();
+        let recording = matches!(self.voice, Voice::Recording { .. });
+        let transcribing = matches!(self.voice, Voice::Transcribing { .. });
+        let can_send = can_edit && (!input_empty || recording) && !store.sending && !transcribing;
+        let store_error = store.error.clone();
+        let pending_kind = self
+            .conversation_id()
+            .and_then(|id| store.summary(id))
+            .and_then(|s| s.pending_input.as_ref())
+            .map(|p| p.kind.to_string());
+        let planning = self
+            .target
+            .as_ref()
+            .and_then(|t| self.state.read(cx).view(t))
+            .and_then(|v| v.profile.as_deref())
+            == Some("planning");
+        let focused = self.input.focus_handle(cx).contains_focused(window, cx);
+        let placeholder = self.placeholder(cx);
+        self.input.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, cx);
+            input.set_disabled(!can_edit && connected, cx);
+        });
+
+        // The card's edge says who the composer waits for.
+        let edge = match pending_kind.as_deref() {
+            Some("approval") | Some("plan_review") => c.warning.border,
+            Some(_) => c.info.border,
+            None if planning => c.info.fg,
+            None if focused => c.border.focused,
+            None => c.border.default,
+        };
+        let error = self.error.clone().or(store_error);
+        let send_label = if recording {
+            "Transcribe and send prompt"
+        } else if busy {
+            "Queue prompt"
+        } else {
+            "Send prompt"
+        };
+
+        let toolbar = h_flex()
+            .w_full()
+            .gap_0p5()
+            .px_1()
+            .pb_1()
+            .items_center()
+            .child(
+                IconButton::new(
+                    "composer-attach",
+                    IconName::Paperclip,
+                    "Attach images or files",
+                )
+                .disabled(!can_edit)
+                .on_click(cx.listener(|this, _, _, cx| this.attach(cx))),
+            )
+            .child(div().mx_0p5().h(rems(0.875)).w(px(1.)).bg(c.border.default))
+            .children(self.render_pickers(can_edit, window, cx))
+            .child(div().flex_1())
+            .children(self.render_context_badge(window, cx))
+            .child(div().mx_0p5().h(rems(0.875)).w(px(1.)).bg(c.border.default))
+            .child(self.render_mic(can_edit, cx))
+            .when(stoppable, |el| {
+                el.child(
+                    IconButton::new("composer-stop", IconName::Square, "Stop")
+                        .style(ButtonStyle::SolidDestructive)
+                        .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
+                )
+            })
+            .child(
+                IconButton::new("composer-send", IconName::ArrowUp, send_label)
+                    .style(ButtonStyle::Solid)
+                    .disabled(!can_send)
+                    .on_click(
+                        cx.listener(|this, _: &ClickEvent, window, cx| this.send(window, cx)),
+                    ),
+            );
+
+        let surface = v_flex()
+            .id("composer-surface")
+            .w_full()
+            .rounded_lg()
+            .border_1()
+            .border_color(edge)
+            .bg(c.surface.elevated)
+            .shadow_sm()
+            .child(
+                div()
+                    .id("composer-scroll")
+                    .px_2p5()
+                    .pt_2()
+                    .pb_1()
+                    .min_h(rems(2.25))
+                    .max_h(rems(16.))
+                    .cursor_text()
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        window.focus(&this.input.focus_handle(cx), cx)
+                    }))
+                    .overflow_y_scroll()
+                    .text_role(TextRole::Body)
+                    .text_color(c.text.default)
+                    .child(self.input.clone()),
+            )
+            .when(self.uploading > 0, |el| {
+                el.child(
+                    div().px_3().child(
+                        Label::new("Attaching…")
+                            .role(TextRole::Caption)
+                            .color(TextColor::Muted),
+                    ),
+                )
+            })
+            .child(toolbar);
+
+        v_flex()
+            .id("composer")
+            .w_full()
+            .flex_none()
+            .px(CONTENT_INSET)
+            .pt_1()
+            .pb_2p5()
+            .bg(c.surface.editor)
+            .on_mouse_down(MouseButton::Left, |_, _, _| {})
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap_1p5()
+                    .children(self.render_queue(cx))
+                    .child(self.render_header(can_edit, window, cx))
+                    .when_some(error, |el, error| {
+                        el.child(
+                            h_flex()
+                                .gap_1()
+                                .items_start()
+                                .child(
+                                    div().flex_1().min_w_0().child(
+                                        Label::new(error)
+                                            .role(TextRole::Caption)
+                                            .color(Tone::Destructive),
+                                    ),
+                                )
+                                .child(
+                                    IconButton::new("composer-error-close", IconName::X, "Dismiss")
+                                        .size(ControlSize::Small)
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.error = None;
+                                            this.store.update(cx, |s, cx| {
+                                                s.error = None;
+                                                cx.notify();
+                                            });
+                                        })),
+                                ),
+                        )
+                    })
+                    .child(surface),
+            )
+            .children(self.render_completion(window, cx))
+    }
+}

@@ -1,0 +1,74 @@
+# gpui-qa learnings
+
+Confirmed quirks of the driver and of specific views. Read "Driver" and the
+section for the view you check before you start a session. What belongs here,
+and the size budget, is in `SKILL.md` under "Improve this skill".
+
+Entry format: one bullet under the view it concerns (start a section if
+needed): **what happens**, then what to do, then `(confirmed YYYY-MM-DD)`.
+Update the date when you confirm an entry again, and fix or delete an entry
+that no longer matches what you see.
+
+## Driver
+
+- **No window controls (minimize, maximize, close) in screenshots:** Xvfb has
+  no window manager, so GPUI falls back to server-side decorations and the
+  title bar omits them. They need a real compositor to check.
+  (confirmed 2026-12-17)
+- **Disabled buttons and menu items show `not-focusable`**: that is correct;
+  enabled controls take focus. (confirmed 2026-12-17)
+
+## Docks and panels
+
+- **Rail tabs are `page tab` named after the panel** (`page tab=Activity`);
+  right-click one (`click … --button 3`) for the move/hide menu. Dropping a
+  tab with `drag` onto another rail tab inserts before it; onto a closed
+  dock's edge (e.g. `1265,300` at 1280 wide) opens that dock.
+  (confirmed 2026-12-17)
+- **Dock resize handles are not in the tree**: drag from the dock's inner
+  edge as `X,Y`, e.g. `drag 277,400 360,400` for the default left dock.
+  (confirmed 2026-12-17)
+
+## Conversations panel
+
+- **Conversation names are full titles**, while the row shows a truncated
+  title. Match with a substring: `click 'list item:Check why'` (add `--nth`
+  when titles repeat). The list is virtualised, so only rows near the
+  viewport are in the tree. (confirmed 2026-12-17)
+
+## Composer
+
+- **`audit` reports `small-target` on the composer and Filter `entry`**
+  (22 and 18px tall): the text area is one line tall when empty. The
+  composer's surrounding box also focuses it on click; the Filter field does
+  not yet. (confirmed 2026-12-17)
+
+## Composer
+
+- **Toolbar triggers are `button`s named by purpose, not by value:**
+  `button=Agent profile`, `button=Model`, `button=Permissions`, and
+  `button:Skills` / `button:Sub-agents` (names carry counts, e.g.
+  `Skills (4/18)`). Their panels are pickers: `type` filters, `key Down`,
+  `key Return` picks, `key Escape` closes. (confirmed 2026-12-17)
+- **Clicking a suggestion chip sends its prompt** (a real model run); use
+  `click 'button=Create a PR' --button 3`, which only drafts it into the
+  editor. (confirmed 2026-12-17)
+- **The mic fails under Xvfb** (no ALSA device): "Could not start the
+  microphone" is expected; dictation needs a real desktop. The attach
+  button opens a portal file dialog, which Xvfb lacks. (confirmed 2026-12-17)
+- **Prompt suggestions depend on the project's git state:** the nerve
+  project shows "Commit N changes" / "Create a PR"; a clean project shows
+  none. (confirmed 2026-12-17)
+
+## Title bar and tabs
+
+- **Title bar selectors:** `button=Switch project` opens the projects picker
+  (type to filter or type a path for an "Open …" row); quick project tabs are
+  `tab`s named by project (`: <status>` appended when active);
+  `button:Notifications` is the bell. Dock toggles moved to the status bar
+  (`button=Toggle left panel`). (confirmed 2026-12-17)
+- **Closing every tab** (`button=Close New conversation`, then each
+  conversation's `Close <title>`) shows the empty centre with shortcut hints
+  and no composer. (confirmed 2026-12-17)
+- **Sessions have a temporary HOME**, so `~` paths in the projects picker show
+  the session home, and project visit memory starts empty. (confirmed 2026-12-17)
