@@ -464,6 +464,7 @@ impl Composer {
                 self.state
                     .update(cx, |s, cx| s.set_delegation(&target, *on, cx));
             }
+            PickerEvent::QueryChanged(_) => {}
         }
     }
 

@@ -266,26 +266,7 @@ fn glyph_and_meta(conv: &ConversationSummary) -> (AnyElement, AnyElement) {
                 .into_any_element(),
         );
     }
-    let glyph = match conv.status {
-        ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting => Spinner::new()
-            .size(IconSize::XSmall)
-            .color(Tone::Info)
-            .into_any_element(),
-        ConversationSummaryStatus::Failed => Icon::new(IconName::TriangleAlert)
-            .size(IconSize::XSmall)
-            .color(Tone::Destructive)
-            .into_any_element(),
-        ConversationSummaryStatus::Interrupted => Icon::new(IconName::CircleDot)
-            .size(IconSize::XSmall)
-            .color(TextColor::Muted)
-            .into_any_element(),
-        ConversationSummaryStatus::Idle => StatusDot::new(if conv.completed_at.is_some() {
-            Tone::Success
-        } else {
-            Tone::Neutral
-        })
-        .into_any_element(),
-    };
+    let glyph = crate::activity::Indicator::of(conv).glyph();
     (glyph, time())
 }
 

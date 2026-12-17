@@ -10,9 +10,12 @@
 //! ```
 
 mod actions;
+mod activity;
 mod composer;
 mod markdown;
+mod notifications;
 mod panels;
+mod projects;
 mod shell;
 mod store;
 mod transcript;

@@ -59,3 +59,16 @@ that no longer matches what you see.
 - **Prompt suggestions depend on the project's git state:** the nerve
   project shows "Commit N changes" / "Create a PR"; a clean project shows
   none. (confirmed 2026-12-17)
+
+## Title bar and tabs
+
+- **Title bar selectors:** `button=Switch project` opens the projects picker
+  (type to filter or type a path for an "Open …" row); quick project tabs are
+  `tab`s named by project (`: <status>` appended when active);
+  `button:Notifications` is the bell. Dock toggles moved to the status bar
+  (`button=Toggle left panel`). (confirmed 2026-12-17)
+- **Closing every tab** (`button=Close New conversation`, then each
+  conversation's `Close <title>`) shows the empty centre with shortcut hints
+  and no composer. (confirmed 2026-12-17)
+- **Sessions have a temporary HOME**, so `~` paths in the projects picker show
+  the session home, and project visit memory starts empty. (confirmed 2026-12-17)

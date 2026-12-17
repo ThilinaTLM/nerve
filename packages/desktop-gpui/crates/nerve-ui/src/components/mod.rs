@@ -14,7 +14,8 @@ pub use context_menu::{ContextMenu, MenuEntry};
 pub use group_label::GroupLabel;
 pub use list_item::ListItem;
 pub use picker::{
-    Picker, PickerEvent, PickerItem, PickerMode, PickerSection, PickerSwitch, PickerTrigger,
+    Picker, PickerEvent, PickerGlyph, PickerItem, PickerMode, PickerSection, PickerSwitch,
+    PickerTrigger,
 };
 pub use popover::{Popover, PopoverPlacement};
 pub use segmented_control::{SegmentOption, SegmentedControl};

@@ -28,16 +28,28 @@ Outfit as the only sans face.
 │ ⎇ branch +3 │ ▶ 1 launch │ ⚠ 1 approval │ ● Connected │ usage            │  status bar
 ```
 
-| Region       | Content                                                                                                                                                                                                                                                                                                               | Size                   |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Title bar    | App menu, project switcher popover, search field that opens the ⌘K palette, attention bell, settings, our own window controls. Empty area drags; double-click maximises. Client-side decorations.                                                                                                                     | 30px                   |
-| Left dock    | Panels: Conversations (filter; groups Needs you, Running, Today, Yesterday, Previous 7 days, Older; single-line rows with activity glyph, title, relative time; context menu; virtualised), Files, Search, Launches. `⌘B`.                                                                                            | 280px default, 200–512 |
-| Centre       | Pane group: tab bar per pane; conversations now, later files, diffs, settings. Split right/down, zoom one pane. The tab carries the title and run status, so there is no conversation header.                                                                                                                         | flexible               |
-| Conversation | Transcript and composer use the pane's full width with a side inset, as in the Electron app; flat tool cards, folded tool runs, collapsible thinking; inline approval and question cards; an activity strip (sub-agents, async commands) above the composer; composer flat with a top border, grows to 40% of the pane, toolbar with agent, model, permissions, attach, send/stop. | full width, 1.25rem inset |
-| Right dock   | Panels: Git changes, Pull requests, Plan, Agents. `⌥⌘B`.                                                                                                                                                                                                                                                              | 320px default, 224–640 |
-| Bottom dock  | Under the centre only. Panels: Logs, launch output. Closed by default. `⌘J`.                                                                                                                                                                                                                                          | 192px default, 96–480  |
-| Status bar   | Branch and diff, launches, pending approvals, connection, usage.                                                                                                                                                                                                                                                      | 22px                   |
-| Overlays     | ⌘K palette (conversations, projects, commands), context menus, popovers, modals. Native notifications, no toasts.                                                                                                                                                                                                     |                        |
+| Region       | Content                                                                                                                                                                                                                                                                                                                                                                                                           | Size                      |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Title bar    | As in the Electron app: the Nerve mark, the projects popover (grid button: search, typed path, monogram rows with activity or path, Open folder), quick project tabs (the most recently visited plus any needing attention, alphabetical so they stay put), then a DEV badge on dev slots, the notifications bell and our own window controls. Empty area drags; double-click maximises. Client-side decorations. | 30px                      |
+| Left dock    | Panels: Conversations (filter; groups Needs you, Running, Today, Yesterday, Previous 7 days, Older; single-line rows with activity glyph, title, relative time; context menu; virtualised), Files, Search, Launches. `⌘B`.                                                                                                                                                                                        | 280px default, 200–512    |
+| Centre       | Pane group: tab bar per pane; conversations now, later files, diffs, settings. Split right/down, zoom one pane. The tab carries the title and run status, so there is no conversation header.                                                                                                                                                                                                                     | flexible                  |
+| Conversation | Transcript and composer use the pane's full width with a side inset, as in the Electron app; flat tool cards, folded tool runs, collapsible thinking; inline approval and question cards; an activity strip (sub-agents, async commands) above the composer; composer flat with a top border, grows to 40% of the pane, toolbar with agent, model, permissions, attach, send/stop.                                | full width, 1.25rem inset |
+| Right dock   | Panels: Git changes, Pull requests, Plan, Agents. `⌥⌘B`.                                                                                                                                                                                                                                                                                                                                                          | 320px default, 224–640    |
+| Bottom dock  | Under the centre only. Panels: Logs, launch output. Closed by default. `⌘J`.                                                                                                                                                                                                                                                                                                                                      | 192px default, 96–480     |
+| Status bar   | Branch and diff, launches, pending approvals, connection, usage.                                                                                                                                                                                                                                                                                                                                                  | 22px                      |
+| Overlays     | ⌘K palette (conversations, projects, commands), context menus, popovers, modals. Native notifications, no toasts.                                                                                                                                                                                                                                                                                                 |                           |
+
+### Tab strips
+
+Dock rails and the centre tab bar share the Electron app's editor-tab
+language: the strip is `surface.chrome_track` with a bottom hairline; the
+active tab is the surface below it filling the track (dock: chrome with side
+hairlines; centre: editor), marked by a 2px accent top rule and no bottom
+line, so it joins its content. Inactive tabs are muted until hovered. Centre
+tabs are a fixed 11.5rem: status glyph, title, and a full-height close button
+dimmed until hovered (destructive tint). The new-conversation tab closes too;
+with every tab closed the centre shows the mark and the main shortcuts, and
+no composer. Dock toggles live in the status bar.
 
 ### Docks and panels
 
@@ -89,6 +101,7 @@ bg + panel step, `popover` = bg + popover step, mixes as today):
 | `surface.editor`                                                         | `bg`                                              | centre panes, transcript, composer            |
 | `surface.elevated`                                                       | `popover`                                         | menus, popovers, tooltips, palette, modals    |
 | `surface.well`                                                           | `bg` + well step (on chrome: `panel` + well step) | code blocks, tool output, inputs inside cards |
+| `surface.chrome_track`                                                   | chrome + half a well step                         | track under tab strips (rails, centre tabs)   |
 | **Elements** (filled controls)                                           |                                                   |                                               |
 | `element.background`                                                     | `fg` mix `muted`                                  | filled buttons, chips, inputs                 |
 | `element.hover`                                                          | `fg` mix `muted` + 0.04                           |                                               |
@@ -139,16 +152,16 @@ spacing scale: `0.5` = 2px, `1` = 4px, `1.5` = 6px, `2` = 8px, `3` = 12px,
 `4` = 16px. Views never write `px(..)` except for 1px borders, hairlines and
 resize handles.
 
-| Token                                          | rem                     | px at 16          |
-| ---------------------------------------------- | ----------------------- | ----------------- |
-| `TITLE_BAR_HEIGHT`                             | 1.875                         | 30                |
-| `TAB_BAR_HEIGHT`                               | 1.75                          | 28                |
-| `STATUS_BAR_HEIGHT`                            | 1.375                         | 22                |
-| `ROW_HEIGHT`                                   | 1.375                         | 22                |
-| `ControlSize::{Large, Medium, Small, Compact}` | 1.75 / 1.5 / 1.375 / 1.125    | 28 / 24 / 22 / 18 |
-| `IconSize::{Large, Medium, Small, XSmall}`     | 1 / 0.875 / 0.8125 / 0.6875   | 16 / 14 / 13 / 11 |
-| `CONTENT_INSET` (transcript, composer sides)   | 1.25                          | 20                |
-| Radii `sm / md / lg`                           | 0.1875 / 0.25 / 0.375   | 3 / 4 / 6         |
+| Token                                          | rem                         | px at 16          |
+| ---------------------------------------------- | --------------------------- | ----------------- |
+| `TITLE_BAR_HEIGHT`                             | 1.875                       | 30                |
+| `TAB_BAR_HEIGHT`                               | 1.75                        | 28                |
+| `STATUS_BAR_HEIGHT`                            | 1.375                       | 22                |
+| `ROW_HEIGHT`                                   | 1.375                       | 22                |
+| `ControlSize::{Large, Medium, Small, Compact}` | 1.75 / 1.5 / 1.375 / 1.125  | 28 / 24 / 22 / 18 |
+| `IconSize::{Large, Medium, Small, XSmall}`     | 1 / 0.875 / 0.8125 / 0.6875 | 16 / 14 / 13 / 11 |
+| `CONTENT_INSET` (transcript, composer sides)   | 1.25                        | 20                |
+| Radii `sm / md / lg`                           | 0.1875 / 0.25 / 0.375       | 3 / 4 / 6         |
 
 ### Type (Outfit everywhere, mono for code and paths)
 

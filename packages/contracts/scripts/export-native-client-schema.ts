@@ -18,6 +18,10 @@ import {
 } from "../src/operations/catalog.js";
 import { conversationChannelEventSchemas } from "../src/domains/core/channel.js";
 import {
+  activitySchema,
+  activityUpdatedEventSchema,
+} from "../src/domains/activity/activity.js";
+import {
   conversationSchema,
   conversationSnapshotSchema,
   conversationSummarySchema,
@@ -56,6 +60,7 @@ import {
 /** Operations the native client calls. Add a method here to get its types. */
 const operations = [
   "project.list",
+  "project.create",
   "conversation.list",
   "conversation.create",
   "conversation.getSnapshot",
@@ -88,6 +93,11 @@ const operations = [
   "completion.select",
   "promptSuggestion.listForProject",
   "transcription.status",
+  "activity.list",
+  "activity.cancel",
+  "activity.retry",
+  "activity.dismiss",
+  "activity.clear",
 ] as const satisfies readonly OperationName[];
 
 /** Notifications the native client handles, by event type. */
@@ -103,6 +113,11 @@ const notifications = [
   "agentConfiguration.changed",
   "conversationDefaults.changed",
 ] as const satisfies readonly (keyof typeof conversationChannelEventSchemas)[];
+
+/** Workbench-channel (`/ws/workbench`) notifications: event type to payload. */
+const workbenchNotifications: Record<string, z.ZodType> = {
+  "activity.updated": activityUpdatedEventSchema,
+};
 
 const named: Record<string, z.ZodType> = {
   // Wire
@@ -132,6 +147,7 @@ const named: Record<string, z.ZodType> = {
   AsyncBash: asyncBashSchema,
   CompactionOperation: compactionOperationSchema,
   ModelInfo: modelInfoSchema,
+  Activity: activitySchema,
 };
 
 function pascal(name: string): string {
@@ -173,6 +189,9 @@ for (const type of notifications) {
     `${pascal(type)}Notice`,
     conversationChannelEventSchemas[type] as z.ZodType,
   );
+}
+for (const [type, schema] of Object.entries(workbenchNotifications)) {
+  notificationTable[type] = register(`${pascal(type)}Notice`, schema);
 }
 
 const exported = z.toJSONSchema(registry, {

@@ -228,7 +228,7 @@ impl ComposerState {
                 this.loading.retain(|key| !key.starts_with("defaults:"));
                 cx.notify();
             }
-            StoreEvent::WorkbenchNotice { event_type } => {
+            StoreEvent::WorkbenchNotice { event_type, .. } => {
                 if event_type.starts_with("agentProfiles.") || event_type == "configuration.decided"
                 {
                     this.profiles.clear();

@@ -58,6 +58,7 @@ pub struct Label {
     color: TextColor,
     weight: Option<FontWeight>,
     truncate: bool,
+    mono: bool,
 }
 
 impl Label {
@@ -68,6 +69,7 @@ impl Label {
             color: TextColor::Default,
             weight: None,
             truncate: false,
+            mono: false,
         }
     }
 
@@ -90,6 +92,12 @@ impl Label {
         self.truncate = true;
         self
     }
+
+    /// The monospace face at the role's size (paths, ids).
+    pub fn mono(mut self) -> Self {
+        self.mono = true;
+        self
+    }
 }
 
 impl RenderOnce for Label {
@@ -102,6 +110,7 @@ impl RenderOnce for Label {
             .text_role(self.role)
             .text_color(self.color.hsla(cx))
             .when_some(weight, |el, w| el.font_weight(w))
+            .when(self.mono, |el| el.font_mono())
             .when(self.truncate, |el| {
                 el.min_w_0()
                     .overflow_hidden()

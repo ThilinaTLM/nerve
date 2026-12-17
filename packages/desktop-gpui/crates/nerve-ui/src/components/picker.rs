@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use crate::components::{ButtonLike, GroupLabel, StatusDot, Switch};
-use crate::icon::{Icon, IconName};
+use crate::icon::{Icon, IconName, Spinner};
 use crate::label::{Label, TextColor};
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
 use crate::text_area::{NavKey, TextArea, TextAreaEvent};
@@ -39,6 +39,41 @@ pub struct PickerItem {
     pub disabled: bool,
     /// Why the row is disabled; shown as its second line.
     pub disabled_reason: Option<SharedString>,
+    /// A letter tile instead of the icon (projects); two lines tall when the
+    /// row has a description.
+    pub monogram: Option<SharedString>,
+    /// A status glyph after the label.
+    pub glyph: Option<PickerGlyph>,
+    /// Extra searched text (not shown), e.g. a path.
+    pub keywords: Vec<SharedString>,
+    /// The description's colour (default muted).
+    pub description_color: Option<TextColor>,
+    /// Render the description in the monospace face (paths).
+    pub description_mono: bool,
+}
+
+/// A small status glyph in a picker row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PickerGlyph {
+    Icon(IconName, TextColor),
+    Spinner(TextColor),
+    Dot(Tone),
+}
+
+impl PickerGlyph {
+    fn render(self) -> AnyElement {
+        match self {
+            PickerGlyph::Icon(icon, color) => Icon::new(icon)
+                .size(IconSize::XSmall)
+                .color(color)
+                .into_any_element(),
+            PickerGlyph::Spinner(color) => Spinner::new()
+                .size(IconSize::XSmall)
+                .color(color)
+                .into_any_element(),
+            PickerGlyph::Dot(tone) => StatusDot::new(tone).into_any_element(),
+        }
+    }
 }
 
 impl PickerItem {
@@ -85,13 +120,41 @@ impl PickerItem {
         self
     }
 
+    /// A letter tile in place of the icon.
+    pub fn monogram(mut self, text: impl Into<SharedString>) -> Self {
+        self.monogram = Some(text.into());
+        self
+    }
+
+    pub fn glyph(mut self, glyph: PickerGlyph) -> Self {
+        self.glyph = Some(glyph);
+        self
+    }
+
+    /// Searched but not shown.
+    pub fn keyword(mut self, keyword: impl Into<SharedString>) -> Self {
+        self.keywords.push(keyword.into());
+        self
+    }
+
+    pub fn description_color(mut self, color: impl Into<TextColor>) -> Self {
+        self.description_color = Some(color.into());
+        self
+    }
+
+    pub fn description_mono(mut self) -> Self {
+        self.description_mono = true;
+        self
+    }
+
     fn matches(&self, query: &str) -> bool {
         query.is_empty()
             || self.label.to_lowercase().contains(query)
             || self
                 .secondary
-                .as_ref()
-                .is_some_and(|s| s.to_lowercase().contains(query))
+                .iter()
+                .chain(&self.keywords)
+                .any(|s| s.to_lowercase().contains(query))
     }
 }
 
@@ -138,6 +201,8 @@ pub enum PickerEvent {
     SwitchToggled(bool),
     /// Escape, or a row was chosen in single mode: close the popover.
     Dismiss,
+    /// The search text changed (the owner may add rows for it, e.g. "Open <path>").
+    QueryChanged(String),
 }
 
 /// A row of the filtered list, in render order.
@@ -479,8 +544,9 @@ impl Picker {
             TextAreaEvent::Changed => {
                 let text = search.read(cx).text().to_string();
                 if text != self.query {
-                    self.query = text;
+                    self.query = text.clone();
                     self.refilter(true);
+                    cx.emit(PickerEvent::QueryChanged(text));
                     cx.notify();
                 }
             }
@@ -586,13 +652,42 @@ impl Picker {
         if second_line.is_some() {
             base = base.auto_height();
         }
+        let two_lines = second_line.is_some();
+        let colors = cx.theme().colors.clone();
+        let description_color = row.description_color.filter(|_| !row.disabled);
+        let description_mono = row.description_mono && !row.disabled;
         let content = div()
             .h_flex()
             .flex_1()
             .min_w_0()
             .gap_2()
-            .when_some(row.icon, |el, icon| {
-                el.child(Icon::new(icon).size(IconSize::Small).color(muted))
+            .when_some(row.monogram.clone(), |el, text| {
+                let size = if two_lines { rems(1.75) } else { rems(1.) };
+                el.child(
+                    div()
+                        .flex_none()
+                        .size(size)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(crate::style::radius::MD)
+                        .border_1()
+                        .border_color(colors.border.variant)
+                        .bg(colors.element.background)
+                        .text_color(colors.text.muted)
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_role(if two_lines {
+                            TextRole::Ui
+                        } else {
+                            TextRole::Caption
+                        })
+                        .child(text),
+                )
+            })
+            .when(row.monogram.is_none(), |el| {
+                el.when_some(row.icon, |el, icon| {
+                    el.child(Icon::new(icon).size(IconSize::Small).color(muted))
+                })
             })
             .child(
                 div()
@@ -605,6 +700,7 @@ impl Picker {
                             .min_w_0()
                             .gap_1p5()
                             .child(Label::new(row.label.clone()).color(label_color).truncate())
+                            .when_some(row.glyph, |el, glyph| el.child(glyph.render()))
                             .when_some(row.secondary.clone(), |el, secondary| {
                                 el.child(Label::new(secondary).color(muted).truncate())
                             }),
@@ -613,7 +709,8 @@ impl Picker {
                         el.child(
                             Label::new(text)
                                 .role(TextRole::Caption)
-                                .color(muted)
+                                .color(description_color.unwrap_or(muted))
+                                .when(description_mono, |l| l.mono())
                                 .truncate(),
                         )
                     }),

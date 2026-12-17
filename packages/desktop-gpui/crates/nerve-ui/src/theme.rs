@@ -231,6 +231,10 @@ pub struct SurfaceColors {
     pub well: Hsla,
     /// The same inset on the chrome.
     pub well_chrome: Hsla,
+    /// The track under tab strips (dock rails and the centre tabs), half a
+    /// well step below the chrome, so the active tab reads as the surface
+    /// under it filling the track.
+    pub chrome_track: Hsla,
 }
 
 /// Interaction states of a control. `element` is filled at rest; `ghost` is
@@ -346,6 +350,7 @@ impl Theme {
                 elevated: bg.lighten(i.steps.popover).into(),
                 well: bg.lighten(i.steps.well).into(),
                 well_chrome: chrome.lighten(i.steps.well).into(),
+                chrome_track: chrome.lighten(i.steps.well * 0.5).into(),
             },
             element: ElementColors {
                 background: element.into(),

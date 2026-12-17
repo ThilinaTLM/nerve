@@ -11,7 +11,7 @@ use gpui::{AppContext, Context, Entity, EventEmitter, Task};
 use nerve_client::contracts::operations::{
     AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationForcePush,
     ConversationGetHistory, ConversationGetSnapshot, ConversationList, ConversationStop,
-    InputCancel, InputSubmit, ProjectList,
+    InputCancel, InputSubmit, ProjectCreate, ProjectList,
 };
 use nerve_client::contracts::{
     AgentConfigurationChangedNotice, AsyncBash, CompactionOperation, ConversationAsyncBashNotice,
@@ -27,7 +27,7 @@ use nerve_client::contracts::{
     ConversationGetSnapshotParams, ConversationHeadNotice, ConversationListParams,
     ConversationLiveNotice, ConversationStopParams, ConversationSummary, ConversationSummaryStatus,
     ConversationToolCallNotice, ConversationToolCallNoticeToolCall, InputSubmitParams,
-    InputSubmitParamsSource, Notice, Project, ProjectListParams,
+    InputSubmitParamsSource, Notice, Project, ProjectCreateParams, ProjectListParams,
 };
 use nerve_client::{
     Channel, Client, ClientEvent, DaemonTarget, StreamCursor, StreamEvent, conversation_stream,
@@ -52,8 +52,15 @@ pub struct Store {
     pub selected_project: Option<String>,
     /// Open conversations, in tab order.
     pub threads: Vec<Entity<Thread>>,
-    /// The active tab; `None` is the new-conversation draft.
+    /// The active tab; `None` is the new-conversation draft when `draft` is
+    /// open, else the empty centre.
     pub active: Option<String>,
+    /// The new-conversation tab is open (it sits after the conversation tabs).
+    pub draft: bool,
+    /// Project visit times and the last selected project.
+    pub memory: crate::projects::ProjectMemory,
+    /// The user's home directory, for `~` paths.
+    pub home: Option<String>,
     pub sending: bool,
     pub error: Option<String>,
     /// Recent client events, newest last, for the Logs panel.
@@ -88,6 +95,7 @@ pub enum StoreEvent {
     /// `completion.changed`, `agentProfiles.changed`, `transcription.changed`, …
     WorkbenchNotice {
         event_type: String,
+        data: serde_json::Value,
     },
 }
 
@@ -106,8 +114,8 @@ impl Store {
             while let Some(event) = workbench_events.next().await {
                 let event = match event {
                     ClientEvent::Connected { .. } => StoreEvent::WorkbenchConnected,
-                    ClientEvent::Notice { event_type, .. } => {
-                        StoreEvent::WorkbenchNotice { event_type }
+                    ClientEvent::Notice { event_type, data } => {
+                        StoreEvent::WorkbenchNotice { event_type, data }
                     }
                     _ => continue,
                 };
@@ -134,6 +142,9 @@ impl Store {
             selected_project: None,
             threads: Vec::new(),
             active: None,
+            draft: true,
+            memory: crate::projects::ProjectMemory::load(),
+            home: std::env::var("HOME").ok(),
             sending: false,
             error: None,
             log: VecDeque::new(),
@@ -396,7 +407,21 @@ impl Store {
             };
             let _ = this.update(cx, |s, cx| {
                 if s.selected_project.is_none() {
-                    s.selected_project = projects.first().map(|p| p.id.clone());
+                    // The last selected project, else the most recently visited.
+                    let key = |p: &Project| crate::projects::project_key(&p.directory);
+                    let remembered = s.memory.selected.as_deref();
+                    s.selected_project = projects
+                        .iter()
+                        .find(|p| Some(key(p).as_str()) == remembered)
+                        .or_else(|| {
+                            projects
+                                .iter()
+                                .filter_map(|p| s.memory.recency.get(&key(p)).map(|t| (t, p)))
+                                .max_by_key(|(t, _)| **t)
+                                .map(|(_, p)| p)
+                        })
+                        .or(projects.first())
+                        .map(|p| p.id.clone());
                 }
                 s.projects = projects.clone();
                 cx.notify();
@@ -436,21 +461,98 @@ impl Store {
     /// Switches the project shown in the sidebar and starts a draft there.
     /// Open tabs stay open.
     pub fn select_project(&mut self, project_id: String, cx: &mut Context<Self>) {
+        self.visit(&project_id);
         self.selected_project = Some(project_id);
         self.active = None;
+        self.draft = true;
         cx.notify();
     }
 
-    /// Activates the new-conversation draft in the selected project.
+    /// Remembers that the user worked in `project_id` now.
+    fn visit(&mut self, project_id: &str) {
+        if let Some(dir) = self.project(project_id).map(|p| p.directory.clone()) {
+            self.memory.visit(&dir);
+        }
+    }
+
+    /// Every project for the title bar, most recently visited first.
+    pub fn project_items(&self) -> Vec<crate::projects::ProjectItem> {
+        crate::projects::build_items(
+            &self.projects,
+            &self.conversations,
+            self.home.as_deref(),
+            &self.memory.recency,
+        )
+    }
+
+    /// Selects the project at `directory`, adding it to Nerve first when it
+    /// is new.
+    pub fn open_folder(&mut self, directory: String, cx: &mut Context<Self>) {
+        let key = crate::projects::project_key(&directory);
+        if let Some(id) = self
+            .projects
+            .iter()
+            .find(|p| crate::projects::project_key(&p.directory) == key)
+            .map(|p| p.id.clone())
+        {
+            self.select_project(id, cx);
+            return;
+        }
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let result = client
+                .request::<ProjectCreate>(&ProjectCreateParams {
+                    id: create_id("proj"),
+                    name: crate::projects::folder_name(&key).to_string(),
+                    directory: key.clone(),
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| match result {
+                Ok(project) => {
+                    let id = project.id.clone();
+                    s.projects.retain(|p| p.id != id);
+                    s.projects.push(project);
+                    s.conversations.entry(id.clone()).or_default();
+                    s.select_project(id, cx);
+                }
+                Err(e) => {
+                    s.error = Some(format!("Could not open {key}: {e}"));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Opens (or activates) the new-conversation tab in the selected project.
     pub fn new_draft(&mut self, cx: &mut Context<Self>) {
         self.active = None;
+        self.draft = true;
         cx.notify();
+    }
+
+    /// Closes the new-conversation tab; the last conversation tab becomes
+    /// active, or the centre is empty.
+    pub fn close_draft(&mut self, cx: &mut Context<Self>) {
+        self.draft = false;
+        if self.active.is_none() {
+            self.active = self.threads.last().map(|t| t.read(cx).id.clone());
+        }
+        cx.notify();
+    }
+
+    /// Nothing is open in the centre: no conversation and no draft.
+    pub fn centre_empty(&self) -> bool {
+        self.active.is_none() && !self.draft
     }
 
     /// Opens a conversation in a tab, or activates its tab if already open.
     pub fn open_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
-        if let Some(summary) = self.summary(&conversation_id) {
-            self.selected_project = Some(summary.project_id.clone());
+        if let Some(project_id) = self.summary(&conversation_id).map(|s| s.project_id.clone()) {
+            if self.selected_project.as_deref() != Some(project_id.as_str()) {
+                self.visit(&project_id);
+            }
+            self.selected_project = Some(project_id);
         }
         self.active = Some(conversation_id.clone());
         if self.thread_for(&conversation_id, cx).is_none() {
@@ -472,11 +574,16 @@ impl Store {
         };
         self.threads.remove(ix);
         if self.active.as_deref() == Some(conversation_id) {
-            self.active = self
-                .threads
-                .get(ix)
-                .or_else(|| ix.checked_sub(1).and_then(|i| self.threads.get(i)))
-                .map(|t| t.read(cx).id.clone());
+            // The neighbour to the right (the draft, when open, is rightmost),
+            // else to the left.
+            self.active = match self.threads.get(ix) {
+                Some(t) => Some(t.read(cx).id.clone()),
+                None if self.draft => None,
+                None => ix
+                    .checked_sub(1)
+                    .and_then(|i| self.threads.get(i))
+                    .map(|t| t.read(cx).id.clone()),
+            };
         }
         self.subscribe(cx);
         cx.notify();
@@ -644,7 +751,11 @@ impl Store {
                                 parent_conversation_id: None,
                             })
                             .await?;
-                        let _ = this.update(cx, |s, cx| s.open_conversation(id.clone(), cx));
+                        let _ = this.update(cx, |s, cx| {
+                            // The draft became this conversation.
+                            s.draft = false;
+                            s.open_conversation(id.clone(), cx)
+                        });
                         id
                     }
                 };
