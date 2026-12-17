@@ -1,19 +1,21 @@
-//! Around the editor: prompt suggestion chips and the Agents / Commands
-//! activity chips above it, queued prompts, the context usage badge and the
+//! Around the editor: the header row (suggestions and the activity island,
+//! drawn by `island`), queued prompts, the context usage badge and the
 //! microphone.
 
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Context, ElementId, Entity, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, RenderOnce, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, pulsating_between, px, rems,
+    Animation, AnimationExt, AnyElement, App, Context, Entity, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder,
+    pulsating_between, px, rems,
 };
-use nerve_client::contracts::{AsyncBashStatus, ConversationSummaryStatus, QueuedInputContent};
-use nerve_ui::motion::{MotionProfile, PresenceState};
+use nerve_client::contracts::QueuedInputContent;
 use nerve_ui::prelude::*;
 
+use super::island::{
+    self, AgentEntry, Header, HeaderActions, HeaderModel, Section, SuggestionEntry, render_header,
+};
 use super::{Composer, Panel, Voice};
 use crate::transcript::ContextTokens;
 use crate::views::transcript::LatestLink;
@@ -40,281 +42,149 @@ fn format_tokens(tokens: u64) -> String {
 }
 
 impl Composer {
-    /// Suggestion chips on the left, activity chips on the right.
+    /// Suggestions on the left, the activity island on the right, one row.
     pub(super) fn render_header(
         &mut self,
         can_edit: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let project = self.project_id(cx);
-        let conversation = self.conversation_id().map(str::to_string);
-        let busy = self.store.read(cx).is_busy(cx);
-        let suggestions: Vec<_> = project
-            .as_deref()
-            .and_then(|p| self.state.read(cx).suggestions(p, conversation.as_deref()))
-            .map(|list| list.to_vec())
-            .unwrap_or_default();
-        let show_suggestions = can_edit && !suggestions.is_empty();
-        let hint = if busy {
-            "Click to queue"
-        } else {
-            "Click to send"
-        };
-
-        let _ = hint;
-        let activity = self.render_activity(window, cx);
-        let chips: Vec<_> = suggestions
-            .into_iter()
-            .enumerate()
-            .map(|(ix, s)| {
-                let prompt = s.prompt.clone();
-                let draft = s.prompt.clone();
-                // Click sends (or queues); right-click puts it in the editor first.
-                div()
-                    .id(("suggestion-wrap", ix))
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, _, window, cx| {
-                            this.append_text(&draft, window, cx)
-                        }),
-                    )
-                    .child(
-                        Button::new(("suggestion", ix), s.label.clone())
-                            .icon(suggestion_icon(&s.name))
-                            .style(ButtonStyle::Outlined)
-                            .size(ControlSize::Small)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.send_text(prompt.clone(), cx)
-                            })),
-                    )
-            })
-            .collect();
-
-        h_flex()
-            .w_full()
-            .gap_1()
-            .items_end()
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .flex_wrap()
-                    .gap_1()
-                    .when(show_suggestions, |el| el.children(chips)),
-            )
-            .children(activity)
-            .into_any_element()
+    ) -> Option<Header> {
+        let model = self.header_model(can_edit, cx);
+        let actions = self.header_actions(cx);
+        render_header(&model, &actions, window, cx)
     }
 
-    /// "Agents N" and "Commands N" with their lists, and "Jump to latest".
-    fn render_activity(
-        &mut self,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let id = self.conversation_id()?.to_string();
-        let thread = self.store.read(cx).thread_for(&id, cx)?;
-        let thread = thread.read(cx);
-        let agents = thread.children.clone();
-        let running_commands: Vec<_> = thread
-            .async_bash
-            .iter()
-            .filter(|b| b.status == AsyncBashStatus::Running)
-            .cloned()
-            .collect();
-        let mut settled: Vec<_> = thread
-            .async_bash
-            .iter()
-            .filter(|b| b.status != AsyncBashStatus::Running)
-            .cloned()
-            .collect();
-        settled.sort_by(|a, b| b.started_at.cmp(&a.started_at));
-        settled.truncate(5);
-        let commands: Vec<_> = running_commands.iter().cloned().chain(settled).collect();
+    fn header_model(&mut self, can_edit: bool, cx: &mut Context<Self>) -> HeaderModel {
+        let project = self.project_id(cx);
+        let conversation = self.conversation_id().map(str::to_string);
+        let store = self.store.read(cx);
+        let busy = store.is_busy(cx);
+        let suggestions: Vec<SuggestionEntry> = project
+            .as_deref()
+            .and_then(|p| self.state.read(cx).suggestions(p, conversation.as_deref()))
+            .map(|list| {
+                list.iter()
+                    .map(|s| SuggestionEntry {
+                        label: s.label.clone().into(),
+                        prompt: s.prompt.clone(),
+                        icon: suggestion_icon(&s.name),
+                        detail: s
+                            .description
+                            .clone()
+                            .unwrap_or_else(|| s.prompt.clone())
+                            .into(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let viewed = conversation.clone().unwrap_or_default();
+        // In a sub-agent, the island shows the lead's team and a way back.
+        // Sub-agent summaries live in their parent thread's `children`.
+        let lead = conversation.as_deref().and_then(|id| {
+            store
+                .summary(id)
+                .and_then(|s| s.parent_conversation_id.clone())
+                .or_else(|| {
+                    store
+                        .threads
+                        .iter()
+                        .map(|t| t.read(cx))
+                        .find(|t| t.children.iter().any(|c| c.id == id))
+                        .map(|t| t.id.clone())
+                })
+        });
+        let team = lead.clone().or(conversation.clone());
+        let (agents, commands) = conversation
+            .as_deref()
+            .and_then(|id| store.thread_for(id, cx).map(|t| (id, t)))
+            .map(|(_, thread)| {
+                let own = thread.read(cx);
+                let children = team
+                    .as_deref()
+                    .filter(|t| Some(*t) != conversation.as_deref())
+                    .and_then(|t| store.thread_for(t, cx))
+                    .map(|t| t.read(cx).children.clone())
+                    .unwrap_or_else(|| own.children.clone());
+                (
+                    children
+                        .iter()
+                        .map(|a| AgentEntry::of(a, &viewed))
+                        .collect(),
+                    island::command_entries(&own.async_bash),
+                )
+            })
+            .unwrap_or_default();
         let latest_shown = self
             .latest
             .as_ref()
             .is_some_and(|(latest, _)| latest.read(cx).shown());
         self.latest_mounted |= latest_shown;
-        if agents.is_empty() && commands.is_empty() && !self.latest_mounted {
-            return None;
+        let latest = self
+            .latest
+            .as_ref()
+            .filter(|_| self.latest_mounted)
+            .map(|(latest, _)| (latest.clone(), latest_shown));
+        HeaderModel {
+            suggestions,
+            suggestions_enabled: can_edit,
+            busy,
+            agents,
+            commands,
+            lead,
+            open: match self.panel {
+                Some(Panel::Activity(section)) => Some(section),
+                _ => None,
+            },
+            show_folded: self.show_folded,
+            latest,
+            layout: self.header_layout.clone(),
         }
-        let agents_running = agents
-            .iter()
-            .filter(|a| {
-                matches!(
-                    a.status,
-                    ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting
-                )
-            })
-            .count();
-        let count = |running: usize, total: usize| {
-            if running > 0 {
-                format!("{running}/{total}")
-            } else {
-                total.to_string()
-            }
-        };
+    }
 
-        // "Jump to latest" sits outside the gapped row, so its slide carries
-        // its own gap and starts from nothing.
-        let mut row = h_flex().gap_0p5();
-        let island = island_frame(cx);
-        if !agents.is_empty() {
-            let open = self.panel == Some(Panel::ActivityAgents);
-            let list = v_flex()
-                .w(rems(22.))
-                .p_1()
-                .gap_px()
-                .child(GroupLabel::new("Agents"))
-                .children(agents.iter().enumerate().map(|(ix, agent)| {
-                    let id = agent.id.clone();
-                    let status = agent.status.to_string();
-                    let tone = match agent.status {
-                        ConversationSummaryStatus::Running => Tone::Info,
-                        ConversationSummaryStatus::Waiting => Tone::Warning,
-                        ConversationSummaryStatus::Failed => Tone::Destructive,
-                        _ => Tone::Neutral,
-                    };
-                    ListItem::new(("activity-agent", ix), agent.title.clone())
-                        .start(
-                            Icon::new(IconName::Bot)
-                                .size(IconSize::Small)
-                                .color(TextColor::Muted),
-                        )
-                        .end(Badge::new(status).tone(tone))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.close_panel(window, cx);
-                            this.store
-                                .update(cx, |s, cx| s.open_conversation(id.clone(), cx));
-                        }))
-                }));
-            row = row.child(
-                Popover::new(
-                    "activity-agents-popover",
-                    PickerTrigger::new(
-                        "activity-agents",
-                        SharedString::from(format!(
-                            "Agents: {agents_running} running, {} retained",
-                            agents.len()
-                        )),
-                    )
-                    .icon(IconName::Users)
-                    .label(format!("Agents {}", count(agents_running, agents.len())))
-                    .open(open)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.toggle_panel(Panel::ActivityAgents, window, cx)
-                    })),
-                )
-                .placement(PopoverPlacement::AboveEnd)
-                .when(open, |p| p.content(list))
-                .on_dismiss(self.dismiss_handler(cx)),
-            );
+    fn header_actions(&self, cx: &Context<Self>) -> HeaderActions {
+        let this = self.weak(cx);
+        let with = |f: fn(&mut Composer, String, &mut Window, &mut Context<Composer>)| {
+            let this = this.clone();
+            Rc::new(move |id: String, window: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| f(this, id, window, cx));
+            }) as Rc<dyn Fn(String, &mut Window, &mut App)>
+        };
+        let plain = |f: fn(&mut Composer, &mut Window, &mut Context<Composer>)| {
+            let this = this.clone();
+            Rc::new(move |window: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| f(this, window, cx));
+            }) as Rc<dyn Fn(&mut Window, &mut App)>
+        };
+        let toggle = {
+            let this = this.clone();
+            Rc::new(move |section: Section, window: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| {
+                    this.toggle_panel(Panel::Activity(section), window, cx)
+                });
+            })
+        };
+        HeaderActions {
+            toggle,
+            dismiss: plain(|this, window, cx| this.close_panel(window, cx)),
+            toggle_folded: plain(|this, _, cx| {
+                this.show_folded = !this.show_folded;
+                cx.notify();
+            }),
+            open_agent: with(|this, id, window, cx| {
+                this.close_panel(window, cx);
+                this.store.update(cx, |s, cx| s.open_conversation(id, cx));
+            }),
+            stop_command: with(|this, id, _, cx| {
+                this.store.update(cx, |s, cx| s.cancel_async_bash(id, cx));
+            }),
+            send: with(|this, prompt, _, cx| this.send_text(prompt, cx)),
+            draft: with(|this, prompt, window, cx| this.append_text(&prompt, window, cx)),
+            latest_exited: plain(|this, _, cx| {
+                this.latest_mounted = false;
+                cx.notify();
+            }),
+            relayout: plain(|_, _, cx| cx.notify()),
         }
-        if !commands.is_empty() {
-            let open = self.panel == Some(Panel::ActivityCommands);
-            let list = v_flex()
-                .w(rems(26.))
-                .p_1()
-                .gap_px()
-                .child(GroupLabel::new("Commands"))
-                .children(commands.iter().enumerate().map(|(ix, command)| {
-                    let running = command.status == AsyncBashStatus::Running;
-                    let bash_id = command.id.clone();
-                    let status = match command.status {
-                        AsyncBashStatus::Completed => match command.exit_code {
-                            Some(0) | None => "done".to_string(),
-                            Some(code) => format!("exit {code}"),
-                        },
-                        other => other.to_string().replace('_', " "),
-                    };
-                    let tone = match command.status {
-                        AsyncBashStatus::Running => Tone::Info,
-                        AsyncBashStatus::Completed if command.exit_code.unwrap_or(0) == 0 => {
-                            Tone::Success
-                        }
-                        AsyncBashStatus::Cancelled => Tone::Neutral,
-                        _ => Tone::Destructive,
-                    };
-                    h_flex()
-                        .gap_2()
-                        .px_2()
-                        .h(ControlSize::Small.height())
-                        .child(
-                            Icon::new(IconName::Terminal)
-                                .size(IconSize::Small)
-                                .color(TextColor::Muted),
-                        )
-                        .child(
-                            div().flex_1().min_w_0().child(
-                                Label::new(command.command.clone())
-                                    .role(TextRole::Code)
-                                    .truncate(),
-                            ),
-                        )
-                        .child(Badge::new(status).tone(tone))
-                        .when(running, |el| {
-                            el.child(
-                                IconButton::new(
-                                    ("activity-command-stop", ix),
-                                    IconName::Square,
-                                    "Stop command",
-                                )
-                                .size(ControlSize::Small)
-                                .on_click(cx.listener(
-                                    move |this, _, _, cx| {
-                                        let bash_id = bash_id.clone();
-                                        this.store
-                                            .update(cx, |s, cx| s.cancel_async_bash(bash_id, cx));
-                                    },
-                                )),
-                            )
-                        })
-                }));
-            row = row.child(
-                Popover::new(
-                    "activity-commands-popover",
-                    PickerTrigger::new(
-                        "activity-commands",
-                        SharedString::from(format!(
-                            "Commands: {} running, {} retained",
-                            running_commands.len(),
-                            commands.len()
-                        )),
-                    )
-                    .icon(IconName::Terminal)
-                    .label(format!(
-                        "Commands {}",
-                        count(running_commands.len(), commands.len())
-                    ))
-                    .open(open)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.toggle_panel(Panel::ActivityCommands, window, cx)
-                    })),
-                )
-                .placement(PopoverPlacement::AboveEnd)
-                .when(open, |p| p.content(list))
-                .on_dismiss(self.dismiss_handler(cx)),
-            );
-        }
-        let lead = !agents.is_empty() || !commands.is_empty();
-        let island = island.when(lead, |el| el.child(row));
-        let mut row = island;
-        if self.latest_mounted
-            && let Some((latest, _)) = &self.latest
-        {
-            let exited = cx.weak_entity();
-            row = row.child(latest_segment(latest, latest_shown, lead, move |_, cx| {
-                exited
-                    .update(cx, |this, cx| {
-                        this.latest_mounted = false;
-                        cx.notify();
-                    })
-                    .ok();
-            }));
-        }
-        Some(row.into_any_element())
     }
 
     /// Prompts waiting for the next turn: send now, edit or discard.
@@ -731,126 +601,38 @@ impl Composer {
     }
 }
 
-/// The activity island's frame, above the composer's end.
-pub(crate) fn island_frame(cx: &App) -> gpui::Div {
-    let c = &cx.theme().colors;
-    h_flex()
-        .p_0p5()
-        .rounded_md()
-        .border_1()
-        .border_color(c.border.default)
-        .bg(c.surface.elevated)
+/// The activity island's frame (the fixture's strip uses it too).
+pub(crate) fn island_frame(cx: &App) -> gpui::Stateful<gpui::Div> {
+    island::capsule_frame(cx)
 }
 
-/// The island's "Jump to latest" segment (the web's ghost `ArrowDown` icon
-/// button with `transition:edge`). `lead`: it follows other segments. The
-/// owner keeps rendering it after `shown` turns false, until `on_exited`.
+/// The island's "Jump to latest" segment, sliding in from the end. `lead`:
+/// it follows other segments. The owner keeps rendering it after `shown`
+/// turns false, until `on_exited`.
 pub(crate) fn latest_segment(
     latest: &Entity<LatestLink>,
     shown: bool,
     lead: bool,
     on_exited: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let latest = latest.downgrade();
-    EdgeSlide::new("jump-to-latest-edge", shown)
-        .lead(lead)
-        .on_exited(on_exited)
-        .child(
-            IconButton::new("jump-to-latest", IconName::ArrowDown, "Jump to latest")
-                .size(LATEST_SIZE)
-                .icon_size(IconSize::Large)
-                .on_click(move |_, _, cx| {
-                    if let Some(latest) = latest.upgrade() {
-                        latest.update(cx, |latest, cx| latest.jump(cx));
-                    }
-                }),
-        )
+    LatestSegment {
+        latest: latest.clone(),
+        shown,
+        lead,
+        on_exited: Rc::new(on_exited),
+    }
 }
 
-/// "Jump to latest" matches the island's triggers (`PickerTrigger` is Large).
-const LATEST_SIZE: ControlSize = ControlSize::Large;
-
-type ExitedHandler = Rc<dyn Fn(&mut Window, &mut App)>;
-
-/// An island segment that slides in from its edge and back out (the web's
-/// `transition:edge`, Svelte's `slide` on the x axis): its width grows from
-/// zero over the entrance, clipping the content, with the opacity of a
-/// `Presence`. Reduced motion shows and hides it at once.
-#[derive(IntoElement)]
-struct EdgeSlide {
-    id: ElementId,
-    present: bool,
-    /// Follows other segments: the island's gap is part of the slide.
+#[derive(gpui::IntoElement)]
+struct LatestSegment {
+    latest: Entity<LatestLink>,
+    shown: bool,
     lead: bool,
-    on_exited: Option<ExitedHandler>,
-    child: Option<AnyElement>,
+    on_exited: island::Callback,
 }
 
-impl EdgeSlide {
-    fn new(id: impl Into<ElementId>, present: bool) -> Self {
-        Self {
-            id: id.into(),
-            present,
-            lead: false,
-            on_exited: None,
-            child: None,
-        }
-    }
-
-    fn lead(mut self, lead: bool) -> Self {
-        self.lead = lead;
-        self
-    }
-
-    fn on_exited(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_exited = Some(Rc::new(handler));
-        self
-    }
-
-    fn child(mut self, child: impl IntoElement) -> Self {
-        self.child = Some(child.into_any_element());
-        self
-    }
-}
-
-impl RenderOnce for EdgeSlide {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| PresenceState::default());
-        let now = cx.background_executor().now();
-        let reduce_motion = cx.reduce_motion();
-        let frame = state.update(cx, |state, _| {
-            state.frame(
-                now,
-                self.present,
-                true,
-                MotionProfile::Standard,
-                Duration::ZERO,
-                reduce_motion,
-            )
-        });
-        if frame.animating {
-            window.request_animation_frame();
-        }
-        if frame.just_exited
-            && let Some(handler) = self.on_exited
-        {
-            window.defer(cx, move |window, cx| handler(window, cx));
-        }
-        // The island's `gap_0p5` is 0.125 rem.
-        let gap = if self.lead { 0.125 } else { 0. };
-        let width = (LATEST_SIZE.height().0 + gap) * frame.opacity;
-        h_flex()
-            .id(self.id)
-            .flex_none()
-            .h(LATEST_SIZE.height())
-            .w(rems(width))
-            .overflow_hidden()
-            .opacity(frame.opacity)
-            .child(
-                h_flex()
-                    .flex_none()
-                    .when(self.lead, |el| el.pl(rems(gap)))
-                    .children(self.child),
-            )
+impl gpui::RenderOnce for LatestSegment {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        island::latest_capsule_segment(&self.latest, self.shown, self.lead, self.on_exited, cx)
     }
 }

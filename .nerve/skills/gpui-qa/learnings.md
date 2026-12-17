@@ -56,6 +56,14 @@ that no longer matches what you see.
 - **The mic fails under Xvfb** (no ALSA device): "Could not start the
   microphone" is expected; dictation needs a real desktop. The attach
   button opens a portal file dialog, which Xvfb lacks. (confirmed 2026-12-17)
+- **The header row (suggestions, activity island) has a daemon-free
+  preview:** export `NERVE_GPUI_ISLAND_PREVIEW=1` and start with `--home`
+  holding `{}` as `daemon.json` (as the fixture). Buttons at the top switch
+  states (`button=Many`, `button=Sub-agent`, `button=Latest only`); island
+  triggers are `button:Agents:` / `button:Commands:`, the suggestion
+  overflow `button~more suggested|Suggested prompts`. Clicks only log, so
+  nothing runs. Resize below ~560 px of row width for the compact island.
+  (confirmed 2026-12-18)
 - **Prompt suggestions depend on the project's git state:** the nerve
   project shows "Commit N changes" / "Create a PR"; a clean project shows
   none. (confirmed 2026-12-17)

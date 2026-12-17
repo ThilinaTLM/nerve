@@ -5,6 +5,7 @@
 
 mod chips;
 mod completions;
+mod island;
 mod pickers;
 
 use std::path::PathBuf;
@@ -22,6 +23,10 @@ use nerve_ui::style::CONTENT_INSET;
 
 pub(crate) use self::chips::{island_frame, latest_segment};
 use self::completions::CompletionPopup;
+pub(crate) use self::island::{
+    AgentEntry, AgentState, CommandEntry, HeaderActions, HeaderLayout, HeaderModel, Section,
+    SuggestionEntry, render_header,
+};
 use self::pickers::Pickers;
 use crate::composer::completion::{
     SlashCommand, highlight_ranges, parse_slash, path_reference, quote_ranges,
@@ -41,8 +46,8 @@ enum Panel {
     Skills,
     Agents,
     Context,
-    ActivityAgents,
-    ActivityCommands,
+    /// An island list (agents, commands) or the suggestions overflow.
+    Activity(Section),
 }
 
 enum Voice {
@@ -81,6 +86,9 @@ pub struct Composer {
     latest: Option<(Entity<LatestLink>, Subscription)>,
     /// The "Jump to latest" segment is rendered (shown, or sliding out).
     latest_mounted: bool,
+    /// Older settled rows of the open island list are unfolded.
+    show_folded: bool,
+    header_layout: std::rc::Rc<HeaderLayout>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -128,6 +136,8 @@ impl Composer {
             daemon,
             latest: None,
             latest_mounted: false,
+            show_folded: false,
+            header_layout: Default::default(),
             _subscriptions: subscriptions,
         };
         this.sync_target(cx);
@@ -593,6 +603,7 @@ impl Composer {
             return;
         }
         self.panel = Some(panel);
+        self.show_folded = false;
         self.completion = None;
         if panel == Panel::Context
             && let Some(id) = self.conversation_id().map(str::to_string)
@@ -733,6 +744,8 @@ impl Render for Composer {
                     ),
             );
 
+        let header = self.render_header(can_edit, window, cx);
+        let floating = header.as_ref().is_some_and(|h| h.floating);
         let surface = v_flex()
             .id("composer-surface")
             .w_full()
@@ -802,7 +815,6 @@ impl Render for Composer {
                     .w_full()
                     .gap_1p5()
                     .children(self.render_queue(cx))
-                    .child(self.render_header(can_edit, window, cx))
                     .when_some(error, |el, error| {
                         el.child(
                             h_flex()
@@ -828,7 +840,13 @@ impl Render for Composer {
                                 ),
                         )
                     })
-                    .child(surface),
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .when(!floating, |el| el.gap_1p5())
+                            .children(header.map(|h| h.row))
+                            .child(surface),
+                    ),
             )
             .children(self.render_completion(window, cx))
     }
