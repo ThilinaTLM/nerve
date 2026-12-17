@@ -316,7 +316,7 @@ impl Composer {
                     .id(("completion-row", ix))
                     .gap_2()
                     .px_2()
-                    .h(rems(1.75))
+                    .h(ControlSize::Small.height())
                     .rounded_md()
                     .when(selected, |el| el.bg(c.ghost.selected))
                     .hover(|el| el.bg(c.ghost.hover))

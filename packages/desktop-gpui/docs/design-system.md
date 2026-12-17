@@ -21,7 +21,7 @@ Outfit as the only sans face.
 ┌─[≡] ◆ nerve ▾ · feat/gpui-client ─────── ⌕ Search (⌘K) ──── 🔔2 ⚙ ─ □ ×┐  title bar
 │ Conversations  + │ [● Fix login ×][Review PR ×][+]        │ Changes Agents│  tab bars
 │ ⌕ filter         │                                         │──────────────│
-│ NEEDS YOU        │   transcript (centred column)           │ right dock    │
+│ NEEDS YOU        │   transcript (full width, inset)        │ right dock    │
 │ RUNNING          │                                         │               │
 │ TODAY …          │ ─ composer ──────────────────────────── │               │
 ├──────────────────┴─────────────────────────────────────────┴──────────────┤
@@ -30,13 +30,13 @@ Outfit as the only sans face.
 
 | Region       | Content                                                                                                                                                                                                                                                                                                               | Size                   |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Title bar    | App menu, project switcher popover, search field that opens the ⌘K palette, attention bell, settings, our own window controls. Empty area drags; double-click maximises. Client-side decorations.                                                                                                                     | 34px                   |
+| Title bar    | App menu, project switcher popover, search field that opens the ⌘K palette, attention bell, settings, our own window controls. Empty area drags; double-click maximises. Client-side decorations.                                                                                                                     | 30px                   |
 | Left dock    | Panels: Conversations (filter; groups Needs you, Running, Today, Yesterday, Previous 7 days, Older; single-line rows with activity glyph, title, relative time; context menu; virtualised), Files, Search, Launches. `⌘B`.                                                                                            | 280px default, 200–512 |
 | Centre       | Pane group: tab bar per pane; conversations now, later files, diffs, settings. Split right/down, zoom one pane. The tab carries the title and run status, so there is no conversation header.                                                                                                                         | flexible               |
-| Conversation | Transcript in a centred column; flat tool cards, folded tool runs, collapsible thinking; inline approval and question cards; an activity strip (sub-agents, async commands) above the composer; composer flat with a top border, grows to 40% of the pane, toolbar with agent, model, permissions, attach, send/stop. | column max 46rem       |
+| Conversation | Transcript and composer use the pane's full width with a side inset, as in the Electron app; flat tool cards, folded tool runs, collapsible thinking; inline approval and question cards; an activity strip (sub-agents, async commands) above the composer; composer flat with a top border, grows to 40% of the pane, toolbar with agent, model, permissions, attach, send/stop. | full width, 1.25rem inset |
 | Right dock   | Panels: Git changes, Pull requests, Plan, Agents. `⌥⌘B`.                                                                                                                                                                                                                                                              | 320px default, 224–640 |
 | Bottom dock  | Under the centre only. Panels: Logs, launch output. Closed by default. `⌘J`.                                                                                                                                                                                                                                          | 192px default, 96–480  |
-| Status bar   | Branch and diff, launches, pending approvals, connection, usage.                                                                                                                                                                                                                                                      | 24px                   |
+| Status bar   | Branch and diff, launches, pending approvals, connection, usage.                                                                                                                                                                                                                                                      | 22px                   |
 | Overlays     | ⌘K palette (conversations, projects, commands), context menus, popovers, modals. Native notifications, no toasts.                                                                                                                                                                                                     |                        |
 
 ### Docks and panels
@@ -141,24 +141,30 @@ resize handles.
 
 | Token                                          | rem                     | px at 16          |
 | ---------------------------------------------- | ----------------------- | ----------------- |
-| `TITLE_BAR_HEIGHT`                             | 2.125                   | 34                |
-| `TAB_BAR_HEIGHT`                               | 2                       | 32                |
-| `STATUS_BAR_HEIGHT`                            | 1.5                     | 24                |
-| `ROW_HEIGHT`                                   | 1.75                    | 28                |
-| `ControlSize::{Large, Medium, Small, Compact}` | 2 / 1.75 / 1.5 / 1.25   | 32 / 28 / 24 / 20 |
-| `IconSize::{Large, Medium, Small, XSmall}`     | 1.25 / 1 / 0.875 / 0.75 | 20 / 16 / 14 / 12 |
-| `TRANSCRIPT_MAX_WIDTH`                         | 46                      | 736               |
+| `TITLE_BAR_HEIGHT`                             | 1.875                         | 30                |
+| `TAB_BAR_HEIGHT`                               | 1.75                          | 28                |
+| `STATUS_BAR_HEIGHT`                            | 1.375                         | 22                |
+| `ROW_HEIGHT`                                   | 1.375                         | 22                |
+| `ControlSize::{Large, Medium, Small, Compact}` | 1.75 / 1.5 / 1.375 / 1.125    | 28 / 24 / 22 / 18 |
+| `IconSize::{Large, Medium, Small, XSmall}`     | 1 / 0.875 / 0.8125 / 0.6875   | 16 / 14 / 13 / 11 |
+| `CONTENT_INSET` (transcript, composer sides)   | 1.25                          | 20                |
 | Radii `sm / md / lg`                           | 0.1875 / 0.25 / 0.375   | 3 / 4 / 6         |
 
 ### Type (Outfit everywhere, mono for code and paths)
 
 | `TextRole` | rem size / line | px      | Use                                         |
 | ---------- | --------------- | ------- | ------------------------------------------- |
-| `Caption`  | 0.75 / 1        | 12 / 16 | timestamps, counts, status bar              |
-| `Ui`       | 0.8125 / 1.125  | 13 / 18 | controls, rows, tabs, menus                 |
-| `Body`     | 0.9375 / 1.375  | 15 / 22 | transcript prose                            |
-| `Heading`  | 1 / 1.375       | 16 / 22 | dialog titles, empty states (medium weight) |
-| `Code`     | 0.8125 / 1.25   | 13 / 20 | mono: code, tool commands, paths            |
+| `Caption`  | 0.6875 / 0.875  | 11 / 14 | timestamps, counts, status bar              |
+| `Ui`       | 0.75 / 1        | 12 / 16 | controls, rows, tabs, menus                 |
+| `Body`     | 0.8125 / 1.25   | 13 / 20 | transcript prose                            |
+| `Heading`  | 0.875 / 1.25    | 14 / 20 | dialog titles, empty states (medium weight) |
+| `Code`     | 0.75 / 1.125    | 12 / 18 | mono: code, tool commands, paths            |
+
+Density is an editor's, not the web app's: about 1px smaller per role than
+`ui-kit` and 22px rows and icon buttons, as in Zed and VS Code, so more fits
+in a viewport. Users who want it larger raise the UI size (`⌘=`), which
+scales everything. Controls are below the 24px WCAG target size, so the
+gpui-qa audit reports them as `small-target`; that is expected.
 
 Weights: regular for text, medium for headings and the active tab. Selection
 and focus never change weight (no layout shift).

@@ -18,7 +18,7 @@ use gpui::{
 };
 use nerve_client::DaemonTarget;
 use nerve_ui::prelude::*;
-use nerve_ui::style::TRANSCRIPT_MAX_WIDTH;
+use nerve_ui::style::CONTENT_INSET;
 
 use self::completions::CompletionPopup;
 use self::pickers::Pickers;
@@ -626,8 +626,8 @@ impl Render for Composer {
         let toolbar = h_flex()
             .w_full()
             .gap_0p5()
-            .px_1p5()
-            .pb_1p5()
+            .px_1()
+            .pb_1()
             .items_center()
             .child(
                 IconButton::new(
@@ -638,11 +638,11 @@ impl Render for Composer {
                 .disabled(!can_edit)
                 .on_click(cx.listener(|this, _, _, cx| this.attach(cx))),
             )
-            .child(div().mx_0p5().h(rems(1.)).w(px(1.)).bg(c.border.default))
+            .child(div().mx_0p5().h(rems(0.875)).w(px(1.)).bg(c.border.default))
             .children(self.render_pickers(can_edit, window, cx))
             .child(div().flex_1())
             .children(self.render_context_badge(window, cx))
-            .child(div().mx_0p5().h(rems(1.)).w(px(1.)).bg(c.border.default))
+            .child(div().mx_0p5().h(rems(0.875)).w(px(1.)).bg(c.border.default))
             .child(self.render_mic(can_edit, cx))
             .when(stoppable, |el| {
                 el.child(
@@ -671,10 +671,10 @@ impl Render for Composer {
             .child(
                 div()
                     .id("composer-scroll")
-                    .px_3()
-                    .pt_2p5()
+                    .px_2p5()
+                    .pt_2()
                     .pb_1()
-                    .min_h(rems(2.75))
+                    .min_h(rems(2.25))
                     .max_h(rems(16.))
                     .cursor_text()
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -700,16 +700,14 @@ impl Render for Composer {
             .id("composer")
             .w_full()
             .flex_none()
-            .items_center()
-            .px_6()
+            .px(CONTENT_INSET)
             .pt_1()
-            .pb_3()
+            .pb_2p5()
             .bg(c.surface.editor)
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
             .child(
                 v_flex()
                     .w_full()
-                    .max_w(TRANSCRIPT_MAX_WIDTH)
                     .gap_1p5()
                     .children(self.render_queue(cx))
                     .child(self.render_header(can_edit, window, cx))

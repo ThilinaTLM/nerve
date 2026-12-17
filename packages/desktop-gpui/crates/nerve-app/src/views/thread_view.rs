@@ -8,7 +8,7 @@ use gpui::{
     Window, div, list, prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::prelude::*;
-use nerve_ui::style::{TRANSCRIPT_MAX_WIDTH, radius};
+use nerve_ui::style::{CONTENT_INSET, radius};
 
 use crate::markdown;
 use crate::store::Thread;
@@ -93,27 +93,22 @@ fn centered(child: impl IntoElement) -> gpui::Div {
 }
 
 fn column(child: impl IntoElement) -> gpui::Div {
-    div()
-        .w_full()
-        .flex()
-        .justify_center()
-        .px_6()
-        .child(div().w_full().max_w(TRANSCRIPT_MAX_WIDTH).child(child))
+    div().w_full().px(CONTENT_INSET).child(child)
 }
 
 fn render_item(item: &Item, ix: usize, cx: &mut App) -> AnyElement {
     let c = cx.theme().colors.clone();
-    let top = if ix == 0 { rems(1.25) } else { rems(0.375) };
+    let top = if ix == 0 { rems(1.) } else { rems(0.25) };
     let body = match item {
         Item::User { text } => div()
             .flex()
             .justify_end()
-            .pt_2p5()
+            .pt_2()
             .child(
                 div()
-                    .max_w(gpui::relative(0.85))
-                    .px_3()
-                    .py_2()
+                    .max_w(gpui::relative(0.75))
+                    .px_2p5()
+                    .py_1p5()
                     .rounded(radius::LG)
                     .bg(c.element.background)
                     .text_role(TextRole::Body)
@@ -148,8 +143,8 @@ fn render_item(item: &Item, ix: usize, cx: &mut App) -> AnyElement {
             let warning = cx.theme().colors.warning;
             h_flex()
                 .gap_2()
-                .h(rems(2.))
-                .pl_2p5()
+                .h(rems(1.625))
+                .pl_2()
                 .pr_1()
                 .rounded(radius::LG)
                 .border_1()
@@ -195,8 +190,8 @@ fn render_item(item: &Item, ix: usize, cx: &mut App) -> AnyElement {
             h_flex()
                 .items_start()
                 .gap_2()
-                .px_3()
-                .py_2()
+                .px_2p5()
+                .py_1p5()
                 .rounded(radius::LG)
                 .border_1()
                 .border_color(if *error {
@@ -220,5 +215,5 @@ fn render_item(item: &Item, ix: usize, cx: &mut App) -> AnyElement {
                 .into_any_element()
         }
     };
-    column(body).pt(top).pb(rems(0.375)).into_any_element()
+    column(body).pt(top).pb(rems(0.25)).into_any_element()
 }

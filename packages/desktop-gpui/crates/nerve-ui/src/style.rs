@@ -44,34 +44,34 @@ pub fn mono_font() -> &'static str {
 /// setting (`window.set_rem_size`) scales all text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextRole {
-    /// 12px glanceable extras: timestamps, counts, status bar.
+    /// 11px glanceable extras: timestamps, counts, status bar.
     Caption,
-    /// 13px for everything interactive or list-like.
+    /// 12px for everything interactive or list-like.
     Ui,
-    /// 15px prose the user reads (transcript, markdown).
+    /// 13px prose the user reads (transcript, markdown).
     Body,
-    /// 16px dialog titles and empty states (medium weight).
+    /// 14px dialog titles and empty states (medium weight).
     Heading,
-    /// 13px monospace: code, commands, paths (with `.font_mono()`).
+    /// 12px monospace: code, commands, paths (with `.font_mono()`).
     Code,
 }
 
 impl TextRole {
     pub fn size(self) -> Rems {
         match self {
-            TextRole::Caption => rems(0.75),
-            TextRole::Ui | TextRole::Code => rems(0.8125),
-            TextRole::Body => rems(0.9375),
-            TextRole::Heading => rems(1.),
+            TextRole::Caption => rems(0.6875),
+            TextRole::Ui | TextRole::Code => rems(0.75),
+            TextRole::Body => rems(0.8125),
+            TextRole::Heading => rems(0.875),
         }
     }
 
     pub fn line_height(self) -> Rems {
         match self {
-            TextRole::Caption => rems(1.),
-            TextRole::Ui => rems(1.125),
-            TextRole::Code => rems(1.25),
-            TextRole::Body | TextRole::Heading => rems(1.375),
+            TextRole::Caption => rems(0.875),
+            TextRole::Ui => rems(1.),
+            TextRole::Code => rems(1.125),
+            TextRole::Body | TextRole::Heading => rems(1.25),
         }
     }
 }
@@ -82,58 +82,58 @@ pub const MIN_REM_SIZE: f32 = 10.;
 pub const MAX_REM_SIZE: f32 = 24.;
 
 /// Shell metrics.
-pub const TITLE_BAR_HEIGHT: Rems = rems(2.125);
-pub const TAB_BAR_HEIGHT: Rems = rems(2.);
-pub const STATUS_BAR_HEIGHT: Rems = rems(1.5);
-pub const ROW_HEIGHT: Rems = rems(1.75);
-/// Max width of the transcript and composer column.
-pub const TRANSCRIPT_MAX_WIDTH: Rems = rems(46.);
+pub const TITLE_BAR_HEIGHT: Rems = rems(1.875);
+pub const TAB_BAR_HEIGHT: Rems = rems(1.75);
+pub const STATUS_BAR_HEIGHT: Rems = rems(1.375);
+pub const ROW_HEIGHT: Rems = rems(1.375);
+/// Side inset of the transcript and composer, which use the pane's full width.
+pub const CONTENT_INSET: Rems = rems(1.25);
 
 /// Control heights.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ControlSize {
-    /// 32px.
+    /// 28px.
     Large,
-    /// 28px, the default.
+    /// 24px, the default.
     #[default]
     Medium,
-    /// 24px, also icon buttons.
+    /// 22px, also icon buttons.
     Small,
-    /// 20px, dense chrome (status bar, tab close).
+    /// 18px, dense chrome (status bar, tab close).
     Compact,
 }
 
 impl ControlSize {
     pub fn height(self) -> Rems {
         match self {
-            ControlSize::Large => rems(2.),
-            ControlSize::Medium => rems(1.75),
-            ControlSize::Small => rems(1.5),
-            ControlSize::Compact => rems(1.25),
+            ControlSize::Large => rems(1.75),
+            ControlSize::Medium => rems(1.5),
+            ControlSize::Small => rems(1.375),
+            ControlSize::Compact => rems(1.125),
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum IconSize {
-    /// 20px.
+    /// 16px.
     Large,
-    /// 16px, the default.
+    /// 14px, the default.
     #[default]
     Medium,
-    /// 14px.
+    /// 13px, icon buttons and rows.
     Small,
-    /// 12px.
+    /// 11px.
     XSmall,
 }
 
 impl IconSize {
     pub fn rems(self) -> Rems {
         match self {
-            IconSize::Large => rems(1.25),
-            IconSize::Medium => rems(1.),
-            IconSize::Small => rems(0.875),
-            IconSize::XSmall => rems(0.75),
+            IconSize::Large => rems(1.),
+            IconSize::Medium => rems(0.875),
+            IconSize::Small => rems(0.8125),
+            IconSize::XSmall => rems(0.6875),
         }
     }
 }

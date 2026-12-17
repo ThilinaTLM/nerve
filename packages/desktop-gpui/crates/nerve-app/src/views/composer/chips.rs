@@ -230,7 +230,7 @@ impl Composer {
                     h_flex()
                         .gap_2()
                         .px_2()
-                        .h(rems(1.75))
+                        .h(ControlSize::Small.height())
                         .child(
                             Icon::new(IconName::Terminal)
                                 .size(IconSize::Small)

@@ -253,7 +253,7 @@ pub fn render(source: &str, cx: &App) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap_1p5()
         .w_full()
         .text_role(TextRole::Body)
         .text_color(c.text.default)
@@ -268,14 +268,13 @@ pub fn render(source: &str, cx: &App) -> AnyElement {
                     .into_any_element(),
                 Block::Code(code) => div()
                     .w_full()
-                    .px_3()
-                    .py_2()
+                    .px_2p5()
+                    .py_1p5()
                     .rounded(radius::LG)
                     .bg(c.surface.well)
                     .border_1()
                     .border_color(c.border.variant)
-                    .font_mono()
-                    .text_role(TextRole::Ui)
+                    .text_role(TextRole::Code)
                     .child(code)
                     .into_any_element(),
                 Block::ListItem {
@@ -285,11 +284,11 @@ pub fn render(source: &str, cx: &App) -> AnyElement {
                 } => div()
                     .flex()
                     .gap_2()
-                    .pl(px(4. + 18. * depth as f32))
+                    .pl(px(2. + 16. * depth as f32))
                     .child(
                         div()
                             .flex_none()
-                            .min_w(px(14.))
+                            .min_w(px(12.))
                             .text_color(c.text.muted)
                             .child(marker),
                     )
