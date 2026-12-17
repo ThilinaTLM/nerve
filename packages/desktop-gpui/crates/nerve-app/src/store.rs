@@ -11,7 +11,7 @@ use gpui::{AppContext, Context, Entity, EventEmitter, Task};
 use nerve_client::contracts::operations::{
     AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationForcePush,
     ConversationGetHistory, ConversationGetSnapshot, ConversationList, ConversationStop,
-    InputCancel, InputSubmit, ProjectCreate, ProjectList,
+    ConversationUpdate, InputCancel, InputSubmit, ProjectCreate, ProjectList,
 };
 use nerve_client::contracts::{
     AgentConfigurationChangedNotice, AsyncBash, CompactionOperation, ConversationAsyncBashNotice,
@@ -19,7 +19,8 @@ use nerve_client::contracts::{
     QueuedInput,
 };
 use nerve_client::contracts::{
-    AsyncBashCancelParams, ConversationCreateParamsAgentProfile, InputCancelParams,
+    AsyncBashCancelParams, ConversationCreateParamsAgentProfile, ConversationUpdateParams,
+    ConversationUpdateParamsPatch, InputCancelParams,
 };
 use nerve_client::contracts::{
     ConversationChangedNotice, ConversationCreateParams, ConversationCreateParamsConfig,
@@ -778,6 +779,30 @@ impl Store {
             }
         })
         .detach();
+    }
+
+    /// Pins, completes, renames or clears a conversation's status; the list
+    /// updates from the `conversation.changed` notice that follows.
+    pub fn update_conversation(
+        &mut self,
+        conversation_id: String,
+        patch: ConversationUpdateParamsPatch,
+        cx: &mut Context<Self>,
+    ) {
+        let client = self.client.clone();
+        self.run(
+            "Could not update the conversation",
+            async move {
+                client
+                    .request::<ConversationUpdate>(&ConversationUpdateParams {
+                        conversation_id,
+                        patch,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
     }
 
     /// Interrupts the running turn and delivers the queued prompts now.

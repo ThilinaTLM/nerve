@@ -1,0 +1,139 @@
+use chrono::{Duration, Utc};
+
+use super::*;
+
+fn conv(id: &str, title: &str, extra: serde_json::Value) -> ConversationSummary {
+    let mut base = serde_json::json!({
+        "id": id, "projectId": "proj_1", "title": title, "status": "idle",
+        "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z",
+        "childCount": 0, "paused": false, "pendingWork": false, "references": [],
+        "pendingInput": null, "completedAt": null, "pinnedAt": null,
+        "statusClearedAt": null, "lastUserMessageAt": null, "lastParentPromptAt": null,
+        "parentConversationId": null, "parentToolCallId": null,
+    });
+    base.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    serde_json::from_value(base).expect("summary")
+}
+
+fn ago(days: i64) -> String {
+    (Utc::now() - Duration::days(days)).to_rfc3339()
+}
+
+fn reference(container: &str, n: &str, relationship: &str) -> serde_json::Value {
+    serde_json::json!({
+        "provider": "github", "kind": "pull_request", "container": container,
+        "identifier": n, "relationship": relationship,
+        "resourceKey": format!("github.com/{container}#{n}"),
+        "url": format!("https://github.com/{container}/pull/{n}"),
+    })
+}
+
+fn ids(section: &Section) -> Vec<&str> {
+    section
+        .rows
+        .iter()
+        .map(|r| r.conversation.id.as_str())
+        .collect()
+}
+
+#[test]
+fn sections_put_pinned_and_attention_first_then_days_with_done_last() {
+    let today = Local::now().date_naive();
+    let list = [
+        conv(
+            "old",
+            "Old",
+            serde_json::json!({"lastUserMessageAt": ago(30)}),
+        ),
+        conv(
+            "today-done",
+            "A",
+            serde_json::json!({"lastUserMessageAt": ago(0), "completedAt": ago(0)}),
+        ),
+        conv(
+            "today",
+            "B",
+            serde_json::json!({"lastUserMessageAt": ago(0)}),
+        ),
+        conv("failed", "C", serde_json::json!({"status": "failed"})),
+        conv("waiting", "D", serde_json::json!({"status": "waiting"})),
+        conv(
+            "pinned",
+            "E",
+            serde_json::json!({"pinnedAt": ago(1), "status": "failed"}),
+        ),
+        conv(
+            "week",
+            "F",
+            serde_json::json!({"lastUserMessageAt": ago(5)}),
+        ),
+    ];
+    let s = sections(&list, today, false);
+    let keys: Vec<_> = s.iter().map(|s| s.key).collect();
+    assert_eq!(
+        keys,
+        [
+            SectionKey::Pinned,
+            SectionKey::NeedsYou,
+            SectionKey::Today,
+            SectionKey::Previous7Days,
+            SectionKey::Older
+        ]
+    );
+    assert_eq!(ids(&s[1]), ["waiting", "failed"]);
+    assert_eq!(ids(&s[2]), ["today", "today-done"]);
+
+    let hidden = sections(&list, today, true);
+    assert_eq!(ids(&hidden[2]), ["today"]);
+}
+
+#[test]
+fn search_matches_titles_status_words_and_references() {
+    let list = [
+        conv("a", "Fix the login bug", serde_json::json!({})),
+        conv("b", "Write docs", serde_json::json!({"status": "failed"})),
+        conv(
+            "c",
+            "Review",
+            serde_json::json!({"references": [reference("acme/web", "514", "created")]}),
+        ),
+    ];
+    let hit = search(&list, "login");
+    assert_eq!(hit.len(), 1);
+    assert_eq!(hit[0].conversation.id, "a");
+    assert_eq!(hit[0].highlight, (8..13).collect::<Vec<_>>());
+
+    assert_eq!(search(&list, "fai")[0].conversation.id, "b");
+
+    let by_number = search(&list, "#514");
+    assert_eq!(by_number[0].conversation.id, "c");
+    assert_eq!(
+        by_number[0].matched_reference.as_deref(),
+        Some("github.com/acme/web#514")
+    );
+    assert!(search(&list, "login zzz").is_empty());
+    // Letters in order across word starts.
+    assert_eq!(search(&list, "fxlb")[0].conversation.id, "a");
+}
+
+#[test]
+fn reference_slots_show_one_created_and_one_referenced() {
+    let c = conv(
+        "c",
+        "T",
+        serde_json::json!({"references": [
+            reference("acme/web", "1", "referenced"),
+            reference("acme/web", "2", "referenced"),
+            reference("acme/web", "3", "created"),
+        ]}),
+    );
+    let (shown, more) = reference_slots(&c.references, None);
+    let n: Vec<_> = shown.iter().map(|r| r.identifier.as_str()).collect();
+    assert_eq!((n, more), (vec!["3", "1"], 1));
+    let (shown, _) = reference_slots(&c.references, Some("github.com/acme/web#2"));
+    assert_eq!(shown[0].identifier, "2");
+    assert_eq!(reference_label(shown[0], Some("/home/me/web")), "#2");
+    assert_eq!(reference_label(shown[0], Some("/home/me/api")), "web#2");
+}

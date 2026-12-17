@@ -12,6 +12,7 @@
 mod actions;
 mod activity;
 mod composer;
+mod conversation_list;
 mod local_storage;
 mod markdown;
 mod notifications;

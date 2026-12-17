@@ -67,6 +67,8 @@ const operations = [
   "conversation.getEventsSince",
   "conversation.continue",
   "conversation.stop",
+  // Conversations panel: pin, mark done, clear a failure
+  "conversation.update",
   "input.submit",
   "input.cancel",
   // Composer: pickers, capabilities, queue, context and completions

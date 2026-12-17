@@ -8,6 +8,7 @@ mod popover;
 mod progress_ring;
 mod segmented_control;
 mod switch;
+mod tooltip;
 
 pub use badge::{Badge, StatusDot};
 pub use button::{BUTTON_GROUP, Button, ButtonLike, ButtonStyle, Disclosure, Divider, IconButton};
@@ -22,3 +23,4 @@ pub use popover::{Popover, PopoverPlacement};
 pub use progress_ring::ProgressRing;
 pub use segmented_control::{SegmentOption, SegmentedControl};
 pub use switch::Switch;
+pub use tooltip::Tooltip;
