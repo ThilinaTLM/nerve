@@ -431,6 +431,22 @@ impl Composer {
         self.set_text(next, window, cx);
     }
 
+    /// Quotes a message in the composer (the web's `quoteInComposer`): the
+    /// Markdown blockquote goes after the current text, a blank line apart,
+    /// with the caret on a fresh paragraph below it.
+    pub fn quote(&mut self, quoted: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if quoted.is_empty() {
+            return;
+        }
+        let current = self.input.read(cx).text().trim_end().to_string();
+        let prefix = if current.is_empty() {
+            String::new()
+        } else {
+            format!("{current}\n\n")
+        };
+        self.set_text(format!("{prefix}{quoted}\n\n"), window, cx);
+    }
+
     // --- attachments ---------------------------------------------------------
 
     fn attach(&mut self, cx: &mut Context<Self>) {

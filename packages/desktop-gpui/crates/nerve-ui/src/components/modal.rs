@@ -217,6 +217,12 @@ pub struct DialogShell {
     focus: FocusHandle,
     title: SharedString,
     description: Option<SharedString>,
+    /// Before the title block (a status glyph).
+    leading: Option<AnyElement>,
+    /// Inline after the title (a status badge).
+    adornment: Option<AnyElement>,
+    /// Header buttons before Close.
+    actions: Vec<AnyElement>,
     size: DialogSize,
     body: Vec<AnyElement>,
     footer: Vec<AnyElement>,
@@ -233,6 +239,9 @@ impl DialogShell {
             focus: focus.clone(),
             title: title.into(),
             description: None,
+            leading: None,
+            adornment: None,
+            actions: Vec::new(),
             size: DialogSize::default(),
             body: Vec::new(),
             footer: Vec::new(),
@@ -241,6 +250,24 @@ impl DialogShell {
 
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
+        self
+    }
+
+    /// An element before the title block, centred on the title line.
+    pub fn leading(mut self, element: impl IntoElement) -> Self {
+        self.leading = Some(element.into_any_element());
+        self
+    }
+
+    /// An element inline after the title, such as a status badge.
+    pub fn title_adornment(mut self, element: impl IntoElement) -> Self {
+        self.adornment = Some(element.into_any_element());
+        self
+    }
+
+    /// A header button, placed before Close (in reading order).
+    pub fn header_action(mut self, element: impl IntoElement) -> Self {
+        self.actions.push(element.into_any_element());
         self
     }
 
@@ -293,6 +320,16 @@ impl RenderOnce for DialogShell {
                     .when(!confirm, |el| {
                         el.px_3().py_2().border_b_1().border_color(hairline)
                     })
+                    .when_some(self.leading, |el, leading| {
+                        el.child(
+                            div()
+                                .flex_none()
+                                .h(TextRole::Heading.line_height())
+                                .flex()
+                                .items_center()
+                                .child(leading),
+                        )
+                    })
                     .child(
                         div()
                             .v_flex()
@@ -301,10 +338,19 @@ impl RenderOnce for DialogShell {
                             .gap_0p5()
                             .child(
                                 div()
-                                    .text_role(TextRole::Heading)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(c.text.default)
-                                    .child(title),
+                                    .h_flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .text_role(TextRole::Heading)
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(c.text.default)
+                                            .child(title),
+                                    )
+                                    .children(self.adornment),
                             )
                             .when_some(self.description, |el, d| {
                                 el.child(
@@ -315,6 +361,7 @@ impl RenderOnce for DialogShell {
                                 )
                             }),
                     )
+                    .children(self.actions)
                     .child(
                         IconButton::new("dialog-close", IconName::X, "Close dialog")
                             .size(ControlSize::Small)

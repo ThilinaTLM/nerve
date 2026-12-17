@@ -22,6 +22,10 @@ impl Style {
     pub fn has(self, other: Style) -> bool {
         self.0 & other.0 == other.0
     }
+
+    pub fn without(self, other: Style) -> Style {
+        Style(self.0 & !other.0)
+    }
 }
 
 impl std::ops::BitOr for Style {

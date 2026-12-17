@@ -108,7 +108,6 @@ impl Lang {
 
 /// Maps a file path to the language name `highlight` takes (`"rust"` for
 /// `src/main.rs`), or `None` when the language is not supported.
-#[cfg_attr(not(test), expect(dead_code, reason = "used by tool views (WP4)"))]
 pub fn language_for_path(path: &str) -> Option<&'static str> {
     let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let lang = match file {
@@ -188,6 +187,39 @@ const NAMES: &[(&str, Option<SyntaxRole>)] = &[
     ("embedded", None),
 ];
 
+/// tree-sitter-md's block injections, with `include-children` on the inline
+/// injection: the block grammar's `inline` nodes have children spanning their
+/// text, so without it the inline grammar gets no ranges and bold, emphasis
+/// and code spans never highlight.
+const MARKDOWN_INJECTIONS: &str = r#"
+(fenced_code_block
+  (info_string
+    (language) @injection.language)
+  (code_fence_content) @injection.content)
+
+((html_block) @injection.content
+  (#set! injection.language "html"))
+
+(document
+  .
+  (section
+    .
+    (thematic_break)
+    (_) @injection.content
+    (thematic_break))
+  (#set! injection.language "yaml"))
+
+((minus_metadata) @injection.content
+  (#set! injection.language "yaml"))
+
+((plus_metadata) @injection.content
+  (#set! injection.language "toml"))
+
+((inline) @injection.content
+  (#set! injection.language "markdown_inline")
+  (#set! injection.include-children))
+"#;
+
 /// The diff grammar's own query colours additions as strings; the web's theme
 /// paints them with the status palette.
 const DIFF_QUERY: &str = "
@@ -239,7 +271,7 @@ fn build(lang: Lang) -> Option<HighlightConfiguration> {
         Lang::Markdown => (
             tree_sitter_md::LANGUAGE.into(),
             tree_sitter_md::HIGHLIGHT_QUERY_BLOCK.into(),
-            tree_sitter_md::INJECTION_QUERY_BLOCK,
+            MARKDOWN_INJECTIONS,
         ),
         Lang::MarkdownInline => (
             tree_sitter_md::INLINE_LANGUAGE.into(),

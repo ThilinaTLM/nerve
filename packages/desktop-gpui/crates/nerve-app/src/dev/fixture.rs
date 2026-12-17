@@ -73,6 +73,14 @@ pub fn open(fixture: Fixture, theme: Option<ThemeId>, window_size: (f32, f32), c
                 transcript.append(event.clone());
             }
             transcript.take_changes();
+            // NERVE_GPUI_FIXTURE_TOOLS=1: every tool kind in every state.
+            if std::env::var_os("NERVE_GPUI_FIXTURE_TOOLS").is_some_and(|v| v != "0") {
+                super::fixture_tools::append(
+                    &mut transcript,
+                    history.len() as u64 + 1,
+                    head.clone(),
+                );
+            }
             eprintln!(
                 "fixture: {} rows from {} events in {:.1} ms",
                 transcript.len(),
@@ -80,6 +88,7 @@ pub fn open(fixture: Fixture, theme: Option<ThemeId>, window_size: (f32, f32), c
                 started.elapsed().as_secs_f64() * 1000.
             );
             let thread = cx.new(|_| Thread::loaded(CONVERSATION.into(), transcript));
+            super::fixture_messages::apply(&thread, cx);
             let view = cx.new(|cx| TranscriptView::new(thread.clone(), window, cx));
             if fixture.stream {
                 let simulation = Simulation::new(history.len() as u64 + 1, head);

@@ -33,6 +33,21 @@ import { asyncBashSchema } from "../src/domains/core/async-bash.js";
 import { compactionOperationSchema } from "../src/domains/core/compaction-operation.js";
 import { modelInfoSchema } from "../src/domains/models/models.js";
 import { toolCallSchema } from "../src/domains/core/tool-call.js";
+import { storedToolResultSchema } from "../src/domains/core/event.js";
+import {
+  bashResultDetailsSchema,
+  editOperationResultDetailsSchema,
+  findResultDetailsSchema,
+  grepResultDetailsSchema,
+  pythonResultDetailsSchema,
+  toolOutputArtifactSchema,
+  toolOutputLimitsSchema,
+  truncationDetailsSchema,
+  webFetchResultDetailsSchema,
+  writeResultDetailsSchema,
+} from "../src/domains/tools/tool-results.js";
+import { quickScriptResultDetailsSchema } from "../src/domains/tools/quick-script.js";
+import { extensionToolResultDetailsSchema } from "../src/domains/extensions/tool-display.js";
 import {
   nerveMessageSchema,
   peerDescriptorSchema,
@@ -86,8 +101,16 @@ const operations = [
   "conversation.compact",
   "conversation.getUsage",
   "conversation.forcePush",
+  // Transcript run activity and compaction notices
+  "conversation.retryResponse",
+  "conversation.cancelCompaction",
   "asyncBash.cancel",
   "completion.slash.list",
+  // Tool cards and transcript actions
+  "toolCall.getDetails",
+  "interaction.resolve",
+  "conversation.fork",
+  "conversation.selectHead",
   // Workbench channel (`/ws/workbench`)
   "agentProfiles.list",
   "auth.providers.list",
@@ -150,6 +173,21 @@ const named: Record<string, z.ZodType> = {
   CompactionOperation: compactionOperationSchema,
   ModelInfo: modelInfoSchema,
   Activity: activitySchema,
+  // Tool results: `StoredToolResult` is the envelope of a stored result
+  // preview; the details decode per tool.
+  StoredToolResult: storedToolResultSchema,
+  ToolOutputLimits: toolOutputLimitsSchema,
+  ToolOutputArtifact: toolOutputArtifactSchema,
+  TruncationDetails: truncationDetailsSchema,
+  BashResultDetails: bashResultDetailsSchema,
+  PythonResultDetails: pythonResultDetailsSchema,
+  EditOperationResultDetails: editOperationResultDetailsSchema,
+  WriteResultDetails: writeResultDetailsSchema,
+  GrepResultDetails: grepResultDetailsSchema,
+  FindResultDetails: findResultDetailsSchema,
+  WebFetchResultDetails: webFetchResultDetailsSchema,
+  QuickScriptResultDetails: quickScriptResultDetailsSchema,
+  ExtensionToolResultDetails: extensionToolResultDetailsSchema,
 };
 
 function pascal(name: string): string {

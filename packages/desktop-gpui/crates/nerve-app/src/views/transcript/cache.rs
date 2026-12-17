@@ -4,6 +4,11 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use gpui::Entity;
+
+use super::activity::ActivityRow;
+use super::messages::MessageState;
+use super::rows::Entrance;
 use crate::markdown::MarkdownDoc;
 use crate::transcript::Transcript;
 use crate::transcript::rows::{Row, RowKey};
@@ -19,6 +24,12 @@ pub struct RowState {
     pub entered: bool,
     /// The row's Markdown text, parsed once and updated as the row changes.
     markdown: Option<(u64, MarkdownDoc)>,
+    /// Message rows: the streaming reveal, thinking parts, bubble skins.
+    pub message: MessageState,
+    /// The entrance of a row created live, while it plays.
+    pub entrance: Option<Entrance>,
+    /// The activity row's own view.
+    pub activity: Option<Entity<ActivityRow>>,
 }
 
 impl RowState {
@@ -56,6 +67,9 @@ impl RowCache {
                     version: row.version,
                     entered: true,
                     markdown: None,
+                    message: MessageState::default(),
+                    entrance: None,
+                    activity: None,
                 },
             )
         }));
@@ -67,6 +81,9 @@ impl RowCache {
             version: row.version,
             entered: false,
             markdown: None,
+            message: MessageState::default(),
+            entrance: None,
+            activity: None,
         });
         if state.version != row.version {
             state.version = row.version;

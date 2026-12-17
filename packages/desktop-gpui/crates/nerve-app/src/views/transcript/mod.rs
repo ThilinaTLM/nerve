@@ -2,12 +2,17 @@
 //! rows, following the tail. The model reports row changes; the view applies
 //! exactly those to the `ListState` and keeps per-row state in a `RowCache`.
 
+mod activity;
 mod cache;
 mod latest;
+mod messages;
+mod notices;
 mod rows;
 mod scroll;
+mod tools;
 
 pub use latest::{JumpToLatest, LatestLink};
+pub use messages::install_message_host;
 
 use std::time::Instant;
 
@@ -276,14 +281,35 @@ impl TranscriptView {
         }
     }
 
-    fn render_row(&mut self, ix: usize, _window: &mut Window, cx: &mut App) -> AnyElement {
+    fn render_row(&mut self, ix: usize, window: &mut Window, cx: &mut App) -> AnyElement {
         frame_stats::count_row_render();
         let Some(row) = self.thread.read(cx).transcript.row(ix) else {
             return div().into_any_element();
         };
+        let ctx = rows::RowContext {
+            settled: self.settled_handler(&row.key),
+            cwd: self.thread.read(cx).working_directory.clone().into(),
+            conversation_id: self.thread.read(cx).id.clone().into(),
+        };
         let state = self.cache.state(&row);
-        state.entered = true;
-        rows::render_row(&row, ix, state, cx)
+        rows::render_row(&row, ix, state, &ctx, window, cx)
+    }
+
+    /// Remeasures the row with `key` once a height animation inside it comes
+    /// to rest (`AnimatedSize::on_settled`), so the list's cached height is
+    /// right. Looked up by key: the row's index may have moved meanwhile.
+    fn settled_handler(&self, key: &RowKey) -> rows::Settled {
+        let list = self.list_state.clone();
+        let thread = self.thread.downgrade();
+        let key = key.clone();
+        std::rc::Rc::new(move |_, cx| {
+            let Some(thread) = thread.upgrade() else {
+                return;
+            };
+            if let Some(ix) = thread.read(cx).transcript.index_of(&key) {
+                list.remeasure_items(ix..ix + 1);
+            }
+        })
     }
 }
 

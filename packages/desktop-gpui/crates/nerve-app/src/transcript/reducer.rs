@@ -8,17 +8,18 @@ use nerve_client::contracts::{
     ConversationEventAssistantMessagePayloadContentItem as Block,
     ConversationEventAssistantMessagePayloadStopReason as StopReason,
     ConversationEventToolCallResponsePayload as ResponsePayload, LiveDelta, ToolCall,
+    ToolCallState,
 };
 use serde_json::{Map, Value};
 
 use super::rows::{
-    CompactionState, LiveOutput, PreviewOverflow, Row, RowChange, RowKey, RowKind, RunStatus,
-    RunStatusKind, SystemNotice, TaskResult, ToolKey, ToolRow, ToolStatus,
+    LiveOutput, PreviewOverflow, Row, RowChange, RowKey, RowKind, ToolKey, ToolRow, ToolStatus,
+    ToolSupervision,
 };
 use super::{ContextTokens, Draft, Transcript, outcome_status, state_status};
 
 /// A row before it has a version.
-type NewRow = (RowKey, RowKind);
+pub(super) type NewRow = (RowKey, RowKind);
 
 /// The event's id and the event it follows.
 pub(super) fn position(event: &ConversationEvent) -> (String, Option<String>) {
@@ -27,7 +28,7 @@ pub(super) fn position(event: &ConversationEvent) -> (String, Option<String>) {
 }
 
 /// Id, previous event id, turn id and creation time.
-fn meta(event: &ConversationEvent) -> (String, Option<String>, Option<String>, String) {
+pub(super) fn meta(event: &ConversationEvent) -> (String, Option<String>, Option<String>, String) {
     match event {
         ConversationEvent::UserMessage {
             id,
@@ -77,14 +78,11 @@ impl Transcript {
     /// there are no drafts to replace.
     pub(super) fn ingest(&mut self, event: ConversationEvent, live: bool) {
         let (id, _, turn, created_at) = meta(&event);
+        self.track_event(&event);
         let rows = match &event {
-            ConversationEvent::UserMessage { payload, .. } => vec![(
-                event_key(&id, 0),
-                RowKind::User {
-                    text: payload.text.clone(),
-                    queued: None,
-                },
-            )],
+            ConversationEvent::UserMessage {
+                payload, input_id, ..
+            } => self.user_rows(&id, input_id.as_deref(), &payload.original_text),
             ConversationEvent::AssistantMessage { payload, .. } => {
                 if live && let Some(turn) = &turn {
                     // The stored message replaces the turn's drafts, tool calls
@@ -100,24 +98,22 @@ impl Transcript {
                     provider: payload.provider.clone(),
                     model_id: payload.model.clone(),
                 });
-                self.assistant_rows(&id, turn.as_deref(), payload)
-            }
-            ConversationEvent::SystemEvent { .. } => {
-                if is_terminal_execution(&event) {
-                    self.drafts.clear();
-                    self.activity = None;
+                let rows = self.assistant_rows(&id, turn.as_deref(), payload);
+                if payload.stop_reason == StopReason::Error {
+                    self.failure_rows(&id, turn.as_deref(), payload, rows)
+                } else {
+                    rows
                 }
-                system_rows(&id, &event)
             }
+            ConversationEvent::SystemEvent { .. } => self.system_rows(&id, &event),
             ConversationEvent::Compaction { payload, .. } => {
                 self.context = None;
-                vec![(
-                    event_key(&id, 0),
-                    RowKind::Compaction(CompactionState::Completed {
-                        summary: payload.summary.clone(),
-                        tokens_before: payload.tokens_before,
-                    }),
-                )]
+                self.compaction_rows(
+                    &id,
+                    &payload.summary,
+                    payload.tokens_before,
+                    payload.details.as_ref(),
+                )
             }
             ConversationEvent::ToolCallResponse { payload, .. } => {
                 self.apply_response(&created_at, payload);
@@ -130,15 +126,22 @@ impl Transcript {
     /// Adds stored rows after the last stored one, ahead of the drafts.
     fn append_stored(&mut self, rows: Vec<NewRow>) {
         let added = rows.len();
+        let added_keys: Vec<RowKey> = rows.iter().map(|(key, _)| key.clone()).collect();
         let mut tail = rows;
-        tail.extend(self.draft_rows());
+        // A tail row whose stored row arrives now (a delivered prompt, a
+        // finished compaction) becomes that row, in place.
+        tail.extend(
+            self.tail_rows()
+                .into_iter()
+                .filter(|(key, _)| !added_keys.contains(key)),
+        );
         self.reconcile_tail(self.stored_len, tail);
         self.stored_len += added;
     }
 
     /// Rebuilds the draft rows from the drafts and applies the difference.
     pub(super) fn reconcile_drafts(&mut self) {
-        let tail = self.draft_rows();
+        let tail = self.tail_rows();
         self.reconcile_tail(self.stored_len, tail);
     }
 
@@ -194,7 +197,7 @@ impl Transcript {
     }
 
     /// The rows for the live blocks.
-    fn draft_rows(&self) -> Vec<NewRow> {
+    pub(super) fn draft_rows(&self) -> Vec<NewRow> {
         let mut out: Vec<NewRow> = Vec::new();
         let mut group: Option<(RowKey, String, Vec<String>)> = None;
         let flush = |group: &mut Option<(RowKey, String, Vec<String>)>, out: &mut Vec<NewRow>| {
@@ -316,11 +319,6 @@ impl Transcript {
             }
         }
         flush(&mut group, &mut out);
-        if let Some(error) = &payload.error_message {
-            out.push(error_row(event_id, Some(error.clone())));
-        } else if payload.stop_reason == StopReason::Error {
-            out.push(error_row(event_id, None));
-        }
         out
     }
 
@@ -352,7 +350,9 @@ impl Transcript {
             overflow: None,
             live_output: data.map(|d| d.live.clone()).unwrap_or_default(),
             interaction: data.and_then(|d| d.interaction.clone()),
-            started_at: None,
+            supervising: data.is_some_and(|d| d.state == Some(ToolCallState::Supervising)),
+            supervision: data.and_then(|d| d.supervision.clone()),
+            started_at: data.and_then(|d| d.started_at.clone()),
             finished_at: None,
         }
     }
@@ -406,9 +406,20 @@ impl Transcript {
                 .map(|o| PreviewOverflow {
                     hidden: o.hidden,
                     noun: o.noun.clone(),
+                    direction: o.direction.and_then(|d| {
+                        serde_json::to_value(d)
+                            .ok()
+                            .and_then(|v| v.as_str().map(str::to_string))
+                    }),
                 });
             tool.live_output = LiveOutput::default();
             tool.interaction = None;
+            tool.supervising = false;
+            if let Some(supervision) = &payload.supervision {
+                tool.supervision = serde_json::to_value(supervision)
+                    .ok()
+                    .and_then(|v| ToolSupervision::from_value(&v));
+            }
             tool.started_at = payload.started_at.clone();
             tool.finished_at = Some(created_at.to_string());
         };
@@ -534,6 +545,17 @@ impl Transcript {
         data.record_id = Some(call.id.clone());
         data.state = Some(call.state);
         data.interaction = call.interaction.clone();
+        data.supervision = call
+            .supervision
+            .as_ref()
+            .and_then(|s| serde_json::to_value(s).ok())
+            .and_then(|v| ToolSupervision::from_value(&v));
+        // An open running call started when it last changed state.
+        if call.state == ToolCallState::Running && data.started_at.is_none() {
+            data.started_at = Some(call.updated_at.clone());
+        }
+        let started_at = data.started_at.clone();
+        let supervision = data.supervision.clone();
         if let Some(buffered) = self.pending_live.remove(&call.id) {
             data.live = buffered;
         }
@@ -542,6 +564,11 @@ impl Transcript {
             self.update_tool(ix, |tool| {
                 tool.record_id = Some(call.id.clone());
                 tool.interaction = call.interaction.clone();
+                tool.supervising = call.state == ToolCallState::Supervising;
+                tool.supervision = supervision;
+                if tool.started_at.is_none() {
+                    tool.started_at = started_at;
+                }
                 tool.live_output = live;
                 if tool.partial_args.is_none() {
                     tool.status = state_status(&call.state);
@@ -574,85 +601,9 @@ impl Transcript {
     }
 }
 
-fn event_key(event_id: &str, index: u32) -> RowKey {
+pub(super) fn event_key(event_id: &str, index: u32) -> RowKey {
     RowKey::Event {
         event_id: event_id.to_string(),
         index,
     }
-}
-
-fn error_row(event_id: &str, message: Option<String>) -> NewRow {
-    (
-        event_key(event_id, u32::MAX),
-        RowKind::RunStatus(RunStatus {
-            kind: RunStatusKind::Failed,
-            message,
-        }),
-    )
-}
-
-/// The payload of a system event as JSON; the generated payload type is an
-/// untagged union, so the few fields we read are taken from JSON.
-fn system_payload(event: &ConversationEvent) -> Option<Value> {
-    match event {
-        ConversationEvent::SystemEvent { payload, .. } => serde_json::to_value(payload).ok(),
-        _ => None,
-    }
-}
-
-fn is_terminal_execution(event: &ConversationEvent) -> bool {
-    system_payload(event).is_some_and(|p| {
-        p["subtype"] == "execution_state"
-            && matches!(
-                p["transition"].as_str(),
-                Some("completed" | "failed" | "cancelled" | "interrupted")
-            )
-    })
-}
-
-/// The run status a stored execution state shows. Retries and completions
-/// show nothing.
-fn run_status(p: &Value) -> Option<RunStatus> {
-    let message = p["failure"]["message"].as_str().map(str::to_string);
-    match p["transition"].as_str()? {
-        "failed" if p["retry"]["exhausted"] == true => Some(RunStatus {
-            kind: RunStatusKind::RetryExhausted,
-            message,
-        }),
-        "failed" => Some(RunStatus {
-            kind: RunStatusKind::Failed,
-            message: Some(message.unwrap_or_else(|| "The run failed.".to_string())),
-        }),
-        "interrupted" => Some(RunStatus {
-            kind: RunStatusKind::Interrupted,
-            message: None,
-        }),
-        _ => None,
-    }
-}
-
-/// The notice a system event shows, if any.
-fn system_rows(event_id: &str, event: &ConversationEvent) -> Vec<NewRow> {
-    let Some(p) = system_payload(event) else {
-        return Vec::new();
-    };
-    let text = |p: &Value| p["text"].as_str().unwrap_or_default().to_string();
-    let kind = match p["subtype"].as_str() {
-        Some("execution_state") => match run_status(&p) {
-            Some(status) => RowKind::RunStatus(status),
-            None => return Vec::new(),
-        },
-        Some("task_result") => RowKind::Task(TaskResult {
-            text: text(&p),
-            outcome: p["outcome"].as_str().unwrap_or_default().to_string(),
-        }),
-        Some(subtype @ ("user_intervention" | "notification" | "fork")) => {
-            RowKind::System(SystemNotice {
-                subtype: subtype.to_string(),
-                text: text(&p),
-            })
-        }
-        _ => return Vec::new(),
-    };
-    vec![(event_key(event_id, 0), kind)]
 }

@@ -1,82 +1,105 @@
 //! One renderer per row kind. Kinds owned by later work packages render a
 //! plain placeholder with the row's content.
 
+use std::time::{Duration, Instant};
+
 use gpui::{
-    AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, Styled, div,
-    prelude::FluentBuilder, rems,
+    AnyElement, App, ElementId, Global, InteractiveElement, IntoElement, ParentElement, Styled,
+    Window, div, prelude::FluentBuilder, px, rems,
 };
+use nerve_ui::motion::{MotionBudget, MotionProfile, PresenceFrame, PresenceState};
 use nerve_ui::prelude::*;
 use nerve_ui::style::{CONTENT_INSET, radius};
 
 use super::cache::RowState;
-use crate::transcript::ToolStatus;
-use crate::transcript::rows::{CompactionState, Row, RowKind, RunStatusKind, ToolRow};
+use super::tools::{self, ToolContext};
+use super::{activity, messages, notices};
+use crate::transcript::rows::{Row, RowKind};
+
+/// Called when a height animation inside a row comes to rest; it remeasures
+/// the row.
+pub type Settled = std::rc::Rc<dyn Fn(&mut gpui::Window, &mut App)>;
+
+/// What a row needs from its list and conversation.
+pub struct RowContext {
+    pub settled: Settled,
+    /// The conversation's working directory (tool paths show relative to it).
+    pub cwd: gpui::SharedString,
+    pub conversation_id: gpui::SharedString,
+}
 
 /// The row inside the transcript column, with an element id from its key (never
 /// from the list index) so element state follows the row.
-pub fn render_row(row: &Row, ix: usize, state: &mut RowState, cx: &mut App) -> AnyElement {
+pub fn render_row(
+    row: &Row,
+    ix: usize,
+    state: &mut RowState,
+    ctx: &RowContext,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let top = if ix == 0 { rems(1.) } else { rems(0.25) };
+    let entrance = entrance(row, state, window, cx);
     let body = match &row.kind {
-        RowKind::User { text, .. } => user(text, cx),
+        RowKind::User { text, queued, .. } => messages::user_bubble(
+            &row.key,
+            text,
+            queued.as_ref(),
+            &mut state.message,
+            window,
+            cx,
+        ),
         RowKind::Text {
             text, streaming, ..
-        } => state.markdown(row.version, text, *streaming).render(cx),
+        } => messages::assistant_text(
+            &row.key,
+            row.version,
+            text,
+            *streaming,
+            None,
+            state,
+            window,
+            cx,
+        ),
         RowKind::ThinkingGroup {
-            parts, streaming, ..
-        } => {
-            let doc = state.markdown(row.version, &parts.join("\n\n"), *streaming);
-            thinking(doc.render(cx), *streaming, cx)
-        }
-        RowKind::Tool(tool) => tool_row(tool, cx),
+            parts,
+            streaming,
+            redacted,
+        } => messages::thinking_group(
+            &row.key.id_string(),
+            parts,
+            *streaming,
+            *redacted,
+            &mut state.message,
+            &ctx.settled,
+            window,
+            cx,
+        ),
+        RowKind::Tool(tool) => tools::render(
+            tool,
+            &ToolContext {
+                id: row.key.id_string(),
+                version: row.version,
+                on_settled: Some(ctx.settled.clone()),
+                cwd: ctx.cwd.clone(),
+                conversation_id: ctx.conversation_id.clone(),
+                collapsible: false,
+            },
+            window,
+            cx,
+        ),
         RowKind::Fold(fold) => notice(
             &format!("{} tool calls", fold.calls.len()),
             Tone::Neutral,
             IconName::FileText,
             cx,
         ),
-        RowKind::Compaction(state) => match state {
-            CompactionState::Completed { .. } => notice(
-                "Earlier messages were summarized.",
-                Tone::Neutral,
-                IconName::FileText,
-                cx,
-            ),
-            CompactionState::Running => notice(
-                "Summarizing earlier messages…",
-                Tone::Neutral,
-                IconName::FileText,
-                cx,
-            ),
-            CompactionState::Failed { message } => {
-                notice(message, Tone::Destructive, IconName::CircleAlert, cx)
-            }
-        },
-        RowKind::RunStatus(status) => {
-            let (fallback, tone) = match status.kind {
-                RunStatusKind::Failed => ("The model returned an error.", Tone::Destructive),
-                RunStatusKind::RetryExhausted => ("Retries exhausted.", Tone::Destructive),
-                RunStatusKind::Retrying => ("Retrying…", Tone::Neutral),
-                RunStatusKind::Interrupted => ("The run was interrupted.", Tone::Neutral),
-            };
-            let icon = if tone == Tone::Destructive {
-                IconName::CircleAlert
-            } else {
-                IconName::FileText
-            };
-            notice(
-                status.message.as_deref().unwrap_or(fallback),
-                tone,
-                icon,
-                cx,
-            )
+        RowKind::Compaction(n) | RowKind::RunStatus(n) | RowKind::Task(n) | RowKind::System(n) => {
+            notices::notice(&row.key.id_string(), n, cx)
         }
-        RowKind::Task(task) => notice(&task.text, Tone::Neutral, IconName::FileText, cx),
-        RowKind::System(system) => notice(&system.text, Tone::Neutral, IconName::FileText, cx),
-        RowKind::ToolError(message) => {
-            notice(message, Tone::Destructive, IconName::CircleAlert, cx)
-        }
+        RowKind::ToolError(message) => notices::tool_error(&row.key.id_string(), message, cx),
         RowKind::Activity(activity) => {
-            notice(&activity.label, Tone::Neutral, IconName::FileText, cx)
+            activity::render(&mut state.activity, &row.key.id_string(), activity, cx)
         }
     };
     div()
@@ -85,95 +108,82 @@ pub fn render_row(row: &Row, ix: usize, state: &mut RowState, cx: &mut App) -> A
         .px(CONTENT_INSET)
         .pt(top)
         .pb(rems(0.25))
+        .when_some(entrance, |el, frame| {
+            el.relative().top(px(frame.rise)).opacity(frame.opacity)
+        })
         .child(body)
         .into_any_element()
 }
 
-fn user(text: &str, cx: &mut App) -> AnyElement {
-    let c = cx.theme().colors.clone();
-    div()
-        .flex()
-        .justify_end()
-        .pt_2()
-        .child(
-            div()
-                .max_w(gpui::relative(0.75))
-                .px_2p5()
-                .py_1p5()
-                .rounded(radius::LG)
-                .bg(c.element.background)
-                .text_role(TextRole::Body)
-                .text_color(c.text.default)
-                .child(text.to_string()),
-        )
-        .into_any_element()
+/// The one-shot entrance of a row created live (`transcript-live-enter`):
+/// opacity and a rise, shorter or none in dense bursts (`MotionBudget`).
+pub struct Entrance {
+    presence: PresenceState,
+    profile: MotionProfile,
 }
 
-fn thinking(text: AnyElement, streaming: bool, cx: &mut App) -> AnyElement {
-    let c = cx.theme().colors.clone();
-    h_flex()
-        .items_start()
-        .gap_2()
-        .text_role(TextRole::Ui)
-        .text_color(c.text.muted)
-        .child(div().pt_0p5().child(if streaming {
-            Spinner::new().into_any_element()
-        } else {
-            Icon::new(IconName::Lightbulb)
-                .size(IconSize::Small)
-                .into_any_element()
-        }))
-        .child(div().flex_1().min_w_0().line_clamp(4).child(text))
-        .into_any_element()
+/// The entrance budget of the transcript: rows arriving together share it.
+struct EntranceBudget {
+    budget: MotionBudget,
+    epoch: Instant,
 }
 
-fn tool_row(tool: &ToolRow, cx: &mut App) -> AnyElement {
-    let c = cx.theme().colors.clone();
-    let status = tool.status;
-    let pending = matches!(
-        status,
-        ToolStatus::AwaitingApproval | ToolStatus::AwaitingInput
-    );
-    let warning = cx.theme().colors.warning;
-    h_flex()
-        .gap_2()
-        .h(rems(1.625))
-        .pl_2()
-        .pr_1()
-        .rounded(radius::LG)
-        .border_1()
-        .border_color(if pending {
-            warning.border
-        } else {
-            c.border.default
-        })
-        .when(pending, |el| el.bg(warning.background))
-        .text_role(TextRole::Ui)
-        .child(tool_glyph(status))
-        .child(
-            div()
-                .flex_none()
-                .text_color(c.text.default)
-                .child(tool.name.clone()),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .text_role(TextRole::Code)
-                .text_color(c.text.muted)
-                .child(tool.summary()),
-        )
-        .when(status == ToolStatus::AwaitingApproval, |el| {
-            el.child(Badge::new("Needs approval").tone(Tone::Warning))
-        })
-        .when(status == ToolStatus::AwaitingInput, |el| {
-            el.child(Badge::new("Needs input").tone(Tone::Warning))
-        })
-        .into_any_element()
+impl Default for EntranceBudget {
+    fn default() -> Self {
+        Self {
+            budget: MotionBudget::new(),
+            epoch: Instant::now(),
+        }
+    }
+}
+
+impl Global for EntranceBudget {}
+
+/// Whether a new row of this kind animates in (`entranceEligible`): live
+/// text and reasoning, notices that arrive mid-run, and drafting tool calls.
+fn entrance_eligible(kind: &RowKind) -> bool {
+    match kind {
+        RowKind::Text { streaming, .. } | RowKind::ThinkingGroup { streaming, .. } => *streaming,
+        RowKind::Task(_) | RowKind::System(_) | RowKind::RunStatus(_) | RowKind::Compaction(_) => {
+            true
+        }
+        RowKind::Tool(tool) => tool.status == crate::transcript::ToolStatus::Drafting,
+        _ => false,
+    }
+}
+
+/// This frame of the row's entrance, if one plays. Rows loaded with the
+/// conversation start entered; a row created live claims a profile the
+/// first time it is shown.
+fn entrance(
+    row: &Row,
+    state: &mut RowState,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<PresenceFrame> {
+    let now = Instant::now();
+    let reduce = cx.reduce_motion();
+    if !state.entered {
+        state.entered = true;
+        if entrance_eligible(&row.kind) && !reduce {
+            let budget = cx.default_global::<EntranceBudget>();
+            let at = now.saturating_duration_since(budget.epoch);
+            state.entrance = Some(Entrance {
+                presence: PresenceState::default(),
+                profile: budget.budget.claim(at),
+            });
+        }
+    }
+    let entrance = state.entrance.as_mut()?;
+    let frame = entrance
+        .presence
+        .frame(now, true, true, entrance.profile, Duration::ZERO, reduce);
+    if frame.animating {
+        window.request_animation_frame();
+    } else {
+        state.entrance = None;
+    }
+    Some(frame)
 }
 
 /// Long notices (task output) show at most this many lines until WP5 adds expansion.
@@ -218,23 +228,4 @@ fn clamp_lines(text: &str) -> String {
         out.push("…");
     }
     out.join("\n")
-}
-
-fn tool_glyph(status: ToolStatus) -> AnyElement {
-    let icon = |name, color: TextColor| {
-        Icon::new(name)
-            .size(IconSize::Small)
-            .color(color)
-            .into_any_element()
-    };
-    match status {
-        ToolStatus::Drafting | ToolStatus::Pending | ToolStatus::Running => {
-            Spinner::new().color(Tone::Info).into_any_element()
-        }
-        ToolStatus::AwaitingApproval => icon(IconName::Shield, Tone::Warning.into()),
-        ToolStatus::AwaitingInput => icon(IconName::Bell, Tone::Warning.into()),
-        ToolStatus::Completed => icon(IconName::Check, Tone::Success.into()),
-        ToolStatus::Failed => icon(IconName::X, Tone::Destructive.into()),
-        ToolStatus::Denied | ToolStatus::Cancelled => icon(IconName::X, TextColor::Muted),
-    }
 }

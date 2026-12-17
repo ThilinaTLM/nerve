@@ -8,6 +8,9 @@ use std::ops::Range;
 use nerve_client::contracts::ToolCallInteraction;
 use serde_json::{Map, Value};
 
+pub use super::activity::RunActivityView as ActivityState;
+pub use super::notice::Notice;
+
 /// Identity of a row for its whole life: the streamed draft keeps its key when
 /// the stored event replaces it, so view state and measured height carry over.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -79,7 +82,11 @@ pub struct Row {
 pub enum RowKind {
     User {
         text: String,
+        /// Waiting in the queue; `None` once delivered. A delivered message
+        /// that came from the queue keeps the queued row's key.
         queued: Option<QueuedState>,
+        /// The stored event; `None` while the prompt is only queued.
+        event_id: Option<String>,
     },
     Text {
         text: String,
@@ -93,65 +100,33 @@ pub enum RowKind {
     },
     Tool(Box<ToolRow>),
     Fold(FoldSummary),
-    Compaction(CompactionState),
-    /// Failed, interrupted, retry exhausted.
-    RunStatus(RunStatus),
-    Task(TaskResult),
-    /// Fork, notification and other system notices.
-    System(SystemNotice),
-    /// An assistant message that ended in an error.
+    /// A stored checkpoint, or the compaction in flight.
+    Compaction(Notice),
+    /// A failed model request that will retry, a failed or interrupted run.
+    RunStatus(Notice),
+    /// A background command or launch that finished.
+    Task(Notice),
+    /// Sub-agent updates, forks and other system events.
+    System(Notice),
+    /// Never produced: the web shows a tool-result error card only for a
+    /// failed result without a call, and every response has a call row.
     ToolError(String),
     Activity(ActivityState),
 }
 
+/// A prompt waiting for its turn (`QueuedPromptRecord`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueuedState {
     pub input_id: String,
+    /// Behind running work: the dashed "queued" skin and its actions. A
+    /// prompt that is about to start shows the normal skin, still with actions.
+    pub waiting: bool,
 }
 
 /// A run of settled tool calls shown as one row (behaviour: `fold.rs`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct FoldSummary {
     pub calls: Vec<ToolKey>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum CompactionState {
-    Completed { summary: String, tokens_before: u64 },
-    Running,
-    Failed { message: String },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RunStatusKind {
-    Failed,
-    Interrupted,
-    Retrying,
-    RetryExhausted,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct RunStatus {
-    pub kind: RunStatusKind,
-    pub message: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct TaskResult {
-    pub text: String,
-    /// `completed`, `failed`, `cancelled`, `timed_out` or `interrupted`.
-    pub outcome: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct SystemNotice {
-    pub subtype: String,
-    pub text: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ActivityState {
-    pub label: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,6 +157,69 @@ impl ToolStatus {
 pub struct PreviewOverflow {
     pub hidden: f64,
     pub noun: String,
+    /// `head`, `tail` or `mixed`: which end of the content is hidden.
+    pub direction: Option<String>,
+}
+
+/// What the supervisor decided about a call (risk chip, planned operations).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ToolSupervision {
+    /// The decision was `approval`.
+    pub needs_approval: bool,
+    pub effective_risk: Option<String>,
+    pub operations: Vec<PlannedOperation>,
+}
+
+/// An operation the admission scan found in a call (`quick_script`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlannedOperation {
+    pub operation: String,
+    pub targets: Vec<String>,
+    pub targets_known: bool,
+    pub count: u64,
+}
+
+impl ToolSupervision {
+    /// Reads the generated supervision payload (call or response) as JSON.
+    pub fn from_value(value: &Value) -> Option<Self> {
+        let record = value.as_object()?;
+        let operations = record
+            .get("operations")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|op| {
+                        Some(PlannedOperation {
+                            operation: op.get("operation")?.as_str()?.to_string(),
+                            targets: op
+                                .get("targets")
+                                .and_then(Value::as_array)
+                                .map(|t| {
+                                    t.iter()
+                                        .filter_map(|v| v.as_str().map(str::to_string))
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                            targets_known: op
+                                .get("targetsKnown")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false),
+                            count: op.get("count").and_then(Value::as_u64).unwrap_or(1),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Some(Self {
+            needs_approval: record.get("decision").and_then(Value::as_str) == Some("approval"),
+            effective_risk: record
+                .get("effectiveRisk")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            operations,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -200,6 +238,9 @@ pub struct ToolRow {
     pub live_output: LiveOutput,
     /// Approval, question or plan review, from the snapshot and notices.
     pub interaction: Option<ToolCallInteraction>,
+    /// The supervisor is still checking the call.
+    pub supervising: bool,
+    pub supervision: Option<ToolSupervision>,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
 }

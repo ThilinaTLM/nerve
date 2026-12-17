@@ -6,6 +6,7 @@
 //! blank line outside a fence) and of the live tail. Appending re-parses only
 //! from the split; any other change re-parses everything.
 
+mod decor;
 pub mod highlight;
 pub mod links;
 mod parse;
@@ -16,11 +17,25 @@ mod table;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div};
+use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder};
 use nerve_ui::{ActiveTheme, StyledExt, TextRole};
 
+pub use decor::StreamDecor;
 pub use parse::Block;
 use render::Walk;
+
+/// How a document renders beyond its content.
+#[derive(Clone, Debug, Default)]
+pub struct RenderOptions {
+    /// A streaming document's end: `fades` (source ranges, from `ChunkFade`)
+    /// fade in and, with `caret`, the caret follows the last character, or
+    /// sits on its own line when the document ends in code, a table or a
+    /// rule.
+    pub stream: Option<StreamDecor>,
+    /// Reasoning: muted italic prose, and bold-only paragraphs as quiet step
+    /// headings (`ThinkingGroup.svelte`).
+    pub thinking: bool,
+}
 
 /// A parsed Markdown message.
 pub struct MarkdownDoc {
@@ -127,22 +142,45 @@ impl MarkdownDoc {
     }
 
     pub fn render(&self, cx: &App) -> AnyElement {
+        self.render_with(RenderOptions::default(), cx)
+    }
+
+    pub fn render_with(&self, options: RenderOptions, cx: &App) -> AnyElement {
         let c = &cx.theme().colors;
+        let decor = options.stream.map(|mut decor| {
+            decor.source_end = self.source.trim_end().len();
+            decor
+        });
+        let decor = decor.as_ref();
         let walk = Walk {
             doc: self.id,
             depth: 0,
             // Only the tail's last block can still be open.
             open_last: self.streaming && !self.tail.is_empty(),
+            decor,
+            thinking: options.thinking,
             cx,
         };
         let all: Vec<&Block> = self.blocks().collect();
+        let caret_below = decor.is_some_and(|d| d.caret) && decor::last_text_block(&all).is_none();
         div()
             .v_flex()
             .w_full()
             .min_w_0()
             .text_role(TextRole::Body)
             .text_color(c.text.default)
-            .child(render::column(&all, walk, render::Gaps::Document))
+            .when(!all.is_empty(), |el| {
+                el.child(render::column(&all, walk, render::Gaps::Document))
+            })
+            .when(caret_below, |el| {
+                el.child(
+                    div()
+                        .h(TextRole::Body.line_height())
+                        .flex()
+                        .items_center()
+                        .child(decor::caret()),
+                )
+            })
             .into_any_element()
     }
 }

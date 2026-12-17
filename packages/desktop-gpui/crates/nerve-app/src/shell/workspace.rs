@@ -123,6 +123,7 @@ impl Workspace {
             window.set_rem_size(px(rem));
         }
         let composer = cx.new(|cx| Composer::new(store.clone(), window, cx));
+        crate::views::transcript::install_message_host(store.clone(), composer.downgrade(), cx);
         cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_thread_views(window, cx);
             if this.projects_open {

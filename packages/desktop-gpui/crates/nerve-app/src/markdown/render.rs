@@ -5,13 +5,14 @@ use std::borrow::Cow;
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, Font, FontStyle, FontWeight, Hsla, InteractiveElement,
     InteractiveText, IntoElement, ParentElement, Rems, SharedString, StatefulInteractiveElement,
-    StrikethroughStyle, Styled, StyledText, TextRun, UnderlineStyle, div, prelude::FluentBuilder,
-    px, rems,
+    StrikethroughStyle, Styled, StyledText, TextLayout, TextRun, UnderlineStyle, div,
+    prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::components::CodeBlock;
 use nerve_ui::style::{FONT_SANS, mono_font, radius};
 use nerve_ui::{ActiveTheme, Icon, IconName, IconSize, StyledExt, TextRole};
 
+use super::decor::{self, StreamDecor, TrailingCaret};
 use super::highlight;
 use super::links;
 use super::parse::{Block, BlockKind, Code, Inline, Item, Link, Segment, Style};
@@ -56,6 +57,10 @@ pub struct Walk<'a> {
     pub depth: usize,
     /// The last block is still being streamed: leave its code unhighlighted.
     pub open_last: bool,
+    /// The end of a streaming document; only the blocks that end it carry it.
+    pub decor: Option<&'a StreamDecor>,
+    /// Reasoning text: muted italic prose.
+    pub thinking: bool,
     pub cx: &'a App,
 }
 
@@ -129,6 +134,7 @@ pub fn column(blocks: &[&Block], walk: Walk, gaps: Gaps) -> AnyElement {
                     b,
                     Walk {
                         open_last: walk.open_last && ix == last,
+                        decor: walk.decor.filter(|_| ix == last),
                         ..walk
                     },
                 ))
@@ -140,14 +146,12 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
     let c = &walk.cx.theme().colors;
     let at = b.range.start;
     match &b.kind {
-        BlockKind::Paragraph(inline) => div()
-            .child(self::inline(
-                inline,
-                walk,
-                walk.id("md-p", at),
-                &InlineBase::body(walk.cx),
-            ))
-            .into_any_element(),
+        BlockKind::Paragraph(inline) => {
+            let (inline, base) = prose(inline, walk);
+            div()
+                .child(self::inline(&inline, walk, walk.id("md-p", at), &base))
+                .into_any_element()
+        }
         BlockKind::Heading(_, inline) => div()
             .line_height(HEADING_LINE)
             .child(self::inline(
@@ -155,8 +159,13 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
                 walk,
                 walk.id("md-h", at),
                 &InlineBase {
-                    color: c.text.default,
+                    color: if walk.thinking {
+                        c.text.muted
+                    } else {
+                        c.text.default
+                    },
                     weight: FontWeight::MEDIUM,
+                    italic: false,
                 },
             ))
             .into_any_element(),
@@ -169,7 +178,14 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
             .text_color(c.text.muted)
             .child(blocks(children, walk, Gaps::Document))
             .into_any_element(),
-        BlockKind::Table(t) => table::render(t, at, walk),
+        BlockKind::Table(t) => table::render(
+            t,
+            at,
+            Walk {
+                decor: None,
+                ..walk
+            },
+        ),
         BlockKind::Rule => div()
             .h(px(1.))
             .w_full()
@@ -202,7 +218,11 @@ fn code_block(code: &Code, at: usize, walk: Walk) -> AnyElement {
 
 fn list(start: Option<u64>, items: &[Item], at: usize, walk: Walk) -> AnyElement {
     let c = &walk.cx.theme().colors;
-    let ink = InlineBase::body(walk.cx).color;
+    let ink = if walk.thinking {
+        c.text.muted
+    } else {
+        InlineBase::body(walk.cx).color
+    };
     let inner = walk.nested();
     let task_list = items.iter().any(|item| item.checked.is_some());
     // The lead column is one body line tall, so a marker centres on the
@@ -289,6 +309,7 @@ fn bullet(depth: usize, color: Hsla) -> impl IntoElement {
 fn inner_walk<'a>(inner: Walk<'a>, outer: Walk<'a>, last: bool) -> Walk<'a> {
     Walk {
         open_last: outer.open_last && last,
+        decor: outer.decor.filter(|_| last),
         ..inner
     }
 }
@@ -344,6 +365,8 @@ fn roman(mut n: u64) -> String {
 pub struct InlineBase {
     pub color: Hsla,
     pub weight: FontWeight,
+    /// Everything but code is italic (reasoning).
+    pub italic: bool,
 }
 
 impl InlineBase {
@@ -354,8 +377,40 @@ impl InlineBase {
         Self {
             color,
             weight: FontWeight::NORMAL,
+            italic: false,
         }
     }
+}
+
+/// A paragraph's text and base. Reasoning is muted and italic, and a
+/// paragraph that is only bold text (`**Step**`) is a quiet step heading:
+/// muted, upright and regular.
+fn prose<'a>(inline: &'a Inline, walk: Walk) -> (Cow<'a, Inline>, InlineBase) {
+    if !walk.thinking {
+        return (Cow::Borrowed(inline), InlineBase::body(walk.cx));
+    }
+    let muted = walk.cx.theme().colors.text.muted;
+    let mut at = 0;
+    let mut any_bold = false;
+    let bold_only = inline.segments.iter().all(|s| {
+        let text = &inline.text[at..at + s.len];
+        at += s.len;
+        any_bold |= s.style.has(Style::STRONG);
+        s.style.has(Style::STRONG) || text.trim().is_empty()
+    }) && any_bold;
+    let base = InlineBase {
+        color: muted,
+        weight: FontWeight::NORMAL,
+        italic: !bold_only,
+    };
+    if !bold_only {
+        return (Cow::Borrowed(inline), base);
+    }
+    let mut plain = inline.clone();
+    for segment in &mut plain.segments {
+        segment.style = segment.style.without(Style::STRONG);
+    }
+    (Cow::Owned(plain), base)
 }
 
 /// The text runs for `inline`.
@@ -411,7 +466,8 @@ pub fn runs(inline: &Inline, base: &InlineBase, cx: &App) -> Vec<TextRun> {
                         FONT_SANS.into()
                     },
                     weight,
-                    style: if style.has(Style::EMPHASIS) {
+                    style: if style.has(Style::EMPHASIS) || (base.italic && !style.has(Style::CODE))
+                    {
                         FontStyle::Italic
                     } else {
                         FontStyle::Normal
@@ -436,12 +492,29 @@ pub fn inline(inline: &Inline, walk: Walk, id: ElementId, base: &InlineBase) -> 
         return div().into_any_element();
     }
     let inline = &*framed(inline);
-    let text = StyledText::new(SharedString::from(inline.text.clone()))
-        .with_runs(runs(inline, base, walk.cx));
+    let mut runs = runs(inline, base, walk.cx);
+    if let Some(decor) = walk.decor {
+        runs = decor::fade_runs(runs, &decor.text_fades(&inline.text));
+    }
+    let text = StyledText::new(SharedString::from(inline.text.clone())).with_runs(runs);
+    let layout = text.layout().clone();
+    let element = linked(inline, text, id, layout.clone());
+    match walk.decor {
+        Some(decor) if decor.caret => TrailingCaret {
+            child: element,
+            layout,
+            caret: decor::caret(),
+        }
+        .into_any_element(),
+        _ => element,
+    }
+}
+
+/// `text`, with its links clickable.
+fn linked(inline: &Inline, text: StyledText, id: ElementId, layout: TextLayout) -> AnyElement {
     if inline.links.is_empty() {
         return text.into_any_element();
     }
-    let layout = text.layout().clone();
     let ranges: Vec<_> = inline.links.iter().map(|l| l.range.clone()).collect();
     let links: Vec<Link> = inline.links.clone();
     // `InteractiveText` only shows the pointing hand over links here. Its own

@@ -109,3 +109,11 @@ fn json_keys_are_properties() {
     assert_eq!(role("\"name\""), Some(SyntaxRole::Property), "{found:?}");
     assert_eq!(role("\"nerve\""), Some(SyntaxRole::String), "{found:?}");
 }
+
+#[test]
+fn markdown_highlights_inline_spans() {
+    let found = roles("# T\n\nSome **bold** and *it* text.\n", "markdown");
+    let role = |text: &str| found.iter().find(|(t, _)| t == text).map(|(_, r)| *r);
+    assert_eq!(role("bold"), Some(SyntaxRole::Strong));
+    assert_eq!(role("it"), Some(SyntaxRole::Emphasis));
+}

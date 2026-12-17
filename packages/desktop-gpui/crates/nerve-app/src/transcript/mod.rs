@@ -5,8 +5,10 @@
 //! touches and reports them as [`RowChange`]s; the view applies those to its
 //! list instead of diffing the whole conversation.
 
-mod activity;
+pub mod activity;
 mod fold;
+mod messages;
+pub mod notice;
 mod reducer;
 pub mod rows;
 
@@ -18,9 +20,10 @@ use nerve_client::contracts::{
     ConversationEvent, ConversationEventToolCallResponsePayloadOutcome as Outcome, LiveDelta,
     ToolCall, ToolCallInteraction, ToolCallState,
 };
-use serde_json::Value;
 
-pub use rows::{LiveOutput, Row, RowChange, RowKey, ToolKey, ToolRow, ToolStatus};
+pub use messages::RunContext;
+use rows::ToolSupervision;
+pub use rows::{LiveOutput, Row, RowChange, RowKey, ToolKey, ToolStatus};
 
 /// The context a conversation's latest response used.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,6 +51,8 @@ struct ToolData {
     record_id: Option<String>,
     state: Option<ToolCallState>,
     interaction: Option<ToolCallInteraction>,
+    supervision: Option<ToolSupervision>,
+    started_at: Option<String>,
     live: LiveOutput,
 }
 
@@ -80,6 +85,8 @@ pub struct Transcript {
     /// Every pending change came from a live delta.
     pending_live_only: bool,
     pub activity: Option<String>,
+    /// Notices, queued prompts and the activity row's state.
+    msg: messages::MessageState,
 }
 
 impl Default for Transcript {
@@ -100,6 +107,7 @@ impl Default for Transcript {
             pending: Vec::new(),
             pending_live_only: true,
             activity: None,
+            msg: messages::MessageState::default(),
         }
     }
 }
@@ -164,6 +172,10 @@ impl Transcript {
     /// Applies a live delta. Only the draft rows at the tail change, except
     /// for tool output, which updates its call's row.
     pub fn apply_live(&mut self, delta: LiveDelta) -> Vec<RowChange> {
+        // Output means the run went on: a retry countdown is over.
+        if !matches!(delta, LiveDelta::ExecutionActivity { .. }) {
+            self.msg.retry = None;
+        }
         let start = self.pending.len();
         self.live(delta);
         self.pending[start..].to_vec()
@@ -203,17 +215,6 @@ impl Transcript {
     }
 }
 
-impl ToolRow {
-    /// A one-line argument summary for compact views.
-    pub fn summary(&self) -> String {
-        match &self.partial_args {
-            Some(text) => summarize_partial_args(text),
-            None => preview_text(&self.args_preview)
-                .unwrap_or_else(|| summarize_arguments(&self.arguments)),
-        }
-    }
-}
-
 fn outcome_status(outcome: Outcome) -> ToolStatus {
     match outcome {
         Outcome::Completed => ToolStatus::Completed,
@@ -230,44 +231,6 @@ fn state_status(state: &ToolCallState) -> ToolStatus {
         ToolCallState::AwaitingInput => ToolStatus::AwaitingInput,
         ToolCallState::Running => ToolStatus::Running,
     }
-}
-
-fn preview_text(value: &Value) -> Option<String> {
-    match value {
-        Value::String(s) if !s.trim().is_empty() => Some(one_line(s)),
-        _ => None,
-    }
-}
-
-/// A one-line argument summary: the first string argument, else compact JSON.
-pub fn summarize_arguments(arguments: &serde_json::Map<String, Value>) -> String {
-    for key in [
-        "command", "path", "pattern", "url", "query", "code", "prompt",
-    ] {
-        if let Some(Value::String(s)) = arguments.get(key) {
-            return one_line(s);
-        }
-    }
-    arguments
-        .values()
-        .find_map(|v| v.as_str().map(one_line))
-        .unwrap_or_else(|| one_line(&Value::Object(arguments.clone()).to_string()))
-}
-
-fn summarize_partial_args(text: &str) -> String {
-    match serde_json::from_str::<serde_json::Map<String, Value>>(text) {
-        Ok(map) => summarize_arguments(&map),
-        Err(_) => one_line(text),
-    }
-}
-
-fn one_line(text: &str) -> String {
-    let line = text.trim().lines().next().unwrap_or_default();
-    let mut out: String = line.chars().take(160).collect();
-    if line.chars().count() > 160 || text.trim().lines().count() > 1 {
-        out.push('…');
-    }
-    out
 }
 
 #[cfg(test)]

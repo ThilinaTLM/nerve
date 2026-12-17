@@ -88,6 +88,7 @@ pub fn render(table: &Table, at: usize, walk: Walk) -> AnyElement {
     let base_head = InlineBase {
         color: c.text.muted,
         weight: gpui::FontWeight::NORMAL,
+        italic: false,
     };
     let padding = CELL_PADDING_X * 2.;
     let widths: Vec<(f32, f32)> = (0..columns)

@@ -63,7 +63,7 @@ impl SyntaxRole {
 
     fn weight(self) -> FontWeight {
         match self {
-            SyntaxRole::Strong => FontWeight::MEDIUM,
+            SyntaxRole::Strong => FontWeight::SEMIBOLD,
             _ => FontWeight::NORMAL,
         }
     }

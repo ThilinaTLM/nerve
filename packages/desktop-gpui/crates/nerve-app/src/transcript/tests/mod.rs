@@ -1,7 +1,8 @@
-use super::rows::{CompactionState, RowKind, RunStatusKind};
+use super::rows::RowKind;
+use super::rows::ToolRow;
 use super::*;
 use nerve_client::contracts::ConversationEvent;
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn event(value: Value) -> ConversationEvent {
     serde_json::from_value(value).expect("valid event")
@@ -155,7 +156,8 @@ fn builds_rows_and_matches_tool_results() {
         transcript.rows()[0].kind,
         RowKind::User {
             text: "hi".into(),
-            queued: None
+            queued: None,
+            event_id: Some("evt_1".into())
         }
     );
     assert_eq!(
@@ -166,7 +168,7 @@ fn builds_rows_and_matches_tool_results() {
         }
     );
     let call = tool(&transcript, 2);
-    assert_eq!(call.summary(), "ls -la");
+    assert_eq!(call.arguments.get("command"), Some(&json!("ls -la")));
     assert_eq!(call.status, ToolStatus::Pending);
 
     transcript.append(response(
@@ -180,7 +182,7 @@ fn builds_rows_and_matches_tool_results() {
     let call = tool(&transcript, 2);
     assert_eq!(call.status, ToolStatus::Completed);
     assert_eq!(call.record_id.as_deref(), Some("tool_1"));
-    assert_eq!(call.summary(), "ls");
+    assert_eq!(call.arguments.get("command"), Some(&json!("ls")));
     assert_eq!(
         call.finished_at.as_deref(),
         Some("2026-12-16T10:00:00.000Z")
@@ -320,7 +322,7 @@ fn a_user_origin_tool_call_is_keyed_by_its_record_id() {
     let call = tool(&transcript, 1);
     assert_eq!(call.record_id.as_deref(), Some("tool_7"));
     assert_eq!(call.status, ToolStatus::Completed);
-    assert_eq!(call.summary(), "ls");
+    assert_eq!(call.arguments.get("command"), Some(&json!("ls")));
 }
 
 #[test]
@@ -519,8 +521,8 @@ fn notices_and_context_come_from_stored_events() {
     let RowKind::RunStatus(status) = &transcript.rows()[2].kind else {
         panic!("expected a run status");
     };
-    assert_eq!(status.kind, RunStatusKind::Failed);
-    assert_eq!(status.message.as_deref(), Some("boom"));
+    assert_eq!(status.badge, "run_failed");
+    assert_eq!(status.error.as_deref(), Some("boom"));
 
     transcript.append(event(base(
         "evt_4",
@@ -531,13 +533,11 @@ fn notices_and_context_come_from_stored_events() {
         json!({ "summary": "s", "firstKeptEventId": null, "tokensBefore": 9, "details": null }),
     )));
     assert!(transcript.context_tokens().is_none());
-    assert_eq!(
-        transcript.rows()[3].kind,
-        RowKind::Compaction(CompactionState::Completed {
-            summary: "s".into(),
-            tokens_before: 9
-        })
-    );
+    let RowKind::Compaction(card) = &transcript.rows()[3].kind else {
+        panic!("expected a compaction");
+    };
+    assert_eq!(card.badge, "compacted");
+    assert_eq!(card.details.as_ref().map(|d| d.text.as_str()), Some("s"));
 }
 
 #[test]
@@ -554,10 +554,4 @@ fn clearing_live_state_drops_the_drafts() {
         }]
     );
     assert_eq!(transcript.len(), 1);
-}
-
-#[test]
-fn summaries_are_one_line() {
-    let args = json!({ "command": "echo a\necho b" });
-    assert_eq!(summarize_arguments(args.as_object().unwrap()), "echo a…");
 }

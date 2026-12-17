@@ -2,6 +2,8 @@
 //! workspace.
 
 pub mod fixture;
+pub mod fixture_messages;
+pub mod fixture_tools;
 pub mod frame_stats;
 pub mod island_preview;
 pub mod motion_demo;
