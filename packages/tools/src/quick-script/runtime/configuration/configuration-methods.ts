@@ -36,7 +36,7 @@ export const configurationMethods: SdkMethod[] = [
     risk: "none",
     options: [],
     signature:
-      "/** This conversation's context: project directory, Nerve home, the selected rule set and what selected it, the model, the applied profile with the settings it locks, and the models a setting may name. Call it before changing permissions or profiles. */ describe(): Promise<ConfigurationDescription>",
+      "/** This conversation's context: project directory, Nerve home, the selected rule set and what selected it, the model, the applied profile with the settings it locks, and the models the user scoped, with context window, image input and reasoning levels. Call it before changing permissions or profiles. */ describe(): Promise<ConfigurationDescription>",
     parse: () => undefined,
     resource: () => "configuration",
     run: async (_input, env) => await port(env).describe(),

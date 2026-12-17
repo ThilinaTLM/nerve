@@ -1,7 +1,7 @@
 import { McpCatalog } from "../../domains/mcp/mcp-catalog.js";
 import { removeTree } from "@nervekit/test-kit";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -97,7 +97,7 @@ async function setup(t: test.TestContext) {
     conversationId: "c",
     projectDirectory: project,
     cwd: project,
-    availableModels: () => [{ provider: "openai", modelId: "gpt" }],
+    customModels: () => [],
   });
   return {
     home,
@@ -138,6 +138,54 @@ void test("check reads the disk and activates nothing; reload makes a new invali
   );
   assert.equal(checked.resources[0].diagnostics[0].code, "malformed-json");
   assert.deepEqual(await port.reload("user"), checked);
+});
+
+void test("reload unloads a profile whose file was deleted", async (t) => {
+  const { home, port, service } = await setup(t);
+  const profile = join(home, "agent", "agent-profiles", "reviewer.json");
+  await writeFile(profile, VALID_PROFILE("reviewer"));
+  assert.deepEqual(await port.reload("user"), { resources: [] });
+  assert.equal((await service.profiles.get("reviewer")).status, "available");
+  await rm(profile);
+  assert.deepEqual(await port.reload("user"), { resources: [] });
+  assert.equal((await service.profiles.get("reviewer")).status, "unavailable");
+});
+
+void test("a sub-agent setting naming a missing profile is reported", async (t) => {
+  const { home, port } = await setup(t);
+  await writeFile(
+    join(home, "agent", "agent-profiles", "worker.json"),
+    VALID_PROFILE("worker", "subagent"),
+  );
+  await writeFile(
+    join(home, "config", "agent.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      revision: 1,
+      overrides: {
+        subagents: { worker: { enabled: true }, gone: { enabled: true } },
+      },
+    }),
+  );
+  const { resources } = await port.reload("user");
+  assert.deepEqual(
+    resources.flatMap(({ kind, diagnostics }) =>
+      diagnostics.map(({ level, code, pointer }) => ({
+        kind,
+        level,
+        code,
+        pointer,
+      })),
+    ),
+    [
+      {
+        kind: "agent-preferences",
+        level: "warning",
+        code: "missing-profile",
+        pointer: "/overrides/subagents/gone",
+      },
+    ],
+  );
 });
 
 void test("reload reports invalid permission files and rule sets, and reloads the policy source", async (t) => {

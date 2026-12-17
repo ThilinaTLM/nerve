@@ -40,6 +40,7 @@ export type {
   ConfigurationAgentPort,
   ConfigurationDescription,
   ConfigurationExplanation,
+  ConfigurationScopedModel,
   ConfigurationTool,
   ConfigurationAgentResult,
   ConfigurationAgentScope,

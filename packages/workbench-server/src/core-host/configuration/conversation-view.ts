@@ -8,8 +8,13 @@ import type {
   ConfigurationAgentPort,
   ConfigurationDescription,
   ConfigurationExplanation,
+  ConfigurationScopedModel,
   ConfigurationTool,
 } from "@nervekit/tools/quick-script";
+import {
+  listAvailableModels,
+  type AgentCustomModel,
+} from "@nervekit/harness/models";
 import type { ToolName } from "@nervekit/contracts/tools";
 import type { AgentConfigurationService } from "../../infrastructure/configuration/agent-configuration/agent-configuration-service.js";
 import {
@@ -25,7 +30,8 @@ export type ConversationViewOptions = {
   conversationId: string;
   projectDirectory: string;
   cwd: string;
-  availableModels(): { provider: string; modelId: string }[];
+  /** The user's custom models; with the built-in catalog, where scoped models get their capabilities. */
+  customModels(): AgentCustomModel[];
 };
 
 export function createConversationView(
@@ -44,9 +50,7 @@ export function createConversationView(
         conversationId,
         projectDirectory,
         home: options.home,
-        availableModels: options
-          .availableModels()
-          .map(({ provider, modelId }) => ({ provider, modelId })),
+        scopedModels: await scopedModels(options),
       };
       const view =
         await options.agentConfiguration.getEffective(conversationId);
@@ -176,4 +180,37 @@ export function createConversationView(
       };
     },
   };
+}
+
+/** The user's scoped models (Settings → Scoped models) for this conversation's project, with capabilities. */
+async function scopedModels(
+  options: ConversationViewOptions,
+): Promise<ConfigurationScopedModel[]> {
+  const { agentConfiguration, conversationId } = options;
+  const { projectId } =
+    agentConfiguration.paths.locations.conversationOwner(conversationId);
+  const preferences = await agentConfiguration.getCreationPreferences(
+    projectId ?? undefined,
+  );
+  if (preferences.status !== "available") return [];
+  const known = listAvailableModels(options.customModels());
+  return (preferences.overrides.scopedModels ?? []).map(
+    ({ provider, modelId }) => {
+      const model = known.find(
+        (candidate) =>
+          candidate.provider === provider && candidate.modelId === modelId,
+      );
+      return model
+        ? {
+            provider,
+            modelId,
+            name: model.name,
+            input: [...model.input],
+            contextWindow: model.contextWindow,
+            maxOutputTokens: model.maxOutputTokens,
+            reasoningLevels: [...model.supportedThinkingLevels],
+          }
+        : { provider, modelId };
+    },
+  );
 }
