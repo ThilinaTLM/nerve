@@ -42,7 +42,7 @@ export function resolveDevBenchTurn(messages: readonly Message[]): {
     const message = messages[i];
     if (message.role === "user") {
       dir =
-        userText(message).match(/qa-sandbox-(?:bench|burst)-[\w-]+/)?.[0] ??
+        userText(message).match(/qa-sandbox-(?:bench|burst|ask)-[\w-]+/)?.[0] ??
         dir;
       break;
     }

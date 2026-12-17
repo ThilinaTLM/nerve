@@ -184,7 +184,17 @@ def cmd_ensure_launch(info: dict) -> None:
                 "updatedAt": now,
                 "scope": {"kind": "project"},
                 "parentFolderId": None,
-                "order": 1 + max((d.get("order", 0) for d in definitions), default=-1),
+                # Orders must be contiguous among root-level siblings
+                # (definitions and folders alike).
+                "order": 1
+                + max(
+                    (
+                        item.get("order", 0)
+                        for item in [*definitions, *data.get("folders", [])]
+                        if item.get("parentFolderId") is None
+                    ),
+                    default=-1,
+                ),
             }
         )
         action = "Added"
