@@ -42,6 +42,7 @@ fn picker_glyph(indicator: Indicator) -> Option<PickerGlyph> {
         Indicator::Aborted => PickerGlyph::Icon(IconName::CircleDot, Tone::Destructive.into()),
         Indicator::Running => PickerGlyph::Spinner(Tone::Info.into()),
         Indicator::AwaitingAsync => PickerGlyph::Dot(Tone::Info),
+        Indicator::ResultReady => PickerGlyph::Dot(Tone::Success),
         Indicator::Completed | Indicator::Idle => return None,
     })
 }
@@ -99,7 +100,7 @@ impl Workspace {
                     let this = this.clone();
                     h_flex()
                         .child(
-                            Button::new("projects-open-folder", "Open folder…")
+                            Button::new("projects-open-folder", "Open folder")
                                 .icon(IconName::FolderOpen)
                                 .size(ControlSize::Small)
                                 .on_click(move |_, _, cx| {

@@ -9,7 +9,9 @@ use gpui::{
 use nerve_ui::prelude::*;
 
 use super::{Composer, Panel};
-use crate::composer::settings::{ModelRef, ThinkingLevel, escape, skill_kind};
+use crate::composer::settings::{
+    ModelRef, ThinkingLevel, escape, provider_display_name, skill_kind,
+};
 use crate::composer::state::{AgentView, ComposerState, Target};
 
 pub(super) struct Pickers {
@@ -32,13 +34,16 @@ impl Pickers {
                 Picker::new("profile-picker", PickerMode::Single, window, cx)
                     .title("Agent profile")
                     .searchable("Search profiles", window, cx)
+                    .width(rems(24.))
                     .empty_text("No agent profiles")
             }),
             model: cx.new(|cx| {
                 Picker::new("model-picker", PickerMode::Single, window, cx)
                     .title("Model")
+                    .show_count(true)
                     .searchable("Search models", window, cx)
-                    .width(rems(24.))
+                    .width(rems(20.))
+                    .max_list_height(rems(20.))
                     .empty_text("No models are configured")
                     .footer(move |_, cx| reasoning_footer(&footer_composer, cx))
             }),
@@ -46,10 +51,11 @@ impl Pickers {
                 let composer = composer.clone();
                 Picker::new("permission-picker", PickerMode::Single, window, cx)
                     .title("Permissions")
+                    .searchable("Search permissions", window, cx)
+                    .width(rems(24.))
                     .header_actions(move |_, _| {
                         let composer = composer.clone();
                         IconButton::new("permission-refresh", IconName::RefreshCw, "Refresh")
-                            .size(ControlSize::Small)
                             .on_click(move |_, _, cx| {
                                 let _ = composer.update(cx, |this, cx| {
                                     this.state.update(cx, |s, cx| s.reload_rule_sets(cx))
@@ -63,8 +69,8 @@ impl Pickers {
                     .title("Skills")
                     .header_actions(reset_action(composer.clone(), &["/skills"]))
                     .searchable("Search skills", window, cx)
-                    .width(rems(24.))
-                    .empty_text("No skills are available for this project")
+                    .width(rems(20.))
+                    .empty_text("No skills are available for this project.")
             }),
             agents: cx.new(|cx| {
                 Picker::new("agents-picker", PickerMode::Multi, window, cx)
@@ -73,8 +79,9 @@ impl Pickers {
                         composer.clone(),
                         &["/subagents", "/tools/subagents"],
                     ))
-                    .width(rems(22.))
-                    .empty_text("No sub-agent profiles")
+                    .searchable("Search sub-agents", window, cx)
+                    .width(rems(20.))
+                    .empty_text("No sub-agent profiles are available.")
             }),
         }
     }
@@ -127,9 +134,10 @@ fn reset_action(
                 Some(prefixes.iter().any(|p| view.overrides.pointer(p).is_some()))
             })
             .unwrap_or(false);
-        IconButton::new("picker-reset", IconName::RefreshCw, "Reset to defaults")
-            .size(ControlSize::Small)
-            .disabled(!overridden)
+        if !overridden {
+            return div().into_any_element();
+        }
+        IconButton::new("picker-reset", IconName::RotateCcw, "Reset to defaults")
             .on_click(move |_, _, cx| {
                 let _ = composer.update(cx, |this, cx| {
                     let Some(target) = this.target.clone() else {
@@ -151,7 +159,7 @@ fn reasoning_footer(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyE
     let Some(this) = composer.upgrade() else {
         return div().into_any_element();
     };
-    let (target, view, levels) = {
+    let (target, view, levels, model_label) = {
         let this = this.read(cx);
         let state = this.state.read(cx);
         let Some(target) = this.target.clone() else {
@@ -160,12 +168,21 @@ fn reasoning_footer(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyE
         let Some(view) = state.view(&target).cloned() else {
             return div().into_any_element();
         };
-        let levels = view
-            .resolution
-            .model()
-            .map(|m| state.supported_levels(&m))
+        let model = view.resolution.model();
+        let levels = model
+            .as_ref()
+            .map(|m| state.supported_levels(m))
             .unwrap_or_default();
-        (target, view, levels)
+        let model_label = model
+            .as_ref()
+            .map(|m| {
+                state
+                    .model_info(m)
+                    .map(model_name)
+                    .unwrap_or_else(|| m.model_id.clone())
+            })
+            .unwrap_or_default();
+        (target, view, levels, model_label)
     };
     if levels.len() <= 1 {
         return div().into_any_element();
@@ -175,19 +192,28 @@ fn reasoning_footer(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyE
     let weak = composer.clone();
     v_flex()
         .gap_1()
-        .px_2()
-        .py_1p5()
+        .px_0p5()
+        .pb_0p5()
         .child(
-            Label::new(match &locked {
-                Some(profile) => format!("Reasoning level · locked by {profile}"),
-                None => "Reasoning level".to_string(),
-            })
-            .role(TextRole::Caption)
-            .color(TextColor::Muted),
+            h_flex()
+                .gap_1()
+                .px_1p5()
+                .when(locked.is_some(), |el| {
+                    el.child(Icon::new(IconName::Lock).size(IconSize::XSmall))
+                })
+                .child(
+                    Label::new(match &locked {
+                        Some(profile) => format!("Reasoning · {model_label} · locked by {profile}"),
+                        None => format!("Reasoning · {model_label}"),
+                    })
+                    .color(TextColor::Muted)
+                    .truncate(),
+                ),
         )
         .child(
             SegmentedControl::new("reasoning-level", "Reasoning level")
-                .size(ControlSize::Small)
+                .chips()
+                .size(ControlSize::Medium)
                 .options(levels.iter().map(|level| {
                     SegmentOption::new(level.key(), level.label()).disabled(locked.is_some())
                 }))
@@ -206,33 +232,66 @@ fn reasoning_footer(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyE
         .into_any_element()
 }
 
-fn profile_icon(name: &str) -> IconName {
+/// The web composer's glyphs (`composer-icons.ts`).
+pub(super) fn profile_icon(name: &str) -> IconName {
     match name {
-        "planning" => IconName::ListChecks,
-        "coding" => IconName::Code,
-        "lead" => IconName::Users,
+        "planning" => IconName::ClipboardList,
+        "coding" => IconName::Code2,
+        "lead" => IconName::Network,
         _ => IconName::Bot,
     }
 }
 
-fn permission_icon(id: &str) -> IconName {
+pub(super) fn permission_icon(id: &str) -> IconName {
     match id {
-        "read_only" => IconName::ShieldOff,
-        "autonomous" => IconName::ShieldAlert,
+        "read_only" => IconName::ShieldMinus,
+        "autonomous" => IconName::ShieldZap,
         "supervised" => IconName::ShieldCheck,
-        _ => IconName::Shield,
+        "planning" => IconName::ShieldEllipsis,
+        _ => IconName::ShieldCog,
     }
 }
 
-fn source_group(source: &str) -> &'static str {
+/// A model's display name: the provider is the section title, so `label`
+/// (which repeats it) is the fallback.
+fn model_name(m: &nerve_client::contracts::ModelInfo) -> String {
+    if m.name.is_empty() {
+        m.label.clone()
+    } else {
+        m.name.clone()
+    }
+}
+
+/// A context window as the web shows it: `1M`, `200K`.
+pub(super) fn compact_tokens(tokens: u64) -> String {
+    let (value, unit) = match tokens {
+        t if t >= 1_000_000 => (t as f64 / 1_000_000.0, "M"),
+        t if t >= 1_000 => (t as f64 / 1_000.0, "K"),
+        t => return t.to_string(),
+    };
+    let text = format!("{value:.1}");
+    format!("{}{unit}", text.trim_end_matches(".0"))
+}
+
+/// Profile groups (`composer-profile-items.ts`).
+fn profile_group(source: &str) -> &'static str {
     match source {
         "builtin" => "Built-in",
         "user" => "Personal",
         "project" => "Project",
-        "nerve" => "Nerve",
-        "agentBrowser" => "Agent Browser",
-        "browserValet" => "Browser Valet",
-        _ => "Other",
+        _ => "Profiles",
+    }
+}
+
+/// Skill groups in the web's order (`sortBySkillSource`), with their icons.
+fn skill_group(source: &str) -> (usize, &'static str, IconName) {
+    match source {
+        "project" => (0, "Project", IconName::Folder),
+        "user" => (1, "User", IconName::User),
+        "agentBrowser" => (2, "Agent Browser", IconName::SkillAgentBrowser),
+        "browserValet" => (3, "Browser Valet", IconName::SkillBrowserValet),
+        "nerve" | "builtin" => (4, "Nerve", IconName::SkillNerve),
+        _ => (5, "Other", IconName::Folder),
     }
 }
 
@@ -300,10 +359,12 @@ impl Composer {
                             .checked(view.profile.as_deref() == Some(p.name.as_str()));
                         if p.needs_review {
                             item = item
-                                .trailing("Needs review")
+                                .detail("Waiting for your review")
                                 .disabled(Some("Review it in Settings → Agent profiles"));
+                        } else if let Some(when) = &p.when_to_use {
+                            item = item.detail(when.clone());
                         }
-                        (source_group(&p.source), item)
+                        (profile_group(&p.source), item)
                     })
                     .collect();
                 sections(items)
@@ -317,14 +378,15 @@ impl Composer {
                     let checked = current
                         .as_ref()
                         .is_some_and(|c| c.provider == m.provider && c.model_id == m.model_id);
-                    // The provider is the section title; `label` repeats it.
-                    let label = if m.name.is_empty() {
-                        m.label.clone()
-                    } else {
-                        m.name.clone()
-                    };
-                    let item = PickerItem::new(key, label)
-                        .secondary(m.model_id.clone())
+                    let images = m.input.iter().any(|i| i.to_string() == "image");
+                    let item = PickerItem::new(key, model_name(m))
+                        .icon(provider_icon(&m.provider, &m.model_id))
+                        .keyword(m.model_id.clone())
+                        .trailing(compact_tokens(m.context_window))
+                        .badges(vec![
+                            images.then_some((IconName::Image, TextColor::Status(Tone::Info))),
+                            m.reasoning.then_some((IconName::Brain, TextColor::Accent)),
+                        ])
                         .checked(checked)
                         .disabled(locked.as_ref().map(|p| format!("Locked by {p}")));
                     match providers.iter_mut().find(|(p, _)| *p == m.provider) {
@@ -332,6 +394,11 @@ impl Composer {
                         None => providers.push((m.provider.clone(), vec![item])),
                     }
                 }
+                let mut providers: Vec<_> = providers
+                    .into_iter()
+                    .map(|(provider, items)| (provider_display_name(&provider), items))
+                    .collect();
+                providers.sort_by(|a, b| a.0.cmp(&b.0));
                 providers
                     .into_iter()
                     .map(|(provider, items)| PickerSection::new(Some(provider), items))
@@ -356,7 +423,7 @@ impl Composer {
                             .checked(r.id == current)
                             .disabled(locked.as_ref().map(|p| format!("Locked by {p}")));
                         if let Some(description) = &r.description {
-                            item = item.description(description.clone());
+                            item = item.detail(description.clone());
                         }
                         (group, item)
                     })
@@ -364,28 +431,35 @@ impl Composer {
                 sections(items)
             }
             Panel::Skills => {
-                let items = state
-                    .skills(&project)
-                    .iter()
-                    .map(|skill| {
-                        let source = skill.source.to_string();
-                        let kind = skill_kind(&source);
-                        let pointer = format!("/skills/{}/{}", escape(kind), escape(&skill.name));
-                        let mut item = PickerItem::new(skill.name.clone(), skill.name.clone())
-                            .description(skill.description.clone())
-                            .checked(view.resolution.skill_enabled(kind, &skill.name))
-                            .disabled(
-                                view.resolution
-                                    .locked_by(&pointer)
-                                    .map(|p| format!("Required by {p}")),
-                            );
-                        if view.child {
-                            item = item.disabled(Some("Change skills in the lead conversation"));
+                let mut skills: Vec<_> = state.skills(&project).iter().collect();
+                skills.sort_by_key(|s| skill_group(&s.source.to_string()).0);
+                let mut groups: Vec<PickerSection> = Vec::new();
+                for (source, item) in skills.into_iter().map(|skill| {
+                    let source = skill.source.to_string();
+                    let kind = skill_kind(&source);
+                    let pointer = format!("/skills/{}/{}", escape(kind), escape(&skill.name));
+                    let mut item = PickerItem::new(skill.name.clone(), skill.name.clone())
+                        .keyword(skill.description.clone())
+                        .checked(view.resolution.skill_enabled(kind, &skill.name))
+                        .disabled(
+                            view.resolution
+                                .locked_by(&pointer)
+                                .map(|p| format!("Required by {p}")),
+                        );
+                    if view.child {
+                        item = item.disabled(Some("Change skills in the lead conversation"));
+                    }
+                    (source, item)
+                }) {
+                    let (_, title, icon) = skill_group(&source);
+                    match groups.last_mut() {
+                        Some(group) if group.title.as_deref() == Some(title) => {
+                            group.items.push(item)
                         }
-                        (source_group(&source), item)
-                    })
-                    .collect();
-                sections(items)
+                        _ => groups.push(PickerSection::new(Some(title), vec![item]).icon(icon)),
+                    }
+                }
+                groups
             }
             Panel::Agents => {
                 let delegation = view.resolution.delegation();
@@ -394,7 +468,7 @@ impl Composer {
                 {
                     switch = Some(PickerSwitch {
                         label: "Delegation".into(),
-                        description: Some("Let the agent start sub-agents".into()),
+                        description: None,
                         on,
                     });
                 }
@@ -414,10 +488,9 @@ impl Composer {
                             })
                         };
                         let item = PickerItem::new(p.name.clone(), p.label.clone())
-                            .icon(IconName::Bot)
                             .checked(view.resolution.subagent_enabled(&p.name, p.default_enabled))
                             .disabled(reason);
-                        (source_group(&p.source), item)
+                        ("Sub-agents", item)
                     })
                     .collect();
                 sections(items)
@@ -519,21 +592,27 @@ impl Composer {
             .unwrap_or_else(|| profile_name.clone());
 
         let model = r.model();
+        // A model the picker does not offer (its provider is not configured,
+        // or it left the catalogue) is named by its key, as on the web.
+        let usable = |m: &ModelRef| {
+            state
+                .models(Some(&project))
+                .iter()
+                .any(|i| i.provider == m.provider && i.model_id == m.model_id)
+        };
         let (model_label, levels) = match &model {
-            Some(m) => (
+            Some(m) if usable(m) => (
                 state
                     .model_info(m)
-                    .map(|i| {
-                        if i.name.is_empty() {
-                            i.label.clone()
-                        } else {
-                            i.name.clone()
-                        }
-                    })
+                    .map(model_name)
                     .unwrap_or_else(|| m.model_id.clone()),
                 state.supported_levels(m),
             ),
-            None => ("Choose a model".to_string(), Vec::new()),
+            Some(m) => (
+                format!("{}:{} (unavailable)", m.provider, m.model_id),
+                Vec::new(),
+            ),
+            None => ("Select model".to_string(), Vec::new()),
         };
         let level = r.reasoning();
         let suffix = (levels.len() > 1 && level != ThinkingLevel::Off)
@@ -582,6 +661,7 @@ impl Composer {
                 ),
             )
             .placement(PopoverPlacement::AboveStart)
+            .arrow(true)
             .when(open, |p| p.when_some(picker, |p, picker| p.content(picker)))
             .on_dismiss(this.dismiss_handler(cx))
             .into_any_element()
@@ -596,8 +676,12 @@ impl Composer {
                 cx,
             ));
         }
+        let model_icon = model
+            .as_ref()
+            .map(|m| provider_icon(&m.provider, &m.model_id))
+            .unwrap_or(IconName::Boxes);
         let mut model_trigger = PickerTrigger::new("composer-model", "Model")
-            .icon(IconName::Sparkles)
+            .icon(model_icon)
             .label(model_label);
         if let Some(suffix) = suffix {
             model_trigger = model_trigger.suffix(suffix);

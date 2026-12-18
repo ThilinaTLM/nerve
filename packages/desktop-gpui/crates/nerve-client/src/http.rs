@@ -92,6 +92,31 @@ pub fn upload_attachment(
     Ok(PathBuf::from(serde_json::from_str::<Saved>(&text)?.path))
 }
 
+const ASSET_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Fetches a stored asset (`GET /api/assets/{id}`, as the web app does for
+/// images in tool results) and returns its bytes and content type.
+pub fn get_asset(target: &DaemonTarget, asset_id: &str) -> Result<(Vec<u8>, String)> {
+    let token = target.read_token()?;
+    let mut response = agent(ASSET_TIMEOUT)
+        .get(url(target, &format!("/assets/{asset_id}"))?)
+        .header("authorization", format!("Bearer {token}"))
+        .call()
+        .context("fetching asset")?;
+    let status = response.status();
+    if !status.is_success() {
+        bail!("asset request failed ({status})");
+    }
+    let mime = response
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_string();
+    let bytes = response.body_mut().read_to_vec()?;
+    Ok((bytes, mime))
+}
+
 /// A failed transcription: the daemon's error `code` (for example
 /// `DICTATION_DISABLED`, `DICTATION_NOT_READY`, `DICTATION_ENGINE_FAILED`,
 /// `DICTATION_BUSY`) when it replied, plus a user-presentable message.

@@ -1,4 +1,4 @@
-//! The window: title bar, three docks of panels around the centre tabs,
+//! The window: title bar, two docks of panels around the centre tabs,
 //! status bar (docs/design-system.md §1).
 
 use std::collections::HashMap;
@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, CursorStyle, Decorations, DragMoveEvent,
     Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Pixels, Point, Render, ResizeEdge, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, px, rems,
+    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, px, relative, rems,
 };
 use nerve_client::contracts::ConversationSummaryStatus;
 use nerve_ui::components::{ContextMenu, MenuEntry, Picker};
@@ -19,13 +19,16 @@ use nerve_ui::style::{
 
 use crate::actions::*;
 use crate::activity::Indicator;
-use crate::panels::{ActivityPanel, ConversationsPanel, DetailsPanel, LogsPanel};
+use crate::panels::{
+    ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel,
+    SearchPanel,
+};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
 use crate::store::{Connection, Store};
 use crate::views::composer::Composer;
 use crate::views::notifications::Notifications;
-use crate::views::thread_view::ThreadView;
+use crate::views::transcript::TranscriptView;
 
 /// A panel being dragged by its rail tab.
 #[derive(Clone)]
@@ -89,11 +92,16 @@ pub struct Workspace {
     pub(super) store: Entity<Store>,
     layout: Layout,
     panels: Vec<Box<dyn PanelHandle>>,
-    thread_views: HashMap<String, Entity<ThreadView>>,
+    thread_views: HashMap<String, Entity<TranscriptView>>,
     pub(super) composer: Entity<Composer>,
     menu: Option<(MenuKind, Point<Pixels>)>,
     /// A panel is being dragged: hidden docks open as drop targets.
     dragging_panel: bool,
+    /// The window is too narrow for docks beside the centre (the web's
+    /// compact tier): docks open one at a time as drawers over it.
+    compact: bool,
+    /// The dock open as a drawer while compact; not persisted.
+    drawer: Option<DockSide>,
     focus_handle: FocusHandle,
     pub(super) projects_picker: Entity<Picker>,
     pub(super) projects_open: bool,
@@ -106,19 +114,25 @@ impl Workspace {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let panels: Vec<Box<dyn PanelHandle>> = vec![
             Box::new(cx.new(|cx| ConversationsPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|cx| DetailsPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|cx| ActivityPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|cx| LogsPanel::new(store.clone(), cx))),
+            Box::new(cx.new(|_| FilesPanel)),
+            Box::new(cx.new(|_| SearchPanel)),
+            Box::new(cx.new(|_| LaunchesPanel)),
+            Box::new(cx.new(|_| GitPanel)),
+            Box::new(cx.new(|_| PullRequestsPanel)),
+            Box::new(cx.new(|_| NotesPanel)),
         ];
-        let mut layout = Layout::load();
+        let mut layout = Layout::load(cx);
         let registered: Vec<_> = panels.iter().map(|p| (p.id(), p.default_side())).collect();
         layout.reconcile(&registered);
         if let Some(rem) = layout.rem_size {
             window.set_rem_size(px(rem));
         }
         let composer = cx.new(|cx| Composer::new(store.clone(), window, cx));
-        cx.observe(&store, |this, _, cx| {
-            this.sync_thread_views(cx);
+        crate::views::transcript::install_message_host(store.clone(), composer.downgrade(), cx);
+        crate::views::transcript::install_menu_host(store.clone(), composer.downgrade(), cx);
+        crate::views::transcript::install_subagent_host(&store, cx);
+        cx.observe_in(&store, window, |this, _, window, cx| {
+            this.sync_thread_views(window, cx);
             if this.projects_open {
                 this.refresh_project_sections(cx);
             }
@@ -137,6 +151,8 @@ impl Workspace {
             composer,
             menu: None,
             dragging_panel: false,
+            compact: false,
+            drawer: None,
             focus_handle,
             projects_picker,
             projects_open: false,
@@ -145,8 +161,8 @@ impl Workspace {
         }
     }
 
-    /// One `ThreadView` per open tab, created lazily and dropped on close.
-    fn sync_thread_views(&mut self, cx: &mut Context<Self>) {
+    /// One `TranscriptView` per open tab, created lazily and dropped on close.
+    fn sync_thread_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let threads = self.store.read(cx).threads.clone();
         let open: Vec<String> = threads.iter().map(|t| t.read(cx).id.clone()).collect();
         self.thread_views.retain(|id, _| open.contains(id));
@@ -154,8 +170,18 @@ impl Workspace {
             let id = thread.read(cx).id.clone();
             self.thread_views
                 .entry(id)
-                .or_insert_with(|| cx.new(|cx| ThreadView::new(thread, cx)));
+                .or_insert_with(|| cx.new(|cx| TranscriptView::new(thread, window, cx)));
         }
+        // The composer shows the active transcript's "Jump to latest".
+        let latest = self
+            .store
+            .read(cx)
+            .active
+            .as_ref()
+            .and_then(|id| self.thread_views.get(id))
+            .map(|view| view.read(cx).latest());
+        self.composer
+            .update(cx, |composer, cx| composer.set_latest(latest, cx));
     }
 
     fn panel(&self, id: &str) -> Option<&dyn PanelHandle> {
@@ -167,11 +193,17 @@ impl Workspace {
 
     fn update_layout(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Layout)) {
         f(&mut self.layout);
-        self.layout.save();
+        self.layout.save(cx);
         cx.notify();
     }
 
     fn toggle_dock(&mut self, side: DockSide, cx: &mut Context<Self>) {
+        if self.compact {
+            let has_panels = !self.layout.dock(side).panels.is_empty();
+            self.drawer = (self.drawer != Some(side) && has_panels).then_some(side);
+            cx.notify();
+            return;
+        }
         self.update_layout(cx, |l| {
             let dock = l.dock_mut(side);
             dock.open = !dock.visible() && !dock.panels.is_empty();
@@ -208,9 +240,43 @@ impl Workspace {
 
     // ---------- docks ----------
 
+    /// The dock open as a drawer while compact: over the centre, elevated,
+    /// closed by Escape, a click outside or its toggle.
+    fn drawer(&self, dragging_panel: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let side = self.drawer.filter(|_| self.compact && !dragging_panel)?;
+        let dock = self.dock(side, false, cx);
+        Some(
+            div()
+                .id("dock-drawer")
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .map(|el| match side {
+                    DockSide::Left => el.left_0(),
+                    DockSide::Right => el.right_0(),
+                })
+                .max_w(relative(0.9))
+                .flex()
+                .elevation(Elevation::Modal, cx)
+                .occlude()
+                .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                    if this.drawer.take().is_some() {
+                        cx.notify();
+                    }
+                }))
+                .child(dock)
+                .into_any_element(),
+        )
+    }
+
     fn dock(&self, side: DockSide, dragging_panel: bool, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
-        let state = self.layout.dock(side);
+        let mut state = self.layout.dock(side).clone();
+        // A drawer shows its dock whatever the stored open state.
+        if self.compact && self.drawer == Some(side) && !state.panels.is_empty() {
+            state.open = true;
+        }
+        let state = &state;
         if !state.visible() && !dragging_panel {
             return div().into_any_element();
         }
@@ -293,16 +359,15 @@ impl Workspace {
         let handle = div()
             .id(SharedString::from(format!("dock-handle-{}", side.label())))
             .absolute()
+            // The left dock's handle straddles its border, mostly outside, so
+            // it never covers the dock's scrollbar lane on that edge. The
+            // right dock's handle sits on its inner edge, away from the
+            // transcript's lane.
             .map(|el| match side {
-                DockSide::Left => el.top_0().bottom_0().right_0().w(px(5.)),
+                DockSide::Left => el.top_0().bottom_0().right(px(-4.)).w(px(5.)),
                 DockSide::Right => el.top_0().bottom_0().left_0().w(px(5.)),
-                DockSide::Bottom => el.left_0().right_0().top_0().h(px(5.)),
             })
-            .cursor(if side == DockSide::Bottom {
-                CursorStyle::ResizeUpDown
-            } else {
-                CursorStyle::ResizeLeftRight
-            })
+            .cursor(CursorStyle::ResizeLeftRight)
             .hover(move |s| s.bg(accent.opacity(0.5)))
             .on_drag(DraggedHandle(side), |_, _, _, cx| cx.new(|_| EmptyView))
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
@@ -321,7 +386,6 @@ impl Workspace {
             .map(|el| match side {
                 DockSide::Left => el.w(size).h_full().border_r_1(),
                 DockSide::Right => el.w(size).h_full().border_l_1(),
-                DockSide::Bottom => el.h(size).w_full().border_t_1(),
             })
             .drag_over::<DraggedPanel>(move |s, _, _, _| s.bg(drop_bg))
             .on_drop(cx.listener(move |this, d: &DraggedPanel, _, cx| {
@@ -329,7 +393,7 @@ impl Workspace {
             }))
             .child(rail)
             .child(body)
-            .when(state.visible(), |el| el.child(handle))
+            .when(state.visible(), |el| el.child(deferred(handle)))
             .into_any_element()
     }
 
@@ -447,7 +511,9 @@ impl Workspace {
                 let title = summary
                     .map(|s| s.title.clone())
                     .unwrap_or_else(|| "Conversation".into());
-                let indicator = summary.map(Indicator::of).unwrap_or(Indicator::Idle);
+                let indicator = summary
+                    .map(|s| store.indicator(s))
+                    .unwrap_or(Indicator::Idle);
                 (id, title.into(), indicator)
             })
             .collect();
@@ -575,12 +641,7 @@ impl Workspace {
         .into_any_element()
     }
 
-    fn centre(
-        &self,
-        dragging_panel: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn centre(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
         let empty = store.centre_empty() && store.connection == Connection::Connected;
@@ -597,20 +658,15 @@ impl Workspace {
                 None => self.empty_state(cx).into_any_element(),
             }
         };
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .bg(c.surface.editor)
-                    .child(self.tab_bar(cx))
-                    .child(content)
-                    .when(!empty, |el| el.child(self.composer.clone())),
-            )
-            .child(self.dock(DockSide::Bottom, dragging_panel, cx))
+        v_flex().flex_1().min_w_0().h_full().child(
+            v_flex()
+                .flex_1()
+                .min_h_0()
+                .bg(c.surface.editor)
+                .child(self.tab_bar(cx))
+                .child(content)
+                .when(!empty, |el| el.child(self.composer.clone())),
+        )
     }
 
     /// The centre with every tab closed: the mark and the main shortcuts.
@@ -674,11 +730,6 @@ impl Workspace {
                         "hint-right-dock",
                         "Toggle right panel",
                         Box::new(ToggleRightDock),
-                    ))
-                    .child(hint(
-                        "hint-bottom-dock",
-                        "Toggle bottom panel",
-                        Box::new(ToggleBottomDock),
                     )),
             )
     }
@@ -723,6 +774,7 @@ impl Workspace {
 
     fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
+        let fork = fork_status(&self.store, cx);
         let store = self.store.read(cx);
         let (tone, label) = match &store.connection {
             Connection::Connected => (Tone::Success, "Connected"),
@@ -764,6 +816,7 @@ impl Workspace {
                         ),
                 )
             })
+            .children(fork)
             .when(needs_you > 0, |el| {
                 el.child(
                     Button::new("status-needs-you", format!("{needs_you} need you"))
@@ -789,16 +842,6 @@ impl Workspace {
                     .size(ControlSize::Compact)
                     .selected(self.layout.left.visible())
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_dock(DockSide::Left, cx))),
-            )
-            .child(
-                IconButton::new(
-                    "toggle-bottom",
-                    IconName::PanelBottom,
-                    "Toggle bottom panel",
-                )
-                .size(ControlSize::Compact)
-                .selected(self.layout.bottom.visible())
-                .on_click(cx.listener(|this, _, _, cx| this.toggle_dock(DockSide::Bottom, cx))),
             )
             .child(
                 IconButton::new("toggle-right", IconName::PanelRight, "Toggle right panel")
@@ -830,11 +873,6 @@ impl Workspace {
                 for (to, icon, label) in [
                     (DockSide::Left, IconName::PanelLeft, "Move to left panel"),
                     (DockSide::Right, IconName::PanelRight, "Move to right panel"),
-                    (
-                        DockSide::Bottom,
-                        IconName::PanelBottom,
-                        "Move to bottom panel",
-                    ),
                 ] {
                     entries.push(
                         MenuEntry::item(label, act(Box::new(move |l| l.move_panel(id, to, None))))
@@ -918,8 +956,48 @@ impl Workspace {
     }
 }
 
+/// Forks in flight ("Forking conversation…"), then a fork that finished
+/// while its source was out of view, offered to open. The web shows both as
+/// toasts; this app has none (design-system.md), so the status bar carries
+/// the progress, as it does for runs.
+fn fork_status(store: &Entity<Store>, cx: &mut Context<Workspace>) -> Option<AnyElement> {
+    let store = store.read(cx);
+    if !store.forking.is_empty() {
+        return Some(
+            h_flex()
+                .id("status-forking")
+                .role(Role::Status)
+                .gap_1()
+                .px_1p5()
+                .child(Spinner::new().size(IconSize::XSmall).color(Tone::Info))
+                .child(
+                    Label::new("Forking conversation…")
+                        .role(TextRole::Caption)
+                        .color(TextColor::Muted),
+                )
+                .into_any_element(),
+        );
+    }
+    let (_, title) = store.forked.as_ref()?;
+    let label = format!("Forked to «{title}»");
+    Some(
+        Button::new("status-forked", label)
+            .icon(IconName::GitFork)
+            .size(ControlSize::Compact)
+            .style(ButtonStyle::Tinted(Tone::Success))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.store.update(cx, |s, cx| s.open_forked(cx));
+                window.focus(&this.composer.focus_handle(cx), cx);
+            }))
+            .into_any_element(),
+    )
+}
+
 /// Centre tab width; long titles truncate.
 const TAB_WIDTH: gpui::Rems = rems(11.5);
+/// Window width (rem) below which docks open as drawers: the web's compact
+/// tier (`max-width: 1023px`).
+const COMPACT_WIDTH_REM: f32 = 64.;
 
 /// The frame shared by conversation tabs and the draft tab (the Electron
 /// editor tab): status glyph, title, close. The active tab is the editor
@@ -1164,12 +1242,18 @@ impl Render for Workspace {
         if !cx.has_active_drag() {
             self.dragging_panel = false;
         }
+        // Below the web's compact width the docks leave the row and open
+        // one at a time as drawers over the centre.
+        let width = window.viewport_size().width / window.rem_size();
+        self.compact = width < COMPACT_WIDTH_REM;
+        if !self.compact {
+            self.drawer = None;
+        }
         // Keep shortcuts working after focus is dropped (e.g. a menu closed).
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle, cx);
         }
         let dragging_panel = self.dragging_panel;
-        let status_bar_px = STATUS_BAR_HEIGHT.to_pixels(window.rem_size());
         let menu = self.menu_overlay(cx);
         div()
             .id("workspace")
@@ -1205,9 +1289,6 @@ impl Render for Workspace {
                     this.toggle_dock(DockSide::Right, cx)
                 }),
             )
-            .on_action(cx.listener(|this, _: &ToggleBottomDock, _, cx| {
-                this.toggle_dock(DockSide::Bottom, cx)
-            }))
             .on_action(cx.listener(|this, _: &ZoomIn, window, cx| this.zoom(Some(1.), window, cx)))
             .on_action(
                 cx.listener(|this, _: &ZoomOut, window, cx| this.zoom(Some(-1.), window, cx)),
@@ -1215,7 +1296,12 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ZoomReset, window, cx| this.zoom(None, window, cx)))
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
-            .on_action(cx.listener(|this, _: &Dismiss, _, cx| this.close_menu(cx)))
+            .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
+                if this.menu.is_none() && this.drawer.take().is_some() {
+                    cx.notify();
+                }
+                this.close_menu(cx)
+            }))
             .on_drag_move(
                 cx.listener(move |this, e: &DragMoveEvent<DraggedHandle>, window, cx| {
                     let side = e.drag(cx).0;
@@ -1225,7 +1311,6 @@ impl Render for Workspace {
                     let px_size = match side {
                         DockSide::Left => pos.x - b.left(),
                         DockSide::Right => b.right() - pos.x,
-                        DockSide::Bottom => b.bottom() - status_bar_px - pos.y,
                     };
                     let (min, max) = side.limits();
                     let size = (f32::from(px_size) / rem).clamp(min, max);
@@ -1234,21 +1319,28 @@ impl Render for Workspace {
                 }),
             )
             .on_drop(cx.listener(|this, _: &DraggedHandle, _, cx| {
-                this.layout.save();
+                this.layout.save(cx);
                 cx.notify();
             }))
             .child(self.title_bar(window, cx))
             .child(
                 h_flex()
+                    .relative()
                     .flex_1()
                     .min_h_0()
                     .items_stretch()
-                    .child(self.dock(DockSide::Left, dragging_panel, cx))
-                    .child(self.centre(dragging_panel, window, cx))
-                    .child(self.dock(DockSide::Right, dragging_panel, cx)),
+                    .when(!self.compact || dragging_panel, |el| {
+                        el.child(self.dock(DockSide::Left, dragging_panel, cx))
+                    })
+                    .child(self.centre(window, cx))
+                    .when(!self.compact || dragging_panel, |el| {
+                        el.child(self.dock(DockSide::Right, dragging_panel, cx))
+                    })
+                    .children(self.drawer(dragging_panel, cx)),
             )
             .child(self.status_bar(cx))
             .children(menu)
+            .children(nerve_ui::prelude::ModalLayer::render(window, cx))
             .children(resize_edges(window))
     }
 }

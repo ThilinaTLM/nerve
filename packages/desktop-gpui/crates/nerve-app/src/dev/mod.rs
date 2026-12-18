@@ -1,0 +1,19 @@
+//! Developer-only windows, opened by environment variables instead of the
+//! workspace.
+
+pub mod fixture;
+pub mod fixture_folds;
+pub mod fixture_messages;
+pub mod fixture_scripts;
+pub mod fixture_tools;
+pub mod frame_stats;
+pub mod island_preview;
+pub mod motion_demo;
+
+/// `NERVE_GPUI_REDUCE_MOTION=1` forces the reduced-motion setting on, for
+/// checking that nothing requests animation frames (dev only).
+pub fn apply_motion_override(cx: &mut gpui::App) {
+    if std::env::var_os("NERVE_GPUI_REDUCE_MOTION").is_some_and(|v| v != "0") {
+        cx.set_reduce_motion(true);
+    }
+}

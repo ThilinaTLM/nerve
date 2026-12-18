@@ -2,24 +2,29 @@
 //! per centre tab) and routing of live events. Views observe [`Store`] and
 //! [`Thread`].
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::num::NonZeroU64;
 
 use futures::StreamExt;
 use futures::channel::oneshot;
 use gpui::{AppContext, Context, Entity, EventEmitter, Task};
 use nerve_client::contracts::operations::{
-    AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationForcePush,
-    ConversationGetHistory, ConversationGetSnapshot, ConversationList, ConversationStop,
-    InputCancel, InputSubmit, ProjectCreate, ProjectList,
+    AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationDelete,
+    ConversationForcePush, ConversationGetHistory, ConversationGetSnapshot, ConversationList,
+    ConversationStop, ConversationUpdate, InputCancel, InputSubmit, ProjectCreate, ProjectList,
 };
+use nerve_client::contracts::operations::{
+    ConversationCancelCompaction, ConversationContinue, ConversationRetryResponse,
+};
+use nerve_client::contracts::operations::{ConversationFork, ConversationSelectHead};
 use nerve_client::contracts::{
     AgentConfigurationChangedNotice, AsyncBash, CompactionOperation, ConversationAsyncBashNotice,
     ConversationCompactionNotice, ConversationDefaultsChangedNotice, ConversationQueueNotice,
     QueuedInput,
 };
 use nerve_client::contracts::{
-    AsyncBashCancelParams, ConversationCreateParamsAgentProfile, InputCancelParams,
+    AsyncBashCancelParams, ConversationCreateParamsAgentProfile, ConversationUpdateParams,
+    ConversationUpdateParamsPatch, InputCancelParams,
 };
 use nerve_client::contracts::{
     ConversationChangedNotice, ConversationCreateParams, ConversationCreateParamsConfig,
@@ -29,12 +34,17 @@ use nerve_client::contracts::{
     ConversationToolCallNotice, ConversationToolCallNoticeToolCall, InputSubmitParams,
     InputSubmitParamsSource, Notice, Project, ProjectCreateParams, ProjectListParams,
 };
+use nerve_client::contracts::{ConversationForkParams, ConversationSelectHeadParams};
 use nerve_client::{
     Channel, Client, ClientEvent, DaemonTarget, StreamCursor, StreamEvent, conversation_stream,
     create_id,
 };
 
-use crate::transcript::Transcript;
+use crate::dev::frame_stats::LoadTiming;
+use crate::transcript::{RunContext, Transcript};
+
+/// How long the status bar offers a fork that finished out of view.
+const FORKED_OFFER: std::time::Duration = std::time::Duration::from_secs(8);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Connection {
@@ -52,6 +62,9 @@ pub struct Store {
     pub selected_project: Option<String>,
     /// Open conversations, in tab order.
     pub threads: Vec<Entity<Thread>>,
+    /// Root conversations whose finished, failed or interrupted result the
+    /// user has not opened yet. Session-only.
+    pub unseen: std::collections::HashSet<String>,
     /// The active tab; `None` is the new-conversation draft when `draft` is
     /// open, else the empty centre.
     pub active: Option<String>,
@@ -62,9 +75,15 @@ pub struct Store {
     /// The user's home directory, for `~` paths.
     pub home: Option<String>,
     pub sending: bool,
+    /// Source conversations with a fork in flight. A second fork of the same
+    /// source is ignored until the first ends, and their history actions
+    /// stay locked meanwhile (the web's `isForking`).
+    pub forking: std::collections::HashSet<String>,
+    /// A fork that finished while its source was not in view: the status
+    /// bar offers to open it for a while (id, title).
+    pub forked: Option<(String, String)>,
+    forked_clear: Option<Task<()>>,
     pub error: Option<String>,
-    /// Recent client events, newest last, for the Logs panel.
-    pub log: VecDeque<LogLine>,
     /// Set when the daemon this app started has exited.
     pub daemon_exit: Option<String>,
     /// The workbench channel: mention search, profiles, providers, prompt
@@ -76,15 +95,6 @@ pub struct Store {
     _workbench_events: Task<()>,
     _daemon: Option<Task<()>>,
 }
-
-#[derive(Clone, Debug)]
-pub struct LogLine {
-    pub time: String,
-    pub kind: &'static str,
-    pub text: String,
-}
-
-const LOG_LIMIT: usize = 500;
 
 /// What the composer and catalogs react to.
 pub enum StoreEvent {
@@ -101,6 +111,91 @@ pub enum StoreEvent {
 
 impl EventEmitter<StoreEvent> for Store {}
 
+/// The conversation channel and the daemon's address, for views that fetch
+/// on demand (tool call details, result images) without holding the store.
+#[derive(Clone)]
+pub struct DaemonAccess {
+    pub client: Client,
+    pub target: DaemonTarget,
+}
+
+impl gpui::Global for DaemonAccess {}
+
+impl DaemonAccess {
+    /// Fetches a call's full stored result and what the agent saw (the
+    /// "See Details" dialog). The caller awaits it on its own task.
+    pub fn tool_call_details(
+        &self,
+        conversation_id: String,
+        tool_call_id: String,
+    ) -> impl std::future::Future<
+        Output = Result<
+            nerve_client::contracts::ToolCallGetDetailsResult,
+            nerve_client::ClientError,
+        >,
+    > + use<> {
+        let client = self.client.clone();
+        async move {
+            client
+                .request::<nerve_client::contracts::operations::ToolCallGetDetails>(
+                    &nerve_client::contracts::ToolCallGetDetailsParams {
+                        conversation_id,
+                        tool_call_id,
+                    },
+                )
+                .await
+        }
+    }
+
+    /// Resolves a pending approval, question, plan review or configuration
+    /// block (`interaction.resolve`). `resolution` is the contract's
+    /// `InteractionResolution` as JSON; each call gets a fresh request id.
+    /// The caller awaits it on its own task and shows failures inline.
+    pub fn resolve_interaction(
+        &self,
+        tool_call_id: String,
+        resolution: serde_json::Value,
+    ) -> impl std::future::Future<Output = Result<InteractionOutcome, String>> + use<> {
+        let client = self.client.clone();
+        async move {
+            let params: nerve_client::contracts::InteractionResolveParams =
+                serde_json::from_value(serde_json::json!({
+                    "toolCallId": tool_call_id,
+                    "resolutionRequestId": create_id("input"),
+                    "resolution": resolution,
+                }))
+                .map_err(|e| format!("Invalid resolution: {e}"))?;
+            let result = client
+                .request::<nerve_client::contracts::operations::InteractionResolve>(&params)
+                .await
+                .map_err(|e| e.to_string())?;
+            let status = serde_json::to_value(&result)
+                .ok()
+                .and_then(|v| v.get("status").and_then(|s| s.as_str()).map(str::to_string));
+            let reason = serde_json::to_value(&result)
+                .ok()
+                .and_then(|v| v.get("reason").and_then(|s| s.as_str()).map(str::to_string));
+            Ok(match status.as_deref() {
+                Some("refresh_required") => InteractionOutcome::RefreshRequired { reason },
+                Some("unavailable") => InteractionOutcome::Unavailable,
+                _ => InteractionOutcome::Resolved,
+            })
+        }
+    }
+}
+
+/// What `interaction.resolve` reported.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InteractionOutcome {
+    /// Resolved, or applied (a plan review that changed the profile).
+    Resolved,
+    /// A plan review whose profile or configuration changed meanwhile; it
+    /// stays open for a new confirmation.
+    RefreshRequired { reason: Option<String> },
+    /// The configuration could not be read; the review stays open.
+    Unavailable,
+}
+
 impl Store {
     /// `daemon_exit` resolves when the daemon this app started exits.
     pub fn new(
@@ -109,6 +204,10 @@ impl Store {
         cx: &mut Context<Self>,
     ) -> Self {
         let (client, mut events) = Client::connect(target.clone(), Channel::Conversations);
+        cx.set_global(DaemonAccess {
+            client: client.clone(),
+            target: target.clone(),
+        });
         let (workbench, mut workbench_events) = Client::connect(target.clone(), Channel::Workbench);
         let workbench_pump = cx.spawn(async move |this, cx| {
             while let Some(event) = workbench_events.next().await {
@@ -142,12 +241,15 @@ impl Store {
             selected_project: None,
             threads: Vec::new(),
             active: None,
+            unseen: Default::default(),
             draft: true,
-            memory: crate::projects::ProjectMemory::load(),
+            memory: crate::projects::ProjectMemory::load(cx),
             home: std::env::var("HOME").ok(),
             sending: false,
+            forking: Default::default(),
+            forked: None,
+            forked_clear: None,
             error: None,
-            log: VecDeque::new(),
             daemon_exit: None,
             workbench,
             daemon: target,
@@ -175,20 +277,8 @@ impl Store {
         self.active.clone()
     }
 
-    pub fn active_thread(&self, cx: &gpui::App) -> Option<Entity<Thread>> {
-        let id = self.active.as_deref()?;
-        self.thread_for(id, cx)
-    }
-
     fn push_log(&mut self, kind: &'static str, text: impl Into<String>) {
-        if self.log.len() == LOG_LIMIT {
-            self.log.pop_front();
-        }
-        self.log.push_back(LogLine {
-            time: chrono::Local::now().format("%H:%M:%S").to_string(),
-            kind,
-            text: text.into(),
-        });
+        log::debug!("{kind}: {}", text.into());
     }
 
     pub fn project(&self, id: &str) -> Option<&Project> {
@@ -244,9 +334,12 @@ impl Store {
                     .find(|t| conversation_stream(&t.read(cx).id) == stream)
                     .cloned();
                 if let Some(thread) = thread {
+                    let id = thread.read(cx).id.clone();
                     let gap = thread.update(cx, |t, cx| t.apply_stream(&stream, events, cx));
                     if gap {
                         self.load_thread(thread, cx);
+                    } else {
+                        self.sync_run(&id, cx);
                     }
                 }
             }
@@ -272,12 +365,28 @@ impl Store {
                         t.children.retain(|c| c.id != notice.summary.id);
                         t.children.push(notice.summary);
                     });
+                    self.sync_run(&parent, cx);
                     return;
                 }
                 let list = self.conversations.entry(notice.project_id).or_default();
-                list.retain(|c| c.id != notice.summary.id);
+                let previous = list
+                    .iter()
+                    .position(|c| c.id == notice.summary.id)
+                    .map(|ix| list.remove(ix));
+                // A result the user is not looking at stays marked until
+                // they open it (the web app's `unseen-results`).
+                if previous
+                    .as_ref()
+                    .is_some_and(|p| crate::activity::ends_with_result(p, &notice.summary))
+                    && self.active.as_deref() != Some(notice.summary.id.as_str())
+                {
+                    self.unseen.insert(notice.summary.id.clone());
+                }
+                let id = notice.summary.id.clone();
                 list.push(notice.summary);
                 sort_conversations(list);
+                // Its status is part of what the transcript's tail shows.
+                self.sync_run(&id, cx);
             }
             t if t == ConversationDeletedNotice::TYPE => {
                 let Some(notice) = parse::<ConversationDeletedNotice>(data) else {
@@ -295,6 +404,9 @@ impl Store {
                 if let Some(thread) = self.thread_for(&notice.conversation_id, cx) {
                     thread.update(cx, |t, cx| {
                         t.transcript.apply_live(notice.delta);
+                        // Output is a visible change for the activity row.
+                        t.transcript.tick(now_ms());
+                        t.schedule_tick(cx);
                         cx.notify();
                     });
                 }
@@ -306,15 +418,16 @@ impl Store {
                 if let Some(thread) = self.thread_for(&notice.conversation_id, cx) {
                     thread.update(cx, |t, cx| {
                         match notice.tool_call {
-                            ConversationToolCallNoticeToolCall::ToolCall(call) => t
-                                .transcript
-                                .set_tool_state(call.id, call.provider_call_id, call.state),
+                            ConversationToolCallNoticeToolCall::ToolCall(call) => {
+                                t.transcript.set_tool_state(call);
+                            }
                             ConversationToolCallNoticeToolCall::Object { id, .. } => {
-                                t.transcript.remove_tool_state(&id)
+                                t.transcript.remove_tool_state(&id);
                             }
                         }
                         cx.notify();
                     });
+                    self.sync_run(&notice.conversation_id, cx);
                 }
             }
             t if t == ConversationQueueNotice::TYPE => {
@@ -322,6 +435,7 @@ impl Store {
                     return;
                 };
                 self.update_thread(&notice.conversation_id, cx, |t| t.queue = notice.queue);
+                self.sync_run(&notice.conversation_id, cx);
             }
             t if t == ConversationAsyncBashNotice::TYPE => {
                 let Some(notice) = parse::<ConversationAsyncBashNotice>(data) else {
@@ -330,6 +444,7 @@ impl Store {
                 self.update_thread(&notice.conversation_id, cx, |t| {
                     t.async_bash = notice.async_bash
                 });
+                self.sync_run(&notice.conversation_id, cx);
             }
             t if t == ConversationCompactionNotice::TYPE => {
                 let Some(notice) = parse::<ConversationCompactionNotice>(data) else {
@@ -338,6 +453,7 @@ impl Store {
                 self.update_thread(&notice.conversation_id, cx, |t| {
                     t.compaction = Some(notice.compaction)
                 });
+                self.sync_run(&notice.conversation_id, cx);
             }
             t if t == AgentConfigurationChangedNotice::TYPE => {
                 if let Some(notice) = parse::<AgentConfigurationChangedNotice>(data) {
@@ -364,6 +480,19 @@ impl Store {
             _ => {}
         }
         cx.notify();
+    }
+
+    /// Re-derives a conversation's queued prompts and activity row from its
+    /// status and queue.
+    fn sync_run(&self, conversation_id: &str, cx: &mut Context<Self>) {
+        let status = self.summary(conversation_id).map(|c| c.status);
+        if let Some(thread) = self.thread_for(conversation_id, cx) {
+            thread.update(cx, |t, cx| {
+                if t.loaded {
+                    t.sync_run(status, cx);
+                }
+            });
+        }
     }
 
     fn update_thread(
@@ -461,7 +590,7 @@ impl Store {
     /// Switches the project shown in the sidebar and starts a draft there.
     /// Open tabs stay open.
     pub fn select_project(&mut self, project_id: String, cx: &mut Context<Self>) {
-        self.visit(&project_id);
+        self.visit(&project_id, cx);
         self.selected_project = Some(project_id);
         self.active = None;
         self.draft = true;
@@ -469,9 +598,9 @@ impl Store {
     }
 
     /// Remembers that the user worked in `project_id` now.
-    fn visit(&mut self, project_id: &str) {
+    fn visit(&mut self, project_id: &str, cx: &mut gpui::App) {
         if let Some(dir) = self.project(project_id).map(|p| p.directory.clone()) {
-            self.memory.visit(&dir);
+            self.memory.visit(&dir, cx);
         }
     }
 
@@ -537,8 +666,21 @@ impl Store {
         self.draft = false;
         if self.active.is_none() {
             self.active = self.threads.last().map(|t| t.read(cx).id.clone());
+            self.mark_active_seen();
         }
         cx.notify();
+    }
+
+    fn mark_active_seen(&mut self) {
+        if let Some(id) = &self.active {
+            self.unseen.remove(id);
+        }
+    }
+
+    /// The conversation's indicator, with an unseen result shown as
+    /// [`Indicator::ResultReady`].
+    pub fn indicator(&self, summary: &ConversationSummary) -> crate::activity::Indicator {
+        crate::activity::Indicator::of(summary).with_unseen(self.unseen.contains(&summary.id))
     }
 
     /// Nothing is open in the centre: no conversation and no draft.
@@ -550,10 +692,11 @@ impl Store {
     pub fn open_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         if let Some(project_id) = self.summary(&conversation_id).map(|s| s.project_id.clone()) {
             if self.selected_project.as_deref() != Some(project_id.as_str()) {
-                self.visit(&project_id);
+                self.visit(&project_id, cx);
             }
             self.selected_project = Some(project_id);
         }
+        self.unseen.remove(&conversation_id);
         self.active = Some(conversation_id.clone());
         if self.thread_for(&conversation_id, cx).is_none() {
             let thread = cx.new(|_| Thread::new(conversation_id));
@@ -584,6 +727,7 @@ impl Store {
                     .and_then(|i| self.threads.get(i))
                     .map(|t| t.read(cx).id.clone()),
             };
+            self.mark_active_seen();
         }
         self.subscribe(cx);
         cx.notify();
@@ -612,13 +756,16 @@ impl Store {
             t.generation += 1;
             t.generation
         });
+        let timing = LoadTiming::start();
         cx.spawn(async move |this, cx| {
+            let mut timing = timing;
             let loaded = async {
                 let snapshot = client
                     .request::<ConversationGetSnapshot>(&ConversationGetSnapshotParams {
                         conversation_id: id.clone(),
                     })
                     .await?;
+                timing.snapshot_fetched();
                 let mut history: Vec<ConversationEvent> = Vec::new();
                 let mut before = None;
                 loop {
@@ -637,36 +784,36 @@ impl Store {
                         break;
                     }
                 }
+                timing.history_fetched(history.len());
                 Ok::<_, nerve_client::ClientError>((snapshot, history))
             }
             .await;
             let _ = this.update(cx, |store, cx| {
                 let mut subscribe = false;
+                let status = store.summary(&id).map(|c| c.status);
                 thread.update(cx, |t, cx| {
                     if t.generation != generation {
                         return;
                     }
                     match loaded {
                         Ok((snapshot, history)) => {
-                            let mut transcript = Transcript::new(
+                            let transcript = Transcript::loaded(
                                 history,
                                 snapshot.conversation.head_event_id.clone(),
+                                snapshot.tool_calls,
                             );
-                            for call in snapshot.tool_calls {
-                                transcript.set_tool_state(
-                                    call.id,
-                                    call.provider_call_id,
-                                    call.state,
-                                );
-                            }
+                            timing.reduced(transcript.len());
+                            t.load_timing = Some(timing);
                             t.transcript = transcript;
                             t.queue = snapshot.queue;
                             t.async_bash = snapshot.async_bash;
                             t.children = snapshot.children;
+                            t.working_directory = snapshot.config.working_directory;
                             t.compaction = snapshot.compaction;
                             t.processed_seq = snapshot.last_sequence;
                             t.loaded = true;
                             t.error = None;
+                            t.sync_run(status, cx);
                             subscribe = true;
                         }
                         Err(e) => t.error = Some(e.to_string()),
@@ -804,6 +951,85 @@ impl Store {
         .detach();
     }
 
+    /// Pins, completes, renames or clears a conversation's status; the list
+    /// updates from the `conversation.changed` notice that follows.
+    pub fn update_conversation(
+        &mut self,
+        conversation_id: String,
+        patch: ConversationUpdateParamsPatch,
+        cx: &mut Context<Self>,
+    ) {
+        let client = self.client.clone();
+        self.run(
+            "Could not update the conversation",
+            async move {
+                client
+                    .request::<ConversationUpdate>(&ConversationUpdateParams {
+                        conversation_id,
+                        patch,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Deletes a conversation; the list and tabs update from the
+    /// `conversation.deleted` notice.
+    pub fn delete_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not delete the conversation",
+            async move {
+                client
+                    .request::<ConversationDelete>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Deletes `ids` one by one (the Clean up dialog), skipping any that are
+    /// busy by the time their turn comes.
+    pub fn delete_conversations(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            for conversation_id in ids {
+                let busy = this
+                    .update(cx, |s, _| {
+                        s.summary(&conversation_id).is_some_and(|c| {
+                            matches!(
+                                c.status,
+                                ConversationSummaryStatus::Running
+                                    | ConversationSummaryStatus::Waiting
+                            ) || c.pending_work
+                        })
+                    })
+                    .unwrap_or(true);
+                if busy {
+                    continue;
+                }
+                if let Err(e) = client
+                    .request::<ConversationDelete>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                {
+                    let _ = this.update(cx, |s, cx| {
+                        s.error = Some(format!("Could not clean up conversations: {e}"));
+                        cx.notify();
+                    });
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
     /// Interrupts the running turn and delivers the queued prompts now.
     pub fn force_push(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
@@ -836,6 +1062,28 @@ impl Store {
         );
     }
 
+    /// Withdraws a queued prompt and returns its text for the composer
+    /// ("Cancel & Edit"; the web's `moveInputToComposer`).
+    pub fn edit_queued(
+        &mut self,
+        conversation_id: &str,
+        input_id: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let thread = self.thread_for(conversation_id, cx)?;
+        let text = thread
+            .read(cx)
+            .queue
+            .iter()
+            .find(|q| q.input_id == input_id)
+            .and_then(|q| match &q.content {
+                nerve_client::contracts::QueuedInputContent::Variant0(text) => Some(text.clone()),
+                _ => None,
+            })?;
+        self.cancel_input(input_id.to_string(), cx);
+        Some(text)
+    }
+
     /// Summarises the conversation to free context.
     pub fn compact(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
@@ -844,6 +1092,57 @@ impl Store {
             async move {
                 client
                     .request::<ConversationCompact>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Resumes a run that stopped before finishing ("Continue").
+    pub fn continue_run(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not continue",
+            async move {
+                client
+                    .request::<ConversationContinue>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Abandons a stalled provider request and asks again ("Retry response").
+    pub fn retry_response(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not retry the response",
+            async move {
+                client
+                    .request::<ConversationRetryResponse>(&ConversationGetSnapshotParams {
+                        conversation_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Cancels a running compaction.
+    pub fn cancel_compaction(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.run(
+            "Could not cancel compaction",
+            async move {
+                client
+                    .request::<ConversationCancelCompaction>(&ConversationGetSnapshotParams {
                         conversation_id,
                     })
                     .await
@@ -873,6 +1172,10 @@ impl Store {
             return;
         };
         let client = self.client.clone();
+        // The activity row says "Stopping…" until the status leaves running.
+        self.update_thread(&conversation_id, cx, |t| t.stopping = true);
+        self.sync_run(&conversation_id, cx);
+        let stopped = conversation_id.clone();
         cx.spawn(async move |this, cx| {
             if let Err(e) = client
                 .request::<ConversationStop>(&ConversationStopParams { conversation_id })
@@ -880,11 +1183,179 @@ impl Store {
             {
                 let _ = this.update(cx, |s, cx| {
                     s.error = Some(e.to_string());
+                    s.update_thread(&stopped, cx, |t| t.stopping = false);
+                    s.sync_run(&stopped, cx);
                     cx.notify();
                 });
             }
         })
         .detach();
+    }
+
+    /// Moves the conversation's head ("Rewind to here"; `None` before the
+    /// first event). The `conversation.head` notice then reloads the
+    /// transcript for the new branch.
+    pub fn select_head(
+        &mut self,
+        conversation_id: String,
+        event_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let client = self.client.clone();
+        self.run(
+            "Could not rewind",
+            async move {
+                client
+                    .request::<ConversationSelectHead>(&ConversationSelectHeadParams {
+                        conversation_id,
+                        event_id,
+                    })
+                    .await
+                    .map(drop)
+            },
+            cx,
+        );
+    }
+
+    /// Sends an edited message: rewinds to the event before the edited one,
+    /// then submits the new text there (the web's `ComposerSession.submit`
+    /// with an edit target). False when it cannot be sent now.
+    pub fn submit_edit(
+        &mut self,
+        conversation_id: String,
+        previous_event_id: Option<String>,
+        text: String,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let text = text.trim().to_string();
+        if text.is_empty() || self.sending || self.connection != Connection::Connected {
+            return false;
+        }
+        self.sending = true;
+        self.error = None;
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let result = async {
+                client
+                    .request::<ConversationSelectHead>(&ConversationSelectHeadParams {
+                        conversation_id: conversation_id.clone(),
+                        event_id: previous_event_id,
+                    })
+                    .await?;
+                client
+                    .request::<InputSubmit>(&InputSubmitParams {
+                        conversation_id,
+                        input_id: create_id("input"),
+                        text,
+                        source: InputSubmitParamsSource::User,
+                        delivery_target: None,
+                        sender_conversation_id: None,
+                        target_execution_id: None,
+                        wake_when_idle: None,
+                    })
+                    .await?;
+                Ok::<_, nerve_client::ClientError>(())
+            }
+            .await;
+            let _ = this.update(cx, |s, cx| {
+                s.sending = false;
+                if let Err(e) = result {
+                    s.error = Some(format!("Could not send the edited message: {e}"));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        true
+    }
+
+    /// Forks the conversation at `event_id` into a new one ("Fork from
+    /// here"). The new conversation opens if its source is still in view;
+    /// otherwise the status bar offers it. Ignored while the same source is
+    /// forking.
+    pub fn fork(&mut self, conversation_id: String, event_id: String, cx: &mut Context<Self>) {
+        if !self.forking.insert(conversation_id.clone()) {
+            return;
+        }
+        let client = self.client.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = client
+                .request::<ConversationFork>(&ConversationForkParams {
+                    conversation_id: conversation_id.clone(),
+                    event_id,
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                s.forking.remove(&conversation_id);
+                match result {
+                    Ok(snapshot) => {
+                        let id = snapshot.conversation.id.clone();
+                        let title = snapshot.conversation.title.clone();
+                        if s.active.as_deref() == Some(conversation_id.as_str()) {
+                            s.open_conversation(id, cx);
+                        } else {
+                            s.show_forked(id, title, cx);
+                        }
+                    }
+                    Err(e) => s.error = Some(format!("Could not fork: {e}")),
+                }
+                // The new conversation's summary arrives with its
+                // `conversation.changed` notice.
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Offers a finished fork in the status bar for a while.
+    fn show_forked(&mut self, id: String, title: String, cx: &mut Context<Self>) {
+        self.forked = Some((id, title));
+        self.forked_clear = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FORKED_OFFER).await;
+            let _ = this.update(cx, |s, cx| {
+                s.forked = None;
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Opens the fork the status bar offers.
+    pub fn open_forked(&mut self, cx: &mut Context<Self>) {
+        if let Some((id, _)) = self.forked.take() {
+            self.forked_clear = None;
+            self.open_conversation(id, cx);
+        }
+    }
+
+    /// Rewinding, editing and forking wait while the conversation has work
+    /// that could be stopped (its run, background commands, sub-agents) or a
+    /// fork in flight (the web's `rewindLocked`).
+    pub fn rewind_locked(&self, conversation_id: &str, cx: &gpui::App) -> bool {
+        let active = |status: ConversationSummaryStatus| {
+            matches!(
+                status,
+                ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting
+            )
+        };
+        if self.forking.contains(conversation_id)
+            || self
+                .summary(conversation_id)
+                .is_some_and(|c| active(c.status))
+        {
+            return true;
+        }
+        self.thread_for(conversation_id, cx).is_some_and(|thread| {
+            let thread = thread.read(cx);
+            thread
+                .async_bash
+                .iter()
+                .any(|b| b.status == nerve_client::contracts::AsyncBashStatus::Running)
+                || thread
+                    .children
+                    .iter()
+                    .any(|child| active(child.status) || child.pending_work)
+        })
     }
 
     /// Whether the open conversation is running (or waiting on a tool/sub-agent).
@@ -913,7 +1384,16 @@ pub struct Thread {
     pub async_bash: Vec<AsyncBash>,
     /// Sub-agent conversations.
     pub children: Vec<ConversationSummary>,
+    /// The conversation's working directory; tool cards show paths relative
+    /// to it.
+    pub working_directory: String,
     pub compaction: Option<CompactionOperation>,
+    /// A stop request is in flight.
+    pub stopping: bool,
+    /// Wakes the transcript's activity row when its timers are due.
+    tick_task: Option<Task<()>>,
+    /// Load measurements until the first paint reports them (`NERVE_GPUI_FRAME_STATS`).
+    pub load_timing: Option<LoadTiming>,
     generation: u64,
 }
 
@@ -928,9 +1408,60 @@ impl Thread {
             queue: Vec::new(),
             async_bash: Vec::new(),
             children: Vec::new(),
+            working_directory: String::new(),
             compaction: None,
+            stopping: false,
+            tick_task: None,
+            load_timing: None,
             generation: 0,
         }
+    }
+
+    /// A loaded thread with a ready transcript, for the perf fixture.
+    pub fn loaded(id: String, transcript: Transcript) -> Self {
+        Self {
+            transcript,
+            loaded: true,
+            ..Self::new(id)
+        }
+    }
+
+    /// Hands the transcript the conversation's run and queue state: its queued
+    /// prompts, compaction in flight and activity row follow from it.
+    pub fn sync_run(&mut self, status: Option<ConversationSummaryStatus>, cx: &mut Context<Self>) {
+        let waiting = status == Some(ConversationSummaryStatus::Waiting);
+        let running = waiting || status == Some(ConversationSummaryStatus::Running);
+        if !running {
+            self.stopping = false;
+        }
+        let ctx = RunContext {
+            running,
+            waiting,
+            stopping: self.stopping,
+            queue: self.queue.clone(),
+            compaction: self.compaction.clone(),
+            async_bash: self.async_bash.clone(),
+            children: self.children.clone(),
+        };
+        self.transcript.sync(ctx, now_ms());
+        self.schedule_tick(cx);
+        cx.notify();
+    }
+
+    /// Arms the timer for the activity row's next time-driven change.
+    fn schedule_tick(&mut self, cx: &mut Context<Self>) {
+        let now = now_ms();
+        self.tick_task = self.transcript.activity_wake(now).map(|wake| {
+            let delay = std::time::Duration::from_millis((wake - now).max(1) as u64);
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(delay).await;
+                let _ = this.update(cx, |t, cx| {
+                    t.transcript.tick(now_ms());
+                    t.schedule_tick(cx);
+                    cx.notify();
+                });
+            })
+        });
     }
 
     /// Applies sequenced stream events. Returns true on a sequence gap, when
@@ -969,6 +1500,11 @@ impl Thread {
         cx.notify();
         false
     }
+}
+
+/// Milliseconds since the epoch, for the activity row's timers.
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
 }
 
 fn event_id(event: &ConversationEvent) -> String {

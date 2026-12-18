@@ -355,6 +355,27 @@ impl TextArea {
         cx.notify();
     }
 
+    /// Swaps in another document (e.g. the next conversation's draft): the
+    /// text is replaced without an undo step, and the history is cleared so
+    /// undo cannot bring back the previous document.
+    pub fn load_document(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
+        self.set_text(text, cx);
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+    }
+
+    pub fn focus_handle_ref(&self) -> &FocusHandle {
+        &self.focus_handle
+    }
+
+    /// Selects the whole text (e.g. a title opened for renaming).
+    pub fn select_all_text(&mut self, cx: &mut Context<Self>) {
+        self.selected_range = 0..self.content.len();
+        self.selection_reversed = false;
+        self.report_cursor(cx);
+        cx.notify();
+    }
+
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.set_text("", cx);
     }

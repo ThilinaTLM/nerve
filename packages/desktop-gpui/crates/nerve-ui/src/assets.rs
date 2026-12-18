@@ -11,6 +11,10 @@ const FONTS: &[&[u8]] = &[
     include_bytes!("../../../assets/fonts/Outfit-Regular.ttf"),
     include_bytes!("../../../assets/fonts/Outfit-Medium.ttf"),
     include_bytes!("../../../assets/fonts/Outfit-SemiBold.ttf"),
+    // Slanted copies (scripts/slant-outfit.py): Outfit has no italic design.
+    include_bytes!("../../../assets/fonts/Outfit-Italic.ttf"),
+    include_bytes!("../../../assets/fonts/Outfit-MediumItalic.ttf"),
+    include_bytes!("../../../assets/fonts/Outfit-SemiBoldItalic.ttf"),
 ];
 
 /// The asset source to pass to `Application::with_assets`.

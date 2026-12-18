@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 
 use gpui::{
     Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
-    div, prelude::FluentBuilder, px, relative, rems,
+    Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Task, Window, div, prelude::FluentBuilder, px, relative, rems,
 };
 use nerve_client::contracts::operations::{
     ActivityCancel, ActivityClear, ActivityDismiss, ActivityList, ActivityRetry,
@@ -31,6 +31,7 @@ pub struct Notifications {
     open: bool,
     error: Option<String>,
     focus: FocusHandle,
+    scroll: ScrollHandle,
     tasks: Vec<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -59,6 +60,7 @@ impl Notifications {
             loaded: false,
             open: false,
             error: None,
+            scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
             tasks: Vec::new(),
             _subscriptions: subscriptions,
@@ -580,12 +582,21 @@ impl Render for Notifications {
                     }))
                     .child(
                         div()
-                            .id("notifications-list")
-                            .role(Role::List)
-                            .aria_label("Notification list")
-                            .max_h(rems(24.))
-                            .overflow_y_scroll()
-                            .child(body),
+                            .relative()
+                            .child(
+                                div()
+                                    .id("notifications-list")
+                                    .role(Role::List)
+                                    .aria_label("Notification list")
+                                    .max_h(rems(24.))
+                                    .overflow_y_scroll()
+                                    .track_scroll(&self.scroll)
+                                    .child(body),
+                            )
+                            .child(Scrollbar::new(
+                                "notifications-scrollbar",
+                                self.scroll.clone(),
+                            )),
                     )
             });
 

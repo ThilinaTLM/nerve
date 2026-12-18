@@ -65,6 +65,7 @@ struct ThemeInputs {
 /// Lightness offsets of the surface ladder from the background.
 #[derive(Clone, Copy, Debug)]
 struct Steps {
+    card: f32,
     popover: f32,
     panel: f32,
     well: f32,
@@ -75,15 +76,19 @@ struct Steps {
 struct Mixes {
     muted: f32,
     border: f32,
+    /// Field outlines (`--input`).
+    input: f32,
     muted_foreground: f32,
 }
 
 const LIGHT_STEPS: Steps = Steps {
+    card: 0.02,
     popover: 0.03,
     panel: -0.025,
     well: -0.03,
 };
 const DARK_STEPS: Steps = Steps {
+    card: 0.03,
     popover: 0.05,
     panel: -0.03,
     well: -0.03,
@@ -91,11 +96,13 @@ const DARK_STEPS: Steps = Steps {
 const LIGHT_MIXES: Mixes = Mixes {
     muted: 0.09,
     border: 0.17,
+    input: 0.36,
     muted_foreground: 0.77,
 };
 const DARK_MIXES: Mixes = Mixes {
     muted: 0.10,
     border: 0.19,
+    input: 0.28,
     muted_foreground: 0.75,
 };
 
@@ -141,6 +148,7 @@ fn inputs(id: ThemeId) -> ThemeInputs {
             mixes: Mixes {
                 muted: 0.11,
                 border: 0.25,
+                input: 0.46,
                 muted_foreground: 0.89,
             },
         },
@@ -154,11 +162,13 @@ fn inputs(id: ThemeId) -> ThemeInputs {
             destructive: oklch(0.8, 0.105, 31.4),
             destructive_solid: oklch(0.55, 0.15, 25.0),
             steps: Steps {
+                card: 0.025,
                 popover: 0.044,
                 ..DARK_STEPS
             },
             mixes: Mixes {
                 border: 0.23,
+                input: 0.33,
                 muted_foreground: 0.88,
                 ..DARK_MIXES
             },
@@ -226,6 +236,9 @@ pub struct StatusColors {
 pub struct SurfaceColors {
     pub chrome: Hsla,
     pub editor: Hsla,
+    /// A raised card on the editor surface (the composer), between the
+    /// editor and `elevated`.
+    pub card: Hsla,
     pub elevated: Hsla,
     /// Inset for code, tool output and fields on the editor surface.
     pub well: Hsla,
@@ -258,6 +271,8 @@ pub struct BorderColors {
     pub focused: Hsla,
     /// Selected outlined control.
     pub selected: Hsla,
+    /// Text field outlines.
+    pub input: Hsla,
 }
 
 /// Foreground levels; used for both text and icons.
@@ -279,6 +294,101 @@ pub struct SolidColors {
     pub on_destructive: Hsla,
 }
 
+/// Code token colours, mirroring `--syntax-*` in `theme.css` (and
+/// `ui-kit/src/lib/highlighting/syntax-theme.ts`, which maps scopes onto these
+/// roles). Plain text sits a step below the prose foreground; diff and link
+/// roles reuse the status palette.
+#[derive(Clone, Copy, Debug)]
+pub struct SyntaxColors {
+    pub plain: Hsla,
+    pub variable: Hsla,
+    pub punctuation: Hsla,
+    pub comment: Hsla,
+    pub keyword: Hsla,
+    pub string: Hsla,
+    pub number: Hsla,
+    pub function: Hsla,
+    pub r#type: Hsla,
+    pub property: Hsla,
+    pub added: Hsla,
+    pub removed: Hsla,
+    pub changed: Hsla,
+    pub link: Hsla,
+}
+
+/// The per-theme `--syntax-*` inputs: variable, punctuation, comment, keyword,
+/// string, number, function, type, property.
+fn syntax_inputs(id: ThemeId) -> [Oklch; 9] {
+    match id {
+        ThemeId::NerveLight => [
+            oklch(0.4, 0.03, 96.0),
+            oklch(0.51, 0.02, 96.0),
+            oklch(0.51, 0.032, 110.0),
+            oklch(0.49, 0.15, 25.0),
+            oklch(0.47, 0.11, 150.0),
+            oklch(0.48, 0.14, 310.0),
+            oklch(0.48, 0.14, 265.0),
+            oklch(0.47, 0.09, 210.0),
+            oklch(0.49, 0.13, 78.0),
+        ],
+        ThemeId::NerveDark => [
+            oklch(0.88, 0.015, 95.0),
+            oklch(0.7, 0.02, 95.0),
+            oklch(0.66, 0.03, 110.0),
+            oklch(0.76, 0.13, 32.0),
+            oklch(0.78, 0.13, 150.0),
+            oklch(0.79, 0.12, 315.0),
+            oklch(0.78, 0.12, 265.0),
+            oklch(0.8, 0.09, 210.0),
+            oklch(0.82, 0.11, 85.0),
+        ],
+        ThemeId::Graphite => [
+            oklch(0.89, 0.008, 78.0),
+            oklch(0.72, 0.01, 75.0),
+            oklch(0.68, 0.02, 100.0),
+            oklch(0.76, 0.117, 32.0),
+            oklch(0.78, 0.117, 150.0),
+            oklch(0.79, 0.108, 315.0),
+            oklch(0.78, 0.108, 265.0),
+            oklch(0.8, 0.081, 210.0),
+            oklch(0.82, 0.1, 85.0),
+        ],
+        ThemeId::MelangeLight => [
+            oklch(0.42, 0.028, 49.4),
+            oklch(0.5, 0.03, 60.0),
+            oklch(0.5, 0.02, 50.0),
+            oklch(0.51, 0.15, 48.0),
+            oklch(0.489, 0.121, 270.1),
+            oklch(0.507, 0.205, 24.2),
+            oklch(0.47, 0.1, 85.0),
+            oklch(0.478, 0.07, 210.0),
+            oklch(0.475, 0.1, 150.0),
+        ],
+        ThemeId::MelangeDark => [
+            oklch(0.89, 0.018, 64.9),
+            oklch(0.67, 0.03, 70.0),
+            oklch(0.7, 0.03, 65.9),
+            oklch(0.749, 0.117, 59.9),
+            oklch(0.743, 0.054, 277.8),
+            oklch(0.68, 0.13, 28.0),
+            oklch(0.829, 0.113, 82.5),
+            oklch(0.8, 0.075, 205.0),
+            oklch(0.75, 0.09, 150.0),
+        ],
+        ThemeId::Indigo => [
+            oklch(0.93, 0.026, 251.7),
+            oklch(0.78, 0.035, 285.0),
+            oklch(0.75, 0.16, 304.7),
+            oklch(0.86, 0.135, 68.0),
+            oklch(0.918, 0.169, 139.8),
+            oklch(0.83, 0.125, 7.0),
+            oklch(0.868, 0.178, 94.1),
+            oklch(0.94, 0.092, 195.7),
+            oklch(0.81, 0.18, 325.7),
+        ],
+    }
+}
+
 /// The semantic colour tokens views use (docs/design-system.md §2). Never
 /// pass raw colours to views; add a token here instead.
 #[derive(Clone, Debug)]
@@ -289,6 +399,8 @@ pub struct Colors {
     pub border: BorderColors,
     pub text: TextColors,
     pub solid: SolidColors,
+
+    pub syntax: SyntaxColors,
 
     pub text_selection: Hsla,
     pub scrollbar_thumb: Hsla,
@@ -337,6 +449,34 @@ impl Theme {
             background: c.alpha(0.10).into(),
             border: c.alpha(0.40).into(),
         };
+        let muted_foreground = fg.mix(i.mixes.muted_foreground, bg);
+        let [
+            variable,
+            punctuation,
+            comment,
+            keyword,
+            string,
+            number,
+            function,
+            r#type,
+            property,
+        ] = syntax_inputs(id).map(Hsla::from);
+        let syntax = SyntaxColors {
+            plain: fg.mix(0.5, muted_foreground).into(),
+            variable,
+            punctuation,
+            comment,
+            keyword,
+            string,
+            number,
+            function,
+            r#type,
+            property,
+            added: i.success.into(),
+            removed: i.destructive.into(),
+            changed: i.warning.into(),
+            link: i.info.into(),
+        };
         let shadow = if dark {
             gpui::hsla(35.0 / 360.0, 0.30, 0.04, 0.35)
         } else {
@@ -347,6 +487,7 @@ impl Theme {
             surface: SurfaceColors {
                 chrome: chrome.into(),
                 editor: bg.into(),
+                card: bg.lighten(i.steps.card).into(),
                 elevated: bg.lighten(i.steps.popover).into(),
                 well: bg.lighten(i.steps.well).into(),
                 well_chrome: chrome.lighten(i.steps.well).into(),
@@ -371,6 +512,7 @@ impl Theme {
                 variant: border.alpha(0.6).into(),
                 focused: i.primary.alpha(0.5).into(),
                 selected: i.primary.alpha(0.4).into(),
+                input: fg.mix(i.mixes.input, bg).into(),
             },
             text: TextColors {
                 default: fg.into(),
@@ -385,6 +527,8 @@ impl Theme {
                 destructive: i.destructive_solid.into(),
                 on_destructive: oklch(1.0, 0.0, 0.0).into(),
             },
+
+            syntax,
 
             text_selection: i.primary.alpha(0.22).into(),
             scrollbar_thumb: fg.alpha(0.20).into(),

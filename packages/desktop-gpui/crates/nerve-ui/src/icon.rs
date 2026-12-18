@@ -1,11 +1,6 @@
 //! Lucide icons (ISC), rendered as monochrome masks in the text colour.
 
-use std::time::Duration;
-
-use gpui::{
-    Animation, AnimationExt, App, IntoElement, RenderOnce, Styled, Transformation, Window,
-    percentage, svg,
-};
+use gpui::{App, IntoElement, RenderOnce, Styled, Window, svg};
 
 use crate::label::TextColor;
 use crate::style::IconSize;
@@ -40,14 +35,19 @@ macro_rules! icons {
 
 icons! {
     Archive => "archive",
+    ArrowDown => "arrow-down",
     ArrowLeft => "arrow-left",
     ArrowRight => "arrow-right",
     ArrowUp => "arrow-up",
+    ArrowUpToLine => "arrow-up-to-line",
     AtSign => "at-sign",
     Bell => "bell",
+    BellDot => "bell-dot",
+    BellRing => "bell-ring",
     Book => "book",
     BookOpen => "book-open",
     Bot => "bot",
+    Boxes => "boxes",
     Brain => "brain",
     Check => "check",
     ChevronDown => "chevron-down",
@@ -59,64 +59,128 @@ icons! {
     CircleAlert => "circle-alert",
     CircleCheck => "circle-check",
     CircleDot => "circle-dot",
+    CircleOff => "circle-off",
+    CirclePlus => "circle-plus",
+    CircleStop => "circle-stop",
+    CircleQuestionMark => "circle-question-mark",
+    CircleX => "circle-x",
+    Clipboard => "clipboard",
+    ClipboardCheck => "clipboard-check",
+    ClipboardList => "clipboard-list",
     Clock => "clock",
+    ClockAlert => "clock-alert",
+    ClockFading => "clock-fading",
+    CloudOff => "cloud-off",
     Code => "code",
+    Code2 => "code-xml",
     Command => "command",
     Copy => "copy",
     Cpu => "cpu",
     Diamond => "diamond",
     Ellipsis => "ellipsis",
+    ExternalLink => "external-link",
     Eye => "eye",
     EyeOff => "eye-off",
     File => "file",
     FileText => "file-text",
+    FoldVertical => "fold-vertical",
     Folder => "folder",
     FolderOpen => "folder-open",
     FolderTree => "folder-tree",
     Gauge => "gauge",
     GitBranch => "git-branch",
     GitCommit => "git-commit-horizontal",
+    GitFork => "git-fork",
     GitPullRequest => "git-pull-request",
+    GitPullRequestCreateArrow => "git-pull-request-create-arrow",
+    Hash => "hash",
     History => "history",
     Image => "image",
+    ImageOff => "image-off",
+    Info => "info",
     LayoutGrid => "layout-grid",
     LayoutPanelLeft => "layout-panel-left",
+    Layers => "layers",
     Lightbulb => "lightbulb",
     ListChecks => "list-checks",
+    ListEnd => "list-end",
     LoaderCircle => "loader-circle",
+    Lock => "lock",
     Maximize2 => "maximize-2",
     Menu => "menu",
+    MessageCircleQuestion => "message-circle-question-mark",
     MessageSquare => "message-square",
+    MessageSquarePlus => "message-square-plus",
+    MessageSquareText => "message-square-text",
     MessagesSquare => "messages-square",
-    Minimize2 => "minimize-2",
     Mic => "mic",
-    NerveMark => "nerve-mark",
+    Minimize2 => "minimize-2",
     Minus => "minus",
+    NerveMark => "nerve-mark",
+    Network => "network",
     NotebookPen => "notebook-pen",
     Palette => "palette",
-    PanelBottom => "panel-bottom",
     PanelLeft => "panel-left",
     PanelRight => "panel-right",
     Paperclip => "paperclip",
     Pencil => "pencil",
     Pin => "pin",
+    PinOff => "pin-off",
     Play => "play",
     Plus => "plus",
+    ProviderAnthropic => "provider-anthropic",
+    ProviderAws => "provider-aws",
+    ProviderAzure => "provider-azure",
+    ProviderCerebras => "provider-cerebras",
+    ProviderCohere => "provider-cohere",
+    ProviderDeepseek => "provider-deepseek",
+    ProviderFireworks => "provider-fireworks",
+    ProviderGemini => "provider-gemini",
+    ProviderGithubCopilot => "provider-github-copilot",
+    ProviderGoogleCloud => "provider-google-cloud",
+    ProviderGrok => "provider-grok",
+    ProviderHuggingface => "provider-huggingface",
+    ProviderKimi => "provider-kimi",
+    ProviderMeta => "provider-meta",
+    ProviderMinimax => "provider-minimax",
+    ProviderMistral => "provider-mistral",
+    ProviderOllama => "provider-ollama",
+    ProviderOpenAi => "provider-openai",
+    ProviderOpenrouter => "provider-openrouter",
+    ProviderPerplexity => "provider-perplexity",
+    ProviderQwen => "provider-qwen",
+    ProviderVercel => "provider-vercel",
+    ProviderXai => "provider-xai",
     RefreshCw => "refresh-cw",
+    RotateCcw => "rotate-ccw",
+    RotateCw => "rotate-cw",
     Search => "search",
+    Send => "send",
     Settings => "settings",
+    Settings2 => "settings-2",
     Shield => "shield",
     ShieldAlert => "shield-alert",
     ShieldCheck => "shield-check",
+    ShieldCog => "shield-cog",
+    ShieldEllipsis => "shield-ellipsis",
+    ShieldMinus => "shield-minus",
     ShieldOff => "shield-off",
+    ShieldZap => "shield-zap",
+    SkillAgentBrowser => "skill-agent-browser",
+    SkillBrowserValet => "skill-browser-valet",
+    SkillNerve => "skill-nerve",
+    Slash => "slash",
     SlidersHorizontal => "sliders-horizontal",
     Sparkles => "sparkles",
     Square => "square",
     SquareSlash => "square-slash",
     SquareSplitHorizontal => "square-split-horizontal",
     Terminal => "terminal",
+    TextQuote => "text-quote",
     Trash2 => "trash-2",
     TriangleAlert => "triangle-alert",
+    Undo2 => "undo-2",
+    UnfoldVertical => "unfold-vertical",
     User => "user",
     Users => "users",
     Wrench => "wrench",
@@ -162,49 +226,4 @@ impl RenderOnce for Icon {
     }
 }
 
-/// The shared loading indicator.
-#[derive(IntoElement)]
-pub struct Spinner {
-    size: IconSize,
-    color: TextColor,
-}
-
-impl Spinner {
-    pub fn new() -> Self {
-        Self {
-            size: IconSize::Small,
-            color: TextColor::Muted,
-        }
-    }
-
-    pub fn size(mut self, size: IconSize) -> Self {
-        self.size = size;
-        self
-    }
-
-    pub fn color(mut self, color: impl Into<TextColor>) -> Self {
-        self.color = color.into();
-        self
-    }
-}
-
-impl Default for Spinner {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl RenderOnce for Spinner {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        svg()
-            .path(IconName::LoaderCircle.path())
-            .flex_none()
-            .size(self.size.rems())
-            .text_color(self.color.hsla(cx))
-            .with_animation(
-                "spinner",
-                Animation::new(Duration::from_millis(900)).repeat(),
-                |svg, delta| svg.with_transformation(Transformation::rotate(percentage(delta))),
-            )
-    }
-}
+pub use crate::motion::Spinner;

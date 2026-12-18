@@ -30,3 +30,26 @@ fn most_urgent_prefers_the_user_then_failures_then_running() {
     let waiting = summary("waiting", serde_json::json!({}));
     assert_eq!(most_urgent([&failed, &waiting]), Indicator::NeedsUser);
 }
+
+#[test]
+fn results_are_finished_failed_or_interrupted_runs() {
+    let running = summary("running", serde_json::json!({}));
+    let idle = summary("idle", serde_json::json!({}));
+    let still_working = summary("idle", serde_json::json!({"pendingWork": true}));
+    assert!(ends_with_result(&running, &idle));
+    assert!(!ends_with_result(&running, &still_working));
+    assert!(!ends_with_result(&idle, &idle));
+    assert!(ends_with_result(
+        &idle,
+        &summary("failed", serde_json::json!({}))
+    ));
+    assert!(ends_with_result(
+        &running,
+        &summary("interrupted", serde_json::json!({}))
+    ));
+    assert_eq!(
+        Indicator::of(&idle).with_unseen(true),
+        Indicator::ResultReady
+    );
+    assert_eq!(Indicator::Error.with_unseen(true), Indicator::Error);
+}

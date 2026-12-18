@@ -425,9 +425,13 @@ class Session:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix=f"nerve-gpui-qa-{name}-"))
         tmp.chmod(0o700)
-        env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TERM", "RUST_LOG", "RUST_BACKTRACE", "WGPU_VALIDATION")}
+        env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TERM", "RUST_LOG", "RUST_BACKTRACE", "WGPU_VALIDATION")
+               or k.startswith("NERVE_GPUI_")}
         env.update(HOME=str(tmp), XDG_CONFIG_HOME=str(tmp / "config"), XDG_CACHE_HOME=str(tmp / "cache"),
                    XDG_DATA_HOME=str(tmp / "data"), XDG_RUNTIME_DIR=str(tmp), XDG_SESSION_TYPE="x11",
+                   # The client's local storage (layout, drafts, theme) lives in the Nerve home; keep each
+                   # session's private unless the caller passes a file to reuse (e.g. to test a restart).
+                   NERVE_GPUI_STORAGE=os.environ.get("NERVE_GPUI_STORAGE") or str(tmp / "local-storage.json"),
                    # Software Vulkan keeps Xvfb rendering independent of the host GPU when present.
                    **({"VK_DRIVER_FILES": os.environ["NERVE_GPUI_QA_VULKAN_ICD"]}
                       if os.environ.get("NERVE_GPUI_QA_VULKAN_ICD") else {}))

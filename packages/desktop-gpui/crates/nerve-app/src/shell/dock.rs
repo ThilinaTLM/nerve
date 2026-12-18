@@ -1,36 +1,34 @@
-//! Where panels live: three docks (left, right, bottom), each an ordered set
+//! Where panels live: two docks (left, right), each an ordered set
 //! of panel ids with an active panel, an open flag and a size in rem. The
-//! layout persists to `<config>/nerve-gpui/layout.json`.
+//! layout persists in [`LocalStorage`].
 
-use std::path::PathBuf;
-
+use gpui::App;
 use serde::{Deserialize, Serialize};
+
+use crate::local_storage::LocalStorage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DockSide {
     Left,
     Right,
-    Bottom,
 }
 
 impl DockSide {
-    pub const ALL: [DockSide; 3] = [DockSide::Left, DockSide::Right, DockSide::Bottom];
+    pub const ALL: [DockSide; 2] = [DockSide::Left, DockSide::Right];
 
     pub fn label(self) -> &'static str {
         match self {
             DockSide::Left => "left",
             DockSide::Right => "right",
-            DockSide::Bottom => "bottom",
         }
     }
 
-    /// Default size in rem (width for the side docks, height for the bottom).
+    /// Default width in rem.
     pub fn default_size(self) -> f32 {
         match self {
             DockSide::Left => 17.5,
             DockSide::Right => 20.,
-            DockSide::Bottom => 12.,
         }
     }
 
@@ -39,7 +37,6 @@ impl DockSide {
         match self {
             DockSide::Left => (12.5, 32.),
             DockSide::Right => (14., 40.),
-            DockSide::Bottom => (6., 30.),
         }
     }
 }
@@ -72,7 +69,6 @@ impl DockState {
 pub struct Layout {
     pub left: DockState,
     pub right: DockState,
-    pub bottom: DockState,
     /// Panels the user hid; they come back through a dock's `+`.
     pub hidden: Vec<String>,
     /// The UI size (rem in px) when zoomed away from the default.
@@ -85,7 +81,6 @@ impl Default for Layout {
         Self {
             left: DockState::new(DockSide::Left, true),
             right: DockState::new(DockSide::Right, true),
-            bottom: DockState::new(DockSide::Bottom, false),
             hidden: Vec::new(),
             rem_size: None,
         }
@@ -97,7 +92,6 @@ impl Layout {
         match side {
             DockSide::Left => &self.left,
             DockSide::Right => &self.right,
-            DockSide::Bottom => &self.bottom,
         }
     }
 
@@ -105,7 +99,6 @@ impl Layout {
         match side {
             DockSide::Left => &mut self.left,
             DockSide::Right => &mut self.right,
-            DockSide::Bottom => &mut self.bottom,
         }
     }
 
@@ -197,35 +190,17 @@ impl Layout {
         }
     }
 
-    pub fn load() -> Self {
-        layout_path()
-            .and_then(|path| std::fs::read(path).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+    pub fn load(cx: &App) -> Self {
+        LocalStorage::get(cx, STORAGE_KEY).unwrap_or_default()
     }
 
-    pub fn save(&self) {
-        let Some(path) = layout_path() else { return };
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        match serde_json::to_vec_pretty(self) {
-            Ok(bytes) => {
-                if let Err(e) = std::fs::write(&path, bytes) {
-                    log::warn!("saving layout to {}: {e}", path.display());
-                }
-            }
-            Err(e) => log::warn!("serialising layout: {e}"),
-        }
+    pub fn save(&self, cx: &mut App) {
+        LocalStorage::set(cx, STORAGE_KEY, self);
     }
 }
 
-fn layout_path() -> Option<PathBuf> {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-    Some(config.join("nerve-gpui").join("layout.json"))
-}
+/// The layout's key in [`LocalStorage`].
+const STORAGE_KEY: &str = "layout";
 
 #[cfg(test)]
 #[path = "tests/dock.rs"]

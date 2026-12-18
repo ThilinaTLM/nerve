@@ -1,9 +1,10 @@
 //! The panels the docks can hold.
 
+pub mod conversation_dialogs;
 pub mod conversations;
-pub mod details;
-pub mod logs;
+pub mod placeholders;
 
 pub use conversations::ConversationsPanel;
-pub use details::{ActivityPanel, DetailsPanel};
-pub use logs::LogsPanel;
+pub use placeholders::{
+    FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel, SearchPanel,
+};

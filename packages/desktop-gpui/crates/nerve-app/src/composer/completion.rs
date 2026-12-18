@@ -87,6 +87,26 @@ pub fn highlight_ranges(text: &str) -> Vec<Range<usize>> {
     ranges
 }
 
+/// Markdown quote lines (`> …`, up to three spaces of indent) outside code
+/// fences, as byte ranges without the line break.
+pub fn quote_ranges(text: &str) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut fenced = false;
+    let mut start = 0;
+    for line in text.split_inclusive('\n') {
+        let content = line.trim_end_matches(['\n', '\r']);
+        let trimmed = content.trim_start_matches(' ');
+        let indent = content.len() - trimmed.len();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            fenced = !fenced;
+        } else if !fenced && indent <= 3 && trimmed.starts_with('>') {
+            ranges.push(start..start + content.len());
+        }
+        start += line.len();
+    }
+    ranges
+}
+
 /// A recognised slash command.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SlashCommand {

@@ -1,28 +1,47 @@
 use gpui::{
     App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
-    rems,
+    prelude::FluentBuilder,
 };
 
-use crate::style::StyledExt;
+use crate::icon::{Icon, IconName};
+use crate::label::TextColor;
+use crate::style::{IconSize, StyledExt, TextRole};
 use crate::theme::ActiveTheme;
 
-/// The small uppercase caption above a group of rows, with an optional count.
+/// The muted caption above a group of rows (sentence case, as in the web
+/// app), with an optional leading icon and count.
 #[derive(IntoElement)]
 pub struct GroupLabel {
     label: SharedString,
+    icon: Option<IconName>,
     count: Option<usize>,
+    dense: bool,
 }
 
 impl GroupLabel {
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
+            icon: None,
             count: None,
+            dense: false,
         }
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     pub fn count(mut self, count: usize) -> Self {
         self.count = Some(count);
+        self
+    }
+
+    /// Tight padding for popover lists, where the label sits right above
+    /// its rows.
+    pub fn dense(mut self) -> Self {
+        self.dense = true;
         self
     }
 }
@@ -33,16 +52,21 @@ impl RenderOnce for GroupLabel {
         div()
             .h_flex()
             .gap_1p5()
-            .px_2()
-            .pt_2p5()
-            .pb_1()
-            .text_size(rems(0.6875))
-            .line_height(rems(1.))
+            .when(self.dense, |el| el.px_1p5().py_0p5())
+            .when(!self.dense, |el| el.px_2().pt_2p5().pb_1())
+            .text_role(TextRole::Ui)
             .text_color(muted)
+            .when_some(self.icon, |el, icon| {
+                el.child(
+                    Icon::new(icon)
+                        .size(IconSize::XSmall)
+                        .color(TextColor::Muted),
+                )
+            })
             .child(
                 div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(SharedString::from(self.label.to_uppercase())),
+                    .when(!self.dense, |el| el.font_weight(FontWeight::MEDIUM))
+                    .child(self.label),
             )
             .children(self.count.map(|n| n.to_string()))
     }

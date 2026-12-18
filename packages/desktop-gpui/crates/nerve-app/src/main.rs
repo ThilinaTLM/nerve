@@ -12,6 +12,9 @@
 mod actions;
 mod activity;
 mod composer;
+mod conversation_list;
+mod dev;
+mod local_storage;
 mod markdown;
 mod notifications;
 mod panels;
@@ -38,12 +41,17 @@ use nerve_client::{
 use nerve_ui::{Assets, Theme, ThemeId};
 
 use crate::actions::Quit;
+use crate::local_storage::LocalStorage;
+
+/// The theme's key in [`LocalStorage`].
+const THEME_KEY: &str = "theme";
 use crate::shell::workspace::Workspace;
 use crate::store::Store;
 
 struct Args {
     home: PathBuf,
-    theme: ThemeId,
+    /// `--theme`, which also becomes the stored theme.
+    theme: Option<ThemeId>,
     size: (f32, f32),
     /// Only connect to a running daemon.
     attach: bool,
@@ -63,7 +71,7 @@ fn parse_args() -> Result<Args> {
     let mut attach = false;
     let mut server_main = None;
     let mut daemon_env = Vec::new();
-    let mut theme = ThemeId::NerveDark;
+    let mut theme = None;
     let mut window_size = (1280., 840.);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -80,10 +88,10 @@ fn parse_args() -> Result<Args> {
             }
             "--theme" => {
                 let key = args.next().context("--theme needs a name")?;
-                theme = ThemeId::from_key(&key).with_context(|| {
+                theme = Some(ThemeId::from_key(&key).with_context(|| {
                     let names: Vec<_> = ThemeId::ALL.iter().map(|t| t.key()).collect();
                     format!("unknown theme {key}; one of {}", names.join(", "))
-                })?;
+                })?);
             }
             "--size" => {
                 let value = args.next().context("--size needs WxH")?;
@@ -164,14 +172,44 @@ fn repo_root() -> Result<PathBuf> {
 fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     let args = parse_args()?;
+    if std::env::var_os("NERVE_GPUI_MOTION_DEMO").is_some() {
+        return dev::motion_demo::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
+    if std::env::var_os("NERVE_GPUI_ISLAND_PREVIEW").is_some() {
+        return dev::island_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
+    if let Ok(mode) = std::env::var("NERVE_GPUI_MARKDOWN_SAMPLE") {
+        markdown::sample::run(&mode, args.theme, args.size);
+        return Ok(());
+    }
     let target = DaemonTarget::new(args.home.clone());
-    let (owned, daemon_exit) = start_daemon(&args, &target)?.unzip();
+    let fixture = dev::fixture::Fixture::from_env();
+    let (owned, daemon_exit) = match fixture {
+        Some(_) => (None, None),
+        None => start_daemon(&args, &target)?.unzip(),
+    };
     application().with_assets(Assets).run(move |cx: &mut App| {
         if let Err(e) = nerve_ui::load_fonts(cx) {
             log::error!("loading fonts: {e:#}");
         }
-        cx.set_global(Theme::new(args.theme));
+        dev::apply_motion_override(cx);
+        if let Some(fixture) = fixture {
+            dev::fixture::open(fixture, args.theme, args.size, cx);
+            return;
+        }
+        LocalStorage::init(&args.home, cx);
+        let theme = match args.theme {
+            Some(theme) => {
+                LocalStorage::set(cx, THEME_KEY, theme.key());
+                theme
+            }
+            None => LocalStorage::get::<String>(cx, THEME_KEY)
+                .and_then(|key| ThemeId::from_key(&key))
+                .unwrap_or(ThemeId::NerveDark),
+        };
+        cx.set_global(Theme::new(theme));
         nerve_ui::text_area::bind_keys(cx);
+        nerve_ui::prelude::bind_modal_keys(cx);
         actions::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_window_closed(|cx, _| {
@@ -202,7 +240,8 @@ fn main() -> Result<()> {
             },
             move |window, cx| {
                 let store = cx.new(|cx| Store::new(target, daemon_exit, cx));
-                cx.new(|cx| Workspace::new(store, window, cx))
+                let workspace = cx.new(|cx| Workspace::new(store, window, cx));
+                cx.new(|cx| dev::frame_stats::StatsRoot::new(workspace, cx))
             },
         )
         .detach_and_log_err(cx);

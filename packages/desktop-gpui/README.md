@@ -2,7 +2,7 @@
 
 An experimental native Nerve client built with Rust and [GPUI](https://gpui.rs), the UI framework behind Zed. It talks to the daemon over the same Nerve Protocol v1 the web app uses, so the daemon needs no changes. Like the Electron shell, it uses the home's running daemon or starts its own: `node packages/workbench-server/dist/main.js` in a delegated systemd scope on Linux, with `NERVE_SHUTDOWN_ON_STDIN_CLOSE=1`, so the daemon shuts down when the client exits.
 
-Scope so far: a workspace like the Electron app's (three docks of movable, resizable panels around conversation tabs), a live transcript, and the web app's prompt composer: agent profile, model and reasoning level, permissions, skills and sub-agent pickers; `/` commands and `@` mention completion; attachments (paths, pasted images); dictation; queued prompts; prompt suggestions; the Agents / Commands activity chips; and context usage with compaction. The layout and design system are described in [docs/design-system.md](docs/design-system.md); `docs/design-system-demo.html` is the HTML mock it was approved from.
+Scope so far: a workspace like the Electron app's (left and right docks of movable, resizable panels around conversation tabs; below 1024px the docks open as drawers), the native transcript ([proposal](../../docs/proposals/native-transcript.md): a virtual list with scroll control and an auto-hiding scrollbar, streamed Markdown with highlighted code, every tool view with details dialogs, tool folds, thoughts, notices, run activity, inline approvals, questions and plan reviews, and a context menu with Copy, Quote, Fork, Edit and Rewind; keyboard and screen-reader accessible), and the web app's prompt composer: agent profile, model and reasoning level, permissions, skills and sub-agent pickers; `/` commands and `@` mention completion; attachments (paths, pasted images); dictation; queued prompts; prompt suggestions; the Agents / Commands activity chips; and context usage with compaction. The layout and design system are described in [docs/design-system.md](docs/design-system.md); `docs/design-system-demo.html` is the HTML mock it was approved from.
 
 ```sh
 pnpm gpui:dev --slot 3                      # build, prepare data/storage-3, run (like `pnpm desktop:dev`)
@@ -47,16 +47,27 @@ Codegen relaxes the schema on purpose: it drops patterns, lengths and `additiona
 cargo run --release -p nerve-client --example smoke -- <nerve-home> --all
 ```
 
+## Local storage
+
+UI state that is fine to lose lives in `crates/nerve-app/src/local_storage.rs`, the client's `localStorage`: one JSON object per Nerve home in `$NERVE_HOME/gpui/local-storage.json` (`NERVE_GPUI_STORAGE` overrides the path). It holds the dock layout and UI size (`layout`), project visit times (`projects`), the theme (`theme`, set by `--theme`) and unsent composer text per conversation or project (`composer.drafts`, the newest 50). Values are typed with serde; a missing file, a file that is not JSON or a value that no longer deserialises reads as empty, and the next write replaces it. Writes are batched, atomic and flushed on quit. Keep anything critical in the daemon instead.
+
 ## Design system
 
 Tokens mirror [docs/ui/styling.md](../../docs/ui/styling.md): the surface ladder (`panel < background < card < popover`, `well` inset), `muted`/`border`/`input` as foreground mixes, tone colours with `subtle` (8%) and `strong` (40%) recipes, selection as a 12% brand tint, 13–16px type roles, and 28/24px controls. When a theme changes in `theme.css`, update `crates/nerve-ui/src/theme.rs`.
 
-Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucide icons (ISC). Monospace uses an installed Iosevka or a fallback, because the full font is too large to bundle.
+Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucide icons (ISC). Outfit has no italic design, so `scripts/slant-outfit.py` (`uv run packages/desktop-gpui/scripts/slant-outfit.py`) generates the `*Italic.ttf` faces from the upright ones with the web's synthetic 14° oblique; the license declares no Reserved Font Name, so they keep the family name under the same OFL. Monospace uses an installed Iosevka or a fallback, because the full font is too large to bundle.
 
 ## Known gaps
 
-- No text selection or copy in the transcript, and no approvals or question answering.
-- Composer: `@` mentions are highlighted text, not chips; skills and tools that are off are inserted without turning them on (the web's "Enable & insert"); the History view, quote-from-transcript and the compact (narrow) toolbar are not built. Dictation needs the ALSA dev headers to build (`libasound2-dev`).
+- Transcript text cannot be selected (Copy and Quote act on whole messages), and there is no Read aloud; both are follow-ups: [Native file viewer and text selection](../../docs/proposals/native-file-viewer.md), [Native read aloud](../../docs/proposals/native-read-aloud.md). Tool paths open in the system's handler, not a file viewer.
+- Tab reaches only the transcript rows on screen (the list is virtual) and does not scroll a partly hidden control into view; Page Up/Down from the transcript move to the rest. A file path in a tool header is a mouse target only (gpui text has no inline focusable ranges); the card's details dialog shows it.
+- The composer misses the web's "Updated profile available" notice and "Apply updated profile" action, and its toolbar overlaps itself when the centre is narrower than about 30rem (both docks open at 1024px).
+- Only the Conversations panel is built; Files, Search, Launches, Git Changes, Pull Requests and Scratch Notes hold their dock slots and show "Coming soon".
+- Conversations panel: unseen results ("Finished") are tracked per session from live changes only, as on the web, and only the active tab counts as seen (window focus is not checked). The current repository for reference tags comes from the project folder's `origin` in `.git/config`.
+- Composer: `@` mentions are highlighted text, not chips; quoted lines are tinted but keep their `>` marker; the dictation chip sits before the text, not at the caret; skills and tools that are off are inserted without turning them on (the web's "Enable & insert"); the History view, quote-from-transcript and the compact (narrow) toolbar are not built. Dictation needs the ALSA dev headers to build (`libasound2-dev`).
+- Background commands in the activity island's Commands list and on task notices don't open an output tab yet: [Native command tabs](../../docs/proposals/native-command-tabs.md).
 - The open conversation is the only subscribed stream. Other conversations update through `conversation.changed` notices.
 - The composer does not yet scroll its caret into view once it grows past its maximum height.
 - The owned daemon is not restarted after a crash or checked for a version match; the window shows that it stopped.
+
+Accepted differences from the web (GPUI-native on purpose): controls are 22px (Small) and chips 18px, below the 24px target size, as the design system's density (the audit's `small-target`); the activity island marks a failed agent or command with a dot; the model trigger shows a generic icon when no model is selected; the context menu also opens from the keyboard (Shift+F10, Menu key); docks become drawers below 1024px rather than the web's slide-over panels with their own header; the plan card has no "Choose model & implement" action (change the model in the composer, then Accept & Implement).

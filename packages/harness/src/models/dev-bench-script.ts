@@ -21,6 +21,8 @@ export interface DevBenchTurn {
 export const DEV_BENCH_DEFAULT_DIR = "qa-sandbox-bench-scripted";
 /** A scratch folder with this prefix in the prompt selects the burst script. */
 export const DEV_BENCH_BURST_PREFIX = "qa-sandbox-burst-";
+/** This prefix selects the interactive script (questions, then a command). */
+export const DEV_BENCH_ASK_PREFIX = "qa-sandbox-ask-";
 
 const FILLER = [
   "Let me think about how the pieces fit together before changing anything.",
@@ -325,8 +327,79 @@ export function buildDevBurstScript(dir: string): DevBenchTurn[] {
   ];
 }
 
+/**
+ * Interaction QA: a two-question ask_user (options, context, recommendation
+ * and free text), a single-question one with options, then a command that
+ * needs approval under an asking permission set.
+ */
+export function buildDevAskScript(dir: string): DevBenchTurn[] {
+  return [
+    {
+      thinking: pad("A few decisions are the user's to make.", 300, 0),
+      text: "Two questions before I start.",
+      tools: [
+        {
+          name: "ask_user",
+          args: {
+            questions: [
+              {
+                id: "storage",
+                question: "Where should the todo list be **stored**?",
+                context:
+                  "The CLI keeps its items between runs. A JSON file is simplest; SQLite handles concurrent writers.",
+                recommendation: "JSON, since one user runs it at a time.",
+                options: [
+                  {
+                    label: "JSON file",
+                    description: "One file next to the script.",
+                    recommended: true,
+                  },
+                  { label: "SQLite", description: "A small database file." },
+                ],
+              },
+              {
+                id: "name",
+                question: "What should the command be called?",
+              },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      thinking: pad("One more choice, with options only.", 300, 1),
+      text: "And one more.",
+      tools: [
+        {
+          name: "ask_user",
+          args: {
+            questions: [
+              {
+                id: "tests",
+                question: "Should I add unit tests?",
+                options: [{ label: "Yes" }, { label: "No" }],
+              },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      thinking: pad("Create the folder; this command needs approval.", 300, 2),
+      text: `Creating ${dir}.`,
+      tools: [{ name: "bash", args: { command: `mkdir -p /tmp/${dir}` } }],
+    },
+    {
+      thinking: pad("Done.", 200, 3),
+      text: "All questions answered and the folder exists.",
+      tools: [],
+    },
+  ];
+}
+
 /** The script a run follows, chosen by the scratch folder named in its prompt. */
 export function buildDevScript(dir: string): DevBenchTurn[] {
+  if (dir.startsWith(DEV_BENCH_ASK_PREFIX)) return buildDevAskScript(dir);
   return dir.startsWith(DEV_BENCH_BURST_PREFIX)
     ? buildDevBurstScript(dir)
     : buildDevBenchScript(dir);

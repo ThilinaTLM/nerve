@@ -5,7 +5,11 @@
 
 mod chips;
 mod completions;
+mod edit;
+mod island;
 mod pickers;
+
+pub use self::edit::EditTarget;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -13,18 +17,27 @@ use std::time::Duration;
 use gpui::{
     App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable, HighlightStyle,
     InteractiveElement, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render,
-    StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, div,
+    ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, div,
     prelude::FluentBuilder, px, rems,
 };
 use nerve_client::DaemonTarget;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
+pub(crate) use self::chips::{island_frame, latest_segment};
 use self::completions::CompletionPopup;
+pub(crate) use self::island::{
+    AgentEntry, AgentState, CommandEntry, HeaderActions, HeaderLayout, HeaderModel, Section,
+    SuggestionEntry, render_header,
+};
 use self::pickers::Pickers;
-use crate::composer::completion::{SlashCommand, highlight_ranges, parse_slash, path_reference};
+use crate::composer::completion::{
+    SlashCommand, highlight_ranges, parse_slash, path_reference, quote_ranges,
+};
+use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
 use crate::store::{Connection, Store};
+use crate::views::transcript::LatestLink;
 use crate::voice::VoiceRecorder;
 
 /// The floating panel that is open, if any.
@@ -36,8 +49,8 @@ enum Panel {
     Skills,
     Agents,
     Context,
-    ActivityAgents,
-    ActivityCommands,
+    /// An island list (agents, commands) or the suggestions overflow.
+    Activity(Section),
 }
 
 enum Voice {
@@ -63,6 +76,8 @@ pub struct Composer {
     /// Token start the user dismissed with Escape; stays closed until it changes.
     completion_dismissed: Option<usize>,
     completion_task: Option<Task<()>>,
+    completion_scroll: ScrollHandle,
+    input_scroll: ScrollHandle,
     voice: Voice,
     /// Attachments being uploaded.
     uploading: usize,
@@ -70,6 +85,15 @@ pub struct Composer {
     target: Option<Target>,
     was_busy: bool,
     daemon: DaemonTarget,
+    /// The active transcript's "Jump to latest" state, set by the workspace.
+    latest: Option<(Entity<LatestLink>, Subscription)>,
+    /// The "Jump to latest" segment is rendered (shown, or sliding out).
+    latest_mounted: bool,
+    /// Older settled rows of the open island list are unfolded.
+    show_folded: bool,
+    header_layout: std::rc::Rc<HeaderLayout>,
+    /// A sent message being edited (`edit.rs`); its text replaces the draft.
+    edit: Option<EditTarget>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -107,12 +131,19 @@ impl Composer {
             completion: None,
             completion_dismissed: None,
             completion_task: None,
+            completion_scroll: ScrollHandle::new(),
+            input_scroll: ScrollHandle::new(),
             voice: Voice::Idle,
             uploading: 0,
             error: None,
             target: None,
             was_busy: false,
             daemon,
+            latest: None,
+            latest_mounted: false,
+            show_folded: false,
+            header_layout: Default::default(),
+            edit: None,
             _subscriptions: subscriptions,
         };
         this.sync_target(cx);
@@ -135,6 +166,22 @@ impl Composer {
             .or_else(|| store.selected_project.clone())
     }
 
+    /// Follows the active transcript's "Jump to latest" (the workspace calls
+    /// this when the active tab changes).
+    pub fn set_latest(&mut self, latest: Option<Entity<LatestLink>>, cx: &mut Context<Self>) {
+        let current = self.latest.as_ref().map(|(l, _)| l.entity_id());
+        if current == latest.as_ref().map(|l| l.entity_id()) {
+            return;
+        }
+        // A new conversation does not inherit the previous one's exit.
+        self.latest_mounted = false;
+        self.latest = latest.map(|latest| {
+            let observe = cx.observe(&latest, |_, _, cx| cx.notify());
+            (latest, observe)
+        });
+        cx.notify();
+    }
+
     fn conversation_id(&self) -> Option<&str> {
         match &self.target {
             Some(Target::Conversation(id)) => Some(id),
@@ -155,9 +202,18 @@ impl Composer {
         let project = self.project_id(cx);
         if target != self.target {
             self.target = target.clone();
+            // An edit belongs to its conversation's tab.
+            self.edit = None;
             self.panel = None;
             self.completion = None;
             self.error = None;
+            // Each conversation and project draft keeps its own unsent text.
+            let text = target
+                .as_ref()
+                .and_then(|t| drafts::load(t, cx))
+                .unwrap_or_default();
+            self.input
+                .update(cx, |input, cx| input.load_document(text, cx));
         }
         // A finished turn can change what is worth suggesting (git state).
         if self.was_busy && !busy {
@@ -189,6 +245,12 @@ impl Composer {
         match event {
             TextAreaEvent::Submit => self.send(window, cx),
             TextAreaEvent::Changed => {
+                if let Some(target) = self.target.clone()
+                    && self.edit.is_none()
+                {
+                    let text = self.input.read(cx).text().to_string();
+                    drafts::save(&target, &text, cx);
+                }
                 self.update_highlights(cx);
                 self.update_completion(cx);
                 cx.notify();
@@ -210,10 +272,17 @@ impl Composer {
             background_color: Some(c.info.background),
             ..Default::default()
         };
-        let ranges = highlight_ranges(self.input.read(cx).text());
-        self.input.update(cx, |input, cx| {
-            input.set_highlights(ranges.into_iter().map(|r| (r, style)).collect(), cx)
-        });
+        // Quotes as in the web editor: muted text on the hover tint.
+        let quote = HighlightStyle {
+            color: Some(c.text.muted),
+            background_color: Some(c.ghost.hover),
+            ..Default::default()
+        };
+        let text = self.input.read(cx).text();
+        let mut highlights: Vec<_> = quote_ranges(text).into_iter().map(|r| (r, quote)).collect();
+        highlights.extend(highlight_ranges(text).into_iter().map(|r| (r, style)));
+        self.input
+            .update(cx, |input, cx| input.set_highlights(highlights, cx));
     }
 
     // --- availability --------------------------------------------------------
@@ -288,6 +357,9 @@ impl Composer {
 
     /// Sends the composer text, or runs it as a slash command.
     fn submit(&mut self, cx: &mut Context<Self>) {
+        if self.submit_edit(cx) {
+            return;
+        }
         let text = self.input.read(cx).text().trim().to_string();
         if text.is_empty() || !self.can_edit(cx) {
             return;
@@ -370,6 +442,22 @@ impl Composer {
             format!("{current}\n\n{text}")
         };
         self.set_text(next, window, cx);
+    }
+
+    /// Quotes a message in the composer (the web's `quoteInComposer`): the
+    /// Markdown blockquote goes after the current text, a blank line apart,
+    /// with the caret on a fresh paragraph below it.
+    pub fn quote(&mut self, quoted: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if quoted.is_empty() {
+            return;
+        }
+        let current = self.input.read(cx).text().trim_end().to_string();
+        let prefix = if current.is_empty() {
+            String::new()
+        } else {
+            format!("{current}\n\n")
+        };
+        self.set_text(format!("{prefix}{quoted}\n\n"), window, cx);
     }
 
     // --- attachments ---------------------------------------------------------
@@ -544,6 +632,7 @@ impl Composer {
             return;
         }
         self.panel = Some(panel);
+        self.show_folded = false;
         self.completion = None;
         if panel == Panel::Context
             && let Some(id) = self.conversation_id().map(str::to_string)
@@ -610,12 +699,17 @@ impl Render for Composer {
         let edge = match pending_kind.as_deref() {
             Some("approval") | Some("plan_review") => c.warning.border,
             Some(_) => c.info.border,
+            None if self.edit.is_some() => c.info.fg,
             None if planning => c.info.fg,
-            None if focused => c.border.focused,
+            None if focused => c.text.accent,
             None => c.border.default,
         };
         let error = self.error.clone().or(store_error);
-        let send_label = if recording {
+        let max_height =
+            (window.viewport_size().height * 0.4).min(rems(20.).to_pixels(window.rem_size()));
+        let send_label = if self.edit.is_some() {
+            "Send edited message"
+        } else if recording {
             "Transcribe and send prompt"
         } else if busy {
             "Queue prompt"
@@ -623,11 +717,19 @@ impl Render for Composer {
             "Send prompt"
         };
 
+        let divider = || {
+            div()
+                .flex_none()
+                .mx_0p5()
+                .h(rems(1.))
+                .w(px(1.))
+                .bg(c.border.default)
+        };
         let toolbar = h_flex()
             .w_full()
             .gap_0p5()
-            .px_1()
-            .pb_1()
+            .px_1p5()
+            .pb_1p5()
             .items_center()
             .child(
                 IconButton::new(
@@ -635,55 +737,91 @@ impl Render for Composer {
                     IconName::Paperclip,
                     "Attach images or files",
                 )
+                .size(ControlSize::Large)
+                .icon_size(IconSize::Large)
                 .disabled(!can_edit)
                 .on_click(cx.listener(|this, _, _, cx| this.attach(cx))),
             )
-            .child(div().mx_0p5().h(rems(0.875)).w(px(1.)).bg(c.border.default))
-            .children(self.render_pickers(can_edit, window, cx))
-            .child(div().flex_1())
+            .child(divider())
+            // The pickers give way (clipped) before the send button does on
+            // narrow panes; the web's compact toolbar is not built yet.
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .gap_0p5()
+                    .children(self.render_pickers(can_edit, window, cx)),
+            )
             .children(self.render_context_badge(window, cx))
-            .child(div().mx_0p5().h(rems(0.875)).w(px(1.)).bg(c.border.default))
+            .child(divider())
             .child(self.render_mic(can_edit, cx))
             .when(stoppable, |el| {
                 el.child(
                     IconButton::new("composer-stop", IconName::Square, "Stop")
-                        .style(ButtonStyle::SolidDestructive)
+                        .style(ButtonStyle::Tinted(Tone::Destructive))
+                        .size(ControlSize::Large)
+                        .icon_size(IconSize::Large)
                         .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
                 )
             })
             .child(
                 IconButton::new("composer-send", IconName::ArrowUp, send_label)
                     .style(ButtonStyle::Solid)
+                    .size(ControlSize::Large)
+                    .icon_size(IconSize::Large)
                     .disabled(!can_send)
                     .on_click(
                         cx.listener(|this, _: &ClickEvent, window, cx| this.send(window, cx)),
                     ),
             );
 
+        let header = self.render_header(can_edit, window, cx);
+        let floating = header.as_ref().is_some_and(|h| h.floating);
         let surface = v_flex()
             .id("composer-surface")
             .w_full()
             .rounded_lg()
             .border_1()
             .border_color(edge)
-            .bg(c.surface.elevated)
+            .bg(c.surface.card)
             .shadow_sm()
+            .children(self.render_edit_band(cx))
             .child(
                 div()
-                    .id("composer-scroll")
-                    .px_2p5()
-                    .pt_2()
-                    .pb_1()
-                    .min_h(rems(2.25))
-                    .max_h(rems(16.))
-                    .cursor_text()
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        window.focus(&this.input.focus_handle(cx), cx)
-                    }))
-                    .overflow_y_scroll()
-                    .text_role(TextRole::Body)
-                    .text_color(c.text.default)
-                    .child(self.input.clone()),
+                    .relative()
+                    .child(
+                        div()
+                            .id("composer-scroll")
+                            .px_3()
+                            .pt_2p5()
+                            .pb_1p5()
+                            // As in the web: about three lines tall when empty,
+                            // growing to 40% of the window (at most 20rem).
+                            .min_h(rems(5.75))
+                            .max_h(max_height)
+                            .cursor_text()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                window.focus(&this.input.focus_handle(cx), cx)
+                            }))
+                            .overflow_y_scroll()
+                            .track_scroll(&self.input_scroll)
+                            .text_role(TextRole::Body)
+                            .text_color(c.text.default)
+                            .child(match self.render_dictation_chip(cx) {
+                                Some(chip) => h_flex()
+                                    .items_start()
+                                    .gap_1()
+                                    .child(chip)
+                                    .child(div().flex_1().min_w_0().child(self.input.clone()))
+                                    .into_any_element(),
+                                None => self.input.clone().into_any_element(),
+                            }),
+                    )
+                    .child(Scrollbar::new(
+                        "composer-scrollbar",
+                        self.input_scroll.clone(),
+                    )),
             )
             .when(self.uploading > 0, |el| {
                 el.child(
@@ -705,12 +843,19 @@ impl Render for Composer {
             .pb_2p5()
             .bg(c.surface.editor)
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
+            // Escape the editor did not use leaves edit mode.
+            .when(self.edit.is_some(), |el| {
+                el.on_action(
+                    cx.listener(|this, _: &nerve_ui::text_area::Escape, window, cx| {
+                        this.cancel_edit(window, cx)
+                    }),
+                )
+            })
             .child(
                 v_flex()
                     .w_full()
                     .gap_1p5()
                     .children(self.render_queue(cx))
-                    .child(self.render_header(can_edit, window, cx))
                     .when_some(error, |el, error| {
                         el.child(
                             h_flex()
@@ -736,7 +881,13 @@ impl Render for Composer {
                                 ),
                         )
                     })
-                    .child(surface),
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .when(!floating, |el| el.gap_1p5())
+                            .children(header.map(|h| h.row))
+                            .child(surface),
+                    ),
             )
             .children(self.render_completion(window, cx))
     }

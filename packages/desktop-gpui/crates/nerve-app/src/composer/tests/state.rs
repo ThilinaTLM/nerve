@@ -19,3 +19,36 @@ fn parses_profile_entries() {
     .unwrap();
     assert!(ok.error.is_none() && ok.usable_by_lead && !ok.usable_by_subagent);
 }
+
+fn model(provider: &str, id: &str, faux: bool) -> ModelInfo {
+    serde_json::from_value(json!({
+        "provider": provider, "modelId": id, "name": id, "api": "test",
+        "reasoning": false, "input": ["text"], "contextWindow": 1000,
+        "maxOutputTokens": 100, "faux": faux, "label": id,
+        "supportedThinkingLevels": [], "defaultThinkingLevel": "off"
+    }))
+    .unwrap()
+}
+
+#[test]
+fn offers_keyless_dev_models_outside_the_scope() {
+    let models = [
+        model("anthropic", "opus", false),
+        model("openai", "gpt", false),
+        model("nerve-dev", "scripted-bench", true),
+    ];
+    let configured: HashSet<String> = ["anthropic".to_string(), "openai".to_string()].into();
+    let scoped = [ModelRef {
+        provider: "anthropic".into(),
+        model_id: "opus".into(),
+    }];
+    let ids = |list: Vec<&ModelInfo>| list.iter().map(|m| m.model_id.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        ids(usable_models(&models, Some(&configured), &scoped)),
+        ["opus", "scripted-bench"]
+    );
+    assert_eq!(
+        ids(usable_models(&models, Some(&HashSet::new()), &[])),
+        ["scripted-bench"]
+    );
+}

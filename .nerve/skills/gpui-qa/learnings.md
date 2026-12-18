@@ -20,7 +20,7 @@ that no longer matches what you see.
 
 ## Docks and panels
 
-- **Rail tabs are `page tab` named after the panel** (`page tab=Activity`);
+- **Rail tabs are `page tab` named after the panel** (`page tab=Files`);
   right-click one (`click … --button 3`) for the move/hide menu. Dropping a
   tab with `drag` onto another rail tab inserts before it; onto a closed
   dock's edge (e.g. `1265,300` at 1280 wide) opens that dock.
@@ -56,6 +56,14 @@ that no longer matches what you see.
 - **The mic fails under Xvfb** (no ALSA device): "Could not start the
   microphone" is expected; dictation needs a real desktop. The attach
   button opens a portal file dialog, which Xvfb lacks. (confirmed 2026-12-17)
+- **The header row (suggestions, activity island) has a daemon-free
+  preview:** export `NERVE_GPUI_ISLAND_PREVIEW=1` and start with `--home`
+  holding `{}` as `daemon.json` (as the fixture). Buttons at the top switch
+  states (`button=Many`, `button=Sub-agent`, `button=Latest only`); island
+  triggers are `button:Agents:` / `button:Commands:`, the suggestion
+  overflow `button~more suggested|Suggested prompts`. Clicks only log, so
+  nothing runs. Resize below ~560 px of row width for the compact island.
+  (confirmed 2026-12-18)
 - **Prompt suggestions depend on the project's git state:** the nerve
   project shows "Commit N changes" / "Create a PR"; a clean project shows
   none. (confirmed 2026-12-17)
@@ -70,5 +78,42 @@ that no longer matches what you see.
 - **Closing every tab** (`button=Close New conversation`, then each
   conversation's `Close <title>`) shows the empty centre with shortcut hints
   and no composer. (confirmed 2026-12-17)
-- **Sessions have a temporary HOME**, so `~` paths in the projects picker show
-  the session home, and project visit memory starts empty. (confirmed 2026-12-17)
+- **Sessions have a temporary HOME and their own local storage**, so `~` paths
+  in the projects picker show the session home, and layout, project visits and
+  composer drafts start empty. To check that state survives a restart, export
+  `NERVE_GPUI_STORAGE=<file>` before both `start`s; the driver's `--theme`
+  always overwrites the stored theme. (confirmed 2026-12-17)
+
+## Markdown sample (`NERVE_GPUI_MARKDOWN_SAMPLE`)
+
+- **No daemon needed, but `start` still wants a `daemon.json`:** export
+  `NERVE_GPUI_MARKDOWN_SAMPLE=1` (`=stream` streams and restarts after 3 s)
+  and pass `--home` a scratch dir under `.nerve/tmp/` holding `{}` as
+  `daemon.json`. Code-block Copy buttons are `button=Copy code` (hidden
+  until hovered); links are not in the tree, so click them as `X,Y`. A
+  `PATH` with a stub `xdg-open` that logs its arguments shows which link
+  opened. The web counterpart is the gitignored design-lab wireframe
+  `/dev/wireframes/markdown-parity` (local only; `?theme=`, `?scale=0.866667` for GPUI's
+  13px body, `?stream=1`). (confirmed 2026-12-18)
+
+## Transcript and its fixture (`NERVE_GPUI_FIXTURE=N`)
+
+- **The fixture needs no daemon** but `start` wants a `--home` holding `{}`
+  as `daemon.json` (as the Markdown sample). Its window is the transcript
+  over a strip with the composer's activity island, so `button=Jump to
+latest` appears there after a wheel up. The scrollbar lingers only 1 s,
+  and `shot` after an action can land after it has faded: `record` the
+  action and read the lane (rightmost 8 px) from the frames instead.
+  (confirmed 2026-12-18)
+- **Tool folds have a daemon-free run:** add `NERVE_GPUI_FIXTURE_FOLDS=steady`
+  (or `burst`, `slow`) to the fixture; it repeats a scripted run of eight
+  calls that absorb into a fold at the live pace and drain after the run.
+  It follows the tail, so fold headers move: `scroll --dy -3` first, then
+  `hover`/`click` by `X,Y` from a fresh `tree`. (confirmed 2026-12-18)
+- **Keyboard checks work in the fixture and the island preview:** both bind
+  Tab, Shift+Tab and Escape as the workspace does. After `key Tab`, read
+  `[focused]` from `--json tree`; only rows on screen are tab stops (the list
+  is virtual). Shift+F10 opens the focused row's context menu. The
+  fixture's ask_user cards are not interactive (no form host): check
+  answer fields on a live conversation that awaits input.
+  (confirmed 2026-12-18)

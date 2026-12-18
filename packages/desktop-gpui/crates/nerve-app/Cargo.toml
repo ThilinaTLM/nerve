@@ -27,3 +27,19 @@ chrono = { version = "0.4", default-features = false, features = [
 pulldown-cmark = { version = "0.13", default-features = false }
 env_logger = "0.11"
 cpal = "0.18.2"
+# Syntax highlighting (one `tree-sitter` for all grammars; they only share
+# `tree-sitter-language`).
+tree-sitter = "0.27"
+tree-sitter-highlight = "0.27"
+tree-sitter-bash = "0.25"
+tree-sitter-css = "0.25"
+tree-sitter-diff = "0.1"
+tree-sitter-html = "0.23"
+tree-sitter-javascript = "0.25"
+tree-sitter-json = "0.24"
+tree-sitter-md = "0.5"
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
+tree-sitter-typescript = "0.23"
+tree-sitter-xml = "0.7"
+tree-sitter-yaml = "0.7"

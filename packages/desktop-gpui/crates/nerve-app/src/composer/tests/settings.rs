@@ -51,3 +51,10 @@ fn clamps_thinking_levels() {
     assert_eq!(Max.clamp_to(&[]), Off);
     assert_eq!(Low.clamp_to(&[Off, Low]), Low);
 }
+
+#[test]
+fn provider_names_match_the_web() {
+    assert_eq!(provider_display_name("openai"), "OpenAI");
+    assert_eq!(provider_display_name("my-custom_ai"), "My Custom AI");
+    assert_eq!(provider_display_name("aws-oauth"), "AWS OAuth");
+}
