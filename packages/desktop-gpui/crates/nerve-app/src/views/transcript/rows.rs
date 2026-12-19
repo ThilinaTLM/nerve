@@ -81,6 +81,7 @@ pub fn render_row(
             parts,
             *streaming,
             *redacted,
+            true,
             &mut state.message,
             &ctx.settled,
             window,

@@ -27,13 +27,13 @@ Assistant replies link to local files, often at a line. The web app opens them i
 
 - Editing files.
 - The Files panel tree. It is a separate milestone; the viewer only needs a path.
-- Selection across rows of the transcript. Selection stays within one row, as a first step.
 
 ## Design
 
 ### Text selection (`nerve-ui`)
 
 - **Primitive:** a `Selectable` text element for read-only content, built from `TextArea`'s selection model (anchor and head offsets, hit testing on shaped lines, drag, double-click word, triple-click line, Copy). Zed's `markdown` crate is the reference for multi-block selection.
+- **Across rows (built for the transcript):** selection spans rows, as the browser's does on the web. Anchor and head are `(row key, text slot, source byte offset)` held by the owner, never element references, so they survive virtual-list recycling, scrolling and streaming (which only appends). Each painted `Selectable` text registers its layout, bounds and a rendered-to-source `SourceMap` in a per-frame `Host`; a pointer position snaps to the nearest registered text (by y, then x). A `PointerLayer` listens at window level (drag outside keeps working), a drag threshold keeps links, buttons and the context menu working, a drag near the list edge auto-scrolls, double click selects a word and triple click a block, Escape or a click clears. Copy gives Markdown for blocks that are fully selected and plain text for the rest, rows joined by blank lines (`selection-markdown.ts`); the context menu gets Copy selection and Quote selection. The model, `SourceMap`, hit testing and `Selectable` are in `nerve_ui::selection`; the viewer reuses them with the file's lines as one row.
 - **Scopes:**
   - a code document in the viewer, with selection across lines;
   - a `MarkdownDoc` row in the transcript, with selection across its blocks.

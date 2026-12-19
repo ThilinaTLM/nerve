@@ -83,6 +83,11 @@ impl RowCache {
         }));
     }
 
+    /// The state of the row with `key`, if it has been shown.
+    pub fn get(&self, key: &RowKey) -> Option<&RowState> {
+        self.states.get(key)
+    }
+
     /// The row's state, brought up to the row's version.
     pub fn state(&mut self, row: &Row) -> &mut RowState {
         let state = self.states.entry(row.key.clone()).or_insert(RowState {

@@ -305,3 +305,30 @@ fn a_blank_tool_error_has_nothing_to_copy() {
     assert_eq!(labels(&lines), ["Copy content"]);
     assert!(find(&lines, "Copy content").unwrap().disabled);
 }
+
+#[test]
+fn a_selection_adds_copy_and_quote_in_front() {
+    let lines = with_selection(
+        menu_model(&user_target(), idle()),
+        Some("part of it\nsecond line".into()),
+    );
+    assert_eq!(
+        &labels(&lines)[..4],
+        ["Copy selection", "Quote selection", "---", "Copy content"]
+    );
+    assert_eq!(
+        find(&lines, "Quote selection").unwrap().action,
+        MenuAction::Quote("> part of it\n> second line".into())
+    );
+    assert_eq!(
+        find(&lines, "Copy selection").unwrap().action,
+        MenuAction::CopyContent("part of it\nsecond line".into())
+    );
+}
+
+#[test]
+fn no_selection_leaves_the_menu_as_it_is() {
+    let lines = menu_model(&user_target(), idle());
+    assert_eq!(with_selection(lines.clone(), None), lines);
+    assert_eq!(with_selection(lines.clone(), Some("  \n".into())), lines);
+}

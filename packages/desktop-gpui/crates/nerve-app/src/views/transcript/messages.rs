@@ -255,6 +255,9 @@ pub struct MessageState {
     skin: CrossfadeState<bool>,
     /// A thinking group that streamed in this session starts open.
     streamed: bool,
+    /// A thinking group's text is on screen (its thought is open): what a
+    /// selection can cover.
+    pub shown: bool,
     /// Shown as a member of a tool fold: no padding of its own, the fold
     /// spaces its members (`ThinkingGroup` with `onCollapsedChange`).
     pub in_fold: bool,
@@ -279,6 +282,7 @@ fn streamed_markdown(
     text: &str,
     streaming: bool,
     thinking: bool,
+    slot: Option<u32>,
     window: &mut Window,
     cx: &App,
 ) -> Option<AnyElement> {
@@ -304,16 +308,18 @@ fn streamed_markdown(
         RenderOptions {
             stream: Some(frame.decor),
             thinking,
+            slot,
         },
         cx,
     ))
 }
 
 /// Options for an unpaced document: the caret while it streams.
-fn stream_options(streaming: bool, thinking: bool) -> RenderOptions {
+fn stream_options(streaming: bool, thinking: bool, slot: Option<u32>) -> RenderOptions {
     RenderOptions {
         stream: streaming.then(|| StreamDecor::new(Vec::new(), true)),
         thinking,
+        slot,
     }
 }
 
@@ -343,13 +349,14 @@ pub fn assistant_text(
             text,
             streaming,
             false,
+            Some(0),
             window,
             cx,
         )
         .unwrap_or_else(|| {
             state
                 .markdown(version, text, streaming)
-                .render_with(stream_options(streaming, false), cx)
+                .render_with(stream_options(streaming, false, Some(0)), cx)
         })
     });
     let actions = !streaming && !text.trim().is_empty();
@@ -526,6 +533,7 @@ pub fn thinking_group(
     parts: &[String],
     streaming: bool,
     redacted: bool,
+    select: bool,
     state: &mut MessageState,
     settled: &super::rows::Settled,
     window: &mut Window,
@@ -557,6 +565,7 @@ pub fn thinking_group(
     );
     let ThoughtFold { open, closing } = *fold.read(cx);
     let mounted = streaming || open || closing;
+    state.shown = mounted;
 
     let mut steps: Vec<AnyElement> = Vec::new();
     if mounted {
@@ -566,16 +575,15 @@ pub fn thinking_group(
                 steps.push(redacted_step(is_live, cx));
                 continue;
             }
+            let slot = select.then_some(ix as u32);
             let paced = if is_live {
-                streamed_markdown(&mut state.stream, part, true, true, window, cx)
+                streamed_markdown(&mut state.stream, part, true, true, slot, window, cx)
             } else {
                 None
             };
-            steps.push(
-                paced.unwrap_or_else(|| {
-                    state.parts[ix].render_with(stream_options(is_live, true), cx)
-                }),
-            );
+            steps.push(paced.unwrap_or_else(|| {
+                state.parts[ix].render_with(stream_options(is_live, true, slot), cx)
+            }));
         }
     }
     let content = v_flex()
@@ -817,7 +825,7 @@ pub fn user_bubble(
                 .bg(c.surface.chrome)
                 .opacity(1. - delivered),
         )
-        .child(div().relative().min_w_0().child(text.to_string()))
+        .child(div().relative().min_w_0().child(plain_text(text, cx)))
         .when_some(queued, |el, queued| {
             el.child(queued_actions(group.clone(), queued, window, cx))
         });
@@ -827,6 +835,24 @@ pub fn user_bubble(
         .py(ENTRY_PADDING)
         .child(bubble)
         .into_any_element()
+}
+
+/// `text` as selectable plain text: slot 0 of the row being built.
+fn plain_text(text: &str, cx: &App) -> AnyElement {
+    let styled = gpui::StyledText::new(text.to_string());
+    let Some(slot) = nerve_ui::selection::TextSlot::current(cx, 0) else {
+        return styled.into_any_element();
+    };
+    let layout = styled.layout().clone();
+    nerve_ui::selection::Selectable::new(
+        styled.into_any_element(),
+        layout,
+        slot,
+        nerve_ui::selection::TextKind::Prose,
+        text.to_string(),
+        nerve_ui::selection::SourceMap::identity(text.len(), 0),
+    )
+    .into_any_element()
 }
 
 /// Height of the floating action bar, so it can straddle the bubble's top

@@ -21,8 +21,10 @@ pub mod icon;
 pub mod label;
 pub mod motion;
 pub mod provider_icon;
+pub mod selection;
 pub mod style;
 pub mod text_area;
+pub mod text_units;
 pub mod theme;
 pub mod window_frame;
 
