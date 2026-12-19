@@ -33,8 +33,10 @@ fn main() {
 
 /// Runs the export script with the repository's `tsx`.
 fn export_schema(contracts: &Path, schema_path: &Path) {
-    // tsx is a root devDependency, hoisted to the root node_modules.
-    let tsx = contracts.join("../../node_modules/.bin/tsx");
+    // tsx is a root devDependency, hoisted to the root node_modules. Run its
+    // CLI script with Node: `.bin/tsx` is a shell script, which Windows
+    // cannot execute directly.
+    let tsx = contracts.join("../../node_modules/tsx/dist/cli.mjs");
     if !tsx.exists() {
         panic!(
             "{} is missing: install Node and run `pnpm install` at the repository root \
@@ -42,7 +44,8 @@ fn export_schema(contracts: &Path, schema_path: &Path) {
             tsx.display()
         );
     }
-    let status = Command::new(&tsx)
+    let status = Command::new("node")
+        .arg(&tsx)
         .arg("scripts/export-native-client-schema.ts")
         .arg(schema_path)
         .current_dir(contracts)
