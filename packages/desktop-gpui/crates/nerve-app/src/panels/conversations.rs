@@ -257,6 +257,7 @@ impl ConversationsPanel {
                 IconName::Settings,
                 "Conversation settings",
             )
+            .size(ControlSize::Medium)
             .selected(open)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.settings_open = !this.settings_open;
@@ -311,9 +312,11 @@ impl ConversationsPanel {
         h_flex()
             .mx_2()
             .mb_1p5()
-            .h(ControlSize::Medium.height())
-            .px_2()
-            .gap_1p5()
+            .h(ControlSize::Large.height())
+            // The web's icon at 8px inside the field and the text at 28px.
+            .pl(rems(0.4375))
+            .pr_2()
+            .gap(rems(0.4375))
             .rounded(radius::MD)
             .border_1()
             .border_color(c.border.input)
@@ -321,7 +324,7 @@ impl ConversationsPanel {
             .text_color(c.text.default)
             .child(
                 Icon::new(IconName::Search)
-                    .size(IconSize::Small)
+                    .size(IconSize::Medium)
                     .color(TextColor::Muted),
             )
             .child(div().flex_1().min_w_0().child(self.search.clone()))
@@ -611,11 +614,11 @@ impl Render for ConversationsPanel {
                 .flex_1()
                 .min_h_0()
                 .relative()
-                .px_1()
+                .px_2()
                 .child(
                     list(self.list.clone(), move |ix, _window, cx| {
                         match &entries[ix] {
-                            Entry::Header { key, count } => section_header(*key, *count, ix == 0),
+                            Entry::Header { key, count } => section_header(*key, *count),
                             Entry::Row { row, faded } => {
                                 let id = &row.conversation.id;
                                 RowView {
@@ -652,6 +655,7 @@ impl Render for ConversationsPanel {
                 [
                     self.settings_button(cx),
                     IconButton::new("new-conversation", IconName::Plus, "New chat")
+                        .size(ControlSize::Medium)
                         .disabled(!has_project)
                         .on_click(|_, window, cx| {
                             window.dispatch_action(Box::new(NewConversation), cx)
@@ -666,17 +670,16 @@ impl Render for ConversationsPanel {
     }
 }
 
-/// A date group's label. Its text lines up with the search field's left
-/// edge: the label's own `px_2` from the panel edge, undoing the list's
-/// `px_1`.
-fn section_header(key: SectionKey, count: usize, first: bool) -> AnyElement {
+/// A date group's label, as the web places it (`px-1 pt-3 pb-1`): its text
+/// 4px inside the search field's edge, in line with the rows' background.
+fn section_header(key: SectionKey, count: usize) -> AnyElement {
     div()
-        .ml(rems(-0.25))
-        .when(!first, |el| el.pt_3())
-        .when(first, |el| el.pt_1())
+        .px_1()
+        .pt_3()
         .pb_1()
         .child(
             GroupLabel::new(key.label())
+                .flush()
                 .count(count)
                 .when(key == SectionKey::Pinned, |g| g.icon(IconName::Pin)),
         )
@@ -783,6 +786,8 @@ impl RowView {
             .overflow_hidden()
             .text_color(title_color)
             .text_ellipsis()
+            // The web's `leading-4`: list titles wrap tighter than prose.
+            .line_height(rems(1.))
             .line_clamp(2)
             .child(StyledText::new(title.clone()).with_highlights(highlights));
 
@@ -815,13 +820,14 @@ impl RowView {
         let menu_panel = self.panel.clone();
         let menu_conv = conv.clone();
         let hover = c.ghost.hover;
-        div()
+        // The web's `my-0.5` between rows, as padding: `list` lays items out
+        // by their own bounds, so an outer margin would be lost.
+        let row = div()
             .id(SharedString::from(format!("conv-{}", conv.id)))
             .role(Role::ListItem)
             .aria_label(SharedString::from(tooltip.join(", ")))
             .aria_selected(self.active)
             .mx_1()
-            .my_0p5()
             .px_2p5()
             .py_2()
             .rounded(radius::MD)
@@ -867,7 +873,7 @@ impl RowView {
             .child(
                 h_flex()
                     .items_start()
-                    .gap_1p5()
+                    .gap_2()
                     .text_role(TextRole::Ui)
                     .child(
                         div()
@@ -894,8 +900,8 @@ impl RowView {
                             )
                             .children(meta),
                     ),
-            )
-            .into_any_element()
+            );
+        div().py_0p5().child(row).into_any_element()
     }
 }
 
@@ -916,15 +922,15 @@ fn glyph(indicator: Indicator, open: bool, c: &nerve_ui::theme::Colors) -> AnyEl
             .into_any_element()
     };
     match indicator {
-        Indicator::Idle if open => dot(0.5, c.text.muted),
+        Indicator::Idle if open => dot(0.625, c.text.muted),
         Indicator::Idle => div()
-            .size(rems(0.625))
+            .size(rems(0.75))
             .rounded_full()
             .border_1()
             .border_color(c.text.muted)
             .into_any_element(),
         Indicator::Running => div()
-            .size(rems(0.5))
+            .size(rems(0.625))
             .rounded_full()
             .bg(c.info.fg)
             .with_animation(

@@ -164,7 +164,7 @@ resize handles.
 | Token                                          | rem                         | px at 16          |
 | ---------------------------------------------- | --------------------------- | ----------------- |
 | `TITLE_BAR_HEIGHT`                             | 1.875                       | 30                |
-| `TAB_BAR_HEIGHT`                               | 1.75                        | 28                |
+| `TAB_BAR_HEIGHT`                               | 2                           | 32                |
 | `STATUS_BAR_HEIGHT`                            | 1.375                       | 22                |
 | `ROW_HEIGHT`                                   | 1.375                       | 22                |
 | `ControlSize::{Large, Medium, Small, Compact}` | 1.75 / 1.5 / 1.375 / 1.125  | 28 / 24 / 22 / 18 |

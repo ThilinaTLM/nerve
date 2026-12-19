@@ -73,17 +73,13 @@ pub fn panel_header(
 ) -> impl IntoElement {
     h_flex()
         .flex_none()
-        .h(nerve_ui::style::ROW_HEIGHT)
-        .mt_1()
-        .pl_3()
-        .pr_1()
+        // The web's `PanelHeader`: 28px tall, 8px side insets, its
+        // actions 2px apart.
+        .h(ControlSize::Large.height())
+        .px_2()
         .gap_1()
         .child(Label::new(title).weight(FontWeight::MEDIUM))
-        .children(count.map(|c| {
-            Label::new(c)
-                .role(TextRole::Caption)
-                .color(TextColor::Muted)
-        }))
+        .children(count.map(|c| Label::new(c).color(TextColor::Muted)))
         .child(div().flex_1())
-        .children(actions)
+        .child(h_flex().gap_0p5().children(actions))
 }

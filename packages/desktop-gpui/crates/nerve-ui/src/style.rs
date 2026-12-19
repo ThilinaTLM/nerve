@@ -87,7 +87,7 @@ pub const MAX_REM_SIZE: f32 = 24.;
 
 /// Shell metrics.
 pub const TITLE_BAR_HEIGHT: Rems = rems(1.875);
-pub const TAB_BAR_HEIGHT: Rems = rems(1.75);
+pub const TAB_BAR_HEIGHT: Rems = rems(2.);
 pub const STATUS_BAR_HEIGHT: Rems = rems(1.375);
 pub const ROW_HEIGHT: Rems = rems(1.375);
 /// Side inset of the transcript and composer, which use the pane's full width.
