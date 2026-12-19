@@ -8,7 +8,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   nativePlatformPackage,
   nativeTarballFilename,
@@ -28,15 +28,26 @@ import {
   nativePlatformManifest,
 } from "./npm-manifests.ts";
 import {
-  bundleAssets,
   bundleDesktop,
-  bundleEntryPoints,
+  electronBundle,
+  gpuiBundle,
+  type DesktopBundle,
 } from "./bundle-desktop.ts";
+import {
+  gpuiAssetLicenses,
+  gpuiBinariesDirectory,
+  gpuiPlatformManifest,
+  gpuiTarballFilename,
+  gpuiVersion,
+  verifyGpuiBinaries,
+  type GpuiPlatformPackage,
+} from "./gpui-builds.ts";
 import { verifyNpmTarballs } from "./verify-npm-tarballs.ts";
 
 const releaseRoot = join(repoRoot, "release");
 const packDir = join(releaseRoot, "npm");
 const stageRoot = join(releaseRoot, "npm-stage", "desktop");
+const gpuiStageRoot = join(releaseRoot, "npm-stage", "desktop-gpui");
 
 try {
   await verifyBuildOutputs();
@@ -44,7 +55,9 @@ try {
   await rm(join(releaseRoot, "npm-stage"), { recursive: true, force: true });
   await mkdir(packDir, { recursive: true });
   const platformPackages = await stageNativePlatformPackages();
+  const gpuiPackages = await stageGpuiPlatformPackages();
   await stageDesktopDistribution(platformPackages);
+  await stageGpuiDesktopDistribution(platformPackages, gpuiPackages);
 
   const rootVersion = (await readJson("package.json")).version;
   for (const platformPackage of platformPackages) {
@@ -55,14 +68,27 @@ try {
       nativeStageRoot(platformPackage),
     );
   }
+  for (const gpuiPackage of gpuiPackages) {
+    console.log(`Packing ${gpuiPackage.name}...`);
+    run(
+      "npm",
+      ["pack", "--pack-destination", packDir],
+      gpuiPlatformStageRoot(gpuiPackage),
+    );
+  }
   console.log("Packing @nervekit/desktop...");
   run("npm", ["pack", "--pack-destination", packDir], stageRoot);
+  console.log(`Packing @nervekit/desktop@${gpuiVersion(rootVersion)}...`);
+  run("npm", ["pack", "--pack-destination", packDir], gpuiStageRoot);
 
-  const expectedFilename = `nervekit-desktop-${rootVersion}.tgz`;
   const expectedFilenames = [
-    expectedFilename,
+    `nervekit-desktop-${rootVersion}.tgz`,
+    `nervekit-desktop-${gpuiVersion(rootVersion)}.tgz`,
     ...platformPackages.map((platformPackage) =>
       nativeTarballFilename(platformPackage, rootVersion),
+    ),
+    ...gpuiPackages.map((gpuiPackage) =>
+      gpuiTarballFilename(gpuiPackage, rootVersion),
     ),
   ].sort();
   const packed = (await readdir(packDir))
@@ -85,8 +111,10 @@ try {
 
 async function verifyBuildOutputs() {
   const required = [
-    ...Object.values(bundleEntryPoints),
-    ...bundleAssets.map(([source]) => source),
+    ...[electronBundle, gpuiBundle].flatMap((bundle) => [
+      ...Object.values(bundle.entryPoints),
+      ...bundle.assets.map(([source]) => source),
+    ]),
     "packages/workbench-app/dist/index.html",
   ];
   for (const relativePath of required) {
@@ -134,6 +162,97 @@ async function stageNativePlatformPackages() {
   return platformPackages;
 }
 
+function gpuiPlatformStageRoot(gpuiPackage: GpuiPlatformPackage) {
+  return join(releaseRoot, "npm-stage", `gpui-${gpuiPackage.triple}`);
+}
+
+/** Stages one `@nervekit/gpui-<triple>` package per `nerve-gpui` build. */
+async function stageGpuiPlatformPackages() {
+  const gpuiPackages = await verifyGpuiBinaries();
+  const rootManifest = await readJson("package.json");
+  for (const gpuiPackage of gpuiPackages) {
+    const root = gpuiPlatformStageRoot(gpuiPackage);
+    await mkdir(join(root, "licenses"), { recursive: true });
+    const binary = join(root, gpuiPackage.binary);
+    await cp(join(gpuiBinariesDirectory, gpuiPackage.artifact), binary);
+    await chmod(binary, 0o755);
+    for (const filename of ["LICENSE", "NOTICE"])
+      await cp(join(repoRoot, filename), join(root, filename));
+    for (const license of gpuiAssetLicenses)
+      await cp(
+        join(repoRoot, license),
+        join(root, "licenses", basename(license)),
+      );
+    await writeJson(
+      join(root, "package.json"),
+      gpuiPlatformManifest(gpuiPackage, rootManifest, rootManifest.version),
+    );
+  }
+  return gpuiPackages;
+}
+
+/** Copies the bundle, root files and an executable `dist/bin.js` into `root`. */
+async function stageBundle(root: string, bundle: DesktopBundle) {
+  await mkdir(root, { recursive: true });
+  await bundleDesktop({ repoRoot, stageRoot: root, bundle });
+  for (const filename of ["LICENSE", "NOTICE", "README.md"]) {
+    await cp(join(repoRoot, filename), join(root, filename));
+  }
+  await chmod(join(root, "dist", "bin.js"), 0o755);
+}
+
+/**
+ * `@nervekit/desktop@<version>-gpui`: the launcher of the native client and
+ * the bundled daemon, without Electron. Pins the native and GPUI platform
+ * packages exactly.
+ */
+async function stageGpuiDesktopDistribution(
+  platformPackages: NativePlatformPackage[],
+  gpuiPackages: GpuiPlatformPackage[],
+) {
+  const rootManifest = await readJson("package.json");
+  const desktopManifest = await readJson(
+    join("packages", "desktop-shell", "package.json"),
+  );
+  await stageBundle(gpuiStageRoot, gpuiBundle);
+  const version = rootManifest.version;
+  await writeJson(join(gpuiStageRoot, "package.json"), {
+    name: "@nervekit/desktop",
+    version: gpuiVersion(version),
+    // The release version the bundled daemon reports (`app/version.ts`).
+    nerveVersion: version,
+    description:
+      "UI-first personal AI coding harness: experimental native desktop client (GPUI, no Electron).",
+    author: desktopManifest.author,
+    license: desktopManifest.license,
+    type: desktopManifest.type,
+    publishConfig: {
+      access: "public",
+      registry: "https://registry.npmjs.org",
+    },
+    repository: desktopManifest.repository,
+    homepage: desktopManifest.homepage,
+    bin: desktopManifest.bin,
+    files: [
+      "dist/**",
+      "README.md",
+      "THIRD-PARTY-LICENSES.txt",
+      "LICENSE",
+      "NOTICE",
+    ],
+    optionalDependencies: {
+      ...nativeOptionalDependencies(platformPackages, version),
+      ...Object.fromEntries(
+        gpuiPackages.map((gpuiPackage) => [
+          gpuiPackage.name,
+          gpuiVersion(version),
+        ]),
+      ),
+    },
+    engines: desktopManifest.engines,
+  });
+}
+
 async function stageDesktopDistribution(
   platformPackages: NativePlatformPackage[],
 ) {
@@ -153,12 +272,7 @@ async function stageDesktopDistribution(
     internalManifests.set(name, manifest);
   }
 
-  await mkdir(stageRoot, { recursive: true });
-  await bundleDesktop({ repoRoot, stageRoot });
-  for (const filename of ["LICENSE", "NOTICE", "README.md"]) {
-    await cp(join(repoRoot, filename), join(stageRoot, filename));
-  }
-  await chmod(join(stageRoot, "dist", "bin.js"), 0o755);
+  await stageBundle(stageRoot, electronBundle);
 
   const dependencies = collectDistributionDependencies(
     desktopManifest,

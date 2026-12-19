@@ -65,7 +65,8 @@ jobs:
           ROLLBACK: ${{ inputs.rollback }}
         run: |
           set -euo pipefail
-          node scripts/release/release-artifacts.ts list "${VERSION}" > packages.txt
+          # The GPUI track stays on next-gpui.
+          node scripts/release/release-artifacts.ts list "${VERSION}" release > packages.txt
           while read -r name _; do
             published="$(npm view "${name}@${VERSION}" version 2>/dev/null || true)"
             if [ "${published}" != "${VERSION}" ]; then

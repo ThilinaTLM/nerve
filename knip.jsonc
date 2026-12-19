@@ -9,7 +9,12 @@
       "entry": ["{test,src}/**/*.test.ts"],
     },
     "packages/desktop-shell": {
-      "entry": ["src/preload.cjs", "{test,src}/**/*.test.ts"],
+      // src/gpui/bin.ts: the GPUI launcher, a release bundle entry (scripts/release/bundle-desktop.ts).
+      "entry": [
+        "src/preload.cjs",
+        "src/gpui/bin.ts",
+        "{test,src}/**/*.test.ts",
+      ],
     },
     "packages/workbench-server": {
       // The doccheck script is shipped in the engineering-docs skill and invoked by the agent, not imported.
