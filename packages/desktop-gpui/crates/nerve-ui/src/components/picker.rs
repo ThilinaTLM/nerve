@@ -23,6 +23,14 @@ use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
 use crate::text_area::{NavKey, TextArea, TextAreaEvent};
 use crate::theme::{ActiveTheme, Tone};
 
+/// The web popover's height cap (`max-h` 32rem); the list takes what the
+/// header, search field and footer leave.
+const PANEL_MAX_HEIGHT: f32 = 32.;
+/// Header row, search field with its bottom padding, and footer, in rems.
+const HEADER_HEIGHT: f32 = 2.;
+const SEARCH_HEIGHT: f32 = 2.25;
+const FOOTER_HEIGHT: f32 = 3.;
+
 type RenderSlot = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
 
 /// One row of a [`Picker`].
@@ -321,7 +329,8 @@ pub struct Picker {
     show_count: bool,
     empty_text: SharedString,
     width: Rems,
-    max_list_height: Rems,
+    /// Cap on the list; `None` fits the panel into [`PANEL_MAX_HEIGHT`].
+    max_list_height: Option<Rems>,
     sections: Vec<PickerSection>,
     switch: Option<PickerSwitch>,
     entries: Vec<Entry>,
@@ -353,7 +362,7 @@ impl Picker {
             show_count: false,
             empty_text: "No matches".into(),
             width: rems(20.),
-            max_list_height: rems(22.),
+            max_list_height: None,
             sections: Vec::new(),
             switch: None,
             entries: Vec::new(),
@@ -409,7 +418,7 @@ impl Picker {
 
     /// The list's maximum height before it scrolls (default 22rem).
     pub fn max_list_height(mut self, height: Rems) -> Self {
-        self.max_list_height = height;
+        self.max_list_height = Some(height);
         self
     }
 
@@ -513,7 +522,11 @@ impl Picker {
             .or(checked.flatten())
             .or_else(|| (0..selectable.len()).find(|ix| selectable[*ix] && is_item(ix)))
             .or_else(|| step(&selectable, None, true));
-        if let Some(ix) = self.highlighted {
+        // A refresh that keeps the highlighted row (a toggle's state coming
+        // back) leaves the scroll where the user has it.
+        if let Some(ix) = self.highlighted
+            && kept != Some(ix)
+        {
             self.scroll.scroll_to_item(ix);
         }
     }
@@ -898,6 +911,16 @@ impl Render for Picker {
         let header_actions = self.header_actions.clone().map(|render| render(window, cx));
         let footer = self.footer.clone().map(|render| render(window, cx));
         let has_header = self.title.is_some();
+        let list_max = self.max_list_height.unwrap_or_else(|| {
+            let chrome = if has_header { HEADER_HEIGHT } else { 0. }
+                + if self.search.is_some() {
+                    SEARCH_HEIGHT + if has_header { 0. } else { 0.5 }
+                } else {
+                    0.
+                }
+                + if footer.is_some() { FOOTER_HEIGHT } else { 0. };
+            rems(PANEL_MAX_HEIGHT - chrome)
+        });
 
         div()
             .id(self.id.clone())
@@ -935,7 +958,7 @@ impl Render for Picker {
                             .id(SharedString::from(format!("{}-list", self.id)))
                             .v_flex()
                             .gap(gpui::px(1.))
-                            .max_h(self.max_list_height)
+                            .max_h(list_max)
                             .overflow_y_scroll()
                             .track_scroll(&self.scroll)
                             .px_2()
