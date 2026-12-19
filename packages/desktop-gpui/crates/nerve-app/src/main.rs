@@ -231,10 +231,13 @@ fn main() -> Result<()> {
                 titlebar: Some(TitlebarOptions {
                     title: Some("Nerve".into()),
                     appears_transparent: true,
-                    ..Default::default()
+                    traffic_light_position: Some(shell::title_bar::initial_traffic_light_position(
+                        px(nerve_ui::style::DEFAULT_REM_SIZE),
+                    )),
                 }),
-                // Our own title bar (Linux, Windows); macOS keeps its traffic
-                // lights over the transparent title bar.
+                // Our own title bar and, on Linux, frame (shadow, rounded
+                // corners); macOS keeps its traffic lights over the
+                // transparent title bar, Windows its system frame.
                 window_decorations: Some(WindowDecorations::Client),
                 app_id: Some("dev.nerve.gpui".into()),
                 window_min_size: Some(size(px(720.), px(480.))),

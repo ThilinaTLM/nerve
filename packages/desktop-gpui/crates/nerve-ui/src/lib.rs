@@ -24,6 +24,7 @@ pub mod provider_icon;
 pub mod style;
 pub mod text_area;
 pub mod theme;
+pub mod window_frame;
 
 pub use assets::{Assets, init_text_rendering_env, load_fonts};
 pub use icon::{Icon, IconName, Spinner};

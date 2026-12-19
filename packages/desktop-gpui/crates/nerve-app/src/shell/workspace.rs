@@ -6,10 +6,10 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, CursorStyle, Decorations, DragMoveEvent,
-    Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, Render, ResizeEdge, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, px, relative, rems,
+    AnyElement, App, AppContext, ClickEvent, Context, Corners, CursorStyle, DragMoveEvent, Entity,
+    FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    Window, anchored, deferred, div, px, relative, rems,
 };
 use nerve_client::contracts::ConversationSummaryStatus;
 use nerve_ui::components::{ContextMenu, MenuEntry, Picker};
@@ -17,6 +17,7 @@ use nerve_ui::prelude::*;
 use nerve_ui::style::{
     DEFAULT_REM_SIZE, FONT_SANS, MAX_REM_SIZE, MIN_REM_SIZE, STATUS_BAR_HEIGHT, TAB_BAR_HEIGHT,
 };
+use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
 use crate::actions::*;
 use crate::activity::Indicator;
@@ -734,7 +735,8 @@ impl Workspace {
 
     // ---------- status bar ----------
 
-    fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The bottom strip; its corners follow the window frame's.
+    fn status_bar(&self, corners: Corners<Pixels>, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
         let fork = fork_status(&self.store, cx);
         let store = self.store.read(cx);
@@ -759,6 +761,8 @@ impl Workspace {
             .id("status-bar")
             .flex_none()
             .h(STATUS_BAR_HEIGHT)
+            .rounded_bl(corners.bottom_left)
+            .rounded_br(corners.bottom_right)
             .px_1()
             .gap_1()
             .bg(c.surface.chrome)
@@ -1090,106 +1094,6 @@ fn cx_status_destructive(c: &nerve_ui::theme::Colors) -> (gpui::Hsla, gpui::Hsla
     (c.destructive.background, c.destructive.fg)
 }
 
-/// Invisible strips on the window edges that start a resize (client-side
-/// decorations only; the window manager does it otherwise).
-fn resize_edges(window: &Window) -> Option<AnyElement> {
-    let Decorations::Client { tiling } = window.window_decorations() else {
-        return None;
-    };
-    if window.is_maximized() || tiling.is_tiled() {
-        return None;
-    }
-    let t = px(4.);
-    let k = px(10.);
-    let edge = |id: &'static str, edge: ResizeEdge, cursor: CursorStyle| {
-        div().id(id).absolute().cursor(cursor).on_mouse_down(
-            MouseButton::Left,
-            move |_, window, cx| {
-                cx.stop_propagation();
-                window.start_window_resize(edge);
-            },
-        )
-    };
-    Some(
-        div()
-            .absolute()
-            .inset_0()
-            .child(
-                edge("edge-top", ResizeEdge::Top, CursorStyle::ResizeUpDown)
-                    .top_0()
-                    .left(k)
-                    .right(k)
-                    .h(t),
-            )
-            .child(
-                edge("edge-bottom", ResizeEdge::Bottom, CursorStyle::ResizeUpDown)
-                    .bottom_0()
-                    .left(k)
-                    .right(k)
-                    .h(t),
-            )
-            .child(
-                edge("edge-left", ResizeEdge::Left, CursorStyle::ResizeLeftRight)
-                    .left_0()
-                    .top(k)
-                    .bottom(k)
-                    .w(t),
-            )
-            .child(
-                edge(
-                    "edge-right",
-                    ResizeEdge::Right,
-                    CursorStyle::ResizeLeftRight,
-                )
-                .right_0()
-                .top(k)
-                .bottom(k)
-                .w(t),
-            )
-            .child(
-                edge(
-                    "edge-tl",
-                    ResizeEdge::TopLeft,
-                    CursorStyle::ResizeUpLeftDownRight,
-                )
-                .top_0()
-                .left_0()
-                .size(k),
-            )
-            .child(
-                edge(
-                    "edge-tr",
-                    ResizeEdge::TopRight,
-                    CursorStyle::ResizeUpRightDownLeft,
-                )
-                .top_0()
-                .right_0()
-                .size(k),
-            )
-            .child(
-                edge(
-                    "edge-bl",
-                    ResizeEdge::BottomLeft,
-                    CursorStyle::ResizeUpRightDownLeft,
-                )
-                .bottom_0()
-                .left_0()
-                .size(k),
-            )
-            .child(
-                edge(
-                    "edge-br",
-                    ResizeEdge::BottomRight,
-                    CursorStyle::ResizeUpLeftDownRight,
-                )
-                .bottom_0()
-                .right_0()
-                .size(k),
-            )
-            .into_any_element(),
-    )
-}
-
 impl Focusable for Workspace {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
@@ -1215,7 +1119,8 @@ impl Render for Workspace {
         }
         let dragging_panel = self.dragging_panel;
         let menu = self.menu_overlay(cx);
-        div()
+        let corners = FrameGeometry::of(window).content_radius();
+        let root = div()
             .id("workspace")
             .key_context("Workspace")
             .track_focus(&self.focus_handle)
@@ -1223,6 +1128,7 @@ impl Render for Workspace {
             .size_full()
             .v_flex()
             .font_family(FONT_SANS)
+            .corners(corners)
             .bg(c.surface.chrome)
             .text_color(c.text.default)
             .text_role(TextRole::Ui)
@@ -1276,7 +1182,7 @@ impl Render for Workspace {
                 this.layout.save(cx);
                 cx.notify();
             }))
-            .child(self.title_bar(window, cx))
+            .child(self.title_bar(corners, window, cx))
             .child(
                 h_flex()
                     .relative()
@@ -1292,9 +1198,9 @@ impl Render for Workspace {
                     })
                     .children(self.drawer(dragging_panel, cx)),
             )
-            .child(self.status_bar(cx))
+            .child(self.status_bar(corners, cx))
             .children(menu)
-            .children(nerve_ui::prelude::ModalLayer::render(window, cx))
-            .children(resize_edges(window))
+            .children(nerve_ui::prelude::ModalLayer::render(window, cx));
+        window_frame(root.into_any_element(), window, cx)
     }
 }
