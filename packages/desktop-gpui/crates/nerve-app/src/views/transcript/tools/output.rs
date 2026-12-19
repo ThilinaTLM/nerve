@@ -23,9 +23,10 @@ use super::presentation::{COLLAPSED_LINES, tail_logical_text};
 use crate::markdown::highlight;
 
 /// Code and diff rows: `TextRole::Code`.
-const CODE_LINE: Rems = rems(1.125);
-/// Terminal rows are denser (`--terminal-line-height`: 1.3em).
-const TERMINAL_LINE: Rems = rems(1.);
+const CODE_LINE: Rems = TextRole::Code.line_height();
+/// Terminal rows are denser (`--terminal-line-height`: 1.3em of
+/// `TextRole::Code`, rounded up to 17px).
+const TERMINAL_LINE: Rems = rems(1.0625);
 /// `.ansi-dim`.
 const DIM_ALPHA: f32 = 0.68;
 

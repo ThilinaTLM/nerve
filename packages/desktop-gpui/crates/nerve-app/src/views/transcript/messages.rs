@@ -734,7 +734,11 @@ fn redacted_step(live: bool, cx: &App) -> AnyElement {
         .text_color(cx.theme().colors.text.muted)
         .child(REDACTED)
         .when(live, |el| {
-            el.child(div().ml(rems(0.3 * 0.8125)).child(Caret::new()))
+            el.child(
+                div()
+                    .ml(rems(0.3 * TextRole::Body.size().0))
+                    .child(Caret::new()),
+            )
         })
         .into_any_element()
 }

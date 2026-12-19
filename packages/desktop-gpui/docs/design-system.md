@@ -176,11 +176,11 @@ resize handles.
 
 | `TextRole` | rem size / line | px      | Use                                         |
 | ---------- | --------------- | ------- | ------------------------------------------- |
-| `Caption`  | 0.6875 / 0.875  | 11 / 14 | timestamps, counts, status bar              |
-| `Ui`       | 0.75 / 1        | 12 / 16 | controls, rows, tabs, menus                 |
-| `Body`     | 0.8125 / 1.25   | 13 / 20 | transcript prose                            |
-| `Heading`  | 0.875 / 1.25    | 14 / 20 | dialog titles, empty states (medium weight) |
-| `Code`     | 0.75 / 1.125    | 12 / 18 | mono: code, tool commands, paths            |
+| `Caption`  | 0.8125 / 1.125  | 13 / 18 | timestamps, counts, status bar              |
+| `Ui`       | 0.8125 / 1.25   | 13 / 20 | controls, rows, tabs, menus                 |
+| `Body`     | 0.9375 / 1.4375 | 15 / 23 | transcript prose                            |
+| `Heading`  | 1 / 1.5         | 16 / 24 | dialog titles, empty states (medium weight) |
+| `Code`     | 0.8125 / 1.1875 | 13 / 19 | mono: code, tool commands, paths            |
 
 Density is an editor's, not the web app's: about 1px smaller per role than
 `ui-kit` and 22px rows and icon buttons, as in Zed and VS Code, so more fits

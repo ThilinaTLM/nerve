@@ -296,7 +296,7 @@ fn matches(
             section()
                 .font_mono()
                 .text_size(TextRole::Code.size())
-                .line_height(rems(1.05))
+                .line_height(rems(1.125))
                 .child(
                     path_link(
                         ElementId::Name(format!("{id}:{ix}:g{g}").into()),
@@ -332,7 +332,7 @@ fn paths_section(
     section()
         .font_mono()
         .text_size(TextRole::Code.size())
-        .line_height(rems(1.0))
+        .line_height(rems(1.0625))
         .children(paths[..count].iter().enumerate().map(|(p, (path, open))| {
             path_link(
                 ElementId::Name(format!("{id}:{ix}:p{p}").into()),
@@ -365,7 +365,7 @@ fn entries_section(
     section()
         .font_mono()
         .text_size(TextRole::Code.size())
-        .line_height(rems(1.125))
+        .line_height(rems(1.25))
         .children(entries[..count].iter().enumerate().map(|(e, entry)| {
             let icon = match entry.kind {
                 EntryKindView::Directory => IconName::Folder,

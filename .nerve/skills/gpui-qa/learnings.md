@@ -15,6 +15,11 @@ that no longer matches what you see.
   no window manager, so GPUI falls back to server-side decorations and the
   title bar omits them. They need a real compositor to check.
   (confirmed 2026-12-17)
+- **Mouse input can be dead** (`click`, `hover`, `scroll` change nothing)
+  when `app.log` in the session home says `Found no xinput mouse pointers`;
+  keyboard input (`type`, `key`) still works. Restarting did not help. To
+  see more content without scrolling, `resize` the window taller (e.g.
+  `1153x1600`). (confirmed 2026-12-19)
 - **Disabled buttons and menu items show `not-focusable`**: that is correct;
   enabled controls take focus. (confirmed 2026-12-17)
 
@@ -93,8 +98,8 @@ that no longer matches what you see.
   until hovered); links are not in the tree, so click them as `X,Y`. A
   `PATH` with a stub `xdg-open` that logs its arguments shows which link
   opened. The web counterpart is the gitignored design-lab wireframe
-  `/dev/wireframes/markdown-parity` (local only; `?theme=`, `?scale=0.866667` for GPUI's
-  13px body, `?stream=1`). (confirmed 2026-12-18)
+  `/dev/wireframes/markdown-parity` (local only; `?theme=`, `?stream=1`;
+  GPUI's type scale now equals the web's, so no `?scale`). (confirmed 2026-12-18)
 
 ## Transcript and its fixture (`NERVE_GPUI_FIXTURE=N`)
 

@@ -890,7 +890,7 @@ fn flight(state: &FoldState, now: Instant, cx: &App) -> Option<AnyElement> {
             .bg(c.surface.card)
             .elevation(Elevation::Elevated, cx)
             .font_mono()
-            .text_size(px(12. * scale))
+            .text_size(px(13. * scale))
             .text_color(c.text.default)
             .child(join.label.clone())
             .into_any_element(),

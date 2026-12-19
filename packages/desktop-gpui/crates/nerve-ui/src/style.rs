@@ -40,38 +40,42 @@ pub fn mono_font() -> &'static str {
         .unwrap_or(MONO_FAMILIES[0])
 }
 
-/// Type roles (docs/design-system.md §2). Sizes are in rem, so the UI size
-/// setting (`window.set_rem_size`) scales all text.
+/// Type roles (docs/design-system.md §2), the web's type scale
+/// (`ui-kit/src/styles/theme.css` `--text-*`). A CSS px is a GPUI logical px
+/// and both rems are 16px, so the values carry over unchanged. Sizes are in
+/// rem, so the UI size setting (`window.set_rem_size`) scales all text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextRole {
-    /// 11px glanceable extras: timestamps, counts, status bar.
+    /// 13/18px glanceable extras: timestamps, counts, status bar.
     Caption,
-    /// 12px for everything interactive or list-like.
+    /// 13/20px for everything interactive or list-like.
     Ui,
-    /// 13px prose the user reads (transcript, markdown).
+    /// 15/23px prose the user reads (transcript, markdown; the web's
+    /// markdown `line-height: 1.55`).
     Body,
-    /// 14px dialog titles and empty states (medium weight).
+    /// 16/24px dialog titles and empty states (medium weight).
     Heading,
-    /// 12px monospace: code, commands, paths (with `.font_mono()`).
+    /// 13/19px monospace: code, commands, paths (with `.font_mono()`; the
+    /// web's `pre` at `line-height: 1.45`).
     Code,
 }
 
 impl TextRole {
-    pub fn size(self) -> Rems {
+    pub const fn size(self) -> Rems {
         match self {
-            TextRole::Caption => rems(0.6875),
-            TextRole::Ui | TextRole::Code => rems(0.75),
-            TextRole::Body => rems(0.8125),
-            TextRole::Heading => rems(0.875),
+            TextRole::Caption | TextRole::Ui | TextRole::Code => rems(0.8125),
+            TextRole::Body => rems(0.9375),
+            TextRole::Heading => rems(1.),
         }
     }
 
-    pub fn line_height(self) -> Rems {
+    pub const fn line_height(self) -> Rems {
         match self {
-            TextRole::Caption => rems(0.875),
-            TextRole::Ui => rems(1.),
-            TextRole::Code => rems(1.125),
-            TextRole::Body | TextRole::Heading => rems(1.25),
+            TextRole::Caption => rems(1.125),
+            TextRole::Ui => rems(1.25),
+            TextRole::Code => rems(1.1875),
+            TextRole::Body => rems(1.4375),
+            TextRole::Heading => rems(1.5),
         }
     }
 }

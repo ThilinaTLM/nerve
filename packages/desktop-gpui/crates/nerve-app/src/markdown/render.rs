@@ -27,7 +27,7 @@ const BLOCK_GAP: Rems = rems(0.375);
 const HEADING_ABOVE: Rems = rems(1.5);
 const HEADING_BELOW: Rems = rems(0.25);
 /// Headings are body-sized at `line-height: 1.25`.
-const HEADING_LINE: Rems = rems(0.8125 * 1.25);
+const HEADING_LINE: Rems = rems(TextRole::Body.size().0 * 1.25);
 /// Space between blocks inside a list item (`li > p` margin `0.25rem`).
 const ITEM_GAP: Rems = rems(0.25);
 /// Space between list items (`li` margin `0.2rem`).
@@ -36,9 +36,9 @@ const ITEM_SPACING: Rems = rems(0.2);
 /// item's `0.15rem`.
 const ITEM_INDENT: Rems = rems(1.5);
 /// A bullet (Chrome's disc, circle and square markers are about a third of
-/// an em) and the space between it and the text.
-const BULLET: Rems = rems(0.3125);
-const BULLET_GAP: Rems = rems(0.8125);
+/// an em) and the space between it and the text (an em).
+const BULLET: Rems = rems(TextRole::Body.size().0 * 0.385);
+const BULLET_GAP: Rems = TextRole::Body.size();
 /// The space after a number (`1.` plus the marker's trailing space).
 const NUMBER_GAP: Rems = rems(0.375);
 /// Task lists: `padding-left: 0.2rem`, a `spacing * 3.5` checkbox, and the
