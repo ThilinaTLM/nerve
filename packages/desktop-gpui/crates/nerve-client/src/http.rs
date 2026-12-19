@@ -117,6 +117,34 @@ pub fn get_asset(target: &DaemonTarget, asset_id: &str) -> Result<(Vec<u8>, Stri
     Ok((bytes, mime))
 }
 
+/// Fetches a project's icon (`GET /api/projects/{id}/icon?v=2`): its bytes
+/// and content type, or `None` when the project has no icon (404).
+pub fn get_project_icon(
+    target: &DaemonTarget,
+    project_id: &str,
+) -> Result<Option<(Vec<u8>, String)>> {
+    let token = target.read_token()?;
+    let mut response = agent(ASSET_TIMEOUT)
+        .get(url(target, &format!("/projects/{project_id}/icon?v=2"))?)
+        .header("authorization", format!("Bearer {token}"))
+        .call()
+        .context("fetching project icon")?;
+    let status = response.status();
+    if status.as_u16() == 404 {
+        return Ok(None);
+    }
+    if !status.is_success() {
+        bail!("project icon request failed ({status})");
+    }
+    let mime = response
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_string();
+    Ok(Some((response.body_mut().read_to_vec()?, mime)))
+}
+
 /// A failed transcription: the daemon's error `code` (for example
 /// `DICTATION_DISABLED`, `DICTATION_NOT_READY`, `DICTATION_ENGINE_FAILED`,
 /// `DICTATION_BUSY`) when it replied, plus a user-presentable message.

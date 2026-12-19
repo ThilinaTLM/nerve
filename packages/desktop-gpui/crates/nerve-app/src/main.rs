@@ -21,6 +21,7 @@ mod panels;
 mod projects;
 mod shell;
 mod store;
+mod tabs;
 mod transcript;
 mod views;
 mod voice;

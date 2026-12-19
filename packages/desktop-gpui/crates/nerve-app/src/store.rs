@@ -40,7 +40,9 @@ use nerve_client::{
     create_id,
 };
 
+use crate::composer::state::Target;
 use crate::dev::frame_stats::LoadTiming;
+use crate::tabs::{DraftId, DraftTab, TabKey, Tabs};
 use crate::transcript::{RunContext, Transcript};
 
 /// How long the status bar offers a fork that finished out of view.
@@ -60,16 +62,13 @@ pub struct Store {
     /// Top-level conversations per project, in display order.
     pub conversations: HashMap<String, Vec<ConversationSummary>>,
     pub selected_project: Option<String>,
-    /// Open conversations, in tab order.
+    /// The open tabs (conversations and drafts) in order, and the active one.
+    pub tabs: Tabs,
+    /// The loaded state of the open conversation tabs.
     pub threads: Vec<Entity<Thread>>,
     /// Root conversations whose finished, failed or interrupted result the
     /// user has not opened yet. Session-only.
     pub unseen: std::collections::HashSet<String>,
-    /// The active tab; `None` is the new-conversation draft when `draft` is
-    /// open, else the empty centre.
-    pub active: Option<String>,
-    /// The new-conversation tab is open (it sits after the conversation tabs).
-    pub draft: bool,
     /// Project visit times and the last selected project.
     pub memory: crate::projects::ProjectMemory,
     /// The user's home directory, for `~` paths.
@@ -100,6 +99,13 @@ pub struct Store {
 pub enum StoreEvent {
     Connected,
     WorkbenchConnected,
+    /// A draft tab went away (closed, or it became a conversation): its
+    /// settings can go.
+    DraftClosed(DraftId),
+    /// A draft's first message was accepted; its composer text is spent.
+    DraftSent {
+        conversation_id: String,
+    },
     AgentConfigurationChanged(AgentConfigurationChangedNotice),
     ConversationDefaultsChanged,
     /// `completion.changed`, `agentProfiles.changed`, `transcription.changed`, …
@@ -239,10 +245,9 @@ impl Store {
             projects: Vec::new(),
             conversations: HashMap::new(),
             selected_project: None,
+            tabs: Tabs::default(),
             threads: Vec::new(),
-            active: None,
             unseen: Default::default(),
-            draft: true,
             memory: crate::projects::ProjectMemory::load(cx),
             home: std::env::var("HOME").ok(),
             sending: false,
@@ -273,8 +278,9 @@ impl Store {
         self.client.clone()
     }
 
-    pub fn selected_conversation(&self, _cx: &gpui::App) -> Option<String> {
-        self.active.clone()
+    /// The conversation in the active tab, if the active tab is one.
+    pub fn active_conversation(&self) -> Option<&str> {
+        self.tabs.active_conversation()
     }
 
     fn push_log(&mut self, kind: &'static str, text: impl Into<String>) {
@@ -368,6 +374,7 @@ impl Store {
                     self.sync_run(&parent, cx);
                     return;
                 }
+                let viewing = self.active_conversation() == Some(notice.summary.id.as_str());
                 let list = self.conversations.entry(notice.project_id).or_default();
                 let previous = list
                     .iter()
@@ -378,7 +385,7 @@ impl Store {
                 if previous
                     .as_ref()
                     .is_some_and(|p| crate::activity::ends_with_result(p, &notice.summary))
-                    && self.active.as_deref() != Some(notice.summary.id.as_str())
+                    && !viewing
                 {
                     self.unseen.insert(notice.summary.id.clone());
                 }
@@ -587,13 +594,10 @@ impl Store {
         .detach();
     }
 
-    /// Switches the project shown in the sidebar and starts a draft there.
-    /// Open tabs stay open.
+    /// Switches the project shown in the sidebar. Open tabs stay open.
     pub fn select_project(&mut self, project_id: String, cx: &mut Context<Self>) {
         self.visit(&project_id, cx);
         self.selected_project = Some(project_id);
-        self.active = None;
-        self.draft = true;
         cx.notify();
     }
 
@@ -653,26 +657,77 @@ impl Store {
         .detach();
     }
 
-    /// Opens (or activates) the new-conversation tab in the selected project.
-    pub fn new_draft(&mut self, cx: &mut Context<Self>) {
-        self.active = None;
-        self.draft = true;
+    /// Opens a new draft tab in the selected project and activates it. The
+    /// newest unopened saved text of the project comes back with it. Does
+    /// nothing without a selected project.
+    pub fn new_draft(&mut self, profile: Option<String>, cx: &mut Context<Self>) {
+        let Some(project_id) = self.selected_project.clone() else {
+            return;
+        };
+        let saved = crate::composer::drafts::all(cx);
+        let restored = crate::composer::drafts::restorable(&saved, &project_id, |id| {
+            self.tabs.draft(id).is_some()
+        });
+        let has_text = restored.is_some();
+        self.tabs.open_draft(DraftTab {
+            id: restored.unwrap_or_else(|| create_id("draft")),
+            project_id,
+            profile,
+            has_text,
+        });
         cx.notify();
     }
 
-    /// Closes the new-conversation tab; the last conversation tab becomes
-    /// active, or the centre is empty.
-    pub fn close_draft(&mut self, cx: &mut Context<Self>) {
-        self.draft = false;
-        if self.active.is_none() {
-            self.active = self.threads.last().map(|t| t.read(cx).id.clone());
-            self.mark_active_seen();
+    /// Records whether the draft's composer holds unsent text.
+    pub fn set_draft_has_text(&mut self, id: &str, has_text: bool, cx: &mut Context<Self>) {
+        if let Some(draft) = self.tabs.draft_mut(id)
+            && draft.has_text != has_text
+        {
+            draft.has_text = has_text;
+            cx.notify();
         }
+    }
+
+    /// Activates an open tab and selects its project.
+    pub fn activate_tab(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        if !self.tabs.activate(key) {
+            return;
+        }
+        if let TabKey::Draft(id) = key
+            && let Some(project_id) = self.tabs.draft(id).map(|d| d.project_id.clone())
+            && self.selected_project.as_deref() != Some(project_id.as_str())
+        {
+            self.visit(&project_id, cx);
+            self.selected_project = Some(project_id);
+        }
+        self.mark_active_seen();
         cx.notify();
+    }
+
+    /// Closes the active tab, whatever its kind.
+    pub fn close_active_tab(&mut self, cx: &mut Context<Self>) {
+        if let Some(key) = self.tabs.active().cloned() {
+            self.close_tab(&key, cx);
+        }
+    }
+
+    /// Closes a tab; the neighbour to the right (else left) becomes active.
+    /// A draft's text stays saved.
+    pub fn close_tab(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        match key {
+            TabKey::Conversation(id) => self.close_conversation(id, cx),
+            TabKey::Draft(id) => {
+                if self.tabs.close(key).is_some() {
+                    cx.emit(StoreEvent::DraftClosed(id.clone()));
+                    self.mark_active_seen();
+                    cx.notify();
+                }
+            }
+        }
     }
 
     fn mark_active_seen(&mut self) {
-        if let Some(id) = &self.active {
+        if let Some(id) = self.tabs.active_conversation() {
             self.unseen.remove(id);
         }
     }
@@ -681,11 +736,6 @@ impl Store {
     /// [`Indicator::ResultReady`].
     pub fn indicator(&self, summary: &ConversationSummary) -> crate::activity::Indicator {
         crate::activity::Indicator::of(summary).with_unseen(self.unseen.contains(&summary.id))
-    }
-
-    /// Nothing is open in the centre: no conversation and no draft.
-    pub fn centre_empty(&self) -> bool {
-        self.active.is_none() && !self.draft
     }
 
     /// Opens a conversation in a tab, or activates its tab if already open.
@@ -697,54 +747,54 @@ impl Store {
             self.selected_project = Some(project_id);
         }
         self.unseen.remove(&conversation_id);
-        self.active = Some(conversation_id.clone());
-        if self.thread_for(&conversation_id, cx).is_none() {
-            let thread = cx.new(|_| Thread::new(conversation_id));
-            self.threads.push(thread.clone());
-            self.load_thread(thread, cx);
-        }
+        self.tabs.open_conversation(&conversation_id);
+        self.ensure_thread(&conversation_id, cx);
         cx.notify();
     }
 
-    /// Closes a tab; the neighbour to the right (else left) becomes active.
-    pub fn close_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
-        let Some(ix) = self
-            .threads
-            .iter()
-            .position(|t| t.read(cx).id == conversation_id)
-        else {
-            return;
-        };
-        self.threads.remove(ix);
-        if self.active.as_deref() == Some(conversation_id) {
-            // The neighbour to the right (the draft, when open, is rightmost),
-            // else to the left.
-            self.active = match self.threads.get(ix) {
-                Some(t) => Some(t.read(cx).id.clone()),
-                None if self.draft => None,
-                None => ix
-                    .checked_sub(1)
-                    .and_then(|i| self.threads.get(i))
-                    .map(|t| t.read(cx).id.clone()),
-            };
-            self.mark_active_seen();
+    fn ensure_thread(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
+        if self.thread_for(conversation_id, cx).is_none() {
+            let thread = cx.new(|_| Thread::new(conversation_id.to_string()));
+            self.threads.push(thread.clone());
+            self.load_thread(thread, cx);
         }
+    }
+
+    /// The draft's first message created `conversation_id`: it takes the
+    /// draft's place in the strip, and the draft's saved text.
+    fn promote_draft(&mut self, draft_id: &str, conversation_id: &str, cx: &mut Context<Self>) {
+        let Some(draft) = self.tabs.draft(draft_id).cloned() else {
+            return self.open_conversation(conversation_id.to_string(), cx);
+        };
+        crate::composer::drafts::rename(
+            &Target::Draft {
+                id: draft.id.clone(),
+                project_id: draft.project_id,
+            },
+            &Target::Conversation(conversation_id.to_string()),
+            cx,
+        );
+        self.tabs.promote(draft_id, conversation_id);
+        self.ensure_thread(conversation_id, cx);
+        self.unseen.remove(conversation_id);
+        cx.emit(StoreEvent::DraftClosed(draft_id.to_string()));
+        cx.notify();
+    }
+
+    /// Closes a conversation tab; the neighbour to the right (else left)
+    /// becomes active.
+    pub fn close_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
+        self.tabs
+            .close(&TabKey::Conversation(conversation_id.to_string()));
+        self.threads.retain(|t| t.read(cx).id != conversation_id);
+        self.mark_active_seen();
         self.subscribe(cx);
         cx.notify();
     }
 
     /// Moves a tab to `to` (an index in the current order).
-    pub fn move_tab(&mut self, conversation_id: &str, to: usize, cx: &mut Context<Self>) {
-        let Some(from) = self
-            .threads
-            .iter()
-            .position(|t| t.read(cx).id == conversation_id)
-        else {
-            return;
-        };
-        let thread = self.threads.remove(from);
-        let to = if from < to { to - 1 } else { to };
-        self.threads.insert(to.min(self.threads.len()), thread);
+    pub fn move_tab(&mut self, key: &TabKey, to: usize, cx: &mut Context<Self>) {
+        self.tabs.move_tab(key, to);
         cx.notify();
     }
 
@@ -844,7 +894,9 @@ impl Store {
     }
 
     /// Sends a prompt to the open conversation (queued for the next turn while
-    /// it runs), or starts one in the selected project with the draft's settings.
+    /// it runs), or, from a draft tab, creates the conversation with the
+    /// draft's settings and sends it there. The conversation replaces the draft
+    /// tab; when creating fails the draft stays for a retry.
     pub fn submit(
         &mut self,
         text: String,
@@ -855,10 +907,14 @@ impl Store {
         if text.is_empty() || self.sending || self.connection != Connection::Connected {
             return false;
         }
-        let existing = self.selected_conversation(cx);
-        let Some(project_id) = self.selected_project.clone() else {
-            return false;
+        let (existing, draft) = match self.tabs.active() {
+            Some(TabKey::Conversation(id)) => (Some(id.clone()), None),
+            Some(TabKey::Draft(id)) => (None, self.tabs.draft(id).cloned()),
+            None => return false,
         };
+        if existing.is_none() && draft.is_none() {
+            return false;
+        }
         self.sending = true;
         self.error = None;
         let client = self.client.clone();
@@ -867,6 +923,8 @@ impl Store {
                 let conversation_id = match existing {
                     Some(id) => id,
                     None => {
+                        let draft = draft.clone().expect("a draft tab");
+                        let project_id = draft.project_id.clone();
                         let id = create_id("conv");
                         let launch =
                             launch.unwrap_or_else(|| crate::composer::state::DraftLaunch {
@@ -899,16 +957,14 @@ impl Store {
                             })
                             .await?;
                         let _ = this.update(cx, |s, cx| {
-                            // The draft became this conversation.
-                            s.draft = false;
-                            s.open_conversation(id.clone(), cx)
+                            s.promote_draft(&draft.id, &id, cx);
                         });
                         id
                     }
                 };
                 client
                     .request::<InputSubmit>(&InputSubmitParams {
-                        conversation_id,
+                        conversation_id: conversation_id.clone(),
                         input_id: create_id("input"),
                         text,
                         source: InputSubmitParamsSource::User,
@@ -918,13 +974,18 @@ impl Store {
                         wake_when_idle: None,
                     })
                     .await?;
-                Ok::<_, nerve_client::ClientError>(())
+                Ok::<_, nerve_client::ClientError>(conversation_id)
             }
             .await;
+            let from_draft = draft.is_some();
             let _ = this.update(cx, |s, cx| {
                 s.sending = false;
-                if let Err(e) = result {
-                    s.error = Some(e.to_string());
+                match result {
+                    Ok(conversation_id) if from_draft => {
+                        cx.emit(StoreEvent::DraftSent { conversation_id })
+                    }
+                    Ok(_) => {}
+                    Err(e) => s.error = Some(e.to_string()),
                 }
                 cx.notify();
             });
@@ -1168,7 +1229,7 @@ impl Store {
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
-        let Some(conversation_id) = self.selected_conversation(cx) else {
+        let Some(conversation_id) = self.active_conversation().map(str::to_string) else {
             return;
         };
         let client = self.client.clone();
@@ -1244,7 +1305,7 @@ impl Store {
                     .await?;
                 client
                     .request::<InputSubmit>(&InputSubmitParams {
-                        conversation_id,
+                        conversation_id: conversation_id.clone(),
                         input_id: create_id("input"),
                         text,
                         source: InputSubmitParamsSource::User,
@@ -1292,7 +1353,7 @@ impl Store {
                     Ok(snapshot) => {
                         let id = snapshot.conversation.id.clone();
                         let title = snapshot.conversation.title.clone();
-                        if s.active.as_deref() == Some(conversation_id.as_str()) {
+                        if s.active_conversation() == Some(conversation_id.as_str()) {
                             s.open_conversation(id, cx);
                         } else {
                             s.show_forked(id, title, cx);
@@ -1359,8 +1420,9 @@ impl Store {
     }
 
     /// Whether the open conversation is running (or waiting on a tool/sub-agent).
-    pub fn is_busy(&self, cx: &gpui::App) -> bool {
-        self.selected_conversation(cx)
+    pub fn is_busy(&self, _cx: &gpui::App) -> bool {
+        self.active_conversation()
+            .map(str::to_string)
             .and_then(|id| self.summary(&id))
             .is_some_and(|c| {
                 matches!(

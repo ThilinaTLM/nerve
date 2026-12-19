@@ -62,7 +62,7 @@ fn active(
     cx: &mut App,
     op: fn(&mut Store, String, &mut gpui::Context<Store>),
 ) {
-    if let Some(id) = store.read(cx).active.clone() {
+    if let Some(id) = store.read(cx).active_conversation().map(str::to_string) {
         store.update(cx, |store, cx| op(store, id, cx));
     }
 }
@@ -81,7 +81,8 @@ pub fn install_message_host(
         }
         MessageIntent::ForcePushQueued => active(&store, cx, Store::force_push),
         MessageIntent::EditQueued { input_id } => {
-            let Some(conversation) = store.read(cx).active.clone() else {
+            let Some(conversation) = store.read(cx).active_conversation().map(str::to_string)
+            else {
                 return;
             };
             let text = store.update(cx, |store, cx| {

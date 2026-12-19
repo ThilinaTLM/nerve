@@ -35,6 +35,7 @@ use super::settings::{
     ModelRef, Resolution, ThinkingLevel, escape, override_paths, remove_pointer, set_pointer,
 };
 use crate::store::{Store, StoreEvent};
+use crate::tabs::DraftId;
 
 pub type Suggestion = PromptSuggestionListForProjectResultSuggestionsItem;
 pub type SlashItem = CompletionSlashListResultItemsItem;
@@ -42,12 +43,12 @@ pub type RuleSet = PermissionRuleSetListResultRuleSetsItem;
 pub type Skill = SkillListResultSkillsItem;
 pub type Usage = ConversationGetUsageResult;
 
-/// What the composer configures: an open conversation or the selected
-/// project's new-conversation draft.
+/// What the composer configures: an open conversation or a
+/// new-conversation draft.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Target {
     Conversation(String),
-    Draft(String),
+    Draft { id: DraftId, project_id: String },
 }
 
 /// An agent profile from `agentProfiles.list`.
@@ -122,6 +123,8 @@ fn title_case(name: &str) -> String {
 #[derive(Clone, Debug, Default)]
 struct ProjectDefaults {
     scoped_models: Vec<ModelRef>,
+    /// The profile new conversations start with (`effective.defaultAgentProfile`).
+    default_profile: Option<String>,
 }
 
 /// The agent configuration the composer shows for one target.
@@ -184,7 +187,7 @@ pub struct ComposerState {
     defaults: HashMap<String, ProjectDefaults>,
     suggestions: HashMap<String, Vec<Suggestion>>,
     conversations: HashMap<String, ConversationAgent>,
-    drafts: HashMap<String, Draft>,
+    drafts: HashMap<DraftId, Draft>,
     usage: HashMap<String, Usage>,
     loading: HashSet<String>,
     _subscriptions: Vec<Subscription>,
@@ -210,6 +213,8 @@ impl ComposerState {
                 cx.notify();
             }
             StoreEvent::WorkbenchConnected => this.load_workbench(cx),
+            StoreEvent::DraftClosed(id) => this.forget_draft(id, cx),
+            StoreEvent::DraftSent { .. } => {}
             StoreEvent::AgentConfigurationChanged(notice) => {
                 match &notice.scope {
                     AgentConfigurationChangedNoticeScope::Conversation { conversation_id } => {
@@ -425,7 +430,16 @@ impl ComposerState {
                                     })
                                 })
                                 .collect();
-                            this.defaults.insert(pid, ProjectDefaults { scoped_models });
+                            let default_profile = result["effective"]["defaultAgentProfile"]
+                                .as_str()
+                                .map(str::to_string);
+                            this.defaults.insert(
+                                pid,
+                                ProjectDefaults {
+                                    scoped_models,
+                                    default_profile,
+                                },
+                            );
                         }
                         Err(e) => log::warn!("conversationDefaults.get: {e}"),
                     }
@@ -446,10 +460,20 @@ impl ComposerState {
                     self.load_conversation(id.clone(), cx);
                 }
             }
-            Target::Draft(project_id) => {
-                let draft = self.drafts.entry(project_id.clone()).or_default();
-                if draft.view.is_none() && self.loading.insert(format!("draft:{project_id}")) {
-                    self.resolve_draft(project_id.clone(), cx);
+            Target::Draft { id, project_id } => {
+                // A draft started from a launchpad starter begins with its profile.
+                let starter = self
+                    .store
+                    .read(cx)
+                    .tabs
+                    .draft(id)
+                    .and_then(|d| d.profile.clone());
+                let draft = self.drafts.entry(id.clone()).or_insert_with(|| Draft {
+                    profile: starter,
+                    ..Draft::default()
+                });
+                if draft.view.is_none() && self.loading.insert(format!("draft:{id}")) {
+                    self.resolve_draft(id.clone(), project_id.clone(), cx);
                 }
             }
         }
@@ -506,9 +530,9 @@ impl ComposerState {
         .detach();
     }
 
-    fn resolve_draft(&mut self, project_id: String, cx: &mut Context<Self>) {
+    fn resolve_draft(&mut self, id: DraftId, project_id: String, cx: &mut Context<Self>) {
         let client = self.client(cx);
-        let draft = self.drafts.entry(project_id.clone()).or_default();
+        let draft = self.drafts.entry(id.clone()).or_default();
         draft.generation += 1;
         let generation = draft.generation;
         let mut params = json!({ "projectId": project_id, "overrides": draft.overrides });
@@ -525,8 +549,8 @@ impl ComposerState {
                 .request_json::<AgentConfigurationResolveProject>(params)
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.loading.remove(&format!("draft:{project_id}"));
-                let Some(draft) = this.drafts.get_mut(&project_id) else {
+                this.loading.remove(&format!("draft:{id}"));
+                let Some(draft) = this.drafts.get_mut(&id) else {
                     return;
                 };
                 if draft.generation != generation {
@@ -620,7 +644,7 @@ impl ComposerState {
     pub fn view(&self, target: &Target) -> Option<&AgentView> {
         match target {
             Target::Conversation(id) => self.conversations.get(id).map(|c| &c.view),
-            Target::Draft(project) => self.drafts.get(project)?.view.as_ref(),
+            Target::Draft { id, .. } => self.drafts.get(id)?.view.as_ref(),
         }
     }
 
@@ -672,6 +696,11 @@ impl ComposerState {
             .unwrap_or_default()
     }
 
+    /// The project's default agent profile, once its defaults loaded.
+    pub fn default_profile(&self, project_id: &str) -> Option<&str> {
+        self.defaults.get(project_id)?.default_profile.as_deref()
+    }
+
     pub fn skills(&self, project_id: &str) -> &[Skill] {
         self.skills
             .get(project_id)
@@ -680,8 +709,8 @@ impl ComposerState {
     }
 
     /// What a draft sends with `conversation.create`.
-    pub fn draft_launch(&self, project_id: &str) -> DraftLaunch {
-        let Some(draft) = self.drafts.get(project_id) else {
+    pub fn draft_launch(&self, id: &str, project_id: &str) -> DraftLaunch {
+        let Some(draft) = self.drafts.get(id) else {
             return DraftLaunch {
                 overrides: json!({}),
                 profile: None,
@@ -699,10 +728,12 @@ impl ComposerState {
         }
     }
 
-    /// A new conversation starts from a fresh draft.
-    pub fn reset_draft(&mut self, project_id: &str, cx: &mut Context<Self>) {
-        self.drafts.remove(project_id);
-        cx.notify();
+    /// Drops a draft's settings (it was sent, or its tab closed).
+    pub fn forget_draft(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.drafts.remove(id).is_some() {
+            self.loading.remove(&format!("draft:{id}"));
+            cx.notify();
+        }
     }
 
     // --- writes ------------------------------------------------------------
@@ -717,8 +748,8 @@ impl ComposerState {
         cx: &mut Context<Self>,
     ) {
         match target {
-            Target::Draft(project_id) => {
-                let draft = self.drafts.entry(project_id.clone()).or_default();
+            Target::Draft { id, project_id } => {
+                let draft = self.drafts.entry(id.clone()).or_default();
                 for pointer in &resets {
                     remove_pointer(&mut draft.overrides, pointer);
                 }
@@ -728,7 +759,7 @@ impl ComposerState {
                 if let Some(view) = &mut draft.view {
                     view.overrides = draft.overrides.clone();
                 }
-                self.resolve_draft(project_id.clone(), cx);
+                self.resolve_draft(id.clone(), project_id.clone(), cx);
             }
             Target::Conversation(id) => {
                 self.save_conversation(id.clone(), changes, resets, true, cx)
@@ -902,10 +933,10 @@ impl ComposerState {
     /// conversation, previews the transition and applies it.
     pub fn set_profile(&mut self, target: &Target, name: &str, cx: &mut Context<Self>) {
         match target {
-            Target::Draft(project_id) => {
-                let draft = self.drafts.entry(project_id.clone()).or_default();
+            Target::Draft { id, project_id } => {
+                let draft = self.drafts.entry(id.clone()).or_default();
                 draft.profile = Some(name.to_string());
-                self.resolve_draft(project_id.clone(), cx);
+                self.resolve_draft(id.clone(), project_id.clone(), cx);
             }
             Target::Conversation(id) => {
                 let client = self.client(cx);

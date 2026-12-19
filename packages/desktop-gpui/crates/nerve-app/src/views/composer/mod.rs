@@ -36,7 +36,8 @@ use crate::composer::completion::{
 };
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
-use crate::store::{Connection, Store};
+use crate::store::{Connection, Store, StoreEvent};
+use crate::tabs::TabKey;
 use crate::views::transcript::LatestLink;
 use crate::voice::VoiceRecorder;
 
@@ -110,6 +111,14 @@ impl Composer {
         let mut subscriptions = vec![
             cx.subscribe_in(&input, window, Self::on_input_event),
             cx.observe(&store, |this, _, cx| this.sync_target(cx)),
+            cx.subscribe(&store, |this, _, event, cx| {
+                // A draft's first message went out; its text is spent.
+                if let StoreEvent::DraftSent { conversation_id } = event
+                    && this.target == Some(Target::Conversation(conversation_id.clone()))
+                {
+                    this.input.update(cx, |input, cx| input.clear(cx));
+                }
+            }),
             cx.observe_in(&state, window, |this, _, window, cx| {
                 this.refresh_open_picker(window, cx);
                 cx.notify();
@@ -150,19 +159,24 @@ impl Composer {
         this
     }
 
+    /// The settings and catalogs the composer works from.
+    pub fn state(&self) -> &Entity<ComposerState> {
+        &self.state
+    }
+
     fn weak(&self, cx: &Context<Self>) -> WeakEntity<Self> {
         cx.entity().downgrade()
     }
 
-    /// The project the composer works in: the open conversation's, else the
+    /// The project the composer works in: the active tab's, else the
     /// selected one.
     fn project_id(&self, cx: &App) -> Option<String> {
         let store = self.store.read(cx);
         store
-            .active
-            .as_deref()
+            .active_conversation()
             .and_then(|id| store.summary(id))
             .map(|s| s.project_id.clone())
+            .or_else(|| store.tabs.active_draft().map(|d| d.project_id.clone()))
             .or_else(|| store.selected_project.clone())
     }
 
@@ -192,11 +206,14 @@ impl Composer {
     /// Follows the active tab: loads its settings and suggestions, closes panels.
     fn sync_target(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
-        let target = store
-            .active
-            .clone()
-            .map(Target::Conversation)
-            .or_else(|| store.selected_project.clone().map(Target::Draft));
+        let target = match store.tabs.active() {
+            Some(TabKey::Conversation(id)) => Some(Target::Conversation(id.clone())),
+            Some(TabKey::Draft(id)) => store.tabs.draft(id).map(|d| Target::Draft {
+                id: d.id.clone(),
+                project_id: d.project_id.clone(),
+            }),
+            None => None,
+        };
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
         let project = self.project_id(cx);
@@ -207,7 +224,7 @@ impl Composer {
             self.panel = None;
             self.completion = None;
             self.error = None;
-            // Each conversation and project draft keeps its own unsent text.
+            // Each conversation and draft keeps its own unsent text.
             let text = target
                 .as_ref()
                 .and_then(|t| drafts::load(t, cx))
@@ -250,6 +267,11 @@ impl Composer {
                 {
                     let text = self.input.read(cx).text().to_string();
                     drafts::save(&target, &text, cx);
+                    if let Target::Draft { id, .. } = &target {
+                        let has_text = !text.trim().is_empty();
+                        self.store
+                            .update(cx, |s, cx| s.set_draft_has_text(id, has_text, cx));
+                    }
                 }
                 self.update_highlights(cx);
                 self.update_completion(cx);
@@ -369,22 +391,21 @@ impl Composer {
             self.input.update(cx, |input, cx| input.clear(cx));
             return;
         }
-        let launch = match &self.target {
-            Some(Target::Draft(project)) => Some(self.state.read(cx).draft_launch(project)),
-            _ => None,
-        };
-        let draft_project = match &self.target {
-            Some(Target::Draft(project)) => Some(project.clone()),
-            _ => None,
+        let (launch, from_draft) = match &self.target {
+            Some(Target::Draft { id, project_id }) => {
+                (Some(self.state.read(cx).draft_launch(id, project_id)), true)
+            }
+            _ => (None, false),
         };
         let sent = self
             .store
             .update(cx, |store, cx| store.submit(text, launch, cx));
         if sent {
-            self.input.update(cx, |input, cx| input.clear(cx));
             self.error = None;
-            if let Some(project) = draft_project {
-                self.state.update(cx, |s, cx| s.reset_draft(&project, cx));
+            // A draft keeps its text until its conversation exists (the store
+            // says so with `DraftSent`), so a failed create loses nothing.
+            if !from_draft {
+                self.input.update(cx, |input, cx| input.clear(cx));
             }
         }
     }
@@ -395,7 +416,9 @@ impl Composer {
             return;
         }
         let launch = match &self.target {
-            Some(Target::Draft(project)) => Some(self.state.read(cx).draft_launch(project)),
+            Some(Target::Draft { id, project_id }) => {
+                Some(self.state.read(cx).draft_launch(id, project_id))
+            }
             _ => None,
         };
         self.store
@@ -419,7 +442,7 @@ impl Composer {
                 }
             }
             SlashCommand::Abort => self.store.update(cx, |s, cx| s.stop(cx)),
-            SlashCommand::New => self.store.update(cx, |s, cx| s.new_draft(cx)),
+            SlashCommand::New => self.store.update(cx, |s, cx| s.new_draft(None, cx)),
         }
     }
 

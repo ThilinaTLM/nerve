@@ -1,6 +1,7 @@
 //! Unsent composer text per target, kept in [`LocalStorage`] like the web
 //! app's `conversation-draft-store.ts`: restored when the user comes back to
-//! a conversation or a project's new-conversation draft, dropped once sent.
+//! a conversation or a new-conversation draft, dropped once sent. A draft's
+//! text outlives its tab, so closing one by accident loses nothing.
 
 use std::collections::HashMap;
 
@@ -21,6 +22,9 @@ pub struct Draft {
     pub text: String,
     /// Milliseconds since the epoch.
     pub updated_at: i64,
+    /// The project of a new-conversation draft's text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
 }
 
 pub type Drafts = HashMap<String, Draft>;
@@ -28,13 +32,20 @@ pub type Drafts = HashMap<String, Draft>;
 fn key(target: &Target) -> String {
     match target {
         Target::Conversation(id) => format!("conversation:{id}"),
-        Target::Draft(project) => format!("project:{project}"),
+        Target::Draft { id, .. } => format!("draft:{id}"),
+    }
+}
+
+fn project(target: &Target) -> Option<String> {
+    match target {
+        Target::Draft { project_id, .. } => Some(project_id.clone()),
+        Target::Conversation(_) => None,
     }
 }
 
 /// Stores `text` for `key` (empty text removes it) and keeps the newest
 /// [`MAX_DRAFTS`].
-pub fn put(drafts: &mut Drafts, key: String, text: &str, now: i64) {
+pub fn put(drafts: &mut Drafts, key: String, project_id: Option<String>, text: &str, now: i64) {
     if text.trim().is_empty() {
         drafts.remove(&key);
         return;
@@ -44,6 +55,7 @@ pub fn put(drafts: &mut Drafts, key: String, text: &str, now: i64) {
         Draft {
             text: text.to_string(),
             updated_at: now,
+            project_id,
         },
     );
     while drafts.len() > MAX_DRAFTS {
@@ -75,10 +87,43 @@ pub fn save(target: &Target, text: &str, cx: &mut App) {
     put(
         &mut drafts,
         key(target),
+        project(target),
         text,
         chrono::Utc::now().timestamp_millis(),
     );
     LocalStorage::set(cx, STORAGE_KEY, &drafts);
+}
+
+/// Moves `from`'s text to `to` (a draft that became a conversation).
+pub fn rename(from: &Target, to: &Target, cx: &mut App) {
+    let mut drafts: Drafts = LocalStorage::get(cx, STORAGE_KEY).unwrap_or_default();
+    let Some(mut draft) = drafts.remove(&key(from)) else {
+        return;
+    };
+    draft.project_id = project(to);
+    drafts.insert(key(to), draft);
+    LocalStorage::set(cx, STORAGE_KEY, &drafts);
+}
+
+/// The id of the newest draft of `project_id` with text whose tab is not
+/// open (the web's `restorablePendingPrompt`).
+pub fn restorable(
+    drafts: &Drafts,
+    project_id: &str,
+    is_open: impl Fn(&str) -> bool,
+) -> Option<String> {
+    drafts
+        .iter()
+        .filter(|(_, d)| d.project_id.as_deref() == Some(project_id))
+        .filter_map(|(k, d)| Some((k.strip_prefix("draft:")?, d)))
+        .filter(|(id, _)| !is_open(id))
+        .max_by_key(|(_, d)| d.updated_at)
+        .map(|(id, _)| id.to_string())
+}
+
+/// All saved texts.
+pub fn all(cx: &App) -> Drafts {
+    LocalStorage::get(cx, STORAGE_KEY).unwrap_or_default()
 }
 
 #[cfg(test)]
