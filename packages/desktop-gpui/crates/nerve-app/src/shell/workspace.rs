@@ -6,17 +6,14 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, Corners, CursorStyle, DragMoveEvent, Entity,
+    AnyElement, App, AppContext, ClickEvent, Context, CursorStyle, DragMoveEvent, Entity,
     FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, anchored, deferred, div, px, relative, rems,
 };
-use nerve_client::contracts::ConversationSummaryStatus;
 use nerve_ui::components::{ContextMenu, MenuEntry, Picker};
 use nerve_ui::prelude::*;
-use nerve_ui::style::{
-    DEFAULT_REM_SIZE, FONT_SANS, MAX_REM_SIZE, MIN_REM_SIZE, STATUS_BAR_HEIGHT, TAB_BAR_HEIGHT,
-};
+use nerve_ui::style::{DEFAULT_REM_SIZE, FONT_SANS, MAX_REM_SIZE, MIN_REM_SIZE, TAB_BAR_HEIGHT};
 use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
 use crate::actions::*;
@@ -27,6 +24,7 @@ use crate::panels::{
 };
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
+use crate::shell::status_bar::StatusBar;
 use crate::store::{Connection, Store};
 use crate::tabs::{DraftTab, Tab, TabKey};
 use crate::views::composer::Composer;
@@ -114,6 +112,7 @@ pub struct Workspace {
     /// The projects picker's search text (for the "Open <path>" row).
     pub(super) project_query: String,
     pub(super) notifications: Entity<Notifications>,
+    status_bar: Entity<StatusBar>,
 }
 
 impl Workspace {
@@ -158,6 +157,10 @@ impl Workspace {
         };
         let projects_picker = Self::new_projects_picker(window, cx);
         let notifications = cx.new(|cx| Notifications::new(store.clone(), cx));
+        let status_bar = {
+            let (store, workspace) = (store.clone(), cx.weak_entity());
+            cx.new(|cx| StatusBar::new(store, workspace, cx))
+        };
         let focus_handle = cx.focus_handle();
         window.focus(&composer.focus_handle(cx), cx);
         Self {
@@ -176,6 +179,7 @@ impl Workspace {
             projects_open: false,
             project_query: String::new(),
             notifications,
+            status_bar,
         }
     }
 
@@ -226,6 +230,15 @@ impl Workspace {
             let dock = l.dock_mut(side);
             dock.open = !dock.visible() && !dock.panels.is_empty();
         });
+    }
+
+    /// A dock is showing: in the row, or as the drawer while compact.
+    pub(super) fn dock_open(&self, side: DockSide) -> bool {
+        if self.compact {
+            self.drawer == Some(side)
+        } else {
+            self.layout.dock(side).visible()
+        }
     }
 
     fn zoom(&mut self, delta: Option<f32>, window: &mut Window, cx: &mut Context<Self>) {
@@ -374,8 +387,14 @@ impl Workspace {
                 )
             });
 
+        // Like the web's resizable handle: the hit area is wider than the
+        // line, and only the 1px border line takes the ring (primary)
+        // colour on hover.
+        let ring = accent;
+        let handle_group = SharedString::from(format!("dock-handle-group-{}", side.label()));
         let handle = div()
             .id(SharedString::from(format!("dock-handle-{}", side.label())))
+            .group(handle_group.clone())
             .absolute()
             // The left dock's handle straddles its border, mostly outside, so
             // it never covers the dock's scrollbar lane on that edge. The
@@ -386,7 +405,16 @@ impl Workspace {
                 DockSide::Right => el.top_0().bottom_0().left_0().w(px(5.)),
             })
             .cursor(CursorStyle::ResizeLeftRight)
-            .hover(move |s| s.bg(accent.opacity(0.5)))
+            // Both handles start on the dock's border pixel.
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left_0()
+                    .w(px(1.))
+                    .group_hover(handle_group, move |s| s.bg(ring)),
+            )
             .on_drag(DraggedHandle(side), |_, _, _, cx| cx.new(|_| EmptyView))
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                 if e.click_count() >= 2 {
@@ -733,90 +761,6 @@ impl Workspace {
             .into_any_element()
     }
 
-    // ---------- status bar ----------
-
-    /// The bottom strip; its corners follow the window frame's.
-    fn status_bar(&self, corners: Corners<Pixels>, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = cx.theme().colors.clone();
-        let fork = fork_status(&self.store, cx);
-        let store = self.store.read(cx);
-        let (tone, label) = match &store.connection {
-            Connection::Connected => (Tone::Success, "Connected"),
-            Connection::Connecting => (Tone::Warning, "Connecting"),
-            Connection::Disconnected(_) => (Tone::Destructive, "Offline"),
-        };
-        let needs_you = store
-            .conversations
-            .values()
-            .flatten()
-            .filter(|c| c.pending_input.is_some())
-            .count();
-        let running = store
-            .conversations
-            .values()
-            .flatten()
-            .filter(|c| c.status == ConversationSummaryStatus::Running)
-            .count();
-        h_flex()
-            .id("status-bar")
-            .flex_none()
-            .h(STATUS_BAR_HEIGHT)
-            .rounded_bl(corners.bottom_left)
-            .rounded_br(corners.bottom_right)
-            .px_1()
-            .gap_1()
-            .bg(c.surface.chrome)
-            .border_t_1()
-            .border_color(c.border.default)
-            .text_role(TextRole::Caption)
-            .when(running > 0, |el| {
-                el.child(
-                    h_flex()
-                        .gap_1()
-                        .px_1p5()
-                        .child(Spinner::new().size(IconSize::XSmall).color(Tone::Info))
-                        .child(
-                            Label::new(format!("{running} running"))
-                                .role(TextRole::Caption)
-                                .color(TextColor::Muted),
-                        ),
-                )
-            })
-            .children(fork)
-            .when(needs_you > 0, |el| {
-                el.child(
-                    Button::new("status-needs-you", format!("{needs_you} need you"))
-                        .icon(IconName::Bell)
-                        .size(ControlSize::Compact)
-                        .style(ButtonStyle::Tinted(Tone::Warning)),
-                )
-            })
-            .child(div().flex_1())
-            .child(
-                h_flex()
-                    .gap_1p5()
-                    .px_1p5()
-                    .child(StatusDot::new(tone))
-                    .child(
-                        Label::new(label)
-                            .role(TextRole::Caption)
-                            .color(TextColor::Muted),
-                    ),
-            )
-            .child(
-                IconButton::new("toggle-left", IconName::PanelLeft, "Toggle left panel")
-                    .size(ControlSize::Compact)
-                    .selected(self.layout.left.visible())
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_dock(DockSide::Left, cx))),
-            )
-            .child(
-                IconButton::new("toggle-right", IconName::PanelRight, "Toggle right panel")
-                    .size(ControlSize::Compact)
-                    .selected(self.layout.right.visible())
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_dock(DockSide::Right, cx))),
-            )
-    }
-
     // ---------- overlays ----------
 
     fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -925,43 +869,6 @@ impl Workspace {
             .into_any_element(),
         )
     }
-}
-
-/// Forks in flight ("Forking conversation…"), then a fork that finished
-/// while its source was out of view, offered to open. The web shows both as
-/// toasts; this app has none (design-system.md), so the status bar carries
-/// the progress, as it does for runs.
-fn fork_status(store: &Entity<Store>, cx: &mut Context<Workspace>) -> Option<AnyElement> {
-    let store = store.read(cx);
-    if !store.forking.is_empty() {
-        return Some(
-            h_flex()
-                .id("status-forking")
-                .role(Role::Status)
-                .gap_1()
-                .px_1p5()
-                .child(Spinner::new().size(IconSize::XSmall).color(Tone::Info))
-                .child(
-                    Label::new("Forking conversation…")
-                        .role(TextRole::Caption)
-                        .color(TextColor::Muted),
-                )
-                .into_any_element(),
-        );
-    }
-    let (_, title) = store.forked.as_ref()?;
-    let label = format!("Forked to «{title}»");
-    Some(
-        Button::new("status-forked", label)
-            .icon(IconName::GitFork)
-            .size(ControlSize::Compact)
-            .style(ButtonStyle::Tinted(Tone::Success))
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.store.update(cx, |s, cx| s.open_forked(cx));
-                window.focus(&this.composer.focus_handle(cx), cx);
-            }))
-            .into_any_element(),
-    )
 }
 
 /// Centre tab width; long titles truncate.
@@ -1198,7 +1105,7 @@ impl Render for Workspace {
                     })
                     .children(self.drawer(dragging_panel, cx)),
             )
-            .child(self.status_bar(corners, cx))
+            .child(self.status_bar.clone())
             .children(menu)
             .children(nerve_ui::prelude::ModalLayer::render(window, cx));
         window_frame(root.into_any_element(), window, cx)

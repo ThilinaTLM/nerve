@@ -77,6 +77,7 @@ icons! {
     Copy => "copy",
     Cpu => "cpu",
     Diamond => "diamond",
+    Diff => "diff",
     Ellipsis => "ellipsis",
     ExternalLink => "external-link",
     Eye => "eye",
@@ -122,7 +123,10 @@ icons! {
     NotebookPen => "notebook-pen",
     Palette => "palette",
     PanelLeft => "panel-left",
+    PanelLeftClose => "panel-left-close",
     PanelRight => "panel-right",
+    PanelRightClose => "panel-right-close",
+    PanelsTopLeft => "panels-top-left",
     Paperclip => "paperclip",
     Pencil => "pencil",
     Pin => "pin",
@@ -189,6 +193,7 @@ icons! {
     Wrench => "wrench",
     X => "x",
     ZoomIn => "zoom-in",
+    ZoomOut => "zoom-out",
 }
 
 #[derive(IntoElement)]

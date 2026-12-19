@@ -145,6 +145,29 @@ pub fn get_project_icon(
     Ok(Some((response.body_mut().read_to_vec()?, mime)))
 }
 
+const STATUS_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The daemon's status (`GET /api/client-config`'s `status`, as the web app
+/// reads it at startup): version, start time, storage and index health.
+pub fn get_status(target: &DaemonTarget) -> Result<nerve_contracts::StatusResponse> {
+    #[derive(Deserialize)]
+    struct ClientConfig {
+        status: nerve_contracts::StatusResponse,
+    }
+    let token = target.read_token()?;
+    let mut response = agent(STATUS_TIMEOUT)
+        .get(url(target, "/client-config")?)
+        .header("authorization", format!("Bearer {token}"))
+        .call()
+        .context("fetching daemon status")?;
+    let status = response.status();
+    if !status.is_success() {
+        bail!("daemon status request failed ({status})");
+    }
+    let text = response.body_mut().read_to_string()?;
+    Ok(serde_json::from_str::<ClientConfig>(&text)?.status)
+}
+
 /// A failed transcription: the daemon's error `code` (for example
 /// `DICTATION_DISABLED`, `DICTATION_NOT_READY`, `DICTATION_ENGINE_FAILED`,
 /// `DICTATION_BUSY`) when it replied, plus a user-presentable message.
