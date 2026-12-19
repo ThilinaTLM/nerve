@@ -46,7 +46,7 @@ test("rejects invalid user-input requests", () => {
   for (const value of [
     { questions: [] },
     {
-      questions: Array.from({ length: 6 }, (_, i) => ({
+      questions: Array.from({ length: 21 }, (_, i) => ({
         ...question,
         id: `q${i}`,
       })),
@@ -57,7 +57,7 @@ test("rejects invalid user-input requests", () => {
       questions: [
         {
           ...question,
-          options: Array.from({ length: 7 }, (_, i) => ({ label: String(i) })),
+          options: Array.from({ length: 11 }, (_, i) => ({ label: String(i) })),
         },
       ],
     },

@@ -19,10 +19,13 @@ function fieldName(path: string | undefined): string {
  * Example: `edit: missing required "path"; "edits": must have at least 1 item`.
  */
 export function describeToolArgumentErrors(
-  definition: Pick<ToolDefinition, "name" | "parameters">,
+  definition: Pick<ToolDefinition, "name" | "parameters"> &
+    Partial<Pick<ToolDefinition, "describeArgumentErrors">>,
   args: unknown,
 ): string | undefined {
   if (Value.Check(definition.parameters, args)) return undefined;
+  const custom = definition.describeArgumentErrors?.(args);
+  if (custom) return custom;
   const empty =
     typeof args === "object" && args !== null && Object.keys(args).length === 0;
   const parts: string[] = [];

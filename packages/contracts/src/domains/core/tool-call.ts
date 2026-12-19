@@ -138,6 +138,10 @@ export const userInputOptionSchema = z.object({
   description: z.string().optional(),
   recommended: z.boolean().optional(),
 });
+/** Caps per ask_user call; the tool schema and its error texts use the same values. */
+export const USER_INPUT_MAX_QUESTIONS = 20;
+export const USER_INPUT_MAX_OPTIONS = 10;
+
 export const userInputQuestionSchema = z.object({
   id: z
     .string()
@@ -149,7 +153,7 @@ export const userInputQuestionSchema = z.object({
   recommendation: z.string().optional(),
   options: z
     .array(userInputOptionSchema)
-    .max(6)
+    .max(USER_INPUT_MAX_OPTIONS)
     .superRefine((options, ctx) => {
       if (
         new Set(options.map((option) => option.label)).size !== options.length
@@ -170,7 +174,7 @@ export const userInputRequestSchema = z.object({
   questions: z
     .array(userInputQuestionSchema)
     .min(1)
-    .max(5)
+    .max(USER_INPUT_MAX_QUESTIONS)
     .superRefine((questions, ctx) => {
       if (
         new Set(questions.map((question) => question.id)).size !==

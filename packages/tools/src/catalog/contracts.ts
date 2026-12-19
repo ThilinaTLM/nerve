@@ -40,6 +40,11 @@ interface ToolDefinitionBase<TParams extends TObject = TObject> {
   description: string;
   parameters: TParams;
   normalizeArguments?: (args: unknown) => Static<TParams>;
+  /**
+   * Tool-specific text for invalid (already normalized) arguments. Return undefined to
+   * fall back to the generic schema-error text. Only called when the schema check fails.
+   */
+  describeArgumentErrors?: (args: unknown) => string | undefined;
   executionMode?: CoreToolExecutionMode;
   group: ToolGroupName;
   baseRisk: ToolRisk;

@@ -54,6 +54,18 @@ const own = new AskUserController(() => ({
   onDismiss: onDismissUserQuestion,
 }));
 const controller = $derived(shared ?? own);
+
+// Enter in a question that isn't the last one moves to the next reply field;
+// Enter in the last one is Send.
+let focusRequests = $state<Record<string, number>>({});
+function submitFrom(index: number) {
+  const next = controller.questions[index + 1];
+  if (!next) {
+    void controller.send();
+    return;
+  }
+  focusRequests[next.id] = (focusRequests[next.id] ?? 0) + 1;
+}
 </script>
 
 {#snippet sections()}
@@ -73,6 +85,8 @@ const controller = $derived(shared ?? own);
       autoFocus={index === 0}
       onSelect={(option) => controller.update(question.id, { option })}
       onText={(text) => controller.update(question.id, { text })}
+      focusRequest={focusRequests[question.id] ?? 0}
+      onEnter={() => submitFrom(index)}
       onSubmit={() => void controller.send()}
       {onOpenFile}
     />

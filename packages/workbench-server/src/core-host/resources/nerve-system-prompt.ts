@@ -35,7 +35,7 @@ export function buildNerveSystemPrompt(
 
   const basePrompt = options.customPrompt?.trim()
     ? options.customPrompt
-    : defaultPrompt(tools.includes("ask_user"));
+    : defaultPrompt();
 
   const skillsBlock =
     hasRead && (options.skills?.length ?? 0) > 0
@@ -69,7 +69,7 @@ export function buildNerveSystemPrompt(
     .join("\n\n");
 }
 
-function defaultPrompt(hasAskUser: boolean): string {
+function defaultPrompt(): string {
   return [
     "You are Nerve's coding agent, working in the user's project. Keep responses concise.",
     formatTaggedBulletSection("guidelines", [
@@ -78,9 +78,6 @@ function defaultPrompt(hasAskUser: boolean): string {
       "While async work runs, do independent work or end your turn with a brief status. Completion notifications resume you; never sleep or poll just to wait.",
       "Make independent lookups (reads, searches, listings) as parallel tool calls in one turn.",
       "Responses render as Markdown with Mermaid; use diagrams for complex relationships or flows, otherwise prose.",
-      ...(hasAskUser
-        ? ["Ask the user questions with `ask_user`, not in your reply."]
-        : []),
     ]),
   ].join("\n\n");
 }
