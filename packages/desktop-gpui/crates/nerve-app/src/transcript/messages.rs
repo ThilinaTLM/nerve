@@ -121,6 +121,9 @@ pub(super) struct MessageState {
     started_ms: Option<i64>,
     started: bool,
     last_execution: Option<LastExecution>,
+    /// The status went idle while the last execution seen here was still
+    /// open: its end event is on its way (see `run_open`).
+    awaiting_end: bool,
     /// (created at, terminal) of every execution state, in order.
     executions: Vec<(String, bool)>,
     /// The backoff of a `retrying` state nothing has followed yet.
@@ -287,6 +290,7 @@ impl Transcript {
             run_id: run.clone(),
         });
         if terminal(transition) {
+            self.msg.awaiting_end = false;
             self.drafts.clear();
             self.activity = None;
         }
@@ -536,10 +540,29 @@ impl Transcript {
         (phase, format!("{}:{}", row.key.id_string(), row.version))
     }
 
+    /// Whether the run is still going as far as the activity row is
+    /// concerned. The daemon publishes a finished run's status before the
+    /// event that ends it, so an idle status can arrive while the last
+    /// execution seen here is still open; like the daemon's own status rule,
+    /// an open execution counts as running until its end event arrives, so
+    /// the row moves straight to its completion cue instead of vanishing and
+    /// coming back.
+    fn run_open(&self) -> bool {
+        self.msg.ctx.running || (self.msg.awaiting_end && self.execution_open())
+    }
+
+    fn execution_open(&self) -> bool {
+        self.msg
+            .last_execution
+            .as_ref()
+            .is_some_and(|last| !terminal(&last.transition))
+    }
+
     fn activity_source(&self) -> ActivitySource {
         let ctx = &self.msg.ctx;
+        let running = self.run_open();
         let (tail, tail_key) = self.tail_phase();
-        let active_run = ctx.running.then(|| {
+        let active_run = running.then(|| {
             let retry = self.msg.retry;
             ActiveRun {
                 status: match (retry, ctx.waiting) {
@@ -557,7 +580,7 @@ impl Transcript {
                 retry,
             }
         });
-        let last_outcome = (!ctx.running && self.msg.started)
+        let last_outcome = (!running && self.msg.started)
             .then(|| {
                 let last = self.msg.last_execution.as_ref()?;
                 terminal(&last.transition).then(|| RunOutcome {
@@ -579,7 +602,7 @@ impl Transcript {
             _ => None,
         });
         ActivitySource {
-            sending: ctx.running,
+            sending: running,
             signature: run_signature(active_run.as_ref(), &tail_key, 0),
             active_run,
             last_outcome,
@@ -593,6 +616,11 @@ impl Transcript {
     /// Takes the conversation's queue and run state and re-derives the tail
     /// rows (queued prompts, compaction in flight, activity) at `now_ms`.
     pub fn sync(&mut self, ctx: RunContext, now_ms: i64) -> Vec<RowChange> {
+        if ctx.running {
+            self.msg.awaiting_end = false;
+        } else if self.msg.ctx.running && self.execution_open() {
+            self.msg.awaiting_end = true;
+        }
         self.msg.ctx = ctx;
         self.refresh(now_ms)
     }

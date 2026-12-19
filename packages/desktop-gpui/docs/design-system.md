@@ -38,7 +38,7 @@ Outfit as the only sans face.
 | Centre       | Pane group: tab bar per pane; conversations now, later files, diffs, settings. Split right/down, zoom one pane. The tab carries the title and run status, so there is no conversation header.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | flexible                  |
 | Conversation | Transcript and composer use the pane's full width with a side inset, as in the Electron app; flat tool cards, folded tool runs, collapsible thinking; inline approval and question cards; an activity strip (sub-agents, async commands) above the composer; composer flat with a top border, grows to 40% of the pane, toolbar with agent, model, permissions, attach, send/stop.                                                                                                                                                                                                                                                                                                                                                                                                                                     | full width, 1.25rem inset |
 | Right dock   | Panels: Git Changes, Pull Requests, Scratch Notes. `⌥⌘B`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | 320px default, 224–640    |
-| Status bar   | Branch and diff, launches, pending approvals, connection, usage.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 22px                      |
+| Status bar   | As the web's `StatusBar.svelte` (`shell/status_bar.rs`). Left: left dock toggle, project path, branch with changes and ahead/behind, running launches, waiting conversations, fork progress. Right, each a popover: subscription usage (meters per provider), layout (zoom, panel toggles), daemon (version, uptime, index, data dir); right dock toggle. Below 40rem: project name, worst quota, dot only.                                                                                                                                                                                                                                                                                                                                                                                                            | 22px                      |
 | Overlays     | ⌘K palette (conversations, projects, commands), context menus, popovers, modals. Native notifications, no toasts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |                           |
 
 ### Tab strips
@@ -244,16 +244,24 @@ folds and thoughts; virtual lists remeasure the row when it settles),
 
 ### Activity island (`nerve-app/src/views/composer/island.rs`)
 
-The composer's header row holds the prompt suggestion chips on the left and
-the activity island on the right, one row high. The island is a flat
-segmented capsule (`surface.chrome`, `border.default`, hairline dividers):
-Back to lead, Agents, Commands and Jump to latest. Agents and Commands are
-`ButtonLike` triggers (`aria_expanded`, name "Agents: 2 running, 3
-retained") opening `Popover` lists with `list_navigation`; settled entries
-beyond six fold behind "Show N older". A failed command or agent adds a
-destructive attention dot to its trigger (a GPUI addition; the web has
-none). Below about 35rem of row width the triggers drop their labels. The
-transcript's "Jump to latest" slides in as the last segment.
+The composer's header row is the web's: the prompt suggestion chips wrap on
+the left (the ui-kit's `outline` button, `ButtonStyle::Soft`: 28px, accent
+icon, muted label that brightens on hover; click or Enter sends or queues,
+right-click, Shift+F10 or the Menu key drafts into the editor) and the
+activity island sits at the top right, lifted 6px. The island is the web's
+dock: a popover-coloured capsule with a border and a small shadow holding
+Back to lead, Agents, Commands and Jump to latest as 28px ghost segments.
+Back and Jump to latest slide in and out from their edge (144ms
+`cubicOut`); only Back carries a divider, as on the web. Agents and
+Commands (spinner while some run, icon, label, count; `aria_expanded`, name
+"Agents: 2 running, 3 retained") open `Popover` lists with
+`list_navigation`; settled entries beyond six fold behind "Show N older". A
+failed command or agent adds an attention dot to its trigger (a GPUI
+addition; the web has none). Below 24rem of row width the triggers drop
+their labels. The row is empty when nothing shows, and the composer keeps
+the web's 0.55rem gap above its card either way, so the space under the
+last transcript row (0.25rem row padding + 0.875rem list padding + 0.65rem
+composer padding + the gap) equals the web's.
 
 ### Transcript accessibility and keyboard
 

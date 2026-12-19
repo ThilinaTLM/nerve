@@ -65,11 +65,11 @@ that no longer matches what you see.
 - **The header row (suggestions, activity island) has a daemon-free
   preview:** export `NERVE_GPUI_ISLAND_PREVIEW=1` and start with `--home`
   holding `{}` as `daemon.json` (as the fixture). Buttons at the top switch
-  states (`button=Many`, `button=Sub-agent`, `button=Latest only`); island
-  triggers are `button:Agents:` / `button:Commands:`, the suggestion
-  overflow `button~more suggested|Suggested prompts`. Clicks only log, so
-  nothing runs. Resize below ~560 px of row width for the compact island.
-  (confirmed 2026-12-18)
+  states (`button=Many` wraps the chips, `button=Sub-agent`,
+  `button=Latest only`); `button=Toggle running` / `Toggle stopping` show
+  the composer's Stop growing into the send cluster. Island triggers are
+  `button:Agents:` / `button:Commands:`. Clicks only log, so nothing runs.
+  (confirmed 2026-12-19)
 - **Prompt suggestions depend on the project's git state:** the nerve
   project shows "Commit N changes" / "Create a PR"; a clean project shows
   none. (confirmed 2026-12-17)
@@ -89,6 +89,16 @@ that no longer matches what you see.
   composer drafts start empty. To check that state survives a restart, export
   `NERVE_GPUI_STORAGE=<file>` before both `start`s; the driver's `--theme`
   always overwrites the stored theme. (confirmed 2026-12-17)
+
+## Status bar
+
+- **Popover triggers are `button`s named by purpose:** `button=Open
+subscription usage details`, `button=Open layout controls` (inside:
+  `button=Zoom in`, `toggle button=Left Panel`), `button=Open daemon
+status`, `button:pending` for waiting conversations. Below 640px wide the
+  bar drops the branch and layout control. Usage data needs a slot whose
+  provider reports subscription usage (slot 4 shows Anthropic and Codex).
+  (confirmed 2026-12-19)
 
 ## Markdown sample (`NERVE_GPUI_MARKDOWN_SAMPLE`)
 

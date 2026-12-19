@@ -42,7 +42,14 @@ pub fn render_row(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let top = if ix == 0 { rems(1.) } else { rems(0.25) };
+    // The activity row opens and closes with its own spacing, so a closed
+    // row takes no space at all.
+    let is_activity = matches!(row.kind, RowKind::Activity(_));
+    let (top, bottom) = match (ix, is_activity) {
+        (0, _) => (rems(1.), rems(0.25)),
+        (_, true) => (rems(0.), rems(0.)),
+        _ => (rems(0.25), rems(0.25)),
+    };
     let entrance = entrance(row, state, window, cx);
     let body = match &row.kind {
         RowKind::User { text, queued, .. } => messages::user_bubble(
@@ -99,16 +106,21 @@ pub fn render_row(
             notices::notice(&row.key.id_string(), n, cx)
         }
         RowKind::ToolError(message) => notices::tool_error(&row.key.id_string(), message, cx),
-        RowKind::Activity(activity) => {
-            activity::render(&mut state.activity, &row.key.id_string(), activity, cx)
-        }
+        RowKind::Activity(activity) => activity::render(
+            &mut state.activity,
+            &row.key.id_string(),
+            activity,
+            &ctx.settled,
+            window,
+            cx,
+        ),
     };
     div()
         .id(ElementId::Name(row.key.id_string().into()))
         .w_full()
         .px(CONTENT_INSET)
         .pt(top)
-        .pb(rems(0.25))
+        .pb(bottom)
         .when_some(entrance, |el, frame| {
             el.relative().top(px(frame.rise)).opacity(frame.opacity)
         })

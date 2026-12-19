@@ -7,6 +7,8 @@
 //! - `compaction`: a compaction in flight with its draft summary.
 //! - `starting`: a queued prompt that is about to start (the normal skin).
 //! - `pending`: the turn is over, a sub-agent and a command still run.
+//! - `cycle`: a run starts and ends every few seconds, so the activity row
+//!   opens and closes over and over (its enter and leave transitions).
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use gpui::{App, Entity};
@@ -19,6 +21,8 @@ use serde_json::{Value, json};
 use crate::store::Thread;
 
 const CONVERSATION: &str = "conv_fixture";
+/// How long each phase of the `cycle` mode (running, then idle) lasts.
+const CYCLE_PHASE: std::time::Duration = std::time::Duration::from_millis(3500);
 
 /// Appends the message rows to the thread when the mode is set.
 pub fn apply(thread: &Entity<Thread>, cx: &mut App) {
@@ -77,6 +81,20 @@ pub fn apply(thread: &Entity<Thread>, cx: &mut App) {
             "pending" => {
                 thread.children = vec![child("Auth research")];
                 thread.async_bash = vec![bash("pnpm test --watch")];
+            }
+            "cycle" => {
+                cx.spawn(async move |this, cx| {
+                    let mut running = false;
+                    loop {
+                        cx.background_executor().timer(CYCLE_PHASE).await;
+                        running = !running;
+                        let status = running.then_some(ConversationSummaryStatus::Running);
+                        if this.update(cx, |t, cx| t.sync_run(status, cx)).is_err() {
+                            break;
+                        }
+                    }
+                })
+                .detach();
             }
             other => eprintln!("fixture: unknown NERVE_GPUI_FIXTURE_MESSAGES mode {other:?}"),
         }

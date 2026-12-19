@@ -15,6 +15,7 @@ mod tools;
 
 pub use latest::{JumpToLatest, LatestLink};
 pub use menu::install_menu_host;
+pub(crate) use menu::is_menu_key;
 pub use messages::install_message_host;
 pub use tools::ExtensionTools;
 pub use tools::install_subagent_host;
@@ -40,6 +41,12 @@ use scroll::{EDGE_FADE_HEIGHT, RememberedScroll, ScrollController, ScrollKey};
 
 /// How far beyond the viewport rows are laid out, as in Zed.
 const OVERDRAW: gpui::Pixels = px(2048.);
+
+/// Space after the last row: with its own 0.25rem bottom padding, the web
+/// transcript's 18 px `paddingEnd`. The composer adds its top padding and
+/// the header row's gap below it, so the last message clears the
+/// suggestions and the activity island by the web's distance.
+const LIST_PADDING_END: gpui::Rems = gpui::rems(0.875);
 
 /// Conversations whose list state (measured heights, scroll position) is
 /// kept after their view closes.
@@ -485,7 +492,8 @@ impl Render for TranscriptView {
                     self.list_state.clone(),
                     cx.processor(|this, ix, window, cx| this.render_row(ix, window, cx)),
                 )
-                .size_full(),
+                .size_full()
+                .pb(LIST_PADDING_END),
             )
             .when(frame.top_fade > 0., |el| {
                 el.child(

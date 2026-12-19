@@ -563,7 +563,7 @@ pub(super) fn with_menu(element: AnyElement, row: Rc<Row>, open: &OpenMenu) -> A
 }
 
 /// Shift+F10 or the Menu key: the keyboard's right-click.
-fn is_menu_key(keystroke: &gpui::Keystroke) -> bool {
+pub(crate) fn is_menu_key(keystroke: &gpui::Keystroke) -> bool {
     let m = &keystroke.modifiers;
     let plain = !m.control && !m.alt && !m.platform;
     plain && ((keystroke.key == "f10" && m.shift) || keystroke.key == "menu")

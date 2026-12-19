@@ -24,7 +24,7 @@ use nerve_client::DaemonTarget;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
-pub(crate) use self::chips::{island_frame, latest_segment};
+pub(crate) use self::chips::{island_frame, latest_segment, stop_button};
 use self::completions::CompletionPopup;
 pub(crate) use self::island::{
     AgentEntry, AgentState, CommandEntry, HeaderActions, HeaderLayout, HeaderModel, Section,
@@ -90,6 +90,8 @@ pub struct Composer {
     latest: Option<(Entity<LatestLink>, Subscription)>,
     /// The "Jump to latest" segment is rendered (shown, or sliding out).
     latest_mounted: bool,
+    /// Stop is rendered (shown, or collapsing out of the toolbar).
+    stop_mounted: bool,
     /// Older settled rows of the open island list are unfolded.
     show_folded: bool,
     header_layout: std::rc::Rc<HeaderLayout>,
@@ -150,6 +152,7 @@ impl Composer {
             daemon,
             latest: None,
             latest_mounted: false,
+            stop_mounted: false,
             show_folded: false,
             header_layout: Default::default(),
             edit: None,
@@ -694,6 +697,10 @@ impl Render for Composer {
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
         let stoppable = busy && self.conversation_id().is_some();
+        let stopping = self
+            .conversation_id()
+            .and_then(|id| store.thread_for(id, cx))
+            .is_some_and(|t| t.read(cx).stopping);
         let can_edit = self.can_edit(cx);
         let input_empty = self.input.read(cx).is_empty();
         let recording = matches!(self.voice, Voice::Recording { .. });
@@ -779,15 +786,7 @@ impl Render for Composer {
             .children(self.render_context_badge(window, cx))
             .child(divider())
             .child(self.render_mic(can_edit, cx))
-            .when(stoppable, |el| {
-                el.child(
-                    IconButton::new("composer-stop", IconName::Square, "Stop")
-                        .style(ButtonStyle::Tinted(Tone::Destructive))
-                        .size(ControlSize::Large)
-                        .icon_size(IconSize::Large)
-                        .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
-                )
-            })
+            .children(self.render_stop(stoppable, stopping, cx))
             .child(
                 IconButton::new("composer-send", IconName::ArrowUp, send_label)
                     .style(ButtonStyle::Solid)
@@ -800,7 +799,6 @@ impl Render for Composer {
             );
 
         let header = self.render_header(can_edit, window, cx);
-        let floating = header.as_ref().is_some_and(|h| h.floating);
         let surface = v_flex()
             .id("composer-surface")
             .w_full()
@@ -857,13 +855,15 @@ impl Render for Composer {
             })
             .child(toolbar);
 
+        // The web's composer: `padding-block: 0.65rem` and a 0.55rem gap
+        // between the header row (empty or not) and the card. With the
+        // transcript's end padding this is the space below the last row.
         v_flex()
             .id("composer")
             .w_full()
             .flex_none()
             .px(CONTENT_INSET)
-            .pt_1()
-            .pb_2p5()
+            .py(rems(0.65))
             .bg(c.surface.editor)
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
             // Escape the editor did not use leaves edit mode.
@@ -878,7 +878,6 @@ impl Render for Composer {
                 v_flex()
                     .w_full()
                     .gap_1p5()
-                    .children(self.render_queue(cx))
                     .when_some(error, |el, error| {
                         el.child(
                             h_flex()
@@ -907,8 +906,8 @@ impl Render for Composer {
                     .child(
                         v_flex()
                             .w_full()
-                            .when(!floating, |el| el.gap_1p5())
-                            .children(header.map(|h| h.row))
+                            .gap(rems(0.55))
+                            .child(header)
                             .child(surface),
                     ),
             )

@@ -7,9 +7,15 @@
 //! clock ticks (elapsed timer, countdown) notify only it, and only when what
 //! it shows changes. The transcript hands it the derived
 //! [`RunActivityView`] and re-renders it only when that changes.
+//!
+//! Opening and closing play the web's transition: the row's height grows
+//! from zero (`grid-template-rows` 0fr → 1fr) while the content fades in
+//! and rises 4 px, 300 ms ease-out both ways. The list re-lays-out the row
+//! every frame, so a transcript that follows its tail stays pinned to the
+//! end while the row grows or shrinks.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Hsla, InteractiveElement, IntoElement,
@@ -17,17 +23,23 @@ use gpui::{
     StyleRefinement, Styled, Task, TimedTransformation, Transformation, Window, canvas, div, point,
     prelude::FluentBuilder, px, rems, size, svg,
 };
-use nerve_ui::motion::{Crossfade, SHIMMER_PERIOD};
+use nerve_ui::motion::{ACTIVITY_REVEAL, Crossfade, EASE_OUT, SHIMMER_PERIOD, Tween};
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
 use super::messages::{MessageIntent, send};
+use super::rows::Settled;
 use crate::transcript::activity::{
     ActivityTone, PendingKind, PendingWork, RunActivityKind, RunActivityView, TICK_MS,
 };
 
 /// The row's height (`h-9`).
 pub const ROW_HEIGHT: gpui::Rems = rems(2.25);
+/// Space above and below the row, as every transcript row has; it opens
+/// and closes with the row.
+const ROW_GAP: f32 = 0.25;
+/// How far the content rises as it fades in (`translate-y-1`).
+const REVEAL_RISE: f32 = 4.;
 /// The web tracker's clock.
 const TICK: Duration = Duration::from_millis(TICK_MS as u64);
 /// One comet turn at rate 1.
@@ -127,15 +139,32 @@ impl ActivityRow {
     }
 }
 
-/// Mounts the row's view once and hands it the current state; the
-/// transcript renders the returned element in the activity row.
+/// The activity row's state in the row cache: its view and the open/close
+/// transition.
+#[derive(Default)]
+pub struct ActivitySlot {
+    row: Option<Entity<ActivityRow>>,
+    reveal: Option<Tween>,
+}
+
+/// The row's height share for `open`: 1 open, 0 closed.
+fn reveal_target(view: &RunActivityView) -> f32 {
+    if view.mounted && view.open { 1. } else { 0. }
+}
+
+/// Mounts the row's view once, hands it the current state and plays the
+/// open/close transition around it; the transcript renders the returned
+/// element as the activity row. `settled` remeasures the row in the list
+/// once a transition ends.
 pub fn render(
-    slot: &mut Option<Entity<ActivityRow>>,
+    slot: &mut ActivitySlot,
     id: &str,
     view: &RunActivityView,
+    settled: &Settled,
+    window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let entity = match slot {
+    let entity = match &slot.row {
         Some(entity) => {
             entity.update(cx, |row, cx| row.set(view, cx));
             entity.clone()
@@ -144,21 +173,60 @@ pub fn render(
             let id: SharedString = format!("activity:{id}").into();
             let view = view.clone();
             let entity = cx.new(|cx| ActivityRow::new(id, view, cx));
-            *slot = Some(entity.clone());
+            slot.row = Some(entity.clone());
             entity
         }
     };
-    // A cached view is laid out from this style alone, so it carries the
-    // row's height: none until the row shows.
-    let mut style = StyleRefinement::default();
-    style.size.width = Some(gpui::relative(1.).into());
-    let height = if view.mounted && view.open {
-        ROW_HEIGHT
+    let target = reveal_target(view);
+    // A row that mounts open (Continue on a loaded conversation) shows at
+    // once, as CSS does not transition an initial style.
+    let reveal = slot.reveal.get_or_insert_with(|| Tween::at(target));
+    let frame = reveal.frame(
+        Instant::now(),
+        target,
+        ACTIVITY_REVEAL,
+        EASE_OUT,
+        cx.reduce_motion(),
+    );
+    if frame.animating {
+        crate::dev::frame_stats::count_animation_frame();
+        window.request_animation_frame();
+    }
+    if frame.settled {
+        let settled = settled.clone();
+        window.defer(cx, move |window, cx| settled(window, cx));
+    }
+    let shown = frame.value;
+    let content = gpui::AnyView::from(entity);
+    // At rest the view is cached and laid out from this style alone. While
+    // the transition runs its opacity changes every frame, so it is drawn
+    // afresh rather than replayed from the cache.
+    let content = if frame.animating {
+        div()
+            .w_full()
+            .h(ROW_HEIGHT)
+            .child(content)
+            .into_any_element()
     } else {
-        rems(0.)
+        let mut style = StyleRefinement::default();
+        style.size.width = Some(gpui::relative(1.).into());
+        style.size.height = Some(ROW_HEIGHT.into());
+        content.cached(style).into_any_element()
     };
-    style.size.height = Some(height.into());
-    gpui::AnyView::from(entity).cached(style).into_any_element()
+    div()
+        .w_full()
+        .h(rems((ROW_HEIGHT.0 + 2. * ROW_GAP) * shown))
+        .overflow_hidden()
+        .child(
+            div()
+                .w_full()
+                .py(rems(ROW_GAP))
+                .relative()
+                .top(px(REVEAL_RISE * (1. - shown)))
+                .opacity(shown)
+                .child(content),
+        )
+        .into_any_element()
 }
 
 impl Render for ActivityRow {
@@ -206,11 +274,9 @@ impl Render for ActivityRow {
             .aria_label(status_name(view))
             .w_full()
             .h(ROW_HEIGHT)
-            .px_3()
             .gap_2()
             .text_role(TextRole::Ui)
             .text_color(c.text.muted)
-            .when(!view.open, |el| el.opacity(0.))
             .child(glyph(view, self.shown.countdown, reduce, cx))
             .children(label_el)
             .when(view.kind == RunActivityKind::Waiting, |el| {
