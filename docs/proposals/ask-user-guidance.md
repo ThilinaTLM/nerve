@@ -150,5 +150,5 @@ Run every input 3 times, each in a fresh conversation, with the production syste
 
 ## Open questions
 
-- **Can the description alone reach the moment the agent writes its final reply?** Case 1 decides. If it fails in more than an occasional run, the fallback is one pointer line in the system prompt: "When you finish with questions for the user, ask them with `ask_user`; your reply then only needs the report." Adding it is the user's decision.
+- **Can the description alone reach the moment the agent writes its final reply?** First run (Opus 5.5, before the contracts caps were raised): no. Case 1 failed 3 of 3, and case 5 run 3 and case 6 run 1 failed the same way: the questions went into the reply or the document, with no call. Cases 3, 4, 7 and 8 passed 3 of 3, so the wording does not cause over-asking. The planned follow-up is one pointer line in the system prompt, added when `ask_user` is available: "When you finish with questions for the user, ask them with `ask_user`; your reply then only needs the report." After it, re-run cases 1, 5 and 6.
 - **Case 7** relies on the user's instruction outranking the description. No wording supports it yet.
