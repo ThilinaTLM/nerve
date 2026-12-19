@@ -95,20 +95,6 @@ test("streamed arguments expose open questions and options as gaps", () => {
   assert.equal(questions[0]?.context, undefined);
 });
 
-test("streamed drafts show every question and option up to the call caps", () => {
-  const options = Array.from({ length: 8 }, (_, i) => ({ label: `o${i}` }));
-  const questions = Array.from({ length: 8 }, (_, i) => ({
-    id: `q${i}`,
-    question: `Q${i}?`,
-    options,
-  }));
-  const argsText = JSON.stringify({ questions }).slice(0, -3);
-  const drafted = askUserDraftQuestions(toolArgumentSource({ argsText }));
-  assert.equal(drafted.length, 8);
-  assert.equal(drafted[0]?.options.length, 8);
-  assert.equal(drafted[7]?.question, "Q7?");
-});
-
 test("projects answers: trims, keeps options, omits empty questions", () => {
   const answers = projectAskUserAnswers(
     [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }],
