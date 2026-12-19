@@ -340,6 +340,9 @@ pub struct FoldState {
     /// The member taken in last; it animates once.
     handled: Option<RowKey>,
     join: Option<Join>,
+    /// Whether the group was open on the last render, to see it close
+    /// whoever closed it (the header or the transcript menu).
+    was_open: bool,
     /// The members are still closing (they unmount once it settles).
     closing: Rc<Cell<bool>>,
     shown_count: Option<usize>,
@@ -465,28 +468,43 @@ pub fn render(
         content = content.child(header(
             &row.key, facts, preview, count, open, state, ctx, view, now, cx,
         ));
-        let closing = state.closing.get();
-        if open || closing {
-            let flag = state.closing.clone();
-            let settled = ctx.settled.clone();
-            let list = members_list(members, state, ctx, now, window, cx);
-            content = content.child(
-                AnimatedSize::new(ElementId::Name(format!("{id}:members").into()))
-                    .collapsed(!open)
-                    .w_full()
-                    .on_settled(move |window, cx| {
-                        if flag.replace(false) {
-                            window.refresh();
-                        }
-                        settled(window, cx);
-                    })
-                    .child(v_flex().w_full().pb_1().children(list)),
-            );
-        } else if let Some(member) = state
-            .join
-            .as_ref()
-            .and_then(|join| members.iter().find(|m| m.key == join.key))
-            .cloned()
+        // The members stay mounted until a close settles. The size box is
+        // rendered while closed too (empty), so its spring rests at zero and
+        // an open grows from there, as a tool card's body does.
+        if state.was_open && !open {
+            state.closing.set(true);
+        } else if open {
+            state.closing.set(false);
+        }
+        state.was_open = open;
+        let mounted = open || state.closing.get();
+        let flag = state.closing.clone();
+        let settled = ctx.settled.clone();
+        let list = if mounted {
+            members_list(members, state, ctx, now, window, cx)
+        } else {
+            Vec::new()
+        };
+        content = content.child(
+            AnimatedSize::new(ElementId::Name(format!("{id}:members").into()))
+                .collapsed(!open)
+                .w_full()
+                .on_settled(move |window, cx| {
+                    if flag.replace(false) {
+                        window.refresh();
+                    }
+                    settled(window, cx);
+                })
+                .when(mounted, |el| {
+                    el.child(v_flex().w_full().pb_1().children(list))
+                }),
+        );
+        if !mounted
+            && let Some(member) = state
+                .join
+                .as_ref()
+                .and_then(|join| members.iter().find(|m| m.key == join.key))
+                .cloned()
         {
             content = content.child(leaving(&member, state, ctx, now, window, cx));
         }
