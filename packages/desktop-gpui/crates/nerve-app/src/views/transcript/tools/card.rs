@@ -712,7 +712,7 @@ impl RenderOnce for ToolCard {
             .map(|el| match &self.collapsible {
                 Some(_) if collapsed => el,
                 Some(_) => el.pb_2(),
-                None => el.py_2p5(),
+                None => el.py_0p5(),
             })
             .child(header)
             .child(content)

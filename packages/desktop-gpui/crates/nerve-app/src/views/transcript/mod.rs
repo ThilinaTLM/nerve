@@ -44,11 +44,11 @@ use scroll::{EDGE_FADE_HEIGHT, RememberedScroll, ScrollController, ScrollKey};
 /// How far beyond the viewport rows are laid out, as in Zed.
 const OVERDRAW: gpui::Pixels = px(2048.);
 
-/// Space after the last row: with its own 0.25rem bottom padding, the web
-/// transcript's 18 px `paddingEnd`. The composer adds its top padding and
+/// Space after the last row (rows have no bottom padding; the web
+/// transcript's `paddingEnd` is 18 px, a last reply's actions need more). The composer adds its top padding and
 /// the header row's gap below it, so the last message clears the
 /// suggestions and the activity island by the web's distance.
-const LIST_PADDING_END: gpui::Rems = gpui::rems(0.875);
+const LIST_PADDING_END: gpui::Rems = gpui::rems(1.375);
 
 /// Conversations whose list state (measured heights, scroll position) is
 /// kept after their view closes.
@@ -375,6 +375,9 @@ impl TranscriptView {
         let Some(row) = self.folded.row(ix, self.thread.read(cx).transcript.rows()) else {
             return div().into_any_element();
         };
+        let prev = ix
+            .checked_sub(1)
+            .and_then(|p| self.folded.row(p, self.thread.read(cx).transcript.rows()));
         let now = self.fold_now();
         let ctx = rows::RowContext {
             absorbing: self.folded.absorbing(now).cloned(),
@@ -392,7 +395,7 @@ impl TranscriptView {
                 row: ix,
             }),
         );
-        let element = rows::render_row(&row, ix, state, &ctx, window, cx);
+        let element = rows::render_row(&row, prev.as_deref(), state, &ctx, window, cx);
         nerve_ui::selection::set_current_row(cx, None);
         menu::with_menu(element, row, &self.open_menu)
     }

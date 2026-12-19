@@ -32,11 +32,46 @@ pub struct RowContext {
     pub list: gpui::ListState,
 }
 
+/// Space inside one activity: a tool call after the text or tool call before it.
+const GAP_TIGHT: gpui::Rems = rems(0.25);
+/// Space between rows of different kinds.
+const GAP_ROW: gpui::Rems = rems(0.625);
+/// Space before a user message, which opens a turn.
+const GAP_TURN: gpui::Rems = rems(1.375);
+/// Space above the first row.
+const GAP_FIRST: gpui::Rems = rems(0.75);
+
+/// Tool calls, folds, notices and thinking: machine output that reads as one
+/// activity when it follows itself.
+fn is_machine(kind: &RowKind) -> bool {
+    !matches!(
+        kind,
+        RowKind::User { .. } | RowKind::Text { .. } | RowKind::Activity(_)
+    )
+}
+
+/// The only vertical spacing of a row, in three tiers: tight inside an
+/// activity, a row gap between kinds, a turn gap before a user message.
+/// Rows add no padding of their own.
+fn gap_above(row: &Row, prev: Option<&Row>) -> gpui::Rems {
+    let Some(prev) = prev else {
+        return GAP_FIRST;
+    };
+    match (&prev.kind, &row.kind) {
+        (_, RowKind::User { .. }) => GAP_TURN,
+        (RowKind::User { .. }, _) => GAP_ROW,
+        (RowKind::Activity(_), _) => GAP_TIGHT,
+        (p, r) if is_machine(p) && is_machine(r) => GAP_TIGHT,
+        (RowKind::Text { .. }, RowKind::Tool(_) | RowKind::Fold(_)) => GAP_TIGHT,
+        _ => GAP_ROW,
+    }
+}
+
 /// The row inside the transcript column, with an element id from its key (never
 /// from the list index) so element state follows the row.
 pub fn render_row(
     row: &Row,
-    ix: usize,
+    prev: Option<&Row>,
     state: &mut RowState,
     ctx: &RowContext,
     window: &mut Window,
@@ -45,10 +80,10 @@ pub fn render_row(
     // The activity row opens and closes with its own spacing, so a closed
     // row takes no space at all.
     let is_activity = matches!(row.kind, RowKind::Activity(_));
-    let (top, bottom) = match (ix, is_activity) {
-        (0, _) => (rems(1.), rems(0.25)),
-        (_, true) => (rems(0.), rems(0.)),
-        _ => (rems(0.25), rems(0.25)),
+    let top = if is_activity {
+        rems(0.)
+    } else {
+        gap_above(row, prev)
     };
     let entrance = entrance(row, state, window, cx);
     let body = match &row.kind {
@@ -121,7 +156,6 @@ pub fn render_row(
         .w_full()
         .px(CONTENT_INSET)
         .pt(top)
-        .pb(bottom)
         .when_some(entrance, |el, frame| {
             el.relative().top(px(frame.rise)).opacity(frame.opacity)
         })

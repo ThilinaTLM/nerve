@@ -325,10 +325,10 @@ fn stream_options(streaming: bool, thinking: bool, slot: Option<u32>) -> RenderO
 
 // --- assistant text ----------------------------------------------------------
 
-/// The web's `.transcript-entry` padding (`0.75rem`), vertical only: the
-/// row's inset already aligns text with the tool cards, as on the web. The
-/// bottom is smaller above the action row (`0.25rem`).
-const ENTRY_PADDING: gpui::Rems = rems(0.75);
+/// Vertical padding of assistant text; the gaps between rows come from
+/// `rows::gap_above`. The row's inset already aligns text with the tool cards.
+/// There is none below text that has the action row.
+const ENTRY_PADDING: gpui::Rems = rems(0.25);
 
 /// An assistant message: Markdown (paced while it streams) and, once it has
 /// finished, the Copy and Quote actions.
@@ -365,7 +365,7 @@ pub fn assistant_text(
         .w_full()
         .min_w_0()
         .py(ENTRY_PADDING)
-        .when(actions, |el| el.pb_1())
+        .when(actions, |el| el.pb_0())
         .children(body)
         .when_some(error, |el, error| el.child(error_block(error, cx)))
         .when(actions, |el| {
@@ -539,12 +539,7 @@ pub fn thinking_group(
         .text_color(cx.theme().colors.text.muted)
         .children(steps);
     if streaming {
-        return div()
-            .w_full()
-            .min_w_0()
-            .py(ENTRY_PADDING)
-            .child(content)
-            .into_any_element();
+        return div().w_full().min_w_0().child(content).into_any_element();
     }
 
     let summary = if open {
@@ -635,11 +630,9 @@ pub fn thinking_group(
         after(window, cx);
     })
     .child(div().w_full().pt_1().pb_2().child(content));
-    let in_fold = state.in_fold;
     v_flex()
         .w_full()
         .min_w_0()
-        .when(!in_fold, |el| el.py_1p5())
         .child(header)
         .child(body)
         .into_any_element()
@@ -778,7 +771,6 @@ pub fn user_bubble(
     h_flex()
         .w_full()
         .justify_end()
-        .py(ENTRY_PADDING)
         .child(bubble)
         .into_any_element()
 }

@@ -450,9 +450,6 @@ pub fn render(
         .relative()
         .w_full()
         .min_w_0()
-        // With the row's own 4 px above and below, the web's `py-1.5` plus
-        // its 2 px row gap.
-        .py_1()
         .child({
             let origin = state.origin.clone();
             canvas(
@@ -578,7 +575,6 @@ fn header(
         .child(expand_badge(open, cx));
     let preview = (!preview.is_empty()).then(|| Rc::new(preview.clone()));
     div()
-        .py_0p5()
         .child(
             div()
                 .id("fold-toggle")
