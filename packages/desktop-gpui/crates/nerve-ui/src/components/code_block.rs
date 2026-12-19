@@ -12,7 +12,7 @@ use gpui::{
 
 use crate::components::CopyButton;
 use crate::selection::{Selectable, SourceMap, TextKind, TextSlot};
-use crate::style::{ControlSize, StyledExt, TextRole, mono_font, radius};
+use crate::style::{ControlSize, FONT_MONO, StyledExt, TextRole, radius};
 use crate::theme::{ActiveTheme, SyntaxColors};
 
 /// A token's meaning; [`SyntaxColors`] decides the colour.
@@ -78,7 +78,7 @@ pub type SyntaxSpans = Arc<[(Range<usize>, SyntaxRole)]>;
 pub fn code_runs(code: &str, spans: &[(Range<usize>, SyntaxRole)], cx: &App) -> Vec<TextRun> {
     let syntax = &cx.theme().colors.syntax;
     let font = |weight, style| Font {
-        family: mono_font().into(),
+        family: FONT_MONO.into(),
         weight,
         style,
         ..Font::default()

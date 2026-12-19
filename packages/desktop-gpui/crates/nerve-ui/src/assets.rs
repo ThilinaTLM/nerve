@@ -15,6 +15,12 @@ const FONTS: &[&[u8]] = &[
     include_bytes!("../../../assets/fonts/Outfit-Italic.ttf"),
     include_bytes!("../../../assets/fonts/Outfit-MediumItalic.ttf"),
     include_bytes!("../../../assets/fonts/Outfit-SemiBoldItalic.ttf"),
+    // Subset from the web's copy (scripts/bundle-iosevka.py), plus the
+    // smaller "Iosevka Inline" for inline code.
+    include_bytes!("../../../assets/fonts/Iosevka-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/Iosevka-Medium.ttf"),
+    include_bytes!("../../../assets/fonts/IosevkaInline-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/IosevkaInline-Medium.ttf"),
 ];
 
 /// The asset source to pass to `Application::with_assets`.
@@ -52,7 +58,7 @@ pub fn init_text_rendering_env() {
     }
 }
 
-/// Registers the bundled fonts, resolves the monospace family and sets how
+/// Registers the bundled fonts and sets how
 /// glyphs are antialiased.
 ///
 /// Text is grayscale-antialiased, as the web app draws it: GPUI's default on
@@ -62,7 +68,6 @@ pub fn init_text_rendering_env() {
 pub fn load_fonts(cx: &mut App) -> Result<()> {
     cx.text_system()
         .add_fonts(FONTS.iter().map(|bytes| Cow::Borrowed(*bytes)).collect())?;
-    crate::style::resolve_mono_font(cx);
     cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
     Ok(())
 }

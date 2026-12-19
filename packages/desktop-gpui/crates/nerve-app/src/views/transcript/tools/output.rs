@@ -15,7 +15,7 @@ use gpui::{
 };
 use nerve_ui::motion::ChunkFade;
 use nerve_ui::prelude::*;
-use nerve_ui::style::mono_font;
+use nerve_ui::style::FONT_MONO;
 use nerve_ui::theme::Colors;
 
 use super::ansi::{self, AnsiColor, AnsiStyle};
@@ -211,7 +211,7 @@ impl RenderOnce for OutputBlock {
 
 fn mono(weight: FontWeight, style: FontStyle) -> Font {
     Font {
-        family: mono_font().into(),
+        family: FONT_MONO.into(),
         weight,
         style,
         ..Font::default()

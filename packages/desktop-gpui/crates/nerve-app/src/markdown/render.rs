@@ -10,7 +10,7 @@ use gpui::{
 };
 use nerve_ui::components::CodeBlock;
 use nerve_ui::selection::{Selectable, TextKind, TextSlot};
-use nerve_ui::style::{FONT_SANS, mono_font, radius};
+use nerve_ui::style::{FONT_MONO_INLINE, FONT_SANS, radius};
 use nerve_ui::{ActiveTheme, Icon, IconName, IconSize, StyledExt, TextRole};
 
 use super::decor::{self, StreamDecor, TrailingCaret};
@@ -467,7 +467,7 @@ pub fn runs(inline: &Inline, base: &InlineBase, cx: &App) -> Vec<TextRun> {
                 len: s.len,
                 font: Font {
                     family: if style.has(Style::CODE) && !pad {
-                        mono_font().into()
+                        FONT_MONO_INLINE.into()
                     } else {
                         FONT_SANS.into()
                     },

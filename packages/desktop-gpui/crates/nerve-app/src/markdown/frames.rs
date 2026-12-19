@@ -9,9 +9,11 @@ use gpui::{
     LayoutId, Pixels, TextLayout, TextRun, Window, fill, point, px, size,
 };
 
-/// Height of a frame, in ems of the font size. The line is taller (1.5), so
-/// this leaves the box close around the glyphs.
-const HEIGHT_EM: f32 = 1.3;
+/// Height of a frame, in ems of the line's font size: the web's inline
+/// `code` box, Iosevka's 1.18em content area at 0.9em plus 0.05rem padding
+/// above and below. The line is taller (1.5), so the box stays close around
+/// the glyphs.
+const HEIGHT_EM: f32 = 1.17;
 /// Corner radius.
 const RADIUS: Pixels = px(3.);
 

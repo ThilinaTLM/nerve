@@ -14,7 +14,7 @@ use gpui::{
 };
 use nerve_ui::motion::{AnimatedSize, Crossfade};
 use nerve_ui::prelude::*;
-use nerve_ui::style::{FONT_SANS, mono_font, radius};
+use nerve_ui::style::{FONT_MONO, FONT_SANS, radius};
 
 use super::skeleton::bar;
 
@@ -465,7 +465,7 @@ impl ToolCard {
     fn header_text(&self, single_line: bool, cx: &App) -> AnyElement {
         let c = &cx.theme().colors;
         let mono = |weight| gpui::Font {
-            family: mono_font().into(),
+            family: FONT_MONO.into(),
             weight,
             ..gpui::Font::default()
         };
