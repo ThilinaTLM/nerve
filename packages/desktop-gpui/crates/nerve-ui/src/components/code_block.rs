@@ -1,26 +1,19 @@
-//! A code block: a language label, a Copy button that confirms for
-//! [`COPIED_DURATION`], horizontal scrolling for long lines, and syntax
-//! colours supplied by the caller (Markdown and tool views compute them with
+//! A code block: a language label, a [`CopyButton`], horizontal scrolling for
+//! long lines, and syntax colours supplied by the caller (Markdown and tool views compute them with
 //! `markdown::highlight`; this crate only knows the roles).
 
 use std::ops::Range;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui::{
-    App, ClipboardItem, Font, FontStyle, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, StyledText,
-    TextRun, Window, div,
+    App, Font, FontStyle, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, StyledText, TextRun, Window, div,
 };
 
-use crate::components::{Button, ButtonStyle, IconButton};
-use crate::icon::IconName;
+use crate::components::CopyButton;
 use crate::selection::{Selectable, SourceMap, TextKind, TextSlot};
 use crate::style::{ControlSize, StyledExt, TextRole, mono_font, radius};
-use crate::theme::{ActiveTheme, SyntaxColors, Tone};
-
-/// How long the Copy button shows "Copied".
-pub const COPIED_DURATION: Duration = Duration::from_millis(1500);
+use crate::theme::{ActiveTheme, SyntaxColors};
 
 /// A token's meaning; [`SyntaxColors`] decides the colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -127,9 +120,6 @@ pub fn code_runs(code: &str, spans: &[(Range<usize>, SyntaxRole)], cx: &App) -> 
     runs
 }
 
-/// Whether the Copy button is showing its confirmation.
-struct Copied(bool);
-
 #[derive(IntoElement)]
 pub struct CodeBlock {
     id: gpui::ElementId,
@@ -171,49 +161,16 @@ impl CodeBlock {
 }
 
 impl RenderOnce for CodeBlock {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = cx.theme().colors.clone();
-        let copied = window.use_keyed_state((self.id.clone(), "copied"), cx, |_, _| Copied(false));
-        let is_copied = copied.read(cx).0;
         let group: SharedString = format!("code-block-{:?}", self.id).into();
 
-        let code = self.code.clone();
-        let copy = {
-            let copied = copied.clone();
-            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
-                cx.write_to_clipboard(ClipboardItem::new_string(code.to_string()));
-                copied.update(cx, |state, cx| {
-                    state.0 = true;
-                    cx.notify();
-                });
-                let copied = copied.clone();
-                cx.spawn(async move |cx| {
-                    cx.background_executor().timer(COPIED_DURATION).await;
-                    copied.update(cx, |state, cx| {
-                        state.0 = false;
-                        cx.notify();
-                    });
-                })
-                .detach();
-            }
-        };
-        let copy_button = if is_copied {
-            Button::new((self.id.clone(), "copy"), "Copied")
-                .icon(IconName::Check)
-                .style(ButtonStyle::Tinted(Tone::Success))
-                .size(ControlSize::Compact)
-                .on_click(copy)
-                .into_any_element()
-        } else {
-            IconButton::new((self.id.clone(), "copy"), IconName::Copy, "Copy code")
-                .size(ControlSize::Compact)
-                .visible_on_hover(group.clone())
-                .on_click(copy)
-                .into_any_element()
-        };
         // Copy is hidden until the block is hovered (as on the web) or the
         // button is focused; the confirmation stays visible.
-        let copy_slot = div().flex_none().child(copy_button);
+        let copy_slot = CopyButton::new((self.id.clone(), "copy"), self.code.clone())
+            .label("Copy code")
+            .size(ControlSize::Compact)
+            .visible_on_hover(group.clone());
 
         let runs = match &self.spans {
             Some(spans) => code_runs(&self.code, spans, cx),

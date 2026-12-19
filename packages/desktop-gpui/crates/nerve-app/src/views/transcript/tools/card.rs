@@ -245,54 +245,14 @@ const GLYPH_INDENT: &str = "\u{a0}\u{a0}\u{a0}\u{a0}";
 /// 1rem body size, so wrapped lines sit 1.5rem apart.
 const HEADER_LINE: gpui::Rems = rems(1.5);
 
-fn chip_shell(text: SharedString, mono: bool) -> gpui::Div {
-    h_flex()
-        .flex_none()
-        .h(CHIP_HEIGHT.height())
-        .px_1p5()
-        .rounded(radius::MD)
-        .text_role(TextRole::Caption)
-        .whitespace_nowrap()
-        .when(mono, |el| el.font_mono())
-        .child(text)
-}
-
-/// A footer chip; a chip that opens something is a button.
-pub(super) fn render_chip(id: ElementId, chip: Chip, cx: &App) -> AnyElement {
-    let status = cx.theme().status(chip.tone);
-    let c = &cx.theme().colors;
+/// A footer chip; a chip that opens something is a link.
+pub(super) fn render_chip(id: ElementId, chip: Chip, _cx: &App) -> AnyElement {
+    let badge = Badge::new(chip.text).tone(chip.tone).mono(chip.mono);
     match chip.open {
-        None => chip_shell(chip.text, chip.mono)
-            .bg(status.background)
-            .text_color(status.fg)
+        None => badge.into_any_element(),
+        Some(target) => badge
+            .on_click(id, move |_, _, cx| target.open(cx))
             .into_any_element(),
-        Some(target) => {
-            let hover_bg = if chip.tone == Tone::Neutral {
-                c.text.default.opacity(0.15)
-            } else {
-                status.fg.opacity(0.15)
-            };
-            let hover_fg = if chip.tone == Tone::Neutral {
-                c.text.default
-            } else {
-                status.fg
-            };
-            chip_shell(chip.text.clone(), chip.mono)
-                .id(id)
-                .role(gpui::Role::Link)
-                .aria_label(chip.text)
-                .tab_index(0)
-                .cursor_pointer()
-                .bg(status.background)
-                .text_color(status.fg)
-                .hover(move |st| st.bg(hover_bg).text_color(hover_fg))
-                .focus_visible({
-                    let focus = c.border.focused;
-                    move |st| st.border_1().border_color(focus)
-                })
-                .on_click(move |_, _, cx| target.open(cx))
-                .into_any_element()
-        }
     }
 }
 

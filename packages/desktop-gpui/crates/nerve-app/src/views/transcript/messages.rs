@@ -5,12 +5,12 @@
 
 use crate::store::Store;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ClipboardItem, Global, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, relative, rems, svg,
+    AnyElement, App, Global, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    relative, rems, svg,
 };
 use nerve_ui::motion::{Caret, ChunkFade, CrossfadeState, RevealPacer};
 use nerve_ui::prelude::*;
@@ -390,9 +390,6 @@ fn error_block(error: &str, cx: &App) -> impl IntoElement {
         .child(error.to_string())
 }
 
-/// How long Copy shows "Copied".
-const COPIED_FOR: Duration = Duration::from_millis(1500);
-
 /// The quiet action row under a finished assistant message: Copy and Quote.
 /// Read aloud joins them later (docs/proposals/native-read-aloud.md).
 #[derive(IntoElement)]
@@ -410,58 +407,14 @@ impl MessageActions {
     }
 }
 
-#[derive(Default)]
-struct CopyState {
-    copied: bool,
-    generation: u32,
-}
-
 impl RenderOnce for MessageActions {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let copy = window.use_keyed_state(
-            gpui::ElementId::Name(format!("{}:copied", self.id).into()),
-            cx,
-            |_, _| CopyState::default(),
-        );
-        let copied = copy.read(cx).copied;
-        let text = self.text.clone();
-        let copy_button = action_button(
-            format!("{}:copy", self.id).into(),
-            if copied {
-                IconName::Check
-            } else {
-                IconName::Copy
-            },
-            if copied { "Copied" } else { "Copy" },
-            copied.then_some(Tone::Success),
-            move |_, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
-                let generation = copy.update(cx, |state, cx| {
-                    state.copied = true;
-                    state.generation += 1;
-                    cx.notify();
-                    state.generation
-                });
-                let copy = copy.clone();
-                cx.spawn(async move |cx| {
-                    cx.background_executor().timer(COPIED_FOR).await;
-                    copy.update(cx, |state, cx| {
-                        if state.generation == generation {
-                            state.copied = false;
-                            cx.notify();
-                        }
-                    });
-                })
-                .detach();
-            },
-            cx,
-        );
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let copy_button = CopyButton::new(format!("{}:copy", self.id), self.text.clone());
         let text = self.text.clone();
         let quote = action_button(
             format!("{}:quote", self.id).into(),
             IconName::TextQuote,
             "Quote",
-            None,
             move |window, cx| send(MessageIntent::Quote(quote_markdown(&text)), window, cx),
             cx,
         );
@@ -483,18 +436,11 @@ fn action_button(
     id: SharedString,
     icon: IconName,
     label: &'static str,
-    tone: Option<Tone>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> AnyElement {
     let c = &cx.theme().colors;
-    let (rest, hover) = match tone {
-        Some(tone) => {
-            let fg = cx.theme().status(tone).fg;
-            (fg, fg)
-        }
-        None => (c.text.muted, c.text.default),
-    };
+    let (rest, hover) = (c.text.muted, c.text.default);
     div()
         .id(gpui::ElementId::Name(format!("{id}:tip").into()))
         .group(id.clone())

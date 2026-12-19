@@ -14,8 +14,8 @@ use std::time::Duration;
 use chrono::Local;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity,
-    FocusHandle, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ListAlignment,
-    ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role,
+    FocusHandle, HighlightStyle, InteractiveElement, IntoElement, ListAlignment, ListOffset,
+    ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role,
     SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription, Window, anchored,
     deferred, div, list, prelude::FluentBuilder, pulsating_between, px, rems,
 };
@@ -33,7 +33,7 @@ use crate::conversation_list::{self as model, Row, SectionKey};
 use crate::local_storage::LocalStorage;
 use crate::panels::conversation_dialogs::{CleanUpDialog, RenameEvent, RenameForm};
 use crate::shell::dock::DockSide;
-use crate::shell::panel::{Panel, panel_header};
+use crate::shell::panel::Panel;
 use crate::store::Store;
 
 /// The "Hide completed" preference's key in [`LocalStorage`].
@@ -363,38 +363,18 @@ impl ConversationsPanel {
         .into_any_element()
     }
 
-    fn search_field(&self, cx: &App) -> impl IntoElement {
-        let c = &cx.theme().colors;
-        h_flex()
-            .mx_2()
-            .mb_1p5()
-            .h(ControlSize::Large.height())
-            // The web's icon at 8px inside the field and the text at 28px.
-            .pl(rems(0.4375))
-            .pr_2()
-            .gap(rems(0.4375))
-            .rounded(radius::MD)
-            .border_1()
-            .border_color(c.border.input)
-            .text_role(TextRole::Ui)
-            .text_color(c.text.default)
-            .child(
-                Icon::new(IconName::Search)
-                    .size(IconSize::Medium)
-                    .color(TextColor::Muted),
-            )
-            .child(div().flex_1().min_w_0().child(self.search.clone()))
+    fn search_field(&self) -> impl IntoElement {
+        div().mx_2().mb_1p5().child(SearchField::new(&self.search))
     }
 
     fn empty_state(&self, cx: &App) -> AnyElement {
         let store = self.store.read(cx);
         let Some(_) = store.selected_project.as_deref() else {
-            return empty(
-                None,
+            return EmptyState::new(
                 "No project selected.",
                 "Use the projects button in the title bar to get started.",
-                false,
-            );
+            )
+            .into_any_element();
         };
         let has_any = !self.conversations(cx).is_empty();
         let (title, detail) = if !self.query.is_empty() {
@@ -407,7 +387,18 @@ impl ConversationsPanel {
                 "Conversations are scoped to this project.",
             )
         };
-        empty(Some(IconName::MessagesSquare), title, detail, true)
+        EmptyState::new(title, detail)
+            .icon(IconName::MessagesSquare)
+            .action(
+                Button::new("empty-new-chat", "New chat")
+                    .icon(IconName::Plus)
+                    .style(ButtonStyle::Outlined)
+                    .size(ControlSize::Small)
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(NewConversation), cx)
+                    }),
+            )
+            .into_any_element()
     }
 
     fn start_rename(
@@ -705,21 +696,21 @@ impl Render for ConversationsPanel {
 
         v_flex()
             .size_full()
-            .child(panel_header(
-                "Conversations",
-                self.count(cx),
-                [
-                    self.settings_button(cx),
-                    IconButton::new("new-conversation", IconName::Plus, "New chat")
-                        .size(ControlSize::Medium)
-                        .disabled(!has_project)
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(NewConversation), cx)
-                        })
-                        .into_any_element(),
-                ],
-            ))
-            .child(self.search_field(cx))
+            .child(
+                PanelHeader::new("Conversations")
+                    .when_some(self.count(cx), |h, count| h.count(count))
+                    .actions([
+                        self.settings_button(cx),
+                        IconButton::new("new-conversation", IconName::Plus, "New chat")
+                            .size(ControlSize::Medium)
+                            .disabled(!has_project)
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(Box::new(NewConversation), cx)
+                            })
+                            .into_any_element(),
+                    ]),
+            )
+            .child(self.search_field())
             .child(body)
             .children(self.menu_overlay(cx))
             .children(self.rename_overlay(cx))
@@ -739,45 +730,6 @@ fn section_header(key: SectionKey, count: usize) -> AnyElement {
                 .count(count)
                 .when(key == SectionKey::Pinned, |g| g.icon(IconName::Pin)),
         )
-        .into_any_element()
-}
-
-fn empty(icon: Option<IconName>, title: &str, detail: &str, action: bool) -> AnyElement {
-    v_flex()
-        .flex_1()
-        .items_center()
-        .justify_center()
-        .gap_1()
-        .px_6()
-        .pb_12()
-        .children(icon.map(|i| {
-            div().mb_1().child(
-                Icon::new(i)
-                    .size(IconSize::Large)
-                    .color(TextColor::Placeholder),
-            )
-        }))
-        .child(Label::new(title.to_string()).weight(FontWeight::MEDIUM))
-        .child(
-            div().text_center().child(
-                Label::new(detail.to_string())
-                    .role(TextRole::Caption)
-                    .color(TextColor::Muted),
-            ),
-        )
-        .when(action, |el| {
-            el.child(
-                div().mt_2().child(
-                    Button::new("empty-new-chat", "New chat")
-                        .icon(IconName::Plus)
-                        .style(ButtonStyle::Outlined)
-                        .size(ControlSize::Small)
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(NewConversation), cx)
-                        }),
-                ),
-            )
-        })
         .into_any_element()
 }
 

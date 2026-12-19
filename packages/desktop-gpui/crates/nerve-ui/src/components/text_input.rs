@@ -7,6 +7,7 @@ use gpui::{
     RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, rems,
 };
 
+use crate::focus::focus_on_mouse_down;
 use crate::icon::{Icon, IconName};
 use crate::label::TextColor;
 use crate::style::{IconSize, StyledExt, TextRole, radius};
@@ -121,12 +122,7 @@ impl RenderOnce for TextInput {
                     // A click anywhere in the box (padding, the empty lines
                     // under the text) focuses the field, and no focusable
                     // ancestor (a transcript, a list) takes focus after it.
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        if !handle.is_focused(window) {
-                            window.focus(&handle, cx);
-                        }
-                        window.prevent_default();
-                    })
+                    .on_mouse_down(MouseButton::Left, focus_on_mouse_down(handle))
                     .when_some(self.icon, |el, icon| {
                         el.child(
                             div().h(line).h_flex().child(

@@ -6,7 +6,7 @@ use gpui::{App, Context, IntoElement, ParentElement, Render, SharedString, Style
 use nerve_ui::prelude::*;
 
 use crate::shell::dock::DockSide;
-use crate::shell::panel::{Panel, panel_header};
+use crate::shell::panel::Panel;
 
 macro_rules! placeholder_panel {
     ($name:ident, $id:literal, $title:literal, $icon:ident, $side:ident) => {
@@ -45,21 +45,18 @@ placeholder_panel!(
 placeholder_panel!(NotesPanel, "notes", "Scratch Notes", NotebookPen, Right);
 
 fn coming_soon(title: &'static str, icon: IconName, _cx: &App) -> impl IntoElement {
-    v_flex()
-        .size_full()
-        .child(panel_header(title, None, []))
-        .child(
-            v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap_2()
-                .px_4()
-                .child(
-                    Icon::new(icon)
-                        .size(IconSize::Large)
-                        .color(TextColor::Placeholder),
-                )
-                .child(Label::new("Coming soon").color(TextColor::Muted)),
-        )
+    v_flex().size_full().child(PanelHeader::new(title)).child(
+        v_flex()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .gap_2()
+            .px_4()
+            .child(
+                Icon::new(icon)
+                    .size(IconSize::Large)
+                    .color(TextColor::Placeholder),
+            )
+            .child(Label::new("Coming soon").color(TextColor::Muted)),
+    )
 }

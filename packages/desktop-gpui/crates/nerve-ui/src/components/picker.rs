@@ -14,7 +14,9 @@ use gpui::{
     prelude::FluentBuilder, rems, svg,
 };
 
-use crate::components::{BUTTON_GROUP, ButtonLike, GroupLabel, Scrollbar, StatusDot, Switch};
+use crate::components::{
+    BUTTON_GROUP, ButtonLike, GroupLabel, PanelHeader, Scrollbar, SearchField, StatusDot, Switch,
+};
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::{Label, TextColor};
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
@@ -896,10 +898,6 @@ impl Render for Picker {
         let header_actions = self.header_actions.clone().map(|render| render(window, cx));
         let footer = self.footer.clone().map(|render| render(window, cx));
         let has_header = self.title.is_some();
-        let search_focused = self
-            .search
-            .as_ref()
-            .is_some_and(|search| search.focus_handle(cx).is_focused(window));
 
         div()
             .id(self.id.clone())
@@ -914,46 +912,19 @@ impl Render for Picker {
             .text_role(TextRole::Ui)
             .when_some(self.title.clone(), |el, title| {
                 el.child(
-                    div()
-                        .h_flex()
-                        .gap_3()
-                        .pl_2p5()
-                        .pr_1p5()
-                        .py_1()
-                        .min_h(rems(2.))
-                        .child(
-                            div().flex_1().min_w_0().child(
-                                Label::new(title)
-                                    .weight(gpui::FontWeight::MEDIUM)
-                                    .truncate(),
-                            ),
-                        )
-                        .when(self.show_count, |el| {
-                            el.child(Label::new(item_count.to_string()).color(TextColor::Muted))
-                        })
-                        .when_some(header_actions, |el, actions| {
-                            el.child(div().h_flex().gap_0p5().child(actions))
-                        }),
+                    PanelHeader::new(title)
+                        .popover()
+                        .when(self.show_count, |h| h.count(item_count.to_string()))
+                        .actions(header_actions),
                 )
             })
             .when_some(self.search.clone(), |el, search| {
                 el.child(
-                    div().px_2().pb_2().when(!has_header, |el| el.pt_2()).child(
-                        div()
-                            .h_flex()
-                            .h(ControlSize::Large.height())
-                            .gap_2()
-                            .px_2()
-                            .rounded(crate::style::radius::MD)
-                            .border_1()
-                            .border_color(if search_focused {
-                                colors.text.accent
-                            } else {
-                                colors.border.input
-                            })
-                            .child(Icon::new(IconName::Search).size(IconSize::Medium))
-                            .child(div().flex_1().min_w_0().child(search)),
-                    ),
+                    div()
+                        .px_2()
+                        .pb_2()
+                        .when(!has_header, |el| el.pt_2())
+                        .child(SearchField::new(&search)),
                 )
             })
             .child(

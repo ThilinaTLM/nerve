@@ -1,6 +1,6 @@
 use gpui::{
-    App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
-    prelude::FluentBuilder,
+    AnyElement, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
+    Window, div, prelude::FluentBuilder,
 };
 
 use crate::icon::{Icon, IconName};
@@ -15,6 +15,7 @@ pub struct GroupLabel {
     label: SharedString,
     icon: Option<IconName>,
     count: Option<usize>,
+    trailing: Option<AnyElement>,
     dense: bool,
     flush: bool,
 }
@@ -25,6 +26,7 @@ impl GroupLabel {
             label: label.into(),
             icon: None,
             count: None,
+            trailing: None,
             dense: false,
             flush: false,
         }
@@ -37,6 +39,13 @@ impl GroupLabel {
 
     pub fn count(mut self, count: usize) -> Self {
         self.count = Some(count);
+        self
+    }
+
+    /// An element (a badge, an action) at the end of the row; the label
+    /// truncates before it.
+    pub fn trailing(mut self, el: impl IntoElement) -> Self {
+        self.trailing = Some(el.into_any_element());
         self
     }
 
@@ -81,8 +90,13 @@ impl RenderOnce for GroupLabel {
                     .when(!self.dense && !self.flush, |el| {
                         el.font_weight(FontWeight::MEDIUM)
                     })
+                    .when(self.trailing.is_some(), |el| el.min_w_0().truncate())
                     .child(self.label),
             )
             .children(self.count.map(|n| n.to_string()))
+            .children(
+                self.trailing
+                    .map(|el| div().ml_auto().flex_none().child(el)),
+            )
     }
 }

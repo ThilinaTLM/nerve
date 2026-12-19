@@ -4,12 +4,10 @@
 //! Copy. Details come from `toolCall.getDetails`, fetched when it opens.
 
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, ElementId, FocusHandle, Focusable,
-    IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div,
-    prelude::FluentBuilder, rems,
+    AnyElement, App, AppContext, Context, ElementId, FocusHandle, Focusable, IntoElement,
+    ParentElement, Render, SharedString, Styled, Task, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{
     ToolCallGetDetailsResult, ToolCallGetDetailsResultAgentProjectionItem as Projection,
@@ -29,7 +27,6 @@ use crate::transcript::rows::ToolRow;
 /// Commands longer than this clamp to three lines until "Show all".
 const COMMAND_CLAMP_CHARS: usize = 300;
 const COMMAND_CLAMP_LINES: usize = 3;
-const COPIED_FOR: Duration = Duration::from_millis(1600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
@@ -73,9 +70,7 @@ pub struct ToolDetails {
     tab: Option<Tab>,
     wrap: bool,
     command_expanded: bool,
-    copied: Option<&'static str>,
     _fetch: Option<Task<()>>,
-    _copied_reset: Option<Task<()>>,
 }
 
 impl ToolDetails {
@@ -99,9 +94,7 @@ impl ToolDetails {
                 tab: None,
                 wrap: true,
                 command_expanded: false,
-                copied: None,
                 _fetch: None,
-                _copied_reset: None,
             };
             this.fetch(cx);
             this
@@ -130,23 +123,6 @@ impl ToolDetails {
             })
             .ok();
         }));
-    }
-
-    fn copy(&mut self, key: &'static str, text: String, cx: &mut Context<Self>) {
-        if text.is_empty() {
-            return;
-        }
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.copied = Some(key);
-        self._copied_reset = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(COPIED_FOR).await;
-            this.update(cx, |this, cx| {
-                this.copied = None;
-                cx.notify();
-            })
-            .ok();
-        }));
-        cx.notify();
     }
 
     /// The command block of script-like tools: label and text.
@@ -321,19 +297,13 @@ impl Render for ToolDetails {
         let (badge, badge_tone) = self.status_badge();
         // Status beside the title, as on the web; Copy result once loaded.
         let result_text = self.result_text();
-        let copied_result = self.copied == Some("result");
         let mut shell = DialogShell::new("tool-details", &self.focus, self.pres.name.clone())
             .size(DialogSize::Wide)
             .leading(StatusGlyph::new("details-glyph", glyph_spec(&self.pres)))
             .title_adornment(Badge::new(badge).tone(badge_tone))
             .when(!description.is_empty(), |d| d.description(description))
             .when_some(result_text, |d, text| {
-                d.header_action(copy_button(
-                    "details-copy-result",
-                    copied_result,
-                    "Copy result",
-                    cx.listener(move |this, _, _, cx| this.copy("result", text.clone(), cx)),
-                ))
+                d.header_action(CopyButton::new("details-copy-result", text).label("Copy result"))
             });
         let body: AnyElement = match &self.load {
             Load::Loading => v_flex()
@@ -369,7 +339,6 @@ impl Render for ToolDetails {
                 let tabs = self.tabs(details);
                 let tab = self.tab.filter(|t| tabs.contains(t)).unwrap_or(tabs[0]);
                 let pane = self.pane_text(tab, details);
-                let copied = self.copied;
                 let mut col = v_flex().gap_3();
                 if let Some((label, text)) = self.command() {
                     let long = text.lines().count() > COMMAND_CLAMP_LINES
@@ -412,14 +381,13 @@ impl Render for ToolDetails {
                                                     })),
                                                 )
                                             })
-                                            .child(copy_button(
-                                                "details-copy-command",
-                                                copied == Some("command"),
-                                                &format!("Copy {}", label.to_lowercase()),
-                                                cx.listener(move |this, _, _, cx| {
-                                                    this.copy("command", text.clone(), cx)
-                                                }),
-                                            )),
+                                            .child(
+                                                CopyButton::new("details-copy-command", text)
+                                                    .label(format!(
+                                                        "Copy {}",
+                                                        label.to_lowercase()
+                                                    )),
+                                            ),
                                     ),
                             )
                             .child(
@@ -451,7 +419,6 @@ impl Render for ToolDetails {
                     );
                 }
                 let wrap = self.wrap;
-                let pane_copy = pane.clone();
                 let tab_bar = h_flex()
                     .bg(c.surface.chrome_track)
                     .border_b_1()
@@ -499,12 +466,7 @@ impl Render for ToolDetails {
                                 cx.notify();
                             })),
                     )
-                    .child(copy_button(
-                        "details-copy-pane",
-                        copied == Some("pane"),
-                        "Copy",
-                        cx.listener(move |this, _, _, cx| this.copy("pane", pane_copy.clone(), cx)),
-                    ));
+                    .child(CopyButton::new("details-copy-pane", pane.clone()));
                 col.child(
                     v_flex()
                         .rounded(radius::MD)
@@ -530,7 +492,6 @@ impl Render for ToolDetails {
             }
         };
         let id = self.row.record_id.clone().unwrap_or_default();
-        let copied_id = self.copied == Some("id");
         if matches!(self.load, Load::Ready(_)) {
             let (badge, _) = self.status_badge();
             shell = shell.footer(
@@ -545,29 +506,9 @@ impl Render for ToolDetails {
             shell = shell.footer(div().flex_1());
         }
         shell = shell.footer(
-            ButtonLike::new("details-copy-id", format!("Copy tool call id {id}"))
-                .size(ControlSize::Small)
-                .muted()
-                .on_click(cx.listener(move |this, _, _, cx| this.copy("id", id.clone(), cx)))
-                .child(
-                    div()
-                        .font_mono()
-                        .text_role(TextRole::Caption)
-                        .child(self.row.record_id.clone().unwrap_or_default()),
-                )
-                .child(
-                    Icon::new(if copied_id {
-                        IconName::Check
-                    } else {
-                        IconName::Copy
-                    })
-                    .size(IconSize::XSmall)
-                    .color(if copied_id {
-                        TextColor::Status(Tone::Success)
-                    } else {
-                        TextColor::Muted
-                    }),
-                ),
+            CopyButton::new("details-copy-id", id.clone())
+                .label(format!("Copy tool call id {id}"))
+                .child(div().font_mono().text_role(TextRole::Caption).child(id)),
         );
         shell.child(body)
     }
@@ -580,29 +521,6 @@ fn first_line(text: &str) -> String {
     } else {
         line.to_string()
     }
-}
-
-fn copy_button(
-    id: &'static str,
-    copied: bool,
-    label: &str,
-    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    IconButton::new(
-        id,
-        if copied {
-            IconName::Check
-        } else {
-            IconName::Copy
-        },
-        if copied {
-            "Copied".to_string()
-        } else {
-            label.to_string()
-        },
-    )
-    .size(ControlSize::Small)
-    .on_click(on_click)
 }
 
 #[cfg(test)]

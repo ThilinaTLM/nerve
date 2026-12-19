@@ -17,6 +17,7 @@ macro_rules! secondary {
 pub mod assets;
 pub mod color;
 pub mod components;
+pub mod focus;
 pub mod icon;
 pub mod label;
 pub mod motion;
