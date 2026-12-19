@@ -314,6 +314,25 @@ def audit(snap: Snapshot, profile: str = "desktop", min_target: float | None = N
 # ── Session processes ────────────────────────────────────────────────────────
 
 
+def _fit_output_to_screen(env: dict) -> None:
+    """Newer Xvfb builds give the screen a RandR output in a 1280x1024 mode,
+    which confines the pointer to that corner: a centred window larger than it
+    gets no mouse input. Switch the output to a mode covering the screen."""
+    if not shutil.which("xrandr"):
+        return
+    query = subprocess.run(["xrandr"], env=env, capture_output=True, text=True)
+    match = re.search(r"^(\S+) connected (\d+)x(\d+)", query.stdout, re.M)
+    width, height = SCREEN.split("x")[:2]
+    if not match or (match.group(2), match.group(3)) == (width, height):
+        return
+    output, mode = match.group(1), f"{width}x{height}"
+    w, h = width, height
+    for args in (["--newmode", mode, "0", w, w, w, w, h, h, h, h],
+                 ["--addmode", output, mode],
+                 ["--output", output, "--mode", mode]):
+        subprocess.run(["xrandr", *args], env=env, capture_output=True)
+
+
 def _require(*tools: str) -> None:
     missing = [t for t in tools if shutil.which(t) is None]
     if missing:
@@ -494,7 +513,10 @@ class Session:
         if not number.isdigit() or number == "0":
             raise DriverError(f"Xvfb did not allocate a private display (got {number!r})")
         env["DISPLAY"] = f":{number}"
-        if scale != 1.0:
+        _fit_output_to_screen(env)
+        # Always pin the DPI: without Xft.dpi GPUI derives the scale from the
+        # output's physical size, which the mode above does not match.
+        if shutil.which("xrdb") or scale != 1.0:
             _require("xrdb")
             subprocess.run(["xrdb", "-merge"], input=f"Xft.dpi: {int(96 * scale)}\n", text=True, env=env, check=True)
         # A minimal bus config: no service activation, so no host services

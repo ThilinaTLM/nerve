@@ -15,11 +15,12 @@ that no longer matches what you see.
   no window manager, so GPUI falls back to server-side decorations and the
   title bar omits them. They need a real compositor to check.
   (confirmed 2026-12-17)
-- **Mouse input can be dead** (`click`, `hover`, `scroll` change nothing)
-  when `app.log` in the session home says `Found no xinput mouse pointers`;
-  keyboard input (`type`, `key`) still works. Restarting did not help. To
-  see more content without scrolling, `resize` the window taller (e.g.
-  `1153x1600`). (confirmed 2026-12-19)
+- **`Found no xinput mouse pointers` in `app.log` is harmless**: clicks and
+  wheel scrolls still arrive. (confirmed 2026-12-19)
+- **The fold fixture never rests for long** (`NERVE_GPUI_FIXTURE_FOLDS`):
+  it follows the tail and restarts after 8 s idle, so headers move between
+  `tree` and `click`. Record expand/collapse on a real conversation of a
+  dev slot instead. (confirmed 2026-12-19)
 - **Disabled buttons and menu items show `not-focusable`**: that is correct;
   enabled controls take focus. (confirmed 2026-12-17)
 
