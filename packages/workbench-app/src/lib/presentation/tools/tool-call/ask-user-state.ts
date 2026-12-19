@@ -1,6 +1,8 @@
 import { SvelteMap } from "svelte/reactivity";
 import {
   normalizeUserInputRequest,
+  USER_INPUT_MAX_OPTIONS,
+  USER_INPUT_MAX_QUESTIONS,
   type UserInputAnswer,
 } from "@nervekit/contracts/core";
 import { askUserResultSchema } from "@nervekit/contracts/tools";
@@ -220,7 +222,10 @@ export function askUserViewFromCall(
 export function askUserDraftQuestions(
   source: ToolArgumentSource,
 ): AskUserViewQuestion[] {
-  const sources = source.objectArraySources("questions", 5);
+  const sources = source.objectArraySources(
+    "questions",
+    USER_INPUT_MAX_QUESTIONS,
+  );
   if (sources.length === 0) {
     const legacy = source.string("question");
     return legacy === undefined
@@ -240,11 +245,13 @@ export function askUserDraftQuestions(
     question: entry.string("question"),
     context: entry.string("context"),
     recommendation: entry.string("recommendation"),
-    options: entry.objectArraySources("options", 6).map((option) => ({
-      label: option.string("label"),
-      description: option.string("description"),
-      recommended: option.boolean("recommended"),
-    })),
+    options: entry
+      .objectArraySources("options", USER_INPUT_MAX_OPTIONS)
+      .map((option) => ({
+        label: option.string("label"),
+        description: option.string("description"),
+        recommended: option.boolean("recommended"),
+      })),
   }));
 }
 

@@ -85,6 +85,36 @@ describe("ask_user transcript projection", () => {
     assert.equal(projection.previewOverflow, undefined);
   });
 
+  it("keeps every question and option of a full call", () => {
+    const options = Array.from({ length: 10 }, (_, i) => ({
+      label: `Option ${i}`,
+      description: `What option ${i} costs`,
+      ...(i === 0 ? { recommended: true } : {}),
+    }));
+    const questions = Array.from({ length: 20 }, (_, i) => ({
+      id: `q${i}`,
+      question: `Question ${i}?`,
+      context: `Context for ${i}`,
+      recommendation: `Pick option 0 for ${i}`,
+      options,
+    }));
+    const result = {
+      questions: questions.map(({ id, question }, i) =>
+        i % 2
+          ? { id, question, skipped: true }
+          : { id, question, answer: { option: "Option 0", text: "Because" } },
+      ),
+    };
+    const projection = buildUserProjection(
+      "ask_user",
+      { questions },
+      { content: JSON.stringify(result) },
+    );
+    assert.deepEqual(projection.argsPreview, { questions });
+    assert.deepEqual(projection.resultPreview, result);
+    assert.equal(projection.previewOverflow, undefined);
+  });
+
   it("still bounds oversized answers to the human-response text budget", () => {
     const answer = "A detailed answer\n".repeat(3000);
     const result = {

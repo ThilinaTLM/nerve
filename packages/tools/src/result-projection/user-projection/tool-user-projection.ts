@@ -1,5 +1,8 @@
 import { isSubagentTool } from "@nervekit/contracts/tools";
-import type { ToolUserProjection } from "@nervekit/contracts/core";
+import {
+  USER_INPUT_MAX_QUESTIONS,
+  type ToolUserProjection,
+} from "@nervekit/contracts/core";
 import { AGENT_RESULT_PROFILES } from "../profiles.js";
 import { buildWebFetchTranscriptPreview } from "./web-tool-transcript-preview.js";
 import {
@@ -367,6 +370,18 @@ const SUBAGENT_PROMPT_PREVIEW_LIMITS: PublicPreviewLimits = {
   maxDepth: MAX_PUBLIC_PREVIEW_DEPTH,
   maxItems: SUBAGENT_PROMPT_MAX_ASSIGNMENTS,
   maxEntries: 256,
+};
+
+/**
+ * A full ask_user call survives the public pass: every question with all its
+ * options in the arguments, and every answer in the result. Text keeps the
+ * human-response budget the agent result uses.
+ */
+const ASK_USER_PREVIEW_LIMITS: PublicPreviewLimits = {
+  maxTextBytes: AGENT_RESULT_PROFILES.human_response.inline.maxBytes,
+  maxDepth: MAX_PUBLIC_PREVIEW_DEPTH,
+  maxItems: USER_INPUT_MAX_QUESTIONS,
+  maxEntries: 2048,
 };
 
 type PublicPreviewState = PublicPreviewLimits & {
@@ -765,12 +780,7 @@ export function buildUserProjection(
     argsPreview,
     resultPreview,
     resultFirst,
-    toolName === "ask_user"
-      ? {
-          ...limits,
-          maxTextBytes: AGENT_RESULT_PROFILES.human_response.inline.maxBytes,
-        }
-      : limits,
+    toolName === "ask_user" ? ASK_USER_PREVIEW_LIMITS : limits,
   );
   if (!semanticOverflow) {
     if (finalized.hiddenItems > 0) {
