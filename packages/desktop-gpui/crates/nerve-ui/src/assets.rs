@@ -37,10 +37,32 @@ impl AssetSource for Assets {
     }
 }
 
-/// Registers the bundled fonts and resolves the monospace family.
-pub fn load_fonts(cx: &App) -> Result<()> {
+/// The text gamma GPUI's renderer applies when no `GPUI_FONTS_GAMMA` is set.
+/// Its own default, 1.8, puts about 12% more ink on light-on-dark text than
+/// Chromium draws for the same font and size; 1.0 matches it.
+const FONT_GAMMA: &str = "1.0";
+
+/// Sets the renderer's text gamma unless the user chose one. Call first in
+/// `main`, before any thread starts: the renderer reads it once, at startup.
+pub fn init_text_rendering_env() {
+    if std::env::var_os("GPUI_FONTS_GAMMA").is_none() {
+        // SAFETY: called at the top of `main`, while the process has a single
+        // thread, so nothing reads the environment concurrently.
+        unsafe { std::env::set_var("GPUI_FONTS_GAMMA", FONT_GAMMA) };
+    }
+}
+
+/// Registers the bundled fonts, resolves the monospace family and sets how
+/// glyphs are antialiased.
+///
+/// Text is grayscale-antialiased, as the web app draws it: GPUI's default on
+/// Linux is subpixel (LCD) antialiasing whenever the GPU can blend it, which
+/// gives every glyph colour fringes and makes long text read heavier and
+/// fuzzier than the same text in Chromium.
+pub fn load_fonts(cx: &mut App) -> Result<()> {
     cx.text_system()
         .add_fonts(FONTS.iter().map(|bytes| Cow::Borrowed(*bytes)).collect())?;
     crate::style::resolve_mono_font(cx);
+    cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
     Ok(())
 }

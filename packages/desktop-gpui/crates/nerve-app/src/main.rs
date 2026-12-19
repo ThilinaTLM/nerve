@@ -170,6 +170,7 @@ fn repo_root() -> Result<PathBuf> {
 }
 
 fn main() -> Result<()> {
+    nerve_ui::init_text_rendering_env();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     let args = parse_args()?;
     if std::env::var_os("NERVE_GPUI_MOTION_DEMO").is_some() {
