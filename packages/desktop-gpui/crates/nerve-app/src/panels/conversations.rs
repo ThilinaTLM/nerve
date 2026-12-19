@@ -666,9 +666,12 @@ impl Render for ConversationsPanel {
     }
 }
 
+/// A date group's label. Its text lines up with the search field's left
+/// edge: the label's own `px_2` from the panel edge, undoing the list's
+/// `px_1`.
 fn section_header(key: SectionKey, count: usize, first: bool) -> AnyElement {
     div()
-        .px_2()
+        .ml(rems(-0.25))
         .when(!first, |el| el.pt_3())
         .when(first, |el| el.pt_1())
         .pb_1()
