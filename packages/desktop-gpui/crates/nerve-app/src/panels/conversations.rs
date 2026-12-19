@@ -62,6 +62,12 @@ struct Rename {
     _subscription: Subscription,
 }
 
+/// A project's search text and scroll position in the list.
+struct ProjectView {
+    query: String,
+    scroll: ListOffset,
+}
+
 pub struct ConversationsPanel {
     store: Entity<Store>,
     search: Entity<TextArea>,
@@ -74,6 +80,13 @@ pub struct ConversationsPanel {
     fingerprint: u64,
     query: String,
     hide_completed: bool,
+    /// The project the list shows. Search text and scroll position belong
+    /// to it: `views` keeps them for the others, and the menu, rename form
+    /// and settings popover close when it changes.
+    project: Option<String>,
+    views: HashMap<String, ProjectView>,
+    /// The scroll position to apply at the next rebuild.
+    restore_scroll: Option<ListOffset>,
     settings_open: bool,
     /// The row whose context menu is open, and where.
     menu: Option<(Rc<ConversationSummary>, Point<Pixels>)>,
@@ -117,6 +130,9 @@ impl ConversationsPanel {
             fingerprint: 0,
             query: String::new(),
             hide_completed: LocalStorage::get(cx, HIDE_COMPLETED_KEY).unwrap_or(false),
+            project: None,
+            views: HashMap::new(),
+            restore_scroll: None,
             settings_open: false,
             menu: None,
             menu_focus: cx.focus_handle(),
@@ -153,6 +169,10 @@ impl ConversationsPanel {
     /// Rebuilds the entries when the conversations, the query or the
     /// preference changed, keeping the scroll position unless the query did.
     fn rebuild(&mut self, cx: &mut Context<Self>) {
+        let selected = self.store.read(cx).selected_project.clone();
+        if selected != self.project {
+            self.switch_project(selected, cx);
+        }
         let query = self.search.read(cx).text().trim().to_string();
         let conversations = self.conversations(cx);
         let mut hasher = DefaultHasher::new();
@@ -214,12 +234,20 @@ impl ConversationsPanel {
             }
         }
 
-        let same_items = entries.len() == self.entries.len()
+        let restore = self.restore_scroll.take();
+        let same_items = restore.is_none()
+            && entries.len() == self.entries.len()
             && entries
                 .iter()
                 .zip(self.entries.iter())
                 .all(|(a, b)| a.key() == b.key());
-        if same_items {
+        if let Some(offset) = restore {
+            self.list.reset(entries.len());
+            self.list.scroll_to(ListOffset {
+                item_ix: offset.item_ix.min(entries.len()),
+                offset_in_item: offset.offset_in_item,
+            });
+        } else if same_items {
             self.list.remeasure();
         } else if query != self.query {
             self.list.reset(entries.len());
@@ -235,6 +263,34 @@ impl ConversationsPanel {
         self.entries = Rc::new(entries);
         self.count = count;
         cx.notify();
+    }
+
+    /// Parks the old project's search and scroll position and brings back
+    /// the new one's (an empty search at the top the first time).
+    fn switch_project(&mut self, project: Option<String>, cx: &mut Context<Self>) {
+        if let Some(old) = self.project.take() {
+            self.views.insert(
+                old,
+                ProjectView {
+                    query: self.search.read(cx).text().to_string(),
+                    scroll: self.list.logical_scroll_top(),
+                },
+            );
+        }
+        self.menu = None;
+        self.rename = None;
+        self.settings_open = false;
+        let view = project.as_ref().and_then(|p| self.views.get(p));
+        let query = view.map(|v| v.query.clone()).unwrap_or_default();
+        self.restore_scroll = Some(view.map(|v| v.scroll).unwrap_or(ListOffset {
+            item_ix: 0,
+            offset_in_item: px(0.),
+        }));
+        self.project = project;
+        self.fingerprint = 0;
+        if self.search.read(cx).text() != query {
+            self.search.update(cx, |s, cx| s.set_text(query, cx));
+        }
     }
 
     fn set_hide_completed(&mut self, hide: bool, cx: &mut Context<Self>) {

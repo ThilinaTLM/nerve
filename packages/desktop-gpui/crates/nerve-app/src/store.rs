@@ -42,8 +42,12 @@ use nerve_client::{
 
 use crate::composer::state::Target;
 use crate::dev::frame_stats::LoadTiming;
-use crate::tabs::{DraftId, DraftTab, TabKey, Tabs};
+use crate::local_storage::LocalStorage;
+use crate::tabs::{DraftId, DraftTab, SavedTabs, TabKey, Tabs};
 use crate::transcript::{RunContext, Transcript};
+
+/// The tab sessions' key in [`LocalStorage`].
+const TABS_KEY: &str = "tabs";
 
 /// How long the status bar offers a fork that finished out of view.
 const FORKED_OFFER: std::time::Duration = std::time::Duration::from_secs(8);
@@ -64,6 +68,9 @@ pub struct Store {
     pub selected_project: Option<String>,
     /// The open tabs (conversations and drafts) in order, and the active one.
     pub tabs: Tabs,
+    /// The persisted sessions, kept until the project and conversation lists
+    /// are known and stale tabs can be dropped; tabs are not saved before.
+    pending_tabs: Option<SavedTabs>,
     /// The loaded state of the open conversation tabs.
     pub threads: Vec<Entity<Thread>>,
     /// Root conversations whose finished, failed or interrupted result the
@@ -246,6 +253,7 @@ impl Store {
             conversations: HashMap::new(),
             selected_project: None,
             tabs: Tabs::default(),
+            pending_tabs: LocalStorage::get(cx, TABS_KEY),
             threads: Vec::new(),
             unseen: Default::default(),
             memory: crate::projects::ProjectMemory::load(cx),
@@ -558,6 +566,9 @@ impl Store {
                         })
                         .or(projects.first())
                         .map(|p| p.id.clone());
+                    if let Some(id) = &s.selected_project {
+                        s.tabs.select_project(id);
+                    }
                 }
                 s.projects = projects.clone();
                 cx.notify();
@@ -586,6 +597,7 @@ impl Store {
                 });
             }
             let _ = this.update(cx, |s, cx| {
+                s.restore_tabs(cx);
                 for thread in s.threads.clone() {
                     s.load_thread(thread, cx);
                 }
@@ -594,10 +606,58 @@ impl Store {
         .detach();
     }
 
-    /// Switches the project shown in the sidebar. Open tabs stay open.
+    /// Switches the project: the sidebar, and the centre's tabs, which are
+    /// the project's own (each project keeps its tabs and active tab).
     pub fn select_project(&mut self, project_id: String, cx: &mut Context<Self>) {
         self.visit(&project_id, cx);
+        self.tabs.select_project(&project_id);
         self.selected_project = Some(project_id);
+        self.show_session(cx);
+        cx.notify();
+    }
+
+    /// After the current session changed: loads its conversations, marks
+    /// the active one seen and saves the sessions.
+    fn show_session(&mut self, cx: &mut Context<Self>) {
+        for id in self.tabs.conversations_of(&self.tabs_project()) {
+            self.ensure_thread(&id, cx);
+        }
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+    }
+
+    fn tabs_project(&self) -> String {
+        self.selected_project.clone().unwrap_or_default()
+    }
+
+    /// Saves the tab sessions, once the persisted ones have been restored.
+    fn persist_tabs(&self, cx: &mut gpui::App) {
+        if self.pending_tabs.is_none() {
+            LocalStorage::set(cx, TABS_KEY, &self.tabs.snapshot());
+        }
+    }
+
+    /// Brings back the persisted tab sessions, minus projects, conversations
+    /// and drafts that no longer exist.
+    fn restore_tabs(&mut self, cx: &mut Context<Self>) {
+        let Some(saved) = self.pending_tabs.take() else {
+            return;
+        };
+        let drafts = crate::composer::drafts::all(cx);
+        let projects: std::collections::HashSet<&str> =
+            self.projects.iter().map(|p| p.id.as_str()).collect();
+        let conversations = &self.conversations;
+        self.tabs.restore(
+            saved,
+            |p| projects.contains(p),
+            |p, id| {
+                conversations
+                    .get(p)
+                    .is_some_and(|list| list.iter().any(|c| c.id == id))
+            },
+            |id| drafts.contains_key(&format!("draft:{id}")),
+        );
+        self.show_session(cx);
         cx.notify();
     }
 
@@ -669,12 +729,14 @@ impl Store {
             self.tabs.draft(id).is_some()
         });
         let has_text = restored.is_some();
+        self.tabs.select_project(&project_id);
         self.tabs.open_draft(DraftTab {
             id: restored.unwrap_or_else(|| create_id("draft")),
             project_id,
             profile,
             has_text,
         });
+        self.persist_tabs(cx);
         cx.notify();
     }
 
@@ -693,14 +755,8 @@ impl Store {
         if !self.tabs.activate(key) {
             return;
         }
-        if let TabKey::Draft(id) = key
-            && let Some(project_id) = self.tabs.draft(id).map(|d| d.project_id.clone())
-            && self.selected_project.as_deref() != Some(project_id.as_str())
-        {
-            self.visit(&project_id, cx);
-            self.selected_project = Some(project_id);
-        }
         self.mark_active_seen();
+        self.persist_tabs(cx);
         cx.notify();
     }
 
@@ -720,6 +776,7 @@ impl Store {
                 if self.tabs.close(key).is_some() {
                     cx.emit(StoreEvent::DraftClosed(id.clone()));
                     self.mark_active_seen();
+                    self.persist_tabs(cx);
                     cx.notify();
                 }
             }
@@ -740,15 +797,20 @@ impl Store {
 
     /// Opens a conversation in a tab, or activates its tab if already open.
     pub fn open_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
-        if let Some(project_id) = self.summary(&conversation_id).map(|s| s.project_id.clone()) {
-            if self.selected_project.as_deref() != Some(project_id.as_str()) {
-                self.visit(&project_id, cx);
-            }
-            self.selected_project = Some(project_id);
+        if let Some(project_id) = self
+            .summary(&conversation_id)
+            .map(|s| s.project_id.clone())
+            .filter(|p| self.selected_project.as_deref() != Some(p.as_str()))
+        {
+            self.visit(&project_id, cx);
+            self.selected_project = Some(project_id.clone());
+            self.tabs.select_project(&project_id);
+            self.show_session(cx);
         }
         self.unseen.remove(&conversation_id);
         self.tabs.open_conversation(&conversation_id);
         self.ensure_thread(&conversation_id, cx);
+        self.persist_tabs(cx);
         cx.notify();
     }
 
@@ -775,6 +837,7 @@ impl Store {
             cx,
         );
         self.tabs.promote(draft_id, conversation_id);
+        self.persist_tabs(cx);
         self.ensure_thread(conversation_id, cx);
         self.unseen.remove(conversation_id);
         cx.emit(StoreEvent::DraftClosed(draft_id.to_string()));
@@ -784,10 +847,10 @@ impl Store {
     /// Closes a conversation tab; the neighbour to the right (else left)
     /// becomes active.
     pub fn close_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
-        self.tabs
-            .close(&TabKey::Conversation(conversation_id.to_string()));
+        self.tabs.close_conversation_everywhere(conversation_id);
         self.threads.retain(|t| t.read(cx).id != conversation_id);
         self.mark_active_seen();
+        self.persist_tabs(cx);
         self.subscribe(cx);
         cx.notify();
     }
@@ -795,6 +858,7 @@ impl Store {
     /// Moves a tab to `to` (an index in the current order).
     pub fn move_tab(&mut self, key: &TabKey, to: usize, cx: &mut Context<Self>) {
         self.tabs.move_tab(key, to);
+        self.persist_tabs(cx);
         cx.notify();
     }
 

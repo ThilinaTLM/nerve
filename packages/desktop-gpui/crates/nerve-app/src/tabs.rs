@@ -1,6 +1,12 @@
-//! The centre's open tabs: conversations and not-yet-sent drafts in one
-//! ordered list, and which of them is active. Pure data, so the rules
-//! (neighbour selection, in-place promotion, reordering) are unit-tested.
+//! The centre's open tabs: conversations and not-yet-sent drafts, kept in one
+//! session per project (the web app's `workspace-tab-sessions.ts`): an
+//! ordered list, the active tab and the most-recently-used order that picks
+//! the tab to show when the active one closes. Switching project swaps the
+//! session the accessors see. Pure data, so the rules are unit-tested.
+
+use std::collections::{HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
 
 /// A locally generated id of a draft; the daemon never sees it.
 pub type DraftId = String;
@@ -40,125 +46,374 @@ impl Tab {
     }
 }
 
-#[derive(Default)]
-pub struct Tabs {
+/// One project's tabs.
+#[derive(Clone, Default)]
+struct Session {
     items: Vec<Tab>,
     active: Option<TabKey>,
+    /// Most recently used first; every open tab appears once.
+    mru: Vec<TabKey>,
 }
 
-impl Tabs {
-    pub fn items(&self) -> &[Tab] {
-        &self.items
+impl Session {
+    fn position(&self, key: &TabKey) -> Option<usize> {
+        self.items.iter().position(|t| &t.key() == key)
     }
 
-    pub fn active(&self) -> Option<&TabKey> {
-        self.active.as_ref()
+    fn has_conversation(&self, id: &str) -> bool {
+        self.position(&TabKey::Conversation(id.to_string()))
+            .is_some()
     }
 
-    pub fn active_conversation(&self) -> Option<&str> {
-        match &self.active {
-            Some(TabKey::Conversation(id)) => Some(id),
-            _ => None,
-        }
-    }
-
-    pub fn active_draft(&self) -> Option<&DraftTab> {
-        match &self.active {
-            Some(TabKey::Draft(id)) => self.draft(id),
-            _ => None,
-        }
-    }
-
-    pub fn draft(&self, id: &str) -> Option<&DraftTab> {
+    fn draft(&self, id: &str) -> Option<&DraftTab> {
         self.items.iter().find_map(|t| match t {
             Tab::Draft(d) if d.id == id => Some(d),
             _ => None,
         })
     }
 
-    pub fn draft_mut(&mut self, id: &str) -> Option<&mut DraftTab> {
-        self.items.iter_mut().find_map(|t| match t {
-            Tab::Draft(d) if d.id == id => Some(d),
-            _ => None,
-        })
+    fn touch(&mut self, key: TabKey) {
+        self.mru.retain(|k| k != &key);
+        self.mru.insert(0, key);
     }
 
-    pub fn has_conversation(&self, id: &str) -> bool {
-        self.position(&TabKey::Conversation(id.to_string()))
-            .is_some()
+    fn activate(&mut self, key: TabKey) {
+        self.touch(key.clone());
+        self.active = Some(key);
     }
 
-    pub fn position(&self, key: &TabKey) -> Option<usize> {
-        self.items.iter().position(|t| &t.key() == key)
-    }
-
-    /// Opens a conversation (appended unless already open) and activates it.
-    pub fn open_conversation(&mut self, id: &str) {
+    fn open_conversation(&mut self, id: &str) {
         if !self.has_conversation(id) {
             self.items.push(Tab::Conversation(id.to_string()));
         }
-        self.active = Some(TabKey::Conversation(id.to_string()));
+        self.activate(TabKey::Conversation(id.to_string()));
     }
 
-    /// Appends a draft and activates it.
-    pub fn open_draft(&mut self, draft: DraftTab) {
-        self.active = Some(TabKey::Draft(draft.id.clone()));
-        self.items.push(Tab::Draft(draft));
-    }
-
-    /// Activates an open tab; `false` when there is none for `key`.
-    pub fn activate(&mut self, key: &TabKey) -> bool {
-        let open = self.position(key).is_some();
-        if open {
-            self.active = Some(key.clone());
-        }
-        open
-    }
-
-    /// Closes a tab. When it was active, the neighbour to the right (else to
-    /// the left) becomes active, whatever its kind. Returns the removed tab.
-    pub fn close(&mut self, key: &TabKey) -> Option<Tab> {
+    fn close(&mut self, key: &TabKey) -> Option<Tab> {
         let ix = self.position(key)?;
         let tab = self.items.remove(ix);
+        self.mru.retain(|k| k != key);
         if self.active.as_ref() == Some(key) {
-            self.active = self
-                .items
-                .get(ix)
-                .or_else(|| ix.checked_sub(1).and_then(|i| self.items.get(i)))
-                .map(Tab::key);
+            // The most recently used remaining tab; without history the
+            // right neighbour, else the left one.
+            let next = self
+                .mru
+                .iter()
+                .find(|k| self.position(k).is_some())
+                .cloned()
+                .or_else(|| {
+                    self.items
+                        .get(ix)
+                        .or_else(|| ix.checked_sub(1).and_then(|i| self.items.get(i)))
+                        .map(Tab::key)
+                });
+            if let Some(next) = &next {
+                self.touch(next.clone());
+            }
+            self.active = next;
         }
         Some(tab)
     }
 
-    /// The draft became `conversation_id`: the conversation takes its place
-    /// in the strip, and its active state.
-    pub fn promote(&mut self, draft_id: &str, conversation_id: &str) {
+    fn promote(&mut self, draft_id: &str, conversation_id: &str) {
         let key = TabKey::Draft(draft_id.to_string());
         let Some(ix) = self.position(&key) else {
-            self.open_conversation(conversation_id);
-            return;
+            return self.open_conversation(conversation_id);
         };
+        let new = TabKey::Conversation(conversation_id.to_string());
         let was_active = self.active.as_ref() == Some(&key);
+        let at = self.mru.iter().position(|k| k == &key);
+        self.mru.retain(|k| k != &key);
         if self.has_conversation(conversation_id) {
             // Already open elsewhere: keep that one, drop the draft.
             self.items.remove(ix);
         } else {
             self.items[ix] = Tab::Conversation(conversation_id.to_string());
+            self.mru.retain(|k| k != &new);
+            self.mru
+                .insert(at.unwrap_or(0).min(self.mru.len()), new.clone());
         }
         if was_active {
-            self.active = Some(TabKey::Conversation(conversation_id.to_string()));
+            self.active = Some(new);
+        }
+    }
+}
+
+/// What is persisted of a tab. Drafts keep only their id and profile; their
+/// text is saved separately.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SavedTab {
+    Conversation {
+        id: String,
+    },
+    Draft {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profile: Option<String>,
+    },
+}
+
+impl SavedTab {
+    fn key(&self) -> TabKey {
+        match self {
+            SavedTab::Conversation { id } => TabKey::Conversation(id.clone()),
+            SavedTab::Draft { id, .. } => TabKey::Draft(id.clone()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedSession {
+    pub tabs: Vec<SavedTab>,
+    #[serde(default)]
+    pub active: Option<usize>,
+    /// Indices into `tabs`, most recently used first.
+    #[serde(default)]
+    pub mru: Vec<usize>,
+}
+
+/// Every project's session, keyed by project id.
+pub type SavedTabs = std::collections::BTreeMap<String, SavedSession>;
+
+/// The tabs of every project; the accessors act on the current project's
+/// session.
+#[derive(Default)]
+pub struct Tabs {
+    sessions: HashMap<String, Session>,
+    /// The project whose session is shown; empty before one is selected.
+    current: String,
+}
+
+impl Tabs {
+    fn session(&self) -> Option<&Session> {
+        self.sessions.get(&self.current)
+    }
+
+    fn session_mut(&mut self) -> &mut Session {
+        self.sessions.entry(self.current.clone()).or_default()
+    }
+
+    /// Shows `project_id`'s session (an empty one when it has no tabs).
+    pub fn select_project(&mut self, project_id: &str) {
+        self.current = project_id.to_string();
+    }
+
+    pub fn items(&self) -> &[Tab] {
+        self.session().map_or(&[], |s| &s.items)
+    }
+
+    pub fn active(&self) -> Option<&TabKey> {
+        self.session()?.active.as_ref()
+    }
+
+    pub fn active_conversation(&self) -> Option<&str> {
+        match self.active() {
+            Some(TabKey::Conversation(id)) => Some(id),
+            _ => None,
         }
     }
 
-    /// Moves a tab to `to`, an index in the current order (the slot it is
-    /// dropped before).
+    pub fn active_draft(&self) -> Option<&DraftTab> {
+        match self.active() {
+            Some(TabKey::Draft(id)) => self.draft(id),
+            _ => None,
+        }
+    }
+
+    /// A draft of any project.
+    pub fn draft(&self, id: &str) -> Option<&DraftTab> {
+        self.sessions.values().find_map(|s| s.draft(id))
+    }
+
+    pub fn draft_mut(&mut self, id: &str) -> Option<&mut DraftTab> {
+        self.sessions
+            .values_mut()
+            .flat_map(|s| s.items.iter_mut())
+            .find_map(|t| match t {
+                Tab::Draft(d) if d.id == id => Some(d),
+                _ => None,
+            })
+    }
+
+    /// Conversation ids open in `project_id`'s session.
+    pub fn conversations_of(&self, project_id: &str) -> Vec<String> {
+        self.sessions.get(project_id).map_or_else(Vec::new, |s| {
+            s.items
+                .iter()
+                .filter_map(|t| match t {
+                    Tab::Conversation(id) => Some(id.clone()),
+                    Tab::Draft(_) => None,
+                })
+                .collect()
+        })
+    }
+
+    pub fn position(&self, key: &TabKey) -> Option<usize> {
+        self.session()?.position(key)
+    }
+
+    /// Opens a conversation in the current project (appended unless already
+    /// open) and activates it.
+    pub fn open_conversation(&mut self, id: &str) {
+        self.session_mut().open_conversation(id);
+    }
+
+    /// Appends a draft to its project's session. It becomes active when that
+    /// is the current project.
+    pub fn open_draft(&mut self, draft: DraftTab) {
+        let project = draft.project_id.clone();
+        let key = TabKey::Draft(draft.id.clone());
+        let session = self.sessions.entry(project.clone()).or_default();
+        session.items.push(Tab::Draft(draft));
+        session.activate(key);
+        if self.current.is_empty() {
+            self.current = project;
+        }
+    }
+
+    /// Activates a tab of the current project; `false` when there is none
+    /// for `key`.
+    pub fn activate(&mut self, key: &TabKey) -> bool {
+        let open = self.position(key).is_some();
+        if open {
+            self.session_mut().activate(key.clone());
+        }
+        open
+    }
+
+    /// Closes a tab of the current project. When it was active, the most
+    /// recently used remaining tab becomes active. Returns the removed tab.
+    pub fn close(&mut self, key: &TabKey) -> Option<Tab> {
+        self.sessions.get_mut(&self.current)?.close(key)
+    }
+
+    /// Closes a conversation in every project (it was deleted).
+    pub fn close_conversation_everywhere(&mut self, id: &str) {
+        let key = TabKey::Conversation(id.to_string());
+        for session in self.sessions.values_mut() {
+            session.close(&key);
+        }
+    }
+
+    /// The draft became `conversation_id`: the conversation takes its place
+    /// in the strip of the draft's own project, and its active state.
+    pub fn promote(&mut self, draft_id: &str, conversation_id: &str) {
+        let owner = self
+            .sessions
+            .iter()
+            .find(|(_, s)| s.draft(draft_id).is_some())
+            .map(|(p, _)| p.clone());
+        match owner {
+            Some(project) => self
+                .sessions
+                .get_mut(&project)
+                .expect("found above")
+                .promote(draft_id, conversation_id),
+            None => self.open_conversation(conversation_id),
+        }
+    }
+
+    /// Moves a tab of the current project to `to`, an index in the current
+    /// order (the slot it is dropped before).
     pub fn move_tab(&mut self, key: &TabKey, to: usize) {
-        let Some(from) = self.position(key) else {
+        let Some(session) = self.sessions.get_mut(&self.current) else {
             return;
         };
-        let tab = self.items.remove(from);
+        let Some(from) = session.position(key) else {
+            return;
+        };
+        let tab = session.items.remove(from);
         let to = if from < to { to - 1 } else { to };
-        self.items.insert(to.min(self.items.len()), tab);
+        let to = to.min(session.items.len());
+        session.items.insert(to, tab);
+    }
+
+    /// What to persist: sessions with at least one tab.
+    pub fn snapshot(&self) -> SavedTabs {
+        self.sessions
+            .iter()
+            .filter(|(project, s)| !project.is_empty() && !s.items.is_empty())
+            .map(|(project, s)| {
+                let index = |key: &TabKey| s.position(key);
+                let tabs = s
+                    .items
+                    .iter()
+                    .map(|t| match t {
+                        Tab::Conversation(id) => SavedTab::Conversation { id: id.clone() },
+                        Tab::Draft(d) => SavedTab::Draft {
+                            id: d.id.clone(),
+                            profile: d.profile.clone(),
+                        },
+                    })
+                    .collect();
+                let saved = SavedSession {
+                    tabs,
+                    active: s.active.as_ref().and_then(index),
+                    mru: s.mru.iter().filter_map(index).collect(),
+                };
+                (project.clone(), saved)
+            })
+            .collect()
+    }
+
+    /// Adds the sessions of `saved` for projects without tabs yet, dropping
+    /// stale entries: unknown projects, conversations `has_conversation` rejects, and drafts
+    /// `has_draft` rejects (it also reports whether the draft holds text).
+    pub fn restore(
+        &mut self,
+        saved: SavedTabs,
+        has_project: impl Fn(&str) -> bool,
+        has_conversation: impl Fn(&str, &str) -> bool,
+        has_draft: impl Fn(&str) -> bool,
+    ) {
+        for (project, saved) in saved {
+            if !has_project(&project) || self.sessions.contains_key(&project) {
+                continue;
+            }
+            let kept: Vec<&SavedTab> = saved
+                .tabs
+                .iter()
+                .filter(|t| match t {
+                    SavedTab::Conversation { id } => has_conversation(&project, id),
+                    SavedTab::Draft { id, .. } => has_draft(id),
+                })
+                .collect();
+            let mut seen = HashSet::new();
+            let kept: Vec<&SavedTab> = kept.into_iter().filter(|t| seen.insert(t.key())).collect();
+            if kept.is_empty() {
+                continue;
+            }
+            let mut session = Session::default();
+            for tab in &kept {
+                session.items.push(match tab {
+                    SavedTab::Conversation { id } => Tab::Conversation(id.clone()),
+                    SavedTab::Draft { id, profile } => Tab::Draft(DraftTab {
+                        id: id.clone(),
+                        project_id: project.clone(),
+                        profile: profile.clone(),
+                        has_text: true,
+                    }),
+                });
+            }
+            let saved_key = |ix: usize| saved.tabs.get(ix).map(SavedTab::key);
+            for key in saved.mru.iter().filter_map(|&ix| saved_key(ix)) {
+                if session.position(&key).is_some() && !session.mru.contains(&key) {
+                    session.mru.push(key);
+                }
+            }
+            for tab in &session.items {
+                if !session.mru.contains(&tab.key()) {
+                    session.mru.push(tab.key());
+                }
+            }
+            session.active = saved
+                .active
+                .and_then(saved_key)
+                .filter(|k| session.position(k).is_some())
+                .or_else(|| session.mru.first().cloned());
+            self.sessions.insert(project, session);
+        }
     }
 }
 
