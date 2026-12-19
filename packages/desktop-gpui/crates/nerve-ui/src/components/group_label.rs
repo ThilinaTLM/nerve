@@ -16,6 +16,7 @@ pub struct GroupLabel {
     icon: Option<IconName>,
     count: Option<usize>,
     dense: bool,
+    flush: bool,
 }
 
 impl GroupLabel {
@@ -25,6 +26,7 @@ impl GroupLabel {
             icon: None,
             count: None,
             dense: false,
+            flush: false,
         }
     }
 
@@ -44,6 +46,13 @@ impl GroupLabel {
         self.dense = true;
         self
     }
+
+    /// The web's `GroupLabel` as is: caption type at regular weight and no
+    /// padding of its own, for owners that place it (the conversation list).
+    pub fn flush(mut self) -> Self {
+        self.flush = true;
+        self
+    }
 }
 
 impl RenderOnce for GroupLabel {
@@ -52,9 +61,13 @@ impl RenderOnce for GroupLabel {
         div()
             .h_flex()
             .gap_1p5()
-            .when(self.dense, |el| el.px_1p5().py_0p5())
-            .when(!self.dense, |el| el.px_2().pt_2p5().pb_1())
-            .text_role(TextRole::Ui)
+            .when(self.dense && !self.flush, |el| el.px_1p5().py_0p5())
+            .when(!self.dense && !self.flush, |el| el.px_2().pt_2p5().pb_1())
+            .text_role(if self.flush {
+                TextRole::Caption
+            } else {
+                TextRole::Ui
+            })
             .text_color(muted)
             .when_some(self.icon, |el, icon| {
                 el.child(
@@ -65,7 +78,9 @@ impl RenderOnce for GroupLabel {
             })
             .child(
                 div()
-                    .when(!self.dense, |el| el.font_weight(FontWeight::MEDIUM))
+                    .when(!self.dense && !self.flush, |el| {
+                        el.font_weight(FontWeight::MEDIUM)
+                    })
                     .child(self.label),
             )
             .children(self.count.map(|n| n.to_string()))

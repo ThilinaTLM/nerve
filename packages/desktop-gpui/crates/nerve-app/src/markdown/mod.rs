@@ -12,6 +12,7 @@ pub mod links;
 mod parse;
 mod render;
 pub mod sample;
+mod select;
 mod stream;
 mod table;
 
@@ -35,6 +36,10 @@ pub struct RenderOptions {
     /// Reasoning: muted italic prose, and bold-only paragraphs as quiet step
     /// headings (`ThinkingGroup.svelte`).
     pub thinking: bool,
+    /// Makes the document's texts selectable as this slot of the row being
+    /// built (`nerve_ui::selection`); `None` leaves them out of the
+    /// selection (cards, dialogs).
+    pub slot: Option<u32>,
 }
 
 /// A parsed Markdown message.
@@ -141,6 +146,13 @@ impl MarkdownDoc {
         self.parsed_bytes
     }
 
+    /// What copying the source range `range` gives: the Markdown of the blocks
+    /// it covers entirely, the plain text of the others.
+    pub fn selected_text(&self, range: std::ops::Range<usize>) -> String {
+        let blocks: Vec<&Block> = self.blocks().collect();
+        select::selected(&self.source, &blocks, &range)
+    }
+
     pub fn render(&self, cx: &App) -> AnyElement {
         self.render_with(RenderOptions::default(), cx)
     }
@@ -152,6 +164,9 @@ impl MarkdownDoc {
             decor
         });
         let decor = decor.as_ref();
+        let slot = options
+            .slot
+            .and_then(|slot| nerve_ui::selection::TextSlot::current(cx, slot));
         let walk = Walk {
             doc: self.id,
             depth: 0,
@@ -159,6 +174,7 @@ impl MarkdownDoc {
             open_last: self.streaming && !self.tail.is_empty(),
             decor,
             thinking: options.thinking,
+            select: slot.as_ref(),
             cx,
         };
         let all: Vec<&Block> = self.blocks().collect();

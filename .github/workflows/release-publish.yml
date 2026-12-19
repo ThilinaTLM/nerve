@@ -3,7 +3,8 @@ run-name: Publish ${{ github.ref_name }} to ${{ inputs.channel }}
 
 # Run from a release tag ("Use workflow from"). Publishes the tarballs that
 # Release: Cut tested and attached to the draft GitHub release; nothing is
-# rebuilt. staging -> npm `next`, stable -> npm `latest`.
+# rebuilt. staging -> npm `next`, stable -> npm `latest`. The experimental GPUI
+# build (`<version>-gpui` packages) is published by staging only, on `next-gpui`.
 on:
   workflow_dispatch:
     inputs:
@@ -104,18 +105,26 @@ jobs:
           path: release/assets
       - name: Verify tarballs again
         run: node scripts/release/release-artifacts.ts verify release/assets "${TAG#v}"
-      # Platform packages, desktop, extension-api, ui-kit, then the SDK.
-      # Published versions are skipped, so a partial failure can be rerun.
+      # Platform packages, desktop, the GPUI track, extension-api, ui-kit,
+      # then the SDK. Published versions are skipped, so a partial failure can
+      # be rerun.
       - name: Publish tarballs
         env:
           CHANNEL: ${{ inputs.channel }}
         run: |
           set -euo pipefail
-          version="${TAG#v}"
-          dist_tag="next"
-          if [ "${CHANNEL}" = "stable" ]; then dist_tag="latest"; fi
-          node scripts/release/release-artifacts.ts list "${version}" > packages.txt
-          while read -r name tarball; do
+          release_tag="next"
+          if [ "${CHANNEL}" = "stable" ]; then release_tag="latest"; fi
+          node scripts/release/release-artifacts.ts list "${TAG#v}" > packages.txt
+          while read -r name version tarball track; do
+            dist_tag="${release_tag}"
+            if [ "${track}" = "gpui" ]; then
+              if [ "${CHANNEL}" != "staging" ]; then
+                echo "Skipping ${name}@${version} (GPUI builds are published by staging only)"
+                continue
+              fi
+              dist_tag="next-gpui"
+            fi
             if npm view "${name}@${version}" version >/dev/null 2>&1; then
               echo "Skipping ${name}@${version} (already published)"
               continue

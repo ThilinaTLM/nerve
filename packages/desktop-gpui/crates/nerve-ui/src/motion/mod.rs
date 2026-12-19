@@ -1,5 +1,5 @@
 //! Motion primitives (docs/proposals/native-transcript.md, "Motion
-//! primitives"). Pure logic (`Spring`, `CubicBezier`, `MotionBudget`,
+//! primitives"). Pure logic (`Spring`, `CubicBezier`, `Tween`, `MotionBudget`,
 //! `RevealPacer`, `ChunkFade`) is clock-free and unit-tested; the elements
 //! (`AnimatedSize`, `Presence`, `Crossfade`, `Shimmer`, `Caret`, `Spinner`)
 //! read `App::reduce_motion()` and snap or hold still when it is set.
@@ -16,6 +16,7 @@ mod size;
 mod spinner;
 mod spring;
 mod tokens;
+mod tween;
 
 pub use budget::{Allocation, Entrance, EntranceLedger, MotionBudget};
 pub use caret::Caret;
@@ -30,3 +31,4 @@ pub use size::{AnimatedSize, SizeFrame, SizeState};
 pub use spinner::Spinner;
 pub use spring::{MAX_STEP_MS, Spring};
 pub use tokens::*;
+pub use tween::{Tween, TweenFrame};

@@ -1,15 +1,21 @@
 //! The title bar, after the Electron app's: the Nerve mark, the projects
 //! popover, quick project tabs, then (right) the dev-slot badge,
 //! notifications and the window controls. Everything else is a drag region.
+//!
+//! Window controls follow the platform: macOS keeps its native traffic
+//! lights (centred in the bar, with room left for them), Windows gets
+//! caption buttons the system hit-tests (so Snap Layouts work), and Linux
+//! with client-side decorations gets round buttons placed by the desktop's
+//! button layout (`gtk-decoration-layout`).
 
 use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, AppContext, ClickEvent, Context, Decorations, Entity, Focusable,
+    AnyElement, App, AppContext, ClickEvent, Context, Corners, Decorations, Entity, Focusable,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, PathPromptOptions,
-    Role, SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, px,
-    rems, svg,
+    Pixels, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, WindowButton,
+    WindowButtonLayout, WindowControlArea, div, px, rems, svg,
 };
 use nerve_ui::components::{Picker, PickerEvent, PickerGlyph, PickerItem, PickerSection};
 use nerve_ui::prelude::*;
@@ -244,7 +250,13 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn title_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// The top strip; its top corners follow the window frame's.
+    pub(super) fn title_bar(
+        &self,
+        corners: Corners<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
         let items = store.project_items();
@@ -255,7 +267,7 @@ impl Workspace {
             .map(|p| project_key(&p.directory));
         let quick = quick_items(&items, active_key.as_deref(), quick_limit(window));
         let slot = dev_slot(&store.daemon.home);
-        let csd = matches!(window.window_decorations(), Decorations::Client { .. });
+        let controls = Controls::of(window, cx);
 
         let mark = div()
             .flex_none()
@@ -312,22 +324,44 @@ impl Workspace {
             .window_control_area(WindowControlArea::Drag)
             .on_mouse_down(MouseButton::Left, |e: &MouseDownEvent, window, _| {
                 if e.click_count >= 2 {
-                    window.zoom_window();
+                    if cfg!(target_os = "macos") {
+                        // Honours the system's double-click setting.
+                        window.titlebar_double_click();
+                    } else {
+                        window.zoom_window();
+                    }
                 } else {
                     window.start_window_move();
                 }
+            })
+            .when(matches!(controls, Controls::Linux(_)), |el| {
+                el.on_mouse_down(MouseButton::Right, |e: &MouseDownEvent, window, _| {
+                    window.show_window_menu(e.position)
+                })
             });
+        let divider = || div().mx_0p5().h(rems(1.25)).w(px(1.)).bg(c.border.default);
+        let (leading, trailing) = match &controls {
+            Controls::Linux(layout) => (
+                linux_controls("leading", &layout.left, window, cx),
+                linux_controls("trailing", &layout.right, window, cx),
+            ),
+            Controls::Windows => (None, Some(windows_controls(window, cx))),
+            Controls::Native => (None, None),
+        };
 
         h_flex()
             .id("title-bar")
             .flex_none()
             .h(TITLE_BAR_HEIGHT)
-            .pl_2()
-            .pr_1()
+            .pl(traffic_light_room(window).unwrap_or(rems(0.5).into()))
+            .pr_2()
             .gap_1()
+            .rounded_tl(corners.top_left)
+            .rounded_tr(corners.top_right)
             .bg(c.surface.chrome)
             .border_b_1()
             .border_color(c.border.default)
+            .when_some(leading, |el, controls| el.child(controls).child(divider()))
             .child(mark)
             .child(projects)
             .child(tabs)
@@ -349,10 +383,7 @@ impl Workspace {
                 )
             })
             .child(self.notifications.clone())
-            .when(csd, |el| {
-                el.child(div().mx_0p5().h(rems(1.125)).w(px(1.)).bg(c.border.default))
-                    .child(window_controls(window, cx))
-            })
+            .when_some(trailing, |el, controls| el.child(divider()).child(controls))
             .into_any_element()
     }
 
@@ -426,24 +457,131 @@ fn monogram(name: &str) -> String {
         .unwrap_or_else(|| "?".into())
 }
 
-/// Minimize, maximize/restore and close, as round buttons whose inner disc
-/// fills on hover (the Electron app's Linux controls).
-fn window_controls(window: &Window, cx: &mut Context<Workspace>) -> impl IntoElement {
+/// Which window controls the title bar draws.
+enum Controls {
+    /// The platform draws them (macOS traffic lights, server-side
+    /// decorations on Linux).
+    Native,
+    /// Caption buttons the system hit-tests.
+    Windows,
+    /// Client-side decorations: the desktop's button layout.
+    Linux(WindowButtonLayout),
+}
+
+impl Controls {
+    fn of(window: &Window, cx: &App) -> Self {
+        if cfg!(target_os = "windows") {
+            Self::Windows
+        } else if cfg!(target_os = "macos")
+            || matches!(window.window_decorations(), Decorations::Server)
+        {
+            Self::Native
+        } else {
+            Self::Linux(cx.button_layout().unwrap_or(WindowButtonLayout {
+                left: [None; 3],
+                right: [
+                    Some(WindowButton::Minimize),
+                    Some(WindowButton::Maximize),
+                    Some(WindowButton::Close),
+                ],
+            }))
+        }
+    }
+}
+
+/// The native traffic lights' size and spacing (macOS).
+const TRAFFIC_LIGHT_SIZE: f32 = 14.;
+const TRAFFIC_LIGHT_X: f32 = 14.;
+/// From the window's left edge to past the third light, plus a gap.
+const TRAFFIC_LIGHT_ROOM: f32 = 80.;
+
+/// The traffic lights' top offset that centres them in the title bar.
+pub(crate) fn traffic_light_y(rem_size: Pixels) -> f32 {
+    let height = f32::from(TITLE_BAR_HEIGHT.to_pixels(rem_size));
+    ((height - TRAFFIC_LIGHT_SIZE) / 2.).round()
+}
+
+/// The traffic lights' initial position, before the first render.
+pub(crate) fn initial_traffic_light_position(rem_size: Pixels) -> gpui::Point<Pixels> {
+    gpui::point(px(TRAFFIC_LIGHT_X), px(traffic_light_y(rem_size)))
+}
+
+/// macOS: centres the native traffic lights in the title bar (its height
+/// follows the UI zoom) and returns the room to leave for them; none in
+/// fullscreen, where they hide. `None` elsewhere.
+fn traffic_light_room(window: &Window) -> Option<gpui::DefiniteLength> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        thread_local!(static PLACED_AT: std::cell::Cell<f32> = const { std::cell::Cell::new(-1.) });
+        let y = traffic_light_y(window.rem_size());
+        if PLACED_AT.replace(y) != y {
+            window.set_traffic_light_position(gpui::point(px(TRAFFIC_LIGHT_X), px(y)));
+        }
+    }
+    let room = if window.is_fullscreen() {
+        rems(0.5).into()
+    } else {
+        px(TRAFFIC_LIGHT_ROOM).into()
+    };
+    Some(room)
+}
+
+/// A control's accessible name.
+fn control_label(button: WindowButton, maximized: bool) -> &'static str {
+    match button {
+        WindowButton::Minimize => "Minimize",
+        WindowButton::Maximize if maximized => "Restore",
+        WindowButton::Maximize => "Maximize",
+        WindowButton::Close => "Close",
+    }
+}
+
+/// Linux: one side's buttons from the desktop's layout, as round buttons
+/// whose inner disc fills on hover (the Electron app's Linux controls).
+/// Buttons the compositor cannot honour are left out.
+fn linux_controls(
+    side: &'static str,
+    buttons: &[Option<WindowButton>],
+    window: &Window,
+    cx: &App,
+) -> Option<AnyElement> {
+    let supported = window.window_controls();
+    let buttons: Vec<WindowButton> = buttons
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|b| match b {
+            WindowButton::Minimize => supported.minimize,
+            WindowButton::Maximize => supported.maximize,
+            WindowButton::Close => true,
+        })
+        .collect();
+    if buttons.is_empty() {
+        return None;
+    }
     let c = cx.theme().colors.clone();
     let maximized = window.is_maximized();
-    let control = |id: &'static str, icon: IconName, name: &'static str, danger: bool| {
+    let control = |button: WindowButton| {
+        let id = button.id();
         let group = SharedString::from(format!("{id}-group"));
-        let (fill, on_fill) = if danger {
-            (c.solid.destructive, c.solid.on_destructive)
-        } else {
-            (c.text.default, c.surface.chrome)
+        let (icon, icon_size) = match button {
+            WindowButton::Minimize => (IconName::ChevronDown, rems(0.875)),
+            WindowButton::Maximize if maximized => (IconName::Diamond, rems(0.625)),
+            WindowButton::Maximize => (IconName::ChevronUp, rems(0.875)),
+            WindowButton::Close => (IconName::X, rems(0.875)),
         };
-        let muted = c.text.muted;
+        let (fill, on_fill) = match button {
+            WindowButton::Close => (c.destructive.background, c.destructive.fg),
+            _ => (c.text.default, c.surface.chrome),
+        };
         div()
             .id(id)
             .group(group.clone())
             .role(Role::Button)
-            .aria_label(name)
+            .aria_label(control_label(button, maximized))
             .size(rems(1.75))
             .flex()
             .items_center()
@@ -460,40 +598,76 @@ fn window_controls(window: &Window, cx: &mut Context<Workspace>) -> impl IntoEle
                     .child(
                         svg()
                             .path(icon.path())
-                            .size(if icon == IconName::Diamond {
-                                rems(0.625)
-                            } else {
-                                rems(0.875)
-                            })
-                            .text_color(muted)
+                            .size(icon_size)
+                            .text_color(c.text.muted)
                             .group_hover(group, move |s| s.text_color(on_fill)),
                     ),
             )
+            .on_click(move |_, window, _| match button {
+                WindowButton::Minimize => window.minimize_window(),
+                WindowButton::Maximize => window.zoom_window(),
+                WindowButton::Close => window.remove_window(),
+            })
+    };
+    Some(
+        h_flex()
+            .id(side)
+            .flex_none()
+            .gap_0p5()
+            .children(buttons.into_iter().map(control))
+            .into_any_element(),
+    )
+}
+
+/// Windows: minimize, maximize/restore and close as ghost circles (the
+/// Electron app's Windows controls). They are caption areas: the system
+/// hit-tests and runs them, which also brings up Snap Layouts on hover.
+fn windows_controls(window: &Window, cx: &App) -> AnyElement {
+    let c = cx.theme().colors.clone();
+    let maximized = window.is_maximized();
+    let control = |button: WindowButton| -> Stateful<gpui::Div> {
+        let id = button.id();
+        let group = SharedString::from(format!("{id}-group"));
+        let (icon, icon_size, area) = match button {
+            WindowButton::Minimize => (IconName::Minus, rems(0.875), WindowControlArea::Min),
+            WindowButton::Maximize if maximized => {
+                (IconName::Copy, rems(0.75), WindowControlArea::Max)
+            }
+            WindowButton::Maximize => (IconName::Square, rems(0.75), WindowControlArea::Max),
+            WindowButton::Close => (IconName::X, rems(0.875), WindowControlArea::Close),
+        };
+        let (hover_bg, hover_fg) = match button {
+            WindowButton::Close => (c.solid.destructive, c.solid.on_destructive),
+            _ => (c.ghost.hover, c.text.default),
+        };
+        div()
+            .id(id)
+            .group(group.clone())
+            .role(Role::Button)
+            .aria_label(control_label(button, maximized))
+            .window_control_area(area)
+            .size(rems(1.75))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .hover(move |s| s.bg(hover_bg))
+            .child(
+                svg()
+                    .path(icon.path())
+                    .size(icon_size)
+                    .text_color(c.text.muted)
+                    .group_hover(group, move |s| s.text_color(hover_fg)),
+            )
     };
     h_flex()
+        .id("window-controls")
         .flex_none()
         .gap_0p5()
-        .child(
-            control("window-minimize", IconName::ChevronDown, "Minimize", false)
-                .on_click(|_, window, _| window.minimize_window()),
-        )
-        .child(
-            control(
-                "window-maximize",
-                if maximized {
-                    IconName::Diamond
-                } else {
-                    IconName::ChevronUp
-                },
-                if maximized { "Restore" } else { "Maximize" },
-                false,
-            )
-            .on_click(|_, window, _| window.zoom_window()),
-        )
-        .child(
-            control("window-close", IconName::X, "Close", true)
-                .on_click(|_, window, _| window.remove_window()),
-        )
+        .child(control(WindowButton::Minimize))
+        .child(control(WindowButton::Maximize))
+        .child(control(WindowButton::Close))
+        .into_any_element()
 }
 
 #[cfg(test)]

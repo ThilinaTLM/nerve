@@ -21,6 +21,7 @@ use gpui::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::text_units::{line_end, line_start, word_range_at};
 use crate::theme::ActiveTheme;
 
 actions!(
@@ -1471,27 +1472,6 @@ fn next_word_end(text: &str, offset: usize) -> usize {
         }
     }
     text.len()
-}
-
-fn word_range_at(text: &str, offset: usize) -> Range<usize> {
-    for (start, word) in text.split_word_bound_indices() {
-        let end = start + word.len();
-        if offset >= start && offset < end || offset == end && end == text.len() {
-            return start..end;
-        }
-    }
-    offset..offset
-}
-
-fn line_start(text: &str, offset: usize) -> usize {
-    text[..offset].rfind('\n').map(|ix| ix + 1).unwrap_or(0)
-}
-
-fn line_end(text: &str, offset: usize) -> usize {
-    text[offset..]
-        .find('\n')
-        .map(|ix| offset + ix)
-        .unwrap_or(text.len())
 }
 
 fn offset_from_utf16(text: &str, offset: usize) -> usize {

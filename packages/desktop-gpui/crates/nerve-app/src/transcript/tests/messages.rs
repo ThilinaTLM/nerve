@@ -681,3 +681,61 @@ fn pending_work_waits_after_the_turn() {
         (RunActivityKind::Waiting, 1)
     );
 }
+
+#[test]
+fn an_idle_status_before_the_runs_end_event_goes_straight_to_the_done_cue() {
+    let mut transcript = history(
+        vec![
+            user("evt_1", None, None, "go", 0),
+            started("evt_2", "evt_1", 1),
+        ],
+        Some("evt_2".into()),
+    );
+    let activity = |transcript: &Transcript| {
+        transcript.rows().iter().find_map(|row| match &row.kind {
+            RowKind::Activity(view) => Some(view.clone()),
+            _ => None,
+        })
+    };
+    let now = T0 + 10_000;
+    transcript.sync(running(), now - 5_000);
+    transcript.sync(running(), now);
+    assert!(activity(&transcript).is_some_and(|v| v.open));
+
+    // The daemon publishes the idle status before the `completed` event: the
+    // row stays as it was instead of vanishing.
+    transcript.sync(RunContext::default(), now + 10);
+    let held = activity(&transcript).expect("the row stays");
+    assert!(held.open);
+    assert_ne!(held.kind, RunActivityKind::Done);
+
+    // The end event arrives: the completion cue takes over.
+    transcript.append(system(
+        "evt_3",
+        "evt_2",
+        json!({ "subtype": "execution_state", "transition": "completed", "executionId": "evt_2" }),
+        10,
+    ));
+    transcript.sync(RunContext::default(), now + 20);
+    let done = activity(&transcript).expect("the cue");
+    assert_eq!(done.kind, RunActivityKind::Done);
+    assert!(done.open);
+}
+
+#[test]
+fn an_open_execution_in_history_does_not_count_as_running_when_idle() {
+    let mut transcript = history(
+        vec![
+            user("evt_1", None, None, "go", 0),
+            started("evt_2", "evt_1", 1),
+        ],
+        Some("evt_2".into()),
+    );
+    transcript.sync(RunContext::default(), T0 + 10_000);
+    assert!(
+        !transcript
+            .rows()
+            .iter()
+            .any(|row| matches!(row.kind, RowKind::Activity(_)))
+    );
+}

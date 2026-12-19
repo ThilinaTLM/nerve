@@ -22,6 +22,10 @@ pub enum ButtonStyle {
     Filled,
     /// Bordered, transparent.
     Outlined,
+    /// A faint field-coloured fill, no border: the ui-kit's `outline`
+    /// variant (`bg-input/30`, `hover:bg-input/50`), e.g. prompt
+    /// suggestion chips.
+    Soft,
     /// Tinted with a status tone (e.g. "1 approval").
     Tinted(Tone),
     /// Solid accent fill for the one primary action in a view.
@@ -65,6 +69,13 @@ impl ButtonStyle {
                 active: c.ghost.active,
                 fg: c.text.default,
                 border: Some(c.border.default),
+            },
+            ButtonStyle::Soft => StateColors {
+                bg: c.border.input.opacity(0.3),
+                hover: c.border.input.opacity(0.5),
+                active: c.border.input.opacity(0.6),
+                fg: c.text.default,
+                border: None,
             },
             ButtonStyle::Tinted(tone) => {
                 let s = cx.theme().status(tone);

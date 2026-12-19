@@ -32,6 +32,9 @@ import { queuedInputSchema } from "../src/domains/core/input.js";
 import { asyncBashSchema } from "../src/domains/core/async-bash.js";
 import { compactionOperationSchema } from "../src/domains/core/compaction-operation.js";
 import { modelInfoSchema } from "../src/domains/models/models.js";
+import { subscriptionUsageSchema } from "../src/domains/usage/usage.js";
+import { gitWorkspaceChangedEventSchema } from "../src/domains/git/git-workspace.js";
+import { statusResponseSchema } from "../src/domains/status/status.js";
 import { toolCallSchema } from "../src/domains/core/tool-call.js";
 import { storedToolResultSchema } from "../src/domains/core/event.js";
 import {
@@ -125,6 +128,13 @@ const operations = [
   "activity.retry",
   "activity.dismiss",
   "activity.clear",
+  // Status bar: subscription usage, git branch, launches, release check
+  "usage.subscription.get",
+  "git.workspace.watch.sync",
+  "git.workspace.watch.clear",
+  "git.workspace.snapshot.get",
+  "launch.list",
+  "status.latestRelease.get",
 ] as const satisfies readonly OperationName[];
 
 /** Notifications the native client handles, by event type. */
@@ -144,6 +154,8 @@ const notifications = [
 /** Workbench-channel (`/ws/workbench`) notifications: event type to payload. */
 const workbenchNotifications: Record<string, z.ZodType> = {
   "activity.updated": activityUpdatedEventSchema,
+  "usage.subscription.updated": subscriptionUsageSchema,
+  "git.workspace.changed": gitWorkspaceChangedEventSchema,
 };
 
 const named: Record<string, z.ZodType> = {
@@ -175,6 +187,8 @@ const named: Record<string, z.ZodType> = {
   CompactionOperation: compactionOperationSchema,
   ModelInfo: modelInfoSchema,
   Activity: activitySchema,
+  // `GET /api/client-config`'s `status` (the status bar's daemon popover)
+  StatusResponse: statusResponseSchema,
   // Tool results: `StoredToolResult` is the envelope of a stored result
   // preview; the details decode per tool.
   StoredToolResult: storedToolResultSchema,

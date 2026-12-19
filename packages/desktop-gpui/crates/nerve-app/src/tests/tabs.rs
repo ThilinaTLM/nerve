@@ -1,0 +1,201 @@
+use super::*;
+
+fn draft(id: &str) -> DraftTab {
+    DraftTab {
+        id: id.into(),
+        project_id: "p".into(),
+        profile: None,
+        has_text: false,
+    }
+}
+
+fn conv(id: &str) -> TabKey {
+    TabKey::Conversation(id.into())
+}
+
+fn dr(id: &str) -> TabKey {
+    TabKey::Draft(id.into())
+}
+
+fn new() -> Tabs {
+    let mut tabs = Tabs::default();
+    tabs.select_project("p");
+    tabs
+}
+
+fn draft_in(id: &str, project: &str) -> DraftTab {
+    DraftTab {
+        project_id: project.into(),
+        ..draft(id)
+    }
+}
+
+fn keys(tabs: &Tabs) -> Vec<TabKey> {
+    tabs.items().iter().map(Tab::key).collect()
+}
+
+#[test]
+fn several_drafts_open_side_by_side() {
+    let mut tabs = new();
+    tabs.open_draft(draft("a"));
+    tabs.open_conversation("c1");
+    tabs.open_draft(draft("b"));
+    assert_eq!(keys(&tabs), [dr("a"), conv("c1"), dr("b")]);
+    assert_eq!(tabs.active(), Some(&dr("b")));
+    assert_eq!(tabs.active_draft().map(|d| d.id.as_str()), Some("b"));
+    assert_eq!(tabs.active_conversation(), None);
+}
+
+#[test]
+fn promote_replaces_the_draft_in_place() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_draft(draft("a"));
+    tabs.open_conversation("c2");
+    tabs.activate(&dr("a"));
+    tabs.promote("a", "c3");
+    assert_eq!(keys(&tabs), [conv("c1"), conv("c3"), conv("c2")]);
+    assert_eq!(tabs.active(), Some(&conv("c3")));
+}
+
+#[test]
+fn promoting_a_background_draft_keeps_the_active_tab() {
+    let mut tabs = new();
+    tabs.open_draft(draft("a"));
+    tabs.open_conversation("c1");
+    tabs.promote("a", "c2");
+    assert_eq!(keys(&tabs), [conv("c2"), conv("c1")]);
+    assert_eq!(tabs.active(), Some(&conv("c1")));
+}
+
+#[test]
+fn closing_the_active_tab_selects_the_most_recently_used() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_draft(draft("a"));
+    tabs.open_conversation("c2");
+    tabs.activate(&conv("c1"));
+    tabs.activate(&conv("c2"));
+    tabs.close(&conv("c2"));
+    assert_eq!(tabs.active(), Some(&conv("c1")));
+    tabs.activate(&dr("a"));
+    tabs.close(&dr("a"));
+    assert_eq!(tabs.active(), Some(&conv("c1")));
+    tabs.close(&conv("c1"));
+    assert_eq!(tabs.active(), None);
+    assert!(tabs.items().is_empty());
+}
+
+#[test]
+fn closing_without_history_takes_the_right_neighbour_else_the_left() {
+    let mut saved = SavedTabs::new();
+    saved.insert(
+        "p".into(),
+        SavedSession {
+            tabs: vec![
+                SavedTab::Conversation { id: "c1".into() },
+                SavedTab::Conversation { id: "c2".into() },
+                SavedTab::Conversation { id: "c3".into() },
+            ],
+            active: Some(0),
+            mru: vec![],
+        },
+    );
+    let mut tabs = new();
+    tabs.restore(saved, |_| true, |_, _| true, |_| true);
+    assert_eq!(tabs.active(), Some(&conv("c1")));
+    tabs.close(&conv("c1"));
+    assert_eq!(tabs.active(), Some(&conv("c2")));
+}
+
+#[test]
+fn closing_a_background_tab_keeps_the_active_one() {
+    let mut tabs = new();
+    tabs.open_draft(draft("a"));
+    tabs.open_draft(draft("b"));
+    tabs.close(&dr("a"));
+    assert_eq!(tabs.active(), Some(&dr("b")));
+}
+
+#[test]
+fn drafts_reorder_like_conversations() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_draft(draft("a"));
+    tabs.open_conversation("c2");
+    tabs.move_tab(&dr("a"), 3);
+    assert_eq!(keys(&tabs), [conv("c1"), conv("c2"), dr("a")]);
+    tabs.move_tab(&dr("a"), 0);
+    assert_eq!(keys(&tabs), [dr("a"), conv("c1"), conv("c2")]);
+}
+
+#[test]
+fn projects_keep_separate_tabs_and_active_tab() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_draft(draft("a"));
+    tabs.select_project("q");
+    assert!(tabs.items().is_empty());
+    assert_eq!(tabs.active(), None);
+    tabs.open_conversation("c9");
+    assert_eq!(keys(&tabs), [conv("c9")]);
+    tabs.select_project("p");
+    assert_eq!(keys(&tabs), [conv("c1"), dr("a")]);
+    assert_eq!(tabs.active(), Some(&dr("a")));
+    assert!(!tabs.activate(&conv("c9")));
+    tabs.select_project("q");
+    assert_eq!(tabs.active(), Some(&conv("c9")));
+}
+
+#[test]
+fn closing_stays_within_the_project() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.select_project("q");
+    tabs.open_conversation("c2");
+    tabs.close(&conv("c2"));
+    assert_eq!(tabs.active(), None);
+    assert!(tabs.close(&conv("c1")).is_none());
+    tabs.select_project("p");
+    assert_eq!(tabs.active(), Some(&conv("c1")));
+}
+
+#[test]
+fn a_draft_opens_and_promotes_in_its_own_project() {
+    let mut tabs = new();
+    tabs.open_draft(draft_in("a", "q"));
+    assert!(tabs.items().is_empty());
+    assert!(tabs.draft("a").is_some());
+    tabs.promote("a", "c1");
+    assert!(tabs.items().is_empty());
+    tabs.select_project("q");
+    assert_eq!(keys(&tabs), [conv("c1")]);
+    assert_eq!(tabs.active(), Some(&conv("c1")));
+}
+
+#[test]
+fn snapshot_round_trips_and_drops_stale_tabs() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_conversation("gone");
+    tabs.open_draft(draft("a"));
+    tabs.activate(&conv("c1"));
+    tabs.select_project("q");
+    tabs.open_conversation("c2");
+    tabs.select_project("lost");
+    tabs.open_conversation("c3");
+    let saved = tabs.snapshot();
+
+    let mut restored = Tabs::default();
+    restored.restore(saved, |p| p != "lost", |_, id| id != "gone", |id| id == "a");
+    restored.select_project("p");
+    assert_eq!(keys(&restored), [conv("c1"), dr("a")]);
+    assert_eq!(restored.active(), Some(&conv("c1")));
+    // Back to the previous active tab on close.
+    restored.close(&conv("c1"));
+    assert_eq!(restored.active(), Some(&dr("a")));
+    restored.select_project("q");
+    assert_eq!(keys(&restored), [conv("c2")]);
+    restored.select_project("lost");
+    assert!(restored.items().is_empty());
+}

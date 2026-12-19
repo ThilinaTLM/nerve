@@ -314,6 +314,25 @@ def audit(snap: Snapshot, profile: str = "desktop", min_target: float | None = N
 # ── Session processes ────────────────────────────────────────────────────────
 
 
+def _fit_output_to_screen(env: dict) -> None:
+    """Newer Xvfb builds give the screen a RandR output in a 1280x1024 mode,
+    which confines the pointer to that corner: a centred window larger than it
+    gets no mouse input. Switch the output to a mode covering the screen."""
+    if not shutil.which("xrandr"):
+        return
+    query = subprocess.run(["xrandr"], env=env, capture_output=True, text=True)
+    match = re.search(r"^(\S+) connected (\d+)x(\d+)", query.stdout, re.M)
+    width, height = SCREEN.split("x")[:2]
+    if not match or (match.group(2), match.group(3)) == (width, height):
+        return
+    output, mode = match.group(1), f"{width}x{height}"
+    w, h = width, height
+    for args in (["--newmode", mode, "0", w, w, w, w, h, h, h, h],
+                 ["--addmode", output, mode],
+                 ["--output", output, "--mode", mode]):
+        subprocess.run(["xrandr", *args], env=env, capture_output=True)
+
+
 def _require(*tools: str) -> None:
     missing = [t for t in tools if shutil.which(t) is None]
     if missing:
@@ -426,7 +445,7 @@ class Session:
         tmp = Path(tempfile.mkdtemp(prefix=f"nerve-gpui-qa-{name}-"))
         tmp.chmod(0o700)
         env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TERM", "RUST_LOG", "RUST_BACKTRACE", "WGPU_VALIDATION")
-               or k.startswith("NERVE_GPUI_")}
+               or k.startswith(("NERVE_GPUI_", "GPUI_FONTS_"))}
         env.update(HOME=str(tmp), XDG_CONFIG_HOME=str(tmp / "config"), XDG_CACHE_HOME=str(tmp / "cache"),
                    XDG_DATA_HOME=str(tmp / "data"), XDG_RUNTIME_DIR=str(tmp), XDG_SESSION_TYPE="x11",
                    # The client's local storage (layout, drafts, theme) lives in the Nerve home; keep each
@@ -494,7 +513,10 @@ class Session:
         if not number.isdigit() or number == "0":
             raise DriverError(f"Xvfb did not allocate a private display (got {number!r})")
         env["DISPLAY"] = f":{number}"
-        if scale != 1.0:
+        _fit_output_to_screen(env)
+        # Always pin the DPI: without Xft.dpi GPUI derives the scale from the
+        # output's physical size, which the mode above does not match.
+        if shutil.which("xrdb") or scale != 1.0:
             _require("xrdb")
             subprocess.run(["xrdb", "-merge"], input=f"Xft.dpi: {int(96 * scale)}\n", text=True, env=env, check=True)
         # A minimal bus config: no service activation, so no host services
@@ -838,7 +860,7 @@ class Session:
                 str(button))
         return x, y
 
-    def drag(self, source: str, target: str, steps: int = 12) -> tuple[tuple[int, int], tuple[int, int]]:
+    def drag(self, source: str, target: str, steps: int = 12, hold: float = 0.0) -> tuple[tuple[int, int], tuple[int, int]]:
         """Press on `source`, move to `target` in steps (so drag thresholds and
         drag-over styles fire), release. Either end is a ref, selector or X,Y."""
         (x0, y0), (x1, y1) = self._point(source), self._point(target)
@@ -849,7 +871,7 @@ class Session:
             y = y0 + (y1 - y0) * i // steps
             self._x("mousemove", "--window", self.window, str(x), str(y))
             time.sleep(0.02)
-        time.sleep(0.1)
+        time.sleep(0.1 + hold)
         self._x("mouseup", "1")
         return (x0, y0), (x1, y1)
 
@@ -1170,6 +1192,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("drag", help="press on SOURCE, move to TARGET, release (drag and drop, resize handles)")
     p.add_argument("source", help="ref, selector or X,Y")
     p.add_argument("target", help="ref, selector or X,Y")
+    p.add_argument("--hold", type=float, default=0.0, help="seconds to keep the button down at TARGET (drag-autoscroll); take a `shot` meanwhile")
     p = sub.add_parser("scroll", help="wheel-scroll at a target (or the window centre)")
     p.add_argument("target", nargs="?")
     p.add_argument("--dy", type=int, default=0, help="wheel steps; positive scrolls down")
@@ -1293,7 +1316,7 @@ def main(argv=None) -> int:
             label = f"{node.ref} {node.role} {node.name!r}" if node else "point"
             _emit(args, {"point": point}, f"{args.cmd}ed {label} at {point[0]},{point[1]}")
         elif args.cmd == "drag":
-            (x0, y0), (x1, y1) = s.drag(args.source, args.target)
+            (x0, y0), (x1, y1) = s.drag(args.source, args.target, hold=args.hold)
             s.settle()
             _emit(args, {"from": [x0, y0], "to": [x1, y1]}, f"dragged {x0},{y0} -> {x1},{y1}")
         elif args.cmd == "scroll":

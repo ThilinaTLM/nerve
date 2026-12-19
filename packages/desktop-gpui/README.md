@@ -17,6 +17,8 @@ cargo run -p nerve-app -- --theme graphite  # nerve-light, nerve-dark, melange-*
 
 A started daemon needs a built `workbench-server` (`pnpm gpui:dev` builds it; `--server <main.js>` picks another) and `node` on `PATH` (`NERVE_NODE` overrides).
 
+Every staging release also publishes it as `npx @nervekit/desktop@next-gpui`: a Node launcher without Electron (`packages/desktop-shell/src/gpui/bin.ts`) runs the platform's `nerve-gpui` from `@nervekit/gpui-<triple>` with the bundled daemon (`--server dist/daemon.js`, `NERVE_NODE` set to the launcher's Node). See [the release runbook](../../docs/runbooks/release.md#packages). Linux needs the X11/Wayland, xkbcommon, fontconfig, Vulkan and ALSA runtime libraries.
+
 It is a separate Cargo workspace because GPUI tracks the newest stable Rust (`rust-toolchain.toml`), which is newer than the toolchain pinned for `packages/native`.
 
 ## Crates
@@ -59,7 +61,7 @@ Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucid
 
 ## Known gaps
 
-- Transcript text cannot be selected (Copy and Quote act on whole messages), and there is no Read aloud; both are follow-ups: [Native file viewer and text selection](../../docs/proposals/native-file-viewer.md), [Native read aloud](../../docs/proposals/native-read-aloud.md). Tool paths open in the system's handler, not a file viewer.
+- Transcript text selects across messages (assistant and user text, reasoning, code blocks; Ctrl/Cmd+C, and Copy/Quote selection in the context menu), but not yet in tool cards, notices or members of tool folds. There is no Read aloud: [Native read aloud](../../docs/proposals/native-read-aloud.md). The file viewer is a follow-up: [Native file viewer](../../docs/proposals/native-file-viewer.md). Tool paths open in the system's handler, not a file viewer.
 - Tab reaches only the transcript rows on screen (the list is virtual) and does not scroll a partly hidden control into view; Page Up/Down from the transcript move to the rest. A file path in a tool header is a mouse target only (gpui text has no inline focusable ranges); the card's details dialog shows it.
 - The composer misses the web's "Updated profile available" notice and "Apply updated profile" action, and its toolbar overlaps itself when the centre is narrower than about 30rem (both docks open at 1024px).
 - Only the Conversations panel is built; Files, Search, Launches, Git Changes, Pull Requests and Scratch Notes hold their dock slots and show "Coming soon".
@@ -70,4 +72,4 @@ Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucid
 - The composer does not yet scroll its caret into view once it grows past its maximum height.
 - The owned daemon is not restarted after a crash or checked for a version match; the window shows that it stopped.
 
-Accepted differences from the web (GPUI-native on purpose): controls are 22px (Small) and chips 18px, below the 24px target size, as the design system's density (the audit's `small-target`); the activity island marks a failed agent or command with a dot; the model trigger shows a generic icon when no model is selected; the context menu also opens from the keyboard (Shift+F10, Menu key); docks become drawers below 1024px rather than the web's slide-over panels with their own header; the plan card has no "Choose model & implement" action (change the model in the composer, then Accept & Implement).
+Accepted differences from the web (GPUI-native on purpose): controls are 22px (Small) and chips 18px, below the 24px target size, as the design system's density (the audit's `small-target`); the activity island marks a failed agent or command with a dot; the model trigger shows a generic icon when no model is selected; the context menu also opens from the keyboard (Shift+F10, Menu key); docks become drawers below 1024px rather than the web's slide-over panels with their own header; the plan card has no "Choose model & implement" action (change the model in the composer, then Accept & Implement); zoom steps by 1px of UI size (the status bar's layout popover shows it as a percentage and a level from 16px) rather than the web's 10% zoom levels.

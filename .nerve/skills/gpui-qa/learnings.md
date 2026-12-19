@@ -15,6 +15,12 @@ that no longer matches what you see.
   no window manager, so GPUI falls back to server-side decorations and the
   title bar omits them. They need a real compositor to check.
   (confirmed 2026-12-17)
+- **`Found no xinput mouse pointers` in `app.log` is harmless**: clicks and
+  wheel scrolls still arrive. (confirmed 2026-12-19)
+- **The fold fixture never rests for long** (`NERVE_GPUI_FIXTURE_FOLDS`):
+  it follows the tail and restarts after 8 s idle, so headers move between
+  `tree` and `click`. Record expand/collapse on a real conversation of a
+  dev slot instead. (confirmed 2026-12-19)
 - **Disabled buttons and menu items show `not-focusable`**: that is correct;
   enabled controls take focus. (confirmed 2026-12-17)
 
@@ -59,11 +65,11 @@ that no longer matches what you see.
 - **The header row (suggestions, activity island) has a daemon-free
   preview:** export `NERVE_GPUI_ISLAND_PREVIEW=1` and start with `--home`
   holding `{}` as `daemon.json` (as the fixture). Buttons at the top switch
-  states (`button=Many`, `button=Sub-agent`, `button=Latest only`); island
-  triggers are `button:Agents:` / `button:Commands:`, the suggestion
-  overflow `button~more suggested|Suggested prompts`. Clicks only log, so
-  nothing runs. Resize below ~560 px of row width for the compact island.
-  (confirmed 2026-12-18)
+  states (`button=Many` wraps the chips, `button=Sub-agent`,
+  `button=Latest only`); `button=Toggle running` / `Toggle stopping` show
+  the composer's Stop growing into the send cluster. Island triggers are
+  `button:Agents:` / `button:Commands:`. Clicks only log, so nothing runs.
+  (confirmed 2026-12-19)
 - **Prompt suggestions depend on the project's git state:** the nerve
   project shows "Commit N changes" / "Create a PR"; a clean project shows
   none. (confirmed 2026-12-17)
@@ -84,6 +90,16 @@ that no longer matches what you see.
   `NERVE_GPUI_STORAGE=<file>` before both `start`s; the driver's `--theme`
   always overwrites the stored theme. (confirmed 2026-12-17)
 
+## Status bar
+
+- **Popover triggers are `button`s named by purpose:** `button=Open
+subscription usage details`, `button=Open layout controls` (inside:
+  `button=Zoom in`, `toggle button=Left Panel`), `button=Open daemon
+status`, `button:pending` for waiting conversations. Below 640px wide the
+  bar drops the branch and layout control. Usage data needs a slot whose
+  provider reports subscription usage (slot 4 shows Anthropic and Codex).
+  (confirmed 2026-12-19)
+
 ## Markdown sample (`NERVE_GPUI_MARKDOWN_SAMPLE`)
 
 - **No daemon needed, but `start` still wants a `daemon.json`:** export
@@ -93,8 +109,8 @@ that no longer matches what you see.
   until hovered); links are not in the tree, so click them as `X,Y`. A
   `PATH` with a stub `xdg-open` that logs its arguments shows which link
   opened. The web counterpart is the gitignored design-lab wireframe
-  `/dev/wireframes/markdown-parity` (local only; `?theme=`, `?scale=0.866667` for GPUI's
-  13px body, `?stream=1`). (confirmed 2026-12-18)
+  `/dev/wireframes/markdown-parity` (local only; `?theme=`, `?stream=1`;
+  GPUI's type scale now equals the web's, so no `?scale`). (confirmed 2026-12-18)
 
 ## Transcript and its fixture (`NERVE_GPUI_FIXTURE=N`)
 

@@ -16,8 +16,8 @@ const MIN_SCALE: f32 = 0.8;
 const MIN_ALPHA: f32 = 0.35;
 /// The web's reduced-motion caret (`opacity: 0.7`, no animation).
 const STILL_ALPHA: f32 = 0.7;
-/// 0.42em of `TextRole::Body` (13 px).
-const DEFAULT_SIZE: f32 = 0.42 * 0.8125;
+/// 0.42em of `TextRole::Body`.
+const DEFAULT_SIZE: f32 = 0.42 * crate::TextRole::Body.size().0;
 const DOT: &[u8] =
     br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="black"/></svg>"#;
 

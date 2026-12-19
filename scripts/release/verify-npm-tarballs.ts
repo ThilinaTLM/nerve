@@ -3,14 +3,25 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   expectedNativePlatformPackages,
   nativeTarballFilename,
   type NativePlatformPackage,
 } from "./native-prebuilds.ts";
-import { bundleOutputFiles } from "./bundle-desktop.ts";
+import {
+  electronBundle,
+  gpuiBundle,
+  type DesktopBundle,
+} from "./bundle-desktop.ts";
+import {
+  expectedGpuiPlatformPackages,
+  gpuiAssetLicenses,
+  gpuiTarballFilename,
+  gpuiVersion,
+  type GpuiPlatformPackage,
+} from "./gpui-builds.ts";
 import {
   checkBundleImports,
   smokeBundledDaemon,
@@ -67,10 +78,175 @@ export async function verifyNpmTarballs(
     );
     platformTarballs.set(platformPackage.name, platformTarball);
   }
-  await isolatedInstallSmoke(tarball, rootVersion, platformTarballs);
+  await isolatedInstallSmoke({
+    tarball,
+    version: rootVersion,
+    runtimeVersion: rootVersion,
+    platformTarballs,
+    platformPrefixes: ["native"],
+    externals: externalRuntimeDependencies,
+    helpIncludes: ["npx @nervekit/desktop@latest", "--connect <url>"],
+  });
   console.log(
     `Verified ${publicPackage[0]}@${rootVersion}, ${platformPackages.length} native platform tarballs and isolated runtime resolution.`,
   );
+  await verifyGpuiTarballs(packDirectory, rootVersion, platformTarballs);
+}
+
+/**
+ * The GPUI track: `@nervekit/desktop@<version>-gpui` (no Electron) and the
+ * six `@nervekit/gpui-<triple>` packages, installed beside the native ones.
+ */
+async function verifyGpuiTarballs(
+  packDirectory: string,
+  rootVersion: string,
+  nativeTarballs: Map<string, string>,
+) {
+  const version = gpuiVersion(rootVersion);
+  const filename = `nervekit-desktop-${version}.tgz`;
+  const tarball = join(packDirectory, filename);
+  const gpuiPackages = await expectedGpuiPlatformPackages();
+  verifyGpuiDesktopManifest(
+    extractJson(tarball, "package/package.json"),
+    rootVersion,
+    filename,
+    [...nativeTarballs.keys()],
+    gpuiPackages.map((gpuiPackage) => gpuiPackage.name),
+  );
+  verifyContents(tarEntries(tarball), filename, gpuiBundle);
+  verifyDesktopBin(tarball, filename);
+
+  const platformTarballs = new Map(nativeTarballs);
+  for (const gpuiPackage of gpuiPackages) {
+    const gpuiFilename = gpuiTarballFilename(gpuiPackage, rootVersion);
+    const gpuiTarball = join(packDirectory, gpuiFilename);
+    verifyGpuiPlatformTarball(gpuiTarball, gpuiPackage, version, gpuiFilename);
+    platformTarballs.set(gpuiPackage.name, gpuiTarball);
+  }
+  await isolatedInstallSmoke(
+    {
+      tarball,
+      version,
+      runtimeVersion: rootVersion,
+      platformTarballs,
+      platformPrefixes: ["native", "gpui"],
+      externals: [],
+      helpIncludes: ["npx @nervekit/desktop@next-gpui", "--attach"],
+    },
+    (directory) => {
+      // Loads the host binary (and its shared libraries) without opening a window.
+      const host = gpuiPackages.find(
+        (gpuiPackage) => gpuiPackage.triple === hostTriple(),
+      )!;
+      const binary = join(
+        directory,
+        "node_modules",
+        ...host.name.split("/"),
+        host.binary,
+      );
+      if (!capture(binary, ["--help"], directory).includes("nerve-gpui"))
+        throw new Error(
+          `${host.name}: nerve-gpui --help output is incomplete.`,
+        );
+    },
+  );
+  console.log(
+    `Verified @nervekit/desktop@${version}, ${gpuiPackages.length} GPUI platform tarballs and isolated runtime resolution.`,
+  );
+}
+
+export function verifyGpuiDesktopManifest(
+  manifest: PackageManifest,
+  rootVersion: string,
+  filename: string,
+  nativePackageNames: string[],
+  gpuiPackageNames: string[],
+) {
+  const version = gpuiVersion(rootVersion);
+  if (manifest.name !== publicPackage[0] || manifest.version !== version)
+    throw new Error(
+      `${filename}: expected ${publicPackage[0]}@${version}, found ${manifest.name}@${manifest.version}.`,
+    );
+  if (
+    manifest.private === true ||
+    JSON.stringify(manifest).includes("workspace:")
+  )
+    throw new Error(
+      `${filename}: manifest must be public without workspace dependencies.`,
+    );
+  if (manifest.main !== undefined)
+    throw new Error(`${filename}: the GPUI build has no Electron main entry.`);
+  if (manifest.nerveVersion !== rootVersion)
+    throw new Error(
+      `${filename}: nerveVersion must be ${rootVersion}, the version the bundled daemon reports.`,
+    );
+  if (manifest.bin?.["nerve-desktop"] !== "./dist/bin.js")
+    throw new Error(`${filename}: missing nerve-desktop bin entry.`);
+  if (manifest.engines?.node !== ">=24.0.0")
+    throw new Error(`${filename}: unexpected Node engine.`);
+  if (manifest.dependencies !== undefined)
+    throw new Error(`${filename}: the GPUI build must have no dependencies.`);
+  const expectedOptional = Object.fromEntries(
+    [
+      ...nativePackageNames.map((name) => [name, rootVersion]),
+      ...gpuiPackageNames.map((name) => [name, version]),
+    ].sort(([left], [right]) => left!.localeCompare(right!)),
+  );
+  const actualOptional = Object.fromEntries(
+    Object.entries(manifest.optionalDependencies ?? {}).sort(
+      ([left], [right]) => left.localeCompare(right),
+    ),
+  );
+  if (JSON.stringify(actualOptional) !== JSON.stringify(expectedOptional))
+    throw new Error(
+      `${filename}: optionalDependencies must pin exactly ${JSON.stringify(expectedOptional)}.`,
+    );
+}
+
+function verifyGpuiPlatformTarball(
+  tarball: string,
+  gpuiPackage: GpuiPlatformPackage,
+  version: string,
+  filename: string,
+) {
+  const manifest = extractJson(tarball, "package/package.json");
+  if (manifest.name !== gpuiPackage.name || manifest.version !== version)
+    throw new Error(
+      `${filename}: expected ${gpuiPackage.name}@${version}, found ${manifest.name}@${manifest.version}.`,
+    );
+  const expectedFields: [string, unknown, unknown][] = [
+    ["os", manifest.os, [gpuiPackage.os]],
+    ["cpu", manifest.cpu, [gpuiPackage.cpu]],
+    ["libc", manifest.libc, gpuiPackage.libc],
+  ];
+  for (const [field, actual, expected] of expectedFields)
+    if (JSON.stringify(actual) !== JSON.stringify(expected))
+      throw new Error(
+        `${filename}: expected ${field} ${JSON.stringify(expected)}, found ${JSON.stringify(actual)}.`,
+      );
+  if (manifest.dependencies || manifest.optionalDependencies)
+    throw new Error(`${filename}: platform package must have no dependencies.`);
+  const expected = [
+    "package/package.json",
+    "package/LICENSE",
+    "package/NOTICE",
+    `package/${gpuiPackage.binary}`,
+    ...gpuiAssetLicenses.map((path) => `package/licenses/${basename(path)}`),
+  ].sort();
+  const actual = tarEntries(tarball)
+    .filter((entry) => entry !== "package" && entry !== "package/licenses")
+    .sort();
+  if (JSON.stringify(actual) !== JSON.stringify(expected))
+    throw new Error(
+      `${filename}: expected exactly ${expected.join(", ")}, found ${actual.join(", ")}.`,
+    );
+  if (gpuiPackage.os !== "win32" && process.platform !== "win32") {
+    const line = capture("tar", ["-tvzf", tarball])
+      .split(/\r?\n/)
+      .find((entry) => entry.trim().endsWith(`package/${gpuiPackage.binary}`));
+    if (!line || !/^-rwx/.test(line.trim()))
+      throw new Error(`${filename}: ${gpuiPackage.binary} is not executable.`);
+  }
 }
 
 /** Checks one `@nervekit/native-<triple>` tarball: manifest metadata and exact contents. */
@@ -188,17 +364,26 @@ function forbiddenEntry(entry: string): boolean {
   );
 }
 
-export function verifyContents(entries: string[], filename: string) {
-  for (const entry of bundleOutputFiles.map((file) => `package/${file}`))
+export function verifyContents(
+  entries: string[],
+  filename: string,
+  bundle: DesktopBundle = electronBundle,
+) {
+  for (const entry of bundle.outputFiles.map((file) => `package/${file}`))
     requireEntry(entries, entry, filename);
+  const directories = [
+    "dist",
+    ...bundle.assets
+      .map(([, destination]) => destination.split("/")[0]!)
+      .filter((directory) => directory !== "dist"),
+  ].map((directory) => `package/${directory}`);
   for (const entry of entries) {
     if (
       entry === "package" ||
       rootFiles.has(entry) ||
-      entry === "package/dist" ||
-      entry.startsWith("package/dist/") ||
-      entry === "package/build" ||
-      entry.startsWith("package/build/")
+      directories.some(
+        (directory) => entry === directory || entry.startsWith(`${directory}/`),
+      )
     ) {
       if (forbiddenEntry(entry))
         throw new Error(`${filename}: forbidden packed path ${entry}.`);
@@ -229,11 +414,25 @@ function verifyDesktopBin(tarball: string, filename: string) {
   }
 }
 
+interface InstallSmoke {
+  tarball: string;
+  /** Version the launcher reports (`<version>-gpui` for the GPUI build). */
+  version: string;
+  /** Version the bundled daemon reports: the release version. */
+  runtimeVersion: string;
+  /** Platform package name -> tarball, installed through `overrides`. */
+  platformTarballs: Map<string, string>;
+  /** Platform package prefixes, e.g. `native`; exactly the host's of each installs. */
+  platformPrefixes: string[];
+  externals: readonly string[];
+  helpIncludes: string[];
+}
+
 async function isolatedInstallSmoke(
-  tarball: string,
-  version: string,
-  platformTarballs: Map<string, string>,
+  smoke: InstallSmoke,
+  afterInstall?: (directory: string) => void,
 ) {
+  const { tarball, version, platformTarballs } = smoke;
   const directory = await mkdtemp(join(os.tmpdir(), "nerve-npm-smoke-"));
   try {
     await writeFile(
@@ -251,28 +450,35 @@ async function isolatedInstallSmoke(
     );
     if (JSON.stringify(lock).includes("workspace:"))
       throw new Error("isolated package-lock contains workspace references.");
-    // Only the host's platform package may be installed (os/cpu/libc filtering).
-    const installed = [...platformTarballs.keys()].filter((name) =>
-      existsSync(join(directory, "node_modules", ...name.split("/"))),
-    );
-    const hostPackage = `@nervekit/native-${hostTriple()}`;
-    if (installed.length !== 1 || installed[0] !== hostPackage)
+    // Only the host's platform packages may be installed (os/cpu/libc filtering).
+    const installed = [...platformTarballs.keys()]
+      .filter((name) =>
+        existsSync(join(directory, "node_modules", ...name.split("/"))),
+      )
+      .sort();
+    const hostPackages = smoke.platformPrefixes
+      .map((prefix) => `@nervekit/${prefix}-${hostTriple()}`)
+      .sort();
+    if (JSON.stringify(installed) !== JSON.stringify(hostPackages))
       throw new Error(
-        `expected only ${hostPackage} to be installed, found ${installed.join(", ") || "none"}.`,
+        `expected only ${hostPackages.join(", ")} to be installed, found ${installed.join(", ") || "none"}.`,
       );
 
     const scoped = (
       await readdir(join(directory, "node_modules", "@nervekit"))
     ).sort();
-    const expectedScoped = ["desktop", `native-${hostTriple()}`].sort();
+    const expectedScoped = [
+      "desktop",
+      ...hostPackages.map((name) => name.slice("@nervekit/".length)),
+    ].sort();
     if (JSON.stringify(scoped) !== JSON.stringify(expectedScoped))
       throw new Error(
         `expected only ${expectedScoped.join(", ")} under node_modules/@nervekit, found ${scoped.join(", ")}.`,
       );
 
     const desktopRoot = join(directory, "node_modules", "@nervekit", "desktop");
-    await checkBundleImports(desktopRoot);
-    await smokeBundledDaemon(desktopRoot, version);
+    await checkBundleImports(desktopRoot, smoke.externals);
+    await smokeBundledDaemon(desktopRoot, smoke.runtimeVersion);
     await smokeWorkerEntrypoints(desktopRoot);
 
     const bin = join(desktopRoot, "dist", "bin.js");
@@ -288,10 +494,10 @@ async function isolatedInstallSmoke(
     const helpOutput = capture(process.execPath, [bin, "--help"], directory);
     if (
       !helpOutput.includes("Usage:") ||
-      !helpOutput.includes("npx @nervekit/desktop@latest") ||
-      !helpOutput.includes("--connect <url>")
+      smoke.helpIncludes.some((text) => !helpOutput.includes(text))
     )
-      throw new Error("desktop --help output is incomplete.");
+      throw new Error(`${tarball}: desktop --help output is incomplete.`);
+    afterInstall?.(directory);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

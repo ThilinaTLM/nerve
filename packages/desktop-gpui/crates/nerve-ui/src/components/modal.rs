@@ -12,13 +12,14 @@ use gpui::{
     AnyElement, AnyView, App, AppContext, ElementId, Entity, FocusHandle, Focusable, FontWeight,
     Global, InteractiveElement, IntoElement, KeyBinding, MouseButton, ParentElement, Pixels,
     Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Window, actions, anchored, deferred, div, point, prelude::FluentBuilder, px, rems,
+    Window, actions, anchored, deferred, div, point, prelude::FluentBuilder, rems,
 };
 
 use crate::components::{IconButton, Scrollbar};
 use crate::icon::IconName;
 use crate::style::{ControlSize, Elevation, StyledExt, TextRole};
 use crate::theme::ActiveTheme;
+use crate::window_frame::{CornersExt, FrameGeometry};
 
 actions!(modal, [Cancel, FocusNextInModal, FocusPreviousInModal]);
 
@@ -121,7 +122,11 @@ impl ModalLayer {
         let view = active.view.clone();
         let focus = active.focus.clone();
         let dismiss_outside = active.dismiss_outside;
+        // Cover the visible window, not a client-side frame's shadow margin.
+        let frame = FrameGeometry::of(window);
         let size = window.viewport_size();
+        let width = size.width - frame.inset.left - frame.inset.right;
+        let height = size.height - frame.inset.top - frame.inset.bottom;
         let scrim = cx.theme().colors.scrim;
         let cycle = move |forward: bool, window: &mut Window, cx: &mut App| {
             // Step through the window's tab order until focus is back inside
@@ -141,38 +146,45 @@ impl ModalLayer {
         let cycle_back = cycle.clone();
         Some(
             deferred(
-                anchored().position(point(px(0.), px(0.))).child(
-                    div()
-                        .id("modal-layer")
-                        .occlude()
-                        .w(size.width)
-                        .h(size.height)
-                        .bg(scrim)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .p(rems(1.))
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                            if dismiss_outside {
-                                ModalLayer::close(window, cx);
-                            }
-                        })
-                        .child(
-                            div()
-                                .key_context(KEY_CONTEXT)
-                                .max_h_full()
-                                .flex()
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                .on_action(|_: &Cancel, window, cx| ModalLayer::close(window, cx))
-                                .on_action(move |_: &FocusNextInModal, window, cx| {
-                                    cycle(true, window, cx)
-                                })
-                                .on_action(move |_: &FocusPreviousInModal, window, cx| {
-                                    cycle_back(false, window, cx)
-                                })
-                                .child(view),
-                        ),
-                ),
+                anchored()
+                    .position(point(frame.inset.left, frame.inset.top))
+                    .child(
+                        div()
+                            .id("modal-layer")
+                            .occlude()
+                            .w(width)
+                            .h(height)
+                            .corners(frame.radius)
+                            .bg(scrim)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .p(rems(1.))
+                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                if dismiss_outside {
+                                    ModalLayer::close(window, cx);
+                                }
+                            })
+                            .child(
+                                div()
+                                    .key_context(KEY_CONTEXT)
+                                    .max_h_full()
+                                    .flex()
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                        cx.stop_propagation()
+                                    })
+                                    .on_action(|_: &Cancel, window, cx| {
+                                        ModalLayer::close(window, cx)
+                                    })
+                                    .on_action(move |_: &FocusNextInModal, window, cx| {
+                                        cycle(true, window, cx)
+                                    })
+                                    .on_action(move |_: &FocusPreviousInModal, window, cx| {
+                                        cycle_back(false, window, cx)
+                                    })
+                                    .child(view),
+                            ),
+                    ),
             )
             .with_priority(0)
             .into_any_element(),

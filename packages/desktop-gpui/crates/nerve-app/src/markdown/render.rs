@@ -9,6 +9,7 @@ use gpui::{
     prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::components::CodeBlock;
+use nerve_ui::selection::{Selectable, TextKind, TextSlot};
 use nerve_ui::style::{FONT_SANS, mono_font, radius};
 use nerve_ui::{ActiveTheme, Icon, IconName, IconSize, StyledExt, TextRole};
 
@@ -27,7 +28,7 @@ const BLOCK_GAP: Rems = rems(0.375);
 const HEADING_ABOVE: Rems = rems(1.5);
 const HEADING_BELOW: Rems = rems(0.25);
 /// Headings are body-sized at `line-height: 1.25`.
-const HEADING_LINE: Rems = rems(0.8125 * 1.25);
+const HEADING_LINE: Rems = rems(TextRole::Body.size().0 * 1.25);
 /// Space between blocks inside a list item (`li > p` margin `0.25rem`).
 const ITEM_GAP: Rems = rems(0.25);
 /// Space between list items (`li` margin `0.2rem`).
@@ -36,9 +37,9 @@ const ITEM_SPACING: Rems = rems(0.2);
 /// item's `0.15rem`.
 const ITEM_INDENT: Rems = rems(1.5);
 /// A bullet (Chrome's disc, circle and square markers are about a third of
-/// an em) and the space between it and the text.
-const BULLET: Rems = rems(0.3125);
-const BULLET_GAP: Rems = rems(0.8125);
+/// an em) and the space between it and the text (an em).
+const BULLET: Rems = rems(TextRole::Body.size().0 * 0.385);
+const BULLET_GAP: Rems = TextRole::Body.size();
 /// The space after a number (`1.` plus the marker's trailing space).
 const NUMBER_GAP: Rems = rems(0.375);
 /// Task lists: `padding-left: 0.2rem`, a `spacing * 3.5` checkbox, and the
@@ -61,6 +62,9 @@ pub struct Walk<'a> {
     pub decor: Option<&'a StreamDecor>,
     /// Reasoning text: muted italic prose.
     pub thinking: bool,
+    /// The selectable text this document's texts belong to; `None` when the
+    /// document is not part of the selection.
+    pub select: Option<&'a TextSlot>,
     pub cx: &'a App,
 }
 
@@ -213,6 +217,7 @@ fn code_block(code: &Code, at: usize, walk: Walk) -> AnyElement {
     CodeBlock::new(walk.id("md-code", at), code.text.clone())
         .language(label.map(Into::into))
         .highlights(spans)
+        .selectable(walk.select.cloned(), code.map.clone())
         .into_any_element()
 }
 
@@ -499,14 +504,26 @@ pub fn inline(inline: &Inline, walk: Walk, id: ElementId, base: &InlineBase) -> 
     let text = StyledText::new(SharedString::from(inline.text.clone())).with_runs(runs);
     let layout = text.layout().clone();
     let element = linked(inline, text, id, layout.clone());
-    match walk.decor {
+    let element = match walk.decor {
         Some(decor) if decor.caret => TrailingCaret {
             child: element,
-            layout,
+            layout: layout.clone(),
             caret: decor::caret(),
         }
         .into_any_element(),
         _ => element,
+    };
+    match walk.select {
+        Some(slot) => Selectable::new(
+            element,
+            layout,
+            slot.clone(),
+            TextKind::Prose,
+            inline.text.clone(),
+            inline.map.clone(),
+        )
+        .into_any_element(),
+        None => element,
     }
 }
 
@@ -585,6 +602,13 @@ pub fn framed(inline: &Inline) -> Cow<'_, Inline> {
         }
         at += s.len;
     }
+    // The padding has no source of its own; later offsets first, so earlier
+    // ones keep their place.
+    let mut pads: Vec<usize> = starts.iter().chain(&ends).copied().collect();
+    pads.sort_unstable_by(|a, b| b.cmp(a));
+    let map = pads
+        .into_iter()
+        .fold(inline.map.clone(), |map, at| map.insert(at, pad));
     let shift = |o: usize| {
         o + pad
             * (starts.iter().filter(|s| **s < o).count() + ends.iter().filter(|e| **e <= o).count())
@@ -601,6 +625,7 @@ pub fn framed(inline: &Inline) -> Cow<'_, Inline> {
         text,
         segments,
         links,
+        map,
     })
 }
 

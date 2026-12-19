@@ -1,13 +1,13 @@
 //! The transcript's context menu (the web's `conversation-menu-model.ts` and
 //! `TranscriptContextMenu.svelte`): right-click a row for Copy content,
 //! Quote, Expand/Collapse group, Edit message, the queued prompt's actions,
-//! Rewind to here, Fork from here and Copy ID. Rewinding, editing and forking
+//! Rewind to here, Fork from here and Copy ID. While text is selected, Copy
+//! selection and Quote selection come first. Rewinding, editing and forking
 //! are disabled while the conversation has stoppable work or a fork in
 //! flight (`rewindLocked`).
 //!
-//! Not here, by design: Copy selection and Quote selection (text selection
-//! is a follow-up, `native-file-viewer.md`), Read aloud
-//! (`native-read-aloud.md`) and History (no history view yet).
+//! Not here, by design: Read aloud (`native-read-aloud.md`) and History (no
+//! history view yet).
 //!
 //! [`menu_model`] is pure: a [`Target`] (what was clicked, built by
 //! [`target_for`]) and a [`MenuContext`] give the items. The view keeps the
@@ -238,6 +238,32 @@ pub fn menu_model(target: &Target, ctx: MenuContext) -> Vec<MenuLine> {
         lines.extend(group.into_iter().map(MenuLine::Item));
     }
     lines
+}
+
+/// `lines` with Copy selection and Quote selection in front, for the text
+/// selected in the transcript. Quote does what the whole-message Quote does,
+/// with the selection.
+pub fn with_selection(lines: Vec<MenuLine>, selection: Option<String>) -> Vec<MenuLine> {
+    let Some(text) = selection.filter(|t| !t.trim().is_empty()) else {
+        return lines;
+    };
+    let mut out = vec![
+        MenuLine::Item(item(
+            "Copy selection",
+            IconName::Clipboard,
+            MenuAction::CopyContent(text.clone()),
+        )),
+        MenuLine::Item(item(
+            "Quote selection",
+            IconName::TextQuote,
+            MenuAction::Quote(quote_markdown(&text)),
+        )),
+    ];
+    if !lines.is_empty() {
+        out.push(MenuLine::Separator);
+    }
+    out.extend(lines);
+    out
 }
 
 /// `TargetDetails`: what the items act on.
@@ -563,7 +589,7 @@ pub(super) fn with_menu(element: AnyElement, row: Rc<Row>, open: &OpenMenu) -> A
 }
 
 /// Shift+F10 or the Menu key: the keyboard's right-click.
-fn is_menu_key(keystroke: &gpui::Keystroke) -> bool {
+pub(crate) fn is_menu_key(keystroke: &gpui::Keystroke) -> bool {
     let m = &keystroke.modifiers;
     let plain = !m.control && !m.alt && !m.platform;
     plain && ((keystroke.key == "f10" && m.shift) || keystroke.key == "menu")
@@ -595,7 +621,7 @@ impl TranscriptView {
                 .is_some_and(|h| h.store.read(cx).rewind_locked(&conversation_id, cx)),
             branching: host.is_some(),
         };
-        let lines = menu_model(&target, ctx);
+        let lines = with_selection(menu_model(&target, ctx), self.selected_text(cx));
         if lines.is_empty() {
             return;
         }

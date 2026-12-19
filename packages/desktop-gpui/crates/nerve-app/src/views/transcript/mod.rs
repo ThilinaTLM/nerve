@@ -11,14 +11,17 @@ mod messages;
 mod notices;
 mod rows;
 mod scroll;
+mod select;
 mod tools;
 
 pub use latest::{JumpToLatest, LatestLink};
 pub use menu::install_menu_host;
+pub(crate) use menu::is_menu_key;
 pub use messages::install_message_host;
 pub use tools::ExtensionTools;
 pub use tools::install_subagent_host;
 
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -40,6 +43,12 @@ use scroll::{EDGE_FADE_HEIGHT, RememberedScroll, ScrollController, ScrollKey};
 
 /// How far beyond the viewport rows are laid out, as in Zed.
 const OVERDRAW: gpui::Pixels = px(2048.);
+
+/// Space after the last row: with its own 0.25rem bottom padding, the web
+/// transcript's 18 px `paddingEnd`. The composer adds its top padding and
+/// the header row's gap below it, so the last message clears the
+/// suggestions and the activity island by the web's distance.
+const LIST_PADDING_END: gpui::Rems = gpui::rems(0.875);
 
 /// Conversations whose list state (measured heights, scroll position) is
 /// kept after their view closes.
@@ -115,6 +124,8 @@ pub struct TranscriptView {
     /// The transcript menu (`menu.rs`) and the handler rows open it with.
     menu: menu::MenuState,
     open_menu: menu::OpenMenu,
+    /// Text selection across rows (`select.rs`).
+    select: select::SelectState,
 }
 
 impl TranscriptView {
@@ -191,6 +202,7 @@ impl TranscriptView {
             _jump: jump,
             menu: menu::MenuState::new(cx),
             open_menu: menu::opener(cx.weak_entity()),
+            select: select::SelectState::new(),
         };
         view.sync(window, cx);
         view
@@ -372,7 +384,16 @@ impl TranscriptView {
             conversation_id: self.thread.read(cx).id.clone().into(),
         };
         let state = self.cache.state(&row);
+        // Texts built while the row renders join the selection as this row.
+        nerve_ui::selection::set_current_row(
+            cx,
+            Some(nerve_ui::selection::RowScope {
+                host: self.select.host.clone(),
+                row: ix,
+            }),
+        );
         let element = rows::render_row(&row, ix, state, &ctx, window, cx);
+        nerve_ui::selection::set_current_row(cx, None);
         menu::with_menu(element, row, &self.open_menu)
     }
 
@@ -421,6 +442,7 @@ impl Render for TranscriptView {
         if !loaded {
             return centered(Spinner::new().size(IconSize::Large)).into_any_element();
         }
+        self.prepare_selection(window, cx);
         let now = Instant::now();
         let frame = self.scroll.frame(now, cx.reduce_motion());
         if frame.animating {
@@ -440,6 +462,11 @@ impl Render for TranscriptView {
                 .ok();
             }));
         }
+        let view = cx.weak_entity();
+        let pointer: nerve_ui::selection::PointerHandler = Rc::new(move |event, _window, cx| {
+            view.update(cx, |this, cx| this.pointer(event, cx))
+                .unwrap_or(false)
+        });
         let colors = cx.theme().colors.clone();
         let fade = |angle: f32, opacity: f32| {
             let from = colors.surface.editor.opacity(opacity);
@@ -462,6 +489,10 @@ impl Render for TranscriptView {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let keystroke = &event.keystroke;
+                if this.select_key(keystroke, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 if keystroke.modifiers.platform
                     || keystroke.modifiers.control
                     || keystroke.modifiers.alt
@@ -481,11 +512,16 @@ impl Render for TranscriptView {
                 }
             }))
             .child(
-                list(
-                    self.list_state.clone(),
-                    cx.processor(|this, ix, window, cx| this.render_row(ix, window, cx)),
+                nerve_ui::selection::PointerLayer::new(
+                    list(
+                        self.list_state.clone(),
+                        cx.processor(|this, ix, window, cx| this.render_row(ix, window, cx)),
+                    )
+                    .size_full()
+                    .pb(LIST_PADDING_END),
+                    pointer,
                 )
-                .size_full(),
+                .host(self.select.host.clone()),
             )
             .when(frame.top_fade > 0., |el| {
                 el.child(

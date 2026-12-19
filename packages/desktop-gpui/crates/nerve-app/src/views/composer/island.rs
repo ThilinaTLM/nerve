@@ -1,35 +1,35 @@
-//! The composer's header row: prompt suggestion chips on the left and the
-//! activity island (Back to lead, Agents, Commands, Jump to latest) on the
-//! right, on one row of one height. Suggestions that do not fit go behind a
-//! "+N" menu; on a narrow row the island drops its labels. Rendered from plain data (`HeaderModel`) and
-//! callbacks (`HeaderActions`), so the composer and the dev preview
-//! (`NERVE_GPUI_ISLAND_PREVIEW`) share it.
+//! The composer's header row, as the web's: prompt suggestion chips on the
+//! left (wrapping onto more rows when they do not fit) and the activity
+//! island (Back to lead, Agents, Commands, Jump to latest) at the top right;
+//! on a narrow row the island drops its labels. Rendered from plain data
+//! (`HeaderModel`) and callbacks (`HeaderActions`), so the composer and the
+//! dev preview (`NERVE_GPUI_ISLAND_PREVIEW`) share it.
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui::{
     AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    TextRun, Window, canvas, div, prelude::FluentBuilder, px, rems,
+    Window, canvas, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::ConversationSummaryStatus;
 use nerve_client::contracts::{AsyncBash, AsyncBashStatus, ConversationSummary};
-use nerve_ui::motion::{MotionProfile, PresenceState};
+use nerve_ui::motion::{CUBIC_OUT, EDGE_SLIDE, Tween};
 use nerve_ui::prelude::*;
-use nerve_ui::style::FONT_SANS;
 
 use crate::views::transcript::LatestLink;
 
-/// One row height for suggestions and the island.
-const ROW: ControlSize = ControlSize::Medium;
-/// The island's labels give way to icon and count below this row width.
-const COMPACT_BELOW: f32 = 560.;
+/// The chips' and the island's control height: the web's `h-control`, as
+/// the composer toolbar.
+const ROW: ControlSize = ControlSize::Large;
+/// The island's labels give way to icon and count below this row width, in
+/// rem (the web's `@max-sm`).
+const COMPACT_BELOW: f32 = 24.;
+/// How far the island is lifted above the chips' row, in rem.
+const ISLAND_LIFT: f32 = 0.375;
 /// Rows a list shows before older settled ones fold (the web's 6).
 const VISIBLE_ROWS: usize = 6;
-/// A suggestion label's longest run before it truncates.
-const CHIP_LABEL_MAX: f32 = 12.;
 
 // --- data -------------------------------------------------------------------
 
@@ -37,7 +37,6 @@ const CHIP_LABEL_MAX: f32 = 12.;
 pub(crate) enum Section {
     Agents,
     Commands,
-    Suggestions,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -253,11 +252,10 @@ fn fold<T>(items: &[T], pinned: impl Fn(&T) -> bool) -> (&[T], &[T]) {
     }
 }
 
-/// Widths measured at the last layout; a change re-renders the owner.
+/// The header row's width at the last layout; a change re-renders the owner.
 #[derive(Default)]
 pub(crate) struct HeaderLayout {
     row: Cell<Option<Pixels>>,
-    chips: Cell<Option<Pixels>>,
 }
 
 pub(crate) struct HeaderModel {
@@ -298,13 +296,6 @@ pub(crate) struct HeaderActions {
     pub relayout: Callback,
 }
 
-pub(crate) struct Header {
-    pub row: AnyElement,
-    /// The row takes no height: only "Jump to latest" is up, floating above
-    /// the card's end, so scrolling never moves the composer.
-    pub floating: bool,
-}
-
 impl HeaderModel {
     fn agents_running(&self) -> usize {
         self.agents.iter().filter(|a| a.state.live()).count()
@@ -321,8 +312,13 @@ impl HeaderModel {
             || self.latest.is_some()
     }
 
-    fn compact(&self) -> bool {
-        self.layout.row.get().is_some_and(|w| w < px(COMPACT_BELOW))
+    /// The triggers drop their labels on a row narrower than 24rem (the
+    /// web's `@max-sm/conversation-activity`).
+    fn compact(&self, rem: Pixels) -> bool {
+        self.layout
+            .row
+            .get()
+            .is_some_and(|w| w < rems(COMPACT_BELOW).to_pixels(rem))
     }
 
     fn hint(&self) -> &'static str {
@@ -343,19 +339,12 @@ fn count(running: usize, total: usize) -> String {
     }
 }
 
-// --- measuring --------------------------------------------------------------
-
 /// Records its parent's width; a change calls `relayout` after the frame.
-fn probe(
-    cell: impl Fn(&HeaderLayout) -> &Cell<Option<Pixels>> + 'static,
-    layout: Rc<HeaderLayout>,
-    relayout: Callback,
-) -> impl IntoElement {
+fn probe(layout: Rc<HeaderLayout>, relayout: Callback) -> impl IntoElement {
     canvas(
         move |bounds, window, cx| {
-            let slot = cell(&layout);
-            if slot.get() != Some(bounds.size.width) {
-                slot.set(Some(bounds.size.width));
+            if layout.row.get() != Some(bounds.size.width) {
+                layout.row.set(Some(bounds.size.width));
                 let relayout = relayout.clone();
                 window.defer(cx, move |window, cx| relayout(window, cx));
             }
@@ -366,109 +355,75 @@ fn probe(
     .inset_0()
 }
 
-fn text_width(text: &str, window: &Window) -> Pixels {
-    let size = TextRole::Ui.size().to_pixels(window.rem_size());
-    let run = TextRun {
-        len: text.len(),
-        font: gpui::font(FONT_SANS),
-        color: gpui::black(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    window
-        .text_system()
-        .shape_line(text.to_string().into(), size, &[run], None)
-        .width
-}
-
-/// How many chips fit in `available`, leaving room for the overflow
-/// button when some do not.
-fn fit(widths: &[Pixels], available: Pixels, gap: Pixels, overflow: Pixels) -> usize {
-    let total: Pixels = widths.iter().copied().fold(px(0.), |a, b| a + b)
-        + gap * widths.len().saturating_sub(1) as f32;
-    if total <= available {
-        return widths.len();
-    }
-    let mut used = overflow;
-    for (ix, w) in widths.iter().enumerate() {
-        let next = used + *w + gap;
-        if next > available {
-            return ix;
-        }
-        used = next;
-    }
-    widths.len()
-}
-
 // --- rendering --------------------------------------------------------------
 
+/// The header row above the composer card, as the web's composer header:
+/// the suggestion chips wrap on the left and the activity island sits at
+/// the top right, lifted 6 px (`-translate-y-1.5`) so it lines up with the
+/// first row of chips. The row is empty (zero height) when neither shows;
+/// the composer keeps its gap to the card either way, as the web's grid
+/// does.
 pub(crate) fn render_header(
     model: &HeaderModel,
     actions: &HeaderActions,
     window: &mut Window,
     cx: &mut App,
-) -> Option<Header> {
-    let suggestions = model.suggestions_enabled && !model.suggestions.is_empty();
-    let activity = !model.agents.is_empty() || !model.commands.is_empty() || model.lead.is_some();
-    if !suggestions && !activity {
-        // "Jump to latest" alone comes and goes with scrolling: it floats.
-        let island = render_island(model, actions, cx)?;
-        return Some(Header {
-            row: div()
-                .relative()
-                .w_full()
-                .h_0()
-                .child(div().absolute().right_0().bottom(rems(0.375)).child(island))
-                .into_any_element(),
-            floating: true,
-        });
-    }
-    let suggestions = fitted_suggestions(model, actions, window, cx);
-    let island = render_island(model, actions, cx);
-    Some(Header {
-        row: header_row(model, actions, suggestions, island).into_any_element(),
-        floating: false,
-    })
-}
-
-/// Suggestions take the space the island leaves.
-fn header_row(
-    model: &HeaderModel,
-    actions: &HeaderActions,
-    suggestions: Option<AnyElement>,
-    island: Option<AnyElement>,
-) -> gpui::Stateful<gpui::Div> {
-    let layout = model.layout.clone();
+) -> AnyElement {
+    let suggestions = (model.suggestions_enabled && !model.suggestions.is_empty())
+        .then(|| suggestion_chips(model, actions, cx));
+    let compact = model.compact(window.rem_size());
+    let island = render_island(model, actions, compact, cx);
     h_flex()
         .id("composer-header")
         .relative()
         .w_full()
-        .h(ROW.height())
+        .min_w_0()
+        .items_start()
+        .justify_between()
         .gap_2()
-        .child(probe(|l| &l.row, layout.clone(), actions.relayout.clone()))
+        .child(probe(model.layout.clone(), actions.relayout.clone()))
         .child(
-            h_flex()
-                .id("composer-suggestions")
-                .role(Role::Group)
-                .aria_label("Suggested prompt actions")
-                .relative()
+            div()
                 .flex_1()
                 .min_w_0()
-                .h_full()
                 .overflow_hidden()
-                .child(probe(|l| &l.chips, layout, actions.relayout.clone()))
                 .children(suggestions),
         )
-        .children(island)
+        .children(island.map(|island| {
+            div()
+                .flex_none()
+                .relative()
+                .top(rems(-ISLAND_LIFT))
+                .child(island)
+        }))
+        .into_any_element()
 }
 
-/// A suggestion: click sends or queues, right-click drafts; tooltip with
+/// The chips, wrapping onto more rows when they do not fit (the web's
+/// `flex flex-wrap gap-1`).
+fn suggestion_chips(model: &HeaderModel, actions: &HeaderActions, cx: &App) -> AnyElement {
+    h_flex()
+        .id("composer-suggestions")
+        .role(Role::Group)
+        .aria_label("Suggested prompt actions")
+        .flex_wrap()
+        .gap_1()
+        .children(
+            model
+                .suggestions
+                .iter()
+                .enumerate()
+                .map(|(ix, s)| suggestion_chip(ix, s, model, actions, cx)),
+        )
+        .into_any_element()
+}
+
+/// A suggestion: a click (Enter, Space) sends or queues it, a right-click
+/// (Shift+F10, the Menu key) drafts it into the editor; the tooltip has
 /// the description and the hint.
 fn suggestion_chip(
     ix: usize,
     s: &SuggestionEntry,
-    style: ButtonStyle,
     model: &HeaderModel,
     actions: &HeaderActions,
     cx: &App,
@@ -476,29 +431,42 @@ fn suggestion_chip(
     let c = cx.theme().colors.clone();
     let send = actions.send.clone();
     let draft = actions.draft.clone();
+    let key_draft = actions.draft.clone();
     let prompt = s.prompt.clone();
     let draft_prompt = s.prompt.clone();
+    let key_prompt = s.prompt.clone();
     let tooltip = format!("{}\n{}\n{}", s.label, s.detail, model.hint());
     div()
         .id(("suggestion-wrap", ix))
         .flex_none()
+        .max_w_full()
         .tooltip(Tooltip::text(tooltip))
         .on_mouse_down(MouseButton::Right, move |_, window, cx| {
             draft(draft_prompt.clone(), window, cx)
+        })
+        .on_key_down(move |event, window, cx| {
+            if crate::views::transcript::is_menu_key(&event.keystroke) {
+                key_draft(key_prompt.clone(), window, cx);
+                cx.stop_propagation();
+            }
         })
         .child(
             ButtonLike::new(
                 ("suggestion", ix),
                 SharedString::from(format!("{}. {}", s.label, model.hint())),
             )
-            .style(style)
+            .style(ButtonStyle::Soft)
             .size(ROW)
             .muted()
             .on_click(move |_, window, cx| send(prompt.clone(), window, cx))
-            .child(Icon::new(s.icon).size(IconSize::Small).color(c.text.accent))
+            .child(
+                Icon::new(s.icon)
+                    .size(IconSize::Medium)
+                    .color(c.text.accent),
+            )
             .child(
                 div()
-                    .max_w(rems(CHIP_LABEL_MAX))
+                    .min_w_0()
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
@@ -508,169 +476,12 @@ fn suggestion_chip(
         .into_any_element()
 }
 
-/// Chip widths as laid out (see `suggestion_chip`).
-fn chip_widths(model: &HeaderModel, window: &Window) -> Vec<Pixels> {
-    let rem = window.rem_size();
-    let chrome = rems(1. + IconSize::Small.rems().0 + 0.25).to_pixels(rem) + px(2.);
-    let max = rems(CHIP_LABEL_MAX).to_pixels(rem);
-    model
-        .suggestions
-        .iter()
-        .map(|s| chrome + text_width(&s.label, window).min(max) + px(1.))
-        .collect()
-}
-
-/// Fits as many chips as the strip holds; the rest open from "+N".
-fn fitted_suggestions(
-    model: &HeaderModel,
-    actions: &HeaderActions,
-    window: &mut Window,
-    cx: &mut App,
-) -> Option<AnyElement> {
-    let style = ButtonStyle::Outlined;
-    if !model.suggestions_enabled || model.suggestions.is_empty() {
-        return None;
-    }
-    let rem = window.rem_size();
-    let gap = rems(0.25).to_pixels(rem);
-    let widths = chip_widths(model, window);
-    let total = model.suggestions.len();
-    let shown = match model.layout.chips.get() {
-        Some(available) => {
-            let overflow =
-                text_width(&format!("+{total}"), window) + rems(1.).to_pixels(rem) + px(2.);
-            fit(&widths, available, gap, overflow)
-        }
-        None => total,
-    };
-    let rest = total - shown;
-    let open = model.open == Some(Section::Suggestions);
-    let overflow = (rest > 0).then(|| {
-        let toggle = actions.toggle.clone();
-        let (label, name) = if shown == 0 {
-            // Below a labelled button's width, the bulb and the count.
-            let label = format!("Suggestions {total}");
-            let fits = model.layout.chips.get().is_none_or(|available| {
-                available >= text_width(&label, window) + rems(2.25).to_pixels(rem)
-            });
-            (
-                if fits { label } else { total.to_string() },
-                format!("Suggested prompts: {total}"),
-            )
-        } else {
-            (format!("+{rest}"), format!("{rest} more suggested prompts"))
-        };
-        let trigger = ButtonLike::new("suggestions-more", SharedString::from(name))
-            .style(style)
-            .size(ROW)
-            .muted()
-            .expanded(open)
-            .selected(open)
-            .when(shown == 0, |el| {
-                el.child(
-                    Icon::new(IconName::Lightbulb)
-                        .size(IconSize::Small)
-                        .color(cx.theme().colors.text.accent),
-                )
-            })
-            .child(div().whitespace_nowrap().child(label))
-            .on_click(move |_, window, cx| toggle(Section::Suggestions, window, cx));
-        let dismiss = actions.dismiss.clone();
-        Popover::new("suggestions-more-popover", trigger)
-            .placement(PopoverPlacement::AboveStart)
-            .list_navigation()
-            .when(open, |p| {
-                p.content(suggestion_list(
-                    model,
-                    actions,
-                    if shown == 0 { 0 } else { shown },
-                    cx,
-                ))
-            })
-            .on_dismiss(move |w, cx| dismiss(w, cx))
-            .into_any_element()
-    });
-    Some(
-        h_flex()
-            .gap_1()
-            .children(
-                model.suggestions[..shown]
-                    .iter()
-                    .enumerate()
-                    .map(|(ix, s)| suggestion_chip(ix, s, style, model, actions, cx)),
-            )
-            .children(overflow)
-            .into_any_element(),
-    )
-}
-
-/// The suggestions that did not fit, as a menu.
-fn suggestion_list(
-    model: &HeaderModel,
-    actions: &HeaderActions,
-    from: usize,
-    cx: &App,
-) -> AnyElement {
-    let c = cx.theme().colors.clone();
-    list_panel(
-        "Suggested prompts",
-        None,
-        rems(20.),
-        model.suggestions[from..]
-            .iter()
-            .enumerate()
-            .map(|(i, s)| {
-                let ix = from + i;
-                let send = actions.send.clone();
-                let draft = actions.draft.clone();
-                let dismiss = actions.dismiss.clone();
-                let prompt = s.prompt.clone();
-                let draft_prompt = s.prompt.clone();
-                div()
-                    .id(("suggestion-row-wrap", ix))
-                    .w_full()
-                    .tooltip(Tooltip::text(format!("{}\n{}", s.label, s.detail)))
-                    .on_mouse_down(MouseButton::Right, move |_, window, cx| {
-                        draft(draft_prompt.clone(), window, cx)
-                    })
-                    .child(
-                        ButtonLike::new(
-                            ("suggestion-row", ix),
-                            SharedString::from(format!("{}. {}", s.label, model.hint())),
-                        )
-                        .role(Role::MenuItem)
-                        .full_width()
-                        .on_click(move |_, window, cx| {
-                            dismiss(window, cx);
-                            send(prompt.clone(), window, cx)
-                        })
-                        .child(Icon::new(s.icon).size(IconSize::Small).color(c.text.accent))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .child(s.label.clone()),
-                        ),
-                    )
-                    .into_any_element()
-            })
-            .collect(),
-        Some(model.hint()),
-        cx,
-    )
-}
-
-/// A titled list: header (title, live count), scrolling rows, optional
-/// footer caption.
+/// A titled list: header (title, live count) and scrolling rows.
 fn list_panel(
     title: &'static str,
     running: Option<usize>,
     width: gpui::Rems,
     rows: Vec<AnyElement>,
-    footer: Option<&'static str>,
     cx: &App,
 ) -> AnyElement {
     let c = cx.theme().colors.clone();
@@ -710,20 +521,6 @@ fn list_panel(
                 .gap_px()
                 .children(rows),
         )
-        .when_some(footer, |el, footer| {
-            el.child(
-                div()
-                    .px_2p5()
-                    .py_1()
-                    .border_t_1()
-                    .border_color(c.border.variant)
-                    .child(
-                        Label::new(footer)
-                            .role(TextRole::Caption)
-                            .color(TextColor::Muted),
-                    ),
-            )
-        })
         .into_any_element()
 }
 
@@ -906,7 +703,6 @@ fn section_list(
             Some(model.agents_running()),
             rems(22.),
             agent_rows(model, actions),
-            None,
             cx,
         ),
         Section::Commands => list_panel(
@@ -914,15 +710,13 @@ fn section_list(
             Some(model.commands_running()),
             rems(26.),
             command_rows(model, actions, cx),
-            None,
             cx,
         ),
-        Section::Suggestions => suggestion_list(model, actions, 0, cx),
     }
 }
 
-/// What an activity trigger shows: running spinner or section icon, an
-/// attention dot, the label (not when compact) and the count.
+/// What an activity trigger shows: a spinner while some run, the section
+/// icon with an attention dot, the label (not when compact) and the count.
 struct TriggerContent {
     icon: IconName,
     label: &'static str,
@@ -971,26 +765,28 @@ fn activity_triggers(model: &HeaderModel) -> Vec<(Section, TriggerContent)> {
     out
 }
 
+/// As the web's trigger: a spinner while some run, the section icon, the
+/// label (not when compact) and the count, all in the text colour.
 fn trigger_children(content: &TriggerContent, compact: bool, cx: &App) -> Vec<AnyElement> {
     let c = cx.theme().colors.clone();
-    // Compact triggers keep the section icon: the label no longer tells
-    // Agents from Commands, and the tinted count already says "running".
-    let glyph = if content.running > 0 && !compact {
-        Spinner::new()
-            .size(IconSize::Small)
-            .color(Tone::Info)
-            .into_any_element()
-    } else {
-        Icon::new(content.icon)
-            .size(IconSize::Small)
-            .color(TextColor::Muted)
-            .into_any_element()
-    };
-    let mut out = vec![
+    let mut out = Vec::new();
+    if content.running > 0 {
+        out.push(
+            Spinner::new()
+                .size(IconSize::Medium)
+                .color(TextColor::Default)
+                .into_any_element(),
+        );
+    }
+    out.push(
         div()
             .relative()
             .flex_none()
-            .child(glyph)
+            .child(
+                Icon::new(content.icon)
+                    .size(IconSize::Medium)
+                    .color(TextColor::Default),
+            )
             .when_some(content.attention, |el, tone| {
                 el.child(
                     div()
@@ -1000,18 +796,18 @@ fn trigger_children(content: &TriggerContent, compact: bool, cx: &App) -> Vec<An
                         .size(rems(0.4375))
                         .rounded_full()
                         .border_1()
-                        .border_color(c.surface.chrome)
+                        .border_color(c.surface.elevated)
                         .bg(cx.theme().status(tone).fg),
                 )
             })
             .into_any_element(),
-    ];
+    );
     if !compact {
         out.push(div().child(content.label).into_any_element());
     }
     out.push(
         div()
-            .when(content.running > 0, |el| el.text_color(c.info.fg))
+            .flex_none()
             .child(count(content.running, content.total))
             .into_any_element(),
     );
@@ -1028,15 +824,8 @@ fn trigger_name(content: &TriggerContent) -> SharedString {
 
 // --- the island -------------------------------------------------------------
 
-fn capsule_divider(cx: &App) -> impl IntoElement {
-    div()
-        .flex_none()
-        .h(rems(0.875))
-        .w(px(1.))
-        .bg(cx.theme().colors.border.default)
-}
-
-/// The island's frame: a flat segmented capsule as tall as a chip.
+/// The island's frame, as the web's dock: a popover-coloured capsule with
+/// a border and a small shadow, one control high plus its border.
 pub(crate) fn capsule_frame(cx: &App) -> gpui::Stateful<gpui::Div> {
     let c = &cx.theme().colors;
     h_flex()
@@ -1044,48 +833,84 @@ pub(crate) fn capsule_frame(cx: &App) -> gpui::Stateful<gpui::Div> {
         .role(Role::Group)
         .aria_label("Conversation activity and navigation")
         .flex_none()
-        .h(ROW.height())
         .rounded_md()
         .border_1()
         .border_color(c.border.default)
-        .bg(c.surface.chrome)
+        .bg(c.surface.elevated)
+        .shadow_sm()
         .overflow_hidden()
 }
 
-/// The capsule: Back to lead, Agents, Commands and Jump to latest as
-/// segments split by hairlines; Agents and Commands open their lists.
-fn render_island(model: &HeaderModel, actions: &HeaderActions, cx: &App) -> Option<AnyElement> {
-    let compact = model.compact();
+/// A square segment with one icon in the text colour (Back to lead, Jump to
+/// latest): the web's ghost `size="icon"` button.
+fn icon_segment(
+    id: &'static str,
+    icon: IconName,
+    name: &'static str,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(SharedString::from(format!("{id}-tip")))
+        .flex_none()
+        .tooltip(Tooltip::text(name))
+        .child(
+            ButtonLike::new(id, name)
+                .size(ROW)
+                .square()
+                .on_click(move |_, window, cx| on_click(window, cx))
+                .child(
+                    Icon::new(icon)
+                        .size(IconSize::Large)
+                        .color(TextColor::Default),
+                ),
+        )
+}
+
+/// The capsule: Back to lead, Agents, Commands and Jump to latest. Back
+/// and Jump to latest slide in and out from their edge; Agents and
+/// Commands open their lists. As on the web, only Back carries a visible
+/// divider (the triggers' own transparent border hides the others).
+fn render_island(
+    model: &HeaderModel,
+    actions: &HeaderActions,
+    compact: bool,
+    cx: &App,
+) -> Option<AnyElement> {
     model.has_island().then(|| {
-        let segment = ControlSize::Small;
+        let c = cx.theme().colors.clone();
         let mut row = capsule_frame(cx);
-        let mut first = true;
         if let Some(lead) = model.lead.clone() {
             let open = actions.open_agent.clone();
-            row = row.child(
-                IconButton::new("activity-back", IconName::ArrowLeft, "Back to lead")
-                    .size(segment)
-                    .on_click(move |_, window, cx| open(lead.clone(), window, cx)),
-            );
-            first = false;
+            row = row.child(EdgeSlide {
+                id: "activity-back-edge".into(),
+                present: true,
+                width: rems(ROW.height().0) + rems(1. / 16.),
+                on_exited: None,
+                child: h_flex()
+                    .flex_none()
+                    .border_r_1()
+                    .border_color(c.border.default)
+                    .child(icon_segment(
+                        "activity-back",
+                        IconName::ArrowLeft,
+                        "Back to lead",
+                        move |window, cx| open(lead.clone(), window, cx),
+                    ))
+                    .into_any_element(),
+            });
         }
         for (section, content) in activity_triggers(model) {
-            if !first {
-                row = row.child(capsule_divider(cx));
-            }
-            first = false;
             let open = model.open == Some(section);
             let toggle = actions.toggle.clone();
             let dismiss = actions.dismiss.clone();
             let trigger = ButtonLike::new(
                 match section {
                     Section::Agents => "activity-agents",
-                    _ => "activity-commands",
+                    Section::Commands => "activity-commands",
                 },
                 trigger_name(&content),
             )
-            .size(segment)
-            .muted()
+            .size(ROW)
             .expanded(open)
             .selected(open)
             .children(trigger_children(&content, compact, cx))
@@ -1094,7 +919,7 @@ fn render_island(model: &HeaderModel, actions: &HeaderActions, cx: &App) -> Opti
                 Popover::new(
                     match section {
                         Section::Agents => "activity-agents-popover",
-                        _ => "activity-commands-popover",
+                        Section::Commands => "activity-commands-popover",
                     },
                     trigger,
                 )
@@ -1110,44 +935,36 @@ fn render_island(model: &HeaderModel, actions: &HeaderActions, cx: &App) -> Opti
             row = row.child(latest_capsule_segment(
                 latest,
                 *shown,
-                !first,
                 actions.latest_exited.clone(),
-                cx,
             ));
         }
         row.into_any_element()
     })
 }
 
-/// The capsule's "Jump to latest" segment, sliding in from the end
-/// with its divider.
+/// The capsule's "Jump to latest" segment, sliding in from the end.
 pub(crate) fn latest_capsule_segment(
     latest: &Entity<LatestLink>,
     shown: bool,
-    lead: bool,
     on_exited: Callback,
-    cx: &App,
 ) -> AnyElement {
     let latest = latest.downgrade();
-    let size = ControlSize::Small;
     EdgeSlide {
         id: "jump-to-latest-edge".into(),
         present: shown,
-        width: rems(size.height().0 + if lead { 1. / 16. } else { 0. }),
+        width: rems(ROW.height().0),
         on_exited: Some(on_exited),
-        child: h_flex()
-            .flex_none()
-            .when(lead, |el| el.child(capsule_divider(cx)))
-            .child(
-                IconButton::new("jump-to-latest", IconName::ArrowDown, "Jump to latest")
-                    .size(size)
-                    .on_click(move |_, _, cx| {
-                        if let Some(latest) = latest.upgrade() {
-                            latest.update(cx, |latest, cx| latest.jump(cx));
-                        }
-                    }),
-            )
-            .into_any_element(),
+        child: icon_segment(
+            "jump-to-latest",
+            IconName::ArrowDown,
+            "Jump to latest",
+            move |_, cx| {
+                if let Some(latest) = latest.upgrade() {
+                    latest.update(cx, |latest, cx| latest.jump(cx));
+                }
+            },
+        )
+        .into_any_element(),
     }
     .into_any_element()
 }
@@ -1155,14 +972,15 @@ pub(crate) fn latest_capsule_segment(
 // --- motion ------------------------------------------------------------------
 
 /// An island segment that slides in from its edge and back out (the web's
-/// `transition:edge`, Svelte's `slide` on the x axis): its width grows from
-/// zero over the entrance, clipping the content, with the opacity of a
-/// `Presence`. Reduced motion shows and hides it at once.
+/// `transition:edge`: Svelte's `slide` on the x axis, 144 ms `cubicOut`
+/// both ways): its width grows from zero, clipping the content, which is
+/// opaque after the first twentieth (`slide`'s opacity). Reduced motion
+/// shows and hides it at once.
 #[derive(IntoElement)]
 struct EdgeSlide {
     id: ElementId,
     present: bool,
-    /// Full width, including the gap or divider in front.
+    /// Full width, including a divider.
     width: gpui::Rems,
     on_exited: Option<Callback>,
     child: AnyElement,
@@ -1170,23 +988,18 @@ struct EdgeSlide {
 
 impl RenderOnce for EdgeSlide {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| PresenceState::default());
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| Tween::at(0.));
         let now = cx.background_executor().now();
         let reduce_motion = cx.reduce_motion();
-        let frame = state.update(cx, |state, _| {
-            state.frame(
-                now,
-                self.present,
-                true,
-                MotionProfile::Standard,
-                Duration::ZERO,
-                reduce_motion,
-            )
+        let target = if self.present { 1. } else { 0. };
+        let frame = state.update(cx, |tween, _| {
+            tween.frame(now, target, EDGE_SLIDE, CUBIC_OUT, reduce_motion)
         });
         if frame.animating {
             window.request_animation_frame();
         }
-        if frame.just_exited
+        if frame.settled
+            && !self.present
             && let Some(handler) = self.on_exited
         {
             window.defer(cx, move |window, cx| handler(window, cx));
@@ -1194,10 +1007,9 @@ impl RenderOnce for EdgeSlide {
         h_flex()
             .id(self.id)
             .flex_none()
-            .h_full()
-            .w(rems(self.width.0 * frame.opacity))
+            .w(rems(self.width.0 * frame.value))
             .overflow_hidden()
-            .opacity(frame.opacity)
+            .opacity((frame.value * 20.).min(1.))
             .child(self.child)
     }
 }

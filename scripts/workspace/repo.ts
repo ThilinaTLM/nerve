@@ -31,6 +31,8 @@ export interface PackageManifest {
   license?: unknown;
   type?: string;
   main?: string;
+  /** The GPUI build's release version (`app/version.ts`). */
+  nerveVersion?: string;
   bin?: Record<string, string>;
   repository?: { directory?: string };
   bundleDependencies?: string[];

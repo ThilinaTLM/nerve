@@ -25,12 +25,22 @@ import { externalRuntimeDependencies } from "./npm-manifests.ts";
 const externalPackages = [...externalRuntimeDependencies, "@nervekit/native-*"];
 
 /** Built workspace output (relative to the repository root) -> bundle entry name. */
-export const bundleEntryPoints: Record<string, string> = {
-  // Node launcher for `npx @nervekit/desktop`.
-  bin: "packages/desktop-shell/dist/bin.js",
-  // Electron main process (package.json `main`).
-  main: "packages/desktop-shell/dist/main.js",
-  // Daemon spawned by the main process (`resolveServerMain` in release mode).
+type EntryPoints = Record<string, string>;
+/** Runtime assets read relative to the bundled code: source (repo) -> stage path. */
+type Assets = [source: string, destination: string][];
+
+/** What one variant of the desktop package bundles and must ship. */
+export interface DesktopBundle {
+  entryPoints: EntryPoints;
+  assets: Assets;
+  /** Files the bundled dist must contain (relative to the package root). */
+  outputFiles: string[];
+}
+
+/** The daemon and its worker/subprocess entrypoints, shared by both variants. */
+const runtimeEntryPoints: EntryPoints = {
+  // Daemon spawned by the client (`resolveServerMain` in release mode, or
+  // `nerve-gpui --server`).
   daemon: "packages/workbench-server/dist/main.js",
   // Worker/subprocess entrypoints, named as their referencing code expects.
   "html-to-markdown.worker":
@@ -41,10 +51,7 @@ export const bundleEntryPoints: Record<string, string> = {
     "packages/workbench-server/dist/infrastructure/migrations/framework/worker.js",
 };
 
-/** Runtime assets read relative to the bundled code: source (repo) -> stage path. */
-export const bundleAssets: [source: string, destination: string][] = [
-  ["packages/desktop-shell/dist/preload.cjs", "dist/preload.cjs"],
-  ["packages/desktop-shell/build", "build"],
+const runtimeAssets: Assets = [
   ["packages/workbench-server/dist/web", "dist/web"],
   ["packages/workbench-server/dist/builtin-skills/builtin", "dist/builtin"],
   // The base stylesheet and fonts of installed extensions' UI frames (`/ext-frame/`).
@@ -60,10 +67,7 @@ export const bundleAssets: [source: string, destination: string][] = [
   ["packages/extensions/dist/extension-assets", "dist/extension-assets"],
 ];
 
-/** Files every bundled desktop dist must contain (relative to the package root). */
-export const bundleOutputFiles = [
-  ...Object.keys(bundleEntryPoints).map((name) => `dist/${name}.js`),
-  "dist/preload.cjs",
+const runtimeOutputFiles = [
   "dist/web/index.html",
   "dist/builtin/configure-nerve/SKILL.md",
   "dist/builtin/configure-nerve/reference/extensions/scripts/nerve-version.json",
@@ -79,9 +83,48 @@ export const bundleOutputFiles = [
   "dist/extension-assets/atlassian/docs/jira-workflows.md",
   "dist/extension-assets/atlassian/icon.svg",
   "dist/extension-assets/diagram/bundle.js",
-  "build/README.md",
   "THIRD-PARTY-LICENSES.txt",
 ];
+
+function desktopBundle(
+  entryPoints: EntryPoints,
+  assets: Assets,
+  outputFiles: string[],
+): DesktopBundle {
+  const allEntryPoints = { ...entryPoints, ...runtimeEntryPoints };
+  return {
+    entryPoints: allEntryPoints,
+    assets: [...assets, ...runtimeAssets],
+    outputFiles: [
+      ...Object.keys(allEntryPoints).map((name) => `dist/${name}.js`),
+      ...outputFiles,
+      ...runtimeOutputFiles,
+    ],
+  };
+}
+
+/** `@nervekit/desktop`: the Electron app. */
+export const electronBundle = desktopBundle(
+  {
+    // Node launcher for `npx @nervekit/desktop`.
+    bin: "packages/desktop-shell/dist/bin.js",
+    // Electron main process (package.json `main`).
+    main: "packages/desktop-shell/dist/main.js",
+  },
+  [
+    ["packages/desktop-shell/dist/preload.cjs", "dist/preload.cjs"],
+    ["packages/desktop-shell/build", "build"],
+  ],
+  ["dist/preload.cjs", "build/README.md"],
+);
+
+/** `@nervekit/desktop@<version>-gpui`: the launcher of the native client, no Electron. */
+export const gpuiBundle = desktopBundle(
+  // Node launcher for `npx @nervekit/desktop@next-gpui`.
+  { bin: "packages/desktop-shell/dist/gpui/bin.js" },
+  [],
+  [],
+);
 
 // The ESM output must still satisfy CommonJS dependencies that call `require`
 // for node builtins or optional modules.
@@ -95,10 +138,11 @@ export interface BundleResult {
 export async function bundleDesktop(options: {
   repoRoot: string;
   stageRoot: string;
+  bundle: DesktopBundle;
 }): Promise<BundleResult> {
-  const { repoRoot, stageRoot } = options;
+  const { repoRoot, stageRoot, bundle } = options;
   const entryPoints = Object.fromEntries(
-    Object.entries(bundleEntryPoints).map(([name, path]) => [
+    Object.entries(bundle.entryPoints).map(([name, path]) => [
       name,
       join(repoRoot, path),
     ]),
@@ -121,7 +165,7 @@ export async function bundleDesktop(options: {
     logLevel: "warning",
   });
 
-  for (const [source, destination] of bundleAssets) {
+  for (const [source, destination] of bundle.assets) {
     const target = join(stageRoot, destination);
     await mkdir(dirname(target), { recursive: true });
     await cp(join(repoRoot, source), target, { recursive: true });

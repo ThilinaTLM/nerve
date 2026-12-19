@@ -4,9 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::Entity;
-
-use super::activity::ActivityRow;
+use super::activity::ActivitySlot;
 use super::fold::FoldState;
 use super::messages::MessageState;
 use super::rows::Entrance;
@@ -30,8 +28,8 @@ pub struct RowState {
     pub message: MessageState,
     /// The entrance of a row created live, while it plays.
     pub entrance: Option<Entrance>,
-    /// The activity row's own view.
-    pub activity: Option<Entity<ActivityRow>>,
+    /// The activity row's own view and its open/close transition.
+    pub activity: ActivitySlot,
     /// Fold rows: summary, member states and the absorb animation.
     pub fold: FoldState,
 }
@@ -78,11 +76,16 @@ impl RowCache {
                     markdown: None,
                     message: MessageState::default(),
                     entrance: None,
-                    activity: None,
+                    activity: ActivitySlot::default(),
                     fold: FoldState::default(),
                 },
             )
         }));
+    }
+
+    /// The state of the row with `key`, if it has been shown.
+    pub fn get(&self, key: &RowKey) -> Option<&RowState> {
+        self.states.get(key)
     }
 
     /// The row's state, brought up to the row's version.
@@ -93,7 +96,7 @@ impl RowCache {
             markdown: None,
             message: MessageState::default(),
             entrance: None,
-            activity: None,
+            activity: ActivitySlot::default(),
             fold: FoldState::default(),
         });
         if state.version != row.version {

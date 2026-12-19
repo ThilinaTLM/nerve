@@ -1,8 +1,11 @@
 //! Markdown source → a block tree (GFM). Every block keeps its byte range in
-//! the source, so selection can map back to it later.
+//! the source, and so does every text: [`Inline`] and [`Code`] carry a
+//! [`SourceMap`] from rendered bytes to source bytes, which selection and copy
+//! use.
 
 use std::ops::Range;
 
+use nerve_ui::selection::{SourceMap, SourceMapBuilder};
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 /// What a run of inline text looks like. A set of flags, because spans nest
@@ -49,13 +52,14 @@ pub struct Link {
     pub href: String,
 }
 
-/// Styled inline text: the text, its styled segments (covering all of it) and
-/// the links.
+/// Styled inline text: the text, its styled segments (covering all of it), the
+/// links, and where each byte of the text came from in the document's source.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Inline {
     pub text: String,
     pub segments: Vec<Segment>,
     pub links: Vec<Link>,
+    pub map: SourceMap,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +88,8 @@ pub struct Code {
     /// First word of the fence's info string, as written.
     pub lang: Option<String>,
     pub text: String,
+    /// Where each byte of `text` came from in the document's source.
+    pub map: SourceMap,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,7 +124,15 @@ fn options() -> Options {
 pub fn parse(source: &str, base: usize) -> Vec<Block> {
     let mut b = Builder::new(base);
     for (event, range) in Parser::new_ext(source, options()).into_offset_iter() {
-        b.event(event, range);
+        // A code span's backtick fences are not in the event.
+        let fence = match event {
+            Event::Code(_) => source[range.clone()]
+                .bytes()
+                .take_while(|b| *b == b'`')
+                .count(),
+            _ => 0,
+        };
+        b.event(event, range, fence);
     }
     b.finish()
 }
@@ -152,9 +166,16 @@ struct InlineBuilder {
     spans: Vec<(Range<usize>, Style)>,
     links: Vec<Link>,
     open: Vec<Open>,
+    map: SourceMapBuilder,
 }
 
 impl InlineBuilder {
+    /// Appends `text`, which came from `source` (document offsets).
+    fn push_text(&mut self, text: &str, source: Range<usize>) {
+        self.text.push_str(text);
+        self.map.push(text.len(), source);
+    }
+
     fn is_empty(&self) -> bool {
         self.text.is_empty()
     }
@@ -189,6 +210,7 @@ impl InlineBuilder {
             text: self.text,
             segments,
             links: self.links,
+            map: self.map.finish(),
         }
     }
 
@@ -206,6 +228,7 @@ impl InlineBuilder {
             Open::Image(start) => {
                 if start == end {
                     self.text.push_str("image");
+                    self.map.push_synthetic("image".len());
                 }
                 self.spans.push((start..self.text.len(), Style::IMAGE));
             }
@@ -217,9 +240,15 @@ struct Builder {
     base: usize,
     frames: Vec<Frame>,
     inline: Option<(Pending, InlineBuilder)>,
-    code: Option<(Option<String>, String)>,
+    code: Option<CodeBuilder>,
     html: Option<String>,
     table: Option<TableBuilder>,
+}
+
+struct CodeBuilder {
+    lang: Option<String>,
+    text: String,
+    map: SourceMapBuilder,
 }
 
 struct TableBuilder {
@@ -324,13 +353,16 @@ impl Builder {
         }
     }
 
-    fn text(&mut self, text: &str) {
-        if let Some((_, code)) = &mut self.code {
-            code.push_str(text);
+    /// Text from `range` of this parse's source.
+    fn text(&mut self, text: &str, range: Range<usize>) {
+        let range = self.at(range);
+        if let Some(code) = &mut self.code {
+            code.text.push_str(text);
+            code.map.push(text.len(), range);
         } else if let Some(html) = &mut self.html {
             html.push_str(text);
         } else {
-            self.inline_builder().text.push_str(text);
+            self.inline_builder().push_text(text, range);
         }
     }
 
@@ -357,29 +389,30 @@ impl Builder {
         }
     }
 
-    fn event(&mut self, event: Event, range: Range<usize>) {
+    fn event(&mut self, event: Event, range: Range<usize>, fence: usize) {
         match event {
             Event::Start(tag) => self.start(tag, range),
             Event::End(tag) => self.end(tag, range),
-            Event::Text(text) => self.text(&text),
+            Event::Text(text) => self.text(&text, range),
             Event::Code(text) => {
+                let source = self.at(code_span_content(&text, range, fence));
                 let b = self.inline_builder();
                 let start = b.text.len();
-                b.text.push_str(&text);
+                b.push_text(&text, source);
                 let end = b.text.len();
                 b.spans.push((start..end, Style::CODE));
             }
             Event::Html(html) => match &mut self.html {
                 Some(buffer) => buffer.push_str(&html),
-                None => self.text(&html),
+                None => self.text(&html, range),
             },
             Event::InlineHtml(html) => {
                 if is_line_break_tag(&html) {
-                    self.text("\n");
+                    self.text("\n", range);
                 }
             }
-            Event::SoftBreak => self.text(" "),
-            Event::HardBreak => self.text("\n"),
+            Event::SoftBreak => self.text(" ", range),
+            Event::HardBreak => self.text("\n", range),
             Event::Rule => {
                 self.flush_implicit(range.clone());
                 let range = self.at(range);
@@ -428,7 +461,11 @@ impl Builder {
                         .filter(|lang| !lang.is_empty()),
                     CodeBlockKind::Indented => None,
                 };
-                self.code = Some((lang, String::new()));
+                self.code = Some(CodeBuilder {
+                    lang,
+                    text: String::new(),
+                    map: SourceMapBuilder::default(),
+                });
             }
             Tag::HtmlBlock => {
                 self.flush_implicit(range);
@@ -483,13 +520,16 @@ impl Builder {
                 self.close_frame(range);
             }
             TagEnd::CodeBlock => {
-                if let Some((lang, text)) = self.code.take() {
+                if let Some(code) = self.code.take() {
                     let range = self.at(range);
+                    let text = code.text.trim_end_matches('\n').to_string();
+                    let map = code.map.finish().truncated(text.len());
                     self.push(Block {
                         range,
                         kind: BlockKind::Code(Code {
-                            lang,
-                            text: text.trim_end_matches('\n').to_string(),
+                            lang: code.lang,
+                            text,
+                            map,
                         }),
                     });
                 }
@@ -538,6 +578,18 @@ impl Builder {
             | TagEnd::Image => self.close_inline(),
             _ => {}
         }
+    }
+}
+
+/// The source range of an inline code span's content: `range` without its
+/// `fence` backticks on each side, and without the one space cmark strips on
+/// each side when the content starts and ends with one.
+fn code_span_content(text: &str, range: Range<usize>, fence: usize) -> Range<usize> {
+    let inner = range.start + fence..range.end.saturating_sub(fence).max(range.start + fence);
+    if inner.len() == text.len() + 2 {
+        inner.start + 1..inner.end - 1
+    } else {
+        inner
     }
 }
 

@@ -24,7 +24,7 @@ use nerve_client::DaemonTarget;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
-pub(crate) use self::chips::{island_frame, latest_segment};
+pub(crate) use self::chips::{island_frame, latest_segment, stop_button};
 use self::completions::CompletionPopup;
 pub(crate) use self::island::{
     AgentEntry, AgentState, CommandEntry, HeaderActions, HeaderLayout, HeaderModel, Section,
@@ -36,7 +36,8 @@ use crate::composer::completion::{
 };
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
-use crate::store::{Connection, Store};
+use crate::store::{Connection, Store, StoreEvent};
+use crate::tabs::TabKey;
 use crate::views::transcript::LatestLink;
 use crate::voice::VoiceRecorder;
 
@@ -89,6 +90,8 @@ pub struct Composer {
     latest: Option<(Entity<LatestLink>, Subscription)>,
     /// The "Jump to latest" segment is rendered (shown, or sliding out).
     latest_mounted: bool,
+    /// Stop is rendered (shown, or collapsing out of the toolbar).
+    stop_mounted: bool,
     /// Older settled rows of the open island list are unfolded.
     show_folded: bool,
     header_layout: std::rc::Rc<HeaderLayout>,
@@ -110,6 +113,14 @@ impl Composer {
         let mut subscriptions = vec![
             cx.subscribe_in(&input, window, Self::on_input_event),
             cx.observe(&store, |this, _, cx| this.sync_target(cx)),
+            cx.subscribe(&store, |this, _, event, cx| {
+                // A draft's first message went out; its text is spent.
+                if let StoreEvent::DraftSent { conversation_id } = event
+                    && this.target == Some(Target::Conversation(conversation_id.clone()))
+                {
+                    this.input.update(cx, |input, cx| input.clear(cx));
+                }
+            }),
             cx.observe_in(&state, window, |this, _, window, cx| {
                 this.refresh_open_picker(window, cx);
                 cx.notify();
@@ -141,6 +152,7 @@ impl Composer {
             daemon,
             latest: None,
             latest_mounted: false,
+            stop_mounted: false,
             show_folded: false,
             header_layout: Default::default(),
             edit: None,
@@ -150,19 +162,24 @@ impl Composer {
         this
     }
 
+    /// The settings and catalogs the composer works from.
+    pub fn state(&self) -> &Entity<ComposerState> {
+        &self.state
+    }
+
     fn weak(&self, cx: &Context<Self>) -> WeakEntity<Self> {
         cx.entity().downgrade()
     }
 
-    /// The project the composer works in: the open conversation's, else the
+    /// The project the composer works in: the active tab's, else the
     /// selected one.
     fn project_id(&self, cx: &App) -> Option<String> {
         let store = self.store.read(cx);
         store
-            .active
-            .as_deref()
+            .active_conversation()
             .and_then(|id| store.summary(id))
             .map(|s| s.project_id.clone())
+            .or_else(|| store.tabs.active_draft().map(|d| d.project_id.clone()))
             .or_else(|| store.selected_project.clone())
     }
 
@@ -192,11 +209,14 @@ impl Composer {
     /// Follows the active tab: loads its settings and suggestions, closes panels.
     fn sync_target(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
-        let target = store
-            .active
-            .clone()
-            .map(Target::Conversation)
-            .or_else(|| store.selected_project.clone().map(Target::Draft));
+        let target = match store.tabs.active() {
+            Some(TabKey::Conversation(id)) => Some(Target::Conversation(id.clone())),
+            Some(TabKey::Draft(id)) => store.tabs.draft(id).map(|d| Target::Draft {
+                id: d.id.clone(),
+                project_id: d.project_id.clone(),
+            }),
+            None => None,
+        };
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
         let project = self.project_id(cx);
@@ -207,7 +227,7 @@ impl Composer {
             self.panel = None;
             self.completion = None;
             self.error = None;
-            // Each conversation and project draft keeps its own unsent text.
+            // Each conversation and draft keeps its own unsent text.
             let text = target
                 .as_ref()
                 .and_then(|t| drafts::load(t, cx))
@@ -250,6 +270,11 @@ impl Composer {
                 {
                     let text = self.input.read(cx).text().to_string();
                     drafts::save(&target, &text, cx);
+                    if let Target::Draft { id, .. } = &target {
+                        let has_text = !text.trim().is_empty();
+                        self.store
+                            .update(cx, |s, cx| s.set_draft_has_text(id, has_text, cx));
+                    }
                 }
                 self.update_highlights(cx);
                 self.update_completion(cx);
@@ -369,22 +394,21 @@ impl Composer {
             self.input.update(cx, |input, cx| input.clear(cx));
             return;
         }
-        let launch = match &self.target {
-            Some(Target::Draft(project)) => Some(self.state.read(cx).draft_launch(project)),
-            _ => None,
-        };
-        let draft_project = match &self.target {
-            Some(Target::Draft(project)) => Some(project.clone()),
-            _ => None,
+        let (launch, from_draft) = match &self.target {
+            Some(Target::Draft { id, project_id }) => {
+                (Some(self.state.read(cx).draft_launch(id, project_id)), true)
+            }
+            _ => (None, false),
         };
         let sent = self
             .store
             .update(cx, |store, cx| store.submit(text, launch, cx));
         if sent {
-            self.input.update(cx, |input, cx| input.clear(cx));
             self.error = None;
-            if let Some(project) = draft_project {
-                self.state.update(cx, |s, cx| s.reset_draft(&project, cx));
+            // A draft keeps its text until its conversation exists (the store
+            // says so with `DraftSent`), so a failed create loses nothing.
+            if !from_draft {
+                self.input.update(cx, |input, cx| input.clear(cx));
             }
         }
     }
@@ -395,7 +419,9 @@ impl Composer {
             return;
         }
         let launch = match &self.target {
-            Some(Target::Draft(project)) => Some(self.state.read(cx).draft_launch(project)),
+            Some(Target::Draft { id, project_id }) => {
+                Some(self.state.read(cx).draft_launch(id, project_id))
+            }
             _ => None,
         };
         self.store
@@ -419,7 +445,7 @@ impl Composer {
                 }
             }
             SlashCommand::Abort => self.store.update(cx, |s, cx| s.stop(cx)),
-            SlashCommand::New => self.store.update(cx, |s, cx| s.new_draft(cx)),
+            SlashCommand::New => self.store.update(cx, |s, cx| s.new_draft(None, cx)),
         }
     }
 
@@ -671,6 +697,10 @@ impl Render for Composer {
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
         let stoppable = busy && self.conversation_id().is_some();
+        let stopping = self
+            .conversation_id()
+            .and_then(|id| store.thread_for(id, cx))
+            .is_some_and(|t| t.read(cx).stopping);
         let can_edit = self.can_edit(cx);
         let input_empty = self.input.read(cx).is_empty();
         let recording = matches!(self.voice, Voice::Recording { .. });
@@ -756,15 +786,7 @@ impl Render for Composer {
             .children(self.render_context_badge(window, cx))
             .child(divider())
             .child(self.render_mic(can_edit, cx))
-            .when(stoppable, |el| {
-                el.child(
-                    IconButton::new("composer-stop", IconName::Square, "Stop")
-                        .style(ButtonStyle::Tinted(Tone::Destructive))
-                        .size(ControlSize::Large)
-                        .icon_size(IconSize::Large)
-                        .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
-                )
-            })
+            .children(self.render_stop(stoppable, stopping, cx))
             .child(
                 IconButton::new("composer-send", IconName::ArrowUp, send_label)
                     .style(ButtonStyle::Solid)
@@ -777,7 +799,6 @@ impl Render for Composer {
             );
 
         let header = self.render_header(can_edit, window, cx);
-        let floating = header.as_ref().is_some_and(|h| h.floating);
         let surface = v_flex()
             .id("composer-surface")
             .w_full()
@@ -834,13 +855,15 @@ impl Render for Composer {
             })
             .child(toolbar);
 
+        // The web's composer: `padding-block: 0.65rem` and a 0.55rem gap
+        // between the header row (empty or not) and the card. With the
+        // transcript's end padding this is the space below the last row.
         v_flex()
             .id("composer")
             .w_full()
             .flex_none()
             .px(CONTENT_INSET)
-            .pt_1()
-            .pb_2p5()
+            .py(rems(0.65))
             .bg(c.surface.editor)
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
             // Escape the editor did not use leaves edit mode.
@@ -855,7 +878,6 @@ impl Render for Composer {
                 v_flex()
                     .w_full()
                     .gap_1p5()
-                    .children(self.render_queue(cx))
                     .when_some(error, |el, error| {
                         el.child(
                             h_flex()
@@ -884,8 +906,8 @@ impl Render for Composer {
                     .child(
                         v_flex()
                             .w_full()
-                            .when(!floating, |el| el.gap_1p5())
-                            .children(header.map(|h| h.row))
+                            .gap(rems(0.55))
+                            .child(header)
                             .child(surface),
                     ),
             )

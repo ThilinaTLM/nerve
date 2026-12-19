@@ -28,20 +28,48 @@ test("a release is plain SemVer above the current version", () => {
 
 test("release packages are listed in publish order", async () => {
   const packages = await releasePackages("1.2.3");
-  assert.equal(packages.length, 10);
+  assert.equal(packages.length, 17);
   assert.ok(
     packages
       .slice(0, 6)
-      .every((entry) => entry.name.startsWith("@nervekit/native-")),
+      .every(
+        (entry) =>
+          entry.name.startsWith("@nervekit/native-") &&
+          entry.version === "1.2.3" &&
+          entry.track === "release",
+      ),
   );
+  assert.equal(packages[6]!.name, "@nervekit/desktop");
+  // The GPUI track: its six platform packages, then its desktop build.
+  assert.ok(
+    packages
+      .slice(7, 13)
+      .every(
+        (entry) =>
+          entry.name.startsWith("@nervekit/gpui-") &&
+          entry.version === "1.2.3-gpui" &&
+          entry.track === "gpui" &&
+          entry.tarball.endsWith("-1.2.3-gpui.tgz"),
+      ),
+  );
+  assert.deepEqual(packages[13], {
+    name: "@nervekit/desktop",
+    version: "1.2.3-gpui",
+    tarball: "nervekit-desktop-1.2.3-gpui.tgz",
+    track: "gpui",
+  });
   assert.deepEqual(
-    packages.slice(6),
+    packages.slice(14),
     [
-      "@nervekit/desktop",
       "@nervekit/extension-api",
       "@nervekit/ui-kit",
       "@nervekit/extension-sdk",
-    ].map((name) => ({ name, tarball: packTarballFilename(name, "1.2.3") })),
+    ].map((name) => ({
+      name,
+      version: "1.2.3",
+      tarball: packTarballFilename(name, "1.2.3"),
+      track: "release",
+    })),
   );
   assert.equal(
     packTarballFilename("@nervekit/ui-kit", "1.2.3"),

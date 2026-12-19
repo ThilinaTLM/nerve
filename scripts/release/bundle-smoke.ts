@@ -24,6 +24,7 @@ const importSpecifier =
 export function findUnresolvableImports(
   source: string,
   fileExists: (relativeSpecifier: string) => boolean,
+  externals: readonly string[] = externalRuntimeDependencies,
 ): string[] {
   const unresolved: string[] = [];
   for (const match of source.matchAll(importSpecifier)) {
@@ -31,7 +32,8 @@ export function findUnresolvableImports(
     if (!specifier) continue;
     if (specifier.startsWith("./") || specifier.startsWith("../")) {
       if (!fileExists(specifier)) unresolved.push(specifier);
-    } else if (!isAllowedBareImport(specifier)) unresolved.push(specifier);
+    } else if (!isAllowedBareImport(specifier, externals))
+      unresolved.push(specifier);
   }
   return unresolved;
 }
@@ -43,17 +45,26 @@ export function findUnresolvableImports(
  */
 const optionalBareImports = new Set(["kerberos"]);
 
-export function isAllowedBareImport(specifier: string): boolean {
+export function isAllowedBareImport(
+  specifier: string,
+  externals: readonly string[] = externalRuntimeDependencies,
+): boolean {
   if (specifier.startsWith("node:") || isBuiltin(specifier)) return true;
   if (optionalBareImports.has(specifier)) return true;
   if (specifier.startsWith("@nervekit/native-")) return true;
-  return externalRuntimeDependencies.some(
+  return externals.some(
     (name) => specifier === name || specifier.startsWith(`${name}/`),
   );
 }
 
-/** Syntax-checks every bundled JS file and verifies all its imports resolve. */
-export async function checkBundleImports(desktopRoot: string) {
+/**
+ * Syntax-checks every bundled JS file and verifies all its imports resolve.
+ * `externals` are the package's runtime dependencies (none for the GPUI build).
+ */
+export async function checkBundleImports(
+  desktopRoot: string,
+  externals: readonly string[] = externalRuntimeDependencies,
+) {
   const dist = join(desktopRoot, "dist");
   for (const name of (await readdir(dist)).filter((file) =>
     file.endsWith(".js"),
@@ -67,6 +78,7 @@ export async function checkBundleImports(desktopRoot: string) {
     const unresolved = findUnresolvableImports(
       await readFile(file, "utf8"),
       (specifier) => existsSync(resolve(dist, specifier)),
+      externals,
     );
     if (unresolved.length)
       throw new Error(

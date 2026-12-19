@@ -62,6 +62,12 @@ struct Rename {
     _subscription: Subscription,
 }
 
+/// A project's search text and scroll position in the list.
+struct ProjectView {
+    query: String,
+    scroll: ListOffset,
+}
+
 pub struct ConversationsPanel {
     store: Entity<Store>,
     search: Entity<TextArea>,
@@ -74,6 +80,13 @@ pub struct ConversationsPanel {
     fingerprint: u64,
     query: String,
     hide_completed: bool,
+    /// The project the list shows. Search text and scroll position belong
+    /// to it: `views` keeps them for the others, and the menu, rename form
+    /// and settings popover close when it changes.
+    project: Option<String>,
+    views: HashMap<String, ProjectView>,
+    /// The scroll position to apply at the next rebuild.
+    restore_scroll: Option<ListOffset>,
     settings_open: bool,
     /// The row whose context menu is open, and where.
     menu: Option<(Rc<ConversationSummary>, Point<Pixels>)>,
@@ -117,6 +130,9 @@ impl ConversationsPanel {
             fingerprint: 0,
             query: String::new(),
             hide_completed: LocalStorage::get(cx, HIDE_COMPLETED_KEY).unwrap_or(false),
+            project: None,
+            views: HashMap::new(),
+            restore_scroll: None,
             settings_open: false,
             menu: None,
             menu_focus: cx.focus_handle(),
@@ -153,6 +169,10 @@ impl ConversationsPanel {
     /// Rebuilds the entries when the conversations, the query or the
     /// preference changed, keeping the scroll position unless the query did.
     fn rebuild(&mut self, cx: &mut Context<Self>) {
+        let selected = self.store.read(cx).selected_project.clone();
+        if selected != self.project {
+            self.switch_project(selected, cx);
+        }
         let query = self.search.read(cx).text().trim().to_string();
         let conversations = self.conversations(cx);
         let mut hasher = DefaultHasher::new();
@@ -214,12 +234,20 @@ impl ConversationsPanel {
             }
         }
 
-        let same_items = entries.len() == self.entries.len()
+        let restore = self.restore_scroll.take();
+        let same_items = restore.is_none()
+            && entries.len() == self.entries.len()
             && entries
                 .iter()
                 .zip(self.entries.iter())
                 .all(|(a, b)| a.key() == b.key());
-        if same_items {
+        if let Some(offset) = restore {
+            self.list.reset(entries.len());
+            self.list.scroll_to(ListOffset {
+                item_ix: offset.item_ix.min(entries.len()),
+                offset_in_item: offset.offset_in_item,
+            });
+        } else if same_items {
             self.list.remeasure();
         } else if query != self.query {
             self.list.reset(entries.len());
@@ -235,6 +263,34 @@ impl ConversationsPanel {
         self.entries = Rc::new(entries);
         self.count = count;
         cx.notify();
+    }
+
+    /// Parks the old project's search and scroll position and brings back
+    /// the new one's (an empty search at the top the first time).
+    fn switch_project(&mut self, project: Option<String>, cx: &mut Context<Self>) {
+        if let Some(old) = self.project.take() {
+            self.views.insert(
+                old,
+                ProjectView {
+                    query: self.search.read(cx).text().to_string(),
+                    scroll: self.list.logical_scroll_top(),
+                },
+            );
+        }
+        self.menu = None;
+        self.rename = None;
+        self.settings_open = false;
+        let view = project.as_ref().and_then(|p| self.views.get(p));
+        let query = view.map(|v| v.query.clone()).unwrap_or_default();
+        self.restore_scroll = Some(view.map(|v| v.scroll).unwrap_or(ListOffset {
+            item_ix: 0,
+            offset_in_item: px(0.),
+        }));
+        self.project = project;
+        self.fingerprint = 0;
+        if self.search.read(cx).text() != query {
+            self.search.update(cx, |s, cx| s.set_text(query, cx));
+        }
     }
 
     fn set_hide_completed(&mut self, hide: bool, cx: &mut Context<Self>) {
@@ -257,6 +313,7 @@ impl ConversationsPanel {
                 IconName::Settings,
                 "Conversation settings",
             )
+            .size(ControlSize::Medium)
             .selected(open)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.settings_open = !this.settings_open;
@@ -311,9 +368,11 @@ impl ConversationsPanel {
         h_flex()
             .mx_2()
             .mb_1p5()
-            .h(ControlSize::Medium.height())
-            .px_2()
-            .gap_1p5()
+            .h(ControlSize::Large.height())
+            // The web's icon at 8px inside the field and the text at 28px.
+            .pl(rems(0.4375))
+            .pr_2()
+            .gap(rems(0.4375))
             .rounded(radius::MD)
             .border_1()
             .border_color(c.border.input)
@@ -321,7 +380,7 @@ impl ConversationsPanel {
             .text_color(c.text.default)
             .child(
                 Icon::new(IconName::Search)
-                    .size(IconSize::Small)
+                    .size(IconSize::Medium)
                     .color(TextColor::Muted),
             )
             .child(div().flex_1().min_w_0().child(self.search.clone()))
@@ -581,7 +640,7 @@ impl Panel for ConversationsPanel {
 impl Render for ConversationsPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let store = self.store.read(cx);
-        let active = store.active.clone();
+        let active = store.active_conversation().map(str::to_string);
         let open: Rc<Vec<String>> = Rc::new(
             store
                 .threads
@@ -611,11 +670,11 @@ impl Render for ConversationsPanel {
                 .flex_1()
                 .min_h_0()
                 .relative()
-                .px_1()
+                .px_2()
                 .child(
                     list(self.list.clone(), move |ix, _window, cx| {
                         match &entries[ix] {
-                            Entry::Header { key, count } => section_header(*key, *count, ix == 0),
+                            Entry::Header { key, count } => section_header(*key, *count),
                             Entry::Row { row, faded } => {
                                 let id = &row.conversation.id;
                                 RowView {
@@ -652,6 +711,7 @@ impl Render for ConversationsPanel {
                 [
                     self.settings_button(cx),
                     IconButton::new("new-conversation", IconName::Plus, "New chat")
+                        .size(ControlSize::Medium)
                         .disabled(!has_project)
                         .on_click(|_, window, cx| {
                             window.dispatch_action(Box::new(NewConversation), cx)
@@ -666,14 +726,16 @@ impl Render for ConversationsPanel {
     }
 }
 
-fn section_header(key: SectionKey, count: usize, first: bool) -> AnyElement {
+/// A date group's label, as the web places it (`px-1 pt-3 pb-1`): its text
+/// 4px inside the search field's edge, in line with the rows' background.
+fn section_header(key: SectionKey, count: usize) -> AnyElement {
     div()
-        .px_2()
-        .when(!first, |el| el.pt_3())
-        .when(first, |el| el.pt_1())
+        .px_1()
+        .pt_3()
         .pb_1()
         .child(
             GroupLabel::new(key.label())
+                .flush()
                 .count(count)
                 .when(key == SectionKey::Pinned, |g| g.icon(IconName::Pin)),
         )
@@ -780,6 +842,8 @@ impl RowView {
             .overflow_hidden()
             .text_color(title_color)
             .text_ellipsis()
+            // The web's `leading-4`: list titles wrap tighter than prose.
+            .line_height(rems(1.))
             .line_clamp(2)
             .child(StyledText::new(title.clone()).with_highlights(highlights));
 
@@ -812,13 +876,14 @@ impl RowView {
         let menu_panel = self.panel.clone();
         let menu_conv = conv.clone();
         let hover = c.ghost.hover;
-        div()
+        // The web's `my-0.5` between rows, as padding: `list` lays items out
+        // by their own bounds, so an outer margin would be lost.
+        let row = div()
             .id(SharedString::from(format!("conv-{}", conv.id)))
             .role(Role::ListItem)
             .aria_label(SharedString::from(tooltip.join(", ")))
             .aria_selected(self.active)
             .mx_1()
-            .my_0p5()
             .px_2p5()
             .py_2()
             .rounded(radius::MD)
@@ -864,7 +929,7 @@ impl RowView {
             .child(
                 h_flex()
                     .items_start()
-                    .gap_1p5()
+                    .gap_2()
                     .text_role(TextRole::Ui)
                     .child(
                         div()
@@ -891,8 +956,8 @@ impl RowView {
                             )
                             .children(meta),
                     ),
-            )
-            .into_any_element()
+            );
+        div().py_0p5().child(row).into_any_element()
     }
 }
 
@@ -913,15 +978,15 @@ fn glyph(indicator: Indicator, open: bool, c: &nerve_ui::theme::Colors) -> AnyEl
             .into_any_element()
     };
     match indicator {
-        Indicator::Idle if open => dot(0.5, c.text.muted),
+        Indicator::Idle if open => dot(0.625, c.text.muted),
         Indicator::Idle => div()
-            .size(rems(0.625))
+            .size(rems(0.75))
             .rounded_full()
             .border_1()
             .border_color(c.text.muted)
             .into_any_element(),
         Indicator::Running => div()
-            .size(rems(0.5))
+            .size(rems(0.625))
             .rounded_full()
             .bg(c.info.fg)
             .with_animation(

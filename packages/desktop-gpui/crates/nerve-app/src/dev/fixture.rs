@@ -138,7 +138,7 @@ impl Render for FixtureRoot {
         self.latest_mounted |= shown;
         let exited = cx.weak_entity();
         let island = self.latest_mounted.then(|| {
-            island_frame(cx).child(latest_segment(&self.latest, shown, false, move |_, cx| {
+            island_frame(cx).child(latest_segment(&self.latest, shown, move |_, cx| {
                 exited
                     .update(cx, |this, cx| {
                         this.latest_mounted = false;

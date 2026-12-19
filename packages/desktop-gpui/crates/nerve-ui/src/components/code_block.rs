@@ -15,6 +15,7 @@ use gpui::{
 
 use crate::components::{Button, ButtonStyle, IconButton};
 use crate::icon::IconName;
+use crate::selection::{Selectable, SourceMap, TextKind, TextSlot};
 use crate::style::{ControlSize, StyledExt, TextRole, mono_font, radius};
 use crate::theme::{ActiveTheme, SyntaxColors, Tone};
 
@@ -135,6 +136,7 @@ pub struct CodeBlock {
     code: SharedString,
     language: Option<SharedString>,
     spans: Option<SyntaxSpans>,
+    selectable: Option<(TextSlot, SourceMap)>,
 }
 
 impl CodeBlock {
@@ -144,12 +146,20 @@ impl CodeBlock {
             code: code.into(),
             language: None,
             spans: None,
+            selectable: None,
         }
     }
 
     /// The label shown in the header.
     pub fn language(mut self, language: Option<SharedString>) -> Self {
         self.language = language.filter(|l| !l.is_empty());
+        self
+    }
+
+    /// Makes the code part of the selection: `map` says where each byte of the
+    /// code came from in the slot's source.
+    pub fn selectable(mut self, slot: Option<TextSlot>, map: SourceMap) -> Self {
+        self.selectable = slot.map(|slot| (slot, map));
         self
     }
 
@@ -210,9 +220,24 @@ impl RenderOnce for CodeBlock {
             None => code_runs(&self.code, &[], cx),
         };
         let text = if self.code.is_empty() {
-            StyledText::new(" ")
+            StyledText::new(" ").into_any_element()
         } else {
-            StyledText::new(self.code.clone()).with_runs(runs)
+            let text = StyledText::new(self.code.clone()).with_runs(runs);
+            match self.selectable {
+                Some((slot, map)) => {
+                    let layout = text.layout().clone();
+                    Selectable::new(
+                        text.into_any_element(),
+                        layout,
+                        slot,
+                        TextKind::Code,
+                        self.code.clone(),
+                        map,
+                    )
+                    .into_any_element()
+                }
+                None => text.into_any_element(),
+            }
         };
 
         div()

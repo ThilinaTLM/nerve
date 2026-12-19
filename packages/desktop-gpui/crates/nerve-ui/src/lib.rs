@@ -21,11 +21,14 @@ pub mod icon;
 pub mod label;
 pub mod motion;
 pub mod provider_icon;
+pub mod selection;
 pub mod style;
 pub mod text_area;
+pub mod text_units;
 pub mod theme;
+pub mod window_frame;
 
-pub use assets::{Assets, load_fonts};
+pub use assets::{Assets, init_text_rendering_env, load_fonts};
 pub use icon::{Icon, IconName, Spinner};
 pub use label::{Label, TextColor};
 pub use provider_icon::provider_icon;

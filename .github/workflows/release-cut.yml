@@ -158,12 +158,79 @@ jobs:
           path: packages/native/prebuilds/*.node
           if-no-files-found: error
 
+  # The experimental native client (`@nervekit/gpui-<triple>`), one release
+  # build per native target on the same architecture-matched runners.
+  gpui-builds:
+    name: GPUI build (${{ matrix.target }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.28.10
+      # packages/desktop-gpui/rust-toolchain.toml pins the same version.
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
+        with:
+          toolchain: 1.100.1
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: packages/desktop-gpui
+          shared-key: gpui-build-${{ matrix.target }}
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev libvulkan-dev
+      # nerve-contracts' build script exports the contracts schema with tsx.
+      - run: pnpm install --frozen-lockfile
+      - name: Build nerve-gpui
+        working-directory: packages/desktop-gpui
+        run: cargo build --release --locked -p nerve-app --target ${{ matrix.target }}
+      - name: Collect nerve-gpui
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          exe=""
+          if [[ "${TARGET}" == *windows* ]]; then exe=".exe"; fi
+          node scripts/release/gpui-builds.ts collect "${TARGET}" "packages/desktop-gpui/target/${TARGET}/release/nerve-gpui${exe}" release/gpui-bins
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpui-build-${{ matrix.target }}
+          path: release/gpui-bins/*
+          if-no-files-found: error
+
   build-and-package:
     name: Build, smoke, and package (Ubuntu)
     runs-on: ubuntu-latest
     needs:
       - prepare
       - native-prebuilds
+      - gpui-builds
     timeout-minutes: 30
 
     steps:
@@ -189,6 +256,17 @@ jobs:
           merge-multiple: true
       - name: Verify native prebuild inventory
         run: node scripts/release/verify-native-prebuilds.ts
+      - name: Download GPUI builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gpui-build-*
+          path: release/gpui-bins
+          merge-multiple: true
+      # The packing smoke runs `nerve-gpui --help`, which loads its shared libraries.
+      - name: Install GPUI runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2t64 libfontconfig1 libwayland-client0 libx11-xcb1 libxkbcommon-x11-0 libvulkan1
       - name: Verify release tag
         run: node scripts/release/verify-release-tag.ts "v${VERSION}"
       - name: Build all packages

@@ -1,21 +1,6 @@
-use gpui::px;
 use nerve_client::contracts::{AsyncBash, AsyncBashStatus};
 
 use super::*;
-
-#[test]
-fn fit_keeps_every_chip_when_they_all_fit() {
-    let widths = [px(100.), px(80.)];
-    assert_eq!(fit(&widths, px(184.), px(4.), px(30.)), 2);
-}
-
-#[test]
-fn fit_leaves_room_for_the_overflow_button() {
-    let widths = [px(100.), px(80.), px(90.)];
-    // 100 + 4 + 80 fits in 200, but not with a 30px "+N" after it.
-    assert_eq!(fit(&widths, px(200.), px(4.), px(30.)), 1);
-    assert_eq!(fit(&widths, px(20.), px(4.), px(30.)), 0);
-}
 
 #[test]
 fn fold_hides_only_a_settled_tail_of_more_than_one() {

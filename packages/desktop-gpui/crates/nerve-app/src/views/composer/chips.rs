@@ -1,20 +1,20 @@
 //! Around the editor: the header row (suggestions and the activity island,
-//! drawn by `island`), queued prompts, the context usage badge and the
-//! microphone.
+//! drawn by `island`), the context usage badge and the microphone. Queued
+//! prompts are transcript rows with their own actions, as on the web.
 
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Context, Entity, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder,
-    pulsating_between, px, rems,
+    MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, pulsating_between, px, rems,
 };
-use nerve_client::contracts::QueuedInputContent;
+use nerve_ui::motion::{CUBIC_OUT, TOOLBAR_REVEAL, Tween};
 use nerve_ui::prelude::*;
 
 use super::island::{
-    self, AgentEntry, Header, HeaderActions, HeaderModel, Section, SuggestionEntry, render_header,
+    self, AgentEntry, HeaderActions, HeaderModel, Section, SuggestionEntry, render_header,
 };
 use super::{Composer, Panel, Voice};
 use crate::transcript::ContextTokens;
@@ -42,13 +42,13 @@ fn format_tokens(tokens: u64) -> String {
 }
 
 impl Composer {
-    /// Suggestions on the left, the activity island on the right, one row.
+    /// Suggestions on the left, the activity island at the top right.
     pub(super) fn render_header(
         &mut self,
         can_edit: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<Header> {
+    ) -> AnyElement {
         let model = self.header_model(can_edit, cx);
         let actions = self.header_actions(cx);
         render_header(&model, &actions, window, cx)
@@ -185,88 +185,6 @@ impl Composer {
             }),
             relayout: plain(|_, _, cx| cx.notify()),
         }
-    }
-
-    /// Prompts waiting for the next turn: send now, edit or discard.
-    pub(super) fn render_queue(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let id = self.conversation_id()?.to_string();
-        let thread = self.store.read(cx).thread_for(&id, cx)?;
-        let queue: Vec<(String, String)> = thread
-            .read(cx)
-            .queue
-            .iter()
-            .filter_map(|q| match &q.content {
-                QueuedInputContent::Variant0(text) if q.source.to_string() == "user" => {
-                    Some((q.input_id.clone(), text.clone()))
-                }
-                _ => None,
-            })
-            .collect();
-        if queue.is_empty() {
-            return None;
-        }
-        let c = cx.theme().colors.clone();
-        let conversation = id.clone();
-        Some(
-            v_flex()
-                .gap_1()
-                .p_1()
-                .rounded_md()
-                .border_1()
-                .border_color(c.border.variant)
-                .bg(c.surface.well)
-                .child(
-                    h_flex()
-                        .px_1()
-                        .gap_1()
-                        .child(
-                            Label::new(format!("Queued for the next turn ({})", queue.len()))
-                                .role(TextRole::Caption)
-                                .color(TextColor::Muted),
-                        )
-                        .child(div().flex_1())
-                        .child(
-                            Button::new("queue-force-push", "Send now")
-                                .icon(IconName::ArrowUp)
-                                .size(ControlSize::Small)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    let id = conversation.clone();
-                                    this.store.update(cx, |s, cx| s.force_push(id, cx));
-                                })),
-                        ),
-                )
-                .children(queue.into_iter().enumerate().map(|(ix, (input_id, text))| {
-                    let edit_id = input_id.clone();
-                    let edit_text = text.clone();
-                    h_flex()
-                        .gap_1()
-                        .px_1()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(Label::new(text.replace('\n', " ")).truncate()),
-                        )
-                        .child(
-                            IconButton::new(("queue-edit", ix), IconName::Pencil, "Edit")
-                                .size(ControlSize::Small)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    let id = edit_id.clone();
-                                    this.store.update(cx, |s, cx| s.cancel_input(id, cx));
-                                    this.append_text(&edit_text, window, cx);
-                                })),
-                        )
-                        .child(
-                            IconButton::new(("queue-discard", ix), IconName::Trash2, "Discard")
-                                .size(ControlSize::Small)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    let id = input_id.clone();
-                                    this.store.update(cx, |s, cx| s.cancel_input(id, cx));
-                                })),
-                        )
-                }))
-                .into_any_element(),
-        )
     }
 
     /// The share of the context window the last response used.
@@ -599,6 +517,35 @@ impl Composer {
             })
             .into_any_element()
     }
+    /// Stop in the send cluster while the conversation runs, and while it
+    /// collapses out after the run (see [`stop_button`]).
+    pub(super) fn render_stop(
+        &mut self,
+        stoppable: bool,
+        stopping: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.stop_mounted |= stoppable;
+        if !self.stop_mounted {
+            return None;
+        }
+        let this = cx.weak_entity();
+        let exited = this.clone();
+        Some(stop_button(
+            stoppable,
+            stopping,
+            move |_, cx| {
+                let _ = this.update(cx, |this, cx| this.stop(cx));
+            },
+            move |_, cx| {
+                let _ = exited.update(cx, |this, cx| {
+                    this.stop_mounted = false;
+                    cx.notify();
+                });
+            },
+            cx,
+        ))
+    }
 }
 
 /// The activity island's frame (the fixture's strip uses it too).
@@ -606,33 +553,123 @@ pub(crate) fn island_frame(cx: &App) -> gpui::Stateful<gpui::Div> {
     island::capsule_frame(cx)
 }
 
-/// The island's "Jump to latest" segment, sliding in from the end. `lead`:
-/// it follows other segments. The owner keeps rendering it after `shown`
-/// turns false, until `on_exited`.
+/// The island's "Jump to latest" segment, sliding in from the end. The
+/// owner keeps rendering it after `shown` turns false, until `on_exited`.
 pub(crate) fn latest_segment(
     latest: &Entity<LatestLink>,
     shown: bool,
-    lead: bool,
     on_exited: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    LatestSegment {
-        latest: latest.clone(),
-        shown,
-        lead,
-        on_exited: Rc::new(on_exited),
-    }
+    island::latest_capsule_segment(latest, shown, Rc::new(on_exited))
 }
 
+/// A toolbar control that grows in from zero width and collapses back
+/// out (the web composer's `revealAction`: width and opacity, 180 ms
+/// `cubicOut`). Reduced motion shows and hides it at once.
 #[derive(gpui::IntoElement)]
-struct LatestSegment {
-    latest: Entity<LatestLink>,
-    shown: bool,
-    lead: bool,
+struct ToolbarReveal {
+    present: bool,
+    width: gpui::Rems,
     on_exited: island::Callback,
+    child: AnyElement,
 }
 
-impl gpui::RenderOnce for LatestSegment {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        island::latest_capsule_segment(&self.latest, self.shown, self.lead, self.on_exited, cx)
+impl gpui::RenderOnce for ToolbarReveal {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = window.use_keyed_state("composer-stop-reveal", cx, |_, _| Tween::at(0.));
+        let now = cx.background_executor().now();
+        let reduce_motion = cx.reduce_motion();
+        let target = if self.present { 1. } else { 0. };
+        let frame = state.update(cx, |tween, _| {
+            tween.frame(now, target, TOOLBAR_REVEAL, CUBIC_OUT, reduce_motion)
+        });
+        if frame.animating {
+            window.request_animation_frame();
+        }
+        if frame.settled && !self.present {
+            let handler = self.on_exited;
+            window.defer(cx, move |window, cx| handler(window, cx));
+        }
+        h_flex()
+            .flex_none()
+            .w(rems(self.width.0 * frame.value))
+            .overflow_hidden()
+            .opacity(frame.value)
+            .child(self.child)
     }
+}
+
+/// Stop, as the web's: the ui-kit's destructive icon button (an 8%
+/// destructive fill and a 16 px destructive square, no border; a deeper
+/// tint on hover; half opacity and a spinner while stopping). It grows into
+/// the send cluster and collapses out of it (`revealAction`), so the mic
+/// and Send slide instead of jumping; `on_exited` fires once it has
+/// collapsed after `shown` turned false.
+pub(crate) fn stop_button(
+    shown: bool,
+    stopping: bool,
+    on_stop: impl Fn(&mut Window, &mut App) + 'static,
+    on_exited: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    let c = cx.theme().colors.clone();
+    let label = if stopping {
+        "Stopping generation"
+    } else {
+        "Stop generation"
+    };
+    let glyph = if stopping {
+        Spinner::new()
+            .size(IconSize::Large)
+            .color(Tone::Destructive)
+            .into_any_element()
+    } else {
+        Icon::new(IconName::Square)
+            .size(IconSize::Large)
+            .color(Tone::Destructive)
+            .into_any_element()
+    };
+    let size = ControlSize::Large;
+    let button = if stopping {
+        // The web dims the destructive look rather than greying it.
+        h_flex()
+            .id("composer-stop")
+            .role(gpui::Role::Button)
+            .aria_label(label)
+            .flex_none()
+            .size(size.height())
+            .justify_center()
+            .rounded(nerve_ui::style::radius::MD)
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .bg(c.destructive.fg.opacity(0.08))
+            .opacity(0.5)
+            .cursor_not_allowed()
+            .child(glyph)
+            .into_any_element()
+    } else {
+        div()
+            .id("composer-stop-tip")
+            .flex_none()
+            .tooltip(Tooltip::text(label))
+            .child(
+                ButtonLike::new("composer-stop", label)
+                    .style(ButtonStyle::Destructive)
+                    .size(size)
+                    .square()
+                    // Collapsing out after the run ended: inert.
+                    .when(shown, |el| {
+                        el.on_click(move |_, window, cx| on_stop(window, cx))
+                    })
+                    .child(glyph),
+            )
+            .into_any_element()
+    };
+    ToolbarReveal {
+        present: shown,
+        width: size.height(),
+        on_exited: Rc::new(on_exited),
+        child: button,
+    }
+    .into_any_element()
 }

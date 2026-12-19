@@ -1,7 +1,9 @@
 //! The composer's header row (suggestions and the activity island) in each
 //! state, over a stand-in composer card (`NERVE_GPUI_ISLAND_PREVIEW=1`), run
 //! without a daemon. The buttons at the top switch the state; the island's
-//! triggers and "Jump to latest" work as in the composer.
+//! triggers and "Jump to latest" work as in the composer. "Toggle running"
+//! shows the composer's Stop button growing in and out of the send cluster
+//! ("Toggle stopping": its stopping state).
 
 use std::rc::Rc;
 
@@ -19,7 +21,7 @@ use nerve_ui::{Assets, Theme, ThemeId};
 
 use crate::views::composer::{
     AgentEntry, AgentState, CommandEntry, HeaderActions, HeaderLayout, HeaderModel, Section,
-    SuggestionEntry, render_header,
+    SuggestionEntry, render_header, stop_button,
 };
 use crate::views::transcript::LatestLink;
 
@@ -31,7 +33,7 @@ enum State {
     All,
     Many,
     SubAgent,
-    /// Only "Jump to latest": it floats.
+    /// Only "Jump to latest".
     Latest,
 }
 
@@ -87,6 +89,9 @@ struct Preview {
     latest_mounted: bool,
     layout: Rc<HeaderLayout>,
     log: Option<String>,
+    running: bool,
+    stopping: bool,
+    stop_mounted: bool,
 }
 
 impl Preview {
@@ -111,6 +116,9 @@ impl Preview {
             latest_mounted: false,
             layout: Default::default(),
             log: None,
+            running: false,
+            stopping: false,
+            stop_mounted: false,
         };
         this.set_state(state, cx);
         this
@@ -298,7 +306,6 @@ impl Render for Preview {
         let model = self.model(cx);
         let actions = self.actions(cx);
         let header = render_header(&model, &actions, window, cx);
-        let floating = header.as_ref().is_some_and(|h| h.floating);
         let controls = h_flex()
             .flex_wrap()
             .gap_1()
@@ -322,6 +329,25 @@ impl Render for Preview {
                         this.latest.update(cx, |l, cx| l.set_shown(shown, cx));
                     })),
             )
+            .child(
+                Button::new("toggle-running", "Toggle running")
+                    .size(ControlSize::Small)
+                    .selected(self.running)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.running = !this.running;
+                        this.stopping = false;
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("toggle-stopping", "Toggle stopping")
+                    .size(ControlSize::Small)
+                    .selected(self.stopping)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.stopping = !this.stopping;
+                        cx.notify();
+                    })),
+            )
             .children(self.log.clone().map(|log| {
                 Label::new(log)
                     .role(TextRole::Caption)
@@ -341,6 +367,29 @@ impl Render for Preview {
                     .text_color(c.text.muted)
                     .child("The test run passed; clippy reported one warning in the importer. I'll fix it once the reviews come back."),
             );
+        self.stop_mounted |= self.running;
+        let stop = self.stop_mounted.then(|| {
+            let this = cx.weak_entity();
+            let exited = cx.weak_entity();
+            stop_button(
+                self.running,
+                self.stopping,
+                move |_, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.log = Some("stop".into());
+                        this.stopping = true;
+                        cx.notify();
+                    });
+                },
+                move |_, cx| {
+                    let _ = exited.update(cx, |this, cx| {
+                        this.stop_mounted = false;
+                        cx.notify();
+                    });
+                },
+                cx,
+            )
+        });
         let toolbar_button = |id: &'static str, icon: IconName| {
             IconButton::new(id, icon, id)
                 .size(ControlSize::Large)
@@ -376,6 +425,7 @@ impl Render for Preview {
                     )
                     .child(div().flex_1())
                     .child(toolbar_button("Mic", IconName::Mic))
+                    .children(stop)
                     .child(
                         IconButton::new("Send", IconName::ArrowUp, "Send")
                             .style(ButtonStyle::Solid)
@@ -393,13 +443,12 @@ impl Render for Preview {
             .child(controls)
             .child(transcript)
             .child(
-                v_flex().w_full().px(CONTENT_INSET).pt_1().pb_2p5().child(
-                    v_flex()
-                        .w_full()
-                        .when(!floating, |el| el.gap_1p5())
-                        .children(header.map(|h| h.row))
-                        .child(card),
-                ),
+                // The composer's spacing (`views/composer/mod.rs`).
+                v_flex()
+                    .w_full()
+                    .px(CONTENT_INSET)
+                    .py(rems(0.65))
+                    .child(v_flex().w_full().gap(rems(0.55)).child(header).child(card)),
             )
     }
 }

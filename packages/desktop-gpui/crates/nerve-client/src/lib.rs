@@ -15,7 +15,8 @@ pub use connection::{Channel, Client, ClientError, ClientEvent, StreamCursor, St
 pub use daemon::{Daemon, DaemonLaunch, OwnedDaemon, checkout_server_main, ensure_daemon};
 pub use discovery::{DaemonTarget, default_home};
 pub use http::{
-    ATTACHMENT_MAX_BYTES, TranscriptionError, get_asset, transcribe, upload_attachment,
+    ATTACHMENT_MAX_BYTES, TranscriptionError, get_asset, get_project_icon, get_status, transcribe,
+    upload_attachment,
 };
 pub use nerve_contracts as contracts;
 

@@ -1,4 +1,5 @@
 pub mod dock;
 pub mod panel;
-mod title_bar;
+pub(crate) mod status_bar;
+pub(crate) mod title_bar;
 pub mod workspace;
