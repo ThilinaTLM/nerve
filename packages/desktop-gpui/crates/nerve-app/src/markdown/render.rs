@@ -14,6 +14,7 @@ use nerve_ui::style::{FONT_SANS, mono_font, radius};
 use nerve_ui::{ActiveTheme, Icon, IconName, IconSize, StyledExt, TextRole};
 
 use super::decor::{self, StreamDecor, TrailingCaret};
+use super::frames::{Framed, take_frames};
 use super::highlight;
 use super::links;
 use super::parse::{Block, BlockKind, Code, Inline, Item, Link, Segment, Style};
@@ -501,9 +502,20 @@ pub fn inline(inline: &Inline, walk: Walk, id: ElementId, base: &InlineBase) -> 
     if let Some(decor) = walk.decor {
         runs = decor::fade_runs(runs, &decor.text_fades(&inline.text));
     }
+    let frames = take_frames(&mut runs);
     let text = StyledText::new(SharedString::from(inline.text.clone())).with_runs(runs);
     let layout = text.layout().clone();
     let element = linked(inline, text, id, layout.clone());
+    let element = if frames.is_empty() {
+        element
+    } else {
+        Framed {
+            child: element,
+            layout: layout.clone(),
+            frames,
+        }
+        .into_any_element()
+    };
     let element = match walk.decor {
         Some(decor) if decor.caret => TrailingCaret {
             child: element,
