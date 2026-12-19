@@ -15,6 +15,7 @@ import {
   type AskUserDraftStore,
   type AskUserPhase,
 } from "./ask-user-state";
+import { AskUserSendGate } from "./ask-user-send-gate";
 
 export type AskUserControllerInput = {
   toolCall: ToolCallDisplayRecord;
@@ -43,6 +44,11 @@ export class AskUserController {
   submitting = $state<"answer" | "dismiss" | undefined>();
   transcribingForSend = $state(false);
   error = $state<string | undefined>();
+  /** Send waits for a second press because some questions are unanswered. */
+  confirming = $state(false);
+  readonly #gate = new AskUserSendGate((value) => {
+    this.confirming = value;
+  });
   // The locally submitted resolution bridges the gap between a successful RPC
   // and the authoritative tool result arriving through durable events.
   #resolution = $state<
@@ -67,8 +73,10 @@ export class AskUserController {
         this.submitting = undefined;
         this.transcribingForSend = false;
         this.error = undefined;
+        this.#gate.reset();
       });
     });
+    $effect(() => () => this.#gate.reset());
     $effect(() => {
       const { toolCall, draftStore } = input();
       if (!toolCall) return;
@@ -183,10 +191,21 @@ export class AskUserController {
   }
 
   update(id: string, patch: Partial<AskUserAnswerDraft>): void {
+    this.#gate.reset();
     this.#input().draftStore.update(this.toolCallId, id, patch);
   }
 
-  /** Like the prompt composer: Send while recording = stop, transcribe, send. */
+  /** Ends the confirm state, e.g. when focus leaves the Send button. */
+  cancelConfirm(): void {
+    this.#gate.reset();
+  }
+
+  /**
+   * Send, by button or Enter on the last question. A fully answered card sends
+   * at once; with unanswered questions the first call arms the confirm state
+   * and the second sends. Like the prompt composer: Send while recording =
+   * stop, transcribe, then apply the same rule to the transcript.
+   */
   async send(): Promise<void> {
     const { voice, onAnswer, draftStore } = this.#input();
     const toolCallId = this.toolCallId;
@@ -202,7 +221,11 @@ export class AskUserController {
       }
       if (this.toolCallId !== toolCallId) return;
       const answers = this.answers;
-      if (Object.keys(answers).length === 0) return;
+      const decision = this.#gate.press(
+        Object.keys(answers).length,
+        this.questions.length,
+      );
+      if (decision !== "send") return;
       await onAnswer(toolCallId, answers);
       this.#resolution = { toolCallId, kind: "answered", answers };
       draftStore.clear(toolCallId);

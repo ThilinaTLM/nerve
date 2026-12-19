@@ -45,9 +45,14 @@ type Props = {
   /** Locks inputs while a resolution is in flight. */
   busy?: boolean;
   autoFocus?: boolean;
+  /** Counter the host bumps to put focus in this question's reply field. */
+  focusRequest?: number;
   onSelect?: (option: string | undefined) => void;
   onText?: (text: string) => void;
+  /** Single-question fast path: the option is the whole answer. */
   onSubmit?: () => void;
+  /** Enter in the reply field. */
+  onEnter?: () => void;
   onOpenFile?: (path: string, line?: number) => void;
 };
 let {
@@ -63,9 +68,11 @@ let {
   answer,
   busy = false,
   autoFocus = false,
+  focusRequest = 0,
   onSelect,
   onText,
   onSubmit,
+  onEnter,
   onOpenFile,
 }: Props = $props();
 
@@ -92,7 +99,8 @@ const composerOpen = $derived(
   question.options.length === 0 ||
     single ||
     detailRequested ||
-    draftText.length > 0,
+    draftText.length > 0 ||
+    focusRequest > 0,
 );
 const statusLabel = $derived(
   phase === "skipped"
@@ -432,14 +440,14 @@ function pick(label: string | undefined) {
           ? "Add detail, answer in your own words, or speak"
           : "Answer in your own words, or speak"}
         ariaLabel={`Answer: ${question.question ?? "question"}`}
-        focusToken={detailRequested || autoFocus ? 1 : 0}
+        focusToken={(detailRequested || autoFocus ? 1 : 0) + focusRequest * 2}
         {completionSource}
         onCompletionAction={askReply?.onCompletionAction}
         onReadClipboardText={askReply?.readClipboardText}
         onWriteClipboardText={askReply?.writeClipboardText}
         onClipboardError={askReply?.onClipboardError}
         onChange={(value) => onText?.(value)}
-        onSubmit={() => onSubmit?.()}
+        onSubmit={() => onEnter?.()}
         onPasteImage={askReply?.pasteImage}
         onDropFiles={askReply?.dropFiles}
         onReady={(api) => (editorApi = api)}

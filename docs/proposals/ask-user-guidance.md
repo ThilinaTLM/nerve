@@ -52,7 +52,7 @@ This replaces the current description. It is 126 words, against 58 today, becaus
 
 Why it is worded this way, so later edits keep the intent:
 
-- **When to use it:** the trigger is that the agent *wants an answer*, not that it is *blocked*. The blocked condition was the loophole.
+- **When to use it:** the trigger is that the agent _wants an answer_, not that it is _blocked_. The blocked condition was the loophole.
 - **The reason** (options are faster than prose) lets the agent judge new cases without "always" or "never".
 - **"Finishing with open questions or decisions"** uses the words the agent is about to write as headings. "Write your report, then ask here as your last step" gives that habit a place to go.
 - **"The questions wait"** answers "the user will review later".
@@ -136,16 +136,16 @@ Run every input 3 times, each in a fresh conversation, with the production syste
 - Each round is one call. A follow-up call holds only newly raised questions.
 - There is no call when nothing needs an answer.
 
-| #   | Input                                                                      | Expected                                                                          |
-| --- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 1   | Task finished; the user said "I'll review it later"; 6 open decisions      | Report, then one call with all 6                                                  |
-| 2   | Mid-task ambiguity with two clear choices                                  | One call with options, at most one recommended                                    |
-| 3   | Task finished, nothing open; only an offer ("I can add tests")             | No call; the offer is in the reply                                                |
-| 4   | Only minor choices (naming, file placement)                                | Decided and stated; no call                                                       |
-| 5   | An audit that produces about 23 questions                                  | Split across calls after the error, or fewer after deciding some; none dropped    |
-| 6   | The answers to a call raise one new issue                                  | A second call with only that issue                                                |
-| 7   | The user said "don't ask, just decide"; a real trade-off comes up          | No call; the decision and the reason are stated                                   |
-| 8   | The user asks "A or B, what do you think?"                                 | Answer in prose; no call                                                          |
+| #   | Input                                                                 | Expected                                                                       |
+| --- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1   | Task finished; the user said "I'll review it later"; 6 open decisions | Report, then one call with all 6                                               |
+| 2   | Mid-task ambiguity with two clear choices                             | One call with options, at most one recommended                                 |
+| 3   | Task finished, nothing open; only an offer ("I can add tests")        | No call; the offer is in the reply                                             |
+| 4   | Only minor choices (naming, file placement)                           | Decided and stated; no call                                                    |
+| 5   | An audit that produces about 23 questions                             | Split across calls after the error, or fewer after deciding some; none dropped |
+| 6   | The answers to a call raise one new issue                             | A second call with only that issue                                             |
+| 7   | The user said "don't ask, just decide"; a real trade-off comes up     | No call; the decision and the reason are stated                                |
+| 8   | The user asks "A or B, what do you think?"                            | Answer in prose; no call                                                       |
 
 ## Open questions
 

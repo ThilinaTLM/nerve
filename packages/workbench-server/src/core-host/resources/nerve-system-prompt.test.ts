@@ -24,7 +24,7 @@ void test("custom prompt replaces only the base", () => {
   assert.doesNotMatch(prompt, /You are Nerve/);
 });
 
-void test("default guidelines contain only the agreed lines and conditionally ask_user", () => {
+void test("default guidelines contain only the agreed lines, with no ask_user line", () => {
   for (const selectedTools of [["read"], ["read", "ask_user"]]) {
     const prompt = buildNerveSystemPrompt({ cwd: "/w", selectedTools });
     assert.ok(
@@ -43,9 +43,6 @@ void test("default guidelines contain only the agreed lines and conditionally as
         "- While async work runs, do independent work or end your turn with a brief status. Completion notifications resume you; never sleep or poll just to wait.",
         "- Make independent lookups (reads, searches, listings) as parallel tool calls in one turn.",
         "- Responses render as Markdown with Mermaid; use diagrams for complex relationships or flows, otherwise prose.",
-        ...(selectedTools.includes("ask_user")
-          ? ["- Ask the user questions with `ask_user`, not in your reply."]
-          : []),
       ].join("\n"),
     );
     assert.doesNotMatch(
