@@ -759,7 +759,6 @@ fn member_header(
             redacted,
         } => {
             let thought = state.thoughts.entry(member.key.clone()).or_default();
-            thought.in_fold = true;
             // Keyed apart from the row it was: in a fold it starts collapsed
             // (the web's `isItemOpen`), even if it was open while it streamed.
             messages::thinking_group(
@@ -768,6 +767,7 @@ fn member_header(
                 *streaming,
                 *redacted,
                 false,
+                true,
                 thought,
                 &ctx.settled,
                 window,
@@ -821,6 +821,7 @@ fn leaving(
                 false,
                 *redacted,
                 false,
+                true,
                 thought,
                 &ctx.settled,
                 window,

@@ -258,9 +258,6 @@ pub struct MessageState {
     /// A thinking group's text is on screen (its thought is open): what a
     /// selection can cover.
     pub shown: bool,
-    /// Shown as a member of a tool fold: no padding of its own, the fold
-    /// spaces its members (`ThinkingGroup` with `onCollapsedChange`).
-    pub in_fold: bool,
 }
 
 impl MessageState {
@@ -469,10 +466,11 @@ const THINKING_STEP_GAP: gpui::Rems = rems(0.625);
 const REDACTED: &str = "Provider returned redacted thinking.";
 
 /// A thinking group (`ThinkingGroup`). While it streams, the reasoning shows
-/// in full with the caret. Once settled it sits behind a one-line header,
-/// `Thought` and the first sentence, that toggles the full text: open when
-/// it streamed in this session (so nothing jumps while it is read),
-/// collapsed in history.
+/// in full with the caret. Once settled it stays in full until it folds, like
+/// a tool call; as a member of a fold (`collapsible`) it sits behind a
+/// one-line header, `Thought` and the first sentence, that toggles the full
+/// text: open when it streamed in this session (so nothing jumps while it is
+/// read), collapsed in history.
 #[allow(clippy::too_many_arguments)]
 pub fn thinking_group(
     id: &str,
@@ -480,6 +478,7 @@ pub fn thinking_group(
     streaming: bool,
     redacted: bool,
     select: bool,
+    collapsible: bool,
     state: &mut MessageState,
     settled: &super::rows::Settled,
     window: &mut Window,
@@ -510,7 +509,7 @@ pub fn thinking_group(
         },
     );
     let ThoughtFold { open, closing } = *fold.read(cx);
-    let mounted = streaming || open || closing;
+    let mounted = streaming || !collapsible || open || closing;
     state.shown = mounted;
 
     let mut steps: Vec<AnyElement> = Vec::new();
@@ -538,7 +537,7 @@ pub fn thinking_group(
         .gap(THINKING_STEP_GAP)
         .text_color(cx.theme().colors.text.muted)
         .children(steps);
-    if streaming {
+    if streaming || !collapsible {
         return div().w_full().min_w_0().child(content).into_any_element();
     }
 
