@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
@@ -40,9 +41,12 @@ export function assertReleaseVersion(version: string) {
 export async function workspaceManifestPaths(rootDirectory: string) {
   const packagesDirectory = join(rootDirectory, "packages");
   const entries = await readdir(packagesDirectory, { withFileTypes: true });
+  // Directories without a package.json (packages/desktop-gpui, a Cargo
+  // workspace) are not npm packages.
   const packageManifests = entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(packagesDirectory, entry.name, "package.json"))
+    .filter((path) => existsSync(path))
     .sort();
 
   if (packageManifests.length === 0) {
