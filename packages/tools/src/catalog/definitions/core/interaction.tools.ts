@@ -1,8 +1,9 @@
 import { Type, type Static } from "typebox";
+import {
+  USER_INPUT_MAX_OPTIONS as MAX_OPTIONS,
+  USER_INPUT_MAX_QUESTIONS as MAX_QUESTIONS,
+} from "@nervekit/contracts/core";
 import type { ToolDefinition } from "../../contracts.js";
-
-const MAX_QUESTIONS = 20;
-const MAX_OPTIONS = 10;
 
 const askUserParameters = Type.Object(
   {

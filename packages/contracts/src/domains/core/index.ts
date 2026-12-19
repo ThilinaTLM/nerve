@@ -109,6 +109,8 @@ export {
   interactionResolutionSchema,
   approvalRequestSchema,
   userInputRequestSchema,
+  USER_INPUT_MAX_QUESTIONS,
+  USER_INPUT_MAX_OPTIONS,
   userInputOptionSchema,
   userInputQuestionSchema,
   userInputAnswerSchema,

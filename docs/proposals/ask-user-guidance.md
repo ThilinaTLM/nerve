@@ -19,7 +19,8 @@
 - **Tool definition:** `packages/tools/src/catalog/definitions/core/interaction.tools.ts`.
   - Description (58 words): "Ask the user when progress depends on their decision. Batch related questions in one call. Keep `question` to the decision itself and put what the user needs to decide in `context`. Offer options for clear choices and mark at most one `recommended`. Users can pick an option, write free text, or both, and attach images (returned as paths)."
   - Limits: `questions` 1–5, `options` at most 6, option `label` at most 200 characters, `id` at most 40 characters (`^[a-z0-9_-]+$`). `question`, `context`, `recommendation` and the option `description` have no length limit.
-  - `recommended` is a boolean on each option with no description. "At most one" is stated only in the tool description and is not enforced.
+  - `recommended` is a boolean on each option with no description. "At most one" is stated only in the tool description; the runtime schema rejects a second one.
+- **Runtime schema:** `packages/contracts/src/domains/core/tool-call.ts` (`userInputRequestSchema`) validates the request again with its own caps (5 questions, 6 options), duplicate ids or labels, and more than one `recommended`.
 - **System prompt:** `packages/workbench-server/src/core-host/resources/nerve-system-prompt.ts` (`defaultPrompt`) adds "Ask the user questions with `ask_user`, not in your reply." when `ask_user` is selected. This is checked by `nerve-system-prompt.test.ts`.
 - **Argument errors:** `packages/tools/src/catalog/argument-validation.ts` (`describeToolArgumentErrors`) turns schema errors into generic text, for example `ask_user: "questions": must have at most 5 items.` It contains nothing tool-specific.
 - **Card UI** (`packages/workbench-app/src/lib/presentation/tools/tool-call/`):
@@ -39,7 +40,6 @@
 ## Non-goals
 
 - Other card UI: option shortcuts, arrow keys, "accept all recommended", grouping long cards. These may come later.
-- Server-side validation of "at most one `recommended`".
 - Changes to the database, protocol or the tool's result shape.
 
 ## Design
@@ -63,6 +63,7 @@ Why it is worded this way, so later edits keep the intent:
 
 - `questions`: `maxItems` 20 (was 5).
 - `options`: `maxItems` 10 (was 6).
+- The caps are defined once in contracts (`USER_INPUT_MAX_QUESTIONS`, `USER_INPUT_MAX_OPTIONS`), used by `userInputRequestSchema` and by the tool schema and its error texts.
 - `options` description: "Offer when the choices are clear; the user can always write free text instead."
 - `recommended` description: "Marks the option you recommend. Set it on at most one option per question."
 - `question`, `context`, `recommendation`, the option `description` and `label`: unchanged.
