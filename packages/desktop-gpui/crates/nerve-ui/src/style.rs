@@ -64,7 +64,7 @@ pub const MAX_REM_SIZE: f32 = 24.;
 pub const TITLE_BAR_HEIGHT: Rems = rems(3.);
 pub const TAB_BAR_HEIGHT: Rems = rems(2.);
 pub const STATUS_BAR_HEIGHT: Rems = rems(1.375);
-pub const ROW_HEIGHT: Rems = rems(1.375);
+pub const ROW_HEIGHT: Rems = rems(1.25);
 /// Side inset of the transcript and composer, which use the pane's full width.
 pub const CONTENT_INSET: Rems = rems(1.25);
 

@@ -47,6 +47,7 @@ use crate::launches::tree::{
 };
 use crate::launches::types::{EntryKind, EntryRef, LaunchStatus};
 use crate::launches::{LaunchModel, tree::MovePlan};
+use crate::notifications::Level;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
 use crate::store::Store;
@@ -113,6 +114,8 @@ pub struct LaunchesPanel {
     refreshing: bool,
     /// A port conflict the panel is about to ask about.
     asking: bool,
+    /// The catalog error already sent to the header notifications.
+    reported_error: Option<String>,
     menu: Option<Menu>,
     menu_focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -184,6 +187,7 @@ impl LaunchesPanel {
             seen_revision: 0,
             refreshing: false,
             asking: false,
+            reported_error: None,
             menu: None,
             menu_focus: cx.focus_handle(),
             _subscriptions: subscriptions,
@@ -194,9 +198,34 @@ impl LaunchesPanel {
 
     // ---------- data ----------
 
+    /// Sends the catalog error (once per distinct text) and a failed action's
+    /// notice to the header notifications.
+    fn report_errors(&mut self, project: Option<&str>, cx: &mut Context<Self>) {
+        let model = self.model.read(cx);
+        let error = project
+            .and_then(|p| model.catalog_error(p))
+            .map(str::to_string);
+        let notice = model.notice().map(str::to_string);
+        if error != self.reported_error {
+            if let Some(error) = &error {
+                self.store.update(cx, |s, cx| {
+                    s.notify(Level::Error, "Could not load launches", error.clone(), cx)
+                });
+            }
+            self.reported_error = error;
+        }
+        if let Some(notice) = notice {
+            self.store.update(cx, |s, cx| {
+                s.notify(Level::Error, "Launch action failed", notice, cx)
+            });
+            self.model.update(cx, |m, cx| m.dismiss_notice(cx));
+        }
+    }
+
     /// Rebuilds both trees from the model.
     fn sync(&mut self, cx: &mut Context<Self>) {
         let project = self.store.read(cx).selected_project.clone();
+        self.report_errors(project.as_deref(), cx);
         if project != self.project {
             self.project = project.clone();
             self.collapsed.clear();
@@ -902,7 +931,8 @@ impl LaunchesPanel {
             .actions(actions)
     }
 
-    /// The notices under the header: why nothing can be shown or edited.
+    /// The state notices under the header: no project, or a configuration
+    /// that blocks the panel (with its actions). Errors go to `Store::notify`.
     fn banners(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut banners = Vec::new();
         let Some(project) = self.project.as_deref() else {
@@ -980,39 +1010,6 @@ impl LaunchesPanel {
                                             );
                                         })),
                                 )
-                            }),
-                    ),
-                cx,
-            ));
-        }
-        if let Some(error) = model.catalog_error(project) {
-            let keeps =
-                !model.definitions(project).is_empty() || !model.folders(project).is_empty();
-            banners.push(strip(
-                Tone::Destructive,
-                div().child(format!(
-                    "{error}{}",
-                    if keeps {
-                        " Showing the last known launches; editing is disabled."
-                    } else {
-                        ""
-                    }
-                )),
-                cx,
-            ));
-        }
-        if let Some(notice) = model.notice() {
-            let model = self.model.clone();
-            banners.push(strip(
-                Tone::Destructive,
-                h_flex()
-                    .gap_1()
-                    .child(div().flex_1().min_w_0().child(notice.to_string()))
-                    .child(
-                        IconButton::new("launches-dismiss-notice", IconName::X, "Dismiss")
-                            .size(ControlSize::Compact)
-                            .on_click(move |_, _, cx| {
-                                model.update(cx, |m, cx| m.dismiss_notice(cx))
                             }),
                     ),
                 cx,
@@ -1310,6 +1307,7 @@ fn row_button(
 ) -> AnyElement {
     let panel = panel.clone();
     IconButton::new(id, icon, name)
+        .size(ControlSize::Compact)
         .disabled(disabled)
         .when(on_hover, |b| b.visible_on_hover(group))
         .on_click(move |_, window, cx| {

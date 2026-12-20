@@ -64,9 +64,10 @@ use crate::views::composer::ComposerHost;
 
 use self::list::{ROW_REMS, Target};
 use self::model::{
-    Area, Change, GitKey, MenuItem, MenuKind, Op, ViewMode, changed_files, copy_text, counts,
-    discard_message, drop_op, empty_label, expanded_keys, key_paths, layout, menu_items, plan,
-    resolve, status_letter, status_title, status_tone, sync_collapsed,
+    Area, Change, GitKey, MenuItem, MenuKind, Op, ViewMode, changes_meta, copy_text, counts,
+    discard_message, drop_op, empty_label, expanded_keys, is_superseded, key_paths, layout,
+    menu_items, not_a_repository, plan, resolve, status_letter, status_title, status_tone,
+    sync_collapsed,
 };
 use self::repos::{
     Facts, Filter, Group, RemoteOp, Shown, build_groups, default_selected, filter_counts,
@@ -139,7 +140,6 @@ pub struct GitPanel {
     changes: Vec<Change>,
     /// The status has been read for `project`.
     loaded: bool,
-    status_errors: Vec<String>,
     mode: ViewMode,
     /// Rows the user collapsed, by repository; loaded from storage per
     /// project and repository.
@@ -274,7 +274,6 @@ impl GitPanel {
             project: None,
             changes: Vec::new(),
             loaded: false,
-            status_errors: Vec::new(),
             mode,
             collapsed: HashMap::new(),
             branches: Vec::new(),
@@ -460,7 +459,6 @@ impl GitPanel {
         }
         self.project = selected;
         self.changes.clear();
-        self.status_errors.clear();
         self.collapsed.clear();
         self.loaded = false;
         self.menu = None;
@@ -501,13 +499,22 @@ impl GitPanel {
         let generation = self.generation;
         let client = self.store.read(cx).workbench.clone();
         self.fetch = Some(cx.spawn(async move |this, cx| {
-            for attempt in 0..2 {
+            let (mut attempt, mut superseded) = (0, 0);
+            while attempt < 2 {
                 let result = client
                     .request::<GitProjectFilesStatusGet>(&GitProjectFilesStatusGetParams {
                         project_id: project.clone(),
                         refresh: refresh && attempt == 0,
                     })
                     .await;
+                // A newer daemon refresh replaced this read: ask again, keep what is shown.
+                if result.as_ref().is_err_and(is_superseded) {
+                    superseded += 1;
+                    if superseded >= 3 {
+                        break;
+                    }
+                    continue;
+                }
                 let stale = result.as_ref().is_ok_and(|r| r.stale == Some(true));
                 let applied = this.update(cx, |this, cx| {
                     this.apply_status(&project, generation, result, cx)
@@ -515,6 +522,7 @@ impl GitPanel {
                 if !matches!(applied, Ok(true)) || !stale {
                     break;
                 }
+                attempt += 1;
             }
         }));
     }
@@ -544,18 +552,22 @@ impl GitPanel {
                         staged: f.staged,
                         untracked: f.untracked,
                     })
+                    // Like the web, whose changes come from the overview: no ignored paths.
+                    .filter(|c| !c.is_ignored())
                     .collect();
-                self.status_errors = response
-                    .errors
-                    .iter()
-                    .map(|e| format!("{}: {}", e.repo, e.message))
-                    .collect();
+                for e in &response.errors {
+                    self.fail(
+                        "Could not read a repository",
+                        format!("{}: {}", e.repo, e.message),
+                        cx,
+                    );
+                }
                 self.loaded = true;
                 self.relayout(cx);
             }
             // Keep what is shown; say why it may be out of date.
             Err(e) => {
-                self.status_errors = vec![format!("Could not read changes: {e}")];
+                self.fail("Could not read changes", e.to_string(), cx);
                 cx.notify();
             }
         }
@@ -849,7 +861,7 @@ impl GitPanel {
         let multi = self.repos(cx).len() > 1;
         let this = cx.entity().downgrade();
         PanelHeader::new("Git changes")
-            .when(count > 0, |h| h.count(count.to_string()))
+            .count(count.to_string())
             .actions(
                 multi
                     .then(|| {
@@ -876,26 +888,6 @@ impl GitPanel {
             )
     }
 
-    fn banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let c = cx.theme().colors.clone();
-        let message = self.status_errors.first().cloned()?;
-        Some(
-            h_flex()
-                .flex_none()
-                .gap_1()
-                .mx_2()
-                .mb_1()
-                .px_2()
-                .py_1()
-                .rounded_md()
-                .bg(c.destructive.background)
-                .text_color(c.destructive.fg)
-                .text_role(TextRole::Caption)
-                .child(div().flex_1().min_w_0().child(message))
-                .into_any_element(),
-        )
-    }
-
     /// Search and the All, Changed and Attention scope.
     fn filter_bar(&self, counts: [usize; 3], cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity().downgrade();
@@ -907,6 +899,8 @@ impl GitPanel {
             .child(SearchField::new(&self.search))
             .child(
                 SegmentedControl::new("git-filter", "Show")
+                    .chips()
+                    .size(ControlSize::Small)
                     .options([
                         SegmentOption::new("all", format!("All {}", counts[0])),
                         SegmentOption::new("changed", format!("Changed {}", counts[1])),
@@ -1022,7 +1016,7 @@ impl GitPanel {
                 .iter()
                 .find(|g| g.key == repo.worktree_group)
                 .cloned();
-            let body = self.branch_body(&repo, &facts, window, cx);
+            let body = self.branch_body(&repo, window, cx);
             let mut branch = Section::new("branch", "")
                 .header_extra(self.branch_label(&repo))
                 .auto_max_share(0.45)
@@ -1033,19 +1027,13 @@ impl GitPanel {
             }
             let mine = self.selected_changes();
             let staged = mine.iter().filter(|c| c.staged).count();
-            let count = if self.loaded {
-                mine.len() as u64
-            } else {
-                repo.change_count
-            };
-            let meta = match (count, staged) {
-                (0, _) => "none".to_string(),
-                (n, 0) => n.to_string(),
-                (n, s) => format!("{n} \u{b7} {s} staged"),
-            };
+            let meta = changes_meta(self.loaded, mine.len(), staged);
+            let mut changes = Section::new("changes", "Changes");
+            if let Some(meta) = meta {
+                changes = changes.count(meta);
+            }
             sections = sections.section(branch).section(
-                Section::new("changes", "Changes")
-                    .count(meta)
+                changes
                     .default_collapsed()
                     .min_height(6.)
                     .actions(self.changes_actions(&repo, cx))
@@ -1072,10 +1060,14 @@ impl GitPanel {
             )
             .into_any_element();
         }
-        let loaded = self.git.read(cx).snapshot().is_some_and(|s| s.loaded);
+        let (loaded, is_repo) = self
+            .git
+            .read(cx)
+            .snapshot()
+            .map_or((false, false), |s| (s.loaded, s.project_is_repo));
         let repos = self.repos(cx);
         if repos.is_empty() {
-            if !loaded {
+            if !not_a_repository(loaded, is_repo, repos.len()) {
                 return h_flex()
                     .flex_1()
                     .justify_center()
@@ -1238,12 +1230,7 @@ impl Panel for GitPanel {
 
     fn count(&self, cx: &App) -> Option<SharedString> {
         let count: u64 = self.repos(cx).iter().map(|r| r.change_count).sum();
-        let count = if count == 0 {
-            changed_files(&self.changes) as u64
-        } else {
-            count
-        };
-        (count > 0).then(|| count.to_string().into())
+        Some(count.to_string().into())
     }
 
     fn on_visibility(&mut self, visible: bool, cx: &mut Context<Self>) {
@@ -1280,7 +1267,6 @@ impl Render for GitPanel {
                 this.request(Op::Discard, keys, window, cx)
             }))
             .child(self.header(cx))
-            .children(self.banner(cx))
             .when(show_filter, |el| el.child(self.filter_bar(counts, cx)))
             .child(div().flex_1().min_h_0().child(self.body(window, cx)))
             .children(self.menu_overlay(cx))
@@ -1455,6 +1441,7 @@ fn action_buttons(
         let id = ElementId::Name(format!("git-{}-{key:?}", op.label()).into());
         let (key, panel) = (key.clone(), panel.clone());
         IconButton::new(id, icon, name)
+            .size(ControlSize::Compact)
             .disabled(busy)
             .when(on_hover, |b| b.visible_on_hover("git-row"))
             .on_click(move |_, window, cx| {
@@ -1473,6 +1460,7 @@ fn action_buttons(
             IconName::Archive,
             format!("Stash all {} changes", area.id()),
         )
+        .size(ControlSize::Compact)
         .disabled(busy)
         .on_click(move |_, _, cx| {
             cx.stop_propagation();

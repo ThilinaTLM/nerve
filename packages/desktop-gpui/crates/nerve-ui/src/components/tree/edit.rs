@@ -64,7 +64,7 @@ impl RenderOnce for EditField {
                 el.child(deferred(
                     div()
                         .absolute()
-                        .top(rems(1.375))
+                        .top(rems(1.25))
                         .left_0()
                         .elevation(Elevation::Elevated, cx)
                         .px_2()

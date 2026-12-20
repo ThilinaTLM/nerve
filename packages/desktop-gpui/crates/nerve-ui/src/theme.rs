@@ -279,6 +279,9 @@ pub struct BorderColors {
 #[derive(Clone, Copy, Debug)]
 pub struct TextColors {
     pub default: Hsla,
+    /// Resting tree and list rows: a step below `default`, which selected
+    /// rows switch to.
+    pub row: Hsla,
     pub muted: Hsla,
     pub placeholder: Hsla,
     pub disabled: Hsla,
@@ -525,6 +528,7 @@ impl Theme {
             },
             text: TextColors {
                 default: fg.into(),
+                row: fg.mix((1. + i.mixes.muted_foreground) / 2., bg).into(),
                 muted: fg.mix(i.mixes.muted_foreground, bg).into(),
                 placeholder: fg.mix(0.55, bg).into(),
                 disabled: fg.mix(0.40, bg).into(),

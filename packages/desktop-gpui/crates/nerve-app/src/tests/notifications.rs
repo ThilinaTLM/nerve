@@ -181,3 +181,15 @@ fn a_local_notice_becomes_an_unread_item_by_level() {
     with_detail.detail = "why".into();
     assert_eq!(with_detail.item(5, 1, false).detail.as_deref(), Some("why"));
 }
+
+#[test]
+fn a_repeated_local_notice_is_found_not_stacked() {
+    let notice = |detail: &str| LocalNotice {
+        level: Level::Error,
+        title: "Could not read changes".into(),
+        detail: detail.into(),
+    };
+    let held = vec![(1, notice("a"), 10), (2, notice("b"), 20)];
+    assert_eq!(duplicate_of(&held, &notice("b")), Some(1));
+    assert_eq!(duplicate_of(&held, &notice("c")), None);
+}

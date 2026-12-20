@@ -169,7 +169,12 @@ fn read_error_marker(facts: &Facts, repo: &GitRepo) -> Option<AnyElement> {
     )
 }
 
-fn branch_name(repo: &GitRepo, emphasised: bool, warning: gpui::Hsla) -> AnyElement {
+fn branch_name(
+    repo: &GitRepo,
+    emphasised: bool,
+    warning: gpui::Hsla,
+    default: gpui::Hsla,
+) -> AnyElement {
     let title = format!(
         "{}\n{}",
         repo.current_branch.as_deref().unwrap_or("detached"),
@@ -191,7 +196,7 @@ fn branch_name(repo: &GitRepo, emphasised: bool, warning: gpui::Hsla) -> AnyElem
                 .min_w_0()
                 .overflow_hidden()
                 .tooltip(Tooltip::text(title))
-                .when(emphasised, |el| el.font_weight(gpui::FontWeight::MEDIUM))
+                .when(emphasised, |el| el.text_color(default))
                 .child(
                     div()
                         .min_w(rems(if tail.is_empty() { 0. } else { 3. }))
@@ -446,14 +451,31 @@ impl GitPanel {
             .row_base(&id, !open && selected_here, focused, cx)
             .pl_2()
             .child(
-                h_flex()
+                // The expand state is a corner chevron badge on the remote icon.
+                div()
+                    .relative()
                     .flex_none()
-                    .gap_0p5()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(16.))
                     .child(remote_icon(&primary, selected_here))
                     .child(
-                        Icon::new(chevron)
-                            .size(IconSize::XSmall)
-                            .color(TextColor::Placeholder),
+                        div()
+                            .absolute()
+                            .right(px(-4.))
+                            .bottom(px(-4.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(10.))
+                            .rounded_full()
+                            .bg(cx.theme().colors.surface.chrome)
+                            .child(
+                                Icon::new(chevron)
+                                    .size(IconSize::XSmall)
+                                    .color(TextColor::Muted),
+                            ),
                     ),
             );
         row = match only
@@ -663,6 +685,7 @@ impl GitPanel {
                 repo,
                 selected,
                 cx.theme().status(Tone::Warning).fg,
+                cx.theme().colors.text.default,
             ))
             .children(read_error_marker(facts, repo))
             .when(repo.primary_worktree && group.repos.len() > 1, |el| {

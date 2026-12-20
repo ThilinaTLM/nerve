@@ -45,12 +45,14 @@ impl Notifications {
         let subscriptions = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.subscribe(&store, |this, _, notice: &LocalNotice, cx| {
-                this.local_serial += 1;
-                this.local.push((
-                    this.local_serial,
-                    notice.clone(),
-                    crate::relative_time::now_ms(),
-                ));
+                let now = crate::relative_time::now_ms();
+                match notifications::duplicate_of(&this.local, notice) {
+                    Some(ix) => this.local[ix].2 = now,
+                    None => {
+                        this.local_serial += 1;
+                        this.local.push((this.local_serial, notice.clone(), now));
+                    }
+                }
                 cx.notify();
             }),
             cx.subscribe(&store, |this, _, event, cx| match event {

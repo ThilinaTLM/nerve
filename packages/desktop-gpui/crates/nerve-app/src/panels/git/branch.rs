@@ -7,8 +7,8 @@ use nerve_client::contracts::GithubPr;
 
 use super::list::{Target, remote_icon};
 use super::remote::{
-    Act, Entry, OpState, branch_menu, compare_url, failure_detail, op_icon, op_state,
-    primary_action, repository_menu,
+    Act, Entry, OpState, branch_menu, compare_url, op_icon, op_state, primary_action,
+    repository_menu,
 };
 use super::repos::{Facts, Group, RemoteOp, failure_message, operation_of};
 use super::*;
@@ -397,26 +397,17 @@ impl GitPanel {
     pub(super) fn branch_body(
         &mut self,
         repo: &GitRepo,
-        facts: &Facts,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.ensure_picker(window, cx);
-        let c = cx.theme().colors.clone();
         let pr = self.pr_of(repo, cx);
-        let (_, failure) = failure_detail(repo, facts);
         v_flex()
             .size_full()
             .gap_1p5()
             .px_2()
             .pb_2()
             .children(self.picker.clone())
-            .children(failure.map(|text| {
-                div()
-                    .text_role(TextRole::Caption)
-                    .text_color(c.destructive.fg)
-                    .child(text)
-            }))
             .children(pr.map(|(key, pr)| {
                 let number = pr.number as u64;
                 let (open, toggle) = (cx.entity().downgrade(), cx.entity().downgrade());

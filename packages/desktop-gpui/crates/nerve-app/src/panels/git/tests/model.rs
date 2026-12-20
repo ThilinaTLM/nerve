@@ -52,7 +52,6 @@ fn files_group_by_section_like_the_web() {
         .collect();
     assert_eq!(staged.len(), 2);
     assert_eq!(unstaged, ["src/a.rs", "src/ui/b.rs", "notes.txt"]);
-    assert_eq!(changed_files(&changes), 4);
 }
 
 #[test]
@@ -371,4 +370,41 @@ fn view_modes_round_trip() {
         assert_ne!(mode.toggled(), mode);
     }
     assert_eq!(ViewMode::parse("grid"), None);
+}
+
+#[test]
+fn ignored_paths_are_not_changes() {
+    assert!(change(".", "target/", '!', '!').is_ignored());
+    assert!(!change(".", "a", 'M', ' ').is_ignored());
+    assert!(!change(".", "new", '?', '?').is_ignored());
+}
+
+#[test]
+fn changes_meta_follows_the_loaded_file_list() {
+    assert_eq!(changes_meta(false, 75, 0), None);
+    assert_eq!(changes_meta(true, 0, 0).as_deref(), Some("none"));
+    assert_eq!(changes_meta(true, 3, 0).as_deref(), Some("3"));
+    assert_eq!(
+        changes_meta(true, 3, 1).as_deref(),
+        Some("3 \u{b7} 1 staged")
+    );
+}
+
+#[test]
+fn a_superseded_refresh_is_not_an_error() {
+    let protocol = |message: &str| nerve_client::ClientError::Protocol {
+        code: "InternalError".into(),
+        message: message.into(),
+    };
+    assert!(is_superseded(&protocol("Git refresh superseded")));
+    assert!(!is_superseded(&protocol("Not a git repository")));
+    assert!(!is_superseded(&nerve_client::ClientError::Timeout));
+}
+
+#[test]
+fn not_a_repository_needs_a_finished_discovery() {
+    assert!(!not_a_repository(false, false, 0));
+    assert!(!not_a_repository(true, true, 0));
+    assert!(!not_a_repository(true, false, 2));
+    assert!(not_a_repository(true, false, 0));
 }

@@ -1201,7 +1201,11 @@ impl<K: TreeKey> TreeView<K> {
             .border_1()
             .border_color(gpui::transparent_black())
             .text_role(TextRole::Ui)
-            .text_color(c.text.default)
+            .text_color(if highlight {
+                c.text.default
+            } else {
+                c.text.row
+            })
             .when(highlight, |el| el.bg(c.ghost.selected))
             .when(is_cursor && tree_focused, |el| {
                 el.border_color(c.border.focused)

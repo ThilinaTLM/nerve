@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyBinding, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render,
-    SharedString, Styled, Subscription, Task, Window, actions, anchored, deferred, div,
+    SharedString, Styled, Subscription, Window, actions, anchored, deferred, div,
     prelude::FluentBuilder, rems,
 };
 use nerve_ui::components::tree::{
@@ -37,7 +37,6 @@ use nerve_ui::components::tree::{
 use nerve_ui::components::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
 use nerve_ui::prelude::*;
 use nerve_ui::secondary;
-use nerve_ui::style::radius;
 use nerve_ui::text_area::{NavKey, TextAreaEvent};
 
 use self::clipboard::AppClip;
@@ -50,6 +49,7 @@ use crate::actions::Dismiss;
 use crate::files::git_status::is_entry_dimmed;
 use crate::files::paths::{base_name, parent_path};
 use crate::files::{FilePath, FilesModel};
+use crate::notifications::Level;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
 use crate::store::Store;
@@ -83,7 +83,6 @@ pub fn bind_keys(cx: &mut App) {
 /// How long a created or renamed entry waits to be listed before the panel
 /// stops trying to select it.
 const SELECT_PATIENCE: Duration = Duration::from_secs(5);
-const NOTICE_TIME: Duration = Duration::from_secs(8);
 
 /// A context menu: what it acts on and where it opened.
 struct MenuState {
@@ -96,12 +95,6 @@ struct MenuState {
     /// slow).
     can_paste: bool,
     position: Point<Pixels>,
-}
-
-/// A line under the header: a failed operation, or advice.
-struct Notice {
-    text: SharedString,
-    error: bool,
 }
 
 pub struct FilesPanel {
@@ -128,8 +121,8 @@ pub struct FilesPanel {
     menu: Option<MenuState>,
     menu_focus: FocusHandle,
     more_open: bool,
-    notice: Option<Notice>,
-    _notice_timer: Option<Task<()>>,
+    /// Issues already posted: (project, message).
+    reported_issues: HashSet<(String, String)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -182,7 +175,10 @@ impl FilesPanel {
             field
         });
         let subscriptions = vec![
-            cx.observe(&files, |this, _, cx| this.sync_tree(cx)),
+            cx.observe(&files, |this, _, cx| {
+                this.report_issues(cx);
+                this.sync_tree(cx)
+            }),
             cx.subscribe_in(&tree, window, Self::on_tree_event),
             cx.subscribe_in(
                 &filter,
@@ -219,8 +215,7 @@ impl FilesPanel {
             menu: None,
             menu_focus: cx.focus_handle(),
             more_open: false,
-            notice: None,
-            _notice_timer: None,
+            reported_issues: HashSet::new(),
             _subscriptions: subscriptions,
         };
         panel.sync_tree(cx);
@@ -505,20 +500,13 @@ impl FilesPanel {
         self.sync_tree(cx);
     }
 
-    /// Says something under the header for a while.
+    /// Says something in the header notifications.
     fn say(&mut self, text: impl Into<SharedString>, error: bool, cx: &mut Context<Self>) {
-        self.notice = Some(Notice {
-            text: text.into(),
-            error,
+        let level = if error { Level::Error } else { Level::Info };
+        let text: SharedString = text.into();
+        self.store.update(cx, |store, cx| {
+            store.notify(level, "Files", text.to_string(), cx)
         });
-        self._notice_timer = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(NOTICE_TIME).await;
-            let _ = this.update(cx, |this, cx| {
-                this.notice = None;
-                cx.notify();
-            });
-        }));
-        cx.notify();
     }
 
     // ---------- context menu ----------
@@ -642,13 +630,28 @@ impl FilesPanel {
 
     // ---------- toolbar ----------
 
-    fn issues(&self, cx: &App) -> Vec<String> {
+    /// Posts what the model reports (live updates degraded, git status
+    /// failing) to the header notifications, once per project and message.
+    fn report_issues(&mut self, cx: &mut Context<Self>) {
         let files = self.files.read(cx);
-        [files.monitor_issue(), files.git_issue()]
+        let Some(project) = files.active_project().map(str::to_string) else {
+            return;
+        };
+        let issues: Vec<String> = [files.monitor_issue(), files.git_issue()]
             .into_iter()
             .flatten()
             .map(str::to_string)
-            .collect()
+            .collect();
+        for issue in issues {
+            if self
+                .reported_issues
+                .insert((project.clone(), issue.clone()))
+            {
+                self.store.update(cx, |store, cx| {
+                    store.notify(Level::Warning, "Files", issue, cx)
+                });
+            }
+        }
     }
 
     fn more_button(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -718,27 +721,12 @@ impl FilesPanel {
     }
 
     fn header(&self, has_project: bool, busy: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let issues = self.issues(cx);
         let has_expanded = self
             .files
             .read(cx)
             .cache()
             .is_some_and(|c| !c.expanded().is_empty());
         let mut actions: Vec<AnyElement> = Vec::new();
-        if !issues.is_empty() {
-            let name = format!("{}\nClick to retry.", issues.join("\n"));
-            actions.push(
-                IconButton::new("files-issues", IconName::TriangleAlert, name)
-                    .size(ControlSize::Medium)
-                    .style(ButtonStyle::Tinted(Tone::Warning))
-                    .disabled(busy)
-                    .tooltip(None)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.files.update(cx, |f, cx| f.retry_monitor(cx))
-                    }))
-                    .into_any_element(),
-            );
-        }
         actions.push(
             IconButton::new("files-filter", IconName::ListFilter, "Filter files")
                 .size(ControlSize::Medium)
@@ -781,45 +769,6 @@ impl FilesPanel {
         });
         actions.push(self.more_button(cx));
         PanelHeader::new("Files").actions(actions)
-    }
-
-    fn notice_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let notice = self.notice.as_ref()?;
-        let tone = if notice.error {
-            Tone::Destructive
-        } else {
-            Tone::Info
-        };
-        let colors = cx.theme().status(tone);
-        Some(
-            h_flex()
-                .mx_2()
-                .mb_1p5()
-                .px_2()
-                .py_1()
-                .gap_2()
-                .rounded(radius::MD)
-                .border_1()
-                .border_color(colors.border)
-                .bg(colors.background)
-                .text_role(TextRole::Caption)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_color(colors.fg)
-                        .child(notice.text.clone()),
-                )
-                .child(
-                    IconButton::new("files-notice-close", IconName::X, "Dismiss")
-                        .size(ControlSize::Small)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.notice = None;
-                            cx.notify();
-                        })),
-                )
-                .into_any_element(),
-        )
     }
 
     fn body(&self, busy: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -997,7 +946,6 @@ impl Render for FilesPanel {
                 self.filter_open
                     .then(|| div().mx_2().mb_1p5().child(SearchField::new(&self.filter))),
             )
-            .children(self.notice_line(cx))
             .child(self.body(busy, cx))
             .children(self.menu_overlay(cx))
     }

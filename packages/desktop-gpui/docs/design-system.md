@@ -85,6 +85,12 @@ Rules:
   over the centre (elevated, closed by Escape, a click outside or the
   toggle). The stored layout is untouched, so widening the window brings the
   docks back as they were.
+- Side panels show no error banners, strips or inline error lines. Operational
+  errors go to the header notifications through `Store::notify` (level, title,
+  detail; identical notices update one entry instead of stacking). Panel
+  states that are not failures, such as "Not a Git repository", setup states
+  with actions, and empty or loading screens, stay in the panel; centre tabs
+  keep inline load errors with retry.
 - Every interactive element is focusable, works from the keyboard, has an
   AccessKit role and name, and is reachable through an action with a binding.
 
@@ -166,7 +172,7 @@ resize handles.
 | `TITLE_BAR_HEIGHT`                             | 3                           | 48                |
 | `TAB_BAR_HEIGHT`                               | 2                           | 32                |
 | `STATUS_BAR_HEIGHT`                            | 1.375                       | 22                |
-| `ROW_HEIGHT`                                   | 1.375                       | 22                |
+| `ROW_HEIGHT`                                   | 1.25                        | 20                |
 | `ControlSize::{Large, Medium, Small, Compact}` | 1.75 / 1.5 / 1.375 / 1.125  | 28 / 24 / 22 / 18 |
 | `IconSize::{Large, Medium, Small, XSmall}`     | 1 / 0.875 / 0.8125 / 0.6875 | 16 / 14 / 13 / 11 |
 | `CONTENT_INSET` (transcript, composer sides)   | 1.25                        | 20                |

@@ -123,6 +123,13 @@ pub struct LocalNotice {
     pub detail: String,
 }
 
+/// The position of a held local notice with the same title and detail: a
+/// repeat (a poll or refresh failing again) updates it instead of stacking.
+pub fn duplicate_of(held: &[(u64, LocalNotice, i64)], notice: &LocalNotice) -> Option<usize> {
+    held.iter()
+        .position(|(_, n, _)| n.title == notice.title && n.detail == notice.detail)
+}
+
 /// The id prefix of local items.
 pub const LOCAL_PREFIX: &str = "local:";
 

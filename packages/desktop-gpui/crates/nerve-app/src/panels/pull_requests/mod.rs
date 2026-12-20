@@ -25,6 +25,7 @@ use crate::git_ui::pr_card::PrCard;
 use crate::github::filters::{ListOptions, Preferences, Quick, group_by_repository, quick_counts};
 use crate::github::overview::Status;
 use crate::github::{PrEvent, PrModel};
+use crate::notifications::Level;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
 use crate::store::Store;
@@ -51,7 +52,6 @@ struct View {
     refreshing: bool,
     can_refresh: bool,
     viewer: Option<String>,
-    notice: Option<String>,
 }
 
 pub struct PullRequestsPanel {
@@ -68,6 +68,8 @@ pub struct PullRequestsPanel {
     /// The row menu's merge status read, in flight.
     merge_task: Option<Task<()>>,
     visible: bool,
+    /// The overview notice already sent to the header notifications.
+    reported: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -82,7 +84,10 @@ impl PullRequestsPanel {
             area
         });
         let subscriptions = vec![
-            cx.observe(&model, |_, _, cx| cx.notify()),
+            cx.observe(&model, |this, _, cx| {
+                this.report_notice(cx);
+                cx.notify()
+            }),
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.subscribe(&model, |this, _, event: &PrEvent, cx| {
                 let PrEvent::Changed { .. } = event;
@@ -111,7 +116,21 @@ impl PullRequestsPanel {
             scroll: ScrollHandle::new(),
             merge_task: None,
             visible: false,
+            reported: None,
             _subscriptions: subscriptions,
+        }
+    }
+
+    /// Sends a failed refresh to the header notifications, once per text.
+    fn report_notice(&mut self, cx: &mut Context<Self>) {
+        let notice = self.model.read(cx).overview().notice.clone();
+        if notice != self.reported {
+            if let Some(text) = &notice {
+                self.store.update(cx, |s, cx| {
+                    s.notify(Level::Error, "Pull requests", text.clone(), cx)
+                });
+            }
+            self.reported = notice;
         }
     }
 
@@ -212,6 +231,8 @@ impl PullRequestsPanel {
             .child(SearchField::new(&self.search))
             .child(
                 SegmentedControl::new("pr-quick-filter", "Quick filter")
+                    .chips()
+                    .size(ControlSize::Small)
                     .options([
                         SegmentOption::new("all", format!("All {}", counts[0])),
                         SegmentOption::new("mine", format!("Mine {}", counts[1])),
@@ -249,6 +270,7 @@ impl PullRequestsPanel {
                     .pb_1()
                     .text_role(TextRole::Caption)
                     .text_color(c.text.muted)
+                    .child(Icon::new(IconName::GithubMark).size(IconSize::XSmall))
                     .child(
                         div()
                             .min_w_0()
@@ -398,7 +420,6 @@ impl Render for PullRequestsPanel {
                 refreshing: overview.loading || overview.refreshing,
                 can_refresh,
                 viewer: overview.viewer.clone(),
-                notice: overview.notice.clone(),
                 groups: groups
                     .into_iter()
                     .map(|g| OwnedGroup {
@@ -424,33 +445,6 @@ impl Render for PullRequestsPanel {
             view.viewer.clone(),
             cx,
         );
-        let notice = view.notice.clone().map(|text| {
-            let c = cx.theme().colors.clone();
-            h_flex()
-                .flex_none()
-                .gap_1()
-                .mx_2()
-                .mb_1()
-                .px_2()
-                .py_1()
-                .rounded_md()
-                .bg(c.destructive.background)
-                .text_color(c.destructive.fg)
-                .text_role(TextRole::Caption)
-                .child(div().flex_1().min_w_0().child(text))
-                .child(
-                    IconButton::new(
-                        "pr-retry",
-                        IconName::RotateCcw,
-                        "Retry refreshing pull requests",
-                    )
-                    .size(ControlSize::Compact)
-                    .disabled(!can_refresh)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.model.update(cx, |m, cx| m.refresh_all(cx))
-                    })),
-                )
-        });
         let body: AnyElement = if view.repository_count == 0 {
             self.note("No GitHub repositories in this project.")
         } else {
@@ -495,7 +489,6 @@ impl Render for PullRequestsPanel {
             }
         };
         root.child(header)
-            .children(notice)
             .child(body)
             .children(self.menu_overlay(cx))
             .into_any_element()

@@ -103,6 +103,12 @@ impl Change {
         repo_relative(&self.repo, &self.path)
     }
 
+    /// A gitignored path (`!`). The project status feed lists these for the
+    /// Files panel's decorations; they are not changes.
+    pub fn is_ignored(&self) -> bool {
+        self.index == '!' || self.worktree == '!'
+    }
+
     pub fn in_area(&self, area: Area) -> bool {
         match area {
             Area::Staged => self.staged,
@@ -415,14 +421,6 @@ pub fn counts(changes: &[Change]) -> HashMap<GitKey, usize> {
         }
     }
     counts
-}
-
-/// The number of files with a change, whichever section they are in.
-pub fn changed_files(changes: &[Change]) -> usize {
-    changes
-        .iter()
-        .filter(|c| Area::ALL.into_iter().any(|a| c.in_area(a)))
-        .count()
 }
 
 // ---------- expansion ----------
@@ -746,6 +744,31 @@ pub fn copy_text(paths: &[String], directory: &str, relative: bool) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// The Changes section's count text, from the same file list as the tree
+/// (the web's `GitPanel` changes meta). `None` while that list has not
+/// loaded: the repository summary's count may disagree with it, so it is
+/// never shown in its place.
+pub fn changes_meta(loaded: bool, files: usize, staged: usize) -> Option<String> {
+    loaded.then(|| match (files, staged) {
+        (0, _) => "none".to_string(),
+        (n, 0) => n.to_string(),
+        (n, s) => format!("{n} \u{b7} {s} staged"),
+    })
+}
+
+/// The daemon replaced this read with a newer one (`Git refresh superseded`,
+/// reported as an `InternalError` with no dedicated code). Not a failure.
+pub fn is_superseded(error: &nerve_client::ClientError) -> bool {
+    matches!(error, nerve_client::ClientError::Protocol { message, .. }
+        if message.contains("Git refresh superseded"))
+}
+
+/// The empty state: the project has no repository only when the daemon
+/// finished discovery and says so (not while loading, not after read errors).
+pub fn not_a_repository(loaded: bool, project_is_repo: bool, repos: usize) -> bool {
+    loaded && !project_is_repo && repos == 0
 }
 
 /// The label of an empty placeholder under `parent`.

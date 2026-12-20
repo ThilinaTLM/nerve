@@ -197,8 +197,8 @@ impl FilesModel {
             .as_deref()
     }
 
-    /// Why live updates are off, degraded or partial (the panel shows a
-    /// warning with a retry).
+    /// Why live updates are off, degraded or partial (the panel posts it to
+    /// the header notifications; the demand is re-sent as folders open).
     pub fn monitor_issue(&self) -> Option<&str> {
         self.projects
             .get(self.active.as_ref()?)?
@@ -521,12 +521,6 @@ impl FilesModel {
         self.pump_monitor(cx);
     }
 
-    /// Re-sends the monitor demand and reloads (the warning's Retry).
-    pub fn retry_monitor(&mut self, cx: &mut Context<Self>) {
-        self.sync_monitor(cx);
-        self.refresh(cx);
-    }
-
     fn pump_monitor(&mut self, cx: &mut Context<Self>) {
         let Some(job) = self.monitor.take() else {
             return;
@@ -654,13 +648,10 @@ impl FilesModel {
                         untracked: f.untracked,
                     })
                     .collect();
-                let errors: Vec<(String, String)> = response
-                    .errors
-                    .iter()
-                    .map(|e| (e.repo.clone(), e.message.clone()))
-                    .collect();
                 project.decorations = Decorations::index(&files);
-                project.git_issue = git_status::describe_status_errors(&errors);
+                // Repositories that cannot be read are reported by the
+                // daemon (bell notices); only a failed request is ours.
+                project.git_issue = None;
             }
             // Decorations are best effort: keep the last status.
             Err(e) => project.git_issue = Some(git_status::describe_status_failure(&e.to_string())),

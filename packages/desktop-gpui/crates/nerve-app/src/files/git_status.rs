@@ -170,25 +170,6 @@ pub fn is_entry_dimmed(listing_ignored: Option<bool>, decoration: Option<&Decora
     listing_ignored.unwrap_or_else(|| decoration.is_some_and(|d| d.ignored))
 }
 
-/// The note shown when Git could not read some repositories, from their
-/// `(repo, message)` pairs.
-pub fn describe_status_errors(errors: &[(String, String)]) -> Option<String> {
-    let ((repo, message), rest) = errors.split_first()?;
-    let repo = if repo == "." {
-        "the project repository"
-    } else {
-        repo
-    };
-    let more = if rest.is_empty() {
-        String::new()
-    } else {
-        format!(" (+{} more)", rest.len())
-    };
-    Some(format!(
-        "Git status is incomplete for {repo}: {message}{more}"
-    ))
-}
-
 pub fn describe_status_failure(error: &str) -> String {
     format!("Git status could not be refreshed ({error}). Showing the last known status.")
 }

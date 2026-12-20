@@ -76,14 +76,3 @@ fn the_listing_decides_dimming_before_git() {
     assert!(is_entry_dimmed(None, ignored.as_ref()));
     assert!(!is_entry_dimmed(None, None));
 }
-
-#[test]
-fn describes_status_errors() {
-    assert_eq!(describe_status_errors(&[]), None);
-    let text =
-        describe_status_errors(&[(".".into(), "boom".into()), ("sub".into(), "x".into())]).unwrap();
-    assert_eq!(
-        text,
-        "Git status is incomplete for the project repository: boom (+1 more)"
-    );
-}

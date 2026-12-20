@@ -175,7 +175,8 @@ impl RenderOnce for PrCard {
             url: pr.url.clone(),
         };
         let drag_label = SharedString::from(format!("#{} {}", pr.number, pr.title));
-        let hover = c.ghost.hover;
+        // The card is a raised surface; hover steps over it like the web's `bg-hover`.
+        let (card_bg, hover) = (c.surface.card, c.surface.card.blend(c.ghost.hover));
         let focus = c.border.focused;
         let number = pr.number;
 
@@ -383,6 +384,7 @@ impl RenderOnce for PrCard {
             .px_2p5()
             .py_2()
             .rounded(radius::MD)
+            .bg(card_bg)
             .text_role(TextRole::Ui)
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
