@@ -22,13 +22,15 @@ use std::time::Duration;
 use gpui::{
     AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
     Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, anchored, deferred, div, prelude::FluentBuilder,
+    Window, anchored, deferred, div,
 };
 use nerve_client::Client;
 use nerve_client::contracts::operations::{LaunchCancel, LaunchRestart};
-use nerve_ui::components::{ContextMenu, EmptyState, IconButton, MenuEntry, Tooltip};
+use nerve_ui::components::{
+    ButtonLike, ButtonStyle, ContextMenu, EmptyState, FloatingLayer, FloatingNotice,
+    FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, MenuEntry, Tooltip,
+};
 use nerve_ui::prelude::*;
-use nerve_ui::style::{FONT_MONO, radius};
 use serde_json::json;
 
 use crate::launches::LaunchModel;
@@ -317,94 +319,83 @@ impl LaunchOutputPane {
 
     // ---------- rendering ----------
 
-    fn header(&self, shown: &Shown, cx: &mut Context<Self>) -> AnyElement {
+    /// The floating controls: run (status, time, history) and Restart, Stop
+    /// or Force kill, as the web's `LaunchRunDock`. The command is in the
+    /// tab's tooltip.
+    fn controls(&self, shown: &Shown, cx: &mut Context<Self>) -> FloatingToolbar {
         let c = cx.theme().colors.clone();
         let run = &shown.run;
         let runs = entry::entry_runs(self.launches.read(cx).launches(), &self.entry).len();
         let elapsed = status::elapsed_ms(run, chrono::Utc::now()).map(status::format_elapsed);
-        let started = run_time_label(&run.started_at);
         let busy = self.busy.is_some();
+        let mut facts = vec![run_time_label(&run.started_at)];
+        facts.extend(elapsed);
+        facts.extend(status::exit_label(run));
+        let facts: SharedString = facts.join(" \u{b7} ").into();
 
-        let when = h_flex()
-            .id("launch-run")
-            .flex_none()
-            .gap_1()
-            .px_1()
-            .h(ControlSize::Compact.height())
-            .rounded(radius::SM)
-            .child(status::status_glyph(run.status))
-            .child(started)
-            .when(runs > 1, |el| {
-                el.cursor_pointer()
-                    .hover(|s| s.bg(c.surface.card))
-                    .child(Icon::new(IconName::ChevronDown).size(IconSize::XSmall))
-                    .tooltip(Tooltip::text("Run history"))
-                    .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
-                        this.history = Some(event.position());
-                        cx.notify();
-                    }))
-            })
-            .when(runs <= 1, |el| {
-                el.tooltip(Tooltip::text(run.status.label()))
-            });
+        let when: AnyElement = if runs > 1 {
+            ButtonLike::new("launch-run", "Run history")
+                .style(ButtonStyle::Ghost)
+                .size(ControlSize::Small)
+                .tooltip("Run history", None)
+                .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
+                    this.history = Some(event.position());
+                    cx.notify();
+                }))
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .child(status::status_glyph(run.status))
+                        .child(div().text_color(c.text.default).child(facts))
+                        .child(Icon::new(IconName::ChevronDown).size(IconSize::XSmall)),
+                )
+                .into_any_element()
+        } else {
+            h_flex()
+                .id("launch-run")
+                .h(ControlSize::Small.height())
+                .px_1p5()
+                .gap_1()
+                .text_role(TextRole::Ui)
+                .text_color(c.text.default)
+                .child(status::status_glyph(run.status))
+                .child(facts)
+                .tooltip(Tooltip::text(run.status.label()))
+                .into_any_element()
+        };
 
-        let controls = h_flex()
-            .flex_none()
-            .gap_0p5()
-            .child(
-                IconButton::new("launch-restart", IconName::RotateCw, "Restart launch")
+        let mut actions = FloatingToolbarGroup::new();
+        if run.status == LaunchStatus::Stopping {
+            actions = actions.child(
+                FloatingToolbarButton::new("launch-kill", "Force kill launch")
+                    .icon(IconName::Skull)
+                    .destructive()
+                    .disabled(busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel(true, cx))),
+            );
+        } else {
+            actions = actions.child(
+                FloatingToolbarButton::new("launch-restart", "Restart launch")
+                    .icon(IconName::RotateCw)
                     .disabled(busy)
                     .on_click(cx.listener(|this, _, _, cx| this.restart(cx))),
-            )
-            .when(run.status == LaunchStatus::Stopping, |el| {
-                el.child(
-                    IconButton::new("launch-kill", IconName::Skull, "Force kill launch")
-                        .disabled(busy)
-                        .on_click(cx.listener(|this, _, _, cx| this.cancel(true, cx))),
-                )
-            })
-            .when(
-                matches!(
-                    run.status,
-                    LaunchStatus::Starting | LaunchStatus::Running | LaunchStatus::Ready
-                ),
-                |el| {
-                    el.child(
-                        IconButton::new("launch-stop", IconName::Square, "Stop launch")
-                            .disabled(busy)
-                            .on_click(cx.listener(|this, _, _, cx| this.cancel(false, cx))),
-                    )
-                },
             );
-
-        h_flex()
-            .flex_none()
-            .gap_2()
-            .px_2()
-            .py_1()
-            .border_b_1()
-            .border_color(c.border.default)
-            .text_role(TextRole::Ui)
-            .text_color(c.text.muted)
-            .child(when)
-            .child(
-                div()
-                    .id("launch-command")
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_family(FONT_MONO)
-                    .text_color(c.text.default)
-                    .child(run.command.clone())
-                    .tooltip(Tooltip::text(run.command.clone())),
-            )
-            .children(elapsed.map(|e| div().flex_none().child(e)))
-            .children(
-                status::exit_label(run)
-                    .map(|label| div().flex_none().text_color(c.destructive.fg).child(label)),
-            )
-            .child(controls)
-            .into_any_element()
+            if matches!(
+                run.status,
+                LaunchStatus::Starting | LaunchStatus::Running | LaunchStatus::Ready
+            ) {
+                actions = actions.child(
+                    FloatingToolbarButton::new("launch-stop", "Stop launch")
+                        .icon(IconName::Square)
+                        .destructive()
+                        .disabled(busy)
+                        .on_click(cx.listener(|this, _, _, cx| this.cancel(false, cx))),
+                );
+            }
+        }
+        FloatingToolbar::new("launch-controls", "Launch controls")
+            .group(FloatingToolbarGroup::new().child(when))
+            .group(actions)
     }
 
     fn history_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -474,23 +465,30 @@ impl Render for LaunchOutputPane {
                 .into_any_element();
         };
         let view = shown.view.clone();
-        let header = self.header(shown, cx);
-        v_flex()
+        let mut layer = FloatingLayer::new()
+            // Room for the log's scrollbar lane.
+            .top_end(div().pr_2().child(self.controls(shown, cx)));
+        if let Some(error) = self.error.clone() {
+            let this = cx.entity().downgrade();
+            layer = layer.top_start(
+                FloatingNotice::new("launch-error", error)
+                    .warning()
+                    .on_dismiss(move |_, _, cx| {
+                        let _ = this.update(cx, |pane, cx| {
+                            pane.error = None;
+                            cx.notify();
+                        });
+                    }),
+            );
+        }
+        div()
             .id("launch-output")
+            .relative()
             .flex_1()
             .min_h_0()
             .bg(c.surface.editor)
-            .child(header)
-            .children(self.error.clone().map(|e| {
-                div()
-                    .flex_none()
-                    .px_2()
-                    .py_1()
-                    .text_role(TextRole::Ui)
-                    .text_color(c.destructive.fg)
-                    .child(e)
-            }))
-            .child(div().flex_1().min_h_0().child(view))
+            .child(div().size_full().child(view))
+            .child(layer)
             .children(self.history_menu(cx))
             .into_any_element()
     }

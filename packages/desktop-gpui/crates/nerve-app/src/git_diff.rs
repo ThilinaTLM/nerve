@@ -76,7 +76,7 @@ impl GitDiffPane {
         let git = store.read(cx).git.clone();
         let subscriptions = vec![
             cx.subscribe(&view, |this, _, event: &DiffViewEvent, cx| {
-                let DiffViewEvent::Retry = event;
+                let DiffViewEvent::Retry = event else { return };
                 this.load(cx);
             }),
             cx.subscribe(&git, |this, _, event: &GitEvent, cx| {

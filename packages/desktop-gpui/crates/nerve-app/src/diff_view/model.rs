@@ -85,6 +85,8 @@ pub struct DiffModel {
     pub original: String,
     pub modified: String,
     pub lines: Vec<Line>,
+    /// Changed byte ranges inside paired changed lines, by line index.
+    pub words: std::collections::HashMap<usize, Vec<Range<usize>>>,
     pub additions: usize,
     pub deletions: usize,
 }
@@ -146,10 +148,12 @@ impl DiffModel {
                 range: start..start + trim_eol(&text[start..end]).len(),
             });
         }
+        let words = super::words::pair_words(&lines, &original, &modified);
         Some(DiffModel {
             original,
             modified,
             lines,
+            words,
             additions,
             deletions,
         })

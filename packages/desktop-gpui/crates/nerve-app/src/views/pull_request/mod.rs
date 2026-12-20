@@ -143,7 +143,7 @@ impl PullRequestPane {
                 }
             }),
             cx.subscribe(&diff_view, |this, _, event: &DiffViewEvent, cx| {
-                let DiffViewEvent::Retry = event;
+                let DiffViewEvent::Retry = event else { return };
                 if let Some(path) = this.selected_file.clone() {
                     this.load_diff(&path, false, cx);
                 }

@@ -2,39 +2,52 @@
 //! diffs (`git.file.diff.get`) and the PR Files tab (`github.pr.file.diff.get`)
 //! both hand it an original and a modified text via [`DiffState`]; the view
 //! diffs them by line ([`model`]), folds unchanged stretches, and draws the
-//! rows in a fixed-height `uniform_list` with line-number gutters, status
-//! tinted rows and syntax colours inside the highlight budget.
+//! rows in a fixed-height `uniform_list` in the code editor's look: mono
+//! font, line height, muted line numbers, status tints, word-level changes
+//! ([`words`]) and the editor's unbudgeted syntax highlighter
+//! (`code_syntax.rs`, parsed once per side).
 //!
-//! Like the web's `CodeDiffView`: previous/next change, unified or split
-//! layout (remembered), folded unchanged lines that expand on click.
+//! Its controls float over the rows ([`chrome`]): path and `+N −M` at the top
+//! start; previous/next change, Unified/Split, Find, Open file and More at the
+//! top end. Text selects per row and side ([`select`]).
 
+mod chrome;
 pub mod model;
+mod select;
+mod words;
 
 use std::collections::HashSet;
+use std::ops::Range;
+use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, EventEmitter, InteractiveElement, IntoElement,
-    ParentElement, Render, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
-    StyledText, Task, TextRun, UniformListScrollHandle, Window, div, prelude::FluentBuilder, rems,
-    uniform_list,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render,
+    ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription,
+    Task, UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder, rems, uniform_list,
 };
 use nerve_ui::components::{
-    EmptyState, IconButton, ScrollbarExt, SegmentOption, SegmentedControl, SyntaxSpans, code_runs,
+    EmptyState, FloatingLayer, FloatingNotice, ScrollbarExt, SyntaxSpans, code_runs,
 };
 use nerve_ui::icon::IconName;
-use nerve_ui::label::{Label, TextColor};
 use nerve_ui::prelude::*;
-use nerve_ui::style::{FONT_MONO, TextRole};
-use nerve_ui::theme::Tone;
+use nerve_ui::selection::{
+    Pointer, PointerHandler, PointerLayer, RowScope, Selectable, SourceMap, TextKind, TextSlot,
+};
+use nerve_ui::style::TextRole;
+use nerve_ui::text_area::{TextArea, TextAreaEvent};
 
+use crate::code_syntax::TreeSitterSyntax;
 use crate::local_storage::LocalStorage;
 use crate::markdown::highlight;
 
 pub use self::model::{DiffContent, Layout};
 use self::model::{DiffModel, LineKind, Row, Side, line_spans};
+use self::select::SelectState;
 
 const LAYOUT_KEY: &str = "diff.layout";
-const LINE_HEIGHT: gpui::Rems = TextRole::Code.line_height();
+/// The code editor's line height.
+const LINE_HEIGHT: gpui::Rems = rems(1.25);
 
 /// What a source tells the view.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,6 +75,10 @@ pub struct DiffInput {
 pub enum DiffViewEvent {
     /// The Retry button of the error state.
     Retry,
+    /// The Open file button: open the file at `line` (1-based, in the
+    /// modified text), the change the arrows last went to.
+    #[allow(dead_code, reason = "the shell wires it to file tabs")]
+    OpenFile { line: u32 },
 }
 
 impl EventEmitter<DiffViewEvent> for DiffView {}
@@ -80,7 +97,6 @@ enum Shown {
 
 struct Loaded {
     path: String,
-    lang: Option<&'static str>,
     model: DiffModel,
     rows: Vec<Row>,
     /// Row indices where a run of changes starts.
@@ -88,6 +104,19 @@ struct Loaded {
     /// The row with the longest text, to size the unified width.
     widest: usize,
     number_width: usize,
+    /// Syntax spans of the original and modified texts, once parsed.
+    spans: [Option<SyntaxSpans>; 2],
+}
+
+/// The find panel's state.
+struct Find {
+    input: Entity<TextArea>,
+    open: bool,
+    /// Search the original side too.
+    both: bool,
+    /// `(line index, byte range in the line)`, in line order.
+    matches: Vec<(usize, Range<usize>)>,
+    current: Option<usize>,
 }
 
 pub struct DiffView {
@@ -101,6 +130,21 @@ pub struct DiffView {
     refresh_error: Option<SharedString>,
     scroll: UniformListScrollHandle,
     task: Option<Task<()>>,
+    highlight_task: Option<Task<()>>,
+    select: SelectState,
+    find: Find,
+    /// The More menu's position.
+    menu: Option<Point<Pixels>>,
+    /// Whether the owner handles [`DiffViewEvent::OpenFile`].
+    can_open: bool,
+    focus: FocusHandle,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Focusable for DiffView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
 }
 
 impl DiffView {
@@ -109,6 +153,13 @@ impl DiffView {
             Some("split") => Layout::Split,
             _ => Layout::Unified,
         };
+        let input = cx.new(|cx| TextArea::new(cx).single_line(true).placeholder("Find"));
+        let subscription = cx.subscribe(&input, |this, _, event: &TextAreaEvent, cx| match event {
+            TextAreaEvent::Changed => this.search(cx),
+            TextAreaEvent::Submit => this.step_match(true, cx),
+            TextAreaEvent::SubmitBackward => this.step_match(false, cx),
+            _ => {}
+        });
         Self {
             id: id.into(),
             shown: Shown::None,
@@ -118,7 +169,28 @@ impl DiffView {
             refresh_error: None,
             scroll: UniformListScrollHandle::new(),
             task: None,
+            highlight_task: None,
+            select: SelectState::new(),
+            find: Find {
+                input,
+                open: false,
+                both: false,
+                matches: Vec::new(),
+                current: None,
+            },
+            menu: None,
+            can_open: false,
+            focus: cx.focus_handle(),
+            _subscriptions: vec![subscription],
         }
+    }
+
+    /// Shows the Open file button; the owner handles
+    /// [`DiffViewEvent::OpenFile`].
+    #[allow(dead_code, reason = "the shell wires it to file tabs")]
+    pub fn set_can_open_file(&mut self, can_open: bool, cx: &mut Context<Self>) {
+        self.can_open = can_open;
+        cx.notify();
     }
 
     /// Shows `state`. The same text keeps the scroll position and unfolded
@@ -176,9 +248,13 @@ impl DiffView {
 
     fn show(&mut self, shown: Shown, cx: &mut Context<Self>) {
         self.task = None;
+        self.highlight_task = None;
         self.shown = shown;
         self.expanded.clear();
         self.cursor = None;
+        self.select.clear();
+        self.find.matches.clear();
+        self.find.current = None;
         cx.notify();
     }
 
@@ -203,26 +279,60 @@ impl DiffView {
             },
             Some(model) => {
                 let lang = highlight::language_for_path(&path);
+                let (original, modified) = (model.original.clone(), model.modified.clone());
                 self.shown = Shown::Diff(Box::new(Loaded {
                     path,
-                    lang,
                     number_width: model.number_width(),
                     model,
                     rows: Vec::new(),
                     changes: Vec::new(),
                     widest: 0,
+                    spans: [None, None],
                 }));
                 if !same_file {
                     self.expanded.clear();
                     self.cursor = None;
                 }
+                self.select.clear();
                 self.relayout();
+                self.search(cx);
+                self.highlight(lang, original, modified, cx);
                 cx.notify();
                 return;
             }
         };
+        self.highlight_task = None;
         self.shown = shown;
         cx.notify();
+    }
+
+    /// Parses both texts once, off the UI thread, then repaints with colours.
+    fn highlight(
+        &mut self,
+        lang: Option<&'static str>,
+        original: String,
+        modified: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(lang) = lang else {
+            self.highlight_task = None;
+            return;
+        };
+        self.highlight_task = Some(cx.spawn(async move |this, cx| {
+            let executor = cx.background_executor().clone();
+            let spans = cx
+                .background_spawn(async move {
+                    let parse = async |text: String| spans_of(lang, &text, &executor).await;
+                    [parse(original).await, parse(modified).await]
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if let Shown::Diff(loaded) = &mut this.shown {
+                    loaded.spans = spans;
+                    cx.notify();
+                }
+            });
+        }));
     }
 
     fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
@@ -234,12 +344,14 @@ impl DiffView {
         };
         LocalStorage::set(cx, LAYOUT_KEY, name);
         self.cursor = None;
+        self.select.clear();
         self.relayout();
         cx.notify();
     }
 
     /// Rebuilds the rows after the layout or the unfolded set changed.
     fn relayout(&mut self) {
+        self.select.clear();
         let Shown::Diff(loaded) = &mut self.shown else {
             return;
         };
@@ -265,6 +377,25 @@ impl DiffView {
         cx.notify();
     }
 
+    /// Expands every folded stretch, or folds them all again.
+    fn toggle_expand_all(&mut self, cx: &mut Context<Self>) {
+        let Shown::Diff(loaded) = &self.shown else {
+            return;
+        };
+        if self.expanded.is_empty() {
+            self.expanded = loaded
+                .model
+                .folds()
+                .into_iter()
+                .map(|(from, _)| from)
+                .collect();
+        } else {
+            self.expanded.clear();
+        }
+        self.relayout();
+        cx.notify();
+    }
+
     fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
         let Shown::Diff(loaded) = &self.shown else {
             return;
@@ -285,132 +416,241 @@ impl DiffView {
         cx.notify();
     }
 
+    /// The line to open in the file: the modified-text line of the current
+    /// change (the first one before any arrow press).
+    fn open_line(&self) -> u32 {
+        let Shown::Diff(loaded) = &self.shown else {
+            return 1;
+        };
+        let row = loaded.changes.get(self.cursor.unwrap_or(0)).copied();
+        let first = row.and_then(|r| match loaded.rows.get(r)? {
+            Row::Line(i) => Some(*i),
+            Row::Pair(l, r) => l.or(*r),
+            Row::Fold { .. } => None,
+        });
+        let lines = &loaded.model.lines;
+        first
+            .and_then(|i| lines[i..].iter().find_map(|l| l.new))
+            .or_else(|| lines.iter().rev().find_map(|l| l.new))
+            .unwrap_or(1)
+    }
+
+    // ---------- find ----------
+
+    fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find.open = true;
+        self.select.clear();
+        let handle = self.find.input.read(cx).focus_handle_ref().clone();
+        self.find.input.update(cx, |i, cx| i.select_all_text(cx));
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find.open = false;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn search(&mut self, cx: &mut Context<Self>) {
+        let query = self.find.input.read(cx).text().to_ascii_lowercase();
+        self.find.matches.clear();
+        self.find.current = None;
+        if let Shown::Diff(loaded) = &self.shown
+            && !query.is_empty()
+        {
+            for (ix, line) in loaded.model.lines.iter().enumerate() {
+                if line.side == Side::Original && !self.find.both {
+                    continue;
+                }
+                for range in words::find_ranges(loaded.model.text(line), &query) {
+                    self.find.matches.push((ix, range));
+                }
+            }
+            if !self.find.matches.is_empty() {
+                self.find.current = Some(0);
+                self.reveal_match(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn step_match(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let count = self.find.matches.len();
+        if count == 0 {
+            return;
+        }
+        self.find.current = Some(match (self.find.current, forward) {
+            (None, true) => 0,
+            (None, false) => count - 1,
+            (Some(c), true) => (c + 1) % count,
+            (Some(c), false) => (c + count - 1) % count,
+        });
+        self.reveal_match(cx);
+        cx.notify();
+    }
+
+    /// Scrolls to the current match, unfolding the stretch it is in.
+    fn reveal_match(&mut self, _cx: &mut Context<Self>) {
+        let Some((line, _)) = self.find.current.and_then(|c| self.find.matches.get(c)) else {
+            return;
+        };
+        let line = *line;
+        let Shown::Diff(loaded) = &self.shown else {
+            return;
+        };
+        if let Some((from, _)) = loaded
+            .model
+            .folds()
+            .into_iter()
+            .find(|(from, to)| (*from..*to).contains(&line))
+            && !self.expanded.contains(&from)
+        {
+            self.expanded.insert(from);
+            self.relayout();
+        }
+        let Shown::Diff(loaded) = &self.shown else {
+            return;
+        };
+        let row = loaded.rows.iter().position(|row| match row {
+            Row::Line(i) => *i == line,
+            Row::Pair(l, r) => *l == Some(line) || *r == Some(line),
+            Row::Fold { .. } => false,
+        });
+        if let Some(row) = row {
+            self.scroll
+                .scroll_to_item(row.saturating_sub(3), ScrollStrategy::Top);
+        }
+    }
+
+    // ---------- selection ----------
+
+    fn pointer(&mut self, event: Pointer, cx: &mut Context<Self>) -> bool {
+        let (consumed, changed) = self.select.pointer(event, self.layout == Layout::Split);
+        if changed {
+            cx.notify();
+        }
+        consumed
+    }
+
+    /// The text of the selection: the lines of the selected side.
+    fn selected_text(&self) -> Option<String> {
+        let range = self.select.range()?;
+        let Shown::Diff(loaded) = &self.shown else {
+            return None;
+        };
+        let side = self.select.side;
+        let mut rows = Vec::new();
+        for ix in range.start.row..=range.end.row {
+            let line = match loaded.rows.get(ix)? {
+                Row::Line(i) => Some(*i),
+                Row::Pair(l, r) => [l, r][side].as_ref().copied(),
+                Row::Fold { .. } => None,
+            };
+            if let Some(line) = line {
+                rows.push((ix, loaded.model.text(&loaded.model.lines[line])));
+            }
+        }
+        let text = select::assemble(&rows, &range);
+        (!text.is_empty()).then_some(text)
+    }
+
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let key = &event.keystroke;
+        let m = &key.modifiers;
+        let command = (m.platform || m.control) && !m.alt && !m.shift;
+        if command && key.key == "c" {
+            if let Some(text) = self.selected_text() {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                cx.stop_propagation();
+            }
+        } else if command && key.key == "f" {
+            self.open_find(window, cx);
+            cx.stop_propagation();
+        } else if key.key == "escape" && !m.modified() {
+            if self.select.clear() {
+                cx.notify();
+            } else if self.find.open {
+                self.close_find(window, cx);
+            }
+        }
+    }
+
     // ---------- rendering ----------
 
-    fn toolbar(&self, loaded: &Loaded, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = cx.theme().colors.clone();
-        let none = loaded.changes.is_empty();
-        let layout = if self.layout == Layout::Split {
-            "split"
-        } else {
-            "unified"
+    /// The code of one line: syntax colours, word-level changes, find
+    /// matches; joined to the selection of `host` when given.
+    fn text_of(
+        &self,
+        loaded: &Loaded,
+        ix: usize,
+        selectable: Option<(usize, usize)>,
+        cx: &App,
+    ) -> AnyElement {
+        let c = &cx.theme().colors;
+        let line = &loaded.model.lines[ix];
+        let text = loaded.model.text(line);
+        if text.is_empty() {
+            return div().into_any_element();
+        }
+        let spans = match line.side {
+            Side::Original => &loaded.spans[0],
+            Side::Modified => &loaded.spans[1],
         };
-        h_flex()
-            .flex_none()
-            .h(rems(2.))
-            .px_3()
-            .gap_2()
-            .items_center()
-            .border_b_1()
-            .border_color(c.border.default)
-            .child(
-                Label::new(SharedString::from(loaded.path.clone()))
-                    .color(TextColor::Muted)
-                    .truncate(),
-            )
-            .child(div().flex_1())
-            .child(
-                h_flex()
-                    .gap_1()
-                    .flex_none()
-                    .child(
-                        Label::new(format!("+{}", loaded.model.additions))
-                            .color(TextColor::Status(Tone::Success)),
-                    )
-                    .child(
-                        Label::new(format!("\u{2212}{}", loaded.model.deletions))
-                            .color(TextColor::Status(Tone::Destructive)),
-                    ),
-            )
-            .child(
-                IconButton::new(
-                    SharedString::from(format!("{}-prev", self.id)),
-                    IconName::ChevronUp,
-                    "Previous change",
+        let own = spans
+            .as_ref()
+            .map(|all| line_spans(all, &line.range))
+            .unwrap_or_default();
+        let mut runs = code_runs(text, &own, cx);
+        if let Some(ranges) = loaded.model.words.get(&ix) {
+            let tint = match line.kind {
+                LineKind::Added => c.success.fg.opacity(0.3),
+                _ => c.destructive.fg.opacity(0.3),
+            };
+            runs = words::with_background(runs, ranges, tint);
+        }
+        let first = self.find.matches.partition_point(|(l, _)| *l < ix);
+        let found: Vec<(Range<usize>, bool)> = self.find.matches[first..]
+            .iter()
+            .enumerate()
+            .take_while(|(_, (l, _))| *l == ix)
+            .map(|(k, (_, r))| (r.clone(), self.find.current == Some(first + k)))
+            .collect();
+        for (range, current) in found {
+            let tint = c.warning.fg.opacity(if current { 0.7 } else { 0.35 });
+            runs = words::with_background(runs, &[range], tint);
+        }
+        let styled = StyledText::new(SharedString::from(text.to_string())).with_runs(runs);
+        match selectable {
+            Some((side, row)) => {
+                let layout = styled.layout().clone();
+                Selectable::new(
+                    styled.into_any_element(),
+                    layout,
+                    TextSlot {
+                        scope: RowScope {
+                            host: self.select.hosts[side].clone(),
+                            row,
+                        },
+                        slot: 0,
+                    },
+                    TextKind::Code,
+                    text.to_string(),
+                    SourceMap::identity(text.len(), 0),
                 )
-                .disabled(none)
-                .on_click(cx.listener(|this, _, _, cx| this.step(false, cx))),
-            )
-            .child(
-                IconButton::new(
-                    SharedString::from(format!("{}-next", self.id)),
-                    IconName::ChevronDown,
-                    "Next change",
-                )
-                .disabled(none)
-                .on_click(cx.listener(|this, _, _, cx| this.step(true, cx))),
-            )
-            .child({
-                let view = cx.entity();
-                SegmentedControl::new(
-                    SharedString::from(format!("{}-layout", self.id)),
-                    "Diff layout",
-                )
-                .options([
-                    SegmentOption::new("unified", "Unified"),
-                    SegmentOption::new("split", "Split"),
-                ])
-                .selected(Some(layout))
-                .on_select(move |id, _, cx| {
-                    let layout = if id.as_ref() == "split" {
-                        Layout::Split
-                    } else {
-                        Layout::Unified
-                    };
-                    view.update(cx, |this, cx| this.set_layout(layout, cx));
-                })
-            })
+                .into_any_element()
+            }
+            None => styled.into_any_element(),
+        }
     }
 
-    /// The highlighted spans of each text; `None` while computing or over
-    /// the highlight budget.
-    fn spans(&self, loaded: &Loaded, cx: &App) -> (Option<SyntaxSpans>, Option<SyntaxSpans>) {
-        let Some(lang) = loaded.lang else {
-            return (None, None);
-        };
-        (
-            highlight::highlighted(&loaded.model.original, lang, cx),
-            highlight::highlighted(&loaded.model.modified, lang, cx),
-        )
-    }
-
-    fn rows(&mut self, range: std::ops::Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn rows(&mut self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Shown::Diff(loaded) = &self.shown else {
             return Vec::new();
         };
-        let spans = self.spans(loaded, cx);
         let c = cx.theme().colors.clone();
-        let plain = c.syntax.plain;
         let digits = loaded.number_width;
         let cursor_row = self.cursor.and_then(|i| loaded.changes.get(i)).copied();
-        let text_of = |ix: usize, cx: &App| -> AnyElement {
-            let line = &loaded.model.lines[ix];
-            let text = loaded.model.text(line);
-            if text.is_empty() {
-                return div().into_any_element();
-            }
-            let side_spans = match line.side {
-                Side::Original => &spans.0,
-                Side::Modified => &spans.1,
-            };
-            let runs: Vec<TextRun> = match side_spans {
-                Some(all) => code_runs(text, &line_spans(all, &line.range), cx),
-                None => vec![TextRun {
-                    len: text.len(),
-                    font: gpui::Font {
-                        family: FONT_MONO.into(),
-                        ..Default::default()
-                    },
-                    color: plain,
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                }],
-            };
-            StyledText::new(SharedString::from(text.to_string()))
-                .with_runs(runs)
-                .into_any_element()
-        };
         let number = |n: Option<u32>| {
             div()
                 .flex_none()
@@ -436,7 +676,8 @@ impl DiffView {
                     .id(SharedString::from(format!("{}-row-{ix}", self.id)))
                     .h(LINE_HEIGHT)
                     .min_w_full()
-                    .items_center();
+                    .items_center()
+                    .when(cursor_row == Some(ix), |d| d.bg(c.ghost.hover));
                 match loaded.rows[ix] {
                     Row::Fold { from, to } => base
                         .w_full()
@@ -453,9 +694,6 @@ impl DiffView {
                         let line = &loaded.model.lines[i];
                         let (mark, mark_color) = marker(line.kind);
                         base.when_some(tint(line.kind), |d, bg| d.bg(bg))
-                            .when(cursor_row == Some(ix), |d| {
-                                d.border_l_2().border_color(c.text.accent)
-                            })
                             .child(number(line.old))
                             .child(number(line.new))
                             .child(
@@ -465,7 +703,12 @@ impl DiffView {
                                     .text_color(mark_color)
                                     .child(mark),
                             )
-                            .child(div().whitespace_nowrap().pr_3().child(text_of(i, cx)))
+                            .child(div().whitespace_nowrap().pr_3().child(self.text_of(
+                                loaded,
+                                i,
+                                Some((0, ix)),
+                                cx,
+                            )))
                             .into_any_element()
                     }
                     Row::Pair(l, r) => {
@@ -482,16 +725,18 @@ impl DiffView {
                                     let line = &loaded.model.lines[i];
                                     el.when_some(tint(line.kind), |d, bg| d.bg(bg))
                                         .child(number(if left { line.old } else { line.new }))
-                                        .child(
-                                            div().whitespace_nowrap().pr_2().child(text_of(i, cx)),
-                                        )
+                                        .child(div().whitespace_nowrap().pr_2().child(
+                                            self.text_of(
+                                                loaded,
+                                                i,
+                                                Some((usize::from(!left), ix)),
+                                                cx,
+                                            ),
+                                        ))
                                 }
                             }
                         };
                         base.w_full()
-                            .when(cursor_row == Some(ix), |d| {
-                                d.border_l_2().border_color(c.text.accent)
-                            })
                             .child(half(l, true))
                             .child(half(r, false))
                             .into_any_element()
@@ -502,13 +747,38 @@ impl DiffView {
     }
 }
 
+/// The syntax spans of `text`, waiting for a background parse to finish.
+async fn spans_of(
+    lang: &str,
+    text: &str,
+    executor: &gpui::BackgroundExecutor,
+) -> Option<SyntaxSpans> {
+    use nerve_ui::code_editor::{CodeSyntax, Rope};
+    let mut syntax = TreeSitterSyntax::new(lang)?;
+    let rope = Rope::from(text);
+    syntax.reset(&rope);
+    let busy = syntax.busy();
+    while busy.load(std::sync::atomic::Ordering::Acquire) {
+        executor.timer(std::time::Duration::from_millis(10)).await;
+    }
+    Some(syntax.runs(0..text.len()).into())
+}
+
 impl Render for DiffView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
-        let root = v_flex().size_full().min_h_0().bg(c.surface.editor);
+        let root = div()
+            .id(self.id.clone())
+            .relative()
+            .size_full()
+            .min_h_0()
+            .bg(c.surface.editor)
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event, window, cx| this.key_down(event, window, cx)));
         let message = |icon: IconName, title: SharedString, detail: SharedString| {
             EmptyState::new(title, detail).icon(icon).into_any_element()
         };
+        let mut layer = FloatingLayer::new();
         let body: AnyElement = match &self.shown {
             Shown::None => message(IconName::FileCode, "No diff selected".into(), "".into()),
             Shown::Loading => message(IconName::LoaderCircle, "Loading diff".into(), "".into()),
@@ -525,6 +795,8 @@ impl Render for DiffView {
                 detail,
             } => message(*icon, title.clone(), detail.clone()),
             Shown::Diff(loaded) => {
+                layer = self.chrome(loaded, layer, cx);
+                self.select.sync_hosts();
                 let mut list = uniform_list(
                     SharedString::from(format!("{}-rows", self.id)),
                     loaded.rows.len(),
@@ -533,7 +805,8 @@ impl Render for DiffView {
                 .track_scroll(&self.scroll)
                 .size_full()
                 .text_role(TextRole::Code)
-                .font_mono();
+                .font_mono()
+                .line_height(LINE_HEIGHT);
                 if self.layout == Layout::Unified {
                     list = list
                         .with_horizontal_sizing_behavior(
@@ -541,37 +814,49 @@ impl Render for DiffView {
                         )
                         .with_width_from_item(Some(loaded.widest));
                 }
-                v_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(self.toolbar(loaded, cx))
+                let handler: PointerHandler = {
+                    let view = cx.entity().downgrade();
+                    Rc::new(move |event, _, cx| {
+                        view.update(cx, |this, cx| this.pointer(event, cx))
+                            .unwrap_or(false)
+                    })
+                };
+                let (bounds, second) = (self.select.bounds.clone(), self.select.hosts[1].clone());
+                let rows = div()
+                    .size_full()
                     .child(
-                        div()
-                            .id(SharedString::from(format!("{}-body", self.id)))
-                            .relative()
-                            .flex_1()
-                            .min_h_0()
-                            .child(list)
-                            .vertical_scrollbar(
-                                SharedString::from(format!("{}-scrollbar", self.id)),
-                                &self.scroll,
-                            ),
+                        canvas(
+                            move |b, _, _| bounds.set(b),
+                            move |_, _, _, _| second.begin_frame(),
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+                    .child(list);
+                div()
+                    .id(SharedString::from(format!("{}-body", self.id)))
+                    .relative()
+                    .size_full()
+                    .on_mouse_down(
+                        gpui::MouseButton::Left,
+                        cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)),
+                    )
+                    .child(PointerLayer::new(rows, handler).host(self.select.hosts[0].clone()))
+                    .vertical_scrollbar(
+                        SharedString::from(format!("{}-scrollbar", self.id)),
+                        &self.scroll,
                     )
                     .into_any_element()
             }
         };
-        root.child(div().flex_1().min_h_0().flex().flex_col().child(body))
-            .when_some(self.refresh_error.clone(), |d, error| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .px_3()
-                        .py_2()
-                        .border_t_1()
-                        .border_color(c.border.default)
-                        .text_color(c.destructive.fg)
-                        .child(format!("Refresh failed: {error}")),
-                )
-            })
+        if let Some(error) = self.refresh_error.clone() {
+            layer = layer.bottom_start(
+                FloatingNotice::new("diff-refresh-error", format!("Refresh failed: {error}"))
+                    .warning(),
+            );
+        }
+        root.child(div().size_full().flex().flex_col().child(body))
+            .child(layer)
+            .children(self.more_menu(cx))
     }
 }
