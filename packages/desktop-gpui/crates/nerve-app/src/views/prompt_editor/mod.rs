@@ -1,0 +1,419 @@
+//! `PromptEditor`: the prompt composer's editor as a reusable entity — a
+//! [`TextArea`] with `@` mention chips and completion, dictation, reference
+//! drops and pasted-image upload. The composer and the `ask_user` answer
+//! field both use it.
+//!
+//! # Using it
+//!
+//! ```ignore
+//! let editor = cx.new(|cx| {
+//!     PromptEditor::new(
+//!         store.clone(),
+//!         "Type your answer",
+//!         // Per instance: the editor may belong to a sub-agent's conversation,
+//!         // not the active tab. Called whenever the editor needs it.
+//!         Rc::new(move |_cx| PromptContext {
+//!             project_id: Some(project_id.clone()),
+//!             conversation_id: Some(conversation_id.clone()),
+//!             target: Some(Target::Conversation(conversation_id.clone())),
+//!             state: ComposerHost::state(_cx), // enables mentioned skills; optional
+//!         }),
+//!         cx,
+//!     )
+//!     .with_style(EditorStyle { min_height: 5.75, max_height: 12., ..Default::default() })
+//! });
+//! cx.subscribe(&editor, |this, _, event: &PromptEditorEvent, cx| match event { .. }).detach();
+//! cx.observe(&editor, |_, _, cx| cx.notify()).detach(); // re-render the mic on voice changes
+//! ```
+//!
+//! * Render the editor entity as a child (`.child(editor.clone())`): the
+//!   scrolling editor area with its scrollbar, plus the completion popup
+//!   (a deferred overlay), the Escape (cancels dictation) and Alt+V (toggle
+//!   dictation) handlers. Size it with [`EditorStyle`].
+//! * Mic: `editor.update(cx, |e, cx| e.render_mic("my-mic", ControlSize::Large, enabled, cx))`
+//!   returns the button (right-click cancels); place it anywhere. It is
+//!   disabled, with the tooltip "Voice recording is active elsewhere", while
+//!   another editor records ([`crate::voice::VoiceLock`]).
+//! * Drops: `PromptEditor::with_drops(container, &editor, cx)` adds the
+//!   drag-over tint and drop handlers (Files, Pull Requests, Launches and Git
+//!   panels' items become mention chips) to any element.
+//! * Events: [`PromptEditorEvent::Changed`], `Submit` (Enter with the popup
+//!   closed, or after "transcribe, then send"), `Slash` (only with
+//!   [`PromptEditor::with_slash_commands`]) and `Error(String)` to show.
+//! * Send buttons call [`PromptEditor::request_submit`]: while recording it
+//!   stops, transcribes, inserts the text and only then emits `Submit`;
+//!   otherwise it emits `Submit` at once.
+//! * Text: [`text`](PromptEditor::text), [`set_text`](PromptEditor::set_text),
+//!   [`load_document`](PromptEditor::load_document),
+//!   [`clear`](PromptEditor::clear),
+//!   [`set_disabled`](PromptEditor::set_disabled),
+//!   [`set_placeholder`](PromptEditor::set_placeholder), `Focusable`.
+//!
+//! Files: `completion` (the popup), `drops` (reference drops, inserts and
+//! pasted-image upload), `dictation` (voice).
+
+mod completion;
+mod dictation;
+mod drops;
+
+use std::rc::Rc;
+
+use gpui::{
+    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle,
+    InteractiveElement, IntoElement, ParentElement, Render, ScrollHandle,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, actions, div, px, rems,
+};
+use nerve_ui::Atom;
+use nerve_ui::prelude::*;
+use nerve_ui::text_area::Escape;
+
+use self::completion::CompletionPopup;
+use self::dictation::Voice;
+use crate::composer::completion::{Row, SlashCommand, highlight_ranges, quote_ranges};
+use crate::composer::mentions::{MentionKind, recognize_mentions};
+use crate::composer::state::{ComposerState, Target};
+use crate::store::Store;
+
+actions!(prompt_editor, [ToggleDictation]);
+
+/// What completion needs to know about the conversation the editor belongs to.
+#[derive(Clone, Default)]
+pub struct PromptContext {
+    /// Searched for `@` mentions; none disables mention search.
+    pub project_id: Option<String>,
+    /// Scopes mention search (sub-agents, queued tools).
+    pub conversation_id: Option<String>,
+    /// Where a mentioned skill is switched on.
+    pub target: Option<Target>,
+    /// The catalogs and settings; without it mentioned skills stay as they are.
+    pub state: Option<Entity<ComposerState>>,
+}
+
+/// Looked up when the editor needs it, so one editor can follow the active
+/// tab and another stay on a fixed conversation.
+pub type ContextProvider = Rc<dyn Fn(&App) -> PromptContext>;
+
+/// Rows for the `/command` popup at the start of the text, given the query.
+pub type SlashSource = Rc<dyn Fn(&str, &App) -> Vec<Row>>;
+
+/// Sizes of the scrolling editor area. Heights are in rems.
+#[derive(Clone, Copy, Debug)]
+pub struct EditorStyle {
+    pub min_height: f32,
+    pub max_height: f32,
+    /// Also at most this fraction of the window height.
+    pub max_window_fraction: Option<f32>,
+    pub pad_x: f32,
+    pub pad_top: f32,
+    pub pad_bottom: f32,
+}
+
+impl Default for EditorStyle {
+    /// The composer's: about three lines, up to 40% of the window (≤ 20rem).
+    fn default() -> Self {
+        Self {
+            min_height: 5.75,
+            max_height: 20.,
+            max_window_fraction: Some(0.4),
+            pad_x: 0.75,
+            pad_top: 0.625,
+            pad_bottom: 0.375,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PromptEditorEvent {
+    Changed,
+    /// The user submitted (Enter, or transcription finished for "send").
+    Submit,
+    /// A completed `/command` (only with slash commands enabled); the editor
+    /// has cleared itself.
+    Slash(SlashCommand),
+    /// Something to tell the user (microphone, upload, skills).
+    Error(String),
+}
+
+pub struct PromptEditor {
+    pub(crate) store: Entity<Store>,
+    input: Entity<TextArea>,
+    context: ContextProvider,
+    slash: Option<SlashSource>,
+    style: EditorStyle,
+    completion: Option<CompletionPopup>,
+    /// Token start the user dismissed with Escape; stays closed until it changes.
+    completion_dismissed: Option<usize>,
+    completion_task: Option<Task<()>>,
+    completion_scroll: ScrollHandle,
+    input_scroll: ScrollHandle,
+    voice: Voice,
+    disabled: bool,
+    /// Attachments being uploaded.
+    uploading: usize,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<PromptEditorEvent> for PromptEditor {}
+
+impl PromptEditor {
+    pub fn new(
+        store: Entity<Store>,
+        placeholder: impl Into<gpui::SharedString>,
+        context: ContextProvider,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        dictation::bind_keys(cx);
+        Self::release_voice_on_drop(cx);
+        let input = cx.new(|cx| {
+            let mut input = TextArea::new(cx)
+                .placeholder(placeholder)
+                .submit_on_enter(true);
+            input.set_atom_recognizer(Rc::new(mention_atoms), cx);
+            input
+        });
+        let subscriptions = vec![
+            cx.subscribe(&input, Self::on_input_event),
+            // Other editors' recordings enable and disable the mic.
+            cx.observe_global::<crate::voice::VoiceLock>(|_, cx| cx.notify()),
+        ];
+        Self {
+            store,
+            input,
+            context,
+            slash: None,
+            style: EditorStyle::default(),
+            completion: None,
+            completion_dismissed: None,
+            completion_task: None,
+            completion_scroll: ScrollHandle::new(),
+            input_scroll: ScrollHandle::new(),
+            voice: Voice::Idle,
+            disabled: false,
+            uploading: 0,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// Enables `/commands` at the start of the text (the composer only).
+    pub fn with_slash_commands(mut self, source: SlashSource) -> Self {
+        self.slash = Some(source);
+        self
+    }
+
+    pub fn with_style(mut self, style: EditorStyle) -> Self {
+        self.style = style;
+        self
+    }
+
+    // --- text ------------------------------------------------------------------
+
+    pub fn text<'a>(&self, cx: &'a App) -> &'a str {
+        self.input.read(cx).text()
+    }
+
+    /// Replaces the text (an undoable edit), caret at the end.
+    pub fn set_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| input.set_text(text, cx));
+    }
+
+    /// Replaces the text and forgets the undo history (switching documents).
+    pub fn load_document(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
+        self.input
+            .update(cx, |input, cx| input.load_document(text, cx));
+    }
+
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| input.clear(cx));
+    }
+
+    /// No-op when unchanged, so it can be called from render.
+    pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
+        self.disabled = disabled;
+        self.input
+            .update(cx, |input, cx| input.set_disabled(disabled, cx));
+    }
+
+    /// No-op when unchanged, so it can be called from render.
+    pub fn set_placeholder(
+        &mut self,
+        placeholder: impl Into<gpui::SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        self.input
+            .update(cx, |input, cx| input.set_placeholder(placeholder, cx));
+    }
+
+    /// Attachments (pasted images) being uploaded.
+    pub fn uploading(&self) -> usize {
+        self.uploading
+    }
+
+    /// The user's Send: while recording it stops, transcribes and submits
+    /// after inserting the text; with the completion popup open it picks the
+    /// row; otherwise it emits [`PromptEditorEvent::Submit`].
+    pub fn request_submit(&mut self, cx: &mut Context<Self>) {
+        if self.mark_send_after_transcription(cx) {
+            return;
+        }
+        if self.completion.is_some() {
+            return self.completion_navigate(NavKey::Enter, cx);
+        }
+        cx.emit(PromptEditorEvent::Submit);
+    }
+
+    fn context(&self, cx: &App) -> PromptContext {
+        (self.context)(cx)
+    }
+
+    fn on_input_event(
+        &mut self,
+        _: Entity<TextArea>,
+        event: &TextAreaEvent,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            TextAreaEvent::Submit => self.request_submit(cx),
+            TextAreaEvent::Changed => {
+                self.update_highlights(cx);
+                self.update_completion(cx);
+                cx.emit(PromptEditorEvent::Changed);
+                cx.notify();
+            }
+            TextAreaEvent::CursorMoved => self.update_completion(cx),
+            TextAreaEvent::RevealCaret => self.reveal_caret(cx),
+            TextAreaEvent::Navigate(key) => self.completion_navigate(*key, cx),
+            TextAreaEvent::PasteImage { bytes, format } => {
+                let mime = format!("image/{}", format!("{format:?}").to_lowercase());
+                self.upload(None, mime, bytes.clone(), cx);
+            }
+            TextAreaEvent::DropPaths(paths) => self.insert_paths(paths, cx),
+        }
+    }
+
+    fn update_highlights(&mut self, cx: &mut Context<Self>) {
+        let c = cx.theme().colors.clone();
+        let style = HighlightStyle {
+            color: Some(c.text.accent),
+            background_color: Some(c.info.background),
+            ..Default::default()
+        };
+        // Quotes as in the web editor: muted text on the hover tint.
+        let quote = HighlightStyle {
+            color: Some(c.text.muted),
+            background_color: Some(c.ghost.hover),
+            ..Default::default()
+        };
+        let text = self.input.read(cx).text();
+        let mut highlights: Vec<_> = quote_ranges(text).into_iter().map(|r| (r, quote)).collect();
+        highlights.extend(highlight_ranges(text).into_iter().map(|r| (r, style)));
+        self.input
+            .update(cx, |input, cx| input.set_highlights(highlights, cx));
+    }
+
+    /// Scrolls the editor's own scroll area so the caret line is visible.
+    fn reveal_caret(&mut self, cx: &mut Context<Self>) {
+        let Some(caret) = self.input.read(cx).caret_bounds() else {
+            return;
+        };
+        let view = self.input_scroll.bounds();
+        // Keep a little context around the caret line.
+        let margin = px(4.);
+        let mut offset = self.input_scroll.offset();
+        if caret.top() < view.top() + margin {
+            offset.y += view.top() + margin - caret.top();
+        } else if caret.bottom() > view.bottom() - margin {
+            offset.y -= caret.bottom() - (view.bottom() - margin);
+        } else {
+            return;
+        }
+        offset.y = offset.y.min(px(0.));
+        self.input_scroll.set_offset(offset);
+        cx.notify();
+    }
+}
+
+impl Focusable for PromptEditor {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.focus_handle(cx)
+    }
+}
+
+impl Render for PromptEditor {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = cx.theme().colors.clone();
+        let style = self.style;
+        let mut max_height = rems(style.max_height).to_pixels(window.rem_size());
+        if let Some(fraction) = style.max_window_fraction {
+            max_height = max_height.min(window.viewport_size().height * fraction);
+        }
+        div()
+            .id("prompt-editor")
+            .relative()
+            .w_full()
+            // Escape the editor did not use (no popup open) cancels dictation;
+            // otherwise it travels on to the owner.
+            .on_action(cx.listener(|this, _: &Escape, _, cx| {
+                if this.dictating() {
+                    this.cancel_recording(cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ToggleDictation, _, cx| {
+                if !this.disabled {
+                    this.toggle_recording(cx);
+                }
+            }))
+            .child(
+                div()
+                    .id("composer-scroll")
+                    .px(rems(style.pad_x))
+                    .pt(rems(style.pad_top))
+                    .pb(rems(style.pad_bottom))
+                    .min_h(rems(style.min_height))
+                    .max_h(max_height)
+                    .cursor_text()
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        window.focus(&this.input.focus_handle(cx), cx)
+                    }))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.input_scroll)
+                    .text_role(TextRole::Body)
+                    .text_color(c.text.default)
+                    .child(self.input.clone()),
+            )
+            .child(Scrollbar::new(
+                "composer-scrollbar",
+                self.input_scroll.clone(),
+            ))
+            .children(self.render_completion(cx))
+    }
+}
+
+/// The editor's chips: recognised `@…` mentions, with the web's icons
+/// (files green, directories and images blue).
+fn mention_atoms(text: &str) -> Vec<Atom> {
+    recognize_mentions(text)
+        .into_iter()
+        .map(|m| {
+            let (icon, color) = match m.kind {
+                MentionKind::File => (IconName::File, TextColor::from(Tone::Success)),
+                MentionKind::Directory => (IconName::Folder, Tone::Info.into()),
+                MentionKind::Image => (IconName::Image, Tone::Info.into()),
+                MentionKind::PullRequest => (IconName::GitPullRequest, TextColor::Muted),
+                MentionKind::Issue => (IconName::CircleAlert, TextColor::Muted),
+                MentionKind::Skill => (IconName::Sparkles, TextColor::Muted),
+                MentionKind::Tool => (IconName::Wrench, TextColor::Muted),
+                MentionKind::AgentProfile => (IconName::Users, TextColor::Muted),
+                MentionKind::LaunchDefinition => (IconName::Terminal, TextColor::Muted),
+            };
+            Atom {
+                range: m.range,
+                label: m.label.into(),
+                icon,
+                icon_color: color,
+                title: Some(m.title.into()),
+            }
+        })
+        .collect()
+}

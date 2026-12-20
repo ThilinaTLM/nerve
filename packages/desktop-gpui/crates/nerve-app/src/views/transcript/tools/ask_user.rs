@@ -9,11 +9,13 @@
 //! dropped once the call settles.
 
 use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AppContext, ElementId, Entity, EntityId, FontWeight, Global,
-    InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
+    AnyElement, App, AppContext, ElementId, Entity, EntityId, FocusHandle, Focusable, FontWeight,
+    Global, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
@@ -22,13 +24,22 @@ use serde_json::{Map, Value};
 use super::approval::submit;
 use super::card::error_section;
 use super::presentation::interactive::{
-    Answer, AnswerDraft, AskPhase, AskQuestion, arg_source, ask_user_view, draft_questions,
-    project_answers, question_phase, questions_from_interaction,
+    Answer, AnswerDraft, AskPhase, AskQuestion, CONFIRM_TIMEOUT_MS, EnterAction, SendDecision,
+    SendGate, StoredDrafts, StoredQuestion, arg_source, ask_user_view, draft_questions,
+    enter_action, project_answers, put_stored_call, question_phase, questions_from_interaction,
+    send_disabled, send_label,
 };
 use super::presentation::view::raw_args;
 use super::skeleton::bar;
+use crate::composer::state::Target;
+use crate::local_storage::LocalStorage;
 use crate::markdown::MarkdownDoc;
 use crate::transcript::rows::{ToolRow, ToolStatus};
+use crate::views::composer::ComposerHost;
+use crate::views::prompt_editor::{
+    ContextProvider, EditorStyle, PromptContext, PromptEditor, PromptEditorEvent,
+};
+use crate::views::transcript::menu::MenuHost;
 
 /// What the card shows for an ask_user call.
 pub(super) struct AskUserParts {
@@ -59,11 +70,16 @@ enum LocalResolution {
 #[derive(Default)]
 struct QuestionDraft {
     option: Option<String>,
-    editor: Option<Entity<TextArea>>,
+    editor: Option<Entity<PromptEditor>>,
     /// "Add detail" opened the answer field of an option question.
     detail_requested: bool,
     /// The field opened by "Add detail" takes focus on its next render.
     focus_pending: bool,
+    /// "Speak" opened the field: start recording on its next render.
+    speak_pending: bool,
+    /// Text restored from a previous session, put in the field when it is
+    /// created.
+    restored_text: Option<String>,
 }
 
 /// One waiting call's answers in progress.
@@ -80,17 +96,72 @@ struct AskUserForm {
     view: EntityId,
     /// The first answer field took focus once.
     focused: bool,
+    /// Send waits for a second press while some questions are unanswered.
+    gate: SendGate,
+    /// Clock of the gate.
+    epoch: Instant,
+    send_focus: FocusHandle,
+    /// The armed gate moves focus to the Send button on the next render.
+    focus_send_pending: bool,
+    blur_watched: bool,
+    /// Send stopped a recording and waits for the transcript; the editor's
+    /// Submit then sends.
+    transcribing_for_send: bool,
+    /// The conversation the card belongs to (a sub-agent's own).
+    conversation_id: String,
     _subscriptions: Vec<Subscription>,
 }
 
 impl AskUserForm {
+    /// What to keep of the answers in progress.
+    fn stored(&self, cx: &App) -> HashMap<String, StoredQuestion> {
+        self.drafts
+            .iter()
+            .map(|(id, d)| {
+                let text = match &d.editor {
+                    Some(_) => self.draft(id, cx).text,
+                    None => d.restored_text.clone().unwrap_or_default(),
+                };
+                (
+                    id.clone(),
+                    StoredQuestion {
+                        option: d.option.clone(),
+                        text,
+                        detail: d.detail_requested,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    fn now_ms(&self) -> u64 {
+        self.epoch.elapsed().as_millis() as u64
+    }
+
+    fn confirming(&self) -> bool {
+        self.gate.confirming(self.now_ms())
+    }
+
+    /// A recording or transcription in one of the answer fields. Send stays
+    /// enabled and stops it first.
+    fn voice_active(&self, cx: &App) -> bool {
+        self.editors().any(|e| {
+            let e = e.read(cx);
+            e.is_recording() || e.is_transcribing()
+        })
+    }
+
+    fn editors(&self) -> impl Iterator<Item = &Entity<PromptEditor>> {
+        self.drafts.values().filter_map(|d| d.editor.as_ref())
+    }
+
     fn draft(&self, id: &str, cx: &App) -> AnswerDraft {
         let draft = self.drafts.get(id);
         AnswerDraft {
             option: draft.and_then(|d| d.option.clone()),
             text: draft
                 .and_then(|d| d.editor.as_ref())
-                .map(|e| e.read(cx).text().to_string())
+                .map(|e| e.read(cx).text(cx).to_string())
                 .unwrap_or_default(),
         }
     }
@@ -112,7 +183,12 @@ struct AskUserForms(HashMap<String, Entity<AskUserForm>>);
 
 impl Global for AskUserForms {}
 
-fn form_for(tool_call_id: &str, view: EntityId, cx: &mut App) -> Entity<AskUserForm> {
+fn form_for(
+    tool_call_id: &str,
+    conversation_id: &str,
+    view: EntityId,
+    cx: &mut App,
+) -> Entity<AskUserForm> {
     if let Some(form) = cx
         .default_global::<AskUserForms>()
         .0
@@ -121,7 +197,7 @@ fn form_for(tool_call_id: &str, view: EntityId, cx: &mut App) -> Entity<AskUserF
     {
         return form;
     }
-    let form = cx.new(|_| AskUserForm {
+    let form = cx.new(|cx| AskUserForm {
         tool_call_id: tool_call_id.to_string(),
         question_ids: Vec::new(),
         pending: false,
@@ -131,60 +207,259 @@ fn form_for(tool_call_id: &str, view: EntityId, cx: &mut App) -> Entity<AskUserF
         resolution: None,
         view,
         focused: false,
+        gate: SendGate::default(),
+        epoch: Instant::now(),
+        send_focus: cx.focus_handle(),
+        focus_send_pending: false,
+        blur_watched: false,
+        transcribing_for_send: false,
+        conversation_id: conversation_id.to_string(),
         _subscriptions: Vec::new(),
     });
     cx.default_global::<AskUserForms>()
         .0
         .insert(tool_call_id.to_string(), form.clone());
+    restore(&form, tool_call_id, cx);
     form
 }
 
-/// The answer field of a question, created on first use.
-fn editor_for(
+/// The key of the unsent answers in `LocalStorage`.
+const STORAGE_KEY: &str = "askUser.drafts";
+
+/// Puts the answers kept from an earlier session into a new form.
+fn restore(form: &Entity<AskUserForm>, tool_call_id: &str, cx: &mut App) {
+    let Some(call) = LocalStorage::get::<StoredDrafts>(cx, STORAGE_KEY)
+        .and_then(|mut all| all.remove(tool_call_id))
+    else {
+        return;
+    };
+    form.update(cx, |f, _| {
+        for (id, stored) in call.questions {
+            let draft = f.drafts.entry(id).or_default();
+            draft.option = stored.option;
+            draft.detail_requested = stored.detail || !stored.text.is_empty();
+            draft.restored_text = Some(stored.text).filter(|t| !t.is_empty());
+        }
+    });
+}
+
+/// Saves the form's answers in progress; nothing entered forgets them.
+fn persist(form: &Entity<AskUserForm>, cx: &mut App) {
+    let (tool_call_id, questions) = {
+        let f = form.read(cx);
+        (f.tool_call_id.clone(), f.stored(cx))
+    };
+    let mut all: StoredDrafts = LocalStorage::get(cx, STORAGE_KEY).unwrap_or_default();
+    if questions.is_empty() && !all.contains_key(&tool_call_id) {
+        return;
+    }
+    put_stored_call(
+        &mut all,
+        &tool_call_id,
+        questions,
+        chrono::Utc::now().timestamp_millis(),
+    );
+    LocalStorage::set(cx, STORAGE_KEY, &all);
+}
+
+/// Forgets a call's saved answers (answered, dismissed or settled).
+fn forget(tool_call_id: &str, cx: &mut App) {
+    let Some(mut all) = LocalStorage::get::<StoredDrafts>(cx, STORAGE_KEY) else {
+        return;
+    };
+    if all.remove(tool_call_id).is_some() {
+        LocalStorage::set(cx, STORAGE_KEY, &all);
+    }
+}
+
+/// Calls whose stored answers were already looked up this session.
+#[derive(Default)]
+struct Forgotten(std::collections::HashSet<String>);
+
+impl Global for Forgotten {}
+
+/// A settled call's stored answers go, also when the call was answered while
+/// the app was closed. Checked once per call and session.
+fn forget_settled(tool_call_id: &str, cx: &mut App) {
+    if cx
+        .default_global::<Forgotten>()
+        .0
+        .insert(tool_call_id.to_string())
+    {
+        forget(tool_call_id, cx);
+    }
+}
+
+/// Discards any recording or transcription in the form's fields.
+fn cancel_voice(form: &Entity<AskUserForm>, cx: &mut App) {
+    let editors: Vec<_> = form.read(cx).editors().cloned().collect();
+    for editor in editors {
+        if editor.read(cx).is_recording() || editor.read(cx).is_transcribing() {
+            editor.update(cx, |e, cx| e.cancel_recording(cx));
+        }
+    }
+    form.update(cx, |f, _| f.transcribing_for_send = false);
+}
+
+/// The answer field of a question, created on first use. The only place that
+/// builds the field's editor: the rest reads its text, focuses it and reacts
+/// to its events. `None` while the window has no store to complete against.
+fn answer_editor(
     form: &Entity<AskUserForm>,
     question_id: &str,
     placeholder: &'static str,
     cx: &mut App,
-) -> Entity<TextArea> {
+) -> Option<Entity<PromptEditor>> {
     if let Some(editor) = form
         .read(cx)
         .drafts
         .get(question_id)
         .and_then(|d| d.editor.clone())
     {
-        return editor;
+        return Some(editor);
     }
-    let editor = cx.new(|cx| {
-        TextArea::new(cx)
-            .placeholder(placeholder)
-            .submit_on_enter(true)
+    let store = cx.try_global::<MenuHost>()?.store.clone();
+    let (conversation_id, restored) = form.update(cx, |f, _| {
+        (
+            f.conversation_id.clone(),
+            f.drafts
+                .get_mut(question_id)
+                .and_then(|d| d.restored_text.take())
+                .unwrap_or_default(),
+        )
     });
-    let changed = {
+    // A sub-agent's conversation is not listed: it shares the selected project.
+    let project_id = {
+        let store = store.read(cx);
+        store
+            .summary(&conversation_id)
+            .map(|c| c.project_id.clone())
+            .or_else(|| store.selected_project.clone())
+    };
+    let context: ContextProvider = Rc::new(move |cx| PromptContext {
+        project_id: project_id.clone(),
+        conversation_id: Some(conversation_id.clone()),
+        target: Some(Target::Conversation(conversation_id.clone())),
+        state: ComposerHost::state(cx),
+    });
+    let editor = cx.new(|cx| {
+        let mut editor = PromptEditor::new(store, placeholder, context, cx).with_style(FIELD_STYLE);
+        if !restored.is_empty() {
+            // Before anyone subscribes: no change event, no save.
+            editor.load_document(restored, cx);
+        }
+        editor
+    });
+    let events = {
         let form = form.downgrade();
-        cx.subscribe(&editor, move |_, event: &TextAreaEvent, cx| {
+        let question_id = question_id.to_string();
+        cx.subscribe(&editor, move |_, event: &PromptEditorEvent, cx| {
             let Some(form) = form.upgrade() else {
                 return;
             };
             match event {
-                TextAreaEvent::Changed => {
-                    let view = form.read(cx).view;
+                PromptEditorEvent::Changed => {
+                    let view = form.update(cx, |f, _| {
+                        f.gate.reset();
+                        f.view
+                    });
+                    persist(&form, cx);
                     cx.notify(view);
                 }
-                TextAreaEvent::Submit => send(&form, cx),
-                _ => {}
+                PromptEditorEvent::Submit => {
+                    // After Send stopped a recording the transcript is in:
+                    // send. Otherwise it is Enter in the field.
+                    if form.update(cx, |f, _| std::mem::take(&mut f.transcribing_for_send)) {
+                        send(&form, cx);
+                    } else {
+                        enter(&form, &question_id, cx);
+                    }
+                }
+                PromptEditorEvent::Error(message) => {
+                    let view = form.update(cx, |f, _| {
+                        f.error = Some(message.clone());
+                        f.transcribing_for_send = false;
+                        f.view
+                    });
+                    cx.notify(view);
+                }
+                PromptEditorEvent::Slash(_) => {}
             }
         })
     };
+    // The mic button and the Send label follow the editor's voice state.
+    let view = form.read(cx).view;
+    let voice = cx.observe(&editor, move |_, cx| cx.notify(view));
     form.update(cx, |form, _| {
         form.drafts
             .entry(question_id.to_string())
             .or_default()
             .editor = Some(editor.clone());
-        form._subscriptions.push(changed);
+        form._subscriptions.extend([events, voice]);
     });
-    editor
+    Some(editor)
 }
 
+/// The answer field's editor: three lines, growing to eight, with room under
+/// the text for the mic button.
+const FIELD_STYLE: EditorStyle = EditorStyle {
+    min_height: 6.75,
+    max_height: 14.,
+    max_window_fraction: None,
+    pad_x: 0.5,
+    pad_top: 0.375,
+    pad_bottom: 2.,
+};
+
+/// Enter in a question's field: on to the next question's field, or Send
+/// from the last.
+fn enter(form: &Entity<AskUserForm>, question_id: &str, cx: &mut App) {
+    let action = {
+        let f = form.read(cx);
+        let index = f.question_ids.iter().position(|id| id == question_id);
+        index.map(|i| {
+            (
+                enter_action(i, f.question_ids.len()),
+                f.question_ids.clone(),
+            )
+        })
+    };
+    match action {
+        Some((EnterAction::FocusQuestion(next), ids)) => {
+            let view = form.update(cx, |f, _| {
+                let draft = f.drafts.entry(ids[next].clone()).or_default();
+                draft.detail_requested = true;
+                draft.focus_pending = true;
+                f.view
+            });
+            persist(form, cx);
+            cx.notify(view);
+        }
+        Some((EnterAction::Send, _)) => send(form, cx),
+        None => {}
+    }
+}
+
+/// The Send button. While a field records, the recording is stopped and
+/// transcribed first; the editor's Submit then sends.
+fn press_send(form: &Entity<AskUserForm>, cx: &mut App) {
+    let recording = form
+        .read(cx)
+        .editors()
+        .find(|e| e.read(cx).is_recording())
+        .cloned();
+    let Some(editor) = recording else {
+        return send(form, cx);
+    };
+    let view = form.update(cx, |f, _| {
+        f.transcribing_for_send = true;
+        f.view
+    });
+    editor.update(cx, |e, cx| e.request_submit(cx));
+    cx.notify(view);
+}
+
+/// Send, by the button or Enter on the last question, through the gate.
 fn send(form: &Entity<AskUserForm>, cx: &mut App) {
     let (tool_call_id, answers, view) = {
         let f = form.read(cx);
@@ -193,8 +468,27 @@ fn send(form: &Entity<AskUserForm>, cx: &mut App) {
         }
         (f.tool_call_id.clone(), f.answers(cx), f.view)
     };
-    if answers.is_empty() {
-        return;
+    let decision = form.update(cx, |f, _| {
+        let now = f.now_ms();
+        let decision = f.gate.press(answers.len(), f.question_ids.len(), now);
+        f.focus_send_pending = decision == SendDecision::Confirm;
+        decision
+    });
+    match decision {
+        SendDecision::None => return,
+        SendDecision::Confirm => {
+            cx.notify(view);
+            // The confirm state ends by itself; repaint when it does.
+            cx.spawn(async move |cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(CONFIRM_TIMEOUT_MS))
+                    .await;
+                cx.update(|cx| cx.notify(view));
+            })
+            .detach();
+            return;
+        }
+        SendDecision::Send => {}
     }
     let payload: Map<String, Value> = answers
         .iter()
@@ -206,12 +500,16 @@ fn send(form: &Entity<AskUserForm>, cx: &mut App) {
     });
     cx.notify(view);
     let form = form.downgrade();
+    let saved_id = tool_call_id.clone();
     submit(
         tool_call_id,
         serde_json::json!({ "kind": "user_input", "answers": payload }),
         view,
         cx,
         move |result, cx| {
+            if result.is_ok() {
+                forget(&saved_id, cx);
+            }
             form.update(cx, |f, _| {
                 f.submitting = None;
                 match result {
@@ -247,12 +545,16 @@ fn dismiss(form: &Entity<AskUserForm>, cx: &mut App) {
     });
     cx.notify(view);
     let form = form.downgrade();
+    let saved_id = tool_call_id.clone();
     submit(
         tool_call_id,
         serde_json::json!({ "kind": "user_input", "answers": {}, "dismissed": true }),
         view,
         cx,
         move |result, cx| {
+            if result.is_ok() {
+                forget(&saved_id, cx);
+            }
             form.update(cx, |f, _| {
                 f.submitting = None;
                 match result {
@@ -278,8 +580,10 @@ fn pick(form: &Entity<AskUserForm>, question_id: &str, label: &str, single: bool
         let draft = f.drafts.entry(question_id.to_string()).or_default();
         let next = (draft.option.as_deref() != Some(label)).then(|| label.to_string());
         draft.option = next.clone();
+        f.gate.reset();
         (f.view, next)
     });
+    persist(form, cx);
     cx.notify(view);
     let text_empty = form.read(cx).draft(question_id, cx).text.trim().is_empty();
     if next.is_some() && single && text_empty {
@@ -315,6 +619,7 @@ fn questions_of(row: &ToolRow) -> (Vec<AskQuestion>, bool) {
 pub(super) fn render(
     row: &ToolRow,
     id: &str,
+    conversation_id: &str,
     view: EntityId,
     window: &mut Window,
     cx: &mut App,
@@ -328,9 +633,14 @@ pub(super) fn render(
 
     // A form exists only for a call the daemon knows that is not settled.
     let form = match &row.record_id {
-        Some(tool_call_id) if !row.status.is_settled() => Some(form_for(tool_call_id, view, cx)),
+        Some(tool_call_id) if !row.status.is_settled() => {
+            Some(form_for(tool_call_id, conversation_id, view, cx))
+        }
         Some(tool_call_id) => {
-            cx.default_global::<AskUserForms>().0.remove(tool_call_id);
+            if let Some(form) = cx.default_global::<AskUserForms>().0.remove(tool_call_id) {
+                cancel_voice(&form, cx);
+            }
+            forget_settled(tool_call_id, cx);
             None
         }
         None => None,
@@ -354,6 +664,10 @@ pub(super) fn render(
             f.pending = pending;
             f.view = view;
         });
+        if !pending {
+            // Sent, dismissed or replayed: nothing may keep recording.
+            cancel_voice(form, cx);
+        }
     }
     let (busy, error) = form.as_ref().map_or((None, None), |f| {
         let f = f.read(cx);
@@ -399,7 +713,7 @@ pub(super) fn render(
     }
 
     let actions = match (&form, pending) {
-        (Some(form), true) => Some(footer_actions(form, id, total, busy, cx)),
+        (Some(form), true) => Some(footer_actions(form, id, total, busy, window, cx)),
         _ => None,
     };
     let answered = (total > 1 && row.status == ToolStatus::Completed).then(|| {
@@ -426,6 +740,51 @@ struct QuestionInput<'a> {
     busy: bool,
     form: Option<&'a Entity<AskUserForm>>,
     docs: &'a Entity<Docs>,
+}
+
+/// The open answer field of a question, focused when it should take focus.
+fn open_answer_field(
+    input: &QuestionInput,
+    form: &Entity<AskUserForm>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
+    let q = input.question;
+    let placeholder = if q.options.is_empty() {
+        "Answer in your own words, or speak"
+    } else {
+        "Add detail, answer in your own words, or speak"
+    };
+    let editor = answer_editor(form, &q.id, placeholder, cx)?;
+    editor.update(cx, |e, cx| e.set_disabled(input.busy, cx));
+    // The first question's field takes focus when the card first asks, as
+    // the web's `autoFocus`; "Add detail" and "Speak" focus their own.
+    let (focus_now, speak) = form.update(cx, |f, _| {
+        let first = input.index == 0 && !f.focused;
+        f.focused = true;
+        let draft = f.drafts.get_mut(&q.id);
+        let (requested, speak) = draft.map_or((false, false), |d| {
+            (
+                std::mem::take(&mut d.focus_pending),
+                std::mem::take(&mut d.speak_pending),
+            )
+        });
+        (first || requested, speak)
+    });
+    if focus_now || speak {
+        let handle = editor.read(cx).focus_handle(cx);
+        window.defer(cx, move |window, cx| window.focus(&handle, cx));
+    }
+    if speak {
+        let editor = editor.clone();
+        window.defer(cx, move |_, cx| {
+            if !editor.read(cx).is_recording() {
+                editor.update(cx, |e, cx| e.toggle_recording(cx));
+            }
+        });
+    }
+    let key = format!("{}:{}:answer", input.card, q.id);
+    Some(render_answer_field(&key, &editor, !input.busy, window, cx))
 }
 
 fn question_section(input: &QuestionInput, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -575,59 +934,28 @@ fn question_section(input: &QuestionInput, window: &mut Window, cx: &mut App) ->
     let composer_open =
         q.options.is_empty() || single || detail_requested || !draft.text.is_empty();
     let answer_area: Option<AnyElement> = match (interactive, input.form) {
-        (true, Some(form)) if composer_open => {
-            let placeholder = if q.options.is_empty() {
-                "Answer in your own words"
-            } else {
-                "Add detail or answer in your own words"
-            };
-            let editor = editor_for(form, &q.id, placeholder, cx);
-            editor.update(cx, |e, cx| e.set_disabled(input.busy, cx));
-            // The first question's field takes focus when the card first
-            // asks, as the web's `autoFocus`; "Add detail" focuses its own.
-            let focus_now = form.update(cx, |f, _| {
-                let first = input.index == 0 && !f.focused;
-                f.focused = true;
-                let requested = f
-                    .drafts
-                    .get_mut(&q.id)
-                    .is_some_and(|d| std::mem::take(&mut d.focus_pending));
-                first || requested
-            });
-            if focus_now {
-                let handle = editor.read(cx).focus_handle_ref().clone();
-                window.defer(cx, move |window, cx| window.focus(&handle, cx));
-            }
-            Some(
-                TextInput::new(&editor)
-                    .min_lines(3.)
-                    .max_lines(8.)
-                    .into_any_element(),
-            )
-        }
+        (true, Some(form)) if composer_open => open_answer_field(input, form, window, cx),
         (true, Some(form)) => {
             let form = form.clone();
             let question_id = q.id.clone();
+            let detail_form = form.clone();
+            let detail_id = q.id.clone();
+            let speak = h_flex()
+                .gap_2()
+                .child(div().text_color(c.text.muted).child("or"))
+                .child(
+                    detail_link(key("speak"), "Speak", c.text.accent)
+                        .on_click(move |_, _, cx| start_speaking(&form, &question_id, cx)),
+                );
             Some(
                 h_flex()
+                    .gap_2()
+                    .text_role(TextRole::Ui)
                     .child(
-                        ButtonLike::new(ElementId::Name(key("detail").into()), "Add detail")
-                            .size(ControlSize::Small)
-                            .on_click(move |_, _, cx| {
-                                let view = form.update(cx, |f, _| {
-                                    let draft = f.drafts.entry(question_id.clone()).or_default();
-                                    draft.detail_requested = true;
-                                    draft.focus_pending = true;
-                                    f.view
-                                });
-                                cx.notify(view);
-                            })
-                            .child(
-                                div()
-                                    .text_color(cx.theme().colors.text.accent)
-                                    .child("Add detail"),
-                            ),
+                        detail_link(key("detail"), "Add detail", c.text.accent)
+                            .on_click(move |_, _, cx| open_detail(&detail_form, &detail_id, cx)),
                     )
+                    .child(speak)
                     .into_any_element(),
             )
         }
@@ -769,19 +1097,127 @@ fn option_button(
     el.into_any_element()
 }
 
+/// A text link of a collapsed option question ("Add detail", "Speak").
+fn detail_link(id: String, label: &'static str, color: gpui::Hsla) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(ElementId::Name(id.into()))
+        .role(gpui::Role::Button)
+        .aria_label(label)
+        .tab_index(0)
+        .cursor_pointer()
+        .text_color(color)
+        .hover(|st| st.opacity(0.8))
+        .child(label)
+}
+
+/// "Add detail": opens the answer field and focuses it.
+fn open_detail(form: &Entity<AskUserForm>, question_id: &str, cx: &mut App) {
+    let view = form.update(cx, |f, _| {
+        let draft = f.drafts.entry(question_id.to_string()).or_default();
+        draft.detail_requested = true;
+        draft.focus_pending = true;
+        f.view
+    });
+    persist(form, cx);
+    cx.notify(view);
+}
+
+/// "Speak": opens the field, focuses it and starts recording into it.
+fn start_speaking(form: &Entity<AskUserForm>, question_id: &str, cx: &mut App) {
+    form.update(cx, |f, _| {
+        f.drafts
+            .entry(question_id.to_string())
+            .or_default()
+            .speak_pending = true;
+    });
+    open_detail(form, question_id, cx);
+}
+
+/// The answer field's frame around its editor, in the composer's body text
+/// size, with the mic button at the bottom right. The only place that renders
+/// the field; it is also the drop target for references.
+fn render_answer_field(
+    key: &str,
+    editor: &Entity<PromptEditor>,
+    mic_enabled: bool,
+    window: &Window,
+    cx: &mut App,
+) -> AnyElement {
+    let c = cx.theme().colors.clone();
+    let focused = editor
+        .read(cx)
+        .focus_handle(cx)
+        .contains_focused(window, cx);
+    let mic = editor.update(cx, |e, cx| {
+        e.render_mic("ask-mic", ControlSize::Small, mic_enabled, cx)
+    });
+    let frame = div()
+        .id(ElementId::Name(key.to_string().into()))
+        .relative()
+        .w_full()
+        .rounded(radius::MD)
+        .border_1()
+        .border_color(if focused {
+            c.border.focused
+        } else {
+            c.border.input
+        })
+        .bg(c.surface.well)
+        .child(editor.clone())
+        .child(div().absolute().right_1().bottom_1().child(mic));
+    PromptEditor::with_drops(frame, editor, cx).into_any_element()
+}
+
 fn footer_actions(
     form: &Entity<AskUserForm>,
     id: &str,
     total: usize,
     busy: Option<Submitting>,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
     let answered = form.read(cx).answers(cx).len();
     let c = cx.theme().colors.clone();
+    // Leaving the Send button ends the confirm state.
+    form.update(cx, |f, cx| {
+        if !f.blur_watched {
+            f.blur_watched = true;
+            let sub = cx.on_blur(&f.send_focus.clone(), window, |f, _, cx| {
+                if f.gate.confirming(f.now_ms()) {
+                    f.gate.reset();
+                    let view = f.view;
+                    cx.defer(move |cx| cx.notify(view));
+                }
+            });
+            f._subscriptions.push(sub);
+        }
+    });
+    // Send waits for a transcript only while an editor still works on one.
+    form.update(cx, |f, cx| {
+        if f.transcribing_for_send && !f.voice_active(cx) {
+            f.transcribing_for_send = false;
+        }
+    });
+    let (confirming, transcribing, voice_active, send_focus, focus_send) = {
+        let f = form.read(cx);
+        (
+            f.confirming(),
+            f.transcribing_for_send,
+            f.voice_active(cx),
+            f.send_focus.clone(),
+            f.focus_send_pending,
+        )
+    };
+    if focus_send {
+        form.update(cx, |f, _| f.focus_send_pending = false);
+        let handle = send_focus.clone();
+        window.defer(cx, move |window, cx| window.focus(&handle, cx));
+    }
     let disabled = busy.is_some();
+    let sending = busy == Some(Submitting::Answer) || transcribing;
     let dismiss_form = form.clone();
     let send_form = form.clone();
-    let send_disabled = disabled || answered == 0;
+    let send_disabled = send_disabled(disabled || transcribing, answered, voice_active);
     let icon = |busy: bool, icon: IconName, color: gpui::Hsla| {
         if busy {
             Spinner::new()
@@ -797,6 +1233,8 @@ fn footer_actions(
     };
     let send_fg = if send_disabled {
         c.text.disabled
+    } else if confirming {
+        c.success.fg
     } else {
         c.solid.on_accent
     };
@@ -805,13 +1243,7 @@ fn footer_actions(
     } else {
         c.text.default
     };
-    let send_label = if busy == Some(Submitting::Answer) {
-        "Sending…".to_string()
-    } else if total > 1 {
-        format!("Send {answered}/{total}")
-    } else {
-        "Send".to_string()
-    };
+    let send_label = send_label(total, answered, confirming, sending, transcribing);
     h_flex()
         .gap_2()
         .child(
@@ -838,12 +1270,21 @@ fn footer_actions(
                 ElementId::Name(format!("ask-send:{id}").into()),
                 send_label.clone(),
             )
-            .style(ButtonStyle::Solid)
+            .style(if confirming {
+                ButtonStyle::Tinted(Tone::Success)
+            } else {
+                ButtonStyle::Solid
+            })
             .disabled(send_disabled)
-            .on_click(move |_, _, cx| send(&send_form, cx))
+            .track_focus(&send_focus)
+            .on_click(move |_, _, cx| press_send(&send_form, cx))
             .child(icon(
-                busy == Some(Submitting::Answer),
-                IconName::Send,
+                sending,
+                if confirming {
+                    IconName::Check
+                } else {
+                    IconName::Send
+                },
                 send_fg,
             ))
             .child(div().font_weight(FontWeight::MEDIUM).child(send_label)),

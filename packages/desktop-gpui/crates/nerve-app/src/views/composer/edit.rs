@@ -42,9 +42,9 @@ impl Composer {
         self.edit = Some(target);
         self.panel = None;
         self.error = None;
-        self.input
-            .update(cx, |input, cx| input.load_document(text, cx));
-        window.focus(&self.input.focus_handle(cx), cx);
+        self.editor
+            .update(cx, |editor, cx| editor.load_document(text, cx));
+        window.focus(&self.editor.focus_handle(cx), cx);
         cx.notify();
     }
 
@@ -54,7 +54,7 @@ impl Composer {
             return;
         }
         self.restore_draft(cx);
-        window.focus(&self.input.focus_handle(cx), cx);
+        window.focus(&self.editor.focus_handle(cx), cx);
         cx.notify();
     }
 
@@ -64,7 +64,7 @@ impl Composer {
         let Some(edit) = self.edit.clone() else {
             return false;
         };
-        let text = self.input.read(cx).text().trim().to_string();
+        let text = self.editor.read(cx).text(cx).trim().to_string();
         if text.is_empty() || !self.controls(cx).send {
             return true;
         }
@@ -91,8 +91,8 @@ impl Composer {
             .as_ref()
             .and_then(|t: &Target| drafts::load(t, cx))
             .unwrap_or_default();
-        self.input
-            .update(cx, |input, cx| input.load_document(text, cx));
+        self.editor
+            .update(cx, |editor, cx| editor.load_document(text, cx));
     }
 
     /// The band at the top of the composer card while editing: what is

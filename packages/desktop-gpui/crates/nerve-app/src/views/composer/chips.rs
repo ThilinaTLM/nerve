@@ -5,18 +5,16 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
-    rems,
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, rems,
 };
-use nerve_ui::Atom;
 use nerve_ui::motion::{CUBIC_OUT, TOOLBAR_REVEAL, Tween};
 use nerve_ui::prelude::*;
 
 use super::island::{
     self, AgentEntry, HeaderActions, HeaderModel, Section, SuggestionEntry, render_header,
 };
-use super::{Composer, Panel, Voice};
+use super::{Composer, Panel};
 use crate::transcript::ContextTokens;
 use crate::views::transcript::LatestLink;
 
@@ -555,92 +553,6 @@ impl Composer {
         )
     }
 
-    /// Mirrors the voice state onto the editor's inline dictation chip
-    /// ("Listening 0:15", "Transcribing"), anchored where dictation started,
-    /// as in the web composer.
-    pub(super) fn sync_dictation_chip(&mut self, cx: &mut Context<Self>) {
-        let (label, color) = match &self.voice {
-            Voice::Recording { recorder, .. } => {
-                let secs = recorder.elapsed().as_secs();
-                (
-                    format!("Listening {}:{:02}", secs / 60, secs % 60),
-                    TextColor::Status(Tone::Destructive),
-                )
-            }
-            Voice::Transcribing { .. } => ("Transcribing".to_string(), TextColor::Muted),
-            Voice::Idle => {
-                self.input.update(cx, |input, cx| {
-                    input.remove_inline_chip(cx);
-                });
-                return;
-            }
-        };
-        self.input.update(cx, |input, cx| {
-            let Some(offset) = input.inline_chip_offset() else {
-                return;
-            };
-            let chip = Atom {
-                range: offset..offset,
-                label: label.into(),
-                icon: IconName::Mic,
-                icon_color: color,
-                title: None,
-            };
-            input.set_inline_chip(offset, chip, cx);
-        });
-    }
-
-    /// Record a voice prompt; right-click cancels.
-    pub(super) fn render_mic(&mut self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
-        let (icon, name, style) = match &self.voice {
-            Voice::Idle => (IconName::Mic, "Record voice prompt", ButtonStyle::Filled),
-            Voice::Recording { .. } => (
-                IconName::Mic,
-                "Stop recording; right-click to cancel",
-                ButtonStyle::Tinted(Tone::Destructive),
-            ),
-            Voice::Transcribing { .. } => (IconName::X, "Cancel transcription", ButtonStyle::Ghost),
-        };
-        let level = match &self.voice {
-            Voice::Recording { recorder, .. } => Some(recorder.level()),
-            _ => None,
-        };
-        let c = cx.theme().colors.clone();
-        h_flex()
-            .id("composer-mic-wrap")
-            .relative()
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _, _, cx| match this.voice {
-                    Voice::Recording { .. } | Voice::Transcribing { .. } => {
-                        this.cancel_recording(cx)
-                    }
-                    Voice::Idle => {}
-                }),
-            )
-            .child(
-                IconButton::new("composer-mic", icon, name)
-                    .style(style)
-                    .size(ControlSize::Large)
-                    .icon_size(IconSize::Large)
-                    .disabled(!enabled && matches!(self.voice, Voice::Idle))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_recording(cx))),
-            )
-            .when_some(level, |el, level| {
-                // A dot that grows with the input level.
-                let size = 4.0 + 6.0 * level.clamp(0.0, 1.0);
-                el.child(
-                    div()
-                        .absolute()
-                        .top(px(2.))
-                        .right(px(2.))
-                        .size(px(size))
-                        .rounded_full()
-                        .bg(c.destructive.fg),
-                )
-            })
-            .into_any_element()
-    }
     /// Stop in the send cluster while the conversation runs, and while it
     /// collapses out after the run (see [`stop_button`]).
     pub(super) fn render_stop(

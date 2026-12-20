@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 
 use nerve_client::contracts::ToolCallInteraction;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::args::ArgSource;
@@ -315,6 +316,166 @@ pub fn project_answers(
                 .then(|| ((*id).to_string(), Answer { option, text }))
         })
         .collect()
+}
+
+/// One question's unsent answer as kept between sessions.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredQuestion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub option: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// The answer field was opened with "Add detail".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub detail: bool,
+}
+
+impl StoredQuestion {
+    fn is_empty(&self) -> bool {
+        self.option.is_none() && self.text.trim().is_empty() && !self.detail
+    }
+}
+
+/// One waiting call's unsent answers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredCall {
+    pub questions: HashMap<String, StoredQuestion>,
+    /// Milliseconds since the epoch.
+    pub updated_at: i64,
+}
+
+/// Unsent answers per tool call id (the web's `askUserDrafts`).
+pub type StoredDrafts = HashMap<String, StoredCall>;
+
+/// The most calls kept; the least recently edited go first.
+pub const MAX_STORED_CALLS: usize = 30;
+
+/// Stores a call's answers; a call with nothing entered is removed.
+pub fn put_stored_call(
+    drafts: &mut StoredDrafts,
+    tool_call_id: &str,
+    mut questions: HashMap<String, StoredQuestion>,
+    now: i64,
+) {
+    questions.retain(|_, q| !q.is_empty());
+    if questions.is_empty() {
+        drafts.remove(tool_call_id);
+        return;
+    }
+    drafts.insert(
+        tool_call_id.to_string(),
+        StoredCall {
+            questions,
+            updated_at: now,
+        },
+    );
+    while drafts.len() > MAX_STORED_CALLS {
+        let oldest = drafts
+            .iter()
+            .min_by_key(|(_, c)| c.updated_at)
+            .map(|(id, _)| id.clone());
+        match oldest {
+            Some(id) => drafts.remove(&id),
+            None => break,
+        };
+    }
+}
+
+/// How long the "Confirm send" state waits for a second press
+/// (`ASK_USER_CONFIRM_TIMEOUT_MS`).
+pub const CONFIRM_TIMEOUT_MS: u64 = 4000;
+
+/// What pressing Send does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendDecision {
+    Send,
+    /// Some questions are unanswered: the button now waits for a second press.
+    Confirm,
+    /// Nothing is answered.
+    None,
+}
+
+/// Send rule of an ask_user card (`AskUserSendGate`): a fully answered card
+/// sends at once; with unanswered questions the first press arms a confirm
+/// state and the second sends. `now` is milliseconds on any monotonic clock
+/// the caller keeps; the state also ends on [`reset`](Self::reset).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SendGate {
+    armed_at: Option<u64>,
+}
+
+impl SendGate {
+    pub fn confirming(&self, now: u64) -> bool {
+        self.armed_at
+            .is_some_and(|at| now.saturating_sub(at) < CONFIRM_TIMEOUT_MS)
+    }
+
+    pub fn press(&mut self, answered: usize, total: usize, now: u64) -> SendDecision {
+        let confirmed = self.confirming(now);
+        self.armed_at = None;
+        if answered == 0 {
+            SendDecision::None
+        } else if answered >= total || confirmed {
+            SendDecision::Send
+        } else {
+            self.armed_at = Some(now);
+            SendDecision::Confirm
+        }
+    }
+
+    /// An answer changed or focus left the Send button.
+    pub fn reset(&mut self) {
+        self.armed_at = None;
+    }
+}
+
+/// What Enter in a question's answer field does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EnterAction {
+    /// Move to the answer field of this question.
+    FocusQuestion(usize),
+    /// The last question: Send, through the gate.
+    Send,
+}
+
+pub fn enter_action(index: usize, total: usize) -> EnterAction {
+    if index + 1 < total {
+        EnterAction::FocusQuestion(index + 1)
+    } else {
+        EnterAction::Send
+    }
+}
+
+/// Whether Send is disabled. A recording or transcription counts as
+/// something to send: Send stops it and sends the transcript.
+pub fn send_disabled(submitting: bool, answered: usize, voice_active: bool) -> bool {
+    submitting || (answered == 0 && !voice_active)
+}
+
+/// The Send button's label.
+pub fn send_label(
+    total: usize,
+    answered: usize,
+    confirming: bool,
+    sending: bool,
+    transcribing: bool,
+) -> String {
+    if sending {
+        (if transcribing {
+            "Transcribing…"
+        } else {
+            "Sending…"
+        })
+        .to_string()
+    } else if confirming {
+        format!("Confirm send {answered}/{total}")
+    } else if total > 1 {
+        format!("Send {answered}/{total}")
+    } else {
+        "Send".to_string()
+    }
 }
 
 /// A question section's state given the call's.
