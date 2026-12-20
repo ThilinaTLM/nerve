@@ -1,5 +1,6 @@
 import type { AuthProviderMetadata } from "$lib/api";
 import { getCredentialKey, setProviderApiKey, startOAuthFlow } from "$lib/api";
+import { loadSettingsPanel } from "$lib/application/settings/settings-actions.svelte";
 import { OAuthFlowSession } from "$lib/application/auth/oauth-flow-session.svelte";
 import { encryptApiKey } from "$lib/platform/crypto/credential-crypto";
 import {
@@ -86,6 +87,7 @@ export class AddProviderFlow extends OAuthFlowSession {
       const envelope = await encryptApiKey(this.apiKey.trim(), credentialKey);
       await setProviderApiKey(this.selected.provider, envelope);
       this.apiKey = "";
+      await loadSettingsPanel();
       await this.close();
     } catch (err) {
       this.error = this.errorMessage(err);
