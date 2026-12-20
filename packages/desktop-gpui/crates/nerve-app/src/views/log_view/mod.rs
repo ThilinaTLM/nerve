@@ -8,20 +8,26 @@
 //! - a wheel scroll up (or dragging the scrollbar away) stops following,
 //!   reaching the end again resumes it;
 //! - near the top it loads earlier output, keeping the reader's place;
-//! - a floating button jumps to the latest output.
+//! - a floating button jumps to the latest output;
+//! - drag-select spans lines (double-click a word, triple-click a line), and
+//!   Copy copies the visible text.
 //!
 //! The view does not own the window: the host creates it (and chooses when
 //! it is active), so a command's output tab can reuse the view with another
 //! [`LogSource`].
 
 mod rows;
+mod select;
 mod window;
 
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, ClickEvent, Context, ElementId, Entity, InteractiveElement, InteractiveText,
-    IntoElement, ParentElement, Pixels, Render, ScrollEvent, ScrollStrategy, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, Subscription, TextRun, UnderlineStyle,
-    UniformListScrollHandle, WeakEntity, Window, div, px, rems, uniform_list,
+    AnyElement, ClickEvent, Context, ElementId, Entity, FocusHandle, InteractiveElement,
+    InteractiveText, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, ScrollEvent,
+    ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription,
+    TextRun, UnderlineStyle, UniformListScrollHandle, WeakEntity, Window, div, px, rems,
+    uniform_list,
 };
 use nerve_ui::components::log_window::{LogLevel, LogLine};
 use nerve_ui::components::{
@@ -29,6 +35,10 @@ use nerve_ui::components::{
     FloatingToolbarGroup, ScrollbarExt,
 };
 use nerve_ui::prelude::*;
+use nerve_ui::selection::{
+    PointerHandler, PointerLayer, RowScope, Selectable, SourceMap, TextKind, TextSlot,
+    set_current_row,
+};
 
 pub use self::rows::{Row, RowMap};
 pub use self::window::{LogEvent, LogFuture, LogSource, LogWindow};
@@ -48,6 +58,9 @@ pub struct LogView {
     command: Option<SharedString>,
     empty_label: SharedString,
     scroll: UniformListScrollHandle,
+    focus: FocusHandle,
+    /// Text selection across lines (`select.rs`).
+    select: select::SelectState,
     /// The reader's intent to follow new output. Only a user scroll away from
     /// the end clears it.
     pinned: bool,
@@ -82,6 +95,8 @@ impl LogView {
             command: None,
             empty_label: "No output yet.".into(),
             scroll: UniformListScrollHandle::new(),
+            focus: cx.focus_handle().tab_stop(true),
+            select: select::SelectState::new(),
             pinned: true,
             hovered_link: None,
             seen_revision: 0,
@@ -185,7 +200,7 @@ impl LogView {
         }
     }
 
-    fn row(&self, row: Row, view: &WeakEntity<Self>, cx: &gpui::App) -> AnyElement {
+    fn row(&self, row: Row, view: &WeakEntity<Self>, cx: &mut gpui::App) -> AnyElement {
         let c = cx.theme().colors.clone();
         let base = div()
             .h(ROW_HEIGHT)
@@ -233,31 +248,36 @@ impl LogView {
                     .into_any_element()
             }
             Row::Line(ix) => {
-                let Some(line) = self.logs.read(cx).state().line(ix) else {
-                    return base.into_any_element();
+                let (line_key, raw_text, line_tone) = {
+                    let logs = self.logs.read(cx);
+                    let Some(line) = logs.state().line(ix) else {
+                        return base.into_any_element();
+                    };
+                    (line.key.clone(), line.text.clone(), tone(line, &c))
                 };
-                let (text, mut runs) = terminal_line(&line.text, tone(line, &c), &c);
+                let (text, mut runs) = terminal_line(&raw_text, line_tone, &c);
                 let links = find_urls(&text);
                 if let Some(link) = self
                     .hovered_link
                     .as_ref()
-                    .filter(|(key, _)| key == &line.key)
+                    .filter(|(key, _)| key == &line_key)
                     .and_then(|(_, ix)| links.get(*ix))
                 {
                     runs = underline_range(runs, link.range.clone());
                 }
-                let styled = StyledText::new(text).with_runs(runs);
+                let styled = StyledText::new(text.clone()).with_runs(runs);
+                let layout = styled.layout().clone();
                 let body = if links.is_empty() {
                     styled.into_any_element()
                 } else {
                     let ranges: Vec<std::ops::Range<usize>> =
                         links.iter().map(|link| link.range.clone()).collect();
-                    let layout = styled.layout().clone();
-                    let id = ElementId::Name(format!("{}-line-{}", self.id, line.key).into());
+                    let click_layout = layout.clone();
+                    let id = ElementId::Name(format!("{}-line-{}", self.id, line_key).into());
                     let hover_links = links.clone();
-                    let hover_line = line.key.clone();
+                    let hover_line = line_key.clone();
                     let hover_view = view.clone();
-                    let leave_line = line.key.clone();
+                    let leave_line = line_key.clone();
                     let leave_view = view.clone();
                     div()
                         .id(id.clone())
@@ -302,8 +322,8 @@ impl LogView {
                                 return;
                             };
                             let (Ok(down), Ok(up)) = (
-                                layout.index_for_position(click.down.position),
-                                layout.index_for_position(click.up.position),
+                                click_layout.index_for_position(click.down.position),
+                                click_layout.index_for_position(click.up.position),
                             ) else {
                                 return;
                             };
@@ -315,6 +335,18 @@ impl LogView {
                             }
                         })
                         .into_any_element()
+                };
+                let body = match TextSlot::current(cx, 0) {
+                    Some(slot) => Selectable::new(
+                        body,
+                        layout,
+                        slot,
+                        TextKind::Code,
+                        text.clone(),
+                        SourceMap::identity(text.len(), 0),
+                    )
+                    .into_any_element(),
+                    None => body,
                 };
                 base.child(body).into_any_element()
             }
@@ -371,24 +403,38 @@ fn tone(line: &LogLine, c: &nerve_ui::theme::Colors) -> Option<gpui::Hsla> {
 }
 
 impl Render for LogView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.track_scroll(cx);
         self.load_earlier_if_near_top(cx);
+        self.prepare_selection(window, cx);
         let c = cx.theme().colors.clone();
         let map = self.row_map(cx);
         let logs = self.logs.read(cx);
         let following = logs.state().following;
         let loading_earlier = logs.loading_earlier();
         let earlier_error = logs.earlier_error().map(str::to_string);
-        let row_height = ROW_HEIGHT * _window.rem_size();
+        let row_height = ROW_HEIGHT * window.rem_size();
 
         let view = cx.entity().downgrade();
+        let pointer_view = cx.weak_entity();
+        let pointer: PointerHandler = Rc::new(move |event, _, cx| {
+            pointer_view
+                .update(cx, |this, cx| this.pointer(event, cx))
+                .unwrap_or(false)
+        });
         let list = uniform_list(
             SharedString::from(format!("{}-rows", self.id)),
             map.count(),
             cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
                 range
-                    .map(|ix| this.row(map.at(ix), &view, cx))
+                    .map(|ix| {
+                        // Texts built while the row renders join the selection.
+                        let host = this.select.host.clone();
+                        set_current_row(cx, Some(RowScope { host, row: ix }));
+                        let element = this.row(map.at(ix), &view, cx);
+                        set_current_row(cx, None);
+                        element
+                    })
                     .collect::<Vec<_>>()
             }),
         )
@@ -397,6 +443,7 @@ impl Render for LogView {
         .py_3()
         .text_role(TextRole::Code)
         .font_mono();
+        let list = PointerLayer::new(list, pointer).host(self.select.host.clone());
 
         let mut layer = FloatingLayer::new();
         if loading_earlier {
@@ -447,6 +494,12 @@ impl Render for LogView {
             .size_full()
             .min_h_0()
             .bg(c.surface.well)
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if this.select_key(&event.keystroke, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
                 if event.delta.pixel_delta(row_height).y > px(0.) && this.pinned {
                     this.pinned = false;

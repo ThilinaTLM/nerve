@@ -240,6 +240,11 @@ fn extended_color(rest: &[Option<i64>]) -> (Option<AnsiColor>, usize) {
     }
 }
 
+/// The visible text after ANSI escapes are removed.
+pub fn visible_text(input: &str) -> String {
+    parse(input).text
+}
+
 /// An HTTP(S) link in the visible text of a terminal line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UrlLink {
