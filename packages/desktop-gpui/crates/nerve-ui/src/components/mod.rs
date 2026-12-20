@@ -31,7 +31,7 @@ pub mod tree;
 pub use badge::{Badge, StatusDot};
 pub use button::{BUTTON_GROUP, Button, ButtonLike, ButtonStyle, Disclosure, Divider, IconButton};
 pub use code_block::{CodeBlock, SyntaxRole, SyntaxSpans, code_runs};
-pub use context_menu::{ContextMenu, MenuEntry};
+pub use context_menu::{ContextMenu, MenuCheck, MenuEntry};
 pub use copy_button::{COPIED_DURATION, CopyButton};
 pub use empty_state::EmptyState;
 pub use floating::{
