@@ -20,6 +20,10 @@ use crate::envelope::{client_peer, decode, envelope, message_id, now, peer_json}
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BACKOFF: Duration = Duration::from_secs(10);
+/// How often to retry while the daemon is not up yet (no `daemon.json`,
+/// refused, or still starting). Cheap loopback checks, so no backoff: the
+/// session opens as soon as the daemon is ready.
+const UNREACHABLE_POLL: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum ClientError {
@@ -181,6 +185,8 @@ enum SessionEnd {
     Lost {
         reason: String,
         was_ready: bool,
+        /// The daemon is not up (yet): retry at [`UNREACHABLE_POLL`].
+        unreachable: bool,
     },
 }
 
@@ -193,8 +199,12 @@ async fn run(
     let client_id = crate::create_id("cli");
     let instance_id = crate::create_id("tab");
     let mut backoff = Duration::from_millis(500);
+    // The last loss reported, so polling does not repeat the same event.
+    let mut reported: Option<String> = None;
     loop {
-        let _ = events.unbounded_send(ClientEvent::Connecting);
+        if reported.is_none() {
+            let _ = events.unbounded_send(ClientEvent::Connecting);
+        }
         match session(
             &target,
             channel,
@@ -206,17 +216,30 @@ async fn run(
         .await
         {
             SessionEnd::Shutdown => return,
-            SessionEnd::Lost { reason, was_ready } => {
+            SessionEnd::Lost {
+                reason,
+                was_ready,
+                unreachable,
+            } => {
                 if was_ready {
                     backoff = Duration::from_millis(500);
+                    reported = None;
                 }
-                log::warn!("nerve-client: {reason}; retrying in {backoff:?}");
-                let _ = events.unbounded_send(ClientEvent::Disconnected {
-                    reason,
-                    retry_in: backoff,
-                });
+                let delay = if unreachable {
+                    UNREACHABLE_POLL
+                } else {
+                    backoff
+                };
+                if reported.as_deref() != Some(reason.as_str()) {
+                    log::warn!("nerve-client: {reason}; retrying in {delay:?}");
+                    let _ = events.unbounded_send(ClientEvent::Disconnected {
+                        reason: reason.clone(),
+                        retry_in: delay,
+                    });
+                    reported = Some(reason);
+                }
                 // While waiting, answer requests at once instead of queueing them.
-                let deadline = tokio::time::sleep(backoff);
+                let deadline = tokio::time::sleep(delay);
                 tokio::pin!(deadline);
                 loop {
                     tokio::select! {
@@ -228,7 +251,9 @@ async fn run(
                         },
                     }
                 }
-                backoff = (backoff * 2).min(MAX_BACKOFF);
+                if !unreachable {
+                    backoff = (backoff * 2).min(MAX_BACKOFF);
+                }
             }
         }
     }
@@ -238,6 +263,26 @@ fn lost(reason: impl Into<String>, was_ready: bool) -> SessionEnd {
     SessionEnd::Lost {
         reason: reason.into(),
         was_ready,
+        unreachable: false,
+    }
+}
+
+fn unreachable(reason: impl Into<String>) -> SessionEnd {
+    SessionEnd::Lost {
+        reason: reason.into(),
+        was_ready: false,
+        unreachable: true,
+    }
+}
+
+/// Refused or reset (no daemon on the port), or a daemon that is still
+/// starting (`/ws/*` answers 503 until storage is ready).
+fn is_unreachable(error: &tokio_tungstenite::tungstenite::Error) -> bool {
+    use tokio_tungstenite::tungstenite::Error;
+    match error {
+        Error::Io(_) => true,
+        Error::Http(response) => response.status().as_u16() == 503,
+        _ => false,
     }
 }
 
@@ -251,11 +296,11 @@ async fn session(
 ) -> SessionEnd {
     let daemon = match target.read_daemon_file() {
         Ok(daemon) => daemon,
-        Err(e) => return lost(format!("{e:#}"), false),
+        Err(e) => return unreachable(format!("{e:#}")),
     };
     let token = match target.read_token() {
         Ok(token) => token,
-        Err(e) => return lost(format!("{e:#}"), false),
+        Err(e) => return unreachable(format!("{e:#}")),
     };
     // Always loopback: the local token is only accepted from a loopback peer and Host.
     let url = format!("ws://127.0.0.1:{}{}", daemon.port, channel.path());
@@ -271,6 +316,7 @@ async fn session(
     }
     let (socket, _) = match tokio_tungstenite::connect_async(request).await {
         Ok(ok) => ok,
+        Err(e) if is_unreachable(&e) => return unreachable(format!("connecting to {url}: {e}")),
         Err(e) => return lost(format!("connecting to {url}: {e}"), false),
     };
     let (mut sink, mut stream) = socket.split();

@@ -168,6 +168,83 @@ pub fn get_status(target: &DaemonTarget) -> Result<nerve_contracts::StatusRespon
     Ok(serde_json::from_str::<ClientConfig>(&text)?.status)
 }
 
+const LIFECYCLE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// The server's lifecycle (`GET /api/lifecycle`, contracts
+/// `ServerLifecycle`): it answers before storage is ready, so a client can
+/// show startup and upgrade progress, and a failed upgrade.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lifecycle {
+    pub state: LifecycleState,
+    /// One line, e.g. "Upgrading local storage".
+    pub message: String,
+    pub progress: Option<LifecycleProgress>,
+    pub failure: Option<LifecycleFailure>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LifecycleState {
+    Starting,
+    Upgrading,
+    Ready,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct LifecycleProgress {
+    /// The current phase, e.g. "Importing conversations".
+    pub label: String,
+    pub done: Option<f64>,
+    pub total: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LifecycleFailure {
+    pub message: String,
+    pub retryable: bool,
+    pub report_path: Option<String>,
+}
+
+/// The server's lifecycle; fails while no daemon answers.
+pub fn get_lifecycle(target: &DaemonTarget) -> Result<Lifecycle> {
+    let token = target.read_token()?;
+    let mut response = agent(LIFECYCLE_TIMEOUT)
+        .get(url(target, "/lifecycle")?)
+        .header("authorization", format!("Bearer {token}"))
+        .call()
+        .context("fetching the server lifecycle")?;
+    let status = response.status();
+    if !status.is_success() {
+        bail!("lifecycle request failed ({status})");
+    }
+    let text = response.body_mut().read_to_string()?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+/// Retries a failed, retryable startup (`POST /api/lifecycle/retry`).
+pub fn retry_lifecycle(target: &DaemonTarget) -> Result<()> {
+    let token = target.read_token()?;
+    let mut response = agent(LIFECYCLE_TIMEOUT)
+        .post(url(target, "/lifecycle/retry")?)
+        .header("authorization", format!("Bearer {token}"))
+        .content_type("application/json")
+        .send(&b"{}"[..])
+        .context("retrying startup")?;
+    let status = response.status();
+    if !status.is_success() {
+        let text = response.body_mut().read_to_string().unwrap_or_default();
+        let (_, message) = parse_error_body(&text);
+        bail!(
+            "{}",
+            message.unwrap_or_else(|| format!("retry failed ({status})"))
+        );
+    }
+    Ok(())
+}
+
 /// A failed transcription: the daemon's error `code` (for example
 /// `DICTATION_DISABLED`, `DICTATION_NOT_READY`, `DICTATION_ENGINE_FAILED`,
 /// `DICTATION_BUSY`) when it replied, plus a user-presentable message.

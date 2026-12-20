@@ -17,7 +17,7 @@ use gpui::{
 use crate::components::{
     BUTTON_GROUP, ButtonLike, GroupLabel, PanelHeader, Scrollbar, SearchField, StatusDot, Switch,
 };
-use crate::icon::{Icon, IconName, Spinner};
+use crate::icon::{Icon, IconName};
 use crate::label::{Label, TextColor};
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
 use crate::text_area::{NavKey, TextArea, TextAreaEvent};
@@ -33,9 +33,11 @@ const FOOTER_HEIGHT: f32 = 3.;
 
 type RenderSlot = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
 
+type BuildTile = dyn Fn(gpui::Rems, &mut App) -> AnyElement + 'static;
+
 /// Builds a row's leading tile at the given size.
 #[derive(Clone)]
-pub struct PickerTile(Rc<dyn Fn(gpui::Rems, &mut App) -> AnyElement + 'static>);
+pub struct PickerTile(Rc<BuildTile>);
 
 impl std::fmt::Debug for PickerTile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -85,8 +87,9 @@ pub struct PickerItem {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PickerGlyph {
     Icon(IconName, TextColor),
-    Spinner(TextColor),
     Dot(Tone),
+    /// A dot fading in and out: work in progress.
+    PulseDot(Tone),
 }
 
 impl PickerGlyph {
@@ -96,11 +99,11 @@ impl PickerGlyph {
                 .size(IconSize::XSmall)
                 .color(color)
                 .into_any_element(),
-            PickerGlyph::Spinner(color) => Spinner::new()
-                .size(IconSize::XSmall)
-                .color(color)
-                .into_any_element(),
             PickerGlyph::Dot(tone) => StatusDot::new(tone).into_any_element(),
+            PickerGlyph::PulseDot(tone) => StatusDot::new(tone)
+                .size(rems(0.5))
+                .pulse(true)
+                .into_any_element(),
         }
     }
 }

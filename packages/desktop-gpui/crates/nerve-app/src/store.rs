@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::num::NonZeroU64;
 
 use futures::StreamExt;
-use futures::channel::oneshot;
 use gpui::{AppContext, Context, Entity, EventEmitter, Task};
 use nerve_client::contracts::operations::{
     AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationDelete,
@@ -36,9 +35,11 @@ use nerve_client::contracts::{
 };
 use nerve_client::contracts::{ConversationForkParams, ConversationSelectHeadParams};
 use nerve_client::{
-    Channel, Client, ClientEvent, DaemonTarget, StreamCursor, StreamEvent, conversation_stream,
-    create_id,
+    Channel, Client, ClientEvent, DaemonState, DaemonTarget, Lifecycle, StreamCursor, StreamEvent,
+    Supervisor, conversation_stream, create_id,
 };
+
+use crate::backend::{Health, Inputs, Retry};
 
 use crate::composer::state::Target;
 use crate::dev::frame_stats::LoadTiming;
@@ -90,8 +91,15 @@ pub struct Store {
     pub forked: Option<(String, String)>,
     forked_clear: Option<Task<()>>,
     pub error: Option<String>,
-    /// Set when the daemon this app started has exited.
-    pub daemon_exit: Option<String>,
+    /// The daemon this app started, and what it is doing; `None` when
+    /// another process owns the daemon.
+    supervisor: Option<(Supervisor, DaemonState)>,
+    /// The server lifecycle, polled while disconnected (startup and upgrade
+    /// progress, a failed startup).
+    lifecycle: Option<Lifecycle>,
+    /// Whether this session has connected once: before, the window shows a
+    /// startup screen; after, an overlay over the stale workspace.
+    pub ever_connected: bool,
     /// The workbench channel: mention search, profiles, providers, prompt
     /// suggestions, dictation status.
     pub workbench: Client,
@@ -100,7 +108,11 @@ pub struct Store {
     _events: Task<()>,
     _workbench_events: Task<()>,
     _daemon: Option<Task<()>>,
+    _lifecycle_poll: Task<()>,
 }
+
+/// The lifecycle poll's interval while disconnected.
+const LIFECYCLE_POLL: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// What the composer and catalogs react to.
 pub enum StoreEvent {
@@ -210,12 +222,17 @@ pub enum InteractionOutcome {
 }
 
 impl Store {
-    /// `daemon_exit` resolves when the daemon this app started exits.
+    /// `daemon` is the supervisor of the daemon this app started and its
+    /// state changes.
     pub fn new(
         target: DaemonTarget,
-        daemon_exit: Option<oneshot::Receiver<String>>,
+        daemon: Option<(
+            Supervisor,
+            futures::channel::mpsc::UnboundedReceiver<DaemonState>,
+        )>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let (supervisor, daemon_states) = daemon.unzip();
         let (client, mut events) = Client::connect(target.clone(), Channel::Conversations);
         cx.set_global(DaemonAccess {
             client: client.clone(),
@@ -263,21 +280,113 @@ impl Store {
             forked: None,
             forked_clear: None,
             error: None,
-            daemon_exit: None,
+            supervisor: supervisor.map(|s| (s, DaemonState::Starting)),
+            lifecycle: None,
+            ever_connected: false,
             workbench,
+            _lifecycle_poll: Self::poll_lifecycle(target.clone(), cx),
             daemon: target,
             _events: pump,
             _workbench_events: workbench_pump,
-            _daemon: daemon_exit.map(|exit| {
+            _daemon: daemon_states.map(|mut states| {
                 cx.spawn(async move |this, cx| {
-                    let Ok(text) = exit.await else { return };
-                    let _ = this.update(cx, |store, cx| {
-                        store.push_log("daemon", text.clone());
-                        store.daemon_exit = Some(text);
-                        cx.notify();
-                    });
+                    while let Some(state) = states.next().await {
+                        if this
+                            .update(cx, |store, cx| store.daemon_state(state, cx))
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
                 })
             }),
+        }
+    }
+
+    fn daemon_state(&mut self, state: DaemonState, cx: &mut Context<Self>) {
+        self.push_log("daemon", format!("{state:?}"));
+        if state == DaemonState::Adopted {
+            // Another process owns the home now; just connect to it.
+            self.supervisor = None;
+        } else if let Some((_, current)) = &mut self.supervisor {
+            *current = state;
+        }
+        cx.notify();
+    }
+
+    /// Reads `/api/lifecycle` while the conversation channel is down, so the
+    /// window can show startup and upgrade progress or a failed startup.
+    fn poll_lifecycle(target: DaemonTarget, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(LIFECYCLE_POLL).await;
+                let Ok(connected) =
+                    this.read_with(cx, |s, _| s.connection == Connection::Connected)
+                else {
+                    break;
+                };
+                if connected {
+                    continue;
+                }
+                let target = target.clone();
+                let lifecycle = cx
+                    .background_spawn(async move { nerve_client::get_lifecycle(&target).ok() })
+                    .await;
+                let updated = this.update(cx, |s, cx| {
+                    // A late answer must not outlive the connection.
+                    if s.connection != Connection::Connected && s.lifecycle != lifecycle {
+                        s.lifecycle = lifecycle;
+                        cx.notify();
+                    }
+                });
+                if updated.is_err() {
+                    break;
+                }
+            }
+        })
+    }
+
+    /// What the window shows about the daemon.
+    pub fn health(&self) -> Health {
+        Health::of(Inputs {
+            owned: self.supervisor.as_ref().map(|(_, state)| state),
+            connection: &self.connection,
+            lifecycle: self.lifecycle.as_ref(),
+            ever_connected: self.ever_connected,
+        })
+    }
+
+    /// Whether this app started the daemon (and can restart it).
+    pub fn owns_daemon(&self) -> bool {
+        self.supervisor.is_some()
+    }
+
+    /// Restarts the daemon this app started.
+    pub fn restart_daemon(&mut self) {
+        if let Some((supervisor, _)) = &self.supervisor {
+            supervisor.restart();
+        }
+    }
+
+    /// The Retry of a failed startup.
+    pub fn retry(&mut self, retry: Retry, cx: &mut Context<Self>) {
+        match retry {
+            Retry::RestartDaemon => self.restart_daemon(),
+            Retry::RetryStartup => {
+                let target = self.daemon.clone();
+                cx.spawn(async move |this, cx| {
+                    let result = cx
+                        .background_spawn(async move { nerve_client::retry_lifecycle(&target) })
+                        .await;
+                    if let Err(e) = result {
+                        let _ = this.update(cx, |s, cx| {
+                            s.error = Some(format!("{e:#}"));
+                            cx.notify();
+                        });
+                    }
+                })
+                .detach();
+            }
         }
     }
 
@@ -314,6 +423,8 @@ impl Store {
             }
             ClientEvent::Connected { .. } => {
                 self.connection = Connection::Connected;
+                self.ever_connected = true;
+                self.lifecycle = None;
                 self.push_log("client", "connected");
                 self.reload(cx);
                 cx.emit(StoreEvent::Connected);

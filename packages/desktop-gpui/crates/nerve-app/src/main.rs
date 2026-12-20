@@ -11,6 +11,7 @@
 
 mod actions;
 mod activity;
+mod backend;
 mod composer;
 mod conversation_list;
 mod dev;
@@ -36,8 +37,8 @@ use gpui::{
 };
 use gpui_platform::application;
 use nerve_client::{
-    Daemon, DaemonLaunch, DaemonTarget, OwnedDaemon, checkout_server_main, default_home,
-    ensure_daemon,
+    Daemon, DaemonLaunch, DaemonState, DaemonTarget, Supervisor, checkout_server_main,
+    default_home, ensure_daemon,
 };
 use nerve_ui::{Assets, Theme, ThemeId};
 
@@ -61,11 +62,11 @@ struct Args {
     daemon_env: Vec<(String, String)>,
 }
 
-/// Keeps the daemon this app started alive until the app exits.
-type DaemonExit = futures::channel::oneshot::Receiver<String>;
-
-struct DaemonOwner(#[allow(dead_code)] OwnedDaemon);
-impl gpui::Global for DaemonOwner {}
+/// The supervisor of the daemon this app started, and its state changes.
+type OwnedDaemon = (
+    Supervisor,
+    futures::channel::mpsc::UnboundedReceiver<DaemonState>,
+);
 
 fn parse_args() -> Result<Args> {
     let mut home = None;
@@ -137,7 +138,7 @@ fn slot_env(slot: u32) -> Vec<(String, String)> {
 }
 
 /// Uses the home's daemon or starts one; `None` when this app does not own it.
-fn start_daemon(args: &Args, target: &DaemonTarget) -> Result<Option<(OwnedDaemon, DaemonExit)>> {
+fn start_daemon(args: &Args, target: &DaemonTarget) -> Result<Option<OwnedDaemon>> {
     if args.attach {
         return Ok(None);
     }
@@ -156,7 +157,7 @@ fn start_daemon(args: &Args, target: &DaemonTarget) -> Result<Option<(OwnedDaemo
     };
     Ok(match ensure_daemon(target, &launch)? {
         Daemon::Existing => None,
-        Daemon::Owned { daemon, exited } => Some((daemon, exited)),
+        Daemon::Owned { supervisor, states } => Some((supervisor, states)),
     })
 }
 
@@ -186,9 +187,9 @@ fn main() -> Result<()> {
     }
     let target = DaemonTarget::new(args.home.clone());
     let fixture = dev::fixture::Fixture::from_env();
-    let (owned, daemon_exit) = match fixture {
-        Some(_) => (None, None),
-        None => start_daemon(&args, &target)?.unzip(),
+    let owned = match fixture {
+        Some(_) => None,
+        None => start_daemon(&args, &target)?,
     };
     application().with_assets(Assets).run(move |cx: &mut App| {
         if let Err(e) = nerve_ui::load_fonts(cx) {
@@ -221,9 +222,6 @@ fn main() -> Result<()> {
         })
         .detach();
 
-        if let Some(owned) = owned {
-            cx.set_global(DaemonOwner(owned));
-        }
         let bounds = Bounds::centered(None, size(px(args.size.0), px(args.size.1)), cx);
         cx.open_window(
             WindowOptions {
@@ -244,7 +242,7 @@ fn main() -> Result<()> {
                 ..Default::default()
             },
             move |window, cx| {
-                let store = cx.new(|cx| Store::new(target, daemon_exit, cx));
+                let store = cx.new(|cx| Store::new(target, owned, cx));
                 let workspace = cx.new(|cx| Workspace::new(store, window, cx));
                 cx.new(|cx| dev::frame_stats::StatsRoot::new(workspace, cx))
             },

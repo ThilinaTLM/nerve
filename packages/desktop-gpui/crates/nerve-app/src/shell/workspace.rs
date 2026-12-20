@@ -22,6 +22,7 @@ use crate::panels::{
     ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel,
     SearchPanel,
 };
+use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
 use crate::shell::status_bar::StatusBar;
@@ -713,7 +714,9 @@ impl Workspace {
                     .min_h_0()
                     .child(view.clone())
                     .into_any_element(),
-                None => self.empty_state(cx).into_any_element(),
+                // A tab's view is being built, or the daemon is away (the
+                // backend overlay says so).
+                None => div().flex_1().into_any_element(),
             }
         };
         let show_composer = !no_tabs;
@@ -726,32 +729,6 @@ impl Workspace {
                 .child(content)
                 .when(show_composer, |el| el.child(self.composer.clone())),
         )
-    }
-
-    /// What the centre says when it cannot show a conversation: the
-    /// connection state, or nothing while a tab's view is being built.
-    fn empty_state(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let store = self.store.read(cx);
-        let (title, detail) = match &store.connection {
-            Connection::Connecting | Connection::Disconnected(_) if store.daemon_exit.is_some() => {
-                (
-                    "The Nerve daemon stopped",
-                    store.daemon_exit.clone().unwrap_or_default(),
-                )
-            }
-            Connection::Connecting => ("Connecting to Nerve", "Waiting for the daemon".to_string()),
-            Connection::Disconnected(reason) => ("Nerve is offline", reason.clone()),
-            Connection::Connected => return div().flex_1().into_any_element(),
-        };
-        v_flex()
-            .flex_1()
-            .items_center()
-            .justify_center()
-            .gap_1()
-            .px_6()
-            .child(Label::new(title).role(TextRole::Heading))
-            .child(Label::new(detail).color(TextColor::Muted))
-            .into_any_element()
     }
 
     // ---------- overlays ----------
@@ -913,6 +890,12 @@ impl Render for Workspace {
         }
         let dragging_panel = self.dragging_panel;
         let menu = self.menu_overlay(cx);
+        let (health, ever_connected) = {
+            let store = self.store.read(cx);
+            (store.health(), store.ever_connected)
+        };
+        // Until the first connection the workspace has nothing to show.
+        let startup = !ever_connected && !health.is_ready();
         let corners = FrameGeometry::of(window).content_radius();
         let root = div()
             .id("workspace")
@@ -976,8 +959,11 @@ impl Render for Workspace {
                 this.layout.save(cx);
                 cx.notify();
             }))
-            .child(self.title_bar(corners, window, cx))
-            .child(
+            .child(self.title_bar(corners, window, cx));
+        let root = if startup {
+            root.child(backend_status(&self.store, &health, Placement::Startup, cx))
+        } else {
+            root.child(
                 h_flex()
                     .relative()
                     .flex_1()
@@ -990,9 +976,14 @@ impl Render for Workspace {
                     .when(!self.compact || dragging_panel, |el| {
                         el.child(self.dock(DockSide::Right, dragging_panel, cx))
                     })
-                    .children(self.drawer(dragging_panel, cx)),
+                    .children(self.drawer(dragging_panel, cx))
+                    .when(!health.is_ready(), |el| {
+                        el.child(backend_status(&self.store, &health, Placement::Overlay, cx))
+                    }),
             )
             .child(self.status_bar.clone())
+        };
+        let root = root
             .children(menu)
             .children(nerve_ui::prelude::ModalLayer::render(window, cx));
         window_frame(root.into_any_element(), window, cx)

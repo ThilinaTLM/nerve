@@ -45,7 +45,7 @@ use crate::actions::{FocusComposer, ToggleLeftDock, ToggleRightDock, ZoomIn, Zoo
 use crate::activity::Indicator;
 use crate::composer::state::Target;
 use crate::projects::tilde_path;
-use crate::store::{Connection, Store, StoreEvent};
+use crate::store::{Store, StoreEvent};
 use crate::tabs::TabKey;
 
 /// The web polls subscription usage this often.
@@ -809,12 +809,10 @@ impl StatusBar {
 
     fn daemon_popover(&self, phone: bool, cx: &mut Context<Self>) -> AnyElement {
         let store = self.store.read(cx);
-        let (tone, summary) = match &store.connection {
-            Connection::Connected => (Tone::Success, "Connected"),
-            _ if store.daemon_exit.is_some() => (Tone::Destructive, "Stopped"),
-            Connection::Connecting => (Tone::Info, "Connecting"),
-            Connection::Disconnected(_) => (Tone::Warning, "Offline"),
-        };
+        let health = store.health();
+        let (tone, summary) = (health.tone(), health.summary());
+        let owned = store.owns_daemon();
+        let daemon_home = store.daemon.home.clone();
         let open = self.open == Some(Pop::Daemon);
         let trigger = div()
             .id("status-daemon-tip")
@@ -855,33 +853,38 @@ impl StatusBar {
                 }
             });
             let home = status.map(|s| s.storage.home.clone());
-            panel(rems(16.)).child(header("Nerve daemon", None)).child(
-                body().child(
-                    v_flex()
-                        .px_1p5()
-                        .py_0p5()
-                        .gap_1()
-                        .child(property(
-                            "Version",
-                            version,
-                            outdated.filter(|o| *o).map(|_| Tone::Warning),
-                            false,
-                        ))
-                        .child(property("Uptime", uptime, None, false))
-                        .child(property(
-                            "Index",
-                            index.map(|(l, _)| l.to_string()),
-                            index.map(|(_, t)| t),
-                            false,
-                        ))
-                        .child(
-                            div()
-                                .id("status-data-dir")
-                                .when_some(home.clone(), |el, home| el.tooltip(Tooltip::text(home)))
-                                .child(property("Data dir", home, None, true)),
-                        ),
-                ),
-            )
+            panel(rems(16.))
+                .child(header("Nerve daemon", None))
+                .child(
+                    body().child(
+                        v_flex()
+                            .px_1p5()
+                            .py_0p5()
+                            .gap_1()
+                            .child(property(
+                                "Version",
+                                version,
+                                outdated.filter(|o| *o).map(|_| Tone::Warning),
+                                false,
+                            ))
+                            .child(property("Uptime", uptime, None, false))
+                            .child(property(
+                                "Index",
+                                index.map(|(l, _)| l.to_string()),
+                                index.map(|(_, t)| t),
+                                false,
+                            ))
+                            .child(
+                                div()
+                                    .id("status-data-dir")
+                                    .when_some(home.clone(), |el, home| {
+                                        el.tooltip(Tooltip::text(home))
+                                    })
+                                    .child(property("Data dir", home, None, true)),
+                            ),
+                    ),
+                )
+                .child(self.daemon_actions(owned, daemon_home.clone(), cx))
         });
         Popover::new("status-daemon-popover", trigger)
             .placement(PopoverPlacement::AboveEnd)
@@ -889,6 +892,50 @@ impl StatusBar {
             .when_some(panel, |p, panel| p.content(panel))
             .on_dismiss(self.dismiss(cx))
             .into_any_element()
+    }
+
+    /// Restart (a daemon this app started), logs and crash reports.
+    fn daemon_actions(
+        &self,
+        owned: bool,
+        home: std::path::PathBuf,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let logs = home.join("logs");
+        let crashes = home.join("crashes");
+        let has_crashes = crashes.is_dir();
+        h_flex()
+            .px_1p5()
+            .pt_1()
+            .gap_1()
+            .flex_wrap()
+            .when(owned, |el| {
+                el.child(
+                    Button::new("status-daemon-restart", "Restart")
+                        .icon(IconName::RotateCcw)
+                        .size(ControlSize::Compact)
+                        .style(ButtonStyle::Outlined)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.open = None;
+                            this.store.update(cx, |s, _| s.restart_daemon());
+                            cx.notify();
+                        })),
+                )
+            })
+            .child(
+                Button::new("status-daemon-logs", "Logs")
+                    .size(ControlSize::Compact)
+                    .style(ButtonStyle::Outlined)
+                    .on_click(move |_, _, cx| cx.open_with_system(&logs)),
+            )
+            .when(has_crashes, |el| {
+                el.child(
+                    Button::new("status-daemon-crashes", "Crash reports")
+                        .size(ControlSize::Compact)
+                        .style(ButtonStyle::Outlined)
+                        .on_click(move |_, _, cx| cx.open_with_system(&crashes)),
+                )
+            })
     }
 
     fn dock_open(&self, side: DockSide, cx: &App) -> bool {

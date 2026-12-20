@@ -10,15 +10,18 @@ mod daemon;
 mod discovery;
 mod envelope;
 mod http;
+mod supervisor;
 
 pub use connection::{Channel, Client, ClientError, ClientEvent, StreamCursor, StreamEvent};
-pub use daemon::{Daemon, DaemonLaunch, OwnedDaemon, checkout_server_main, ensure_daemon};
+pub use daemon::{Daemon, DaemonLaunch, checkout_server_main, ensure_daemon};
 pub use discovery::{DaemonTarget, default_home};
 pub use http::{
-    ATTACHMENT_MAX_BYTES, TranscriptionError, get_asset, get_project_icon, get_status, transcribe,
-    upload_attachment,
+    ATTACHMENT_MAX_BYTES, Lifecycle, LifecycleFailure, LifecycleProgress, LifecycleState,
+    TranscriptionError, get_asset, get_lifecycle, get_project_icon, get_status, retry_lifecycle,
+    transcribe, upload_attachment,
 };
 pub use nerve_contracts as contracts;
+pub use supervisor::{DaemonState, MAX_RESTART_ATTEMPTS, Supervisor};
 
 /// Generates a prefixed id like the web app's `createId` (`conv_…`, `input_…`).
 pub fn create_id(prefix: &str) -> String {
