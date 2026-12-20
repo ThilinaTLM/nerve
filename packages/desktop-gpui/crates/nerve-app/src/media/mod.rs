@@ -1,5 +1,3 @@
-#![allow(dead_code)] // The file tab (not in this branch) uses the rest of this API.
-
 //! Audio and video playback for the file tab (docs/proposals/
 //! native-file-viewer/media.md). The views read bytes through a
 //! [`RangeSource`], so they work the same for a daemon on another machine.
@@ -30,6 +28,11 @@ pub use video_view::VideoView;
 pub enum MediaEvent {
     /// "Open in default app" (or "Open a copy" for a remote daemon).
     Open,
+    /// "Copy path" of the missing-ffmpeg state.
+    CopyPath,
+    /// The More button was pressed at this point: the host shows its menu
+    /// (ffmpeg location…, Copy path).
+    More(gpui::Point<gpui::Pixels>),
 }
 
 /// Which view a file opens in, from its name and the server's content type.

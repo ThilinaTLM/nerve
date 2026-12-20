@@ -11,6 +11,7 @@
 
 pub mod autosave;
 pub mod cache;
+pub mod daemon_io;
 pub mod document;
 pub mod drafts;
 pub mod git_status;

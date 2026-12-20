@@ -1,0 +1,682 @@
+//! The previews of a file tab, hosted by [`FilePane`]: the Rendered/Source
+//! switch of Markdown, Mermaid and SVG, the daemon-backed loading of images,
+//! PDFs, audio and video, and the host actions (Open…, Copy path, ffmpeg
+//! location…). Each preview draws one `FloatingLayer`; the host's controls
+//! reach it through [`Chrome`] slots.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use futures::channel::mpsc;
+use futures::{FutureExt as _, StreamExt as _, select_biased};
+use gpui::{AnyElement, InteractiveElement as _, Pixels, Point, anchored, deferred};
+use nerve_client::MediaRequest;
+use nerve_ui::components::{
+    ContextMenu, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, MenuEntry,
+    SegmentOption, SegmentedControl,
+};
+
+use super::*;
+use crate::files::daemon_io::{DaemonLoader, DaemonSource};
+use crate::files::kind::default_display_mode;
+use crate::files::previews::{
+    Chrome, ChromeSlot, ImageView, ImageViewEvent, MarkdownFileEvent, MarkdownFileView,
+    MermaidFileView, SvgFileView,
+};
+use crate::media::{AudioView, MediaEvent, VideoView};
+use crate::pdf::{PdfEvent, PdfView};
+
+/// A PDF over this size is only downloaded after the user agrees.
+const LARGE_PDF: u64 = 200 * 1024 * 1024;
+
+/// The view entity of the current kind. A new kind of view adds a variant
+/// here and an arm in [`FilePane::render_view`].
+pub(super) enum Preview {
+    None,
+    Markdown(Entity<MarkdownFileView>),
+    Mermaid(Entity<MermaidFileView>),
+    Svg(Entity<SvgFileView>),
+    Image(Entity<ImageView>),
+    Pdf(Entity<PdfView>),
+    Audio(Entity<AudioView>),
+    Video(Entity<VideoView>),
+}
+
+/// Where a media download stands.
+pub(super) enum Media {
+    Idle,
+    Downloading {
+        done: u64,
+        total: Option<u64>,
+    },
+    /// A PDF over [`LARGE_PDF`], waiting for a yes.
+    Confirm(u64),
+    Failed {
+        title: SharedString,
+        detail: SharedString,
+    },
+}
+
+/// What a menu opened from a preview's More button holds.
+#[derive(Clone, Copy)]
+pub(super) struct ActionsMenu(pub Point<Pixels>);
+
+/// An action of the More menu of a file tab, in the order the editor pane
+/// lists them (`MoreItem` index → action).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MoreAction {
+    AutoSave(AutoSaveMode),
+    OpenExternally,
+    OpenInBrowser,
+    Reveal,
+    CopyPath,
+}
+
+impl FilePane {
+    // ---------- Rendered / Source ----------
+
+    /// Whether the rendered view is showing.
+    pub(super) fn rendered(&self) -> bool {
+        self.view_has_rendered() && self.mode == DisplayMode::Rendered
+    }
+
+    fn view_has_rendered(&self) -> bool {
+        matches!(
+            self.view,
+            FileView::Markdown | FileView::Mermaid | FileView::Svg
+        )
+    }
+
+    /// Chooses the mode a freshly loaded file opens in: the tab's saved
+    /// choice, else the kind's default.
+    pub(super) fn pick_mode(&mut self, text: &str) {
+        self.mode = self
+            .tab
+            .display
+            .unwrap_or_else(|| default_display_mode(&self.tab.path, Some(text), self.tab.line));
+    }
+
+    /// Switches (and saves with the tab) between the rendered and source
+    /// views.
+    pub fn set_display_mode(
+        &mut self,
+        mode: DisplayMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.mode = mode;
+        self.tab.display = Some(mode);
+        let key = self.key.clone();
+        self.store
+            .update(cx, |s, cx| s.set_file_display(&key, mode, cx));
+        self.apply_mode(cx);
+        if mode == DisplayMode::Rendered {
+            self.sync_preview_text(cx);
+        } else {
+            self.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Tells the editor pane whether it is the visible view.
+    pub(super) fn apply_mode(&mut self, cx: &mut Context<Self>) {
+        let has = self.view_has_rendered();
+        let visible = !self.rendered();
+        let slot = has.then(|| self.mode_switch(cx));
+        self.editor_pane.update(cx, |p, cx| {
+            p.set_source_visible(visible, cx);
+            p.set_top_start(slot, cx);
+        });
+    }
+
+    /// The Rendered/Source switch for the top-start anchor.
+    fn mode_switch(&self, cx: &Context<Self>) -> ChromeSlot {
+        let this = cx.weak_entity();
+        Rc::new(move |_, cx| {
+            let mode = this.update(cx, |p, _| p.mode).unwrap_or_default();
+            let this = this.clone();
+            FloatingToolbar::new("file-view-toolbar", "View")
+                .group(
+                    FloatingToolbarGroup::new().child(
+                        SegmentedControl::new("file-view-mode", "View")
+                            .option(SegmentOption::new("rendered", "Rendered"))
+                            .option(SegmentOption::new("source", "Source"))
+                            .selected(Some(if mode == DisplayMode::Rendered {
+                                "rendered"
+                            } else {
+                                "source"
+                            }))
+                            .on_select(move |id, window, cx| {
+                                let mode = if id.as_ref() == "rendered" {
+                                    DisplayMode::Rendered
+                                } else {
+                                    DisplayMode::Source
+                                };
+                                let _ =
+                                    this.update(cx, |p, cx| p.set_display_mode(mode, window, cx));
+                            }),
+                    ),
+                )
+                .into_any_element()
+        })
+    }
+
+    /// The host's items for a rendered text view: the switch, and Save with
+    /// More.
+    fn text_chrome(&self, cx: &Context<Self>) -> Chrome {
+        let pane = self.editor_pane.clone();
+        Chrome {
+            top_start: Some(self.mode_switch(cx)),
+            top_end: Some(Rc::new(move |_, cx| {
+                pane.update(cx, |p, cx| p.actions_toolbar(cx))
+                    .into_any_element()
+            })),
+        }
+    }
+
+    /// The host's items for an image: a More button.
+    fn more_chrome(&self, cx: &Context<Self>) -> Chrome {
+        let this = cx.weak_entity();
+        Chrome {
+            top_start: None,
+            top_end: Some(Rc::new(move |_, _| {
+                let this = this.clone();
+                FloatingToolbar::new("file-actions", "File actions")
+                    .group(
+                        FloatingToolbarGroup::new().child(
+                            FloatingToolbarButton::new("file-more", "More")
+                                .icon(IconName::Ellipsis)
+                                .on_click(move |event, _, cx| {
+                                    let at = event.position();
+                                    let _ = this.update(cx, |p, cx| {
+                                        p.menu = Some(ActionsMenu(at));
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
+                    )
+                    .into_any_element()
+            })),
+        }
+    }
+
+    // ---------- text previews ----------
+
+    /// Builds (or updates) the rendered view of a Markdown, Mermaid or SVG
+    /// file from the editor's text.
+    pub(super) fn sync_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let _ = window;
+        self.apply_mode(cx);
+        let text = self.draft_text(cx);
+        let chrome = self.text_chrome(cx);
+        let loader_target = self.store.read(cx).daemon.clone();
+        let project = self.tab.project_id.clone();
+        match (self.view, &self.preview) {
+            (FileView::Markdown, Preview::Markdown(view)) => {
+                view.update(cx, |v, cx| {
+                    v.set_text(&text, cx);
+                    v.reload_images(cx);
+                });
+            }
+            (FileView::Markdown, _) => {
+                let loader = Rc::new(DaemonLoader {
+                    target: loader_target,
+                    project_id: project,
+                });
+                let path = self.tab.path.clone();
+                let view = cx.new(|cx| MarkdownFileView::new(path, &text, loader, cx));
+                view.update(cx, |v, cx| v.set_chrome(chrome, cx));
+                self.preview_subs =
+                    vec![
+                        cx.subscribe(&view, |_, _, event: &MarkdownFileEvent, cx| match event {
+                            MarkdownFileEvent::OpenFile { path, line } => {
+                                crate::files::open::open_path(path, *line, cx)
+                            }
+                        }),
+                    ];
+                self.preview = Preview::Markdown(view);
+            }
+            (FileView::Mermaid, Preview::Mermaid(view)) => {
+                view.update(cx, |v, cx| v.set_source(&text, cx));
+            }
+            (FileView::Mermaid, _) => {
+                let stem = self.file_name().rsplit_once('.').map_or_else(
+                    || self.file_name().to_string(),
+                    |(stem, _)| stem.to_string(),
+                );
+                let view = cx.new(|cx| MermaidFileView::new(&text, stem, cx));
+                view.update(cx, |v, cx| v.set_chrome(chrome, cx));
+                self.preview_subs.clear();
+                self.preview = Preview::Mermaid(view);
+            }
+            (FileView::Svg, Preview::Svg(view)) => {
+                view.update(cx, |v, cx| v.set_bytes(text.as_bytes(), cx));
+            }
+            (FileView::Svg, _) => {
+                let view = cx.new(|cx| SvgFileView::new(text.as_bytes(), cx));
+                view.update(cx, |v, cx| v.set_chrome(chrome, cx));
+                self.preview_subs.clear();
+                self.preview = Preview::Svg(view);
+            }
+            _ => {}
+        }
+    }
+
+    /// The rendered view follows the draft.
+    pub(super) fn sync_preview_text(&mut self, cx: &mut Context<Self>) {
+        if !self.rendered() {
+            return;
+        }
+        let text = self.draft_text(cx);
+        match &self.preview {
+            Preview::Markdown(v) => v.update(cx, |v, cx| v.set_text(&text, cx)),
+            Preview::Mermaid(v) => v.update(cx, |v, cx| v.set_source(&text, cx)),
+            Preview::Svg(v) => v.update(cx, |v, cx| v.set_bytes(text.as_bytes(), cx)),
+            _ => {}
+        }
+    }
+
+    // ---------- media ----------
+
+    /// Reads the file's bytes through the daemon and shows them: images and
+    /// PDFs download (PDFs with progress); audio and video stream by range.
+    pub(super) fn load_media(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else { return };
+        let size = doc.response.size as u64;
+        match self.view {
+            FileView::Image => self.load_image(window, cx),
+            FileView::Pdf if size > LARGE_PDF && !self.pdf_confirmed => {
+                self.media = Media::Confirm(size)
+            }
+            FileView::Pdf => self.load_pdf(window, cx),
+            FileView::Audio | FileView::Video => self.start_stream(size, cx),
+            _ => {}
+        }
+    }
+
+    fn load_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = self.store.read(cx).daemon.clone();
+        let (project, path) = (self.tab.project_id.clone(), self.tab.path.clone());
+        let request = MediaRequest {
+            range: None,
+            if_none_match: self.etag.clone(),
+        };
+        self.media_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    nerve_client::media(&target, &project, &path, &request, |_, _| {})
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(reply) if reply.not_modified => {}
+                Ok(reply) => {
+                    this.etag = reply.etag;
+                    this.show_image(Arc::from(reply.bytes), cx);
+                }
+                Err(e) => {
+                    this.media = Media::Failed {
+                        title: "This image can't be loaded".into(),
+                        detail: message(&e).into(),
+                    };
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    fn show_image(&mut self, bytes: Arc<[u8]>, cx: &mut Context<Self>) {
+        self.media = Media::Idle;
+        if let Preview::Image(view) = &self.preview {
+            view.update(cx, |v, cx| v.set_bytes(bytes, cx));
+        } else {
+            let view = cx.new(|cx| ImageView::with_bytes(bytes, cx));
+            let chrome = self.more_chrome(cx);
+            view.update(cx, |v, cx| v.set_chrome(chrome, cx));
+            self.preview_subs = vec![cx.subscribe(&view, |this, _, event: &ImageViewEvent, cx| {
+                let ImageViewEvent::Failed(detail) = event;
+                this.media = Media::Failed {
+                    title: "This image can't be previewed".into(),
+                    detail: detail.clone(),
+                };
+                cx.notify();
+            })];
+            self.preview = Preview::Image(view);
+        }
+        cx.notify();
+    }
+
+    fn load_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.media = Media::Downloading {
+            done: 0,
+            total: self.doc.as_ref().map(|d| d.response.size as u64),
+        };
+        let target = self.store.read(cx).daemon.clone();
+        let (project, path) = (self.tab.project_id.clone(), self.tab.path.clone());
+        let (tx, mut rx) = mpsc::unbounded::<(u64, Option<u64>)>();
+        let download = cx.background_spawn(async move {
+            nerve_client::media(
+                &target,
+                &project,
+                &path,
+                &Default::default(),
+                move |done, total| {
+                    let _ = tx.unbounded_send((done, total));
+                },
+            )
+        });
+        self.media_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let mut download = download.fuse();
+            let result = loop {
+                select_biased! {
+                    progress = rx.next() => match progress {
+                        Some((done, total)) => {
+                            let _ = this.update(cx, |this, cx| {
+                                this.media = Media::Downloading {
+                                    done,
+                                    total: total.or(match this.media {
+                                        Media::Downloading { total, .. } => total,
+                                        _ => None,
+                                    }),
+                                };
+                                cx.notify();
+                            });
+                        }
+                        None => break download.await,
+                    },
+                    result = download => break result,
+                }
+            };
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(reply) => this.show_pdf(Arc::from(reply.bytes), cx),
+                Err(e) => {
+                    this.media = Media::Failed {
+                        title: "This PDF can't be loaded".into(),
+                        detail: message(&e).into(),
+                    };
+                    cx.notify();
+                }
+            });
+        }));
+        cx.notify();
+    }
+
+    fn show_pdf(&mut self, bytes: Arc<[u8]>, cx: &mut Context<Self>) {
+        self.media = Media::Idle;
+        let name = self.file_name().to_string();
+        let view = cx.new(|cx| PdfView::new(bytes, name, cx));
+        self.preview_subs = vec![cx.subscribe(&view, |this, _, event: &PdfEvent, cx| {
+            let PdfEvent::Failed(detail) = event;
+            this.media = Media::Failed {
+                title: "This PDF can't be shown".into(),
+                detail: detail.clone().into(),
+            };
+            cx.notify();
+        })];
+        self.preview = Preview::Pdf(view);
+        cx.notify();
+    }
+
+    /// The user agreed to download a large PDF.
+    fn confirm_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pdf_confirmed = true;
+        self.load_pdf(window, cx);
+    }
+
+    fn start_stream(&mut self, size: u64, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else { return };
+        let target = self.store.read(cx).daemon.clone();
+        let source = Arc::new(DaemonSource::new(
+            target,
+            self.tab.project_id.clone(),
+            self.tab.path.clone(),
+            size,
+            doc.response.mime_type.clone(),
+        ));
+        let name = doc.response.name.clone();
+        self.media = Media::Idle;
+        let handler = |this: &mut Self, event: &MediaEvent, cx: &mut Context<Self>| match event {
+            MediaEvent::Open => this.open_externally(cx),
+            MediaEvent::CopyPath => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(this.absolute_path()))
+            }
+            MediaEvent::More(at) => {
+                this.menu = Some(ActionsMenu(*at));
+                cx.notify();
+            }
+        };
+        if self.view == FileView::Audio {
+            let view = cx.new(|cx| AudioView::new(source, &name, cx).with_open_action());
+            self.preview_subs = vec![cx.subscribe(&view, move |this, _, e: &MediaEvent, cx| {
+                handler(this, e, cx)
+            })];
+            self.preview = Preview::Audio(view);
+        } else {
+            let view = cx.new(|cx| VideoView::new(source, cx).with_open_action());
+            self.preview_subs = vec![cx.subscribe(&view, move |this, _, e: &MediaEvent, cx| {
+                handler(this, e, cx)
+            })];
+            self.preview = Preview::Video(view);
+        }
+        cx.notify();
+    }
+
+    /// Frees the textures of the views that hold some; called when the tab
+    /// closes.
+    pub(super) fn release_previews(&mut self, cx: &mut gpui::App) {
+        match &self.preview {
+            Preview::Markdown(v) => v.update(cx, |v, cx| v.release(cx)),
+            Preview::Image(v) => v.update(cx, |v, cx| v.release(cx)),
+            _ => {}
+        }
+    }
+
+    // ---------- More actions ----------
+
+    /// The More menu's actions after the editor pane's own items.
+    pub(super) fn more_actions(&self) -> Vec<MoreAction> {
+        let mut actions: Vec<MoreAction> = AutoSaveMode::ALL
+            .iter()
+            .map(|m| MoreAction::AutoSave(*m))
+            .collect();
+        if self.can_open_externally() {
+            actions.push(MoreAction::OpenExternally);
+        }
+        if local::daemon_is_local() {
+            if self.doc.as_ref().is_some_and(|d| d.kind == FileKind::Html) {
+                actions.push(MoreAction::OpenInBrowser);
+            }
+            actions.push(MoreAction::Reveal);
+        }
+        actions.push(MoreAction::CopyPath);
+        actions
+    }
+
+    fn action_label(&self, action: MoreAction) -> String {
+        match action {
+            MoreAction::AutoSave(mode) => mode.label().to_string(),
+            MoreAction::OpenExternally if local::daemon_is_local() => {
+                "Open with default app".into()
+            }
+            MoreAction::OpenExternally => "Open a copy".into(),
+            MoreAction::OpenInBrowser => "Open in browser".into(),
+            MoreAction::Reveal => "Show in file manager".into(),
+            MoreAction::CopyPath => "Copy path".into(),
+        }
+    }
+
+    pub(super) fn run_more(
+        &mut self,
+        action: MoreAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match action {
+            MoreAction::AutoSave(mode) => {
+                self.auto_save = mode;
+                mode.store(cx);
+                self.refresh_more_items(cx);
+                self.sync_dirty(window, cx);
+            }
+            MoreAction::OpenExternally | MoreAction::OpenInBrowser => self.open_externally(cx),
+            MoreAction::Reveal => {
+                local::show_in_file_manager(std::path::Path::new(&self.absolute_path()), cx)
+            }
+            MoreAction::CopyPath => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(self.absolute_path()))
+            }
+        }
+    }
+
+    /// The labels the editor pane's More menu shows for [`Self::more_actions`].
+    pub(super) fn more_items(&self) -> Vec<MoreItem> {
+        self.more_actions()
+            .into_iter()
+            .map(|action| MoreItem {
+                label: self.action_label(action).into(),
+                selected: action == MoreAction::AutoSave(self.auto_save),
+            })
+            .collect()
+    }
+
+    /// The menu of an image or media view's More button.
+    fn actions_menu(&self, ActionsMenu(at): ActionsMenu, cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.entity();
+        let mut entries: Vec<MenuEntry> = Vec::new();
+        let ffmpeg = {
+            let audio = match &self.preview {
+                Preview::Audio(v) => Some(v.clone()),
+                _ => None,
+            };
+            let video = match &self.preview {
+                Preview::Video(v) => Some(v.clone()),
+                _ => None,
+            };
+            (audio, video)
+        };
+        if let (Some(view), _) = &ffmpeg {
+            let view = view.clone();
+            entries.push(MenuEntry::item("ffmpeg location…", move |_, cx| {
+                view.update(cx, |v, cx| v.show_ffmpeg_location(cx))
+            }));
+        }
+        if let (_, Some(view)) = &ffmpeg {
+            let view = view.clone();
+            entries.push(MenuEntry::item("ffmpeg location…", move |_, cx| {
+                view.update(cx, |v, cx| v.show_ffmpeg_location(cx))
+            }));
+        }
+        for action in self.more_actions() {
+            if matches!(action, MoreAction::AutoSave(_)) {
+                continue;
+            }
+            let this = this.clone();
+            entries.push(MenuEntry::item(
+                self.action_label(action),
+                move |window, cx| this.update(cx, |p, cx| p.run_more(action, window, cx)),
+            ));
+        }
+        let (out, dismiss) = (this.clone(), this);
+        deferred(
+            anchored().position(at).snap_to_window().child(
+                div()
+                    .on_mouse_down_out(move |_, _, cx| {
+                        out.update(cx, |p, cx| {
+                            p.menu = None;
+                            cx.notify()
+                        })
+                    })
+                    .child(
+                        ContextMenu::new("file-menu", entries).on_dismiss(move |_, cx| {
+                            dismiss.update(cx, |p, cx| {
+                                p.menu = None;
+                                cx.notify()
+                            })
+                        }),
+                    ),
+            ),
+        )
+        .with_priority(1)
+        .into_any_element()
+    }
+
+    // ---------- rendering ----------
+
+    /// The media states (downloading, asking, failed) or the view.
+    pub(super) fn render_preview(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let size = self.doc.as_ref().map_or(0., |d| d.response.size);
+        let name = self.file_name().to_string();
+        match &self.media {
+            Media::Failed { title, detail } => {
+                let (title, detail) = (title.clone(), detail.clone());
+                return self.message(title, detail, IconName::File, false, cx);
+            }
+            Media::Downloading { done, total } => {
+                let total = total.filter(|t| *t > 0);
+                let detail = match total {
+                    Some(total) => format!(
+                        "{name} · {} of {}",
+                        size_label(*done as f64),
+                        size_label(total as f64)
+                    ),
+                    None => format!("{name} · {}", size_label(*done as f64)),
+                };
+                return EmptyState::new("Downloading…", detail)
+                    .icon(IconName::Download)
+                    .into_any_element();
+            }
+            Media::Confirm(bytes) => {
+                let this = cx.entity();
+                return EmptyState::new(
+                    "Large PDF",
+                    format!(
+                        "{name} · {} will be downloaded to show it.",
+                        size_label(*bytes as f64)
+                    ),
+                )
+                .icon(IconName::File)
+                .action(
+                    Button::new("pdf-download", "Download and open")
+                        .style(ButtonStyle::Outlined)
+                        .on_click(move |_, window, cx| {
+                            this.update(cx, |p, cx| p.confirm_pdf(window, cx))
+                        }),
+                )
+                .into_any_element();
+            }
+            Media::Idle => {}
+        }
+        let _ = size;
+        match &self.preview {
+            Preview::Image(v) => v.clone().into_any_element(),
+            Preview::Pdf(v) => v.clone().into_any_element(),
+            Preview::Audio(v) => v.clone().into_any_element(),
+            Preview::Video(v) => v.clone().into_any_element(),
+            _ => EmptyState::new("Loading…", name).into_any_element(),
+        }
+    }
+
+    /// The rendered text view with the pane's notices and menu over it.
+    pub(super) fn render_rendered(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let view: AnyElement = match &self.preview {
+            Preview::Markdown(v) => v.clone().into_any_element(),
+            Preview::Mermaid(v) => v.clone().into_any_element(),
+            Preview::Svg(v) => v.clone().into_any_element(),
+            _ => div().into_any_element(),
+        };
+        let notices = self.editor_pane.update(cx, |p, cx| p.notices_layer(cx));
+        let menu = self.editor_pane.update(cx, |p, cx| p.more_menu(cx));
+        div()
+            .relative()
+            .size_full()
+            .child(view)
+            .child(notices)
+            .children(menu)
+            .into_any_element()
+    }
+
+    /// The menu overlay of a preview's More button.
+    pub(super) fn render_menu(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let at = self.menu?;
+        Some(self.actions_menu(at, cx))
+    }
+}

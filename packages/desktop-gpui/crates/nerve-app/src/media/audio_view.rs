@@ -101,6 +101,8 @@ impl AudioView {
         let subscription = cx.subscribe(&gate, |this: &mut Self, _, event, cx| match event {
             GateEvent::Ready(tools) => this.ffmpeg_ready(tools.clone(), cx),
             GateEvent::Missing => cx.notify(),
+            GateEvent::Open => cx.emit(MediaEvent::Open),
+            GateEvent::CopyPath => cx.emit(MediaEvent::CopyPath),
         });
         let ext = name
             .rsplit_once('.')
@@ -478,11 +480,19 @@ impl Render for AudioView {
             if self.open_action {
                 layer = layer.top_end(
                     FloatingToolbar::new("audio-actions", "Audio actions").group(
-                        FloatingToolbarGroup::new().child(
-                            FloatingToolbarButton::new("audio-open", "Open in default app")
-                                .icon(IconName::ExternalLink)
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(MediaEvent::Open))),
-                        ),
+                        FloatingToolbarGroup::new()
+                            .child(
+                                FloatingToolbarButton::new("audio-open", "Open in default app")
+                                    .icon(IconName::ExternalLink)
+                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(MediaEvent::Open))),
+                            )
+                            .child(
+                                FloatingToolbarButton::new("audio-more", "More")
+                                    .icon(IconName::Ellipsis)
+                                    .on_click(cx.listener(|_, event: &gpui::ClickEvent, _, cx| {
+                                        cx.emit(MediaEvent::More(event.position()))
+                                    })),
+                            ),
                     ),
                 );
             }
