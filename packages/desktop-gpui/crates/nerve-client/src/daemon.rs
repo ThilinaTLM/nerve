@@ -74,18 +74,99 @@ pub fn is_healthy(target: &DaemonTarget) -> Result<bool> {
     if !same_dir(Path::new(&daemon.data_dir), &target.home) {
         return Ok(false);
     }
-    let token = target.read_token()?;
+    Ok(check_health(target).healthy)
+}
+
+/// One `/api/health` check, as the Electron shell records it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HealthCheck {
+    pub healthy: bool,
+    /// `ok`, `http_error`, `timeout`, `network_error` or `unavailable`
+    /// (no `daemon.json` or token).
+    pub outcome: &'static str,
+    pub status: Option<u16>,
+    pub duration_ms: u64,
+    /// The server lifecycle the check reported (`starting`, `upgrading`, …).
+    pub lifecycle: Option<String>,
+    pub error: Option<String>,
+}
+
+impl HealthCheck {
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "healthy": self.healthy,
+            "outcome": self.outcome,
+            "status": self.status,
+            "durationMs": self.duration_ms,
+            "error": self.error,
+        })
+    }
+}
+
+/// Checks `/api/health` on the port in `daemon.json` with the home's token.
+pub(crate) fn check_health(target: &DaemonTarget) -> HealthCheck {
+    let started = std::time::Instant::now();
+    let unavailable = |error: anyhow::Error| HealthCheck {
+        healthy: false,
+        outcome: "unavailable",
+        status: None,
+        duration_ms: 0,
+        lifecycle: None,
+        error: Some(format!("{error:#}")),
+    };
+    let daemon = match target.read_daemon_file() {
+        Ok(daemon) => daemon,
+        Err(e) => return unavailable(e),
+    };
+    let token = match target.read_token() {
+        Ok(token) => token,
+        Err(e) => return unavailable(e),
+    };
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(HEALTH_TIMEOUT))
         .http_status_as_error(false)
         .build()
         .into();
-    let healthy = agent
+    let response = agent
         .get(format!("http://127.0.0.1:{}/api/health", daemon.port))
         .header("authorization", format!("Bearer {token}"))
-        .call()
-        .is_ok_and(|response| response.status().is_success());
-    Ok(healthy)
+        .call();
+    let duration_ms = started.elapsed().as_millis() as u64;
+    match response {
+        Ok(mut response) => {
+            let status = response.status();
+            let lifecycle = status
+                .is_success()
+                .then(|| response.body_mut().read_to_string().ok())
+                .flatten()
+                .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+                .and_then(|body| body.get("lifecycle")?.as_str().map(str::to_string));
+            HealthCheck {
+                healthy: status.is_success(),
+                outcome: if status.is_success() {
+                    "ok"
+                } else {
+                    "http_error"
+                },
+                status: Some(status.as_u16()),
+                duration_ms,
+                lifecycle,
+                error: None,
+            }
+        }
+        Err(e) => HealthCheck {
+            healthy: false,
+            outcome: if matches!(e, ureq::Error::Timeout(_)) {
+                "timeout"
+            } else {
+                "network_error"
+            },
+            status: None,
+            duration_ms,
+            lifecycle: None,
+            error: Some(e.to_string().chars().take(512).collect()),
+        },
+    }
 }
 
 /// A started daemon process, its stdio piped (stdin keeps it alive; output

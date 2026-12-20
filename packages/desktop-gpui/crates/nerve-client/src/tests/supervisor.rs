@@ -1,4 +1,5 @@
 use super::*;
+use crate::daemon::HealthCheck;
 
 #[test]
 fn backoff_follows_the_electron_schedule_and_clamps() {
@@ -42,5 +43,57 @@ fn crash_reports_follow_the_contract_shape() {
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
     }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+fn check(healthy: bool, lifecycle: Option<&str>) -> HealthCheck {
+    HealthCheck {
+        healthy,
+        outcome: if healthy { "ok" } else { "timeout" },
+        status: None,
+        duration_ms: 1500,
+        lifecycle: lifecycle.map(str::to_string),
+        error: None,
+    }
+}
+
+#[test]
+fn three_failed_checks_in_a_row_make_the_daemon_unhealthy() {
+    let mut health = HealthTracker::default();
+    assert!(!health.record(check(true, Some("ready"))));
+    assert!(!health.record(check(false, None)));
+    assert!(!health.record(check(false, None)));
+    // A healthy check in between starts over.
+    assert!(!health.record(check(true, Some("ready"))));
+    assert!(!health.record(check(false, None)));
+    assert!(!health.record(check(false, None)));
+    assert!(health.record(check(false, None)));
+    assert_eq!(health.failures.len(), UNHEALTHY_THRESHOLD);
+}
+
+#[test]
+fn failed_checks_do_not_count_while_starting_or_upgrading() {
+    let mut health = HealthTracker::default();
+    health.record(check(true, Some("upgrading")));
+    for _ in 0..5 {
+        assert!(!health.record(check(false, None)));
+    }
+    assert!(health.failures.is_empty());
+}
+
+#[test]
+fn crash_report_context_keeps_the_client_tag() {
+    let home = std::env::temp_dir().join(crate::create_id("nerve-crash-test"));
+    let path = write_crash_report(
+        &home,
+        "healthFailure",
+        "stopped responding",
+        json!({ "context": { "checks": [] } }),
+    )
+    .expect("written");
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(report["context"]["client"], "desktop-gpui");
+    assert!(report["context"]["checks"].is_array());
     let _ = std::fs::remove_dir_all(&home);
 }

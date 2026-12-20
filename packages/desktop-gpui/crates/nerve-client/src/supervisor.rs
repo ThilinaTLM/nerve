@@ -8,6 +8,12 @@
 //! exit or startup failure, and restarts on request. When the attempts run
 //! out it reports [`DaemonState::Failed`] and waits for [`Supervisor::restart`].
 //!
+//! A running daemon is also checked every 5 s. After 3 failed checks in a row
+//! it captures a Node diagnostic report (SIGUSR2), writes a `healthFailure`
+//! crash report, checks once more and restarts the daemon if it still does
+//! not answer. Failed checks do not count while the server last reported
+//! `starting` or `upgrading`: it may be busy migrating rather than hung.
+//!
 //! It never touches a daemon it did not start: when the daemon exits because
 //! another process owns the home (it won the startup race), the supervisor
 //! reports [`DaemonState::Adopted`] and stops; the client connects to the
@@ -25,7 +31,7 @@ use anyhow::{Context, Result};
 use futures::channel::mpsc as fmpsc;
 use serde_json::json;
 
-use crate::daemon::{DaemonLaunch, is_healthy, spawn, stop_scope};
+use crate::daemon::{DaemonLaunch, HealthCheck, check_health, is_healthy, spawn, stop_scope};
 use crate::discovery::DaemonTarget;
 
 /// Restarts in a row before giving up.
@@ -38,6 +44,11 @@ const RUNNING_POLL: Duration = Duration::from_millis(250);
 const DEFAULT_READINESS_TIMEOUT: Duration = Duration::from_secs(60);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 const OUTPUT_LINES: usize = 200;
+const HEALTH_POLL: Duration = Duration::from_secs(5);
+/// Failed health checks in a row that make a running daemon unhealthy.
+const UNHEALTHY_THRESHOLD: usize = 3;
+const DIAGNOSTIC_TIMEOUT: Duration = Duration::from_secs(5);
+const DIAGNOSTIC_POLL: Duration = Duration::from_millis(100);
 /// Daemon output codes meaning another live process owns the home.
 const HOME_OWNED_ELSEWHERE_CODES: [&str; 2] = ["DAEMON_LEASE_CONFLICT", "STORAGE_HOME_LOCKED"];
 
@@ -354,7 +365,15 @@ impl Run {
         }
         self.report(DaemonState::Running);
         let ready_at = Instant::now();
+        let mut health = HealthTracker::default();
+        let mut next_check = Instant::now() + HEALTH_POLL;
         loop {
+            if Instant::now() >= next_check {
+                if let Some(outcome) = self.check_running(process, &mut health) {
+                    return Some(outcome);
+                }
+                next_check = Instant::now() + HEALTH_POLL;
+            }
             if let Some(status) = process.exited() {
                 let reason = format!("The Nerve daemon exited{}.", format_exit(status));
                 let report = self.process_report("childExit", &reason, process, Some(status));
@@ -374,6 +393,46 @@ impl Run {
                 }
             }
         }
+    }
+
+    /// One periodic health check of a running daemon; `Some` when it is
+    /// unhealthy and was stopped for a restart.
+    fn check_running(&self, process: &mut Process, health: &mut HealthTracker) -> Option<Outcome> {
+        if !health.record(check_health(&self.target)) {
+            return None;
+        }
+        // An exit is handled (and reported) by the exit path.
+        if process.exited().is_some() {
+            return None;
+        }
+        let last = health.failures.last().cloned()?;
+        let status = last.status.map(|s| format!(" {s}")).unwrap_or_default();
+        let reason = format!(
+            "The Nerve daemon stopped responding after {} failed health checks ({}{status}).",
+            health.failures.len(),
+            last.outcome
+        );
+        log::warn!("{reason}");
+        let diagnostic = request_diagnostic_report(process.child.id(), &self.target.home);
+        let checks: Vec<_> = health.failures.iter().map(HealthCheck::to_json).collect();
+        let mut fields = json!({
+            "pid": process.child.id(),
+            "uptimeMs": process.started.elapsed().as_millis() as u64,
+            "outputTail": process.output.tail(),
+            "context": { "diagnostic": diagnostic, "checks": checks },
+        });
+        if let Some(path) = diagnostic.get("path") {
+            fields["context"]["diagnosticReport"] = path.clone();
+        }
+        let report = write_crash_report(&self.target.home, "healthFailure", &reason, fields);
+        // It may have recovered while the report was captured.
+        let recovery = check_health(&self.target);
+        if recovery.healthy {
+            health.record(recovery);
+            return None;
+        }
+        process.stop();
+        Some(Outcome::new(reason, report))
     }
 
     fn wait_ready(&self, process: &mut Process) -> Wait {
@@ -417,6 +476,104 @@ impl Run {
 }
 
 const RESTART_REQUESTED: &str = "Restart requested.";
+
+/// Consecutive failed health checks of a running daemon.
+#[derive(Default)]
+struct HealthTracker {
+    /// The lifecycle the last healthy check reported.
+    lifecycle: Option<String>,
+    /// The failed checks in a row, the newest last (at most the threshold).
+    failures: Vec<HealthCheck>,
+}
+
+impl HealthTracker {
+    /// Records a check; true when the daemon now counts as unhealthy.
+    fn record(&mut self, check: HealthCheck) -> bool {
+        if check.healthy {
+            self.lifecycle = check.lifecycle;
+            self.failures.clear();
+            return false;
+        }
+        // Starting or upgrading storage may be busy rather than hung.
+        if matches!(self.lifecycle.as_deref(), Some("starting" | "upgrading")) {
+            return false;
+        }
+        self.failures.push(check);
+        if self.failures.len() > UNHEALTHY_THRESHOLD {
+            self.failures.remove(0);
+        }
+        self.failures.len() >= UNHEALTHY_THRESHOLD
+    }
+}
+
+/// Asks the daemon for a Node diagnostic report (SIGUSR2; the daemon writes
+/// `report.*.<pid>.*.json` to `<home>/crashes`) and waits for the file, as
+/// the Electron shell does. The outcome and path, for the crash report.
+fn request_diagnostic_report(pid: u32, home: &std::path::Path) -> serde_json::Value {
+    if !cfg!(unix) {
+        return json!({ "outcome": "unsupported" });
+    }
+    let started = Instant::now();
+    let dir = home.join("crashes");
+    let names = || -> Vec<String> {
+        std::fs::read_dir(&dir)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let before: std::collections::HashSet<String> = names().into_iter().collect();
+    let sent = std::process::Command::new("kill")
+        .args(["-USR2", &pid.to_string()])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    let elapsed = || started.elapsed().as_millis() as u64;
+    if !sent {
+        return json!({
+            "outcome": "request_failed",
+            "elapsedMs": elapsed(),
+            "error": "SIGUSR2 could not be delivered",
+        });
+    }
+    let marker = format!(".{pid}.");
+    // (path, size, times seen unchanged)
+    let mut candidate: Option<(PathBuf, u64, u32)> = None;
+    while started.elapsed() < DIAGNOSTIC_TIMEOUT {
+        std::thread::sleep(DIAGNOSTIC_POLL);
+        let Some(name) = names().into_iter().find(|n| {
+            !before.contains(n)
+                && n.starts_with("report.")
+                && n.contains(&marker)
+                && n.ends_with(".json")
+        }) else {
+            continue;
+        };
+        let path = dir.join(name);
+        let Ok(size) = std::fs::metadata(&path).map(|m| m.len()) else {
+            continue;
+        };
+        candidate = match candidate {
+            Some((p, s, stable)) if p == path && s == size => {
+                if stable + 1 >= 2 {
+                    return json!({
+                        "outcome": "captured",
+                        "elapsedMs": elapsed(),
+                        "path": path.to_string_lossy(),
+                    });
+                }
+                Some((p, s, stable + 1))
+            }
+            _ => Some((path, size, 0)),
+        };
+    }
+    json!({ "outcome": "timed_out", "elapsedMs": elapsed() })
+}
 
 struct Outcome {
     reason: String,
@@ -491,7 +648,15 @@ pub(crate) fn write_crash_report(
         "dataDir": home.to_string_lossy(),
         "context": { "client": "desktop-gpui" },
     });
-    if let (Some(report), serde_json::Value::Object(fields)) = (report.as_object_mut(), fields) {
+    if let (Some(report), serde_json::Value::Object(mut fields)) = (report.as_object_mut(), fields)
+    {
+        // `context` adds to the client tag instead of replacing it.
+        if let (Some(serde_json::Value::Object(extra)), Some(context)) = (
+            fields.remove("context"),
+            report.get_mut("context").and_then(|c| c.as_object_mut()),
+        ) {
+            context.extend(extra);
+        }
         report.extend(fields);
     }
     let dir = home.join("crashes");
