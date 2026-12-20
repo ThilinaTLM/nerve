@@ -63,7 +63,7 @@ Both editors look the same once themed, because they run the same engine.
   - Syntax colours use the same `syntax` roles as transcript code blocks, so code looks the same everywhere and matches the web's `--syntax-*`.
   - Comments are italic.
   - `gpui_base::Theme.scrollbar` is set from our scrollbar tokens.
-- **Key contexts:** `gpui-base` binds Escape, Enter and Space in a `Popover` context, the same name `nerve-ui`'s modal uses. Ours is renamed so the two can't collide.
+- **Key contexts:** `gpui-base` binds Escape, Enter and Space in its own `Popover` context. `nerve-ui`'s modal and popover use `NervePopover`, so the two never collide.
 - **Highlighting:** a new incremental highlighter implements `InputHighlighter`.
   - It parses once, applies `InputEdit`s, reparses incrementally, and highlights the visible ranges.
   - It reuses the grammars and capture-to-role map of `markdown/highlight.rs`, but not its transcript budget (8,000 characters, 160 lines).
@@ -90,7 +90,7 @@ There is no footer inside the pane. Ln/Col, indentation, line ending, encoding a
 | Line numbers, active line, selection, caret                                      | engine + our style                                                           |
 | Folding                                                                          | engine fold map + tree-sitter ranges                                         |
 | Undo/redo, multi-cursor (`Mod-d` next occurrence, `Mod-Shift-l` all occurrences) | engine                                                                       |
-| Find and replace (case, word, regexp, match count)                               | engine search, our `FloatingPanel`                                           |
+| Find and replace (case, word, regexp, match count, `$1` in regex replace)        | ours (`code_editor/search.rs`, `regex`), in a `FloatingPanel`                |
 | Go to line                                                                       | ours, a `FloatingPanel`                                                      |
 | Wrap toggle (`wrapLongLines`)                                                    | engine soft wrap                                                             |
 | Auto-indent, Tab/Shift-Tab, close brackets                                       | engine where present, otherwise ours                                         |
