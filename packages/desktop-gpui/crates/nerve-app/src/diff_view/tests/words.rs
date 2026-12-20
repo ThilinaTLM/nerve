@@ -23,8 +23,14 @@ fn pairs_the_nth_removed_with_the_nth_added() {
     )
     .unwrap();
     // lines: keep, -foo(1), +foo(7), bar(2), +baz
-    assert_eq!(m.words.get(&1), Some(&[4..5].to_vec()));
-    assert_eq!(m.words.get(&2), Some(&[4..5].to_vec()));
+    assert_eq!(
+        m.words.get(&1),
+        Some(&std::iter::once(4..5).collect::<Vec<_>>())
+    );
+    assert_eq!(
+        m.words.get(&2),
+        Some(&std::iter::once(4..5).collect::<Vec<_>>())
+    );
     assert!(!m.words.contains_key(&4));
 }
 
