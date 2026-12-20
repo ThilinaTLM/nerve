@@ -131,7 +131,7 @@ impl DiffView {
             // Room for the rows' scrollbar lane.
             .top_end(div().pr_2().child(bar));
         if self.find.open {
-            layer = layer.top_end(div().pr_2().child(self.find_panel(cx)));
+            layer = layer.top_end_below(div().pr_2().child(self.find_panel(cx)));
         }
         layer
     }

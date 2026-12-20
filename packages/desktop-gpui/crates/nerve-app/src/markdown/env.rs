@@ -27,6 +27,8 @@ pub type ImageLookup = Rc<dyn Fn(&str, &App) -> ImageState>;
 /// Links and images of a document shown in a file tab.
 #[derive(Clone)]
 pub struct DocEnv {
+    /// A file's page: headings scale and blocks are spaced for reading.
+    pub page: bool,
     /// A link was clicked, with its `href` as written.
     pub open_link: LinkHandler,
     /// The state of the image written as `src`.

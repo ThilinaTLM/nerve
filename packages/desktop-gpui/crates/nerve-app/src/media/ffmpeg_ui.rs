@@ -247,7 +247,7 @@ impl Render for FfmpegGate {
         let missing = self.checked && self.tools.is_none();
         let mut layer = FloatingLayer::new();
         if self.panel_open {
-            layer = layer.top_end(self.panel(cx));
+            layer = layer.top_end_below(self.panel(cx));
         }
         let c = &cx.theme().colors;
         div()

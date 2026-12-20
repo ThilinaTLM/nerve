@@ -33,6 +33,39 @@ const HEADING_ABOVE: Rems = rems(1.5);
 const HEADING_BELOW: Rems = rems(0.25);
 /// Headings are body-sized at `line-height: 1.25`.
 const HEADING_LINE: Rems = rems(TextRole::Body.size().0 * 1.25);
+/// Margin between blocks of a file's page.
+const PAGE_BLOCK_GAP: Rems = rems(0.75);
+
+/// A heading on a file's page: the web's preview sets every heading at body
+/// size, which reads as a list of bold lines in a long document, so the page
+/// scales them.
+struct HeadingStyle {
+    size: f32,
+    weight: FontWeight,
+    above: Rems,
+    below: Rems,
+    /// A rule under the heading.
+    rule: bool,
+}
+
+fn heading_style(level: u8) -> HeadingStyle {
+    let (size, weight, above, below, rule) = match level {
+        1 => (1.75, FontWeight::SEMIBOLD, 0.5, 0.75, true),
+        2 => (1.4, FontWeight::SEMIBOLD, 2., 0.625, true),
+        3 => (1.2, FontWeight::SEMIBOLD, 1.5, 0.5, false),
+        4 => (1.05, FontWeight::MEDIUM, 1.25, 0.375, false),
+        5 => (1., FontWeight::MEDIUM, 1.25, 0.375, false),
+        _ => (0.9, FontWeight::MEDIUM, 1.25, 0.375, false),
+    };
+    HeadingStyle {
+        size,
+        weight,
+        above: rems(above),
+        below: rems(below),
+        rule,
+    }
+}
+
 /// Space between blocks inside a list item (`li > p` margin `0.25rem`).
 const ITEM_GAP: Rems = rems(0.25);
 /// Space between list items (`li` margin `0.2rem`).
@@ -117,18 +150,19 @@ pub enum Gaps {
 }
 
 impl Gaps {
-    fn between(self, above: &BlockKind, below: &BlockKind) -> Rems {
+    fn between(self, above: &BlockKind, below: &BlockKind, page: bool) -> Rems {
         match self {
             Gaps::Document => {
-                let bottom = if matches!(above, BlockKind::Heading(..)) {
-                    HEADING_BELOW
-                } else {
-                    BLOCK_GAP
+                let gap = if page { PAGE_BLOCK_GAP } else { BLOCK_GAP };
+                let bottom = match above {
+                    BlockKind::Heading(level, _) if page => heading_style(*level).below,
+                    BlockKind::Heading(..) => HEADING_BELOW,
+                    _ => gap,
                 };
-                let top = if matches!(below, BlockKind::Heading(..)) {
-                    HEADING_ABOVE
-                } else {
-                    BLOCK_GAP
+                let top = match below {
+                    BlockKind::Heading(level, _) if page => heading_style(*level).above,
+                    BlockKind::Heading(..) => HEADING_ABOVE,
+                    _ => gap,
                 };
                 if bottom.0 > top.0 { bottom } else { top }
             }
@@ -159,7 +193,9 @@ pub fn column(blocks: &[&Block], walk: Walk, gaps: Gaps) -> AnyElement {
             let above = ix.checked_sub(1).map(|i| &blocks[i].kind);
             let b = *b;
             div()
-                .when_some(above, |el, above| el.mt(gaps.between(above, &b.kind)))
+                .when_some(above, |el, above| {
+                    el.mt(gaps.between(above, &b.kind, walk.env.is_some_and(|e| e.page)))
+                })
                 .child(block(
                     b,
                     Walk {
@@ -183,6 +219,31 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
             let (inline, base) = prose(inline, walk);
             div()
                 .child(self::inline(&inline, walk, walk.id("md-p", at), &base))
+                .into_any_element()
+        }
+        BlockKind::Heading(level, inline) if walk.env.is_some_and(|e| e.page) => {
+            let style = heading_style(*level);
+            let size = TextRole::Body.size().0 * style.size;
+            div()
+                .text_size(rems(size))
+                .line_height(rems(size * 1.25))
+                .when(style.rule, |el| {
+                    el.pb(rems(0.3)).border_b_1().border_color(c.border.default)
+                })
+                .child(self::inline(
+                    inline,
+                    walk,
+                    walk.id("md-h", at),
+                    &InlineBase {
+                        color: if *level >= 6 {
+                            c.text.muted
+                        } else {
+                            c.text.default
+                        },
+                        weight: style.weight,
+                        italic: false,
+                    },
+                ))
                 .into_any_element()
         }
         BlockKind::Heading(_, inline) => div()

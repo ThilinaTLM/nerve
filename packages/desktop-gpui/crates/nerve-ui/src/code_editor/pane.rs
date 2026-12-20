@@ -724,10 +724,10 @@ impl Render for CodeEditorPane {
             layer = layer.top_start(slot(window, cx));
         }
         if self.find_open {
-            layer = layer.top_end(self.find_panel(cx));
+            layer = layer.top_end_below(self.find_panel(cx));
         }
         if self.goto_open {
-            layer = layer.top_end(self.goto_panel(cx));
+            layer = layer.top_end_below(self.goto_panel(cx));
         }
         layer = self.add_notices(layer, cx);
         let menu = self.more_menu(cx);
