@@ -271,6 +271,7 @@ pub struct FloatingToolbarButton {
     disabled: bool,
     busy: bool,
     destructive: bool,
+    indicator: Option<(Tone, SharedString)>,
     on_click: Option<ClickHandler>,
 }
 
@@ -287,8 +288,18 @@ impl FloatingToolbarButton {
             disabled: false,
             busy: false,
             destructive: false,
+            indicator: None,
             on_click: None,
         }
+    }
+
+    /// A dot on the button's top-end corner for a state worth noticing
+    /// (unsaved changes, a failed save). `state` is the words for it
+    /// ("unsaved changes", the error): they join the accessible name and the
+    /// tooltip, because the dot alone says nothing to a screen reader.
+    pub fn indicator(mut self, tone: Tone, state: impl Into<SharedString>) -> Self {
+        self.indicator = Some((tone, state.into()));
+        self
     }
 
     pub fn icon(mut self, icon: IconName) -> Self {
@@ -340,12 +351,17 @@ impl FloatingToolbarButton {
 }
 
 impl RenderOnce for FloatingToolbarButton {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let pressed = self.pressed.unwrap_or(false);
-        let name = match &self.text {
+        let mut name: SharedString = match &self.text {
             Some(text) if text != &self.label => format!("{text}, {}", self.label).into(),
             _ => self.label.clone(),
         };
+        let mut tip = self.label.clone();
+        if let Some((_, state)) = &self.indicator {
+            name = format!("{name}, {state}").into();
+            tip = format!("{tip} ({state})").into();
+        }
         let color = if self.disabled || self.busy {
             TextColor::Disabled
         } else if pressed {
@@ -362,7 +378,7 @@ impl RenderOnce for FloatingToolbarButton {
             .size(ControlSize::Small)
             .selected(pressed)
             .disabled(self.disabled || self.busy)
-            .tooltip(self.label, self.shortcut);
+            .tooltip(tip, self.shortcut);
         if let Some(pressed) = self.pressed {
             button = button.toggled(pressed);
         }
@@ -381,7 +397,7 @@ impl RenderOnce for FloatingToolbarButton {
             div()
                 .min_w(rems(2.5))
                 .text_center()
-                .text_color(color.hsla(_cx))
+                .text_color(color.hsla(cx))
                 .child(text)
                 .into_any_element()
         } else if let Some(icon) = self.icon {
@@ -392,7 +408,23 @@ impl RenderOnce for FloatingToolbarButton {
         } else {
             div().into_any_element()
         };
-        button.child(content)
+        let dot = self.indicator.map(|(tone, _)| {
+            let c = cx.theme();
+            let color = match tone {
+                Tone::Brand | Tone::Neutral => c.colors.text.accent,
+                tone => c.status(tone).fg,
+            };
+            div()
+                .absolute()
+                .top(px(-3.))
+                .right(px(-4.))
+                .size(px(8.))
+                .rounded_full()
+                .bg(color)
+                .border_1()
+                .border_color(c.colors.surface.elevated)
+        });
+        button.child(div().relative().flex_none().child(content).children(dot))
     }
 }
 

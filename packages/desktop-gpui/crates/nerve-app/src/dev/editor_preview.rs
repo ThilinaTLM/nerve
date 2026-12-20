@@ -74,7 +74,6 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
 struct Preview {
     pane: Entity<CodeEditorPane>,
     path: PathBuf,
-    language: Option<&'static str>,
     mtime: Option<SystemTime>,
     started: Instant,
     painted: bool,
@@ -103,12 +102,13 @@ impl Preview {
         log::warn!("editor preview: open() took {:?}", opened.elapsed());
         let editor = pane.read(cx).editor().clone();
         cx.subscribe(&editor, |this, editor, event: &CodeEditorEvent, cx| {
-            if matches!(
-                event,
-                CodeEditorEvent::Changed | CodeEditorEvent::CursorMoved
-            ) {
-                this.status = status_line(&editor, cx);
-                cx.notify();
+            match event {
+                CodeEditorEvent::Changed | CodeEditorEvent::CursorMoved { .. } => {
+                    this.status = status_line(&editor, cx);
+                    cx.notify();
+                }
+                // The preview's stand-in for the file tab's save-on-blur.
+                _ => {}
             }
         })
         .detach();
@@ -143,7 +143,6 @@ impl Preview {
         Self {
             pane,
             mtime: mtime(&path),
-            language,
             path,
             started,
             painted: false,
@@ -156,13 +155,18 @@ impl Preview {
         if !editor.read(cx).is_dirty() {
             return;
         }
-        let text = editor.read(cx).text(cx);
-        match std::fs::write(&self.path, text) {
+        // The text as it is now is what gets saved; later keystrokes stay dirty.
+        let saved = editor.read(cx).rope(cx);
+        match std::fs::write(&self.path, saved.to_string()) {
             Ok(()) => {
                 self.mtime = mtime(&self.path);
-                editor.update(cx, |e, cx| e.mark_saved(cx));
+                editor.update(cx, |e, cx| e.mark_saved(saved, cx));
+                pane.update(cx, |p, cx| p.set_save_error(None, cx));
             }
-            Err(error) => log::error!("saving {}: {error}", self.path.display()),
+            Err(error) => {
+                log::error!("saving {}: {error}", self.path.display());
+                pane.update(cx, |p, cx| p.set_save_error(Some(error.to_string()), cx));
+            }
         }
     }
 
@@ -176,12 +180,12 @@ impl Preview {
             return;
         };
         let text = String::from_utf8_lossy(&bytes).into_owned();
-        let language = self.language;
         self.mtime = mtime(&self.path);
         pane.update(cx, |pane, cx| {
             pane.set_external_change(false, cx);
-            pane.editor()
-                .update(cx, |editor, cx| editor.open(&text, language, window, cx));
+            pane.editor().update(cx, |editor, cx| {
+                editor.set_text_preserving_view(&text, window, cx)
+            });
         });
     }
 }
@@ -189,46 +193,23 @@ impl Preview {
 /// `Ln 21, Col 26 · Spaces: 4 · LF · UTF-8 · Rust` (plus the selection and
 /// cursor count when there are any).
 fn status_line(editor: &Entity<nerve_ui::code_editor::CodeEditor>, cx: &App) -> String {
-    let editor = editor.read(cx);
-    let info = editor.cursor_info(cx);
-    let indent = editor.indent();
+    let info = editor.read(cx).status_info(cx);
     let mut parts = vec![format!("Ln {}, Col {}", info.line, info.column)];
-    if info.cursors > 1 {
-        parts.push(format!("{} cursors", info.cursors));
+    if info.selections > 1 {
+        parts.push(format!("{} cursors", info.selections));
     }
-    if info.selected > 0 {
-        parts.push(format!("{} selected", info.selected));
+    if info.selected_chars > 0 {
+        parts.push(format!("{} selected", info.selected_chars));
     }
-    parts.push(if indent.hard_tabs {
-        format!("Tabs: {}", indent.size)
+    parts.push(if info.indent.hard_tabs {
+        format!("Tabs: {}", info.indent.size)
     } else {
-        format!("Spaces: {}", indent.size)
+        format!("Spaces: {}", info.indent.size)
     });
-    parts.push(if editor.uses_crlf() { "CRLF" } else { "LF" }.into());
+    parts.push(info.line_ending.label().into());
     parts.push("UTF-8".into());
-    parts.push(language_label(editor.language()).into());
+    parts.push(info.language.into());
     parts.join(" · ")
-}
-
-fn language_label(language: &str) -> &str {
-    match language {
-        "rust" => "Rust",
-        "typescript" => "TypeScript",
-        "tsx" => "TSX",
-        "javascript" => "JavaScript",
-        "python" => "Python",
-        "go" => "Go",
-        "toml" => "TOML",
-        "json" => "JSON",
-        "yaml" => "YAML",
-        "markdown" => "Markdown",
-        "css" => "CSS",
-        "html" => "HTML",
-        "bash" => "Shell",
-        "xml" => "XML",
-        "diff" => "Diff",
-        _ => "Plain Text",
-    }
 }
 
 impl Render for Preview {

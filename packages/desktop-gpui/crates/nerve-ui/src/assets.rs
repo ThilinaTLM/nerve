@@ -19,6 +19,8 @@ const FONTS: &[&[u8]] = &[
     // smaller "Iosevka Inline" for inline code.
     include_bytes!("../../../assets/fonts/Iosevka-Regular.ttf"),
     include_bytes!("../../../assets/fonts/Iosevka-Medium.ttf"),
+    // Slanted copy (scripts/slant-outfit.py) for italic code comments.
+    include_bytes!("../../../assets/fonts/Iosevka-Italic.ttf"),
     include_bytes!("../../../assets/fonts/IosevkaInline-Regular.ttf"),
     include_bytes!("../../../assets/fonts/IosevkaInline-Medium.ttf"),
 ];
