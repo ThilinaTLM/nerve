@@ -40,7 +40,7 @@ use nerve_ui::prelude::*;
 use super::autosave::{self, AutoSaveMode};
 use super::document::{FileDocument, size_label};
 use super::drafts::{self, Draft};
-use super::kind::{DisplayMode, FileKind};
+use super::kind::{DisplayMode, FileKind, has_rendered_view as path_has_rendered_view};
 use super::local;
 use crate::code_syntax;
 use crate::markdown::highlight::language_for_path;
@@ -48,7 +48,7 @@ use crate::store::{Store, StoreEvent};
 
 mod preview;
 use crate::tabs::{FileTab, TabKey};
-use preview::{ActionsMenu, Media, Preview};
+use preview::{Media, PaneMenu, Preview};
 
 /// What the pane shows for its file. One variant per kind of view; the kinds
 /// without a dedicated view yet fall back as noted in [`FilePane::render_view`].
@@ -155,7 +155,7 @@ pub struct FilePane {
     etag: Option<String>,
     pdf_confirmed: bool,
     /// A More menu opened from a preview's button.
-    menu: Option<ActionsMenu>,
+    menu: Option<PaneMenu>,
     active: bool,
     /// A change arrived while the tab was in the background.
     stale: bool,
@@ -201,6 +201,9 @@ impl FilePane {
         let subscriptions = vec![
             cx.subscribe_in(&editor, window, Self::on_editor_event),
             cx.subscribe_in(&editor_pane, window, Self::on_pane_event),
+            // The rendered view draws the pane's toolbar and menu from the
+            // outside, so its notifications must reach this pane too.
+            cx.observe(&editor_pane, |_, _, cx| cx.notify()),
             cx.subscribe_in(
                 &store,
                 window,
@@ -912,7 +915,7 @@ impl FilePane {
 
     /// Draws the current view. Kinds without a dedicated view yet show the
     /// editor (text kinds) or a message (media).
-    fn render_view(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn render_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         let Some(doc) = &self.doc else {
             return div().into_any_element();
         };
@@ -923,7 +926,7 @@ impl FilePane {
             FileView::Code => self.editor_pane.clone().into_any_element(),
             FileView::Markdown | FileView::Mermaid | FileView::Svg => {
                 if self.rendered() {
-                    self.render_rendered(cx)
+                    self.render_rendered(window, cx)
                 } else {
                     self.editor_pane.clone().into_any_element()
                 }
@@ -958,9 +961,9 @@ fn message(error: &anyhow::Error) -> String {
 }
 
 impl Render for FilePane {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match &self.load {
-            Load::Ready => self.render_view(cx),
+            Load::Ready => self.render_view(window, cx),
             Load::Loading => div()
                 .size_full()
                 .flex()

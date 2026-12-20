@@ -19,6 +19,7 @@ use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 use crate::actions::*;
 use crate::activity::Indicator;
 use crate::files::guard::{GuardChoice, GuardDialog};
+use crate::files::kind::{self, DisplayMode};
 use crate::files::pane::FilePane;
 use crate::git_diff::GitDiffPane;
 use crate::launch_output::{LaunchOutputPane, status::status_glyph};
@@ -956,6 +957,7 @@ impl Workspace {
                         unsaved: false,
                         icon: None,
                         glyph: None,
+                        toggle: None,
                     }
                 }
                 Tab::Draft(draft) => CentreTab {
@@ -966,6 +968,7 @@ impl Workspace {
                     unsaved: draft.has_text,
                     icon: None,
                     glyph: None,
+                    toggle: None,
                 },
                 Tab::Diagram(diagram) => CentreTab {
                     key: tab.key(),
@@ -975,6 +978,7 @@ impl Workspace {
                     unsaved: false,
                     icon: Some(IconName::Network),
                     glyph: None,
+                    toggle: None,
                 },
                 Tab::GitDiff(diff) => CentreTab {
                     key: tab.key(),
@@ -984,6 +988,7 @@ impl Workspace {
                     unsaved: false,
                     icon: Some(IconName::Diff),
                     glyph: None,
+                    toggle: None,
                 },
                 Tab::Compare(compare) => CentreTab {
                     key: tab.key(),
@@ -993,16 +998,42 @@ impl Workspace {
                     unsaved: false,
                     icon: Some(IconName::Diff),
                     glyph: None,
+                    toggle: None,
                 },
-                Tab::File(file) => CentreTab {
-                    key: tab.key(),
-                    title: file.file_name().to_string().into(),
-                    indicator: Indicator::Idle,
-                    tooltip: Some(file.path.clone().into()),
-                    unsaved: store.is_file_dirty(&tab.key()),
-                    icon: Some(IconName::FileText),
-                    glyph: None,
-                },
+                Tab::File(file) => {
+                    let pane = self.file_panes.get(&file.id());
+                    let mode = pane
+                        .and_then(|p| p.read(cx).display_mode())
+                        .or(file.display)
+                        .unwrap_or_else(|| kind::default_display_mode(&file.path, None, file.line));
+                    let has_rendered = pane.map_or_else(
+                        || kind::has_rendered_view(&file.path),
+                        |p| p.read(cx).supports_rendered(),
+                    );
+                    let toggle = has_rendered.then(|| TabToggle {
+                        icon: if mode == DisplayMode::Rendered {
+                            IconName::BookOpenText
+                        } else {
+                            IconName::Code2
+                        },
+                        label: if mode == DisplayMode::Rendered {
+                            "Show code"
+                        } else {
+                            "Show preview"
+                        }
+                        .into(),
+                    });
+                    CentreTab {
+                        key: tab.key(),
+                        title: file.file_name().to_string().into(),
+                        indicator: Indicator::Idle,
+                        tooltip: Some(file.path.clone().into()),
+                        unsaved: store.is_file_dirty(&tab.key()),
+                        icon: Some(IconName::FileText),
+                        glyph: None,
+                        toggle,
+                    }
+                }
                 Tab::PullRequest(pr) => {
                     let summary = store.prs.read(cx).pr(&pr.repo, pr.number);
                     CentreTab {
@@ -1015,6 +1046,7 @@ impl Workspace {
                         unsaved: false,
                         icon: Some(IconName::GitPullRequest),
                         glyph: None,
+                        toggle: None,
                     }
                 }
                 Tab::LaunchOutput(launch) => {
@@ -1037,6 +1069,7 @@ impl Workspace {
                                     .into_any_element(),
                             )
                         }),
+                        toggle: None,
                     }
                 }
             })
@@ -1094,11 +1127,13 @@ impl Workspace {
             unsaved,
             icon,
             glyph,
+            toggle,
         } = tab;
         let slug = key.id().to_string();
         let close_key = key.clone();
         let open_key = key.clone();
         let middle_key = key.clone();
+        let toggle_key = key.clone();
         let drag = DraggedTab {
             key: key.clone(),
             title: title.clone(),
@@ -1119,54 +1154,98 @@ impl Workspace {
             Some(glyph) => glyph,
             None => indicator.glyph(),
         };
-        TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
-            .selected(selected)
-            .glyph(glyph)
-            .marker(unsaved.then(|| {
-                // The web's `.draft-dot`: the draft holds unsent text.
-                div()
-                    .flex_none()
-                    .mr_1()
-                    .size(rems(0.32))
-                    .rounded_full()
-                    .bg(c.text.accent)
-                    .into_any_element()
-            }))
-            .on_close(
-                SharedString::from(format!("tab-close-{slug}")),
-                format!("Close {title}"),
-                cx.listener(move |this, _, _, cx| {
+        let tab = TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
+            .selected(selected);
+        let tab = match toggle {
+            Some(toggle) => tab.glyph_button(
+                SharedString::from(format!("tab-toggle-{slug}")),
+                toggle.label.clone(),
+                Icon::new(toggle.icon)
+                    .size(IconSize::XSmall)
+                    .color(TextColor::Muted),
+                cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.store.update(cx, |s, cx| s.close_tab(&close_key, cx));
+                    this.toggle_file_display(&toggle_key, window, cx);
                 }),
-            )
-            .when_some(tooltip, |el, text| el.tooltip(Tooltip::text(text)))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.store.update(cx, |s, cx| s.activate_tab(&open_key, cx));
-                match this.file_panes.get(open_key.id()) {
-                    Some(pane) if matches!(open_key, TabKey::File(_)) => {
-                        pane.update(cx, |p, cx| p.focus(window, cx))
-                    }
-                    _ => window.focus(&this.composer.focus_handle(cx), cx),
+            ),
+            None => tab.glyph(glyph),
+        };
+        tab.marker(unsaved.then(|| {
+            // The web's `.draft-dot`: the draft holds unsent text.
+            div()
+                .flex_none()
+                .mr_1()
+                .size(rems(0.32))
+                .rounded_full()
+                .bg(c.text.accent)
+                .into_any_element()
+        }))
+        .on_close(
+            SharedString::from(format!("tab-close-{slug}")),
+            format!("Close {title}"),
+            cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.store.update(cx, |s, cx| s.close_tab(&close_key, cx));
+            }),
+        )
+        .when_some(tooltip, |el, text| el.tooltip(Tooltip::text(text)))
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.store.update(cx, |s, cx| s.activate_tab(&open_key, cx));
+            match this.file_panes.get(open_key.id()) {
+                Some(pane) if matches!(open_key, TabKey::File(_)) => {
+                    pane.update(cx, |p, cx| p.focus(window, cx))
                 }
-            }))
-            .on_mouse_down(
-                MouseButton::Middle,
-                cx.listener(move |this, _, _, cx| {
-                    this.store.update(cx, |s, cx| s.close_tab(&middle_key, cx));
-                }),
-            )
-            .on_drag(drag, move |d, _, _, cx| {
-                cx.new(|_| DragPreview {
-                    icon: Some(drag_icon),
-                    title: d.title.clone(),
-                })
+                _ => window.focus(&this.composer.focus_handle(cx), cx),
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Middle,
+            cx.listener(move |this, _, _, cx| {
+                this.store.update(cx, |s, cx| s.close_tab(&middle_key, cx));
+            }),
+        )
+        .on_drag(drag, move |d, _, _, cx| {
+            cx.new(|_| DragPreview {
+                icon: Some(drag_icon),
+                title: d.title.clone(),
             })
-            .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
-            .on_drop(cx.listener(move |this, d: &DraggedTab, _, cx| {
-                this.store.update(cx, |s, cx| s.move_tab(&d.key, ix, cx));
-            }))
-            .into_any_element()
+        })
+        .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
+        .on_drop(cx.listener(move |this, d: &DraggedTab, _, cx| {
+            this.store.update(cx, |s, cx| s.move_tab(&d.key, ix, cx));
+        }))
+        .into_any_element()
+    }
+
+    /// Flips a file tab between its rendered and source views (the leading
+    /// icon of the tab). Runs in the pane when it has one, else saves the
+    /// choice for when the tab's project is next shown.
+    fn toggle_file_display(&mut self, key: &TabKey, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(pane) = self.file_panes.get(key.id()).cloned() {
+            pane.update(cx, |p, cx| p.toggle_display_mode(window, cx));
+            return;
+        }
+        let file = self
+            .store
+            .read(cx)
+            .tabs
+            .items()
+            .iter()
+            .find_map(|tab| match tab {
+                Tab::File(file) if TabKey::File(file.id()) == *key => Some(file.clone()),
+                _ => None,
+            });
+        let Some(file) = file else { return };
+        let mode = file
+            .display
+            .unwrap_or_else(|| kind::default_display_mode(&file.path, None, file.line));
+        let next = if mode == DisplayMode::Rendered {
+            DisplayMode::Source
+        } else {
+            DisplayMode::Rendered
+        };
+        self.store
+            .update(cx, |s, cx| s.set_file_display(key, next, cx));
     }
 
     /// Opens a new draft in the selected project, focused.
@@ -1431,6 +1510,15 @@ struct CentreTab {
     icon: Option<IconName>,
     /// Replaces the glyph (a launch's status).
     glyph: Option<AnyElement>,
+    /// A button in the glyph slot for a file tab with both a rendered and a
+    /// source view; the icon shows the current mode.
+    toggle: Option<TabToggle>,
+}
+
+struct TabToggle {
+    icon: IconName,
+    /// The action, for the tooltip and accessible name ("Show code").
+    label: SharedString,
 }
 
 fn draft_tooltip(store: &Store, draft: &DraftTab) -> String {

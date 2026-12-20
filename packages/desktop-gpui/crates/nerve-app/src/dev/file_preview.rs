@@ -19,9 +19,7 @@ use gpui::{
     TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, size,
 };
 use gpui_platform::application;
-use nerve_ui::components::{
-    FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, ModalLayer,
-};
+use nerve_ui::components::ModalLayer;
 use nerve_ui::{ActiveTheme, Assets, Theme, ThemeId};
 
 use crate::files::previews::{
@@ -118,28 +116,6 @@ struct Preview {
     _watch: Task<()>,
 }
 
-/// The tab's Rendered/Source switch, as a stand-in at the top start.
-fn mode_switch() -> Chrome {
-    Chrome {
-        top_start: Some(std::rc::Rc::new(|_, _| {
-            FloatingToolbar::new("preview-mode", "View")
-                .group(
-                    FloatingToolbarGroup::new()
-                        .child(
-                            FloatingToolbarButton::new("preview-rendered", "Rendered")
-                                .text("Rendered")
-                                .pressed(true),
-                        )
-                        .child(
-                            FloatingToolbarButton::new("preview-source", "Source").text("Source"),
-                        ),
-                )
-                .into_any_element()
-        })),
-        top_end: None,
-    }
-}
-
 impl Preview {
     fn new(path: PathBuf, cx: &mut Context<Self>) -> Self {
         let root = project_root(&path);
@@ -160,7 +136,7 @@ impl Preview {
             Kind::Markdown => {
                 let view: Entity<MarkdownFileView> =
                     cx.new(|cx| MarkdownFileView::new(relative.clone(), &text, loader, cx));
-                view.update(cx, |v, cx| v.set_chrome(mode_switch(), cx));
+                view.update(cx, |v, cx| v.set_chrome(Chrome::default(), cx));
                 cx.subscribe(&view, |_, _, event: &MarkdownFileEvent, _| match event {
                     MarkdownFileEvent::OpenFile { path, line } => {
                         log::warn!("open file {path} at {line:?}");
@@ -177,7 +153,7 @@ impl Preview {
             }
             Kind::Mermaid => {
                 let view = cx.new(|cx| MermaidFileView::new(&text, stem, cx));
-                view.update(cx, |v, cx| v.set_chrome(mode_switch(), cx));
+                view.update(cx, |v, cx| v.set_chrome(Chrome::default(), cx));
                 let handle = view.clone();
                 (
                     view.into(),
@@ -190,7 +166,7 @@ impl Preview {
             }
             Kind::Svg => {
                 let view = cx.new(|cx| SvgFileView::new(&bytes, cx));
-                view.update(cx, |v, cx| v.set_chrome(mode_switch(), cx));
+                view.update(cx, |v, cx| v.set_chrome(Chrome::default(), cx));
                 let handle = view.clone();
                 (
                     view.into(),

@@ -97,9 +97,6 @@ impl Render for ImageView {
             .max_fit_scale(1.)
             .wheel_zoom(true)
             .transparency_toggle();
-        if let Some(item) = common::slot(&self.chrome.top_start, window, cx) {
-            media = media.top_start(item);
-        }
         if let Some(item) = common::slot(&self.chrome.top_end, window, cx) {
             media = media.top_end(item);
         }

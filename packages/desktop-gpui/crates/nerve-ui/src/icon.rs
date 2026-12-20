@@ -55,6 +55,7 @@ icons! {
     BellRing => "bell-ring",
     Book => "book",
     BookOpen => "book-open",
+    BookOpenText => "book-open-text",
     Bot => "bot",
     Boxes => "boxes",
     Brain => "brain",

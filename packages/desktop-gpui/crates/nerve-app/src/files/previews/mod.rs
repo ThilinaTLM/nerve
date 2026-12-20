@@ -4,8 +4,7 @@
 //! These are views over bytes or text the host gives them. None of them does
 //! daemon or disk I/O: a Markdown file's images arrive through the host's
 //! [`ResourceLoader`]. Their floating chrome is one `FloatingLayer` per view;
-//! the host adds its own items (the Rendered/Source switch, Save, More)
-//! through [`Chrome`].
+//! the host adds its own items (Save, More) through [`Chrome`].
 //!
 //! Text views (`MarkdownFileView`, `MermaidFileView`, `SvgFileView`) take the
 //! draft and render it after a short pause. The file tab picks the default

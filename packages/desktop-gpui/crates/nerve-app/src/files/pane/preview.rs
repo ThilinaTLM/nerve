@@ -1,27 +1,31 @@
-//! The previews of a file tab, hosted by [`FilePane`]: the Rendered/Source
-//! switch of Markdown, Mermaid and SVG, the daemon-backed loading of images,
-//! PDFs, audio and video, and the host actions (Open in default app, Copy path,
+//! The previews of a file tab, hosted by [`FilePane`]: the rendered views
+//! of Markdown, Mermaid and SVG, the daemon-backed loading of images, PDFs,
+//! audio and video, and the host actions (Open in default app, Copy path, Set
 //! ffmpeg location). Each preview draws one `FloatingLayer`; the host's controls
-//! reach it through [`Chrome`] slots.
+//! reach it through [`Chrome`] slots. The Rendered/Source toggle lives on
+//! the tab icon and in both views' context menus, not in the toolbar.
 
 use std::rc::Rc;
 use std::sync::Arc;
 
 use futures::channel::mpsc;
 use futures::{FutureExt as _, StreamExt as _, select_biased};
-use gpui::{AnyElement, InteractiveElement as _, Pixels, Point, anchored, deferred};
+use gpui::{
+    AnyElement, InteractiveElement as _, MouseButton, MouseDownEvent, Pixels, Point, anchored,
+    deferred,
+};
 use nerve_client::MediaRequest;
+use nerve_ui::code_editor::ContextMenuItems;
 use nerve_ui::components::{
     ContextMenu, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, MenuEntry,
-    SegmentOption, SegmentedControl,
 };
 
 use super::*;
 use crate::files::daemon_io::{DaemonLoader, DaemonSource};
 use crate::files::kind::default_display_mode;
 use crate::files::previews::{
-    Chrome, ChromeSlot, ImageView, ImageViewEvent, MarkdownFileEvent, MarkdownFileView,
-    MermaidFileView, SvgFileView,
+    Chrome, ImageView, ImageViewEvent, MarkdownFileEvent, MarkdownFileView, MermaidFileView,
+    SvgFileView,
 };
 use crate::media::{AudioView, MediaEvent, VideoView};
 use crate::pdf::{PdfEvent, PdfView};
@@ -57,14 +61,37 @@ pub(super) enum Media {
     },
 }
 
-/// What a menu opened from a preview's More button holds.
+/// A menu open over the pane, at its pointer.
 #[derive(Clone, Copy)]
-pub(super) struct ActionsMenu(pub Point<Pixels>);
+pub(super) struct PaneMenu {
+    pub at: Point<Pixels>,
+    pub kind: PaneMenuKind,
+}
+
+/// What a menu over the pane offers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PaneMenuKind {
+    /// An image or media view's More button (and the editor pane's More).
+    Actions,
+    /// The rendered view's right-click menu.
+    Rendered,
+}
+
+impl PaneMenu {
+    /// The More button of an image or media view.
+    pub(super) fn actions(at: Point<Pixels>) -> Self {
+        Self {
+            at,
+            kind: PaneMenuKind::Actions,
+        }
+    }
+}
 
 /// An action of the More menu of a file tab, in the order the editor pane
 /// lists them (`MoreItem` index → action).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum MoreAction {
+    ToggleDisplay,
     Changes,
     AutoSave(AutoSaveMode),
     OpenExternally,
@@ -97,6 +124,21 @@ impl FilePane {
             .unwrap_or_else(|| default_display_mode(&self.tab.path, Some(text), self.tab.line));
     }
 
+    /// The mode the loaded tab is showing; `None` until it has loaded.
+    pub fn display_mode(&self) -> Option<DisplayMode> {
+        self.doc.is_some().then_some(self.mode)
+    }
+
+    /// Whether the file has both a rendered and a source view: from the
+    /// loaded kind, else from the path.
+    pub fn supports_rendered(&self) -> bool {
+        if self.doc.is_some() {
+            self.view_has_rendered()
+        } else {
+            path_has_rendered_view(&self.tab.path)
+        }
+    }
+
     /// Switches (and saves with the tab) between the rendered and source
     /// views.
     pub fn set_display_mode(
@@ -113,61 +155,64 @@ impl FilePane {
         self.apply_mode(cx);
         if mode == DisplayMode::Rendered {
             self.sync_preview_text(cx);
-        } else {
+        } else if self.active {
             self.focus(window, cx);
         }
         cx.notify();
     }
 
-    /// Tells the editor pane whether it is the visible view.
+    /// Switches between the rendered and source views.
+    pub fn toggle_display_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mode = if self.rendered() {
+            DisplayMode::Source
+        } else {
+            DisplayMode::Rendered
+        };
+        self.set_display_mode(mode, window, cx);
+    }
+
+    /// The mode toggle's label: the view it switches to ("Show code" while
+    /// the rendered view shows).
+    pub fn toggle_label(&self) -> &'static str {
+        if self.rendered() {
+            "Show code"
+        } else {
+            "Show preview"
+        }
+    }
+
+    /// Tells the editor pane whether it is the visible view and wires its
+    /// menus.
     pub(super) fn apply_mode(&mut self, cx: &mut Context<Self>) {
         let has = self.view_has_rendered();
         let visible = !self.rendered();
-        let slot = has.then(|| self.mode_switch(cx));
-        self.editor_pane.update(cx, |p, cx| {
-            p.set_source_visible(visible, cx);
-            p.set_top_start(slot, cx);
+        self.editor_pane
+            .update(cx, |p, cx| p.set_source_visible(visible, cx));
+        let context_items: Option<ContextMenuItems> = has.then(|| {
+            let this = cx.weak_entity();
+            let items: ContextMenuItems = Rc::new(move |_, _| {
+                let this = this.clone();
+                vec![
+                    MenuEntry::item("Show preview", move |window, cx| {
+                        let _ = this.update(cx, |p, cx| {
+                            p.set_display_mode(DisplayMode::Rendered, window, cx)
+                        });
+                    })
+                    .icon(IconName::BookOpenText),
+                ]
+            });
+            items
         });
+        self.editor_pane.update(cx, |p, cx| {
+            p.set_context_items(context_items, cx);
+        });
+        self.refresh_more_items(cx);
     }
 
-    /// The Rendered/Source switch for the top-start anchor.
-    fn mode_switch(&self, cx: &Context<Self>) -> ChromeSlot {
-        let this = cx.weak_entity();
-        Rc::new(move |_, cx| {
-            let mode = this.update(cx, |p, _| p.mode).unwrap_or_default();
-            let this = this.clone();
-            FloatingToolbar::new("file-view-toolbar", "View")
-                .group(
-                    FloatingToolbarGroup::new().child(
-                        SegmentedControl::new("file-view-mode", "View")
-                            .option(SegmentOption::new("rendered", "Rendered"))
-                            .option(SegmentOption::new("source", "Source"))
-                            .selected(Some(if mode == DisplayMode::Rendered {
-                                "rendered"
-                            } else {
-                                "source"
-                            }))
-                            .on_select(move |id, window, cx| {
-                                let mode = if id.as_ref() == "rendered" {
-                                    DisplayMode::Rendered
-                                } else {
-                                    DisplayMode::Source
-                                };
-                                let _ =
-                                    this.update(cx, |p, cx| p.set_display_mode(mode, window, cx));
-                            }),
-                    ),
-                )
-                .into_any_element()
-        })
-    }
-
-    /// The host's items for a rendered text view: the switch, and Save with
-    /// More.
-    fn text_chrome(&self, cx: &Context<Self>) -> Chrome {
+    /// The host's items for a rendered text view: Save with More.
+    fn text_chrome(&self) -> Chrome {
         let pane = self.editor_pane.clone();
         Chrome {
-            top_start: Some(self.mode_switch(cx)),
             top_end: Some(Rc::new(move |_, cx| {
                 pane.update(cx, |p, cx| p.actions_toolbar(cx))
                     .into_any_element()
@@ -179,7 +224,6 @@ impl FilePane {
     fn more_chrome(&self, cx: &Context<Self>) -> Chrome {
         let this = cx.weak_entity();
         Chrome {
-            top_start: None,
             top_end: Some(Rc::new(move |_, _| {
                 let this = this.clone();
                 FloatingToolbar::new("file-actions", "File actions")
@@ -190,7 +234,7 @@ impl FilePane {
                                 .on_click(move |event, _, cx| {
                                     let at = event.position();
                                     let _ = this.update(cx, |p, cx| {
-                                        p.menu = Some(ActionsMenu(at));
+                                        p.menu = Some(PaneMenu::actions(at));
                                         cx.notify();
                                     });
                                 }),
@@ -209,7 +253,7 @@ impl FilePane {
         let _ = window;
         self.apply_mode(cx);
         let text = self.draft_text(cx);
-        let chrome = self.text_chrome(cx);
+        let chrome = self.text_chrome();
         let loader_target = self.store.read(cx).daemon.clone();
         let project = self.tab.project_id.clone();
         match (self.view, &self.preview) {
@@ -441,7 +485,7 @@ impl FilePane {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(this.absolute_path()))
             }
             MediaEvent::More(at) => {
-                this.menu = Some(ActionsMenu(*at));
+                this.menu = Some(PaneMenu::actions(*at));
                 cx.notify();
             }
         };
@@ -476,6 +520,9 @@ impl FilePane {
     /// The More menu's actions after the editor pane's own items.
     pub(super) fn more_actions(&self) -> Vec<MoreAction> {
         let mut actions: Vec<MoreAction> = Vec::new();
+        if self.view_has_rendered() {
+            actions.push(MoreAction::ToggleDisplay);
+        }
         if self.changes_available {
             actions.push(MoreAction::Changes);
         }
@@ -495,6 +542,7 @@ impl FilePane {
 
     fn action_label(&self, action: MoreAction) -> String {
         match action {
+            MoreAction::ToggleDisplay => self.toggle_label().into(),
             MoreAction::Changes => "Changes".into(),
             MoreAction::AutoSave(mode) => mode.label().to_string(),
             MoreAction::OpenExternally if local::daemon_is_local() => "Open in default app".into(),
@@ -512,6 +560,7 @@ impl FilePane {
         cx: &mut Context<Self>,
     ) {
         match action {
+            MoreAction::ToggleDisplay => self.toggle_display_mode(window, cx),
             MoreAction::Changes => cx.emit(FileEvent::ChangesRequested),
             MoreAction::AutoSave(mode) => {
                 self.auto_save = mode;
@@ -541,7 +590,7 @@ impl FilePane {
     }
 
     /// The menu of an image or media view's More button.
-    fn actions_menu(&self, ActionsMenu(at): ActionsMenu, cx: &mut Context<Self>) -> AnyElement {
+    fn actions_menu(&self, at: Point<Pixels>, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity();
         let mut entries: Vec<MenuEntry> = Vec::new();
         let ffmpeg = {
@@ -658,7 +707,12 @@ impl FilePane {
     }
 
     /// The rendered text view with the pane's notices and menu over it.
-    pub(super) fn render_rendered(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    /// A right-click opens the menu that switches to the source.
+    pub(super) fn render_rendered(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let view: AnyElement = match &self.preview {
             Preview::Markdown(v) => v.clone().into_any_element(),
             Preview::Mermaid(v) => v.clone().into_any_element(),
@@ -666,19 +720,66 @@ impl FilePane {
             _ => div().into_any_element(),
         };
         let notices = self.editor_pane.update(cx, |p, cx| p.notices_layer(cx));
-        let menu = self.editor_pane.update(cx, |p, cx| p.more_menu(cx));
+        let menu = self.editor_pane.update(cx, |p, cx| p.more_menu(window, cx));
         div()
             .relative()
             .size_full()
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                    this.menu = Some(PaneMenu {
+                        at: event.position,
+                        kind: PaneMenuKind::Rendered,
+                    });
+                    cx.notify();
+                }),
+            )
             .child(view)
             .child(notices)
             .children(menu)
             .into_any_element()
     }
 
-    /// The menu overlay of a preview's More button.
+    /// The rendered view's right-click menu: switch back to the source.
+    fn rendered_menu(&self, at: Point<Pixels>, cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.entity();
+        let toggle = this.clone();
+        let entries = vec![
+            MenuEntry::item(self.toggle_label(), move |window, cx| {
+                toggle.update(cx, |p, cx| p.toggle_display_mode(window, cx))
+            })
+            .icon(IconName::Code2),
+        ];
+        let (out, dismiss) = (this.clone(), this);
+        deferred(
+            anchored().position(at).snap_to_window().child(
+                div()
+                    .on_mouse_down_out(move |_, _, cx| {
+                        out.update(cx, |p, cx| {
+                            p.menu = None;
+                            cx.notify()
+                        })
+                    })
+                    .child(ContextMenu::new("file-rendered-menu", entries).on_dismiss(
+                        move |_, cx| {
+                            dismiss.update(cx, |p, cx| {
+                                p.menu = None;
+                                cx.notify()
+                            })
+                        },
+                    )),
+            ),
+        )
+        .with_priority(1)
+        .into_any_element()
+    }
+
+    /// The menu overlay of a preview's More button or rendered context menu.
     pub(super) fn render_menu(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let at = self.menu?;
-        Some(self.actions_menu(at, cx))
+        let menu = self.menu?;
+        Some(match menu.kind {
+            PaneMenuKind::Actions => self.actions_menu(menu.at, cx),
+            PaneMenuKind::Rendered => self.rendered_menu(menu.at, cx),
+        })
     }
 }

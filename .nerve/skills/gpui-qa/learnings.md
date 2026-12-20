@@ -133,3 +133,9 @@ latest` appears there after a wheel up. The scrollbar lingers only 1 s,
   fixture's ask_user cards are not interactive (no form host): check
   answer fields on a live conversation that awaits input.
   (confirmed 2026-12-18)
+
+## Files panel
+
+- **Tree items select on a single click and open on a double click:**
+  `click 'tree item=README.md' --count 2` opens the file tab; a single
+  click only highlights the row. (confirmed 2026-12-20)

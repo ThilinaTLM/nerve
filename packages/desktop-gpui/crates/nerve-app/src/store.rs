@@ -1011,6 +1011,7 @@ impl Store {
     ) {
         if self.tabs.set_file_display(key, display) {
             self.persist_tabs(cx);
+            cx.notify();
         }
     }
 

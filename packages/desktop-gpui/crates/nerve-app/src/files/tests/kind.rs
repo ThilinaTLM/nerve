@@ -75,6 +75,16 @@ fn empty_previews_and_targeted_lines_open_the_source() {
 }
 
 #[test]
+fn both_views_for_markdown_mermaid_and_svg_only() {
+    for path in ["README.md", "flow.mmd", "icon.svg"] {
+        assert!(has_rendered_view(path), "{path}");
+    }
+    for path in ["index.html", "main.rs", "photo.png", "PDF.pdf"] {
+        assert!(!has_rendered_view(path), "{path}");
+    }
+}
+
+#[test]
 fn detects_empty_rendered_content() {
     assert!(is_rendered_content_empty(RenderKind::Markdown, "<!-- open"));
     assert!(!is_rendered_content_empty(

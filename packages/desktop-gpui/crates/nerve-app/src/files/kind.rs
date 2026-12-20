@@ -44,14 +44,6 @@ pub enum FileKind {
     TooLarge,
 }
 
-impl FileKind {
-    #[allow(dead_code)] // read by the rendered views (WP4)
-    /// The kinds that show a rendered view next to the source.
-    pub fn has_rendered_view(self) -> bool {
-        matches!(self, Self::Markdown | Self::Mermaid | Self::Svg)
-    }
-}
-
 fn extension(path: &str) -> Option<String> {
     let clean = path.split(['?', '#']).next().unwrap_or("").to_lowercase();
     clean.rfind('.').map(|i| clean[i..].to_string())
@@ -66,6 +58,15 @@ pub fn render_kind(path: &str) -> Option<RenderKind> {
         ".svg" => RenderKind::Svg,
         _ => return None,
     })
+}
+
+/// Whether the path's kind has both a rendered and a source view (Markdown,
+/// Mermaid and SVG; HTML is code with Open in browser).
+pub fn has_rendered_view(path: &str) -> bool {
+    matches!(
+        render_kind(path),
+        Some(RenderKind::Markdown | RenderKind::Mermaid | RenderKind::Svg)
+    )
 }
 
 /// A previewable media type by extension (the daemon's

@@ -80,9 +80,6 @@ impl Render for MermaidFileView {
             .file_name(self.file_name.clone())
             .in_tab()
             .copy_svg();
-        if let Some(item) = common::slot(&self.chrome.top_start, window, cx) {
-            canvas = canvas.top_start(item);
-        }
         if let Some(item) = common::slot(&self.chrome.top_end, window, cx) {
             canvas = canvas.top_end(item);
         }

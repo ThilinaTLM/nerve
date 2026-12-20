@@ -44,9 +44,8 @@ pub struct MoreItem {
     pub selected: bool,
 }
 
-/// Builds an element each frame: the owner's top-start item (a
-/// Rendered/Source switch).
-pub type ChromeSlot = std::rc::Rc<dyn Fn(&mut Window, &mut gpui::App) -> gpui::AnyElement>;
+/// Builds the entries the owner adds to the editor's right-click menu.
+pub type ContextMenuItems = std::rc::Rc<dyn Fn(&mut Window, &mut gpui::App) -> Vec<MenuEntry>>;
 
 enum Menu {
     More(Point<Pixels>),
@@ -71,7 +70,7 @@ pub struct CodeEditorPane {
     read_only_reason: Option<SharedString>,
     info: Option<SharedString>,
     more_items: Vec<MoreItem>,
-    top_start: Option<ChromeSlot>,
+    context_items: Option<ContextMenuItems>,
     /// Whether the editor is on screen (the owner may show a rendered view
     /// instead and keep this pane for its text, toolbar and menu).
     source_visible: bool,
@@ -147,7 +146,7 @@ impl CodeEditorPane {
             read_only_reason: None,
             info: None,
             more_items: Vec::new(),
-            top_start: None,
+            context_items: None,
             source_visible: true,
             _subscriptions: subscriptions,
         }
@@ -192,12 +191,6 @@ impl CodeEditorPane {
         }
     }
 
-    /// The owner's item at the top start of the pane.
-    pub fn set_top_start(&mut self, slot: Option<ChromeSlot>, cx: &mut Context<Self>) {
-        self.top_start = slot;
-        cx.notify();
-    }
-
     /// `false` while the owner shows a rendered view instead of the editor:
     /// the menu drops its editor-only items. Use [`Self::actions_toolbar`],
     /// [`Self::notices_layer`] and [`Self::more_menu`] to draw the pane's
@@ -212,6 +205,12 @@ impl CodeEditorPane {
     /// Items appended to the More menu; a press emits [`PaneEvent::MoreItem`].
     pub fn set_more_items(&mut self, items: Vec<MoreItem>, cx: &mut Context<Self>) {
         self.more_items = items;
+        cx.notify();
+    }
+
+    /// Entries the owner appends (after a separator) to the right-click menu.
+    pub fn set_context_items(&mut self, items: Option<ContextMenuItems>, cx: &mut Context<Self>) {
+        self.context_items = items;
         cx.notify();
     }
 
@@ -570,7 +569,11 @@ impl CodeEditorPane {
             )
     }
 
-    fn menu_entries(&self, cx: &mut Context<Self>) -> Option<(Point<Pixels>, Vec<MenuEntry>)> {
+    fn menu_entries(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(Point<Pixels>, Vec<MenuEntry>)> {
         let menu = self.menu.as_ref()?;
         let this = cx.entity();
         let run = |label: &'static str, f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
@@ -614,16 +617,23 @@ impl CodeEditorPane {
                 }
                 (*at, entries)
             }
-            Menu::Context(at) => (
-                *at,
-                vec![
+            Menu::Context(at) => {
+                let mut entries = vec![
                     edit("Cut", EditAction::Cut),
                     edit("Copy", EditAction::Copy),
                     edit("Paste", EditAction::Paste),
                     edit("Select all", EditAction::SelectAll),
                     run("Find", |p, window, cx| p.open_find(false, window, cx)),
-                ],
-            ),
+                ];
+                if let Some(items) = &self.context_items {
+                    let extra = items(window, cx);
+                    if !extra.is_empty() {
+                        entries.push(MenuEntry::Separator);
+                        entries.extend(extra);
+                    }
+                }
+                (*at, entries)
+            }
         };
         Some((at, entries))
     }
@@ -639,8 +649,12 @@ fn go_to_hint() -> &'static str {
 
 impl CodeEditorPane {
     /// The More or context menu, when one is open.
-    pub fn more_menu(&mut self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
-        let (at, entries) = self.menu_entries(cx)?;
+    pub fn more_menu(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let (at, entries) = self.menu_entries(window, cx)?;
         let this = cx.entity();
         let out = cx.entity();
         Some(
@@ -720,9 +734,6 @@ impl CodeEditorPane {
 impl Render for CodeEditorPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut layer = FloatingLayer::new().top_end(self.toolbar(true, cx));
-        if let Some(slot) = self.top_start.clone() {
-            layer = layer.top_start(slot(window, cx));
-        }
         if self.find_open {
             layer = layer.top_end_below(self.find_panel(cx));
         }
@@ -730,7 +741,7 @@ impl Render for CodeEditorPane {
             layer = layer.top_end_below(self.goto_panel(cx));
         }
         layer = self.add_notices(layer, cx);
-        let menu = self.more_menu(cx);
+        let menu = self.more_menu(window, cx);
         let in_panel = self.find_open || self.goto_open;
         div()
             .relative()
@@ -745,8 +756,6 @@ impl Render for CodeEditorPane {
             .child(
                 div()
                     .size_full()
-                    // Room for the Rendered/Source switch above the first line.
-                    .when(self.top_start.is_some(), |el| el.pt(px(40.)))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(|this, event: &MouseDownEvent, _, cx| {

@@ -64,7 +64,7 @@ Assistant replies link to local files, often at a line. The web app opens them i
 
 1. Local file links in the transcript, tool cards and the Files panel open the file in a center tab, at the linked line.
 2. A code editor for every text file the daemon marks `editable`, with auto save. A tab with unsaved changes is never closed without the user's decision. Other text opens read-only in the same view.
-3. Rendered views with a Source toggle for Markdown, Mermaid and SVG, following the unsaved draft.
+3. Rendered views for Markdown, Mermaid and SVG, following the unsaved draft, switched to and from Source with the tab icon, either view's context menu, or More.
 4. Preview-only views for images, audio and PDF, and for video when ffmpeg is available. Binary and too-large files show a message.
 5. A diff viewer with the editor's look, for Git changes, PR files and a file's own changes.
 6. Every preview, and the launch output and diff panes, uses floating chrome and no full-width header or footer rows.
@@ -135,7 +135,7 @@ Depends on [Native transcript](../native-transcript.md) WP1 (`Scrollbar`) and WP
    - find and replace, go to line;
    - status bar readouts;
    - the extra grammars.
-4. **Rendered views:** Markdown (with daemon-served relative images), Mermaid and SVG, with the Source toggle and draft preview.
+4. **Rendered views:** Markdown (with daemon-served relative images), Mermaid and SVG, with the draft preview and a Rendered/Source switch on the tab icon, in both views' context menus and in More.
 5. **Images and PDF:** images, then PDF (`hayro`, font fallback, page cache).
 6. **Audio:** `symphonia` + `rodio`, transport bar.
 7. **Video:**

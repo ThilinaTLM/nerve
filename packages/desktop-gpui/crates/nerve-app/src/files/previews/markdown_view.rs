@@ -351,9 +351,6 @@ impl Render for MarkdownFileView {
             );
 
         let mut layer = FloatingLayer::new();
-        if let Some(item) = common::slot(&self.chrome.top_start, window, cx) {
-            layer = layer.top_start(item);
-        }
         layer = layer.top_end(
             FloatingToolbar::new((self.id.clone(), "actions"), "Actions").group(
                 FloatingToolbarGroup::new().child(

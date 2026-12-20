@@ -43,7 +43,6 @@ pub struct MermaidCanvas {
     mode: Mode,
     copy_svg: bool,
     notice: Option<AnyElement>,
-    top_start: Vec<AnyElement>,
     top_end: Vec<AnyElement>,
 }
 
@@ -57,7 +56,6 @@ impl MermaidCanvas {
             mode: Mode::Inline,
             copy_svg: false,
             notice: None,
-            top_start: Vec::new(),
             top_end: Vec::new(),
         }
     }
@@ -73,12 +71,6 @@ impl MermaidCanvas {
     /// last good diagram).
     pub fn notice(mut self, notice: impl IntoElement) -> Self {
         self.notice = Some(notice.into_any_element());
-        self
-    }
-
-    /// The host's item in the top-start corner.
-    pub fn top_start(mut self, item: impl IntoElement) -> Self {
-        self.top_start.push(item.into_any_element());
         self
     }
 
@@ -111,9 +103,6 @@ impl RenderOnce for MermaidCanvas {
     fn render(mut self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut media = ZoomableMedia::new(self.id.clone(), "Mermaid diagram")
             .wheel_zoom(self.mode != Mode::Inline);
-        for item in std::mem::take(&mut self.top_start) {
-            media = media.top_start(item);
-        }
         for item in std::mem::take(&mut self.top_end) {
             media = media.top_end(item);
         }

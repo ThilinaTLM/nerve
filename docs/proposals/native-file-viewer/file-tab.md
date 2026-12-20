@@ -11,6 +11,8 @@ Part of [Native file viewer, editor and previews](README.md).
 - **Pane:** `FilePane` (`nerve-app/src/files/pane.rs`) follows `GitDiffPane`. It keeps old content while reloading, and it reloads on `filesystem.project.changed` for its path.
   - It owns a `FileDocument`: the last `FilesystemFileResponse`, its `revision`, the `draft`, a `dirty` flag and a `saving` flag. The `FileView` is chosen by kind.
 - **Display mode:** `Rendered | Source` per tab, for the kinds that have both. It is saved with the tab.
+  - The tab's leading icon is the toggle, as on the web (`EditorTabStrip`): an open book while rendered, code while source; its tooltip and accessible name say the action ("Show code" / "Show preview").
+  - The same toggle is in the source editor's right-click menu ("Show preview"), the rendered view's right-click menu ("Show code") and the More menu. There is no toolbar switch.
 
 ## Kind detection
 

@@ -335,9 +335,6 @@ impl Render for SvgFileView {
         let mut media = ZoomableMedia::new(self.id.clone(), "SVG image")
             .wheel_zoom(true)
             .transparency_toggle();
-        if let Some(item) = common::slot(&self.chrome.top_start, window, cx) {
-            media = media.top_start(item);
-        }
         if let Some(item) = common::slot(&self.chrome.top_end, window, cx) {
             media = media.top_end(item);
         }

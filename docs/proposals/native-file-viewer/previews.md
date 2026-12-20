@@ -4,7 +4,7 @@ Part of [Native file viewer, editor and previews](README.md). Controls follow [F
 
 ## Rendered views (edit and preview)
 
-Markdown, Mermaid and SVG have a Rendered/Source toggle. Rendered is the default, except when a line is targeted or the rendered content is empty. The rendered view shows the current **draft** after a short debounce (a gpui timer), so it follows typing without rendering on every key. Source is the [code editor](code-editor.md).
+Markdown, Mermaid and SVG have both a rendered and a source view; switch with the tab's leading icon, the context menu of either view, or More. Rendered is the default, except when a line is targeted or the rendered content is empty. The rendered view shows the current **draft** after a short debounce (a gpui timer), so it follows typing without rendering on every key. Source is the [code editor](code-editor.md).
 
 - **Markdown:** the existing `MarkdownDoc`, rendered from the draft.
   - Highlighted code blocks, tables and inline Mermaid blocks, as in the transcript.
