@@ -17,12 +17,15 @@ fn replaced_and_long_lines_get_no_word_diff() {
 
 #[test]
 fn pairs_the_nth_removed_with_the_nth_added() {
-    let m = DiffModel::new("keep\nfoo(1)\nbar(2)\n".into(), "keep\nfoo(7)\nbar(2)\nbaz\n".into())
-        .unwrap();
-    // lines: keep, -foo(1), -bar(2), +foo(7), +bar(2), +baz
+    let m = DiffModel::new(
+        "keep\nfoo(1)\nbar(2)\n".into(),
+        "keep\nfoo(7)\nbar(2)\nbaz\n".into(),
+    )
+    .unwrap();
+    // lines: keep, -foo(1), +foo(7), bar(2), +baz
     assert_eq!(m.words.get(&1), Some(&vec![4..5]));
-    assert_eq!(m.words.get(&3), Some(&vec![4..5]));
-    assert!(m.words.get(&2).is_none() && m.words.get(&5).is_none());
+    assert_eq!(m.words.get(&2), Some(&vec![4..5]));
+    assert!(m.words.get(&4).is_none());
 }
 
 #[test]
@@ -35,10 +38,21 @@ fn background_splits_runs_at_range_edges() {
         underline: None,
         strikethrough: None,
     };
-    let bg = Hsla { h: 0.5, s: 1., l: 0.5, a: 1. };
+    let bg = Hsla {
+        h: 0.5,
+        s: 1.,
+        l: 0.5,
+        a: 1.,
+    };
     let out = with_background(vec![run(4), run(6)], &[2..6, 9..10], bg);
-    let shape: Vec<_> = out.iter().map(|r| (r.len, r.background_color.is_some())).collect();
-    assert_eq!(shape, vec![(2, false), (2, true), (2, true), (3, false), (1, true)]);
+    let shape: Vec<_> = out
+        .iter()
+        .map(|r| (r.len, r.background_color.is_some()))
+        .collect();
+    assert_eq!(
+        shape,
+        vec![(2, false), (2, true), (2, true), (3, false), (1, true)]
+    );
 }
 
 #[test]

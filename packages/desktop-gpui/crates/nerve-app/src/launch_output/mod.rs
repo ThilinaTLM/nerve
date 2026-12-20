@@ -481,13 +481,13 @@ impl Render for LaunchOutputPane {
                     }),
             );
         }
-        div()
+        v_flex()
             .id("launch-output")
             .relative()
             .flex_1()
             .min_h_0()
             .bg(c.surface.editor)
-            .child(div().size_full().child(view))
+            .child(div().flex_1().min_h_0().child(view))
             .child(layer)
             .children(self.history_menu(cx))
             .into_any_element()

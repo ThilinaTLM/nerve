@@ -774,7 +774,14 @@ impl Render for DiffView {
             .min_h_0()
             .bg(c.surface.editor)
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, event, window, cx| this.key_down(event, window, cx)));
+            .on_key_down(cx.listener(|this, event, window, cx| this.key_down(event, window, cx)))
+            .when(self.find.open, |el| {
+                el.on_action(
+                    cx.listener(|this, _: &nerve_ui::text_area::Escape, window, cx| {
+                        this.close_find(window, cx)
+                    }),
+                )
+            });
         let message = |icon: IconName, title: SharedString, detail: SharedString| {
             EmptyState::new(title, detail).icon(icon).into_any_element()
         };
@@ -806,7 +813,9 @@ impl Render for DiffView {
                 .size_full()
                 .text_role(TextRole::Code)
                 .font_mono()
-                .line_height(LINE_HEIGHT);
+                .line_height(LINE_HEIGHT)
+                // Clear of the floating chrome.
+                .pt(rems(3.));
                 if self.layout == Layout::Unified {
                     list = list
                         .with_horizontal_sizing_behavior(

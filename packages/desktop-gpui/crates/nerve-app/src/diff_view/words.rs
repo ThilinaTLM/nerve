@@ -139,3 +139,7 @@ pub fn find_ranges(text: &str, needle_lower: &str) -> Vec<Range<usize>> {
         .map(|(at, m)| at..at + m.len())
         .collect()
 }
+
+#[cfg(test)]
+#[path = "tests/words.rs"]
+mod tests;
