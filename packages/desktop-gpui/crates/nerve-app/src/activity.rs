@@ -9,6 +9,10 @@ use nerve_client::contracts::{
 };
 use nerve_ui::prelude::*;
 
+/// A state dot (the web's `StatusDot` `sm`). Running pulses rather than
+/// spins, wherever a conversation shows its state.
+const DOT: gpui::Rems = gpui::rems(0.5);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Indicator {
     /// Waiting for an approval, an answer or a plan review.
@@ -94,14 +98,14 @@ impl Indicator {
                 .size(IconSize::XSmall)
                 .color(Tone::Destructive)
                 .into_any_element(),
-            Indicator::Running => Spinner::new()
-                .size(IconSize::XSmall)
-                .color(Tone::Info)
+            Indicator::Running => StatusDot::new(Tone::Info)
+                .size(DOT)
+                .pulse(true)
                 .into_any_element(),
-            Indicator::AwaitingAsync => StatusDot::new(Tone::Info).into_any_element(),
-            Indicator::ResultReady => StatusDot::new(Tone::Success).into_any_element(),
-            Indicator::Completed => StatusDot::new(Tone::Success).into_any_element(),
-            Indicator::Idle => StatusDot::new(Tone::Neutral).into_any_element(),
+            Indicator::AwaitingAsync => StatusDot::new(Tone::Info).size(DOT).into_any_element(),
+            Indicator::ResultReady => StatusDot::new(Tone::Success).size(DOT).into_any_element(),
+            Indicator::Completed => StatusDot::new(Tone::Success).size(DOT).into_any_element(),
+            Indicator::Idle => StatusDot::new(Tone::Neutral).size(DOT).into_any_element(),
         }
     }
 }

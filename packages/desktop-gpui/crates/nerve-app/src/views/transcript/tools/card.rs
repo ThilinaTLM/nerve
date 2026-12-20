@@ -731,7 +731,9 @@ impl RenderOnce for ToolCard {
                     handler(window, cx);
                 }
             })
-            .child(v_flex().w_full().gap_1p5().pt_1p5().children(body));
+            // Tighter to the header than the gap above it (`GAP_TOOL`), so
+            // the header groups with its own body.
+            .child(v_flex().w_full().gap_1p5().pt_1().children(body));
 
         v_flex()
             .id(self.id)

@@ -316,6 +316,10 @@ pub struct SyntaxColors {
     pub link: Hsla,
 }
 
+/// Code token colours are toned down from the web's `--syntax-*` chroma, so
+/// tool output and code blocks read quieter than the prose around them.
+const SYNTAX_CHROMA: f32 = 0.7;
+
 /// The per-theme `--syntax-*` inputs: variable, punctuation, comment, keyword,
 /// string, number, function, type, property.
 fn syntax_inputs(id: ThemeId) -> [Oklch; 9] {
@@ -460,7 +464,12 @@ impl Theme {
             function,
             r#type,
             property,
-        ] = syntax_inputs(id).map(Hsla::from);
+        ] = syntax_inputs(id).map(|c| {
+            Hsla::from(Oklch {
+                c: c.c * SYNTAX_CHROMA,
+                ..c
+            })
+        });
         let syntax = SyntaxColors {
             plain: fg.mix(0.5, muted_foreground).into(),
             variable,

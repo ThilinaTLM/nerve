@@ -47,7 +47,7 @@ fn picker_glyph(indicator: Indicator) -> Option<PickerGlyph> {
         Indicator::NeedsUser => PickerGlyph::Icon(IconName::Bell, Tone::Warning.into()),
         Indicator::Error => PickerGlyph::Icon(IconName::TriangleAlert, Tone::Destructive.into()),
         Indicator::Aborted => PickerGlyph::Icon(IconName::CircleDot, Tone::Destructive.into()),
-        Indicator::Running => PickerGlyph::Spinner(Tone::Info.into()),
+        Indicator::Running => PickerGlyph::PulseDot(Tone::Info),
         Indicator::AwaitingAsync => PickerGlyph::Dot(Tone::Info),
         Indicator::ResultReady => PickerGlyph::Dot(Tone::Success),
         Indicator::Completed | Indicator::Idle => return None,

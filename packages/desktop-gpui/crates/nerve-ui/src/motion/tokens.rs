@@ -65,6 +65,8 @@ pub const STREAM_FADE: Duration = Duration::from_millis(220);
 pub const SHIMMER_PERIOD: Duration = Duration::from_millis(2600);
 pub const CARET_PERIOD: Duration = Duration::from_millis(1100);
 pub const SPINNER_PERIOD: Duration = Duration::from_millis(900);
+/// One fade out and back of a working status dot (Tailwind's `animate-pulse`).
+pub const PULSE_PERIOD: Duration = Duration::from_millis(2000);
 /// A control sliding in from its edge (`transition:edge` in the activity
 /// island: Svelte's `slide` on x at 0.8 of `--motion-enter-duration`).
 pub const EDGE_SLIDE: Duration = Duration::from_millis(144);

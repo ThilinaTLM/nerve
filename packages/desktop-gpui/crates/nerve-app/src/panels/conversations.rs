@@ -9,15 +9,14 @@ use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
-use std::time::Duration;
 
 use chrono::Local;
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity,
-    FocusHandle, HighlightStyle, InteractiveElement, IntoElement, ListAlignment, ListOffset,
-    ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription, Window, anchored,
-    deferred, div, list, prelude::FluentBuilder, pulsating_between, px, rems,
+    AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity, FocusHandle, HighlightStyle,
+    InteractiveElement, IntoElement, ListAlignment, ListOffset, ListState, MouseButton,
+    MouseDownEvent, ParentElement, Pixels, Point, Render, Role, SharedString,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, Window, anchored, deferred, div,
+    list, prelude::FluentBuilder, px, rems,
 };
 use nerve_client::contracts::{
     ConversationSummary, ConversationSummaryReferencesItem as Reference,
@@ -937,17 +936,9 @@ fn glyph(indicator: Indicator, open: bool, c: &nerve_ui::theme::Colors) -> AnyEl
             .border_1()
             .border_color(c.text.muted)
             .into_any_element(),
-        Indicator::Running => div()
+        Indicator::Running => StatusDot::new(Tone::Info)
             .size(rems(0.625))
-            .rounded_full()
-            .bg(c.info.fg)
-            .with_animation(
-                "running",
-                Animation::new(Duration::from_millis(1600))
-                    .repeat()
-                    .with_easing(pulsating_between(0.35, 1.)),
-                |el, t| el.opacity(t),
-            )
+            .pulse(true)
             .into_any_element(),
         Indicator::ResultReady => dot(0.625, c.success.fg),
         Indicator::NeedsUser => icon(IconName::Bell, Tone::Warning.into()),

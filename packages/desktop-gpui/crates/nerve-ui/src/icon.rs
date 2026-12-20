@@ -78,6 +78,7 @@ icons! {
     Cpu => "cpu",
     Diamond => "diamond",
     Diff => "diff",
+    Dot => "dot",
     Ellipsis => "ellipsis",
     ExternalLink => "external-link",
     Eye => "eye",
