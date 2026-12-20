@@ -1197,6 +1197,7 @@ impl Workspace {
             .active_file()
             .and_then(|tab| self.file_panes.get(&tab.id()).cloned());
         let on_file = store.tabs.active_file().is_some();
+        let on_compare = matches!(store.tabs.active(), Some(TabKey::Compare(_)));
         let compare = match store.tabs.active() {
             Some(key @ TabKey::Compare(_)) => self.links.compare_panes.get(key.id()).cloned(),
             _ => None,
@@ -1248,8 +1249,13 @@ impl Workspace {
                 None => div().flex_1().into_any_element(),
             }
         };
-        let show_composer =
-            !no_tabs && !on_diagram && !on_launch && !on_git_diff && !on_pull_request && !on_file;
+        let show_composer = !no_tabs
+            && !on_diagram
+            && !on_launch
+            && !on_git_diff
+            && !on_pull_request
+            && !on_file
+            && !on_compare;
         v_flex().flex_1().min_w_0().h_full().child(
             v_flex()
                 .flex_1()

@@ -300,7 +300,10 @@ fn a_comparison_opens_once_and_is_not_restored() {
     tabs.open_compare(CompareTab::new(&file));
     tabs.open_compare(CompareTab::new(&file));
     assert_eq!(tabs.items().len(), 2);
-    assert_eq!(tabs.active(), Some(&TabKey::Compare(CompareTab::new(&file).id())));
+    assert_eq!(
+        tabs.active(),
+        Some(&TabKey::Compare(CompareTab::new(&file).id()))
+    );
     let mut restored = Tabs::default();
     restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
     restored.select_project("p");
