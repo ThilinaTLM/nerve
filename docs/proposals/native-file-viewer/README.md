@@ -1,6 +1,6 @@
 # Native file viewer, editor and previews (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, native, desktop-gpui, ui
+**Status:** In progress (WP0–WP7 built; open items below) · **Labels:** feature, native, desktop-gpui, ui
 
 > File tabs for the GPUI client (`packages/desktop-gpui`) that match the web app's:
 >
@@ -157,6 +157,13 @@ Depends on [Native transcript](../native-transcript.md) WP1 (`Scrollbar`) and WP
 - With auto save after delay, an edit reaches disk about 1 s after typing stops. A conflict stops auto save and shows the notice.
 - Closing a dirty tab, or quitting with one, always asks first. Save and close keeps the tab open if the save fails.
 - A Git diff of a 5,000-line file is fully syntax-highlighted and shows word-level changes.
+
+## Open items
+
+- **Not yet verified live:** open-at-line from a transcript link or tool-card path, the missing-ffmpeg screen, AVIF fallback, and the over-200 MB PDF prompt.
+- **PDF:** Ctrl/Cmd+wheel zoom is not anchored at the pointer yet; reloading a PDF loses its scroll position (`PdfView` has no `set_bytes`).
+- **LogView:** a report that a short log shows only its last line did not reproduce in the dev preview; it needs a check against a real launch run.
+- **Media:** gpui 0.3 has no hidden cursor style, so the cursor doesn't hide while video plays.
 
 ## Open questions
 

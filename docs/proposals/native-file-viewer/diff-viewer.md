@@ -22,11 +22,12 @@ What it lacks against the new editor:
 
 One diff viewer, the upgraded `DiffView`, serves three places:
 
-| Source                                                | Original                                | Modified          |
-| ----------------------------------------------------- | --------------------------------------- | ----------------- |
-| Git Changes panel (`GitDiffPane`)                     | Git `HEAD` (or index)                   | working tree      |
-| PR Files tab                                          | PR base                                 | PR head           |
-| File tab, **Changes** toggle and conflict **Compare** | `HEAD`, or the file on disk for Compare | the current draft |
+| Source                                                                   | Original                                        | Modified                |
+| ------------------------------------------------------------------------ | ----------------------------------------------- | ----------------------- |
+| Git Changes panel (`GitDiffPane`)                                        | Git `HEAD` (or index)                           | working tree            |
+| PR Files tab                                                             | PR base                                         | PR head                 |
+| File tab, **Changes** (More menu)                                        | Git `HEAD` or index (the existing Git diff tab) | working tree on disk    |
+| File tab, conflict **Compare** (`Tab::Compare`, not restored on restart) | the file on disk                                | the current draft, live |
 
 ### Changes
 
@@ -43,7 +44,7 @@ One diff viewer, the upgraded `DiffView`, serves three places:
 - **Open file:** opens the file tab at the line of the change under the cursor.
 - **Live:**
   - `GitDiffPane` keeps reloading on `filesystem.project.changed`.
-  - A file tab's Changes view recomputes from the draft after the preview debounce.
+  - The Compare tab follows the draft as you type. Changes shows saved content, which auto save keeps current.
 
 ### Editing
 
