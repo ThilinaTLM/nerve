@@ -61,6 +61,8 @@ Tokens mirror [docs/ui/styling.md](../../docs/ui/styling.md): the surface ladder
 
 Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucide icons (ISC). Outfit has no italic design, so `scripts/slant-outfit.py` (`uv run packages/desktop-gpui/scripts/slant-outfit.py`) generates the `*Italic.ttf` faces from the upright ones with the web's synthetic 14° oblique; the license declares no Reserved Font Name, so they keep the family name under the same OFL. `Iosevka-Italic.ttf` is the same kind of slanted copy (same script) for italic code comments. Iosevka (OFL) is subset from `@fontsource/iosevka` by `scripts/bundle-iosevka.py`, which also writes "Iosevka Inline", the same glyphs at 0.9 of the font size for inline code (GPUI shapes a line at one size; the web uses `0.9em`).
 
+PDF rendering (`hayro`, in `crates/nerve-app/src/pdf/`) bundles third-party data whose licences live in `assets/licenses/`: the Foxit/PDFium substitute fonts (`hayro-foxit-fonts-LICENSE.txt`), the CGATS ICC profile (`hayro-cgats-icc-LICENSE.txt`) and Adobe's CMaps (`hayro-adobe-cmaps-LICENSE.txt`). Include them in the third-party notices of every release build.
+
 ## Known gaps
 
 - Transcript text selects across messages (assistant and user text, reasoning, code blocks; Ctrl/Cmd+C, and Copy/Quote selection in the context menu), but not yet in tool cards, notices or members of tool folds. There is no Read aloud: [Native read aloud](../../docs/proposals/native-read-aloud.md). The file viewer is a follow-up: [Native file viewer](../../docs/proposals/native-file-viewer/README.md). Tool paths open in the system's handler, not a file viewer.
