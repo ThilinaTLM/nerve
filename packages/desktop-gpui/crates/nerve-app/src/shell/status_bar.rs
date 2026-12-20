@@ -20,9 +20,9 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Action, AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Task, WeakEntity, Window, div, px, relative, rems,
+    Action, AnyElement, App, AppContext, Context, Entity, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Task, WeakEntity, Window, div, px, relative, rems,
 };
 use nerve_client::contracts::operations::{
     GitWorkspaceSnapshotGet, GitWorkspaceWatchClear, GitWorkspaceWatchSync, LaunchList,
@@ -1139,19 +1139,10 @@ fn panel(width: gpui::Rems) -> gpui::Div {
     v_flex().w(width).text_role(TextRole::Ui)
 }
 
-fn header(title: &'static str, meta: Option<String>) -> gpui::Div {
-    h_flex()
-        .min_h(rems(2.))
-        .px_2p5()
-        .py_1()
-        .gap_3()
-        .child(Label::new(title).weight(FontWeight::MEDIUM).truncate())
-        .children(meta.map(|m| {
-            div()
-                .ml_auto()
-                .flex_none()
-                .child(Label::new(m).color(TextColor::Muted))
-        }))
+fn header(title: &'static str, meta: Option<String>) -> PanelHeader {
+    PanelHeader::new(title)
+        .popover()
+        .when_some(meta, |h, meta| h.count(meta))
 }
 
 fn body() -> gpui::Div {
@@ -1173,13 +1164,9 @@ fn section(
         })
         .when(label.is_some() || action.is_some(), |el| {
             el.child(
-                h_flex()
-                    .justify_between()
-                    .gap_3()
-                    .px_1p5()
-                    .py_0p5()
-                    .children(label.map(|l| Label::new(l).color(TextColor::Muted).truncate()))
-                    .children(action),
+                GroupLabel::new(label.unwrap_or_default())
+                    .dense()
+                    .when_some(action, |g, action| g.trailing(action)),
             )
         })
 }

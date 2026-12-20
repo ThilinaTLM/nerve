@@ -5,12 +5,12 @@
 
 use crate::store::Store;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ClipboardItem, Global, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, relative, rems, svg,
+    AnyElement, App, Global, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    relative, rems, svg,
 };
 use nerve_ui::motion::{Caret, ChunkFade, CrossfadeState, RevealPacer};
 use nerve_ui::prelude::*;
@@ -258,9 +258,6 @@ pub struct MessageState {
     /// A thinking group's text is on screen (its thought is open): what a
     /// selection can cover.
     pub shown: bool,
-    /// Shown as a member of a tool fold: no padding of its own, the fold
-    /// spaces its members (`ThinkingGroup` with `onCollapsedChange`).
-    pub in_fold: bool,
 }
 
 impl MessageState {
@@ -325,10 +322,10 @@ fn stream_options(streaming: bool, thinking: bool, slot: Option<u32>) -> RenderO
 
 // --- assistant text ----------------------------------------------------------
 
-/// The web's `.transcript-entry` padding (`0.75rem`), vertical only: the
-/// row's inset already aligns text with the tool cards, as on the web. The
-/// bottom is smaller above the action row (`0.25rem`).
-const ENTRY_PADDING: gpui::Rems = rems(0.75);
+/// Vertical padding of assistant text; the gaps between rows come from
+/// `rows::gap_above`. The row's inset already aligns text with the tool cards.
+/// There is none below text that has the action row.
+const ENTRY_PADDING: gpui::Rems = rems(0.25);
 
 /// An assistant message: Markdown (paced while it streams) and, once it has
 /// finished, the Copy and Quote actions.
@@ -365,7 +362,7 @@ pub fn assistant_text(
         .w_full()
         .min_w_0()
         .py(ENTRY_PADDING)
-        .when(actions, |el| el.pb_1())
+        .when(actions, |el| el.pb_0())
         .children(body)
         .when_some(error, |el, error| el.child(error_block(error, cx)))
         .when(actions, |el| {
@@ -390,9 +387,6 @@ fn error_block(error: &str, cx: &App) -> impl IntoElement {
         .child(error.to_string())
 }
 
-/// How long Copy shows "Copied".
-const COPIED_FOR: Duration = Duration::from_millis(1500);
-
 /// The quiet action row under a finished assistant message: Copy and Quote.
 /// Read aloud joins them later (docs/proposals/native-read-aloud.md).
 #[derive(IntoElement)]
@@ -410,58 +404,14 @@ impl MessageActions {
     }
 }
 
-#[derive(Default)]
-struct CopyState {
-    copied: bool,
-    generation: u32,
-}
-
 impl RenderOnce for MessageActions {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let copy = window.use_keyed_state(
-            gpui::ElementId::Name(format!("{}:copied", self.id).into()),
-            cx,
-            |_, _| CopyState::default(),
-        );
-        let copied = copy.read(cx).copied;
-        let text = self.text.clone();
-        let copy_button = action_button(
-            format!("{}:copy", self.id).into(),
-            if copied {
-                IconName::Check
-            } else {
-                IconName::Copy
-            },
-            if copied { "Copied" } else { "Copy" },
-            copied.then_some(Tone::Success),
-            move |_, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
-                let generation = copy.update(cx, |state, cx| {
-                    state.copied = true;
-                    state.generation += 1;
-                    cx.notify();
-                    state.generation
-                });
-                let copy = copy.clone();
-                cx.spawn(async move |cx| {
-                    cx.background_executor().timer(COPIED_FOR).await;
-                    copy.update(cx, |state, cx| {
-                        if state.generation == generation {
-                            state.copied = false;
-                            cx.notify();
-                        }
-                    });
-                })
-                .detach();
-            },
-            cx,
-        );
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let copy_button = CopyButton::new(format!("{}:copy", self.id), self.text.clone());
         let text = self.text.clone();
         let quote = action_button(
             format!("{}:quote", self.id).into(),
             IconName::TextQuote,
             "Quote",
-            None,
             move |window, cx| send(MessageIntent::Quote(quote_markdown(&text)), window, cx),
             cx,
         );
@@ -483,18 +433,11 @@ fn action_button(
     id: SharedString,
     icon: IconName,
     label: &'static str,
-    tone: Option<Tone>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> AnyElement {
     let c = &cx.theme().colors;
-    let (rest, hover) = match tone {
-        Some(tone) => {
-            let fg = cx.theme().status(tone).fg;
-            (fg, fg)
-        }
-        None => (c.text.muted, c.text.default),
-    };
+    let (rest, hover) = (c.text.muted, c.text.default);
     div()
         .id(gpui::ElementId::Name(format!("{id}:tip").into()))
         .group(id.clone())
@@ -523,10 +466,11 @@ const THINKING_STEP_GAP: gpui::Rems = rems(0.625);
 const REDACTED: &str = "Provider returned redacted thinking.";
 
 /// A thinking group (`ThinkingGroup`). While it streams, the reasoning shows
-/// in full with the caret. Once settled it sits behind a one-line header,
-/// `Thought` and the first sentence, that toggles the full text: open when
-/// it streamed in this session (so nothing jumps while it is read),
-/// collapsed in history.
+/// in full with the caret. Once settled it stays in full until it folds, like
+/// a tool call; as a member of a fold (`collapsible`) it sits behind a
+/// one-line header, `Thought` and the first sentence, that toggles the full
+/// text: open when it streamed in this session (so nothing jumps while it is
+/// read), collapsed in history.
 #[allow(clippy::too_many_arguments)]
 pub fn thinking_group(
     id: &str,
@@ -534,6 +478,7 @@ pub fn thinking_group(
     streaming: bool,
     redacted: bool,
     select: bool,
+    collapsible: bool,
     state: &mut MessageState,
     settled: &super::rows::Settled,
     window: &mut Window,
@@ -564,7 +509,7 @@ pub fn thinking_group(
         },
     );
     let ThoughtFold { open, closing } = *fold.read(cx);
-    let mounted = streaming || open || closing;
+    let mounted = streaming || !collapsible || open || closing;
     state.shown = mounted;
 
     let mut steps: Vec<AnyElement> = Vec::new();
@@ -592,13 +537,8 @@ pub fn thinking_group(
         .gap(THINKING_STEP_GAP)
         .text_color(cx.theme().colors.text.muted)
         .children(steps);
-    if streaming {
-        return div()
-            .w_full()
-            .min_w_0()
-            .py(ENTRY_PADDING)
-            .child(content)
-            .into_any_element();
+    if streaming || !collapsible {
+        return div().w_full().min_w_0().child(content).into_any_element();
     }
 
     let summary = if open {
@@ -689,11 +629,9 @@ pub fn thinking_group(
         after(window, cx);
     })
     .child(div().w_full().pt_1().pb_2().child(content));
-    let in_fold = state.in_fold;
     v_flex()
         .w_full()
         .min_w_0()
-        .when(!in_fold, |el| el.py_1p5())
         .child(header)
         .child(body)
         .into_any_element()
@@ -832,7 +770,6 @@ pub fn user_bubble(
     h_flex()
         .w_full()
         .justify_end()
-        .py(ENTRY_PADDING)
         .child(bubble)
         .into_any_element()
 }

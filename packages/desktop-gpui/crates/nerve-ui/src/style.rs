@@ -7,38 +7,12 @@ use crate::theme::ActiveTheme;
 
 /// Sans face for all UI text; bundled in `assets/fonts`.
 pub const FONT_SANS: &str = "Outfit";
-/// Monospace candidates for code, logs and paths, in order of preference.
-/// Not bundled (too large); [`resolve_mono_font`] picks the first installed.
-pub const MONO_FAMILIES: &[&str] = &[
-    "Iosevka",
-    "Iosevka Term",
-    "IosevkaTerm Nerd Font",
-    "JetBrains Mono",
-    "DejaVu Sans Mono",
-    "Menlo",
-    "Consolas",
-];
-
-static MONO_FONT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-/// Picks the monospace family from the installed fonts. Call once at startup.
-pub fn resolve_mono_font(cx: &gpui::App) {
-    let installed = cx.text_system().all_font_names();
-    let family = MONO_FAMILIES
-        .iter()
-        .find(|family| installed.iter().any(|name| name == *family))
-        .map(|family| family.to_string())
-        .unwrap_or_else(|| "monospace".to_string());
-    let _ = MONO_FONT.set(family);
-}
-
-/// The resolved monospace family.
-pub fn mono_font() -> &'static str {
-    MONO_FONT
-        .get()
-        .map(String::as_str)
-        .unwrap_or(MONO_FAMILIES[0])
-}
+/// Monospace face for code, logs and paths; bundled in `assets/fonts`.
+pub const FONT_MONO: &str = "Iosevka";
+/// Iosevka drawn at 0.9 of the font size (`scripts/bundle-iosevka.py`), for
+/// inline code in prose: GPUI shapes a line at one size, and the web sets
+/// inline `code` at `0.9em`.
+pub const FONT_MONO_INLINE: &str = "Iosevka Inline";
 
 /// Type roles (docs/design-system.md §2), the web's type scale
 /// (`ui-kit/src/styles/theme.css` `--text-*`). A CSS px is a GPUI logical px
@@ -171,7 +145,7 @@ pub trait StyledExt: Styled + Sized {
     }
 
     fn font_mono(self) -> Self {
-        self.font_family(mono_font())
+        self.font_family(FONT_MONO)
     }
 
     /// A horizontal flex row, items centred.

@@ -1,6 +1,6 @@
 use gpui::{
-    App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
-    prelude::FluentBuilder,
+    AnyElement, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
+    Window, div, prelude::FluentBuilder, rems,
 };
 
 use crate::icon::{Icon, IconName};
@@ -15,6 +15,7 @@ pub struct GroupLabel {
     label: SharedString,
     icon: Option<IconName>,
     count: Option<usize>,
+    trailing: Option<AnyElement>,
     dense: bool,
     flush: bool,
 }
@@ -25,6 +26,7 @@ impl GroupLabel {
             label: label.into(),
             icon: None,
             count: None,
+            trailing: None,
             dense: false,
             flush: false,
         }
@@ -37,6 +39,13 @@ impl GroupLabel {
 
     pub fn count(mut self, count: usize) -> Self {
         self.count = Some(count);
+        self
+    }
+
+    /// An element (a badge, an action) at the end of the row; the label
+    /// truncates before it.
+    pub fn trailing(mut self, el: impl IntoElement) -> Self {
+        self.trailing = Some(el.into_any_element());
         self
     }
 
@@ -61,7 +70,13 @@ impl RenderOnce for GroupLabel {
         div()
             .h_flex()
             .gap_1p5()
-            .when(self.dense && !self.flush, |el| el.px_1p5().py_0p5())
+            .when(self.dense && !self.flush, |el| {
+                // With an icon, the icon sits over the row icons below (a
+                // row's border and `px_2` put them at 9px).
+                el.py_0p5()
+                    .when(self.icon.is_some(), |el| el.px(rems(0.5625)))
+                    .when(self.icon.is_none(), |el| el.px_1p5())
+            })
             .when(!self.dense && !self.flush, |el| el.px_2().pt_2p5().pb_1())
             .text_role(if self.flush {
                 TextRole::Caption
@@ -70,10 +85,18 @@ impl RenderOnce for GroupLabel {
             })
             .text_color(muted)
             .when_some(self.icon, |el, icon| {
+                // In a box as wide as a row's icon, so the icons share a centre.
                 el.child(
-                    Icon::new(icon)
-                        .size(IconSize::XSmall)
-                        .color(TextColor::Muted),
+                    div()
+                        .h_flex()
+                        .flex_none()
+                        .justify_center()
+                        .w(IconSize::Medium.rems())
+                        .child(
+                            Icon::new(icon)
+                                .size(IconSize::XSmall)
+                                .color(TextColor::Muted),
+                        ),
                 )
             })
             .child(
@@ -81,8 +104,13 @@ impl RenderOnce for GroupLabel {
                     .when(!self.dense && !self.flush, |el| {
                         el.font_weight(FontWeight::MEDIUM)
                     })
+                    .when(self.trailing.is_some(), |el| el.min_w_0().truncate())
                     .child(self.label),
             )
             .children(self.count.map(|n| n.to_string()))
+            .children(
+                self.trailing
+                    .map(|el| div().ml_auto().flex_none().child(el)),
+            )
     }
 }

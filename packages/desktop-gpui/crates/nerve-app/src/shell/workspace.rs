@@ -11,7 +11,7 @@ use gpui::{
     ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, anchored, deferred, div, px, relative, rems,
 };
-use nerve_ui::components::{ContextMenu, MenuEntry, Picker};
+use nerve_ui::components::{ContextMenu, MenuEntry, Picker, Tab as TabShell};
 use nerve_ui::prelude::*;
 use nerve_ui::style::{DEFAULT_REM_SIZE, FONT_SANS, MAX_REM_SIZE, MIN_REM_SIZE, TAB_BAR_HEIGHT};
 use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
@@ -633,16 +633,6 @@ impl Workspace {
             TabKey::Conversation(id) | TabKey::Draft(id) => id.clone(),
         };
         let close_key = key.clone();
-        let close = tab_close(
-            SharedString::from(format!("tab-close-{slug}")),
-            format!("Close {title}"),
-            &c,
-        )
-        .on_click(cx.listener(move |this, _, _, cx| {
-            cx.stop_propagation();
-            this.store.update(cx, |s, cx| s.close_tab(&close_key, cx));
-        }))
-        .into_any_element();
         let open_key = key.clone();
         let middle_key = key.clone();
         let drag = DraggedTab {
@@ -650,13 +640,10 @@ impl Workspace {
             title: title.clone(),
         };
         let is_draft = matches!(key, TabKey::Draft(_));
-        tab_shell(
-            SharedString::from(format!("tab-{slug}")),
-            title,
-            selected,
-            &c,
-            indicator.glyph(),
-            unsaved.then(|| {
+        TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
+            .selected(selected)
+            .glyph(indicator.glyph())
+            .marker(unsaved.then(|| {
                 // The web's `.draft-dot`: the draft holds unsent text.
                 div()
                     .flex_none()
@@ -665,35 +652,41 @@ impl Workspace {
                     .rounded_full()
                     .bg(c.text.accent)
                     .into_any_element()
-            }),
-            close,
-        )
-        .when_some(tooltip, |el, text| el.tooltip(Tooltip::text(text)))
-        .on_click(cx.listener(move |this, _, window, cx| {
-            this.store.update(cx, |s, cx| s.activate_tab(&open_key, cx));
-            window.focus(&this.composer.focus_handle(cx), cx);
-        }))
-        .on_mouse_down(
-            MouseButton::Middle,
-            cx.listener(move |this, _, _, cx| {
-                this.store.update(cx, |s, cx| s.close_tab(&middle_key, cx));
-            }),
-        )
-        .on_drag(drag, move |d, _, _, cx| {
-            cx.new(|_| DragPreview {
-                icon: Some(if is_draft {
-                    IconName::Pencil
-                } else {
-                    IconName::MessageSquare
+            }))
+            .on_close(
+                SharedString::from(format!("tab-close-{slug}")),
+                format!("Close {title}"),
+                cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.store.update(cx, |s, cx| s.close_tab(&close_key, cx));
                 }),
-                title: d.title.clone(),
+            )
+            .when_some(tooltip, |el, text| el.tooltip(Tooltip::text(text)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.store.update(cx, |s, cx| s.activate_tab(&open_key, cx));
+                window.focus(&this.composer.focus_handle(cx), cx);
+            }))
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |this, _, _, cx| {
+                    this.store.update(cx, |s, cx| s.close_tab(&middle_key, cx));
+                }),
+            )
+            .on_drag(drag, move |d, _, _, cx| {
+                cx.new(|_| DragPreview {
+                    icon: Some(if is_draft {
+                        IconName::Pencil
+                    } else {
+                        IconName::MessageSquare
+                    }),
+                    title: d.title.clone(),
+                })
             })
-        })
-        .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
-        .on_drop(cx.listener(move |this, d: &DraggedTab, _, cx| {
-            this.store.update(cx, |s, cx| s.move_tab(&d.key, ix, cx));
-        }))
-        .into_any_element()
+            .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
+            .on_drop(cx.listener(move |this, d: &DraggedTab, _, cx| {
+                this.store.update(cx, |s, cx| s.move_tab(&d.key, ix, cx));
+            }))
+            .into_any_element()
     }
 
     /// Opens a new draft in the selected project, focused.
@@ -871,84 +864,9 @@ impl Workspace {
     }
 }
 
-/// Centre tab width; long titles truncate.
-const TAB_WIDTH: gpui::Rems = rems(11.5);
 /// Window width (rem) below which docks open as drawers: the web's compact
 /// tier (`max-width: 1023px`).
 const COMPACT_WIDTH_REM: f32 = 64.;
-
-/// The frame shared by conversation tabs and the draft tab (the Electron
-/// editor tab): status glyph, title, close. The active tab is the editor
-/// surface filling the track (accent top rule, no bottom line); the others
-/// are muted until hovered.
-fn tab_shell(
-    id: impl Into<SharedString>,
-    title: SharedString,
-    selected: bool,
-    c: &nerve_ui::theme::Colors,
-    glyph: AnyElement,
-    badge: Option<AnyElement>,
-    close: AnyElement,
-) -> gpui::Stateful<gpui::Div> {
-    let id: SharedString = id.into();
-    let hover = c.ghost.hover;
-    let hover_fg = c.text.default;
-    let focus = c.border.focused;
-    div()
-        .id(id)
-        .role(Role::Tab)
-        .aria_label(title.clone())
-        .aria_selected(selected)
-        .tab_index(0)
-        .relative()
-        .flex_none()
-        .w(TAB_WIDTH)
-        .h_flex()
-        .border_r_1()
-        .border_color(c.border.variant)
-        .text_role(TextRole::Ui)
-        .cursor_pointer()
-        .map(|el| {
-            if selected {
-                el.bg(c.surface.editor).text_color(c.text.default).child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .right_0()
-                        .h(px(2.))
-                        .bg(c.text.accent),
-                )
-            } else {
-                el.border_b_1()
-                    .text_color(c.text.muted)
-                    .hover(move |s| s.bg(hover).text_color(hover_fg))
-            }
-        })
-        .focus_visible(move |s| s.border_1().border_color(focus))
-        .child(
-            div()
-                .flex_none()
-                .w(rems(1.375))
-                .pl_1p5()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(glyph),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .px_1()
-                .overflow_hidden()
-                .text_ellipsis()
-                .whitespace_nowrap()
-                .child(title),
-        )
-        .children(badge)
-        .child(close)
-}
 
 const DRAFT_TITLE: &str = "New Conversation";
 
@@ -968,37 +886,6 @@ fn draft_tooltip(store: &Store, draft: &DraftTab) -> String {
         .map(|p| p.name.as_str())
         .unwrap_or("Unknown project");
     format!("{DRAFT_TITLE} · {project} · created on first send")
-}
-
-/// A tab's close button: the full tab height, dimmed until hovered, red on hover.
-fn tab_close(
-    id: impl Into<SharedString>,
-    name: impl Into<SharedString>,
-    c: &nerve_ui::theme::Colors,
-) -> gpui::Stateful<gpui::Div> {
-    let danger = cx_status_destructive(c);
-    div()
-        .id(id.into())
-        .role(Role::Button)
-        .aria_label(name.into())
-        .flex_none()
-        .w(rems(1.375))
-        .h_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .opacity(0.62)
-        .hover(move |s| s.opacity(1.).bg(danger.0).text_color(danger.1))
-        .child(
-            Icon::new(IconName::X)
-                .size(IconSize::Small)
-                .color(TextColor::Default),
-        )
-}
-
-/// (background, foreground) of the destructive tint.
-fn cx_status_destructive(c: &nerve_ui::theme::Colors) -> (gpui::Hsla, gpui::Hsla) {
-    (c.destructive.background, c.destructive.fg)
 }
 
 impl Focusable for Workspace {

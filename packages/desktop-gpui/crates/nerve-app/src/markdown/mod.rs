@@ -7,6 +7,7 @@
 //! from the split; any other change re-parses everything.
 
 mod decor;
+mod frames;
 pub mod highlight;
 pub mod links;
 mod parse;

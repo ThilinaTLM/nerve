@@ -218,7 +218,7 @@ impl ComposerState {
             StoreEvent::AgentConfigurationChanged(notice) => {
                 match &notice.scope {
                     AgentConfigurationChangedNoticeScope::Conversation { conversation_id } => {
-                        this.conversations.remove(conversation_id);
+                        this.refresh_conversation(conversation_id, cx);
                     }
                     // A user or project document changes what every draft and
                     // conversation resolves to.
@@ -476,6 +476,15 @@ impl ComposerState {
                     self.resolve_draft(id.clone(), project_id.clone(), cx);
                 }
             }
+        }
+    }
+
+    /// Reloads a cached conversation's configuration in place: the composer
+    /// keeps showing the current one until the new one arrives.
+    fn refresh_conversation(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.conversations.contains_key(id) && self.loading.insert(format!("conversation:{id}"))
+        {
+            self.load_conversation(id.to_string(), cx);
         }
     }
 
@@ -753,15 +762,21 @@ impl ComposerState {
                 for pointer in &resets {
                     remove_pointer(&mut draft.overrides, pointer);
                 }
-                for (pointer, value) in changes {
-                    set_pointer(&mut draft.overrides, &pointer, value);
+                for (pointer, value) in &changes {
+                    set_pointer(&mut draft.overrides, pointer, value.clone());
                 }
                 if let Some(view) = &mut draft.view {
                     view.overrides = draft.overrides.clone();
+                    for (pointer, value) in &changes {
+                        view.resolution.set_setting(pointer, value.clone());
+                    }
                 }
                 self.resolve_draft(id.clone(), project_id.clone(), cx);
             }
             Target::Conversation(id) => {
+                if let Some(agent) = self.conversations.get_mut(id) {
+                    apply_locally(&mut agent.view, &changes, &resets);
+                }
                 self.save_conversation(id.clone(), changes, resets, true, cx)
             }
         }
@@ -837,8 +852,7 @@ impl ComposerState {
                     Err(e) => this.fail("Could not change the agent settings", e, cx),
                 }
                 // The notice also arrives, but reload now for a prompt update.
-                this.conversations.remove(&id);
-                this.ensure_target(&Target::Conversation(id), cx);
+                this.refresh_conversation(&id, cx);
             });
         })
         .detach();
@@ -1015,6 +1029,18 @@ pub(crate) fn usable_models<'a>(
                     .any(|s| s.provider == m.provider && s.model_id == m.model_id)
         })
         .collect()
+}
+
+/// A change to a target's settings, shown before the server confirms it.
+/// Resets only drop the override; what they resolve to comes with the reload.
+fn apply_locally(view: &mut AgentView, changes: &[(String, Value)], resets: &[String]) {
+    for pointer in resets {
+        remove_pointer(&mut view.overrides, pointer);
+    }
+    for (pointer, value) in changes {
+        set_pointer(&mut view.overrides, pointer, value.clone());
+        view.resolution.set_setting(pointer, value.clone());
+    }
 }
 
 #[cfg(test)]

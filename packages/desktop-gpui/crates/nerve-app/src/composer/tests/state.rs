@@ -52,3 +52,17 @@ fn offers_keyless_dev_models_outside_the_scope() {
         ["scripted-bench"]
     );
 }
+
+#[test]
+fn a_change_shows_in_the_view_before_the_server_answers() {
+    let mut view = AgentView::default();
+    apply_locally(
+        &mut view,
+        &[("/skills/project/qa".to_string(), json!(true))],
+        &[],
+    );
+    assert!(view.resolution.skill_enabled("project", "qa"));
+    assert_eq!(view.overrides["skills"]["project"]["qa"], json!(true));
+    apply_locally(&mut view, &[], &["/skills/project/qa".to_string()]);
+    assert!(view.overrides["skills"]["project"].get("qa").is_none());
+}

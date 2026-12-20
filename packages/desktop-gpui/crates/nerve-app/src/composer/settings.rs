@@ -199,6 +199,12 @@ impl Resolution {
         }
     }
 
+    /// Sets a resolved setting by its override pointer, ahead of the
+    /// server's answer, so a change shows at once.
+    pub fn set_setting(&mut self, pointer: &str, value: Value) {
+        set_pointer(&mut self.settings, pointer, value);
+    }
+
     pub fn model(&self) -> Option<ModelRef> {
         ModelRef::from_json(self.settings.get("model")?)
     }

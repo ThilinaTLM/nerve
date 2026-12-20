@@ -2,10 +2,7 @@
 //! implementing [`Panel`] and registering it with the workspace; the shell
 //! handles placement, the rail tab, moving, hiding and persistence.
 
-use gpui::{
-    AnyElement, AnyView, App, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
-    Styled, div,
-};
+use gpui::{AnyView, App, Entity, Render, SharedString};
 use nerve_ui::prelude::*;
 
 use super::dock::DockSide;
@@ -63,23 +60,4 @@ impl<T: Panel> PanelHandle for Entity<T> {
     fn view(&self) -> AnyView {
         self.clone().into()
     }
-}
-
-/// The header row every panel starts with: title, optional count, actions.
-pub fn panel_header(
-    title: impl Into<SharedString>,
-    count: Option<SharedString>,
-    actions: impl IntoIterator<Item = AnyElement>,
-) -> impl IntoElement {
-    h_flex()
-        .flex_none()
-        // The web's `PanelHeader`: 28px tall, 8px side insets, its
-        // actions 2px apart.
-        .h(ControlSize::Large.height())
-        .px_2()
-        .gap_1()
-        .child(Label::new(title).weight(FontWeight::MEDIUM))
-        .children(count.map(|c| Label::new(c).color(TextColor::Muted)))
-        .child(div().flex_1())
-        .child(h_flex().gap_0p5().children(actions))
 }

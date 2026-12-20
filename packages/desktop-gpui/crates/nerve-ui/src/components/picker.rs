@@ -14,12 +14,22 @@ use gpui::{
     prelude::FluentBuilder, rems, svg,
 };
 
-use crate::components::{BUTTON_GROUP, ButtonLike, GroupLabel, Scrollbar, StatusDot, Switch};
+use crate::components::{
+    BUTTON_GROUP, ButtonLike, GroupLabel, PanelHeader, Scrollbar, SearchField, StatusDot, Switch,
+};
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::{Label, TextColor};
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
 use crate::text_area::{NavKey, TextArea, TextAreaEvent};
 use crate::theme::{ActiveTheme, Tone};
+
+/// The web popover's height cap (`max-h` 32rem); the list takes what the
+/// header, search field and footer leave.
+const PANEL_MAX_HEIGHT: f32 = 32.;
+/// Header row, search field with its bottom padding, and footer, in rems.
+const HEADER_HEIGHT: f32 = 2.;
+const SEARCH_HEIGHT: f32 = 2.25;
+const FOOTER_HEIGHT: f32 = 3.;
 
 type RenderSlot = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
 
@@ -319,7 +329,8 @@ pub struct Picker {
     show_count: bool,
     empty_text: SharedString,
     width: Rems,
-    max_list_height: Rems,
+    /// Cap on the list; `None` fits the panel into [`PANEL_MAX_HEIGHT`].
+    max_list_height: Option<Rems>,
     sections: Vec<PickerSection>,
     switch: Option<PickerSwitch>,
     entries: Vec<Entry>,
@@ -351,7 +362,7 @@ impl Picker {
             show_count: false,
             empty_text: "No matches".into(),
             width: rems(20.),
-            max_list_height: rems(22.),
+            max_list_height: None,
             sections: Vec::new(),
             switch: None,
             entries: Vec::new(),
@@ -407,7 +418,7 @@ impl Picker {
 
     /// The list's maximum height before it scrolls (default 22rem).
     pub fn max_list_height(mut self, height: Rems) -> Self {
-        self.max_list_height = height;
+        self.max_list_height = Some(height);
         self
     }
 
@@ -511,7 +522,11 @@ impl Picker {
             .or(checked.flatten())
             .or_else(|| (0..selectable.len()).find(|ix| selectable[*ix] && is_item(ix)))
             .or_else(|| step(&selectable, None, true));
-        if let Some(ix) = self.highlighted {
+        // A refresh that keeps the highlighted row (a toggle's state coming
+        // back) leaves the scroll where the user has it.
+        if let Some(ix) = self.highlighted
+            && kept != Some(ix)
+        {
             self.scroll.scroll_to_item(ix);
         }
     }
@@ -896,10 +911,16 @@ impl Render for Picker {
         let header_actions = self.header_actions.clone().map(|render| render(window, cx));
         let footer = self.footer.clone().map(|render| render(window, cx));
         let has_header = self.title.is_some();
-        let search_focused = self
-            .search
-            .as_ref()
-            .is_some_and(|search| search.focus_handle(cx).is_focused(window));
+        let list_max = self.max_list_height.unwrap_or_else(|| {
+            let chrome = if has_header { HEADER_HEIGHT } else { 0. }
+                + if self.search.is_some() {
+                    SEARCH_HEIGHT + if has_header { 0. } else { 0.5 }
+                } else {
+                    0.
+                }
+                + if footer.is_some() { FOOTER_HEIGHT } else { 0. };
+            rems(PANEL_MAX_HEIGHT - chrome)
+        });
 
         div()
             .id(self.id.clone())
@@ -914,46 +935,19 @@ impl Render for Picker {
             .text_role(TextRole::Ui)
             .when_some(self.title.clone(), |el, title| {
                 el.child(
-                    div()
-                        .h_flex()
-                        .gap_3()
-                        .pl_2p5()
-                        .pr_1p5()
-                        .py_1()
-                        .min_h(rems(2.))
-                        .child(
-                            div().flex_1().min_w_0().child(
-                                Label::new(title)
-                                    .weight(gpui::FontWeight::MEDIUM)
-                                    .truncate(),
-                            ),
-                        )
-                        .when(self.show_count, |el| {
-                            el.child(Label::new(item_count.to_string()).color(TextColor::Muted))
-                        })
-                        .when_some(header_actions, |el, actions| {
-                            el.child(div().h_flex().gap_0p5().child(actions))
-                        }),
+                    PanelHeader::new(title)
+                        .popover()
+                        .when(self.show_count, |h| h.count(item_count.to_string()))
+                        .actions(header_actions),
                 )
             })
             .when_some(self.search.clone(), |el, search| {
                 el.child(
-                    div().px_2().pb_2().when(!has_header, |el| el.pt_2()).child(
-                        div()
-                            .h_flex()
-                            .h(ControlSize::Large.height())
-                            .gap_2()
-                            .px_2()
-                            .rounded(crate::style::radius::MD)
-                            .border_1()
-                            .border_color(if search_focused {
-                                colors.text.accent
-                            } else {
-                                colors.border.input
-                            })
-                            .child(Icon::new(IconName::Search).size(IconSize::Medium))
-                            .child(div().flex_1().min_w_0().child(search)),
-                    ),
+                    div()
+                        .px_2()
+                        .pb_2()
+                        .when(!has_header, |el| el.pt_2())
+                        .child(SearchField::new(&search)),
                 )
             })
             .child(
@@ -964,7 +958,7 @@ impl Render for Picker {
                             .id(SharedString::from(format!("{}-list", self.id)))
                             .v_flex()
                             .gap(gpui::px(1.))
-                            .max_h(self.max_list_height)
+                            .max_h(list_max)
                             .overflow_y_scroll()
                             .track_scroll(&self.scroll)
                             .px_2()

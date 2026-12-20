@@ -14,7 +14,7 @@ use gpui::{
 };
 use nerve_ui::motion::{AnimatedSize, Crossfade};
 use nerve_ui::prelude::*;
-use nerve_ui::style::{mono_font, radius};
+use nerve_ui::style::{FONT_MONO, FONT_SANS, radius};
 
 use super::skeleton::bar;
 
@@ -238,61 +238,39 @@ impl CardAction {
 const CHIP_HEIGHT: ControlSize = ControlSize::Compact;
 /// Hover group of a collapsible header (the expand badge shows on hover).
 pub(in crate::views::transcript) const TOGGLE_GROUP: &str = "tool-toggle";
-/// Room for the status glyph at the start of the header text: four
-/// no-break spaces of the monospace face (about the glyph plus `mr-1.5`).
-const GLYPH_INDENT: &str = "\u{a0}\u{a0}\u{a0}\u{a0}";
+/// Room for the status glyph at the start of the header text: the 14px
+/// glyph and its 6px margin, as the thought header's icon gap.
+const GLYPH_ROOM: gpui::Rems = rems(1.25);
+
+/// No-break spaces of the sans face that fill [`GLYPH_ROOM`]. The mono
+/// face's spaces are 8px each, too coarse a step; the count follows the
+/// face's real space width.
+fn glyph_indent(cx: &App) -> String {
+    let system = cx.text_system();
+    let font = gpui::Font {
+        family: FONT_SANS.into(),
+        ..gpui::Font::default()
+    };
+    let id = system.resolve_font(&font);
+    // Width of one space in ems, then in rems at the header's text size.
+    let em = system
+        .advance(id, px(1.), '\u{a0}')
+        .map_or(0.25, |size| f32::from(size.width));
+    let each = em * TextRole::Ui.size().0;
+    "\u{a0}".repeat((GLYPH_ROOM.0 / each).round().max(1.) as usize)
+}
 /// Header line height: the web header is `leading-1.5` of the inherited
 /// 1rem body size, so wrapped lines sit 1.5rem apart.
 const HEADER_LINE: gpui::Rems = rems(1.5);
 
-fn chip_shell(text: SharedString, mono: bool) -> gpui::Div {
-    h_flex()
-        .flex_none()
-        .h(CHIP_HEIGHT.height())
-        .px_1p5()
-        .rounded(radius::MD)
-        .text_role(TextRole::Caption)
-        .whitespace_nowrap()
-        .when(mono, |el| el.font_mono())
-        .child(text)
-}
-
-/// A footer chip; a chip that opens something is a button.
-pub(super) fn render_chip(id: ElementId, chip: Chip, cx: &App) -> AnyElement {
-    let status = cx.theme().status(chip.tone);
-    let c = &cx.theme().colors;
+/// A footer chip; a chip that opens something is a link.
+pub(super) fn render_chip(id: ElementId, chip: Chip, _cx: &App) -> AnyElement {
+    let badge = Badge::new(chip.text).tone(chip.tone).mono(chip.mono);
     match chip.open {
-        None => chip_shell(chip.text, chip.mono)
-            .bg(status.background)
-            .text_color(status.fg)
+        None => badge.into_any_element(),
+        Some(target) => badge
+            .on_click(id, move |_, _, cx| target.open(cx))
             .into_any_element(),
-        Some(target) => {
-            let hover_bg = if chip.tone == Tone::Neutral {
-                c.text.default.opacity(0.15)
-            } else {
-                status.fg.opacity(0.15)
-            };
-            let hover_fg = if chip.tone == Tone::Neutral {
-                c.text.default
-            } else {
-                status.fg
-            };
-            chip_shell(chip.text.clone(), chip.mono)
-                .id(id)
-                .role(gpui::Role::Link)
-                .aria_label(chip.text)
-                .tab_index(0)
-                .cursor_pointer()
-                .bg(status.background)
-                .text_color(status.fg)
-                .hover(move |st| st.bg(hover_bg).text_color(hover_fg))
-                .focus_visible({
-                    let focus = c.border.focused;
-                    move |st| st.border_1().border_color(focus)
-                })
-                .on_click(move |_, _, cx| target.open(cx))
-                .into_any_element()
-        }
     }
 }
 
@@ -487,9 +465,21 @@ impl ToolCard {
     fn header_text(&self, single_line: bool, cx: &App) -> AnyElement {
         let c = &cx.theme().colors;
         let mono = |weight| gpui::Font {
-            family: mono_font().into(),
+            family: FONT_MONO.into(),
             weight,
             ..gpui::Font::default()
+        };
+        let glyph_indent = glyph_indent(cx);
+        let indent = TextRun {
+            len: glyph_indent.len(),
+            font: gpui::Font {
+                family: FONT_SANS.into(),
+                ..gpui::Font::default()
+            },
+            color: c.text.default,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
         };
         let run = |len, color: Hsla, weight| TextRun {
             len,
@@ -500,8 +490,11 @@ impl ToolCard {
             strikethrough: None,
         };
         let Some(arg) = &self.arg else {
-            let text = format!("{GLYPH_INDENT}{}", self.badge);
-            let runs = vec![run(text.len(), c.text.default, FontWeight::SEMIBOLD)];
+            let text = format!("{glyph_indent}{}", self.badge);
+            let runs = vec![
+                indent,
+                run(self.badge.len(), c.text.default, FontWeight::SEMIBOLD),
+            ];
             return div()
                 .flex_none()
                 .child(StyledText::new(text).with_runs(runs))
@@ -520,15 +513,20 @@ impl ToolCard {
         };
         // The glyph sits over the indent, so a long argument wraps flush to
         // the card's left edge, as the web's inline header does.
-        let text = format!("{GLYPH_INDENT}{} {}", self.badge, arg_text);
-        let arg_start = GLYPH_INDENT.len() + self.badge.len() + 1;
+        let text = format!("{glyph_indent}{} {}", self.badge, arg_text);
+        let arg_start = glyph_indent.len() + self.badge.len() + 1;
         let arg_color = if arg.open.is_some() {
             c.text.accent
         } else {
             c.text.muted
         };
         let runs = vec![
-            run(arg_start, c.text.default, FontWeight::SEMIBOLD),
+            indent,
+            run(
+                arg_start - glyph_indent.len(),
+                c.text.default,
+                FontWeight::SEMIBOLD,
+            ),
             run(text.len() - arg_start, arg_color, FontWeight::NORMAL),
         ];
         let styled = StyledText::new(text).with_runs(runs);
@@ -752,7 +750,7 @@ impl RenderOnce for ToolCard {
             .map(|el| match &self.collapsible {
                 Some(_) if collapsed => el,
                 Some(_) => el.pb_2(),
-                None => el.py_2p5(),
+                None => el.py_0p5(),
             })
             .child(header)
             .child(content)
