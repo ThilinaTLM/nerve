@@ -56,6 +56,8 @@ mod completion;
 mod dictation;
 mod drops;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -63,15 +65,16 @@ use gpui::{
     InteractiveElement, IntoElement, ParentElement, Render, ScrollHandle,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, actions, div, px, rems,
 };
-use nerve_ui::Atom;
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::Escape;
+use nerve_ui::{Atom, AtomRecognizer};
 
 use self::completion::CompletionPopup;
 use self::dictation::Voice;
 use crate::composer::completion::{Row, SlashCommand, highlight_ranges, quote_ranges};
 use crate::composer::mentions::{MentionKind, recognize_mentions};
 use crate::composer::state::{ComposerState, Target};
+use crate::launches::projection::definition_label;
 use crate::store::Store;
 
 actions!(prompt_editor, [ToggleDictation]);
@@ -150,8 +153,22 @@ pub struct PromptEditor {
     disabled: bool,
     /// Attachments being uploaded.
     uploading: usize,
+    /// Launch definition id → chip text, filled from the launch catalogs.
+    launch_chips: LaunchChips,
+    atom_recognizer: AtomRecognizer,
     _subscriptions: Vec<Subscription>,
 }
+
+/// What a launch mention chip shows once its definition id resolves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LaunchChip {
+    /// The definition's label, or its command when unnamed.
+    label: String,
+    /// Hover text: the command.
+    title: String,
+}
+
+type LaunchChips = Rc<RefCell<HashMap<String, LaunchChip>>>;
 
 impl EventEmitter<PromptEditorEvent> for PromptEditor {}
 
@@ -164,19 +181,27 @@ impl PromptEditor {
     ) -> Self {
         dictation::bind_keys(cx);
         Self::release_voice_on_drop(cx);
+        let launch_chips: LaunchChips = Rc::new(RefCell::new(HashMap::new()));
+        let chips = launch_chips.clone();
+        let atom_recognizer: AtomRecognizer =
+            Rc::new(move |text| mention_atoms(text, &chips.borrow()));
+        let recognizer = atom_recognizer.clone();
         let input = cx.new(|cx| {
             let mut input = TextArea::new(cx)
                 .placeholder(placeholder)
                 .submit_on_enter(true);
-            input.set_atom_recognizer(Rc::new(mention_atoms), cx);
+            input.set_atom_recognizer(recognizer, cx);
             input
         });
+        let launches = store.read(cx).launches.clone();
         let subscriptions = vec![
             cx.subscribe(&input, Self::on_input_event),
+            // Renames and catalog loads relabel launch chips already in the text.
+            cx.observe(&launches, |this, _, cx| this.refresh_launch_chips(cx)),
             // Other editors' recordings enable and disable the mic.
             cx.observe_global::<crate::voice::VoiceLock>(|_, cx| cx.notify()),
         ];
-        Self {
+        let mut this = Self {
             store,
             input,
             context,
@@ -190,8 +215,41 @@ impl PromptEditor {
             voice: Voice::Idle,
             disabled: false,
             uploading: 0,
+            launch_chips,
+            atom_recognizer,
             _subscriptions: subscriptions,
+        };
+        this.refresh_launch_chips(cx);
+        this
+    }
+
+    /// Relabels launch mentions from the loaded catalogs; the prompt keeps
+    /// the `@launch:<id>` text, only the chip changes.
+    fn refresh_launch_chips(&mut self, cx: &mut Context<Self>) {
+        let next: HashMap<String, LaunchChip> = {
+            let store = self.store.read(cx);
+            let model = store.launches.read(cx);
+            model
+                .all_definitions()
+                .map(|definition| {
+                    (
+                        definition.id.clone(),
+                        LaunchChip {
+                            label: definition_label(definition).text,
+                            title: definition.command.clone(),
+                        },
+                    )
+                })
+                .collect()
+        };
+        if *self.launch_chips.borrow() == next {
+            return;
         }
+        *self.launch_chips.borrow_mut() = next;
+        let recognizer = self.atom_recognizer.clone();
+        self.input
+            .update(cx, |input, cx| input.set_atom_recognizer(recognizer, cx));
+        cx.notify();
     }
 
     /// Enables `/commands` at the start of the text (the composer only).
@@ -393,8 +451,9 @@ impl Render for PromptEditor {
 }
 
 /// The editor's chips: recognised `@…` mentions, with the web's icons
-/// (files green, directories and images blue).
-fn mention_atoms(text: &str) -> Vec<Atom> {
+/// (files green, directories and images blue). A launch mention whose id is
+/// in `launches` shows the definition's name and command, as the web does.
+fn mention_atoms(text: &str, launches: &HashMap<String, LaunchChip>) -> Vec<Atom> {
     recognize_mentions(text)
         .into_iter()
         .map(|m| {
@@ -409,13 +468,24 @@ fn mention_atoms(text: &str) -> Vec<Atom> {
                 MentionKind::AgentProfile => (IconName::Users, TextColor::Muted),
                 MentionKind::LaunchDefinition => (IconName::Terminal, TextColor::Muted),
             };
+            let (label, title) = match m.kind {
+                MentionKind::LaunchDefinition => match launches.get(&m.label) {
+                    Some(chip) => (chip.label.clone(), chip.title.clone()),
+                    None => (m.label, m.title),
+                },
+                _ => (m.label, m.title),
+            };
             Atom {
                 range: m.range,
-                label: m.label.into(),
+                label: label.into(),
                 icon,
                 icon_color: color,
-                title: Some(m.title.into()),
+                title: Some(title.into()),
             }
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "tests/mod.rs"]
+mod tests;
