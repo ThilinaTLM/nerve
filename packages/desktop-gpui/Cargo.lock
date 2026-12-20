@@ -4036,6 +4036,7 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
+ "image",
  "log",
  "merman",
  "nerve-client",

@@ -46,3 +46,5 @@ tree-sitter-typescript = "0.23"
 tree-sitter-xml = "0.7"
 tree-sitter-yaml = "0.7"
 similar = "2.7.0"
+# The window icon (decoded once; gpui already builds `image`).
+image = { version = "0.25", default-features = false, features = ["png"] }

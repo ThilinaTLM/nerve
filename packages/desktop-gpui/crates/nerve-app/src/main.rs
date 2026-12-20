@@ -15,6 +15,7 @@ mod agent_view;
 mod backend;
 mod composer;
 mod conversation_list;
+mod desktop_identity;
 mod dev;
 mod diff_view;
 mod files;
@@ -203,6 +204,7 @@ fn main() -> Result<()> {
         markdown::sample::run(&mode, args.theme, args.size);
         return Ok(());
     }
+    desktop_identity::register_desktop_entry();
     let target = DaemonTarget::new(args.home.clone());
     let fixture = dev::fixture::Fixture::from_env();
     let owned = match fixture {
@@ -259,7 +261,8 @@ fn main() -> Result<()> {
                 // corners); macOS keeps its traffic lights over the
                 // transparent title bar, Windows its system frame.
                 window_decorations: Some(WindowDecorations::Client),
-                app_id: Some("dev.nerve.gpui".into()),
+                app_id: Some(desktop_identity::APP_ID.into()),
+                icon: desktop_identity::window_icon(),
                 window_min_size: Some(size(px(720.), px(480.))),
                 ..Default::default()
             },
