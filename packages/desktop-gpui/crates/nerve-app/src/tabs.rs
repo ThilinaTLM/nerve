@@ -50,11 +50,28 @@ fn fnv1a(text: &str) -> u64 {
     })
 }
 
+/// A launch's output. One tab per launch entry (the web's `launchEntryId`:
+/// a saved definition, a restart chain or a lone run), whichever of its runs
+/// it shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaunchOutputTab {
+    /// The entry id, see `launch_output::entry_id`.
+    pub id: String,
+    /// The run shown; `None` follows the entry's newest run.
+    pub run_id: Option<String>,
+}
+
+/// A centre tab. A kind of tab with its own output view (a background
+/// command's, `docs/proposals/native-command-tabs.md`) joins here as one more
+/// variant, with its [`TabKey`] and [`SavedTab`] twins; the strip
+/// (`shell/workspace.rs` `CentreTab`) only needs its icon, title, tooltip and
+/// status.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tab {
     Conversation(String),
     Draft(DraftTab),
     Diagram(DiagramTab),
+    LaunchOutput(LaunchOutputTab),
 }
 
 /// Identifies a tab.
@@ -63,13 +80,18 @@ pub enum TabKey {
     Conversation(String),
     Draft(DraftId),
     Diagram(String),
+    /// A launch entry id.
+    LaunchOutput(String),
 }
 
 impl TabKey {
     /// The id inside the key, for element ids.
     pub fn id(&self) -> &str {
         match self {
-            TabKey::Conversation(id) | TabKey::Draft(id) | TabKey::Diagram(id) => id,
+            TabKey::Conversation(id)
+            | TabKey::Draft(id)
+            | TabKey::Diagram(id)
+            | TabKey::LaunchOutput(id) => id,
         }
     }
 }
@@ -80,6 +102,7 @@ impl Tab {
             Tab::Conversation(id) => TabKey::Conversation(id.clone()),
             Tab::Draft(draft) => TabKey::Draft(draft.id.clone()),
             Tab::Diagram(diagram) => TabKey::Diagram(diagram.id.clone()),
+            Tab::LaunchOutput(launch) => TabKey::LaunchOutput(launch.id.clone()),
         }
     }
 }
@@ -131,6 +154,27 @@ impl Session {
         let key = TabKey::Diagram(diagram.id.clone());
         if self.position(&key).is_none() {
             self.items.push(Tab::Diagram(diagram));
+        }
+        self.activate(key);
+    }
+
+    /// Opens (or finds) the entry's tab and activates it; `run_id` picks the
+    /// run it shows.
+    fn open_launch_output(&mut self, id: &str, run_id: Option<String>) {
+        let key = TabKey::LaunchOutput(id.to_string());
+        match self.items.iter_mut().find_map(|t| match t {
+            Tab::LaunchOutput(l) if l.id == id => Some(l),
+            _ => None,
+        }) {
+            Some(tab) => {
+                if run_id.is_some() {
+                    tab.run_id = run_id;
+                }
+            }
+            None => self.items.push(Tab::LaunchOutput(LaunchOutputTab {
+                id: id.to_string(),
+                run_id,
+            })),
         }
         self.activate(key);
     }
@@ -203,6 +247,9 @@ pub enum SavedTab {
         title: String,
         source: String,
     },
+    LaunchOutput {
+        id: String,
+    },
 }
 
 impl SavedTab {
@@ -211,6 +258,7 @@ impl SavedTab {
             SavedTab::Conversation { id } => TabKey::Conversation(id.clone()),
             SavedTab::Draft { id, .. } => TabKey::Draft(id.clone()),
             SavedTab::Diagram { id, .. } => TabKey::Diagram(id.clone()),
+            SavedTab::LaunchOutput { id } => TabKey::LaunchOutput(id.clone()),
         }
     }
 }
@@ -295,7 +343,7 @@ impl Tabs {
                 .iter()
                 .filter_map(|t| match t {
                     Tab::Conversation(id) => Some(id.clone()),
-                    Tab::Draft(_) | Tab::Diagram(_) => None,
+                    Tab::Draft(_) | Tab::Diagram(_) | Tab::LaunchOutput(_) => None,
                 })
                 .collect()
         })
@@ -320,6 +368,43 @@ impl Tabs {
                 _ => None,
             }),
             _ => None,
+        }
+    }
+
+    /// Opens a launch entry's output in the current project (unless already
+    /// open) and activates it, showing `run_id` when given.
+    pub fn open_launch_output(&mut self, id: &str, run_id: Option<String>) {
+        self.session_mut().open_launch_output(id, run_id);
+    }
+
+    /// The launch tab of entry `id`, in any project.
+    pub fn launch_output(&self, id: &str) -> Option<&LaunchOutputTab> {
+        self.sessions.values().find_map(|s| {
+            s.items.iter().find_map(|t| match t {
+                Tab::LaunchOutput(l) if l.id == id => Some(l),
+                _ => None,
+            })
+        })
+    }
+
+    /// The active tab's launch entry, if it is one.
+    pub fn active_launch_output(&self) -> Option<&LaunchOutputTab> {
+        match self.active()? {
+            TabKey::LaunchOutput(id) => self.launch_output(id),
+            _ => None,
+        }
+    }
+
+    /// Makes the launch tab of entry `id` show `run_id`.
+    pub fn show_launch_run(&mut self, id: &str, run_id: &str) {
+        for session in self.sessions.values_mut() {
+            for tab in &mut session.items {
+                if let Tab::LaunchOutput(l) = tab
+                    && l.id == id
+                {
+                    l.run_id = Some(run_id.to_string());
+                }
+            }
         }
     }
 
@@ -420,6 +505,7 @@ impl Tabs {
                             title: d.title.clone(),
                             source: d.source.clone(),
                         },
+                        Tab::LaunchOutput(l) => SavedTab::LaunchOutput { id: l.id.clone() },
                     })
                     .collect();
                 let saved = SavedSession {
@@ -452,7 +538,9 @@ impl Tabs {
                 .filter(|t| match t {
                     SavedTab::Conversation { id } => has_conversation(&project, id),
                     SavedTab::Draft { id, .. } => has_draft(id),
-                    SavedTab::Diagram { .. } => true,
+                    // A launch entry that is gone closes its tab once the
+                    // runs are known (`launch_output::LaunchOutputPane`).
+                    SavedTab::Diagram { .. } | SavedTab::LaunchOutput { .. } => true,
                 })
                 .collect();
             let mut seen = HashSet::new();
@@ -473,6 +561,10 @@ impl Tabs {
                     SavedTab::Diagram { title, source, .. } => {
                         Tab::Diagram(DiagramTab::new(title.clone(), source.clone()))
                     }
+                    SavedTab::LaunchOutput { id } => Tab::LaunchOutput(LaunchOutputTab {
+                        id: id.clone(),
+                        run_id: None,
+                    }),
                 });
             }
             let saved_key = |ix: usize| saved.tabs.get(ix).map(SavedTab::key);

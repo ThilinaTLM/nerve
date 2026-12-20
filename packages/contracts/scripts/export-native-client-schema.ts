@@ -136,6 +136,9 @@ const operations = [
   "git.workspace.snapshot.get",
   "launch.list",
   "status.latestRelease.get",
+  // Launch output tabs
+  "launch.get",
+  "launch.logs",
   // Files and Git Changes panels
   "filesystem.project.entries.list",
   "filesystem.project.entries.create",
@@ -153,6 +156,22 @@ const operations = [
   "git.file.unstage",
   "git.file.discard",
   "git.file.diff.get",
+  // Launches panel: runs, saved definitions, folders and their placement
+  "launch.startDefinition",
+  "launch.cancel",
+  "launch.restart",
+  "launch.delete",
+  "launch.prune",
+  "launchDefinition.list",
+  "launchDefinition.create",
+  "launchDefinition.update",
+  "launchDefinition.delete",
+  "launchFolder.create",
+  "launchFolder.rename",
+  "launchFolder.delete",
+  "launchCatalog.move",
+  "project.configuration.health",
+  "project.configuration.resolve",
 ] as const satisfies readonly OperationName[];
 
 /** Notifications the native client handles, by event type. */

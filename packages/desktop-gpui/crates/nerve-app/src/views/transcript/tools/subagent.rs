@@ -56,7 +56,7 @@ fn live_agents(conversation_id: &str, cx: &App) -> Vec<SubagentRef> {
 
 fn open_conversation(id: String, cx: &mut App) {
     if let Some(store) = cx.try_global::<SubagentHost>().and_then(|h| h.0.upgrade()) {
-        store.update(cx, |store, cx| store.open_conversation(id, cx));
+        store.update(cx, |store, cx| store.open_agent(id, cx));
     }
 }
 

@@ -45,6 +45,7 @@ use crate::composer::state::Target;
 use crate::dev::frame_stats::LoadTiming;
 use crate::files::FilesModel;
 use crate::git::GitWorkspace;
+use crate::launches::LaunchModel;
 use crate::local_storage::LocalStorage;
 use crate::tabs::{DraftId, DraftTab, SavedTabs, TabKey, Tabs};
 use crate::transcript::{RunContext, Transcript};
@@ -76,6 +77,8 @@ pub struct Store {
     pending_tabs: Option<SavedTabs>,
     /// The loaded state of the open conversation tabs.
     pub threads: Vec<Entity<Thread>>,
+    /// The sub-agent each conversation tab shows in place of its lead.
+    pub agent_views: crate::agent_view::AgentViews,
     /// Root conversations whose finished, failed or interrupted result the
     /// user has not opened yet. Session-only.
     pub unseen: std::collections::HashSet<String>,
@@ -107,6 +110,8 @@ pub struct Store {
     pub workbench: Client,
     /// The selected project's git snapshot (status bar, Git Changes).
     pub git: Entity<GitWorkspace>,
+    /// Runs and saved launches (status bar, Launches panel, launch output).
+    pub launches: Entity<LaunchModel>,
     /// The selected project's directory cache and file operations.
     #[allow(dead_code)] // read by the Files panel
     pub files: Entity<FilesModel>,
@@ -273,6 +278,7 @@ impl Store {
         let store = cx.entity();
         let git = cx.new(|cx| GitWorkspace::new(&store, workbench.clone(), cx));
         let files = cx.new(|cx| FilesModel::new(&store, &git, workbench.clone(), cx));
+        let launches = cx.new(|cx| LaunchModel::new(&store, workbench.clone(), cx));
         Self {
             client,
             connection: Connection::Connecting,
@@ -282,6 +288,7 @@ impl Store {
             tabs: Tabs::default(),
             pending_tabs: LocalStorage::get(cx, TABS_KEY),
             threads: Vec::new(),
+            agent_views: Default::default(),
             unseen: Default::default(),
             memory: crate::projects::ProjectMemory::load(cx),
             home: std::env::var("HOME").ok(),
@@ -295,6 +302,7 @@ impl Store {
             ever_connected: false,
             workbench,
             git,
+            launches,
             files,
             _lifecycle_poll: Self::poll_lifecycle(target.clone(), cx),
             daemon: target,
@@ -903,7 +911,7 @@ impl Store {
                     cx.notify();
                 }
             }
-            TabKey::Diagram(_) => {
+            TabKey::Diagram(_) | TabKey::LaunchOutput(_) => {
                 if self.tabs.close(key).is_some() {
                     self.mark_active_seen();
                     self.persist_tabs(cx);
@@ -954,6 +962,84 @@ impl Store {
         cx.notify();
     }
 
+    /// The conversation on screen: the sub-agent the active tab shows, else
+    /// the tab's own.
+    pub fn viewed_conversation(&self) -> Option<&str> {
+        let lead = self.active_conversation()?;
+        Some(self.agent_views.viewed(lead).unwrap_or(lead))
+    }
+
+    /// The tab's lead while one of its sub-agents is on screen.
+    pub fn viewing_agent(&self) -> Option<&str> {
+        let lead = self.active_conversation()?;
+        self.agent_views.viewed(lead).map(|_| lead)
+    }
+
+    /// The conversation `id` was spawned by, from its summary or the thread
+    /// that lists it as a child.
+    fn parent_of(&self, id: &str, cx: &gpui::App) -> Option<String> {
+        self.summary(id)
+            .and_then(|s| s.parent_conversation_id.clone())
+            .or_else(|| {
+                self.threads
+                    .iter()
+                    .map(|t| t.read(cx))
+                    .find(|t| t.children.iter().any(|c| c.id == id))
+                    .map(|t| t.id.clone())
+            })
+    }
+
+    /// Opens a sub-agent in the tab of its lead (the web's `viewAgent`),
+    /// opening that tab if needed. A sub-agent that is itself an open tab
+    /// activates that tab. The lead's own id returns to the lead.
+    pub fn open_agent(&mut self, id: String, cx: &mut Context<Self>) {
+        let tab_open = self
+            .tabs
+            .items()
+            .iter()
+            .any(|t| matches!(t, crate::tabs::Tab::Conversation(c) if *c == id));
+        let lead = crate::agent_view::root_of(&id, |c| self.parent_of(c, cx));
+        if tab_open || lead == id {
+            self.open_conversation(id.clone(), cx);
+            // Opening a lead (Back in the agents list) shows its own transcript.
+            if let Some(agent) = self.agent_views.back(&id) {
+                self.drop_agent_thread(&agent, cx);
+            }
+            return;
+        }
+        self.open_conversation(lead.clone(), cx);
+        if let Some(previous) = self.agent_views.show(&lead, &id) {
+            self.drop_agent_thread(&previous, cx);
+        }
+        self.ensure_thread(&id, cx);
+        cx.notify();
+    }
+
+    /// Returns the active tab to its lead conversation.
+    pub fn leave_agent(&mut self, cx: &mut Context<Self>) {
+        let Some(lead) = self.active_conversation().map(str::to_string) else {
+            return;
+        };
+        if let Some(agent) = self.agent_views.back(&lead) {
+            self.drop_agent_thread(&agent, cx);
+            cx.notify();
+        }
+    }
+
+    /// Releases a sub-agent's thread once no tab shows or holds it.
+    fn drop_agent_thread(&mut self, agent: &str, cx: &mut Context<Self>) {
+        let held = self.agent_views.is_viewed(agent)
+            || self
+                .tabs
+                .items()
+                .iter()
+                .any(|t| matches!(t, crate::tabs::Tab::Conversation(c) if c == agent));
+        if !held {
+            self.threads.retain(|t| t.read(cx).id != agent);
+            self.subscribe(cx);
+        }
+    }
+
     fn ensure_thread(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
         if self.thread_for(conversation_id, cx).is_none() {
             let thread = cx.new(|_| Thread::new(conversation_id.to_string()));
@@ -988,10 +1074,76 @@ impl Store {
     /// becomes active.
     pub fn close_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
         self.tabs.close_conversation_everywhere(conversation_id);
+        if let Some(agent) = self.agent_views.back(conversation_id) {
+            self.drop_agent_thread(&agent, cx);
+        }
         self.threads.retain(|t| t.read(cx).id != conversation_id);
         self.mark_active_seen();
         self.persist_tabs(cx);
         self.subscribe(cx);
+        cx.notify();
+    }
+
+    /// Opens a launch run's output in a centre tab (one tab per launch
+    /// entry: the saved launch, or the restart chain), showing that run, or
+    /// activates the tab. A run the model does not know yet is read from the
+    /// daemon first.
+    pub fn open_launch_output(&mut self, launch_id: &str, cx: &mut Context<Self>) {
+        if let Some(run) = self.launches.read(cx).launch(launch_id).cloned() {
+            return self.open_launch_run(&run, cx);
+        }
+        let workbench = self.workbench.clone();
+        let params = serde_json::json!({ "launchId": launch_id });
+        cx.spawn(async move |this, cx| {
+            let result = workbench
+                .request_json::<nerve_client::contracts::operations::LaunchGet>(params)
+                .await;
+            let run = result
+                .ok()
+                .and_then(|v| serde_json::from_value(v["launch"].clone()).ok());
+            let _ = this.update(cx, |this, cx| match run {
+                Some(run) => {
+                    this.launches.update(cx, |m, cx| m.refresh_launches(cx));
+                    this.open_launch_run(&run, cx);
+                }
+                None => log::debug!("launch.get: no such launch"),
+            });
+        })
+        .detach();
+    }
+
+    /// [`Store::open_launch_output`] for a run already at hand.
+    pub fn open_launch_run(
+        &mut self,
+        run: &crate::launches::types::LaunchRecord,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(project_id) = run
+            .project_id
+            .clone()
+            .filter(|p| self.selected_project.as_deref() != Some(p.as_str()))
+            .filter(|p| self.project(p).is_some())
+        {
+            self.visit(&project_id, cx);
+            self.selected_project = Some(project_id.clone());
+            self.tabs.select_project(&project_id);
+            self.show_session(cx);
+        }
+        let entry = crate::launch_output::entry::entry_id(run);
+        self.tabs.open_launch_output(&entry, Some(run.id.clone()));
+        self.launches
+            .update(cx, |m, cx| m.set_active_launch(Some(run.id.clone()), cx));
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.notify();
+    }
+
+    /// Makes a launch tab show another run of its entry.
+    pub fn show_launch_run(&mut self, entry: &str, run_id: &str, cx: &mut Context<Self>) {
+        self.tabs.show_launch_run(entry, run_id);
+        self.launches.update(cx, |m, cx| {
+            m.set_active_launch(Some(run_id.to_string()), cx)
+        });
         cx.notify();
     }
 
@@ -1114,7 +1266,7 @@ impl Store {
         let (existing, draft) = match self.tabs.active() {
             Some(TabKey::Conversation(id)) => (Some(id.clone()), None),
             Some(TabKey::Draft(id)) => (None, self.tabs.draft(id).cloned()),
-            Some(TabKey::Diagram(_)) | None => return false,
+            Some(TabKey::Diagram(_) | TabKey::LaunchOutput(_)) | None => return false,
         };
         if existing.is_none() && draft.is_none() {
             return false;
@@ -1433,7 +1585,7 @@ impl Store {
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
-        let Some(conversation_id) = self.active_conversation().map(str::to_string) else {
+        let Some(conversation_id) = self.viewed_conversation().map(str::to_string) else {
             return;
         };
         let client = self.client.clone();
@@ -1625,7 +1777,7 @@ impl Store {
 
     /// Whether the open conversation is running (or waiting on a tool/sub-agent).
     pub fn is_busy(&self, _cx: &gpui::App) -> bool {
-        self.active_conversation()
+        self.viewed_conversation()
             .map(str::to_string)
             .and_then(|id| self.summary(&id))
             .is_some_and(|c| {

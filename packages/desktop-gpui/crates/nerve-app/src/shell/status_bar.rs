@@ -8,10 +8,10 @@
 //! popover.
 //!
 //! The data the bar needs and nothing else does (usage, daemon status,
-//! release, git summaries, launches) lives here, refreshed like the web:
-//! usage every 10s and on `usage.subscription.updated`, git on
-//! `git.workspace.changed` for the watched project, launches on `launch.*`,
-//! the daemon status on each (re)connect, the release check hourly.
+//! release) lives here, refreshed like the web: usage every 10s and on
+//! `usage.subscription.updated`, the daemon status on each (re)connect, the
+//! release check hourly. The git summaries and the launches are the store's
+//! shared models (`store.git`, `store.launches`).
 
 mod usage;
 
@@ -24,9 +24,7 @@ use gpui::{
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
     Task, WeakEntity, Window, div, px, relative, rems,
 };
-use nerve_client::contracts::operations::{
-    LaunchList, StatusLatestReleaseGet, UsageSubscriptionGet,
-};
+use nerve_client::contracts::operations::{StatusLatestReleaseGet, UsageSubscriptionGet};
 use nerve_client::contracts::{
     StatusLatestReleaseGetParams, StatusResponse, UsageSubscriptionGetParams,
     UsageSubscriptionUpdatedNotice as Usage,
@@ -62,12 +60,6 @@ enum Pop {
     Daemon,
 }
 
-/// A launch, as far as the bar cares.
-struct LaunchBrief {
-    project_id: Option<String>,
-    active: bool,
-}
-
 pub struct StatusBar {
     store: Entity<Store>,
     workspace: WeakEntity<Workspace>,
@@ -76,10 +68,8 @@ pub struct StatusBar {
     usage_task: Option<Task<()>>,
     daemon: Option<StatusResponse>,
     latest_release: Option<String>,
-    launches: Vec<LaunchBrief>,
     open: Option<Pop>,
     tasks: Vec<Task<()>>,
-    launches_task: Option<Task<()>>,
     _polls: Vec<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -94,6 +84,8 @@ impl StatusBar {
             cx.observe(&store, |_, _, cx| cx.notify()),
             // The snapshot belongs to the store's git model.
             cx.observe(&store.read(cx).git.clone(), |_, _, cx| cx.notify()),
+            // The running launches belong to the store's launches model.
+            cx.observe(&store.read(cx).launches.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&store, |this, _, event, cx| match event {
                 StoreEvent::Connected => this.load_status(cx),
                 StoreEvent::WorkbenchConnected => this.load_workbench(cx),
@@ -125,10 +117,8 @@ impl StatusBar {
             usage_task: None,
             daemon: None,
             latest_release: None,
-            launches: Vec::new(),
             open: None,
             tasks: Vec::new(),
-            launches_task: None,
             _polls: polls,
             _subscriptions: subscriptions,
         };
@@ -142,7 +132,6 @@ impl StatusBar {
 
     fn load_workbench(&mut self, cx: &mut Context<Self>) {
         self.load_usage(cx);
-        self.load_launches(cx);
         self.load_release(cx);
     }
 
@@ -201,40 +190,17 @@ impl StatusBar {
         }));
     }
 
-    /// Running launches need only a project and a status, so the records
-    /// are read loosely: one odd record must not hide the rest.
-    fn load_launches(&mut self, cx: &mut Context<Self>) {
-        let workbench = self.store.read(cx).workbench.clone();
-        self.launches_task = Some(cx.spawn(async move |this, cx| {
-            let result = workbench
-                .request_json::<LaunchList>(serde_json::json!({}))
-                .await;
-            let _ = this.update(cx, |this, cx| match result {
-                Ok(result) => {
-                    this.launches = result["launches"]
-                        .as_array()
-                        .map(|launches| launches.iter().map(launch_brief).collect())
-                        .unwrap_or_default();
-                    cx.notify();
-                }
-                Err(e) => log::debug!("launch.list: {e}"),
-            });
-        }));
-    }
-
     fn notice(&mut self, event_type: &str, data: &serde_json::Value, cx: &mut Context<Self>) {
-        match event_type {
-            "usage.subscription.updated" => match serde_json::from_value::<Usage>(data.clone()) {
-                Ok(update) => {
-                    self.usage.retain(|u| u.provider != update.provider);
-                    self.usage.push(update);
-                    cx.notify();
-                }
-                Err(e) => log::warn!("usage.subscription.updated: {e}"),
-            },
-            "launch.output" => {}
-            t if t.starts_with("launch.") => self.load_launches(cx),
-            _ => {}
+        if event_type != "usage.subscription.updated" {
+            return;
+        }
+        match serde_json::from_value::<Usage>(data.clone()) {
+            Ok(update) => {
+                self.usage.retain(|u| u.provider != update.provider);
+                self.usage.push(update);
+                cx.notify();
+            }
+            Err(e) => log::warn!("usage.subscription.updated: {e}"),
         }
     }
 
@@ -267,7 +233,7 @@ impl StatusBar {
                     project_id: draft.project_id.clone(),
                 }
             }
-            TabKey::Diagram(_) => return None,
+            TabKey::Diagram(_) | TabKey::LaunchOutput(_) => return None,
         };
         let state = workspace.read(cx).composer.read(cx).state().clone();
         let model = state.read(cx).view(&target)?.resolution.model()?;
@@ -371,12 +337,9 @@ impl StatusBar {
     }
 
     fn launches_chip(&self, cx: &App) -> Option<AnyElement> {
-        let project = self.store.read(cx).selected_project.clone()?;
-        let active = self
-            .launches
-            .iter()
-            .filter(|l| l.active && l.project_id.as_deref() == Some(project.as_str()))
-            .count();
+        let store = self.store.read(cx);
+        let project = store.selected_project.as_deref()?;
+        let active = store.launches.read(cx).running_count(project);
         (active > 0).then(|| {
             let noun = if active == 1 { "launch" } else { "launches" };
             chip("status-launches")
@@ -955,16 +918,6 @@ fn chip(id: &'static str) -> gpui::Stateful<gpui::Div> {
         .gap_1p5()
         .rounded(radius::SM)
         .whitespace_nowrap()
-}
-
-fn launch_brief(launch: &serde_json::Value) -> LaunchBrief {
-    LaunchBrief {
-        project_id: launch["projectId"].as_str().map(str::to_string),
-        active: matches!(
-            launch["status"].as_str(),
-            Some("starting" | "running" | "ready" | "stopping")
-        ),
-    }
 }
 
 fn change_count_label(n: u64) -> String {

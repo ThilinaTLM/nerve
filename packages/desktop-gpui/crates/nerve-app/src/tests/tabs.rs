@@ -220,3 +220,54 @@ fn a_diagram_opens_once_and_survives_a_restore() {
     restored.select_project("p");
     assert_eq!(restored.active_diagram(), Some(&diagram));
 }
+
+fn launch(id: &str) -> TabKey {
+    TabKey::LaunchOutput(id.into())
+}
+
+#[test]
+fn a_launch_entry_opens_one_tab_and_switches_runs() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_launch_output("e1", Some("launch_1".into()));
+    tabs.open_conversation("c2");
+    tabs.open_launch_output("e1", Some("launch_2".into()));
+    assert_eq!(keys(&tabs), [conv("c1"), launch("e1"), conv("c2")]);
+    assert_eq!(tabs.active(), Some(&launch("e1")));
+    assert_eq!(
+        tabs.active_launch_output()
+            .and_then(|l| l.run_id.as_deref()),
+        Some("launch_2")
+    );
+    // Opening without a run keeps the one shown.
+    tabs.open_launch_output("e1", None);
+    assert_eq!(
+        tabs.launch_output("e1").and_then(|l| l.run_id.as_deref()),
+        Some("launch_2")
+    );
+    tabs.show_launch_run("e1", "launch_3");
+    assert_eq!(
+        tabs.launch_output("e1").and_then(|l| l.run_id.as_deref()),
+        Some("launch_3")
+    );
+}
+
+#[test]
+fn launch_tabs_close_and_persist_without_their_run() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_launch_output("e1", Some("launch_1".into()));
+    let saved = tabs.snapshot();
+    let json = serde_json::to_string(&saved).unwrap();
+    let saved: SavedTabs = serde_json::from_str(&json).unwrap();
+
+    let mut restored = Tabs::default();
+    restored.restore(saved, |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(keys(&restored), [conv("c1"), launch("e1")]);
+    assert_eq!(restored.active(), Some(&launch("e1")));
+    assert_eq!(restored.launch_output("e1").unwrap().run_id, None);
+
+    assert!(restored.close(&launch("e1")).is_some());
+    assert_eq!(restored.active(), Some(&conv("c1")));
+}

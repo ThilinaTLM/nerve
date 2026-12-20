@@ -6,6 +6,7 @@ mod copy_button;
 mod empty_state;
 mod floating;
 mod group_label;
+pub mod log_window;
 mod modal;
 mod panel_body;
 mod panel_header;

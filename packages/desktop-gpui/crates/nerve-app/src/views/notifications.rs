@@ -172,7 +172,7 @@ impl Notifications {
 
     fn open_conversation(&mut self, id: String, cx: &mut Context<Self>) {
         self.close(cx);
-        self.store.update(cx, |s, cx| s.open_conversation(id, cx));
+        self.store.update(cx, |s, cx| s.open_agent(id, cx));
     }
 
     fn cancel(&mut self, activity_id: String, cx: &mut Context<Self>) {

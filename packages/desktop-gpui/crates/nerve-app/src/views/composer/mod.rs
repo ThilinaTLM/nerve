@@ -34,6 +34,7 @@ pub(crate) use self::island::{
     SuggestionEntry, render_header,
 };
 use self::pickers::Pickers;
+use crate::agent_view::ComposerControls;
 use crate::composer::completion::{
     SlashCommand, highlight_ranges, parse_slash, path_reference, quote_ranges,
 };
@@ -217,12 +218,15 @@ impl Composer {
     fn sync_target(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let target = match store.tabs.active() {
-            Some(TabKey::Conversation(id)) => Some(Target::Conversation(id.clone())),
+            // The sub-agent on screen, when the tab shows one.
+            Some(TabKey::Conversation(id)) => Some(Target::Conversation(
+                store.viewed_conversation().unwrap_or(id).to_string(),
+            )),
             Some(TabKey::Draft(id)) => store.tabs.draft(id).map(|d| Target::Draft {
                 id: d.id.clone(),
                 project_id: d.project_id.clone(),
             }),
-            Some(TabKey::Diagram(_)) | None => None,
+            Some(TabKey::Diagram(_) | TabKey::LaunchOutput(_)) | None => None,
         };
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
@@ -371,6 +375,12 @@ impl Composer {
             && !self.compacting(cx)
     }
 
+    /// What the composer allows on the conversation on screen.
+    fn controls(&self, cx: &App) -> ComposerControls {
+        let viewing_agent = self.store.read(cx).viewing_agent().is_some();
+        ComposerControls::of(viewing_agent, self.can_edit(cx))
+    }
+
     // --- actions -------------------------------------------------------------
 
     fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -393,7 +403,7 @@ impl Composer {
             return;
         }
         let text = self.input.read(cx).text().trim().to_string();
-        if text.is_empty() || !self.can_edit(cx) {
+        if text.is_empty() || !self.controls(cx).send {
             return;
         }
         if let Some(command) = parse_slash(&text) {
@@ -422,7 +432,7 @@ impl Composer {
 
     /// Sends a suggestion's prompt as is (queued while the agent runs).
     fn send_text(&mut self, text: String, cx: &mut Context<Self>) {
-        if !self.can_edit(cx) {
+        if !self.controls(cx).send {
             return;
         }
         let launch = match &self.target {
@@ -741,10 +751,13 @@ impl Render for Composer {
             .and_then(|id| store.thread_for(id, cx))
             .is_some_and(|t| t.read(cx).stopping);
         let can_edit = self.can_edit(cx);
+        let controls = self.controls(cx);
+        let viewing_agent = self.store.read(cx).viewing_agent().is_some();
         let input_empty = self.input.read(cx).is_empty();
         let recording = matches!(self.voice, Voice::Recording { .. });
         let transcribing = matches!(self.voice, Voice::Transcribing { .. });
-        let can_send = can_edit && (!input_empty || recording) && !store.sending && !transcribing;
+        let can_send =
+            controls.send && (!input_empty || recording) && !store.sending && !transcribing;
         let store_error = store.error.clone();
         let pending_kind = self
             .conversation_id()
@@ -761,7 +774,7 @@ impl Render for Composer {
         let placeholder = self.placeholder(cx);
         self.input.update(cx, |input, cx| {
             input.set_placeholder(placeholder, cx);
-            input.set_disabled(!can_edit && connected, cx);
+            input.set_disabled(!controls.editor && connected, cx);
         });
 
         // The card's edge says who the composer waits for.
@@ -824,7 +837,7 @@ impl Render for Composer {
                 )
                 .size(ControlSize::Large)
                 .icon_size(IconSize::Large)
-                .disabled(!can_edit)
+                .disabled(!controls.editor)
                 .on_click(cx.listener(|this, _, _, cx| this.attach(cx)))
                 .into_any_element()
             })
@@ -841,7 +854,7 @@ impl Render for Composer {
             )
             .children(self.render_context_badge(window, cx))
             .child(divider())
-            .child(self.render_mic(can_edit, cx))
+            .child(self.render_mic(controls.editor, cx))
             .children(self.render_stop(stoppable, stopping, cx))
             .child(
                 IconButton::new("composer-send", IconName::ArrowUp, send_label)
@@ -854,7 +867,7 @@ impl Render for Composer {
                     ),
             );
 
-        let header = self.render_header(can_edit, window, cx);
+        let header = self.render_header(controls.suggestions, window, cx);
         let drop_target = c.drop_target;
         let surface = v_flex()
             .id("composer-surface")
@@ -893,6 +906,8 @@ impl Render for Composer {
                             .track_scroll(&self.input_scroll)
                             .text_role(TextRole::Body)
                             .text_color(c.text.default)
+                            // A sub-agent takes prompts only from its lead.
+                            .when(viewing_agent, |el| el.opacity(0.5))
                             .child(match self.render_dictation_chip(cx) {
                                 Some(chip) => h_flex()
                                     .items_start()
@@ -906,7 +921,25 @@ impl Render for Composer {
                     .child(Scrollbar::new(
                         "composer-scrollbar",
                         self.input_scroll.clone(),
-                    )),
+                    ))
+                    .when(viewing_agent, |el| {
+                        // The web's editor overlay: the way back, centred.
+                        el.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(
+                                    Button::new("composer-back-to-lead", "Back to lead")
+                                        .icon(IconName::ArrowLeft)
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.store.update(cx, |s, cx| s.leave_agent(cx));
+                                        })),
+                                ),
+                        )
+                    }),
             )
             .child(toolbar);
 

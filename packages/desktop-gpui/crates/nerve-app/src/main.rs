@@ -11,12 +11,15 @@
 
 mod actions;
 mod activity;
+mod agent_view;
 mod backend;
 mod composer;
 mod conversation_list;
 mod dev;
 mod files;
 mod git;
+mod launch_output;
+mod launches;
 mod local_storage;
 mod markdown;
 mod mermaid;
@@ -222,6 +225,7 @@ fn main() -> Result<()> {
         nerve_ui::components::tree::bind_keys(cx);
         panels::files::bind_keys(cx);
         panels::git::bind_keys(cx);
+        panels::launches::bind_keys(cx);
         actions::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_window_closed(|cx, _| {

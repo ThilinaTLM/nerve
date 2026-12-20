@@ -1,0 +1,497 @@
+//! Launch output in a centre tab: the web's `LaunchCenterHost` and
+//! `LaunchOutputPane`. One tab per launch entry ([`entry`]); it shows one of
+//! the entry's runs, with the run's status, command, time and exit facts and
+//! its Restart / Stop controls over a [`LogView`] fed by a
+//! [`source::LaunchLogSource`].
+//!
+//! The pane reads runs from the shared [`LaunchModel`] and follows its
+//! changes. Which run a tab shows is the tab's own state
+//! ([`crate::tabs::LaunchOutputTab`]); a restart switches the tab to the new
+//! run. A command tab (`docs/proposals/native-command-tabs.md`) reuses the
+//! same pieces: [`LogView`] over its own `LogSource`, [`status`] for its
+//! glyph and elapsed time, and the tab strip's `CentreTab`.
+
+pub mod entry;
+pub mod source;
+pub mod status;
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    Window, anchored, deferred, div, prelude::FluentBuilder,
+};
+use nerve_client::Client;
+use nerve_client::contracts::operations::{LaunchCancel, LaunchRestart};
+use nerve_ui::components::{ContextMenu, EmptyState, IconButton, MenuEntry, Tooltip};
+use nerve_ui::prelude::*;
+use nerve_ui::style::{FONT_MONO, radius};
+use serde_json::json;
+
+use crate::launches::LaunchModel;
+use crate::launches::projection::run_time_label;
+use crate::launches::types::{LaunchRecord, LaunchStatus};
+use crate::store::{Store, StoreEvent};
+use crate::tabs::TabKey;
+use crate::views::log_view::{LogSource, LogView, LogWindow};
+
+use self::source::{LaunchLogSource, workbench_fetch};
+
+/// The run being shown and its output.
+struct Shown {
+    run: LaunchRecord,
+    /// Tells the log source whether the run can still write.
+    live: Rc<Cell<bool>>,
+    logs: Entity<LogWindow>,
+    view: Entity<LogView>,
+}
+
+/// What the tab strip needs of a launch tab.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabFacts {
+    pub title: SharedString,
+    pub tooltip: SharedString,
+    /// `None` while the entry's runs are not known.
+    pub status: Option<LaunchStatus>,
+}
+
+pub struct LaunchOutputPane {
+    entry: String,
+    store: Entity<Store>,
+    launches: Entity<LaunchModel>,
+    workbench: Client,
+    /// The tab is the active one: its output is kept live.
+    active: bool,
+    shown: Option<Shown>,
+    /// Stopping or restarting failed.
+    error: Option<String>,
+    /// The run history menu's position.
+    history: Option<Point<Pixels>>,
+    /// Redraws the elapsed time while the run lives.
+    ticker: Option<Task<()>>,
+    /// A stop or restart is in flight.
+    busy: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl LaunchOutputPane {
+    pub fn new(entry: String, store: Entity<Store>, cx: &mut Context<Self>) -> Self {
+        let (launches, workbench) = {
+            let s = store.read(cx);
+            (s.launches.clone(), s.workbench.clone())
+        };
+        let subscriptions = vec![
+            cx.observe(&launches, |this, _, cx| this.sync(cx)),
+            cx.observe(&store, |this, _, cx| this.sync(cx)),
+            cx.subscribe(&store, |this, _, event: &StoreEvent, cx| match event {
+                StoreEvent::WorkbenchNotice { event_type, data }
+                    if event_type == "launch.output" =>
+                {
+                    let id = data["launchId"].as_str();
+                    if let Some(shown) = this
+                        .shown
+                        .as_ref()
+                        .filter(|s| Some(s.run.id.as_str()) == id)
+                    {
+                        shown.logs.update(cx, |logs, cx| logs.refresh(cx));
+                    }
+                }
+                // Events may have been missed meanwhile.
+                StoreEvent::WorkbenchConnected => {
+                    if let Some(shown) = &this.shown {
+                        shown.logs.update(cx, |logs, cx| logs.refresh(cx));
+                    }
+                }
+                _ => {}
+            }),
+        ];
+        let mut pane = Self {
+            entry,
+            store,
+            launches,
+            workbench,
+            active: false,
+            shown: None,
+            error: None,
+            history: None,
+            ticker: None,
+            busy: None,
+            _subscriptions: subscriptions,
+        };
+        pane.sync(cx);
+        pane
+    }
+
+    /// Keeps the output live while the tab is the active one.
+    pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
+        if self.active == active {
+            return;
+        }
+        self.active = active;
+        if let Some(shown) = &self.shown {
+            shown
+                .logs
+                .update(cx, |logs, cx| logs.set_active(active, cx));
+        }
+    }
+
+    /// The run's title for the tab strip: its name, else its command.
+    fn title_of(run: &LaunchRecord) -> String {
+        run.display_name
+            .as_deref()
+            .or(run.name.as_deref())
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or(&run.command)
+            .to_string()
+    }
+
+    pub fn tab_facts(&self) -> TabFacts {
+        match &self.shown {
+            Some(shown) => TabFacts {
+                title: Self::title_of(&shown.run).into(),
+                tooltip: format!("{}\n{}", shown.run.command, shown.run.status.label()).into(),
+                status: Some(shown.run.status),
+            },
+            None => TabFacts {
+                title: "Launch".into(),
+                tooltip: "Launch output".into(),
+                status: None,
+            },
+        }
+    }
+
+    /// Follows the model and the tab's selection: shows the right run, with
+    /// its own output window, and closes the tab when the entry is gone.
+    fn sync(&mut self, cx: &mut Context<Self>) {
+        let selected = self
+            .store
+            .read(cx)
+            .tabs
+            .launch_output(&self.entry)
+            .and_then(|t| t.run_id.clone());
+        let model = self.launches.read(cx);
+        let run = entry::shown_run(model.launches(), &self.entry, selected.as_deref()).cloned();
+        if run.is_none() && !model.launches().is_empty() {
+            // Runs are known and none belongs to the entry: it was removed.
+            let (store, key) = (self.store.clone(), TabKey::LaunchOutput(self.entry.clone()));
+            cx.defer(move |cx| store.update(cx, |s, cx| s.close_tab(&key, cx)));
+        }
+        match (run, &mut self.shown) {
+            (Some(run), Some(shown)) if shown.run.id == run.id => {
+                shown.live.set(run.status.is_active());
+                // A status change (the run ended) needs a last catch-up.
+                if shown.run.status != run.status {
+                    shown.logs.update(cx, |logs, cx| logs.refresh(cx));
+                }
+                if shown.run != run {
+                    shown.view.update(cx, |view, cx| {
+                        view.set_command(Some(run.command.clone().into()), cx)
+                    });
+                    shown.run = run;
+                }
+            }
+            (Some(run), _) => self.show(run, cx),
+            (None, _) => self.shown = None,
+        }
+        self.update_ticker(cx);
+        cx.notify();
+    }
+
+    fn show(&mut self, run: LaunchRecord, cx: &mut Context<Self>) {
+        let live = Rc::new(Cell::new(run.status.is_active()));
+        let source: Rc<dyn LogSource> = Rc::new(LaunchLogSource::new(
+            run.id.clone(),
+            workbench_fetch(self.workbench.clone()),
+            live.clone(),
+        ));
+        let logs = cx.new(|_| LogWindow::new(source));
+        let active = self.active;
+        logs.update(cx, |logs, cx| logs.set_active(active, cx));
+        let view = {
+            let (id, logs, command) = (run.id.clone(), logs.clone(), run.command.clone());
+            cx.new(|cx| {
+                LogView::new(format!("launch-log-{id}"), logs, cx)
+                    .command(command)
+                    .empty_label("No logs captured.")
+            })
+        };
+        self.error = None;
+        self.shown = Some(Shown {
+            run,
+            live,
+            logs,
+            view,
+        });
+    }
+
+    fn update_ticker(&mut self, cx: &mut Context<Self>) {
+        let running = self
+            .shown
+            .as_ref()
+            .is_some_and(|s| s.run.status.is_active());
+        if !running {
+            self.ticker = None;
+        } else if self.ticker.is_none() {
+            self.ticker = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            }));
+        }
+    }
+
+    // ---------- actions ----------
+
+    fn select_run(&mut self, run_id: &str, cx: &mut Context<Self>) {
+        let (entry, run_id) = (self.entry.clone(), run_id.to_string());
+        self.store
+            .update(cx, |s, cx| s.show_launch_run(&entry, &run_id, cx));
+    }
+
+    fn cancel(&mut self, force: bool, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.as_ref().map(|s| s.run.id.clone()) else {
+            return;
+        };
+        let params = if force {
+            json!({ "launchId": id, "signal": "SIGKILL", "reason": "force_kill" })
+        } else {
+            json!({ "launchId": id })
+        };
+        let workbench = self.workbench.clone();
+        self.error = None;
+        self.busy = Some(cx.spawn(async move |this, cx| {
+            let result = workbench.request_json::<LaunchCancel>(params).await;
+            let _ = this.update(cx, |this, cx| {
+                this.finish(
+                    result.map(drop).map_err(|e| e.to_string()),
+                    "Could not stop the launch",
+                    cx,
+                )
+            });
+        }));
+    }
+
+    fn restart(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.as_ref().map(|s| s.run.id.clone()) else {
+            return;
+        };
+        let workbench = self.workbench.clone();
+        self.error = None;
+        self.busy = Some(cx.spawn(async move |this, cx| {
+            let result = workbench
+                .request_json::<LaunchRestart>(json!({ "launchId": id }))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let restarted = result
+                    .as_ref()
+                    .ok()
+                    .and_then(|r| r["launch"]["id"].as_str().map(str::to_string));
+                // The new run is the one to watch.
+                if let Some(run_id) = restarted {
+                    this.select_run(&run_id, cx);
+                }
+                this.finish(
+                    result.map(drop).map_err(|e| e.to_string()),
+                    "Could not restart the launch",
+                    cx,
+                )
+            });
+        }));
+    }
+
+    fn finish(&mut self, result: Result<(), String>, what: &str, cx: &mut Context<Self>) {
+        self.busy = None;
+        if let Err(e) = result {
+            self.error = Some(format!("{what}: {e}"));
+        }
+        self.launches
+            .update(cx, |model, cx| model.refresh_launches(cx));
+        cx.notify();
+    }
+
+    // ---------- rendering ----------
+
+    fn header(&self, shown: &Shown, cx: &mut Context<Self>) -> AnyElement {
+        let c = cx.theme().colors.clone();
+        let run = &shown.run;
+        let runs = entry::entry_runs(self.launches.read(cx).launches(), &self.entry).len();
+        let elapsed = status::elapsed_ms(run, chrono::Utc::now()).map(status::format_elapsed);
+        let started = run_time_label(&run.started_at);
+        let busy = self.busy.is_some();
+
+        let when = h_flex()
+            .id("launch-run")
+            .flex_none()
+            .gap_1()
+            .px_1()
+            .h(ControlSize::Compact.height())
+            .rounded(radius::SM)
+            .child(status::status_glyph(run.status))
+            .child(started)
+            .when(runs > 1, |el| {
+                el.cursor_pointer()
+                    .hover(|s| s.bg(c.surface.card))
+                    .child(Icon::new(IconName::ChevronDown).size(IconSize::XSmall))
+                    .tooltip(Tooltip::text("Run history"))
+                    .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
+                        this.history = Some(event.position());
+                        cx.notify();
+                    }))
+            })
+            .when(runs <= 1, |el| {
+                el.tooltip(Tooltip::text(run.status.label()))
+            });
+
+        let controls = h_flex()
+            .flex_none()
+            .gap_0p5()
+            .child(
+                IconButton::new("launch-restart", IconName::RotateCw, "Restart launch")
+                    .disabled(busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.restart(cx))),
+            )
+            .when(run.status == LaunchStatus::Stopping, |el| {
+                el.child(
+                    IconButton::new("launch-kill", IconName::Skull, "Force kill launch")
+                        .disabled(busy)
+                        .on_click(cx.listener(|this, _, _, cx| this.cancel(true, cx))),
+                )
+            })
+            .when(
+                matches!(
+                    run.status,
+                    LaunchStatus::Starting | LaunchStatus::Running | LaunchStatus::Ready
+                ),
+                |el| {
+                    el.child(
+                        IconButton::new("launch-stop", IconName::Square, "Stop launch")
+                            .disabled(busy)
+                            .on_click(cx.listener(|this, _, _, cx| this.cancel(false, cx))),
+                    )
+                },
+            );
+
+        h_flex()
+            .flex_none()
+            .gap_2()
+            .px_2()
+            .py_1()
+            .border_b_1()
+            .border_color(c.border.default)
+            .text_role(TextRole::Ui)
+            .text_color(c.text.muted)
+            .child(when)
+            .child(
+                div()
+                    .id("launch-command")
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_family(FONT_MONO)
+                    .text_color(c.text.default)
+                    .child(run.command.clone())
+                    .tooltip(Tooltip::text(run.command.clone())),
+            )
+            .children(elapsed.map(|e| div().flex_none().child(e)))
+            .children(
+                status::exit_label(run)
+                    .map(|label| div().flex_none().text_color(c.destructive.fg).child(label)),
+            )
+            .child(controls)
+            .into_any_element()
+    }
+
+    fn history_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let position = self.history?;
+        let shown = self.shown.as_ref()?;
+        let this = cx.entity().downgrade();
+        let model = self.launches.read(cx);
+        let entries = entry::entry_runs(model.launches(), &self.entry)
+            .into_iter()
+            .map(|run| {
+                let id = run.id.clone();
+                let this = this.clone();
+                MenuEntry::item(run_time_label(&run.started_at), move |_, cx| {
+                    let _ = this.update(cx, |pane, cx| pane.select_run(&id, cx));
+                })
+                .icon(match status::glyph_of(run.status) {
+                    status::Glyph::Spinner => IconName::LoaderCircle,
+                    status::Glyph::Icon(icon, _) | status::Glyph::Quiet(icon) => icon,
+                })
+                .disabled(run.id == shown.run.id)
+            })
+            .collect();
+        let dismiss = cx.entity().downgrade();
+        let out = cx.entity().downgrade();
+        Some(
+            deferred(
+                anchored().position(position).snap_to_window().child(
+                    div()
+                        .on_mouse_down_out(move |_, _, cx| {
+                            let _ = out.update(cx, |pane, cx| {
+                                pane.history = None;
+                                cx.notify();
+                            });
+                        })
+                        .child(
+                            ContextMenu::new("launch-history", entries)
+                                .aria_label("Run history")
+                                .on_dismiss(move |_, cx| {
+                                    let _ = dismiss.update(cx, |pane, cx| {
+                                        pane.history = None;
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
+                ),
+            )
+            .with_priority(1)
+            .into_any_element(),
+        )
+    }
+}
+
+impl Render for LaunchOutputPane {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = cx.theme().colors.clone();
+        let Some(shown) = &self.shown else {
+            return v_flex()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    EmptyState::new(
+                        "Launch not found.",
+                        "The launch may have been removed or is no longer available.",
+                    )
+                    .icon(IconName::Terminal),
+                )
+                .into_any_element();
+        };
+        let view = shown.view.clone();
+        let header = self.header(shown, cx);
+        v_flex()
+            .id("launch-output")
+            .flex_1()
+            .min_h_0()
+            .bg(c.surface.editor)
+            .child(header)
+            .children(self.error.clone().map(|e| {
+                div()
+                    .flex_none()
+                    .px_2()
+                    .py_1()
+                    .text_role(TextRole::Ui)
+                    .text_color(c.destructive.fg)
+                    .child(e)
+            }))
+            .child(div().flex_1().min_h_0().child(view))
+            .children(self.history_menu(cx))
+            .into_any_element()
+    }
+}

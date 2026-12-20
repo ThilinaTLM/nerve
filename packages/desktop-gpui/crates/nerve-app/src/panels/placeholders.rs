@@ -32,7 +32,6 @@ macro_rules! placeholder_panel {
 }
 
 placeholder_panel!(SearchPanel, "search", "Search", Search, Left);
-placeholder_panel!(LaunchesPanel, "launches", "Launches", Terminal, Left);
 placeholder_panel!(
     PullRequestsPanel,
     "pull-requests",

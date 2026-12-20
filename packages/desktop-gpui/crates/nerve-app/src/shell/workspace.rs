@@ -18,6 +18,7 @@ use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
 use crate::actions::*;
 use crate::activity::Indicator;
+use crate::launch_output::{LaunchOutputPane, status::status_glyph};
 use crate::mermaid::{MermaidCanvas, OpenInTab};
 use crate::panels::{
     ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel,
@@ -99,6 +100,8 @@ pub struct Workspace {
     /// The panels last reported as shown (see `Panel::on_visibility`).
     shown_panels: Vec<&'static str>,
     thread_views: HashMap<String, Entity<TranscriptView>>,
+    /// The output of the open launch tabs, by launch entry.
+    launch_panes: HashMap<String, Entity<LaunchOutputPane>>,
     pub(super) composer: Entity<Composer>,
     /// The empty states: the launchpad, and a draft's hero.
     launchpad: Entity<Launchpad>,
@@ -125,7 +128,7 @@ impl Workspace {
             Box::new(cx.new(|cx| ConversationsPanel::new(store.clone(), cx))),
             Box::new(cx.new(|cx| FilesPanel::new(store.clone(), window, cx))),
             Box::new(cx.new(|_| SearchPanel)),
-            Box::new(cx.new(|_| LaunchesPanel)),
+            Box::new(cx.new(|cx| LaunchesPanel::new(store.clone(), cx))),
             Box::new(cx.new(|cx| GitPanel::new(store.clone(), cx))),
             Box::new(cx.new(|_| PullRequestsPanel)),
             Box::new(cx.new(|_| NotesPanel)),
@@ -180,6 +183,7 @@ impl Workspace {
             panels,
             shown_panels: Vec::new(),
             thread_views: HashMap::new(),
+            launch_panes: HashMap::new(),
             composer,
             launchpad,
             menu: None,
@@ -206,16 +210,49 @@ impl Workspace {
                 .entry(id)
                 .or_insert_with(|| cx.new(|cx| TranscriptView::new(thread, window, cx)));
         }
+        self.sync_launch_panes(cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
             .store
             .read(cx)
-            .tabs
-            .active_conversation()
+            .viewed_conversation()
             .and_then(|id| self.thread_views.get(id))
             .map(|view| view.read(cx).latest());
         self.composer
             .update(cx, |composer, cx| composer.set_latest(latest, cx));
+    }
+
+    /// One output pane per open launch tab; only the active tab's keeps its
+    /// output live.
+    fn sync_launch_panes(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let (open, active) = {
+            let tabs = &store.read(cx).tabs;
+            let open: Vec<String> = tabs
+                .items()
+                .iter()
+                .filter_map(|t| match t {
+                    Tab::LaunchOutput(l) => Some(l.id.clone()),
+                    _ => None,
+                })
+                .collect();
+            let active = match tabs.active() {
+                Some(TabKey::LaunchOutput(id)) => Some(id.clone()),
+                _ => None,
+            };
+            (open, active)
+        };
+        self.launch_panes.retain(|id, _| open.contains(id));
+        for id in open {
+            if !self.launch_panes.contains_key(&id) {
+                let pane = cx.new(|cx| LaunchOutputPane::new(id.clone(), store.clone(), cx));
+                // The tab's title and status come from the pane.
+                cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                self.launch_panes.insert(id.clone(), pane);
+            }
+            let is_active = active.as_deref() == Some(id.as_str());
+            self.launch_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
     }
 
     fn panel(&self, id: &str) -> Option<&dyn PanelHandle> {
@@ -602,6 +639,7 @@ impl Workspace {
                         tooltip: None,
                         unsaved: false,
                         icon: None,
+                        glyph: None,
                     }
                 }
                 Tab::Draft(draft) => CentreTab {
@@ -611,6 +649,7 @@ impl Workspace {
                     tooltip: Some(draft_tooltip(store, draft).into()),
                     unsaved: draft.has_text,
                     icon: None,
+                    glyph: None,
                 },
                 Tab::Diagram(diagram) => CentreTab {
                     key: tab.key(),
@@ -619,7 +658,30 @@ impl Workspace {
                     tooltip: None,
                     unsaved: false,
                     icon: Some(IconName::Network),
+                    glyph: None,
                 },
+                Tab::LaunchOutput(launch) => {
+                    let facts = self
+                        .launch_panes
+                        .get(&launch.id)
+                        .map(|p| p.read(cx).tab_facts());
+                    CentreTab {
+                        key: tab.key(),
+                        title: facts.as_ref().map_or("Launch".into(), |f| f.title.clone()),
+                        indicator: Indicator::Idle,
+                        tooltip: facts.as_ref().map(|f| f.tooltip.clone()),
+                        unsaved: false,
+                        icon: Some(IconName::Terminal),
+                        glyph: facts.and_then(|f| f.status).map(status_glyph).or_else(|| {
+                            Some(
+                                Icon::new(IconName::Terminal)
+                                    .size(IconSize::XSmall)
+                                    .color(TextColor::Muted)
+                                    .into_any_element(),
+                            )
+                        }),
+                    }
+                }
             })
             .collect();
         let accent = c.text.accent;
@@ -674,6 +736,7 @@ impl Workspace {
             tooltip,
             unsaved,
             icon,
+            glyph,
         } = tab;
         let slug = key.id().to_string();
         let close_key = key.clone();
@@ -688,11 +751,15 @@ impl Workspace {
         } else {
             IconName::MessageSquare
         });
-        let glyph = match icon {
-            Some(icon) => Icon::new(icon)
-                .size(IconSize::XSmall)
-                .color(TextColor::Muted)
-                .into_any_element(),
+        let glyph = match glyph.or_else(|| {
+            icon.map(|icon| {
+                Icon::new(icon)
+                    .size(IconSize::XSmall)
+                    .color(TextColor::Muted)
+                    .into_any_element()
+            })
+        }) {
+            Some(glyph) => glyph,
             None => indicator.glyph(),
         };
         TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
@@ -753,7 +820,14 @@ impl Workspace {
         let no_tabs = store.tabs.active().is_none();
         let diagram = store.tabs.active_diagram();
         let on_diagram = diagram.is_some();
-        let content = if let Some(diagram) = diagram {
+        let launch = store
+            .tabs
+            .active_launch_output()
+            .and_then(|tab| self.launch_panes.get(&tab.id).cloned());
+        let on_launch = store.tabs.active_launch_output().is_some();
+        let content = if let Some(pane) = launch {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(diagram) = diagram {
             div()
                 .flex_1()
                 .min_h_0()
@@ -769,8 +843,7 @@ impl Workspace {
             self.launchpad.clone().into_any_element()
         } else {
             match store
-                .tabs
-                .active_conversation()
+                .viewed_conversation()
                 .and_then(|id| self.thread_views.get(id))
             {
                 Some(view) => div()
@@ -783,7 +856,7 @@ impl Workspace {
                 None => div().flex_1().into_any_element(),
             }
         };
-        let show_composer = !no_tabs && !on_diagram;
+        let show_composer = !no_tabs && !on_diagram && !on_launch;
         v_flex().flex_1().min_w_0().h_full().child(
             v_flex()
                 .flex_1()
@@ -919,8 +992,11 @@ struct CentreTab {
     tooltip: Option<SharedString>,
     /// A draft with unsent text.
     unsaved: bool,
-    /// Replaces the activity indicator (diagram tabs).
+    /// The tab's kind icon (the drag preview; replaces the activity
+    /// indicator unless `glyph` is set).
     icon: Option<IconName>,
+    /// Replaces the glyph (a launch's status).
+    glyph: Option<AnyElement>,
 }
 
 fn draft_tooltip(store: &Store, draft: &DraftTab) -> String {
