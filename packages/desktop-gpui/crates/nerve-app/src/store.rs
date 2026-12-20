@@ -1030,6 +1030,7 @@ impl Store {
             | TabKey::LaunchOutput(_)
             | TabKey::GitDiff(_)
             | TabKey::File(_)
+            | TabKey::Compare(_)
             | TabKey::PullRequest(_) => {
                 if self.tabs.close(key).is_some() {
                     self.mark_active_seen();
@@ -1224,6 +1225,15 @@ impl Store {
         cx.notify();
     }
 
+    /// Opens the disk-against-draft comparison of an open file tab in a
+    /// centre tab, or activates it.
+    pub fn open_compare(&mut self, compare: crate::tabs::CompareTab, cx: &mut Context<Self>) {
+        self.tabs.open_compare(compare);
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.notify();
+    }
+
     /// Opens a launch run's output in a centre tab (one tab per launch
     /// entry: the saved launch, or the restart chain), showing that run, or
     /// activates the tab. A run the model does not know yet is read from the
@@ -1411,6 +1421,7 @@ impl Store {
                 | TabKey::LaunchOutput(_)
                 | TabKey::GitDiff(_)
                 | TabKey::File(_)
+                | TabKey::Compare(_)
                 | TabKey::PullRequest(_),
             )
             | None => return false,

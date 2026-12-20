@@ -77,7 +77,6 @@ pub enum DiffViewEvent {
     Retry,
     /// The Open file button: open the file at `line` (1-based, in the
     /// modified text), the change the arrows last went to.
-    #[allow(dead_code, reason = "the shell wires it to file tabs")]
     OpenFile { line: u32 },
 }
 
@@ -187,10 +186,11 @@ impl DiffView {
 
     /// Shows the Open file button; the owner handles
     /// [`DiffViewEvent::OpenFile`].
-    #[allow(dead_code, reason = "the shell wires it to file tabs")]
     pub fn set_can_open_file(&mut self, can_open: bool, cx: &mut Context<Self>) {
-        self.can_open = can_open;
-        cx.notify();
+        if self.can_open != can_open {
+            self.can_open = can_open;
+            cx.notify();
+        }
     }
 
     /// Shows `state`. The same text keeps the scroll position and unfolded

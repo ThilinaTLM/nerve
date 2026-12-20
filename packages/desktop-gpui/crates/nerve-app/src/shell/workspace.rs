@@ -39,6 +39,8 @@ use crate::views::notifications::Notifications;
 use crate::views::pull_request::PullRequestPane;
 use crate::views::transcript::TranscriptView;
 
+mod links;
+
 /// A panel being dragged by its rail tab.
 #[derive(Clone)]
 struct DraggedPanel {
@@ -113,6 +115,8 @@ pub struct Workspace {
     file_panes: HashMap<String, Entity<FilePane>>,
     /// The open pull request tabs, by tab id.
     pr_panes: HashMap<String, Entity<PullRequestPane>>,
+    /// Comparison tabs and file Changes (`links`).
+    links: links::Links,
     pub(super) composer: Entity<Composer>,
     /// The empty states: the launchpad, and a draft's hero.
     launchpad: Entity<Launchpad>,
@@ -215,7 +219,7 @@ impl Workspace {
         };
         let focus_handle = cx.focus_handle();
         window.focus(&composer.focus_handle(cx), cx);
-        Self {
+        let mut this = Self {
             store,
             layout,
             panels,
@@ -225,6 +229,7 @@ impl Workspace {
             diff_panes: HashMap::new(),
             file_panes: HashMap::new(),
             pr_panes: HashMap::new(),
+            links: links::Links::default(),
             composer,
             launchpad,
             menu: None,
@@ -237,7 +242,9 @@ impl Workspace {
             project_query: String::new(),
             notifications,
             status_bar,
-        }
+        };
+        this.watch_links(cx);
+        this
     }
 
     /// One `TranscriptView` per open tab, created lazily and dropped on close.
@@ -254,6 +261,7 @@ impl Workspace {
         self.sync_launch_panes(cx);
         self.sync_diff_panes(cx);
         self.sync_file_panes(window, cx);
+        self.sync_compare_panes(cx);
         self.sync_pr_panes(cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
@@ -357,8 +365,9 @@ impl Workspace {
             let id = file.id();
             if !self.file_panes.contains_key(&id) && current.contains(&id) {
                 let store = store.clone();
-                let pane = cx.new(|cx| FilePane::new(file, store, window, cx));
+                let pane = cx.new(|cx| FilePane::new(file.clone(), store, window, cx));
                 cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                self.file_pane_added(&pane, &file, cx);
                 self.file_panes.insert(id.clone(), pane);
             }
         }
@@ -976,6 +985,15 @@ impl Workspace {
                     icon: Some(IconName::Diff),
                     glyph: None,
                 },
+                Tab::Compare(compare) => CentreTab {
+                    key: tab.key(),
+                    title: crate::files::compare::title(compare).into(),
+                    indicator: Indicator::Idle,
+                    tooltip: Some(compare.path.clone().into()),
+                    unsaved: false,
+                    icon: Some(IconName::Diff),
+                    glyph: None,
+                },
                 Tab::File(file) => CentreTab {
                     key: tab.key(),
                     title: file.file_name().to_string().into(),
@@ -1179,6 +1197,10 @@ impl Workspace {
             .active_file()
             .and_then(|tab| self.file_panes.get(&tab.id()).cloned());
         let on_file = store.tabs.active_file().is_some();
+        let compare = match store.tabs.active() {
+            Some(key @ TabKey::Compare(_)) => self.links.compare_panes.get(key.id()).cloned(),
+            _ => None,
+        };
         let pull_request = store.tabs.active_pull_request().and_then(|(repo, number)| {
             self.pr_panes
                 .get(&crate::tabs::PullRequestTab { repo, number }.id())
@@ -1189,6 +1211,8 @@ impl Workspace {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if on_file {
             div().flex_1().into_any_element()
+        } else if let Some(pane) = compare {
+            div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(pane) = pull_request {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(pane) = git_diff {

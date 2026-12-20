@@ -100,9 +100,11 @@ enum Load {
 /// Raised to the workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileEvent {
-    /// "Compare" on the changed-on-disk notice: show disk against the draft.
-    /// The diff view for it is not built yet.
+    /// "Compare" on the changed-on-disk notice: show disk against the draft
+    /// (`files::compare`).
     CompareRequested,
+    /// The "Changes" More item: show the file's Git diff.
+    ChangesRequested,
 }
 
 /// The cursor and format of the active file, for the status bar.
@@ -156,6 +158,8 @@ pub struct FilePane {
     save_error: Option<SharedString>,
     waiters: Vec<oneshot::Sender<bool>>,
     auto_save: AutoSaveMode,
+    /// The workspace says the file has Git changes: More offers "Changes".
+    changes_available: bool,
     load_task: Option<Task<()>>,
     save_task: Option<Task<()>>,
     autosave_task: Option<Task<()>>,
@@ -217,6 +221,7 @@ impl FilePane {
             save_error: None,
             waiters: Vec::new(),
             auto_save,
+            changes_available: false,
             load_task: None,
             save_task: None,
             autosave_task: None,
@@ -537,10 +542,13 @@ impl FilePane {
             PaneEvent::OverwriteRequested => self.save(true, window, cx),
             PaneEvent::CompareRequested => {
                 cx.emit(FileEvent::CompareRequested);
-                log::info!("compare of {} is not built yet", self.tab.path);
+            }
+            PaneEvent::MoreItem(0) if self.changes_available => {
+                cx.emit(FileEvent::ChangesRequested);
             }
             PaneEvent::MoreItem(ix) => {
-                if let Some(mode) = AutoSaveMode::ALL.get(*ix).copied() {
+                let ix = ix - usize::from(self.changes_available);
+                if let Some(mode) = AutoSaveMode::ALL.get(ix).copied() {
                     self.auto_save = mode;
                     mode.store(cx);
                     self.refresh_more_items(cx);
@@ -550,13 +558,25 @@ impl FilePane {
         }
     }
 
+    /// Offers (or withdraws) "Changes" as the first More item.
+    pub fn set_changes_available(&mut self, available: bool, cx: &mut Context<Self>) {
+        if self.changes_available != available {
+            self.changes_available = available;
+            self.refresh_more_items(cx);
+        }
+    }
+
     fn refresh_more_items(&mut self, cx: &mut Context<Self>) {
-        let items = AutoSaveMode::ALL
-            .iter()
-            .map(|mode| MoreItem {
+        let changes = self.changes_available.then(|| MoreItem {
+            label: "Changes".into(),
+            selected: false,
+        });
+        let items = changes
+            .into_iter()
+            .chain(AutoSaveMode::ALL.iter().map(|mode| MoreItem {
                 label: mode.label().into(),
                 selected: *mode == self.auto_save,
-            })
+            }))
             .collect();
         self.editor_pane
             .update(cx, |p, cx| p.set_more_items(items, cx));
