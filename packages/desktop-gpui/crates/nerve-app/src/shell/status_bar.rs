@@ -237,6 +237,7 @@ impl StatusBar {
             | TabKey::LaunchOutput(_)
             | TabKey::GitDiff(_)
             | TabKey::File(_)
+            | TabKey::Compare(_)
             | TabKey::PullRequest(_) => return None,
         };
         let state = workspace.read(cx).composer.read(cx).state().clone();

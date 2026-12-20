@@ -293,6 +293,25 @@ fn a_git_diff_opens_once_per_file_and_area_and_survives_a_restore() {
 }
 
 #[test]
+fn a_comparison_opens_once_and_is_not_restored() {
+    let file = FileTab::new("p", "src/a.rs", None);
+    let mut tabs = new();
+    tabs.open_file(file.clone());
+    tabs.open_compare(CompareTab::new(&file));
+    tabs.open_compare(CompareTab::new(&file));
+    assert_eq!(tabs.items().len(), 2);
+    assert_eq!(
+        tabs.active(),
+        Some(&TabKey::Compare(CompareTab::new(&file).id()))
+    );
+    let mut restored = Tabs::default();
+    restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(restored.items().len(), 1);
+    assert_eq!(restored.active(), Some(&TabKey::File(file.id())));
+}
+
+#[test]
 fn a_pull_request_opens_once_and_survives_a_restore() {
     let pr = |repo: &str, number| PullRequestTab {
         repo: repo.into(),

@@ -113,6 +113,39 @@ impl FileTab {
     }
 }
 
+/// The disk-against-draft comparison of a file tab, opened from its
+/// changed-on-disk notice (`files::compare::ComparePane`). Not saved: it
+/// needs the open file's unsaved text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompareTab {
+    pub project_id: String,
+    /// The compared file, named as its [`FileTab`] names it.
+    pub path: String,
+}
+
+impl CompareTab {
+    pub fn new(file: &FileTab) -> Self {
+        Self {
+            project_id: file.project_id.clone(),
+            path: file.path.clone(),
+        }
+    }
+
+    /// The tab key's id.
+    pub fn id(&self) -> String {
+        format!("compare:{}:{}", self.project_id, self.path)
+    }
+
+    /// The id of the file tab it compares.
+    pub fn file_id(&self) -> String {
+        FileTab::new(self.project_id.clone(), self.path.clone(), None).id()
+    }
+
+    pub fn file_name(&self) -> &str {
+        self.path.rsplit(['/', '\\']).next().unwrap_or(&self.path)
+    }
+}
+
 /// A centre tab. A kind of tab with its own output view (a background
 /// command's, `docs/proposals/native-command-tabs.md`) joins here as one more
 /// variant, with its [`TabKey`] and [`SavedTab`] twins; the strip
@@ -127,6 +160,7 @@ pub enum Tab {
     GitDiff(GitDiffTab),
     PullRequest(PullRequestTab),
     File(FileTab),
+    Compare(CompareTab),
 }
 
 /// Identifies a tab.
@@ -143,6 +177,8 @@ pub enum TabKey {
     PullRequest(String),
     /// See [`FileTab::id`].
     File(String),
+    /// See [`CompareTab::id`].
+    Compare(String),
 }
 
 impl TabKey {
@@ -155,7 +191,8 @@ impl TabKey {
             | TabKey::LaunchOutput(id)
             | TabKey::GitDiff(id)
             | TabKey::PullRequest(id)
-            | TabKey::File(id) => id,
+            | TabKey::File(id)
+            | TabKey::Compare(id) => id,
         }
     }
 }
@@ -170,6 +207,7 @@ impl Tab {
             Tab::GitDiff(diff) => TabKey::GitDiff(diff.id()),
             Tab::PullRequest(pr) => TabKey::PullRequest(pr.id()),
             Tab::File(file) => TabKey::File(file.id()),
+            Tab::Compare(compare) => TabKey::Compare(compare.id()),
         }
     }
 }
@@ -258,6 +296,14 @@ impl Session {
         let key = TabKey::GitDiff(diff.id());
         if self.position(&key).is_none() {
             self.items.push(Tab::GitDiff(diff));
+        }
+        self.activate(key);
+    }
+
+    fn open_compare(&mut self, compare: CompareTab) {
+        let key = TabKey::Compare(compare.id());
+        if self.position(&key).is_none() {
+            self.items.push(Tab::Compare(compare));
         }
         self.activate(key);
     }
@@ -483,7 +529,8 @@ impl Tabs {
                     | Tab::LaunchOutput(_)
                     | Tab::GitDiff(_)
                     | Tab::PullRequest(_)
-                    | Tab::File(_) => None,
+                    | Tab::File(_)
+                    | Tab::Compare(_) => None,
                 })
                 .collect()
         })
@@ -564,6 +611,12 @@ impl Tabs {
     /// open) and activates it, showing `run_id` when given.
     pub fn open_launch_output(&mut self, id: &str, run_id: Option<String>) {
         self.session_mut().open_launch_output(id, run_id);
+    }
+
+    /// Opens a file's comparison in the current project (unless already
+    /// open) and activates it.
+    pub fn open_compare(&mut self, compare: CompareTab) {
+        self.session_mut().open_compare(compare);
     }
 
     /// Opens a file's diff in the current project (unless already open) and
@@ -724,9 +777,14 @@ impl Tabs {
             .iter()
             .filter(|(project, s)| !project.is_empty() && !s.items.is_empty())
             .map(|(project, s)| {
-                let index = |key: &TabKey| s.position(key);
-                let tabs = s
+                // A comparison needs its open file's text: not restored.
+                let kept: Vec<&Tab> = s
                     .items
+                    .iter()
+                    .filter(|t| !matches!(t, Tab::Compare(_)))
+                    .collect();
+                let index = |key: &TabKey| kept.iter().position(|t| &t.key() == key);
+                let tabs = kept
                     .iter()
                     .map(|t| match t {
                         Tab::Conversation(id) => SavedTab::Conversation { id: id.clone() },
@@ -754,6 +812,7 @@ impl Tabs {
                             path: d.path.clone(),
                             staged: d.staged,
                         },
+                        Tab::Compare(_) => unreachable!("filtered out above"),
                     })
                     .collect();
                 let saved = SavedSession {
