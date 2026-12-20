@@ -26,6 +26,7 @@ pub mod provider_icon;
 pub mod selection;
 pub mod style;
 pub mod text_area;
+pub mod text_atoms;
 pub mod text_units;
 pub mod theme;
 pub mod window_frame;
@@ -36,6 +37,7 @@ pub use label::{Label, TextColor};
 pub use provider_icon::provider_icon;
 pub use style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, v_flex};
 pub use text_area::{NavKey, TextArea, TextAreaEvent};
+pub use text_atoms::{Atom, AtomRecognizer};
 pub use theme::{ActiveTheme, Theme, ThemeId, Tone, set_theme};
 
 /// Everything a view usually needs.

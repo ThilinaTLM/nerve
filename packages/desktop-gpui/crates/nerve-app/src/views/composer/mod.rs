@@ -12,6 +12,7 @@ mod pickers;
 pub use self::edit::EditTarget;
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
@@ -21,6 +22,7 @@ use gpui::{
     prelude::FluentBuilder, px, rems,
 };
 use nerve_client::DaemonTarget;
+use nerve_ui::Atom;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
@@ -35,6 +37,7 @@ use crate::composer::completion::{
     SlashCommand, highlight_ranges, parse_slash, path_reference, quote_ranges,
 };
 use crate::composer::drafts;
+use crate::composer::mentions::{MentionKind, recognize_mentions};
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
 use crate::store::{Connection, Store, StoreEvent};
 use crate::tabs::TabKey;
@@ -105,9 +108,11 @@ impl Composer {
         let daemon = store.read(cx).daemon.clone();
         let state = cx.new(|cx| ComposerState::new(store.clone(), cx));
         let input = cx.new(|cx| {
-            TextArea::new(cx)
+            let mut input = TextArea::new(cx)
                 .placeholder("Ask the local Nerve agent")
-                .submit_on_enter(true)
+                .submit_on_enter(true);
+            input.set_atom_recognizer(Rc::new(mention_atoms), cx);
+            input
         });
         let pickers = Pickers::new(cx.entity().downgrade(), window, cx);
         let mut subscriptions = vec![
@@ -761,7 +766,23 @@ impl Render for Composer {
             .px_1p5()
             .pb_1p5()
             .items_center()
-            .child(
+            .child(if self.uploading > 0 {
+                // In place of the button, so the composer keeps its height.
+                div()
+                    .id("composer-attaching")
+                    .flex_none()
+                    .size(ControlSize::Large.height())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .tooltip(Tooltip::text("Attaching…"))
+                    .child(
+                        Spinner::new()
+                            .size(IconSize::Medium)
+                            .color(TextColor::Muted),
+                    )
+                    .into_any_element()
+            } else {
                 IconButton::new(
                     "composer-attach",
                     IconName::Paperclip,
@@ -770,8 +791,9 @@ impl Render for Composer {
                 .size(ControlSize::Large)
                 .icon_size(IconSize::Large)
                 .disabled(!can_edit)
-                .on_click(cx.listener(|this, _, _, cx| this.attach(cx))),
-            )
+                .on_click(cx.listener(|this, _, _, cx| this.attach(cx)))
+                .into_any_element()
+            })
             .child(divider())
             // The pickers give way (clipped) before the send button does on
             // narrow panes; the web's compact toolbar is not built yet.
@@ -844,15 +866,6 @@ impl Render for Composer {
                         self.input_scroll.clone(),
                     )),
             )
-            .when(self.uploading > 0, |el| {
-                el.child(
-                    div().px_3().child(
-                        Label::new("Attaching…")
-                            .role(TextRole::Caption)
-                            .color(TextColor::Muted),
-                    ),
-                )
-            })
             .child(toolbar);
 
         // The web's composer: `padding-block: 0.65rem` and a 0.55rem gap
@@ -913,4 +926,32 @@ impl Render for Composer {
             )
             .children(self.render_completion(window, cx))
     }
+}
+
+/// The composer's chips: recognised `@…` mentions, with the web's icons
+/// (files green, directories and images blue).
+fn mention_atoms(text: &str) -> Vec<Atom> {
+    recognize_mentions(text)
+        .into_iter()
+        .map(|m| {
+            let (icon, color) = match m.kind {
+                MentionKind::File => (IconName::File, TextColor::from(Tone::Success)),
+                MentionKind::Directory => (IconName::Folder, Tone::Info.into()),
+                MentionKind::Image => (IconName::Image, Tone::Info.into()),
+                MentionKind::PullRequest => (IconName::GitPullRequest, TextColor::Muted),
+                MentionKind::Issue => (IconName::CircleAlert, TextColor::Muted),
+                MentionKind::Skill => (IconName::Sparkles, TextColor::Muted),
+                MentionKind::Tool => (IconName::Wrench, TextColor::Muted),
+                MentionKind::AgentProfile => (IconName::Users, TextColor::Muted),
+                MentionKind::LaunchDefinition => (IconName::Terminal, TextColor::Muted),
+            };
+            Atom {
+                range: m.range,
+                label: m.label.into(),
+                icon,
+                icon_color: color,
+                title: Some(m.title.into()),
+            }
+        })
+        .collect()
 }

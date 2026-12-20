@@ -7,6 +7,11 @@
 //! ([`TextArea::set_intercept_navigation`]), edit around the caret
 //! ([`TextArea::replace_range`]), anchor the popup on [`TextArea::caret_bounds`]
 //! and colour tokens with [`TextArea::set_highlights`].
+//!
+//! Ranges can show as chips ([`Atom`]s, e.g. `@path` mentions): an owner
+//! sets an [`AtomRecognizer`], which runs over pasted, inserted and loaded
+//! text (not over typing, so a half-typed mention stays text). Atoms follow
+//! edits, come back with undo, and the caret and deletion skip them whole.
 
 use std::ops::Range;
 use std::path::PathBuf;
@@ -16,11 +21,12 @@ use gpui::{
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, ExternalPaths, FocusHandle,
     Focusable, GlobalElementId, HighlightStyle, Hsla, ImageFormat, KeyBinding, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, Role,
-    SharedString, Style, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, WrappedLine,
-    actions, div, fill, point, prelude::*, px, relative, size,
+    SharedString, Style, TextAlign, TextRun, TransformationMatrix, UTF16Selection, UnderlineStyle,
+    Window, WrappedLine, actions, div, fill, point, prelude::*, px, quad, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::text_atoms::{self, Atom, AtomRecognizer, DisplayMap, ICON_SLOT};
 use crate::text_units::{line_end, line_start, word_range_at};
 use crate::theme::ActiveTheme;
 
@@ -166,18 +172,33 @@ pub enum TextAreaEvent {
     DropPaths(Vec<PathBuf>),
 }
 
+/// What an edit is, for undo grouping and chip recognition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Edit {
+    /// Typing and IME input: grouped for undo, never chipped.
+    Typing,
+    /// Paste and programmatic inserts: mentions in them become chips.
+    Insert,
+    Delete,
+    Other,
+}
+
 #[derive(Clone)]
 struct Snapshot {
     content: String,
     selection: Range<usize>,
+    atoms: Vec<Atom>,
 }
 
 /// The shaped text from the last paint, used for hit-testing and the IME.
+/// Lines hold the display string (atoms as chips); the methods take and
+/// return text offsets.
 struct Layout {
-    /// One wrapped line per hard line, with its starting byte offset and top y.
+    /// One wrapped line per hard line, with its starting display offset and top y.
     lines: Vec<(usize, Pixels, WrappedLine)>,
     line_height: Pixels,
     bounds: Bounds<Pixels>,
+    map: DisplayMap,
 }
 
 pub struct TextArea {
@@ -193,6 +214,9 @@ pub struct TextArea {
     single_line: bool,
     intercept_navigation: bool,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
+    /// Chips, sorted and non-overlapping.
+    atoms: Vec<Atom>,
+    recognizer: Option<AtomRecognizer>,
     /// The caret offset last reported, for [`TextAreaEvent::CursorMoved`].
     reported_cursor: usize,
     disabled: bool,
@@ -220,6 +244,8 @@ impl TextArea {
             single_line: false,
             intercept_navigation: false,
             highlights: Vec::new(),
+            atoms: Vec::new(),
+            recognizer: None,
             reported_cursor: 0,
             disabled: false,
             is_selecting: false,
@@ -291,17 +317,43 @@ impl TextArea {
         }
     }
 
-    /// Replaces `range` (byte offsets, clamped and snapped outwards to
-    /// character boundaries) with `text` as one undoable edit and puts the
-    /// caret after the inserted text.
-    pub fn replace_range(&mut self, range: Range<usize>, text: &str, cx: &mut Context<Self>) {
-        let range = snap_range(&self.content, range);
-        self.replace(range, text, false, cx);
+    /// Finds chips in pasted, inserted and loaded text; the current text is
+    /// recognised again.
+    pub fn set_atom_recognizer(&mut self, recognizer: AtomRecognizer, cx: &mut Context<Self>) {
+        self.recognizer = Some(recognizer);
+        self.atoms = self.recognize(&self.content, 0);
+        cx.notify();
     }
 
-    /// Inserts `text` at the caret, replacing the selection.
+    /// The chips over the text.
+    pub fn atoms(&self) -> &[Atom] {
+        &self.atoms
+    }
+
+    /// Replaces `range` (byte offsets, clamped and snapped outwards to
+    /// character boundaries) with `text` as one undoable edit and puts the
+    /// caret after the inserted text. Mentions in `text` become chips.
+    pub fn replace_range(&mut self, range: Range<usize>, text: &str, cx: &mut Context<Self>) {
+        let range = snap_range(&self.content, range);
+        self.replace(range, text, Edit::Insert, cx);
+    }
+
+    /// [`Self::replace_range`] as if typed: nothing becomes a chip (a token
+    /// still being completed, e.g. a folder whose contents come next).
+    pub fn replace_range_as_typed(
+        &mut self,
+        range: Range<usize>,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let range = snap_range(&self.content, range);
+        self.replace(range, text, Edit::Other, cx);
+    }
+
+    /// Inserts `text` at the caret, replacing the selection. Mentions in
+    /// `text` become chips.
     pub fn insert_at_cursor(&mut self, text: &str, cx: &mut Context<Self>) {
-        self.replace(self.selected_range.clone(), text, false, cx);
+        self.replace(self.selected_range.clone(), text, Edit::Insert, cx);
     }
 
     /// The caret's window-space bounds from the last paint, e.g. to anchor a
@@ -346,6 +398,7 @@ impl TextArea {
     pub fn set_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
         self.push_undo();
         self.content = text.into();
+        self.atoms = self.recognize(&self.content, 0);
         let end = self.content.len();
         self.selected_range = end..end;
         self.selection_reversed = false;
@@ -401,10 +454,7 @@ impl TextArea {
     // ---- editing --------------------------------------------------------
 
     fn push_undo(&mut self) {
-        self.undo_stack.push(Snapshot {
-            content: self.content.clone(),
-            selection: self.selected_range.clone(),
-        });
+        self.undo_stack.push(self.snapshot());
         if self.undo_stack.len() > 200 {
             self.undo_stack.remove(0);
         }
@@ -412,11 +462,30 @@ impl TextArea {
         self.coalesce_typing = false;
     }
 
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            content: self.content.clone(),
+            selection: self.selected_range.clone(),
+            atoms: self.atoms.clone(),
+        }
+    }
+
+    /// Atoms the recognizer finds in `text`, shifted by `base`.
+    fn recognize(&self, text: &str, base: usize) -> Vec<Atom> {
+        let Some(recognizer) = &self.recognizer else {
+            return Vec::new();
+        };
+        let mut atoms = Vec::new();
+        text_atoms::add(&mut atoms, recognizer(text), base);
+        text_atoms::sanitize(&self.content, atoms)
+    }
+
     /// Replaces `range` with `text`, leaving the cursor after it.
-    fn replace(&mut self, range: Range<usize>, text: &str, typing: bool, cx: &mut Context<Self>) {
+    fn replace(&mut self, range: Range<usize>, text: &str, edit: Edit, cx: &mut Context<Self>) {
         if self.disabled {
             return;
         }
+        let typing = edit == Edit::Typing;
         let coalesce = typing
             && self.coalesce_typing
             && range.is_empty()
@@ -431,7 +500,13 @@ impl TextArea {
             std::borrow::Cow::Borrowed(text)
         };
         self.content.replace_range(range.clone(), &text);
+        text_atoms::map_through_edit(&mut self.atoms, &range, text.len());
         let cursor = range.start + text.len();
+        if edit == Edit::Insert && !text.is_empty() {
+            let span = text_atoms::token_span(&self.content, range.start..cursor);
+            let found = self.recognize(&self.content[span.clone()], span.start);
+            text_atoms::add(&mut self.atoms, found, 0);
+        }
         self.selected_range = cursor..cursor;
         self.selection_reversed = false;
         self.marked_range = None;
@@ -444,6 +519,7 @@ impl TextArea {
     fn restore(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
         self.content = snapshot.content;
         self.selected_range = snapshot.selection;
+        self.atoms = snapshot.atoms;
         self.selection_reversed = false;
         self.marked_range = None;
         self.coalesce_typing = false;
@@ -454,20 +530,14 @@ impl TextArea {
 
     fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(snapshot) = self.undo_stack.pop() {
-            self.redo_stack.push(Snapshot {
-                content: self.content.clone(),
-                selection: self.selected_range.clone(),
-            });
+            self.redo_stack.push(self.snapshot());
             self.restore(snapshot, cx);
         }
     }
 
     fn redo(&mut self, _: &Redo, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(snapshot) = self.redo_stack.pop() {
-            self.undo_stack.push(Snapshot {
-                content: self.content.clone(),
-                selection: self.selected_range.clone(),
-            });
+            self.undo_stack.push(self.snapshot());
             self.restore(snapshot, cx);
         }
     }
@@ -477,32 +547,32 @@ impl TextArea {
             let cursor = self.cursor_offset();
             let range = cursor.min(offset)..cursor.max(offset);
             if !range.is_empty() {
-                self.replace(range, "", false, cx);
+                self.replace(range, "", Edit::Delete, cx);
             }
         } else {
-            self.replace(self.selected_range.clone(), "", false, cx);
+            self.replace(self.selected_range.clone(), "", Edit::Delete, cx);
         }
     }
 
     fn backspace(&mut self, _: &Backspace, _: &mut Window, cx: &mut Context<Self>) {
-        self.delete_to(previous_grapheme(&self.content, self.cursor_offset()), cx);
+        self.delete_to(self.previous_stop(self.cursor_offset()), cx);
     }
 
     fn delete(&mut self, _: &Delete, _: &mut Window, cx: &mut Context<Self>) {
-        self.delete_to(next_grapheme(&self.content, self.cursor_offset()), cx);
+        self.delete_to(self.next_stop(self.cursor_offset()), cx);
     }
 
     fn delete_word_left(&mut self, _: &DeleteWordLeft, _: &mut Window, cx: &mut Context<Self>) {
-        self.delete_to(previous_word_start(&self.content, self.cursor_offset()), cx);
+        self.delete_to(self.word_left_stop(), cx);
     }
 
     fn delete_word_right(&mut self, _: &DeleteWordRight, _: &mut Window, cx: &mut Context<Self>) {
-        self.delete_to(next_word_end(&self.content, self.cursor_offset()), cx);
+        self.delete_to(self.word_right_stop(), cx);
     }
 
     fn newline(&mut self, _: &Newline, _: &mut Window, cx: &mut Context<Self>) {
         if !self.single_line {
-            self.replace(self.selected_range.clone(), "\n", false, cx);
+            self.replace(self.selected_range.clone(), "\n", Edit::Other, cx);
         }
     }
 
@@ -563,7 +633,7 @@ impl TextArea {
         }
         if !text.is_empty() {
             let text = text.replace("\r\n", "\n");
-            self.replace(self.selected_range.clone(), &text, false, cx);
+            self.replace(self.selected_range.clone(), &text, Edit::Insert, cx);
         } else if !paths.is_empty() {
             cx.emit(TextAreaEvent::DropPaths(paths));
         }
@@ -586,11 +656,37 @@ impl TextArea {
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
         if !self.selected_range.is_empty() {
             self.copy(&Copy, window, cx);
-            self.replace(self.selected_range.clone(), "", false, cx);
+            self.replace(self.selected_range.clone(), "", Edit::Delete, cx);
         }
     }
 
     // ---- movement -------------------------------------------------------
+
+    fn previous_stop(&self, offset: usize) -> usize {
+        text_atoms::previous_stop(
+            &self.atoms,
+            offset,
+            previous_grapheme(&self.content, offset),
+        )
+    }
+
+    fn next_stop(&self, offset: usize) -> usize {
+        text_atoms::next_stop(&self.atoms, offset, next_grapheme(&self.content, offset))
+    }
+
+    fn word_left_stop(&self) -> usize {
+        let target = previous_word_start(&self.content, self.cursor_offset());
+        self.snap_out(target..target).start
+    }
+
+    fn word_right_stop(&self) -> usize {
+        let target = next_word_end(&self.content, self.cursor_offset());
+        self.snap_out(target..target).end
+    }
+
+    fn snap_out(&self, range: Range<usize>) -> Range<usize> {
+        text_atoms::snap_out(&self.atoms, range)
+    }
 
     fn move_to(&mut self, offset: usize, cx: &mut Context<Self>) {
         self.selected_range = offset..offset;
@@ -618,7 +714,7 @@ impl TextArea {
     fn left(&mut self, _: &Left, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
         if self.selected_range.is_empty() {
-            self.move_to(previous_grapheme(&self.content, self.cursor_offset()), cx);
+            self.move_to(self.previous_stop(self.cursor_offset()), cx);
         } else {
             self.move_to(self.selected_range.start, cx);
         }
@@ -627,7 +723,7 @@ impl TextArea {
     fn right(&mut self, _: &Right, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
         if self.selected_range.is_empty() {
-            self.move_to(next_grapheme(&self.content, self.cursor_offset()), cx);
+            self.move_to(self.next_stop(self.cursor_offset()), cx);
         } else {
             self.move_to(self.selected_range.end, cx);
         }
@@ -635,32 +731,32 @@ impl TextArea {
 
     fn word_left(&mut self, _: &WordLeft, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        self.move_to(previous_word_start(&self.content, self.cursor_offset()), cx);
+        self.move_to(self.word_left_stop(), cx);
     }
 
     fn word_right(&mut self, _: &WordRight, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        self.move_to(next_word_end(&self.content, self.cursor_offset()), cx);
+        self.move_to(self.word_right_stop(), cx);
     }
 
     fn select_left(&mut self, _: &SelectLeft, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        self.select_to(previous_grapheme(&self.content, self.cursor_offset()), cx);
+        self.select_to(self.previous_stop(self.cursor_offset()), cx);
     }
 
     fn select_right(&mut self, _: &SelectRight, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        self.select_to(next_grapheme(&self.content, self.cursor_offset()), cx);
+        self.select_to(self.next_stop(self.cursor_offset()), cx);
     }
 
     fn select_word_left(&mut self, _: &SelectWordLeft, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        self.select_to(previous_word_start(&self.content, self.cursor_offset()), cx);
+        self.select_to(self.word_left_stop(), cx);
     }
 
     fn select_word_right(&mut self, _: &SelectWordRight, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        self.select_to(next_word_end(&self.content, self.cursor_offset()), cx);
+        self.select_to(self.word_right_stop(), cx);
     }
 
     fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
@@ -760,7 +856,7 @@ impl TextArea {
         self.goal_x = None;
         let offset = self.offset_for_mouse(event.position);
         if event.click_count >= 2 {
-            let range = word_range_at(&self.content, offset);
+            let range = self.snap_out(word_range_at(&self.content, offset));
             self.selected_range = range;
             self.selection_reversed = false;
             self.report_cursor(cx);
@@ -787,14 +883,24 @@ impl TextArea {
 }
 
 impl TextArea {
-    /// The displayed text (the placeholder when empty) and its styled runs.
-    fn display_runs(&self, window: &Window, placeholder_color: Hsla) -> (String, Vec<TextRun>) {
+    /// The displayed text (the placeholder when empty, atoms as chips), its
+    /// styled runs and the map back to the text.
+    fn display_runs(
+        &self,
+        window: &Window,
+        placeholder_color: Hsla,
+    ) -> (String, Vec<TextRun>, DisplayMap) {
         let style = window.text_style();
         let is_placeholder = self.content.is_empty();
-        let (text, color) = if is_placeholder {
-            (self.placeholder.to_string(), placeholder_color)
+        let (text, map) = if is_placeholder {
+            (self.placeholder.to_string(), DisplayMap::default())
         } else {
-            (self.content.clone(), style.color)
+            DisplayMap::build(&self.content, &self.atoms)
+        };
+        let color = if is_placeholder {
+            placeholder_color
+        } else {
+            style.color
         };
         let base = TextRun {
             len: text.len(),
@@ -805,15 +911,34 @@ impl TextArea {
             strikethrough: None,
         };
         if is_placeholder {
-            return (text, vec![base]);
+            return (text, vec![base], map);
         }
-        let runs = build_runs(&text, &base, &self.highlights, self.marked_range.as_ref());
-        (text, runs)
+        // Highlights and the IME range never style a chip.
+        let highlights: Vec<_> = self
+            .highlights
+            .iter()
+            .flat_map(|(range, style)| {
+                map.ranges_outside_atoms(range)
+                    .into_iter()
+                    .map(move |r| (r, *style))
+            })
+            .collect();
+        let marked = self
+            .marked_range
+            .as_ref()
+            .map(|r| map.to_display(r.start)..map.to_display(r.end));
+        let runs = build_runs(&text, &base, &highlights, marked.as_ref());
+        (text, runs, map)
     }
 }
 
 impl Layout {
+    /// The position of a text offset.
     fn position_for_offset(&self, offset: usize) -> Option<Point<Pixels>> {
+        self.position_for_display(self.map.to_display(offset))
+    }
+
+    fn position_for_display(&self, offset: usize) -> Option<Point<Pixels>> {
         let (start, top, line) = self
             .lines
             .iter()
@@ -823,7 +948,18 @@ impl Layout {
         Some(point(local.x, local.y + *top))
     }
 
+    /// The text offset nearest `position`, at most `len`.
     fn offset_for_position(&self, position: Point<Pixels>, len: usize) -> usize {
+        let end = self
+            .lines
+            .last()
+            .map_or(0, |(start, _, line)| start + line.len());
+        self.map
+            .to_buffer(self.display_offset_for_position(position, end))
+            .min(len)
+    }
+
+    fn display_offset_for_position(&self, position: Point<Pixels>, len: usize) -> usize {
         if position.y < Pixels::ZERO {
             return 0;
         }
@@ -875,7 +1011,7 @@ impl EntityInputHandler for TextArea {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.selected_range = range_from_utf16(&self.content, &range_utf16);
+        self.selected_range = self.snap_out(range_from_utf16(&self.content, &range_utf16));
         self.selection_reversed = false;
         self.report_cursor(cx);
         cx.notify();
@@ -912,7 +1048,7 @@ impl EntityInputHandler for TextArea {
             .map(|r| range_from_utf16(&self.content, r))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
-        self.replace(range, new_text, true, cx);
+        self.replace(range, new_text, Edit::Typing, cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -935,6 +1071,7 @@ impl EntityInputHandler for TextArea {
             self.push_undo();
         }
         self.content.replace_range(range.clone(), new_text);
+        text_atoms::map_through_edit(&mut self.atoms, &range, new_text.len());
         self.marked_range =
             (!new_text.is_empty()).then(|| range.start..range.start + new_text.len());
         let start_utf16 = offset_to_utf16(&self.content, range.start);
@@ -1058,6 +1195,9 @@ struct TextAreaElement {
 struct Prepaint {
     lines: Vec<(usize, Pixels, WrappedLine)>,
     line_height: Pixels,
+    map: DisplayMap,
+    chips: Vec<PaintQuad>,
+    icons: Vec<ChipIcon>,
     selection: Vec<PaintQuad>,
     cursor: Option<PaintQuad>,
 }
@@ -1143,7 +1283,7 @@ impl Element for TextAreaElement {
     ) -> (LayoutId, Self::RequestLayoutState) {
         let placeholder_color = cx.theme().colors.text.placeholder;
         let input = self.input.read(cx);
-        let (text, runs) = input.display_runs(window, placeholder_color);
+        let (text, runs, _) = input.display_runs(window, placeholder_color);
         let style = window.text_style();
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line_height = window.line_height();
@@ -1180,7 +1320,7 @@ impl Element for TextAreaElement {
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line_height = window.line_height();
         let is_placeholder = input.content.is_empty();
-        let (text, runs) = input.display_runs(window, theme_colors.text.placeholder);
+        let (text, runs, map) = input.display_runs(window, theme_colors.text.placeholder);
         let lines = shape(
             &text,
             &runs,
@@ -1193,7 +1333,9 @@ impl Element for TextAreaElement {
             lines,
             line_height,
             bounds,
+            map,
         };
+        let (chips, icons) = chip_quads(&layout, &input.atoms, font_size, bounds, cx);
 
         let focused = input.focus_handle.is_focused(window);
         let mut selection = Vec::new();
@@ -1244,6 +1386,9 @@ impl Element for TextAreaElement {
         Prepaint {
             lines: layout.lines,
             line_height,
+            map: layout.map,
+            chips,
+            icons,
             selection,
             cursor,
         }
@@ -1275,6 +1420,9 @@ impl Element for TextAreaElement {
                 cx,
             );
         }
+        for quad in prepaint.chips.drain(..) {
+            window.paint_quad(quad);
+        }
         for quad in prepaint.selection.drain(..) {
             window.paint_quad(quad);
         }
@@ -1288,19 +1436,106 @@ impl Element for TextAreaElement {
                 cx,
             );
         }
+        for (icon_bounds, path, color) in prepaint.icons.drain(..) {
+            let _ = window.paint_svg(
+                icon_bounds,
+                path,
+                None,
+                TransformationMatrix::unit(),
+                color,
+                cx,
+            );
+        }
         if let Some(cursor) = prepaint.cursor.take() {
             window.paint_quad(cursor);
         }
         let lines = std::mem::take(&mut prepaint.lines);
+        let map = std::mem::take(&mut prepaint.map);
         let line_height = prepaint.line_height;
         self.input.update(cx, |input, _| {
             input.layout = Some(Layout {
                 lines,
                 line_height,
                 bounds,
+                map,
             });
         });
     }
+}
+
+/// A chip icon: bounds, asset path and colour.
+type ChipIcon = (Bounds<Pixels>, SharedString, Hsla);
+
+/// The chips' backgrounds (one per visual row a chip spans) and icons, in
+/// window coordinates.
+fn chip_quads(
+    layout: &Layout,
+    atoms: &[Atom],
+    font_size: Pixels,
+    bounds: Bounds<Pixels>,
+    cx: &App,
+) -> (Vec<PaintQuad>, Vec<ChipIcon>) {
+    let colors = &cx.theme().colors;
+    let line_height = layout.line_height;
+    // The web chip: 1.25rem tall in a 1.45rem line, 1px from its neighbours.
+    let height = (line_height - px(4.)).max(font_size);
+    let inset = (line_height - height) / 2.;
+    let icon_size = font_size * 0.8;
+    let mut chips = Vec::new();
+    let mut icons = Vec::new();
+    for mapped in &layout.map.atoms {
+        let Some(atom) = atoms.get(mapped.ix) else {
+            continue;
+        };
+        let (Some(mut a), Some(b)) = (
+            layout.position_for_display(mapped.display.start),
+            layout.position_for_display(mapped.display.end),
+        ) else {
+            continue;
+        };
+        // A chip that starts a wrapped row reports the previous row's end.
+        let first = mapped.display.start + '\u{a0}'.len_utf8();
+        if let Some(next) = layout.position_for_display(first)
+            && next.y > a.y
+        {
+            a = point(Pixels::ZERO, next.y);
+        }
+        let mut row = |x0: Pixels, x1: Pixels, y: Pixels| {
+            chips.push(quad(
+                Bounds::from_corners(
+                    bounds.origin + point(x0 + px(1.), y + inset),
+                    bounds.origin + point(x1 - px(1.), y + inset + height),
+                ),
+                px(5.),
+                colors.element.background,
+                px(1.),
+                colors.border.default,
+                Default::default(),
+            ));
+        };
+        if a.y == b.y {
+            row(a.x, b.x, a.y);
+        } else {
+            // A chip wider than the editor wraps: one piece per row.
+            row(a.x, bounds.size.width, a.y);
+            row(Pixels::ZERO, b.x, b.y);
+        }
+        let slot = mapped.display.start + ICON_SLOT.start..mapped.display.start + ICON_SLOT.end;
+        if let (Some(s0), Some(s1)) = (
+            layout.position_for_display(slot.start),
+            layout.position_for_display(slot.end),
+        ) && s0.y == s1.y
+        {
+            let x = s0.x + (s1.x - s0.x - icon_size) / 2.;
+            let y = s0.y + (line_height - icon_size) / 2.;
+            icons.push((
+                Bounds::new(bounds.origin + point(x, y), size(icon_size, icon_size)),
+                SharedString::from(atom.icon.path()),
+                atom.icon_color.hsla(cx),
+            ));
+        }
+    }
+    (chips, icons)
 }
 
 /// Splits `text` into runs of `base` with `highlights` applied (later ones

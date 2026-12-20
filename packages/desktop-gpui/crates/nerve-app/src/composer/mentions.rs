@@ -1,0 +1,164 @@
+//! Mention chips: which `@…` tokens the composer shows as chips, ported
+//! from the web's `recognizeMentions` (`composer-mention-chips.ts`). The
+//! prompt keeps the `@…` text; only the display changes.
+
+use std::ops::Range;
+
+/// What a mention points at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MentionKind {
+    File,
+    Directory,
+    Image,
+    PullRequest,
+    Issue,
+    Skill,
+    Tool,
+    AgentProfile,
+    LaunchDefinition,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mention {
+    /// Byte range of the token, `@` included, trailing punctuation excluded.
+    pub range: Range<usize>,
+    pub kind: MentionKind,
+    /// The chip text: a base name, `#12`, a skill name.
+    pub label: String,
+    /// The full token body (path or URL).
+    pub title: String,
+}
+
+const IMAGE_EXTENSIONS: [&str; 9] = [
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "heic",
+];
+
+/// Mention tokens in `text`: `@` at the start or after whitespace, up to
+/// whitespace, with trailing sentence punctuation left outside. Bare
+/// `@word`, emails and mid-word `@` never match.
+pub fn recognize_mentions(text: &str) -> Vec<Mention> {
+    let mut found = Vec::new();
+    let mut previous_space = true;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        if c.is_whitespace() {
+            previous_space = true;
+            continue;
+        }
+        if !(previous_space && c == '@') {
+            previous_space = false;
+            continue;
+        }
+        previous_space = false;
+        let start = i + 1;
+        let mut end = start;
+        while let Some(&(j, c)) = chars.peek() {
+            if c.is_whitespace() {
+                break;
+            }
+            end = j + c.len_utf8();
+            chars.next();
+        }
+        let body = text[start..end].trim_end_matches(|c: char| ".,;:!?)]}'\"".contains(c));
+        if body.is_empty() {
+            continue;
+        }
+        if let Some((kind, label)) = recognize_body(body) {
+            found.push(Mention {
+                range: i..start + body.len(),
+                kind,
+                label,
+                title: body.to_string(),
+            });
+        }
+    }
+    found
+}
+
+fn is_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+fn recognize_body(body: &str) -> Option<(MentionKind, String)> {
+    // skill:name, tool:name, agent:name, launch:name
+    if let Some((prefix, name)) = body.split_once(':') {
+        let kind = match prefix {
+            "skill" => Some(MentionKind::Skill),
+            "tool" => Some(MentionKind::Tool),
+            "agent" => Some(MentionKind::AgentProfile),
+            "launch" => Some(MentionKind::LaunchDefinition),
+            _ => None,
+        };
+        if let Some(kind) = kind
+            && name.starts_with(is_word)
+            && name.chars().all(|c| is_word(c) || ".:/-".contains(c))
+        {
+            return Some((kind, name.to_string()));
+        }
+        // pr:12, issue:12
+        let numbered = match prefix {
+            "pr" => Some(MentionKind::PullRequest),
+            "issue" => Some(MentionKind::Issue),
+            _ => None,
+        };
+        if let Some(kind) = numbered
+            && !name.is_empty()
+            && name.chars().all(|c| c.is_ascii_digit())
+        {
+            return Some((kind, format!("#{name}")));
+        }
+    }
+    if let Some(rest) = body.strip_prefix("https://github.com/") {
+        let parts: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
+        let name_ok = |s: &str| !s.is_empty() && s.chars().all(|c| is_word(c) || ".-".contains(c));
+        if let [owner, repo, kind, number] = parts[..]
+            && name_ok(owner)
+            && name_ok(repo)
+            && !number.is_empty()
+            && number.chars().all(|c| c.is_ascii_digit())
+        {
+            let kind = match kind {
+                "pull" => MentionKind::PullRequest,
+                "issues" => MentionKind::Issue,
+                _ => return None,
+            };
+            return Some((kind, format!("#{number}")));
+        }
+        return None;
+    }
+    if !body.chars().all(|c| is_word(c) || ".~+/-".contains(c)) || body.contains("//") {
+        return None;
+    }
+    let base = body.split('/').rfind(|s| !s.is_empty())?;
+    if base == "." || base == ".." {
+        return None;
+    }
+    if body.ends_with('/') {
+        return Some((MentionKind::Directory, base.to_string()));
+    }
+    let extension = base.rsplit_once('.').map(|(_, ext)| ext);
+    // A bare name needs a file extension (`@main.rs`, not `@alice`).
+    let has_extension = extension.is_some_and(|ext| {
+        (1..=8).contains(&ext.len())
+            && ext.starts_with(|c: char| c.is_ascii_alphabetic())
+            && ext.chars().all(|c| c.is_ascii_alphanumeric())
+    });
+    if !body.contains('/') && !has_extension {
+        return None;
+    }
+    if !base.chars().any(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let image =
+        extension.is_some_and(|ext| IMAGE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()));
+    let kind = if image {
+        MentionKind::Image
+    } else {
+        MentionKind::File
+    };
+    Some((kind, base.to_string()))
+}
+
+#[cfg(test)]
+#[path = "tests/mentions.rs"]
+mod tests;
