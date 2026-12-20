@@ -4282,6 +4282,7 @@ dependencies = [
  "anyhow",
  "gpui",
  "gpui-base",
+ "regex",
  "serde",
  "serde_json",
  "unicode-segmentation",

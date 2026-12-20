@@ -6,10 +6,11 @@
 use gpui::prelude::*;
 use gpui::{
     Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
-    MouseDownEvent, Pixels, Point, Render, Subscription, Window, anchored, deferred, div, px,
+    MouseDownEvent, Pixels, Point, Render, SharedString, Subscription, Window, anchored, deferred,
+    div, px,
 };
 
-use super::{CodeEditor, CodeEditorEvent, EditAction, SyntaxFactory};
+use super::{CodeEditor, CodeEditorEvent, EditAction, SearchOptions, SyntaxFactory};
 use crate::components::{
     Button, ButtonStyle, ContextMenu, FloatingLayer, FloatingNotice, FloatingPanel,
     FloatingPanelSize, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup,
@@ -17,6 +18,7 @@ use crate::components::{
 };
 use crate::icon::IconName;
 use crate::text_area::{TextArea, TextAreaEvent};
+use crate::theme::Tone;
 use crate::{ControlSize, StyledExt};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +45,8 @@ pub struct CodeEditorPane {
     goto_open: bool,
     match_case: bool,
     whole_word: bool,
+    regex: bool,
+    save_error: Option<SharedString>,
     menu: Option<Menu>,
     menu_focus: FocusHandle,
     external_change: bool,
@@ -68,13 +72,18 @@ impl CodeEditorPane {
         let replace_input = field("Replace", cx);
         let goto_input = field("Line number", cx);
         let subscriptions = vec![
-            cx.subscribe(
+            cx.subscribe_in(
                 &editor,
-                |this, _, event: &CodeEditorEvent, cx| match event {
+                window,
+                |this, _, event: &CodeEditorEvent, window, cx| match event {
                     CodeEditorEvent::SaveRequested => cx.emit(PaneEvent::SaveRequested),
-                    CodeEditorEvent::FindRequested { replace } => this.open_find(*replace, cx),
-                    CodeEditorEvent::GoToLineRequested => this.open_goto(cx),
-                    CodeEditorEvent::Changed | CodeEditorEvent::CursorMoved => cx.notify(),
+                    CodeEditorEvent::FindRequested { replace } => {
+                        this.open_find(*replace, window, cx)
+                    }
+                    CodeEditorEvent::GoToLineRequested => this.open_goto(window, cx),
+                    CodeEditorEvent::Changed
+                    | CodeEditorEvent::CursorMoved { .. }
+                    | CodeEditorEvent::FocusChanged(_) => cx.notify(),
                 },
             ),
             cx.subscribe(&find_input, |this, _, event: &TextAreaEvent, cx| {
@@ -105,6 +114,8 @@ impl CodeEditorPane {
             goto_open: false,
             match_case: false,
             whole_word: false,
+            regex: false,
+            save_error: None,
             menu: None,
             menu_focus: cx.focus_handle(),
             external_change: false,
@@ -124,7 +135,26 @@ impl CodeEditorPane {
         }
     }
 
-    pub fn open_find(&mut self, replace: bool, cx: &mut Context<Self>) {
+    /// Why the last save failed, shown as a warning dot on Save with the
+    /// reason in its tooltip; `None` clears it. The owner clears it on the
+    /// next successful save or edit.
+    pub fn set_save_error(&mut self, error: Option<String>, cx: &mut Context<Self>) {
+        let error = error.map(SharedString::from);
+        if self.save_error != error {
+            self.save_error = error;
+            cx.notify();
+        }
+    }
+
+    fn search_options(&self) -> SearchOptions {
+        SearchOptions {
+            match_case: self.match_case,
+            whole_word: self.whole_word,
+            regex: self.regex,
+        }
+    }
+
+    pub fn open_find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.goto_open = false;
         self.find_open = true;
         self.replace_open = replace || self.replace_open;
@@ -135,23 +165,17 @@ impl CodeEditorPane {
         self.update_search(false, cx);
         cx.notify();
         let focus = self.find_input.read(cx).focus_handle_ref().clone();
-        cx.defer(move |cx| {
-            cx.active_window()
-                .map(|w| w.update(cx, |_, window, cx| window.focus(&focus, cx)).ok());
-        });
+        window.defer(cx, move |window, cx| window.focus(&focus, cx));
     }
 
-    pub fn open_goto(&mut self, cx: &mut Context<Self>) {
+    pub fn open_goto(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.find_open = false;
         self.editor.update(cx, |e, cx| e.close_search(cx));
         self.goto_open = true;
         self.goto_input.update(cx, |i, cx| i.clear(cx));
         cx.notify();
         let focus = self.goto_input.read(cx).focus_handle_ref().clone();
-        cx.defer(move |cx| {
-            cx.active_window()
-                .map(|w| w.update(cx, |_, window, cx| window.focus(&focus, cx)).ok());
-        });
+        window.defer(cx, move |window, cx| window.focus(&focus, cx));
     }
 
     fn close_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -167,11 +191,11 @@ impl CodeEditorPane {
     /// `select_first`: jump to the first match at or after the viewport.
     fn update_search(&mut self, select_first: bool, cx: &mut Context<Self>) {
         let query = self.find_input.read(cx).text().to_string();
-        let (case, word) = (self.match_case, self.whole_word);
+        let options = self.search_options();
         self.editor.update(cx, |e, cx| {
-            e.set_search(&query, case, word, cx);
+            e.set_search(&query, options, cx);
             if select_first && !query.is_empty() {
-                e.step_search(true, cx);
+                e.select_first_match(cx);
             }
         });
         cx.notify();
@@ -212,6 +236,7 @@ impl CodeEditorPane {
 
     fn toolbar(&self, cx: &mut Context<Self>) -> FloatingToolbar {
         let dirty = self.editor.read(cx).is_dirty();
+        let save_error = self.save_error.clone();
         let wrap = self.editor.read(cx).soft_wrap();
         let read_only = self.editor.read(cx).is_read_only();
         let this = cx.entity();
@@ -228,7 +253,9 @@ impl CodeEditorPane {
                             "Ctrl+F"
                         })
                         .pressed(self.find_open)
-                        .on_click(move |_, _, cx| find.update(cx, |p, cx| p.open_find(false, cx))),
+                        .on_click(move |_, window, cx| {
+                            find.update(cx, |p, cx| p.open_find(false, window, cx))
+                        }),
                 ),
             )
             .group(
@@ -236,7 +263,18 @@ impl CodeEditorPane {
                     .child(
                         FloatingToolbarButton::new("code-save", "Save")
                             .icon(IconName::Save)
+                            .shortcut(if cfg!(target_os = "macos") {
+                                "⌘S"
+                            } else {
+                                "Ctrl+S"
+                            })
                             .disabled(!dirty || read_only)
+                            .when_some(save_error, |b, error| {
+                                b.indicator(Tone::Warning, format!("failed: {error}"))
+                            })
+                            .when(dirty && self.save_error.is_none(), |b| {
+                                b.indicator(Tone::Brand, "unsaved changes")
+                            })
                             .on_click(move |_, _, cx| {
                                 save.update(cx, |_, cx| cx.emit(PaneEvent::SaveRequested))
                             }),
@@ -271,15 +309,19 @@ impl CodeEditorPane {
     fn find_panel(&self, cx: &mut Context<Self>) -> FloatingPanel {
         let (current, total) = self.editor.read(cx).search_counts(cx);
         let has_query = !self.find_input.read(cx).is_empty();
+        let error = self.editor.read(cx).search_error().map(str::to_string);
         let readout = if !has_query {
             String::new()
+        } else if error.is_some() {
+            "Invalid".to_string()
         } else if total == 0 {
             "No results".to_string()
         } else {
             format!("{current}/{total}")
         };
         let this = cx.entity();
-        let (case, word, prev, next, close, all, one, toggle) = (
+        let (case, word, regex, prev, next, close, all, one, toggle) = (
+            this.clone(),
             this.clone(),
             this.clone(),
             this.clone(),
@@ -313,9 +355,16 @@ impl CodeEditorPane {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(TextInput::new(&self.find_input)),
+                            .child(TextInput::new(&self.find_input).error(error.clone())),
                     )
-                    .child(FloatingToolbarText::new(readout))
+                    .child({
+                        let text = FloatingToolbarText::new(readout);
+                        if error.is_some() {
+                            text.destructive()
+                        } else {
+                            text
+                        }
+                    })
                     .child(
                         FloatingToolbarButton::new("code-case", "Match case")
                             .text("Aa")
@@ -334,6 +383,17 @@ impl CodeEditorPane {
                             .on_click(move |_, _, cx| {
                                 word.update(cx, |p, cx| {
                                     p.whole_word = !p.whole_word;
+                                    p.update_search(false, cx)
+                                })
+                            }),
+                    )
+                    .child(
+                        FloatingToolbarButton::new("code-regex", "Regular expression")
+                            .text(".*")
+                            .pressed(self.regex)
+                            .on_click(move |_, _, cx| {
+                                regex.update(cx, |p, cx| {
+                                    p.regex = !p.regex;
                                     p.update_search(false, cx)
                                 })
                             }),
@@ -454,7 +514,8 @@ impl CodeEditorPane {
             Menu::More(at) => (
                 *at,
                 vec![
-                    run("Go to line", |p, _, cx| p.open_goto(cx)).shortcut(go_to_hint()),
+                    run("Go to line", |p, window, cx| p.open_goto(window, cx))
+                        .shortcut(go_to_hint()),
                     run("Reload from disk", |_, _, cx| {
                         cx.emit(PaneEvent::ReloadRequested)
                     }),
@@ -467,7 +528,7 @@ impl CodeEditorPane {
                     edit("Copy", EditAction::Copy),
                     edit("Paste", EditAction::Paste),
                     edit("Select all", EditAction::SelectAll),
-                    run("Find", |p, _, cx| p.open_find(false, cx)),
+                    run("Find", |p, window, cx| p.open_find(false, window, cx)),
                 ],
             ),
         };
@@ -485,16 +546,12 @@ fn go_to_hint() -> &'static str {
 
 impl Render for CodeEditorPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let dirty = self.editor.read(cx).is_dirty();
         let mut layer = FloatingLayer::new().top_end(self.toolbar(cx));
         if self.find_open {
             layer = layer.top_end(self.find_panel(cx));
         }
         if self.goto_open {
             layer = layer.top_end(self.goto_panel(cx));
-        }
-        if dirty {
-            layer = layer.bottom_start(FloatingNotice::new("code-unsaved", "Unsaved changes"));
         }
         if self.external_change {
             let this = cx.entity();
