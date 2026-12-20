@@ -2,6 +2,7 @@
 //! workspace.
 
 pub mod editor_preview;
+pub mod file_preview;
 pub mod fixture;
 pub mod fixture_folds;
 pub mod fixture_messages;
