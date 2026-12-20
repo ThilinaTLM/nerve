@@ -69,8 +69,14 @@ impl Framed {
             ) else {
                 continue;
             };
-            // A character at the end of a wrapped line reports its end on the next one.
-            let right = if to.y == from.y { to.x } else { bounds.right() };
+            // A character at the end of a wrapped line reports its end on
+            // the next one: it ends one advance past its start instead.
+            let right = if to.y == from.y {
+                to.x
+            } else {
+                self.advance(&text, ix, ch.len_utf8())
+                    .map_or(bounds.right(), |w| from.x + w)
+            };
             match out.last_mut() {
                 Some(last) if last.origin.y == from.y + inset => {
                     last.size.width = right - last.origin.x;
@@ -82,6 +88,15 @@ impl Framed {
             }
         }
         out
+    }
+
+    /// The advance of the `len` bytes at `ix`, from its unwrapped line.
+    fn advance(&self, text: &str, ix: usize, len: usize) -> Option<Pixels> {
+        let line = self.layout.line_layout_for_index(ix)?;
+        let start = text[..ix].rfind('\n').map_or(0, |n| n + 1);
+        let local = ix - start;
+        let line = &line.unwrapped_layout;
+        Some(line.x_for_index(local + len) - line.x_for_index(local))
     }
 }
 
