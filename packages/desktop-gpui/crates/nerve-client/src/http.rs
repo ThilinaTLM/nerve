@@ -323,6 +323,258 @@ pub fn retry_lifecycle(target: &DaemonTarget) -> Result<()> {
     Ok(())
 }
 
+// ---------- project files ----------
+
+const FILE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Media reads can be large (a PDF, a video chunk over a slow link).
+const MEDIA_TIMEOUT: Duration = Duration::from_secs(900);
+
+/// Percent-encodes a query value.
+fn encode_query(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for b in value.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// Reads a text file or types a media file (`GET /api/filesystem/file`).
+/// `query.line` asks for the window around that line when the file is
+/// truncated.
+pub fn file_content(
+    target: &DaemonTarget,
+    query: &nerve_contracts::FilesystemFileQuery,
+) -> Result<nerve_contracts::FilesystemFileResponse> {
+    let token = target.read_token()?;
+    let mut path = format!(
+        "/filesystem/file?projectId={}&path={}",
+        encode_query(&query.project_id),
+        encode_query(&query.path)
+    );
+    if let Some(line) = query.line {
+        path.push_str(&format!("&line={line}"));
+    }
+    let mut response = agent(FILE_TIMEOUT)
+        .get(url(target, &path)?)
+        .header("authorization", format!("Bearer {token}"))
+        .call()
+        .context("reading file")?;
+    let status = response.status();
+    let text = response.body_mut().read_to_string()?;
+    if !status.is_success() {
+        return Err(
+            HttpError::from_response(status.as_u16(), &text, "reading the file failed").into(),
+        );
+    }
+    Ok(serde_json::from_str(&text)?)
+}
+
+/// Why a save failed.
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    /// 409 `FILE_REVISION_CONFLICT`: the file changed on disk since
+    /// `expected_revision`.
+    #[error("{0}")]
+    Conflict(HttpError),
+    #[error("{0:#}")]
+    Failed(anyhow::Error),
+}
+
+/// Writes a text file if it still has `expected_revision`
+/// (`PUT /api/filesystem/file`); the reply is the file as saved.
+pub fn save_file(
+    target: &DaemonTarget,
+    request: &nerve_contracts::FilesystemFileSaveRequest,
+) -> Result<nerve_contracts::FilesystemFileResponse, SaveError> {
+    let run = || -> Result<(u16, String)> {
+        let token = target.read_token()?;
+        let mut response = agent(FILE_TIMEOUT)
+            .put(url(target, "/filesystem/file")?)
+            .header("authorization", format!("Bearer {token}"))
+            .content_type("application/json")
+            .send(serde_json::to_vec(request)?.as_slice())
+            .context("saving file")?;
+        let status = response.status().as_u16();
+        Ok((status, response.body_mut().read_to_string()?))
+    };
+    let (status, text) = run().map_err(SaveError::Failed)?;
+    if status == 409 {
+        return Err(SaveError::Conflict(HttpError::from_response(
+            status,
+            &text,
+            "The file changed on disk",
+        )));
+    }
+    if !(200..300).contains(&status) {
+        return Err(SaveError::Failed(
+            HttpError::from_response(status, &text, "saving the file failed").into(),
+        ));
+    }
+    serde_json::from_str(&text).map_err(|e| SaveError::Failed(e.into()))
+}
+
+/// An inclusive byte range of a media file (`Range: bytes=start-end`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ByteRange {
+    pub start: u64,
+    /// `None` reads to the end of the file.
+    pub end: Option<u64>,
+}
+
+impl ByteRange {
+    fn header(self) -> String {
+        match self.end {
+            Some(end) => format!("bytes={}-{end}", self.start),
+            None => format!("bytes={}-", self.start),
+        }
+    }
+}
+
+/// What to ask of `GET /api/filesystem/media`.
+#[derive(Clone, Debug, Default)]
+pub struct MediaRequest {
+    pub range: Option<ByteRange>,
+    /// The `ETag` of a copy already held: an unchanged file answers
+    /// `not_modified`.
+    pub if_none_match: Option<String>,
+}
+
+/// A reply of `GET /api/filesystem/media`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MediaResponse {
+    /// 200, 206 or 304.
+    pub status: u16,
+    pub not_modified: bool,
+    /// Empty for 304.
+    pub bytes: Vec<u8>,
+    pub content_type: Option<String>,
+    pub etag: Option<String>,
+    /// The whole file's size: from `Content-Range`, else `Content-Length`.
+    pub total_size: Option<u64>,
+    /// The range this reply holds, from `Content-Range` (`None` for a
+    /// whole-file reply).
+    pub range: Option<ByteRange>,
+}
+
+/// Reads a project media file (`GET /api/filesystem/media`), reporting
+/// `(bytes read, expected bytes)` to `on_progress` as the body arrives.
+/// Supports `Range` and `If-None-Match`.
+pub fn media(
+    target: &DaemonTarget,
+    project_id: &str,
+    path: &str,
+    request: &MediaRequest,
+    mut on_progress: impl FnMut(u64, Option<u64>),
+) -> Result<MediaResponse> {
+    use std::io::Read as _;
+    let token = target.read_token()?;
+    let query = format!(
+        "/filesystem/media?projectId={}&path={}",
+        encode_query(project_id),
+        encode_query(path)
+    );
+    let mut call = agent(MEDIA_TIMEOUT)
+        .get(url(target, &query)?)
+        .header("authorization", format!("Bearer {token}"));
+    if let Some(range) = request.range {
+        call = call.header("range", range.header());
+    }
+    if let Some(etag) = &request.if_none_match {
+        call = call.header("if-none-match", etag);
+    }
+    let mut response = call.call().context("reading media")?;
+    let status = response.status().as_u16();
+    let header = |name: &str| {
+        response
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    };
+    if status == 304 {
+        return Ok(MediaResponse {
+            status,
+            not_modified: true,
+            etag: header("etag").or_else(|| request.if_none_match.clone()),
+            content_type: header("content-type"),
+            ..Default::default()
+        });
+    }
+    if !(200..300).contains(&status) {
+        let text = response.body_mut().read_to_string().unwrap_or_default();
+        return Err(HttpError::from_response(status, &text, "reading the file failed").into());
+    }
+    let content_type = header("content-type");
+    let etag = header("etag");
+    let content_length = header("content-length").and_then(|v| v.parse::<u64>().ok());
+    let (range, total) = match header("content-range")
+        .as_deref()
+        .and_then(parse_content_range)
+    {
+        Some((range, total)) => (Some(range), total),
+        None => (None, content_length),
+    };
+    let mut bytes = Vec::with_capacity(content_length.unwrap_or(0).min(256 << 20) as usize);
+    let mut reader = response.body_mut().as_reader();
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        let n = reader.read(&mut chunk).context("reading media body")?;
+        if n == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&chunk[..n]);
+        on_progress(bytes.len() as u64, content_length);
+    }
+    Ok(MediaResponse {
+        status,
+        not_modified: false,
+        bytes,
+        content_type,
+        etag,
+        total_size: total,
+        range,
+    })
+}
+
+/// Reads one byte range of a project media file, for streaming (audio and
+/// video relays read the file in ranges).
+pub fn media_range(
+    target: &DaemonTarget,
+    project_id: &str,
+    path: &str,
+    range: ByteRange,
+) -> Result<MediaResponse> {
+    media(
+        target,
+        project_id,
+        path,
+        &MediaRequest {
+            range: Some(range),
+            if_none_match: None,
+        },
+        |_, _| {},
+    )
+}
+
+/// `bytes 0-99/1234` → (0..=99, Some(1234)).
+fn parse_content_range(value: &str) -> Option<(ByteRange, Option<u64>)> {
+    let rest = value.trim().strip_prefix("bytes ")?;
+    let (span, total) = rest.split_once('/')?;
+    let (start, end) = span.split_once('-')?;
+    Some((
+        ByteRange {
+            start: start.parse().ok()?,
+            end: Some(end.parse().ok()?),
+        },
+        total.parse().ok(),
+    ))
+}
+
 /// A failed transcription: the daemon's error `code` (for example
 /// `DICTATION_DISABLED`, `DICTATION_NOT_READY`, `DICTATION_ENGINE_FAILED`,
 /// `DICTATION_BUSY`) when it replied, plus a user-presentable message.
