@@ -213,7 +213,7 @@ fn reasoning_footer(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyE
         .child(
             SegmentedControl::new("reasoning-level", "Reasoning level")
                 .chips()
-                .size(ControlSize::Medium)
+                .size(ControlSize::Small)
                 .options(levels.iter().map(|level| {
                     SegmentOption::new(level.key(), level.label()).disabled(locked.is_some())
                 }))
