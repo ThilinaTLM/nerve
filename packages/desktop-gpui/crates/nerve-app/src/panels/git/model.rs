@@ -722,7 +722,7 @@ pub fn menu_items(keys: &[GitKey], entries: &[Entry]) -> Vec<MenuItem> {
         let folder = paths[0].1;
         let mut more = Vec::new();
         if present || folder {
-            more.push(plain(MenuKind::OpenWithDefault, "Open with default app"));
+            more.push(plain(MenuKind::OpenWithDefault, "Open in default app"));
         }
         more.push(plain(MenuKind::ShowInFileManager, "Show in file manager"));
         group(&mut items, more);

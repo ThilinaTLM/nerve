@@ -17,7 +17,7 @@ pub enum GateEvent {
     /// ffmpeg and ffprobe were found (also after a Retry or a new setting).
     Ready(Arc<FfmpegTools>),
     Missing,
-    /// The missing-ffmpeg state's "Open…" (the host opens the file).
+    /// The missing-ffmpeg state's "Open in default app" (the host opens the file).
     Open,
     /// The missing-ffmpeg state's "Copy path".
     CopyPath,
@@ -216,7 +216,7 @@ impl FfmpegGate {
                 .gap_1()
                 .justify_end()
                 .child(
-                    Button::new("ffmpeg-browse", "Browse…")
+                    Button::new("ffmpeg-browse", "Browse")
                         .style(ButtonStyle::Outlined)
                         .on_click(cx.listener(|this, _, _, cx| this.browse(cx))),
                 )
@@ -266,7 +266,7 @@ impl Render for FfmpegGate {
                         h_flex()
                             .gap_2()
                             .child(
-                                Button::new("ffmpeg-open", "Open…")
+                                Button::new("ffmpeg-open", "Open in default app")
                                     .style(ButtonStyle::Outlined)
                                     .on_click(cx.listener(|_, _, _, cx| cx.emit(GateEvent::Open))),
                             )

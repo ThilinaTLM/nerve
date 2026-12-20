@@ -832,7 +832,7 @@ impl FilePane {
             .map_or_else(|| self.tab.path.clone(), |d| d.response.path.clone())
     }
 
-    /// "Open…" on a local daemon, "Open a copy" on a remote one: the copy is
+    /// "Open in default app" on a local daemon, "Open a copy" on a remote one: the copy is
     /// downloaded through the daemon and opened from a temporary directory.
     fn open_externally(&mut self, cx: &mut Context<Self>) {
         let path = self.absolute_path();
@@ -852,7 +852,7 @@ impl FilePane {
 
     fn open_label(&self) -> &'static str {
         if local::daemon_is_local() {
-            "Open…"
+            "Open in default app"
         } else {
             "Open a copy"
         }

@@ -110,7 +110,7 @@ fn native_items(file: bool) -> Vec<MenuItem> {
     if crate::files::local::daemon_is_local() {
         vec![
             MenuItem::Separator,
-            item(MenuAction::OpenDefault, "Open with default app", None),
+            item(MenuAction::OpenDefault, "Open in default app", None),
             item(MenuAction::Reveal, "Show in file manager", None),
         ]
     } else if file {

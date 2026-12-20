@@ -31,7 +31,7 @@ pub enum MediaEvent {
     /// "Copy path" of the missing-ffmpeg state.
     CopyPath,
     /// The More button was pressed at this point: the host shows its menu
-    /// (ffmpeg location…, Copy path).
+    /// (Set ffmpeg location, Copy path).
     More(gpui::Point<gpui::Pixels>),
 }
 

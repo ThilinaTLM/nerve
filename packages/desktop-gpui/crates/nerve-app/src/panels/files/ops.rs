@@ -163,7 +163,7 @@ impl FilesPanel {
             .update(cx, |store, cx| store.open_file(path, None, cx));
     }
 
-    /// "Open with default app" (or, with a remote daemon, "Open a copy").
+    /// "Open in default app" (or, with a remote daemon, "Open a copy").
     fn open_default(&mut self, path: &str, cx: &mut Context<Self>) {
         if self.entry_kind(path, cx) == (true, true) {
             return;

@@ -156,7 +156,7 @@ impl AudioView {
         view
     }
 
-    /// Shows the Open… action in the top-end bar; the host handles
+    /// Shows the Open in default app action in the top-end bar; the host handles
     /// [`MediaEvent::Open`].
     pub fn with_open_action(mut self) -> Self {
         self.open_action = true;
@@ -170,7 +170,7 @@ impl AudioView {
         }
     }
 
-    /// The "ffmpeg location…" action of the host's More menu.
+    /// The "Set ffmpeg location" action of the host's More menu.
     pub fn show_ffmpeg_location(&mut self, cx: &mut Context<Self>) {
         self.gate.update(cx, |g, cx| g.show_panel(cx));
     }

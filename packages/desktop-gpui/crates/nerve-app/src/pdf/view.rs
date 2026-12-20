@@ -80,7 +80,7 @@ enum State {
 /// What the view reports to its host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PdfEvent {
-    /// The file can't be shown (the reason); the host adds Open… and Copy path.
+    /// The file can't be shown (the reason); the host adds Open in default app and Copy path.
     Failed(String),
 }
 

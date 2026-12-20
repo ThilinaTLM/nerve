@@ -155,7 +155,7 @@ impl VideoView {
         }
     }
 
-    /// The "ffmpeg location…" action of the host's More menu.
+    /// The "Set ffmpeg location" action of the host's More menu.
     pub fn show_ffmpeg_location(&mut self, cx: &mut Context<Self>) {
         self.gate.update(cx, |g, cx| g.show_panel(cx));
     }

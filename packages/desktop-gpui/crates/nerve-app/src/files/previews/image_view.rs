@@ -16,7 +16,7 @@ use super::common;
 use super::decode::{Decoded, decode};
 
 pub enum ImageViewEvent {
-    /// The bytes cannot be shown; the host offers Open… instead.
+    /// The bytes cannot be shown; the host offers Open in default app instead.
     Failed(SharedString),
 }
 

@@ -1,7 +1,7 @@
 //! The previews of a file tab, hosted by [`FilePane`]: the Rendered/Source
 //! switch of Markdown, Mermaid and SVG, the daemon-backed loading of images,
-//! PDFs, audio and video, and the host actions (Open…, Copy path, ffmpeg
-//! location…). Each preview draws one `FloatingLayer`; the host's controls
+//! PDFs, audio and video, and the host actions (Open in default app, Copy path,
+//! ffmpeg location). Each preview draws one `FloatingLayer`; the host's controls
 //! reach it through [`Chrome`] slots.
 
 use std::rc::Rc;
@@ -497,9 +497,7 @@ impl FilePane {
         match action {
             MoreAction::Changes => "Changes".into(),
             MoreAction::AutoSave(mode) => mode.label().to_string(),
-            MoreAction::OpenExternally if local::daemon_is_local() => {
-                "Open with default app".into()
-            }
+            MoreAction::OpenExternally if local::daemon_is_local() => "Open in default app".into(),
             MoreAction::OpenExternally => "Open a copy".into(),
             MoreAction::OpenInBrowser => "Open in browser".into(),
             MoreAction::Reveal => "Show in file manager".into(),
@@ -559,13 +557,13 @@ impl FilePane {
         };
         if let (Some(view), _) = &ffmpeg {
             let view = view.clone();
-            entries.push(MenuEntry::item("ffmpeg location…", move |_, cx| {
+            entries.push(MenuEntry::item("Set ffmpeg location", move |_, cx| {
                 view.update(cx, |v, cx| v.show_ffmpeg_location(cx))
             }));
         }
         if let (_, Some(view)) = &ffmpeg {
             let view = view.clone();
-            entries.push(MenuEntry::item("ffmpeg location…", move |_, cx| {
+            entries.push(MenuEntry::item("Set ffmpeg location", move |_, cx| {
                 view.update(cx, |v, cx| v.show_ffmpeg_location(cx))
             }));
         }
