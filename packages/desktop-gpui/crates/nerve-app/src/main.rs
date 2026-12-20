@@ -11,14 +11,27 @@
 
 mod actions;
 mod activity;
+mod agent_view;
+mod backend;
 mod composer;
 mod conversation_list;
 mod dev;
+mod diff_view;
+mod files;
+mod git;
+mod git_diff;
+mod git_ui;
+mod github;
+mod launch_output;
+mod launches;
 mod local_storage;
 mod markdown;
+mod mermaid;
 mod notifications;
 mod panels;
 mod projects;
+mod relative_time;
+mod sections_storage;
 mod shell;
 mod store;
 mod tabs;
@@ -36,8 +49,8 @@ use gpui::{
 };
 use gpui_platform::application;
 use nerve_client::{
-    Daemon, DaemonLaunch, DaemonTarget, OwnedDaemon, checkout_server_main, default_home,
-    ensure_daemon,
+    Daemon, DaemonLaunch, DaemonState, DaemonTarget, Supervisor, checkout_server_main,
+    default_home, ensure_daemon,
 };
 use nerve_ui::{Assets, Theme, ThemeId};
 
@@ -61,11 +74,11 @@ struct Args {
     daemon_env: Vec<(String, String)>,
 }
 
-/// Keeps the daemon this app started alive until the app exits.
-type DaemonExit = futures::channel::oneshot::Receiver<String>;
-
-struct DaemonOwner(#[allow(dead_code)] OwnedDaemon);
-impl gpui::Global for DaemonOwner {}
+/// The supervisor of the daemon this app started, and its state changes.
+type OwnedDaemon = (
+    Supervisor,
+    futures::channel::mpsc::UnboundedReceiver<DaemonState>,
+);
 
 fn parse_args() -> Result<Args> {
     let mut home = None;
@@ -137,7 +150,7 @@ fn slot_env(slot: u32) -> Vec<(String, String)> {
 }
 
 /// Uses the home's daemon or starts one; `None` when this app does not own it.
-fn start_daemon(args: &Args, target: &DaemonTarget) -> Result<Option<(OwnedDaemon, DaemonExit)>> {
+fn start_daemon(args: &Args, target: &DaemonTarget) -> Result<Option<OwnedDaemon>> {
     if args.attach {
         return Ok(None);
     }
@@ -156,7 +169,7 @@ fn start_daemon(args: &Args, target: &DaemonTarget) -> Result<Option<(OwnedDaemo
     };
     Ok(match ensure_daemon(target, &launch)? {
         Daemon::Existing => None,
-        Daemon::Owned { daemon, exited } => Some((daemon, exited)),
+        Daemon::Owned { supervisor, states } => Some((supervisor, states)),
     })
 }
 
@@ -177,6 +190,12 @@ fn main() -> Result<()> {
     if std::env::var_os("NERVE_GPUI_MOTION_DEMO").is_some() {
         return dev::motion_demo::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
     }
+    if std::env::var_os("NERVE_GPUI_TREE_PREVIEW").is_some() {
+        return dev::tree_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
+    if std::env::var_os("NERVE_GPUI_SECTIONS_PREVIEW").is_some() {
+        return dev::sections_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
     if std::env::var_os("NERVE_GPUI_ISLAND_PREVIEW").is_some() {
         return dev::island_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
     }
@@ -186,9 +205,9 @@ fn main() -> Result<()> {
     }
     let target = DaemonTarget::new(args.home.clone());
     let fixture = dev::fixture::Fixture::from_env();
-    let (owned, daemon_exit) = match fixture {
-        Some(_) => (None, None),
-        None => start_daemon(&args, &target)?.unzip(),
+    let owned = match fixture {
+        Some(_) => None,
+        None => start_daemon(&args, &target)?,
     };
     application().with_assets(Assets).run(move |cx: &mut App| {
         if let Err(e) = nerve_ui::load_fonts(cx) {
@@ -212,6 +231,10 @@ fn main() -> Result<()> {
         cx.set_global(Theme::new(theme));
         nerve_ui::text_area::bind_keys(cx);
         nerve_ui::prelude::bind_modal_keys(cx);
+        nerve_ui::components::tree::bind_keys(cx);
+        panels::files::bind_keys(cx);
+        panels::git::bind_keys(cx);
+        panels::launches::bind_keys(cx);
         actions::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_window_closed(|cx, _| {
@@ -221,9 +244,6 @@ fn main() -> Result<()> {
         })
         .detach();
 
-        if let Some(owned) = owned {
-            cx.set_global(DaemonOwner(owned));
-        }
         let bounds = Bounds::centered(None, size(px(args.size.0), px(args.size.1)), cx);
         cx.open_window(
             WindowOptions {
@@ -244,7 +264,7 @@ fn main() -> Result<()> {
                 ..Default::default()
             },
             move |window, cx| {
-                let store = cx.new(|cx| Store::new(target, daemon_exit, cx));
+                let store = cx.new(|cx| Store::new(target, owned, cx));
                 let workspace = cx.new(|cx| Workspace::new(store, window, cx));
                 cx.new(|cx| dev::frame_stats::StatsRoot::new(workspace, cx))
             },

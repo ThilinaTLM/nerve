@@ -53,7 +53,7 @@ export function resolveProjectEntryPath(
 /**
  * Resolves the entry and verifies, after following symlinks, that it stays
  * inside the real project root. With `followLeaf: false` only the parent is
- * canonicalized so a symlink entry itself can be revealed or trashed.
+ * canonicalized so a symlink entry itself can be revealed.
  */
 export async function resolveContainedProjectEntryPath(
   root: string,

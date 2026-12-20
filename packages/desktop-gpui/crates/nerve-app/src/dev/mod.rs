@@ -9,6 +9,8 @@ pub mod fixture_tools;
 pub mod frame_stats;
 pub mod island_preview;
 pub mod motion_demo;
+pub mod sections_preview;
+pub mod tree_preview;
 
 /// `NERVE_GPUI_REDUCE_MOTION=1` forces the reduced-motion setting on, for
 /// checking that nothing requests animation frames (dev only).

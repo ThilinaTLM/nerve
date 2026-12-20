@@ -3,7 +3,6 @@ export const filesPanelStaticProps = {
   cutPaths: new Set<string>(),
   preferences: { hideIgnored: false, showDotfiles: true, autoReveal: true },
   siblingNames: () => new Set<string>(),
-  deleteLabel: "Move to Trash",
   onPreferenceChange: () => {},
   onQuickOpen: () => {},
   onCollapseAll: () => {},

@@ -279,8 +279,13 @@ impl Composer {
                     text.push(' ');
                 }
                 let range = popup.range.clone();
-                self.input
-                    .update(cx, |i, cx| i.replace_range(range, &text, cx));
+                self.input.update(cx, |i, cx| {
+                    if keep_open {
+                        i.replace_range_as_typed(range, &text, cx)
+                    } else {
+                        i.replace_range(range, &text, cx)
+                    }
+                });
                 if keep_open {
                     self.update_completion(cx);
                 }

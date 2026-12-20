@@ -80,19 +80,7 @@ impl Composer {
         let viewed = conversation.clone().unwrap_or_default();
         // In a sub-agent, the island shows the lead's team and a way back.
         // Sub-agent summaries live in their parent thread's `children`.
-        let lead = conversation.as_deref().and_then(|id| {
-            store
-                .summary(id)
-                .and_then(|s| s.parent_conversation_id.clone())
-                .or_else(|| {
-                    store
-                        .threads
-                        .iter()
-                        .map(|t| t.read(cx))
-                        .find(|t| t.children.iter().any(|c| c.id == id))
-                        .map(|t| t.id.clone())
-                })
-        });
+        let lead = store.viewing_agent().map(str::to_string);
         let team = lead.clone().or(conversation.clone());
         let (agents, commands) = conversation
             .as_deref()
@@ -172,7 +160,7 @@ impl Composer {
             }),
             open_agent: with(|this, id, window, cx| {
                 this.close_panel(window, cx);
-                this.store.update(cx, |s, cx| s.open_conversation(id, cx));
+                this.store.update(cx, |s, cx| s.open_agent(id, cx));
             }),
             stop_command: with(|this, id, _, cx| {
                 this.store.update(cx, |s, cx| s.cancel_async_bash(id, cx));

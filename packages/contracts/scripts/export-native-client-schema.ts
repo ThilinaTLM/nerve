@@ -34,6 +34,19 @@ import { compactionOperationSchema } from "../src/domains/core/compaction-operat
 import { modelInfoSchema } from "../src/domains/models/models.js";
 import { subscriptionUsageSchema } from "../src/domains/usage/usage.js";
 import { gitWorkspaceChangedEventSchema } from "../src/domains/git/git-workspace.js";
+import { githubPrChangedEventSchema } from "../src/domains/git/events.js";
+import {
+  githubChecksSummarySchema,
+  githubPrCommitSchema,
+  githubPrConversationSchema,
+  githubPrCoreSchema,
+  githubPrFileDiffResponseSchema,
+  githubPrFileSchema,
+  githubPrOverviewSchema,
+  githubPrSchema,
+  githubPrSnapshotSchema,
+} from "../src/domains/git/git.js";
+import { filesystemProjectChangedEventSchema } from "../src/domains/filesystem/events.js";
 import { statusResponseSchema } from "../src/domains/status/status.js";
 import { toolCallSchema } from "../src/domains/core/tool-call.js";
 import { storedToolResultSchema } from "../src/domains/core/event.js";
@@ -135,6 +148,71 @@ const operations = [
   "git.workspace.snapshot.get",
   "launch.list",
   "status.latestRelease.get",
+  // Launch output tabs
+  "launch.get",
+  "launch.logs",
+  // Files and Git Changes panels
+  "filesystem.project.entries.list",
+  "filesystem.project.entries.create",
+  "filesystem.project.entries.move",
+  "filesystem.project.entries.copy",
+  "filesystem.project.entries.delete",
+  "filesystem.project.entries.trash",
+  "filesystem.project.monitor.sync",
+  "filesystem.project.monitor.clear",
+  "filesystem.project.refresh",
+  "filesystem.project.paths.search",
+  "git.project.files.status.get",
+  "git.workspace.refresh",
+  "git.file.stage",
+  "git.file.unstage",
+  "git.file.discard",
+  "git.file.diff.get",
+  // Branch picker
+  "git.branches.list",
+  "git.branch.create",
+  "git.branch.switch",
+  "git.branch.delete",
+  // Pull Requests panel and pull request tabs
+  "github.pr.snapshot.get",
+  "github.pr.watch.sync",
+  "github.pr.watch.clear",
+  "github.pr.refresh",
+  "github.pr.initial.get",
+  "github.pr.core.get",
+  "github.pr.conversation.get",
+  "github.pr.overview.get",
+  "github.pr.commits.get",
+  "github.pr.checks.get",
+  "github.pr.files.get",
+  "github.pr.file.diff.get",
+  "github.pr.merge",
+  "git.operation.start",
+  "git.worktree.remove",
+  // Git panel
+  "git.repo.detail.get",
+  "git.operation.cancel",
+  "git.operation.bulk.start",
+  "git.stash.create",
+  "git.stash.apply",
+  "git.stash.drop",
+  "git.worktree.create",
+  // Launches panel: runs, saved definitions, folders and their placement
+  "launch.startDefinition",
+  "launch.cancel",
+  "launch.restart",
+  "launch.delete",
+  "launch.prune",
+  "launchDefinition.list",
+  "launchDefinition.create",
+  "launchDefinition.update",
+  "launchDefinition.delete",
+  "launchFolder.create",
+  "launchFolder.rename",
+  "launchFolder.delete",
+  "launchCatalog.move",
+  "project.configuration.health",
+  "project.configuration.resolve",
 ] as const satisfies readonly OperationName[];
 
 /** Notifications the native client handles, by event type. */
@@ -156,6 +234,8 @@ const workbenchNotifications: Record<string, z.ZodType> = {
   "activity.updated": activityUpdatedEventSchema,
   "usage.subscription.updated": subscriptionUsageSchema,
   "git.workspace.changed": gitWorkspaceChangedEventSchema,
+  "filesystem.project.changed": filesystemProjectChangedEventSchema,
+  "github.pr.changed": githubPrChangedEventSchema,
 };
 
 const named: Record<string, z.ZodType> = {
@@ -186,6 +266,16 @@ const named: Record<string, z.ZodType> = {
   AsyncBash: asyncBashSchema,
   CompactionOperation: compactionOperationSchema,
   ModelInfo: modelInfoSchema,
+  // Pull requests: shared by the snapshot, the tabs and the card
+  GithubPr: githubPrSchema,
+  GithubChecksSummary: githubChecksSummarySchema,
+  GithubPrCore: githubPrCoreSchema,
+  GithubPrConversation: githubPrConversationSchema,
+  GithubPrOverview: githubPrOverviewSchema,
+  GithubPrCommit: githubPrCommitSchema,
+  GithubPrFile: githubPrFileSchema,
+  GithubPrFileDiff: githubPrFileDiffResponseSchema,
+  GithubPrSnapshot: githubPrSnapshotSchema,
   Activity: activitySchema,
   // `GET /api/client-config`'s `status` (the status bar's daemon popover)
   StatusResponse: statusResponseSchema,

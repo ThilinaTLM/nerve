@@ -31,17 +31,7 @@ macro_rules! placeholder_panel {
     };
 }
 
-placeholder_panel!(FilesPanel, "files", "Files", FolderTree, Left);
 placeholder_panel!(SearchPanel, "search", "Search", Search, Left);
-placeholder_panel!(LaunchesPanel, "launches", "Launches", Terminal, Left);
-placeholder_panel!(GitPanel, "git", "Git Changes", GitBranch, Right);
-placeholder_panel!(
-    PullRequestsPanel,
-    "pull-requests",
-    "Pull Requests",
-    GitPullRequest,
-    Right
-);
 placeholder_panel!(NotesPanel, "notes", "Scratch Notes", NotebookPen, Right);
 
 fn coming_soon(title: &'static str, icon: IconName, _cx: &App) -> impl IntoElement {

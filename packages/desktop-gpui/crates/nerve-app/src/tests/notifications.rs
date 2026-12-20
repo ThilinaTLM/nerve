@@ -159,3 +159,37 @@ fn time_is_elapsed_while_running_and_age_after() {
     assert_eq!(notification_time(&item, start + 7_200_000), "2h");
     assert_eq!(notification_time(&item, start + 3 * 86_400_000), "3d");
 }
+
+#[test]
+fn a_local_notice_becomes_an_unread_item_by_level() {
+    let notice = |level| LocalNotice {
+        level,
+        title: "Fetch failed".into(),
+        detail: String::new(),
+    };
+    let error = notice(Level::Error).item(3, 100, true);
+    assert_eq!(
+        (error.id.as_str(), error.kind, error.unread),
+        ("local:3", Kind::Failed, true)
+    );
+    assert_eq!(error.detail, None);
+    assert_eq!(
+        notice(Level::Warning).item(4, 100, false).kind,
+        Kind::Attention
+    );
+    let mut with_detail = notice(Level::Info);
+    with_detail.detail = "why".into();
+    assert_eq!(with_detail.item(5, 1, false).detail.as_deref(), Some("why"));
+}
+
+#[test]
+fn a_repeated_local_notice_is_found_not_stacked() {
+    let notice = |detail: &str| LocalNotice {
+        level: Level::Error,
+        title: "Could not read changes".into(),
+        detail: detail.into(),
+    };
+    let held = vec![(1, notice("a"), 10), (2, notice("b"), 20)];
+    assert_eq!(duplicate_of(&held, &notice("b")), Some(1));
+    assert_eq!(duplicate_of(&held, &notice("c")), None);
+}

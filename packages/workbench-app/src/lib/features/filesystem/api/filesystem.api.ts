@@ -12,7 +12,7 @@ import type {
   FilesystemProjectEntryCreateRequest,
   FilesystemProjectEntryCreateResponse,
   FilesystemProjectEntryResponse,
-  FilesystemProjectEntriesDeleteResponse,
+  FilesystemProjectEntriesTrashResponse,
   FilesystemProjectUploadResponse,
   FilesystemProjectMonitorState,
   FilesystemProjectContentSearchRequest,
@@ -131,12 +131,12 @@ export async function copyProjectEntry(
   });
 }
 
-/** Permanent delete, for clients without the desktop trash bridge. */
-export async function deleteProjectEntries(
+/** Moves entries to the OS trash of the machine running the daemon. */
+export async function trashProjectEntries(
   projectId: string,
   paths: string[],
-): Promise<FilesystemProjectEntriesDeleteResponse> {
-  return await requestWorkbench("filesystem.project.entries.delete", {
+): Promise<FilesystemProjectEntriesTrashResponse> {
+  return await requestWorkbench("filesystem.project.entries.trash", {
     projectId,
     paths,
   });

@@ -83,9 +83,6 @@ export interface NerveDesktopBridge {
     revealProjectEntry: (
       target: DesktopProjectEntryTarget,
     ) => Promise<{ ok: true }>;
-    trashProjectEntry: (
-      target: DesktopProjectEntryTarget,
-    ) => Promise<{ ok: true }>;
   };
 }
 

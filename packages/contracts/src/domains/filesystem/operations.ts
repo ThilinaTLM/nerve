@@ -19,6 +19,8 @@ import {
   filesystemProjectEntryResponseSchema,
   filesystemProjectEntriesDeleteRequestSchema,
   filesystemProjectEntriesDeleteResponseSchema,
+  filesystemProjectEntriesTrashRequestSchema,
+  filesystemProjectEntriesTrashResponseSchema,
   filesystemProjectPathSearchRequestSchema,
   filesystemProjectPathSearchResponseSchema,
   filesystemProjectContentSearchRequestSchema,
@@ -116,6 +118,14 @@ export const filesystemOperationDefinitions = [
     "mutation",
     ["workbench_server"] as const,
     "operation.filesystem.project.entries.delete",
+  ),
+  defineOperation(
+    "filesystem.project.entries.trash",
+    filesystemProjectEntriesTrashRequestSchema,
+    filesystemProjectEntriesTrashResponseSchema,
+    "mutation",
+    ["workbench_server"] as const,
+    "operation.filesystem.project.entries.trash",
   ),
   defineOperation(
     "filesystem.project.paths.search",

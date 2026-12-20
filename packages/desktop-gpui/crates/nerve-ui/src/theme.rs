@@ -279,6 +279,9 @@ pub struct BorderColors {
 #[derive(Clone, Copy, Debug)]
 pub struct TextColors {
     pub default: Hsla,
+    /// Resting tree and list rows: a step below `default`, which selected
+    /// rows switch to.
+    pub row: Hsla,
     pub muted: Hsla,
     pub placeholder: Hsla,
     pub disabled: Hsla,
@@ -315,6 +318,10 @@ pub struct SyntaxColors {
     pub changed: Hsla,
     pub link: Hsla,
 }
+
+/// Code token colours are toned down from the web's `--syntax-*` chroma, so
+/// tool output and code blocks read quieter than the prose around them.
+const SYNTAX_CHROMA: f32 = 0.7;
 
 /// The per-theme `--syntax-*` inputs: variable, punctuation, comment, keyword,
 /// string, number, function, type, property.
@@ -460,7 +467,12 @@ impl Theme {
             function,
             r#type,
             property,
-        ] = syntax_inputs(id).map(Hsla::from);
+        ] = syntax_inputs(id).map(|c| {
+            Hsla::from(Oklch {
+                c: c.c * SYNTAX_CHROMA,
+                ..c
+            })
+        });
         let syntax = SyntaxColors {
             plain: fg.mix(0.5, muted_foreground).into(),
             variable,
@@ -516,6 +528,7 @@ impl Theme {
             },
             text: TextColors {
                 default: fg.into(),
+                row: fg.mix((1. + i.mixes.muted_foreground) / 2., bg).into(),
                 muted: fg.mix(i.mixes.muted_foreground, bg).into(),
                 placeholder: fg.mix(0.55, bg).into(),
                 disabled: fg.mix(0.40, bg).into(),

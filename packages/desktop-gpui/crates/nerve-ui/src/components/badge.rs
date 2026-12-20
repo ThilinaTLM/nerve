@@ -3,9 +3,13 @@
 //! answering hover with a stronger tint of its own tone.
 
 use gpui::{
-    App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
+    App, ClickEvent, Easing, ElementId, InteractiveElement, IntoElement, ParentElement, Rems,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, TimedTransformation,
+    Transformation, Window, div, prelude::FluentBuilder, rems, svg,
 };
+
+use crate::icon::IconName;
+use crate::motion::PULSE_PERIOD;
 
 use crate::style::{ControlSize, StyledExt, TextRole, radius};
 use crate::theme::{ActiveTheme, Tone};
@@ -91,25 +95,62 @@ impl RenderOnce for Badge {
     }
 }
 
-/// A status dot in one tone.
+/// A status dot in one tone; `pulse` fades it in and out for work in
+/// progress (the web's `StatusDot pulse`).
 #[derive(IntoElement)]
 pub struct StatusDot {
     tone: Tone,
+    size: Rems,
+    pulse: bool,
 }
 
 impl StatusDot {
     pub fn new(tone: Tone) -> Self {
-        Self { tone }
+        Self {
+            tone,
+            size: rems(0.375),
+            pulse: false,
+        }
+    }
+
+    pub fn size(mut self, size: Rems) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn pulse(mut self, pulse: bool) -> Self {
+        self.pulse = pulse;
+        self
     }
 }
 
 impl RenderOnce for StatusDot {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tone = cx.theme().status(self.tone);
-        div()
+        if !self.pulse {
+            return div()
+                .flex_none()
+                .size(self.size)
+                .rounded_full()
+                .bg(tone.fg)
+                .into_any_element();
+        }
+        // An SVG with a timed alpha: the window fades the painted sprite, so
+        // nothing re-renders per frame (as `Spinner`). Still under reduced
+        // motion.
+        svg()
+            .path(IconName::Dot.path())
             .flex_none()
-            .size(rems(0.375))
-            .rounded_full()
-            .bg(tone.fg)
+            .size(self.size)
+            .text_color(tone.fg)
+            .when(!cx.reduce_motion(), |el| {
+                el.with_timed_transformation(
+                    TimedTransformation::new(PULSE_PERIOD)
+                        .to(Transformation::alpha(0.4))
+                        .with_easing(Easing::EaseInOut)
+                        .alternate(),
+                )
+            })
+            .into_any_element()
     }
 }

@@ -104,6 +104,59 @@ impl NotificationItem {
     }
 }
 
+/// How severe a local notice is. `Warning` and `Info` are for the surfaces
+/// that migrate to `Store::notify`.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    Error,
+    Warning,
+    Info,
+}
+
+/// A notice raised by the client itself (see `Store::notify`): transient,
+/// never persisted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocalNotice {
+    pub level: Level,
+    pub title: String,
+    pub detail: String,
+}
+
+/// The position of a held local notice with the same title and detail: a
+/// repeat (a poll or refresh failing again) updates it instead of stacking.
+pub fn duplicate_of(held: &[(u64, LocalNotice, i64)], notice: &LocalNotice) -> Option<usize> {
+    held.iter()
+        .position(|(_, n, _)| n.title == notice.title && n.detail == notice.detail)
+}
+
+/// The id prefix of local items.
+pub const LOCAL_PREFIX: &str = "local:";
+
+impl LocalNotice {
+    pub fn item(&self, serial: u64, at_ms: i64, unread: bool) -> NotificationItem {
+        NotificationItem {
+            id: format!("{LOCAL_PREFIX}{serial}"),
+            kind: match self.level {
+                Level::Error => Kind::Failed,
+                Level::Warning => Kind::Attention,
+                Level::Info => Kind::Succeeded,
+            },
+            source: Source::Other,
+            title: self.title.clone(),
+            context: String::new(),
+            detail: (!self.detail.is_empty()).then(|| self.detail.clone()),
+            at_ms,
+            progress: None,
+            children: Vec::new(),
+            action: None,
+            unread,
+            conversation_id: None,
+            needs_attention: false,
+        }
+    }
+}
+
 pub struct Input<'a> {
     pub activities: &'a [Activity],
     /// Root conversations of every project.

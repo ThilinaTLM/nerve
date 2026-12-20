@@ -16,10 +16,12 @@ import {
   FILESYSTEM_PROJECT_UPLOAD_MAX_TOTAL_BYTES,
   type FilesystemProjectEntry,
   filesystemProjectEntriesDeleteRequestSchema,
+  filesystemProjectEntriesTrashRequestSchema,
   filesystemProjectEntryCopyRequestSchema,
   filesystemProjectEntryMoveRequestSchema,
 } from "@nervekit/contracts/filesystem";
 import { ApplicationError } from "../../core/application-error.js";
+import { moveToOsTrash } from "./os-trash.js";
 import { normalizeProjectRelativeDirectory } from "./project-listing.js";
 
 type ProjectDirectoryResolver = (projectId: string) => string;
@@ -216,6 +218,27 @@ export async function deleteProjectEntries(
     deleted.push(path);
   }
   return { deleted };
+}
+
+export async function trashProjectEntries(
+  input: unknown,
+  getProjectDirectory: ProjectDirectoryResolver,
+  trash: (absolutePaths: string[]) => Promise<void> = moveToOsTrash,
+) {
+  const request = filesystemProjectEntriesTrashRequestSchema.parse(input);
+  const root = await projectRoot(request.projectId, getProjectDirectory);
+  const paths = [...new Set(request.paths.map(normalizeEntryPath))];
+  const resolved = await Promise.all(
+    paths.map(async (path) => ({
+      path,
+      absolute: await resolveEntry(root, path),
+    })),
+  );
+  const existing: typeof resolved = [];
+  for (const entry of resolved)
+    if (await lstatOrUndefined(entry.absolute)) existing.push(entry);
+  if (existing.length > 0) await trash(existing.map((entry) => entry.absolute));
+  return { deleted: existing.map((entry) => entry.path) };
 }
 
 export type ProjectUploadFile = {

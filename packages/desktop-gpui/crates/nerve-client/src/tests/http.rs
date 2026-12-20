@@ -32,3 +32,21 @@ fn parses_daemon_errors() {
         TranscriptionError::from_response(429, r#"{"error":{"code":"DICTATION_BUSY"}}"#).is_busy()
     );
 }
+
+#[test]
+fn http_errors_carry_status_and_code() {
+    let e = HttpError::from_response(
+        409,
+        r#"{"error":{"code":"PROJECT_ENTRY_EXISTS","message":"a.txt already exists."}}"#,
+        "upload failed",
+    );
+    assert_eq!(e.status, 409);
+    assert_eq!(e.code.as_deref(), Some("PROJECT_ENTRY_EXISTS"));
+    assert_eq!(e.to_string(), "a.txt already exists.");
+    // Survives anyhow, as the helpers return it.
+    let wrapped: anyhow::Error = e.into();
+    assert_eq!(wrapped.downcast_ref::<HttpError>().unwrap().status, 409);
+    let plain = HttpError::from_response(502, "<html>", "upload failed");
+    assert_eq!(plain.code, None);
+    assert_eq!(plain.message, "upload failed (502)");
+}

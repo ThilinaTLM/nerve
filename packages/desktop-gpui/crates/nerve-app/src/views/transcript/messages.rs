@@ -98,7 +98,7 @@ pub fn install_message_host(
             store.update(cx, |store, cx| store.cancel_input(input_id, cx));
         }
         MessageIntent::OpenConversation(id) => {
-            store.update(cx, |store, cx| store.open_conversation(id, cx));
+            store.update(cx, |store, cx| store.open_agent(id, cx));
         }
         MessageIntent::CancelCompaction => active(&store, cx, Store::cancel_compaction),
         MessageIntent::Continue => active(&store, cx, Store::continue_run),

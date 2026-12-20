@@ -199,3 +199,118 @@ fn snapshot_round_trips_and_drops_stale_tabs() {
     restored.select_project("lost");
     assert!(restored.items().is_empty());
 }
+
+#[test]
+fn a_diagram_opens_once_and_survives_a_restore() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    let diagram = DiagramTab::new("Flowchart".into(), "flowchart TD\n  A --> B".into());
+    tabs.open_diagram(diagram.clone());
+    tabs.activate(&conv("c1"));
+    // The same source activates the open tab.
+    tabs.open_diagram(DiagramTab::new("Flowchart".into(), diagram.source.clone()));
+    assert_eq!(
+        keys(&tabs),
+        [conv("c1"), TabKey::Diagram(diagram.id.clone())]
+    );
+    assert_eq!(tabs.active_diagram(), Some(&diagram));
+
+    let mut restored = Tabs::default();
+    restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(restored.active_diagram(), Some(&diagram));
+}
+
+fn launch(id: &str) -> TabKey {
+    TabKey::LaunchOutput(id.into())
+}
+
+#[test]
+fn a_launch_entry_opens_one_tab_and_switches_runs() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_launch_output("e1", Some("launch_1".into()));
+    tabs.open_conversation("c2");
+    tabs.open_launch_output("e1", Some("launch_2".into()));
+    assert_eq!(keys(&tabs), [conv("c1"), launch("e1"), conv("c2")]);
+    assert_eq!(tabs.active(), Some(&launch("e1")));
+    assert_eq!(
+        tabs.active_launch_output()
+            .and_then(|l| l.run_id.as_deref()),
+        Some("launch_2")
+    );
+    // Opening without a run keeps the one shown.
+    tabs.open_launch_output("e1", None);
+    assert_eq!(
+        tabs.launch_output("e1").and_then(|l| l.run_id.as_deref()),
+        Some("launch_2")
+    );
+    tabs.show_launch_run("e1", "launch_3");
+    assert_eq!(
+        tabs.launch_output("e1").and_then(|l| l.run_id.as_deref()),
+        Some("launch_3")
+    );
+}
+
+#[test]
+fn launch_tabs_close_and_persist_without_their_run() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_launch_output("e1", Some("launch_1".into()));
+    let saved = tabs.snapshot();
+    let json = serde_json::to_string(&saved).unwrap();
+    let saved: SavedTabs = serde_json::from_str(&json).unwrap();
+
+    let mut restored = Tabs::default();
+    restored.restore(saved, |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(keys(&restored), [conv("c1"), launch("e1")]);
+    assert_eq!(restored.active(), Some(&launch("e1")));
+    assert_eq!(restored.launch_output("e1").unwrap().run_id, None);
+
+    assert!(restored.close(&launch("e1")).is_some());
+    assert_eq!(restored.active(), Some(&conv("c1")));
+}
+
+#[test]
+fn a_git_diff_opens_once_per_file_and_area_and_survives_a_restore() {
+    let diff = |staged| GitDiffTab {
+        repo: ".".into(),
+        path: "src/a.rs".into(),
+        staged,
+    };
+    let mut tabs = new();
+    tabs.open_git_diff(diff(false));
+    tabs.open_git_diff(diff(true));
+    tabs.open_git_diff(diff(false));
+    assert_eq!(tabs.items().len(), 2);
+    assert_eq!(tabs.active_git_diff(), Some(&diff(false)));
+    let mut restored = Tabs::default();
+    restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(keys(&restored), keys(&tabs));
+    assert_eq!(restored.active_git_diff(), Some(&diff(false)));
+}
+
+#[test]
+fn a_pull_request_opens_once_and_survives_a_restore() {
+    let pr = |repo: &str, number| PullRequestTab {
+        repo: repo.into(),
+        number,
+    };
+    let mut tabs = new();
+    tabs.open_pull_request(pr(".", 7));
+    tabs.open_pull_request(pr("wt", 7));
+    tabs.open_pull_request(pr(".", 7));
+    assert_eq!(tabs.items().len(), 2);
+    assert_eq!(tabs.active_pull_request(), Some((".".to_string(), 7)));
+    assert_eq!(
+        tabs.pull_requests(),
+        [(".".to_string(), 7), ("wt".to_string(), 7)]
+    );
+    let mut restored = Tabs::default();
+    restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(keys(&restored), keys(&tabs));
+    assert_eq!(restored.active_pull_request(), Some((".".to_string(), 7)));
+}

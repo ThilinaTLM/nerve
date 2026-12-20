@@ -1,0 +1,178 @@
+//! The context menus as data: which items a file, a folder, the project root
+//! and a multi-selection offer, in the web's order (`file-explorer-menu.ts`).
+//! The panel turns the items into `MenuEntry`s and runs the actions.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuAction {
+    Open,
+    NewFile,
+    NewFolder,
+    Rename,
+    Duplicate,
+    Cut,
+    Copy,
+    Paste,
+    Mention,
+    OpenDefault,
+    Reveal,
+    CopyPath,
+    CopyRelativePath,
+    Trash,
+}
+
+/// What the menu is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuTarget {
+    /// The project root (the empty space under the rows).
+    Root,
+    Entry {
+        is_dir: bool,
+        symlink: bool,
+    },
+    /// Several rows; the menu acts on all of them.
+    Selection {
+        count: usize,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MenuItem {
+    Action {
+        action: MenuAction,
+        label: String,
+        shortcut: Option<&'static str>,
+        destructive: bool,
+        disabled: bool,
+    },
+    Header(String),
+    Separator,
+}
+
+/// Key hints in the platform's words.
+#[derive(Clone, Copy)]
+pub struct Shortcuts {
+    pub rename: &'static str,
+    pub duplicate: &'static str,
+    pub cut: &'static str,
+    pub copy: &'static str,
+    pub paste: &'static str,
+    pub delete: &'static str,
+}
+
+impl Shortcuts {
+    pub fn for_platform(mac: bool) -> Self {
+        if mac {
+            Self {
+                rename: "F2",
+                duplicate: "⌘D",
+                cut: "⌘X",
+                copy: "⌘C",
+                paste: "⌘V",
+                delete: "⌘⌫",
+            }
+        } else {
+            Self {
+                rename: "F2",
+                duplicate: "Ctrl+D",
+                cut: "Ctrl+X",
+                copy: "Ctrl+C",
+                paste: "Ctrl+V",
+                delete: "Del",
+            }
+        }
+    }
+}
+
+fn item(action: MenuAction, label: &str, shortcut: Option<&'static str>) -> MenuItem {
+    MenuItem::Action {
+        action,
+        label: label.to_string(),
+        shortcut,
+        destructive: false,
+        disabled: false,
+    }
+}
+
+fn trash(shortcut: &'static str) -> MenuItem {
+    MenuItem::Action {
+        action: MenuAction::Trash,
+        label: "Move to trash".into(),
+        shortcut: Some(shortcut),
+        destructive: true,
+        disabled: false,
+    }
+}
+
+/// Opening in the system's default app and showing in the file manager are
+/// always available: this client is the desktop shell.
+fn native_items() -> [MenuItem; 3] {
+    [
+        MenuItem::Separator,
+        item(MenuAction::OpenDefault, "Open with default app", None),
+        item(MenuAction::Reveal, "Show in file manager", None),
+    ]
+}
+
+pub fn build_menu(target: MenuTarget, can_paste: bool, shortcuts: &Shortcuts) -> Vec<MenuItem> {
+    use MenuAction::*;
+    let s = shortcuts;
+    let mut items = Vec::new();
+    match target {
+        MenuTarget::Root => {
+            items.push(item(NewFile, "New file", None));
+            items.push(item(NewFolder, "New folder", None));
+            if can_paste {
+                items.push(item(Paste, "Paste", Some(s.paste)));
+            }
+            items.extend(native_items());
+            items.push(MenuItem::Separator);
+            items.push(item(CopyPath, "Copy path", None));
+        }
+        MenuTarget::Entry { is_dir, symlink } => {
+            let directory = is_dir && !symlink;
+            items.push(MenuItem::Action {
+                action: Open,
+                label: "Open".into(),
+                shortcut: None,
+                destructive: false,
+                disabled: is_dir && symlink,
+            });
+            if directory {
+                items.push(MenuItem::Separator);
+                items.push(item(NewFile, "New file", None));
+                items.push(item(NewFolder, "New folder", None));
+            }
+            items.push(MenuItem::Separator);
+            items.push(item(Rename, "Rename", Some(s.rename)));
+            items.push(item(Duplicate, "Duplicate", Some(s.duplicate)));
+            items.push(item(Cut, "Cut", Some(s.cut)));
+            items.push(item(Copy, "Copy", Some(s.copy)));
+            if directory && can_paste {
+                items.push(item(Paste, "Paste", Some(s.paste)));
+            }
+            items.push(MenuItem::Separator);
+            items.push(item(Mention, "Mention in conversation", None));
+            items.extend(native_items());
+            items.push(MenuItem::Separator);
+            items.push(item(CopyPath, "Copy path", None));
+            items.push(item(CopyRelativePath, "Copy relative path", None));
+            items.push(MenuItem::Separator);
+            items.push(trash(s.delete));
+        }
+        MenuTarget::Selection { count } => {
+            items.push(MenuItem::Header(format!("{count} items selected")));
+            items.push(item(Cut, "Cut", Some(s.cut)));
+            items.push(item(Copy, "Copy", Some(s.copy)));
+            items.push(MenuItem::Separator);
+            items.push(item(Mention, "Mention in conversation", None));
+            items.push(item(CopyRelativePath, "Copy paths", None));
+            items.push(MenuItem::Separator);
+            items.push(trash(s.delete));
+        }
+    }
+    items
+}
+
+#[cfg(test)]
+#[path = "tests/menu.rs"]
+mod tests;

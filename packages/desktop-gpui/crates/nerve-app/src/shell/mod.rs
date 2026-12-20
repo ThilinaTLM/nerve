@@ -1,3 +1,4 @@
+pub(crate) mod backend_status;
 pub mod dock;
 pub mod panel;
 pub(crate) mod status_bar;

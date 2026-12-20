@@ -34,6 +34,9 @@ pub struct RowContext {
 
 /// Space inside one activity: a tool call after the text or tool call before it.
 const GAP_TIGHT: gpui::Rems = rems(0.25);
+/// Space above a tool call or fold inside an activity: more than its header
+/// keeps from its own body, so each header reads as opening its card.
+const GAP_TOOL: gpui::Rems = rems(0.5);
 /// Space between rows of different kinds.
 const GAP_ROW: gpui::Rems = rems(0.625);
 /// Space before a user message, which opens a turn.
@@ -61,8 +64,12 @@ fn gap_above(row: &Row, prev: Option<&Row>) -> gpui::Rems {
         (_, RowKind::User { .. }) => GAP_TURN,
         (RowKind::User { .. }, _) => GAP_ROW,
         (RowKind::Activity(_), _) => GAP_TIGHT,
+        (p, RowKind::Tool(_) | RowKind::Fold(_))
+            if is_machine(p) || matches!(p, RowKind::Text { .. }) =>
+        {
+            GAP_TOOL
+        }
         (p, r) if is_machine(p) && is_machine(r) => GAP_TIGHT,
-        (RowKind::Text { .. }, RowKind::Tool(_) | RowKind::Fold(_)) => GAP_TIGHT,
         _ => GAP_ROW,
     }
 }

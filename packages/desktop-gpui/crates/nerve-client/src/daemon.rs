@@ -2,21 +2,22 @@
 //! Electron shell's owned daemon (`desktop-shell/src/daemon`).
 //!
 //! A healthy daemon that already serves the home is used as is and never
-//! stopped. Otherwise this process starts `workbench-server` and owns it: the
-//! daemon runs with `NERVE_SHUTDOWN_ON_STDIN_CLOSE=1`, so it shuts down
-//! gracefully when its stdin closes, which happens when the [`OwnedDaemon`] is
-//! dropped or this process exits for any reason. Readiness is not awaited here:
-//! the client keeps reconnecting until `daemon.json` appears.
+//! stopped. Otherwise this process starts `workbench-server` and owns it
+//! through a [`Supervisor`]: the daemon runs with
+//! `NERVE_SHUTDOWN_ON_STDIN_CLOSE=1`, so it shuts down gracefully when its
+//! stdin closes, which happens on a restart or when this process exits for
+//! any reason.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use futures::channel::oneshot;
+use futures::channel::mpsc;
 
 use crate::discovery::DaemonTarget;
+use crate::supervisor::{DaemonState, Supervisor};
 
 const HEALTH_TIMEOUT: Duration = Duration::from_millis(1500);
 const DEFAULT_MAX_OLD_SPACE_MB: u32 = 4096;
@@ -38,26 +39,27 @@ pub enum Daemon {
     /// Another process (a desktop app, `pnpm dev`, the CLI) serves the home.
     Existing,
     Owned {
-        daemon: OwnedDaemon,
-        /// Resolves with a description of the exit when the daemon process ends.
-        exited: oneshot::Receiver<String>,
+        supervisor: Supervisor,
+        /// Every state the supervisor enters, starting with
+        /// [`DaemonState::Starting`].
+        states: mpsc::UnboundedReceiver<DaemonState>,
     },
 }
 
-/// A daemon this process started. Dropping it closes the daemon's stdin,
-/// which asks it to shut down.
-pub struct OwnedDaemon {
-    pub pid: u32,
-    _stdin: ChildStdin,
-}
-
-/// Uses the home's healthy daemon, or starts one.
+/// Uses the home's healthy daemon, or starts and supervises one.
 pub fn ensure_daemon(target: &DaemonTarget, launch: &DaemonLaunch) -> Result<Daemon> {
     if is_healthy(target)? {
         log::info!("using the running daemon for {}", target.home.display());
         return Ok(Daemon::Existing);
     }
-    spawn(target, launch)
+    if !launch.server_main.exists() {
+        bail!(
+            "the Nerve workbench server build was not found at {}; run `pnpm --filter @nervekit/workbench-server... build`, or start a daemon and pass --attach",
+            launch.server_main.display()
+        );
+    }
+    let (supervisor, states) = Supervisor::start(target.clone(), launch.clone())?;
+    Ok(Daemon::Owned { supervisor, states })
 }
 
 /// Whether `daemon.json` names a daemon that answers `/api/health` with this
@@ -72,28 +74,116 @@ pub fn is_healthy(target: &DaemonTarget) -> Result<bool> {
     if !same_dir(Path::new(&daemon.data_dir), &target.home) {
         return Ok(false);
     }
-    let token = target.read_token()?;
+    Ok(check_health(target).healthy)
+}
+
+/// One `/api/health` check, as the Electron shell records it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HealthCheck {
+    pub healthy: bool,
+    /// `ok`, `http_error`, `timeout`, `network_error` or `unavailable`
+    /// (no `daemon.json` or token).
+    pub outcome: &'static str,
+    pub status: Option<u16>,
+    pub duration_ms: u64,
+    /// The server lifecycle the check reported (`starting`, `upgrading`, …).
+    pub lifecycle: Option<String>,
+    pub error: Option<String>,
+}
+
+impl HealthCheck {
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "healthy": self.healthy,
+            "outcome": self.outcome,
+            "status": self.status,
+            "durationMs": self.duration_ms,
+            "error": self.error,
+        })
+    }
+}
+
+/// Checks `/api/health` on the port in `daemon.json` with the home's token.
+pub(crate) fn check_health(target: &DaemonTarget) -> HealthCheck {
+    let started = std::time::Instant::now();
+    let unavailable = |error: anyhow::Error| HealthCheck {
+        healthy: false,
+        outcome: "unavailable",
+        status: None,
+        duration_ms: 0,
+        lifecycle: None,
+        error: Some(format!("{error:#}")),
+    };
+    let daemon = match target.read_daemon_file() {
+        Ok(daemon) => daemon,
+        Err(e) => return unavailable(e),
+    };
+    let token = match target.read_token() {
+        Ok(token) => token,
+        Err(e) => return unavailable(e),
+    };
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(HEALTH_TIMEOUT))
         .http_status_as_error(false)
         .build()
         .into();
-    let healthy = agent
+    let response = agent
         .get(format!("http://127.0.0.1:{}/api/health", daemon.port))
         .header("authorization", format!("Bearer {token}"))
-        .call()
-        .is_ok_and(|response| response.status().is_success());
-    Ok(healthy)
+        .call();
+    let duration_ms = started.elapsed().as_millis() as u64;
+    match response {
+        Ok(mut response) => {
+            let status = response.status();
+            let lifecycle = status
+                .is_success()
+                .then(|| response.body_mut().read_to_string().ok())
+                .flatten()
+                .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+                .and_then(|body| body.get("lifecycle")?.as_str().map(str::to_string));
+            HealthCheck {
+                healthy: status.is_success(),
+                outcome: if status.is_success() {
+                    "ok"
+                } else {
+                    "http_error"
+                },
+                status: Some(status.as_u16()),
+                duration_ms,
+                lifecycle,
+                error: None,
+            }
+        }
+        Err(e) => HealthCheck {
+            healthy: false,
+            outcome: if matches!(e, ureq::Error::Timeout(_)) {
+                "timeout"
+            } else {
+                "network_error"
+            },
+            status: None,
+            duration_ms,
+            lifecycle: None,
+            error: Some(e.to_string().chars().take(512).collect()),
+        },
+    }
 }
 
-fn spawn(target: &DaemonTarget, launch: &DaemonLaunch) -> Result<Daemon> {
-    if !launch.server_main.exists() {
-        bail!(
-            "the Nerve workbench server build was not found at {}; run `pnpm --filter @nervekit/workbench-server... build`, or start a daemon and pass --attach",
-            launch.server_main.display()
-        );
-    }
-    let contained = contained_launch(launch);
+/// A started daemon process, its stdio piped (stdin keeps it alive; output
+/// is read by the supervisor), and its systemd scope on Linux.
+pub(crate) struct Spawned {
+    pub child: Child,
+    pub systemd_unit: Option<String>,
+}
+
+/// Starts the daemon process. `generation` keeps each restart's systemd
+/// scope name unique.
+pub(crate) fn spawn(
+    target: &DaemonTarget,
+    launch: &DaemonLaunch,
+    generation: u32,
+) -> Result<Spawned> {
+    let contained = contained_launch(launch, generation);
     let mut command = Command::new(&contained.program);
     command
         .args(&contained.args)
@@ -103,50 +193,34 @@ fn spawn(target: &DaemonTarget, launch: &DaemonLaunch) -> Result<Daemon> {
         .env("NODE_OPTIONS", node_options())
         .env_remove("NERVE_DAEMON_TOKEN")
         .stdin(Stdio::piped())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit());
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     if contained.systemd_unit.is_some() {
         command.env("NERVE_LINUX_DELEGATED_CGROUP", "1");
     }
-    let mut child = command
+    let child = command
         .spawn()
         .with_context(|| format!("starting the daemon with {:?}", contained.program))?;
-    let pid = child.id();
     log::info!(
-        "started daemon {pid} for {} ({})",
+        "started daemon {} for {} ({})",
+        child.id(),
         target.home.display(),
         launch.server_main.display()
     );
-    let stdin = child.stdin.take().context("daemon stdin")?;
-    let (report, exited) = oneshot::channel();
-    let unit = contained.systemd_unit;
-    std::thread::Builder::new()
-        .name("nerve-daemon".into())
-        .spawn(move || watch(child, unit, report))
-        .context("spawning the daemon watcher")?;
-    Ok(Daemon::Owned {
-        daemon: OwnedDaemon { pid, _stdin: stdin },
-        exited,
+    Ok(Spawned {
+        child,
+        systemd_unit: contained.systemd_unit,
     })
 }
 
-fn watch(mut child: Child, unit: Option<String>, report: oneshot::Sender<String>) {
-    let status = child.wait();
-    if let Some(unit) = unit {
-        // Stop processes the daemon left in its delegated scope.
-        let _ = Command::new("systemctl")
-            .args(["--user", "stop", &unit])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
-    let text = match status {
-        Ok(status) => format!("the daemon exited ({status})"),
-        Err(e) => format!("waiting for the daemon failed: {e}"),
-    };
-    log::warn!("{text}");
-    let _ = report.send(text);
+/// Stops processes the daemon left in its delegated scope.
+pub(crate) fn stop_scope(unit: &str) {
+    let _ = Command::new("systemctl")
+        .args(["--user", "stop", unit])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 struct ContainedLaunch {
@@ -158,7 +232,7 @@ struct ContainedLaunch {
 /// On Linux the daemon runs in its own delegated systemd scope, as under the
 /// Electron shell, so it can contain the processes it starts. A daemon started
 /// from inside a Nerve-managed process tree keeps that tree's containment.
-fn contained_launch(launch: &DaemonLaunch) -> ContainedLaunch {
+fn contained_launch(launch: &DaemonLaunch, generation: u32) -> ContainedLaunch {
     let direct: Vec<OsString> = vec![launch.server_main.clone().into_os_string()];
     let env = |key: &str| {
         launch
@@ -177,7 +251,7 @@ fn contained_launch(launch: &DaemonLaunch) -> ContainedLaunch {
             systemd_unit: None,
         };
     }
-    let unit = format!("nerve-daemon-{}-1.scope", std::process::id());
+    let unit = format!("nerve-daemon-{}-{generation}.scope", std::process::id());
     let mut args: Vec<OsString> = [
         "--user",
         "--scope",

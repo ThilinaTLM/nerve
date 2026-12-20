@@ -12,6 +12,7 @@ mod pickers;
 pub use self::edit::EditTarget;
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
@@ -21,6 +22,10 @@ use gpui::{
     prelude::FluentBuilder, px, rems,
 };
 use nerve_client::DaemonTarget;
+use nerve_ui::Atom;
+use nerve_ui::components::tree::DraggedTreeItems;
+
+use crate::git_ui::pr_card::DraggedPullRequest;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
@@ -31,11 +36,14 @@ pub(crate) use self::island::{
     SuggestionEntry, render_header,
 };
 use self::pickers::Pickers;
+use crate::agent_view::ComposerControls;
 use crate::composer::completion::{
     SlashCommand, highlight_ranges, parse_slash, path_reference, quote_ranges,
 };
 use crate::composer::drafts;
+use crate::composer::mentions::{MentionKind, recognize_mentions};
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
+use crate::files::FilePath;
 use crate::store::{Connection, Store, StoreEvent};
 use crate::tabs::TabKey;
 use crate::views::transcript::LatestLink;
@@ -105,9 +113,11 @@ impl Composer {
         let daemon = store.read(cx).daemon.clone();
         let state = cx.new(|cx| ComposerState::new(store.clone(), cx));
         let input = cx.new(|cx| {
-            TextArea::new(cx)
+            let mut input = TextArea::new(cx)
                 .placeholder("Ask the local Nerve agent")
-                .submit_on_enter(true)
+                .submit_on_enter(true);
+            input.set_atom_recognizer(Rc::new(mention_atoms), cx);
+            input
         });
         let pickers = Pickers::new(cx.entity().downgrade(), window, cx);
         let mut subscriptions = vec![
@@ -210,12 +220,21 @@ impl Composer {
     fn sync_target(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let target = match store.tabs.active() {
-            Some(TabKey::Conversation(id)) => Some(Target::Conversation(id.clone())),
+            // The sub-agent on screen, when the tab shows one.
+            Some(TabKey::Conversation(id)) => Some(Target::Conversation(
+                store.viewed_conversation().unwrap_or(id).to_string(),
+            )),
             Some(TabKey::Draft(id)) => store.tabs.draft(id).map(|d| Target::Draft {
                 id: d.id.clone(),
                 project_id: d.project_id.clone(),
             }),
-            None => None,
+            Some(
+                TabKey::Diagram(_)
+                | TabKey::LaunchOutput(_)
+                | TabKey::GitDiff(_)
+                | TabKey::PullRequest(_),
+            )
+            | None => None,
         };
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
@@ -364,6 +383,12 @@ impl Composer {
             && !self.compacting(cx)
     }
 
+    /// What the composer allows on the conversation on screen.
+    fn controls(&self, cx: &App) -> ComposerControls {
+        let viewing_agent = self.store.read(cx).viewing_agent().is_some();
+        ComposerControls::of(viewing_agent, self.can_edit(cx))
+    }
+
     // --- actions -------------------------------------------------------------
 
     fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -386,7 +411,7 @@ impl Composer {
             return;
         }
         let text = self.input.read(cx).text().trim().to_string();
-        if text.is_empty() || !self.can_edit(cx) {
+        if text.is_empty() || !self.controls(cx).send {
             return;
         }
         if let Some(command) = parse_slash(&text) {
@@ -415,7 +440,7 @@ impl Composer {
 
     /// Sends a suggestion's prompt as is (queued while the agent runs).
     fn send_text(&mut self, text: String, cx: &mut Context<Self>) {
-        if !self.can_edit(cx) {
+        if !self.controls(cx).send {
             return;
         }
         let launch = match &self.target {
@@ -501,6 +526,38 @@ impl Composer {
             }
         })
         .detach();
+    }
+
+    /// Inserts `@<path> ` at the cursor, a project-relative path or an
+    /// absolute one, which the mention recognizer turns into a chip. A
+    /// folder ends in `/`, as completion inserts it.
+    pub fn insert_mention(&mut self, path: &str, is_dir: bool, cx: &mut Context<Self>) {
+        let path = if is_dir && !path.ends_with('/') {
+            format!("{path}/")
+        } else {
+            path.to_string()
+        };
+        self.insert_reference(&format!("{} ", path_reference(&path)), cx);
+    }
+
+    /// Mentions the project files dragged here from the Files panel.
+    fn mention_dropped(&mut self, items: &DraggedTreeItems<FilePath>, cx: &mut Context<Self>) {
+        let files = self.store.read(cx).files.clone();
+        let mentions: Vec<(String, bool)> = items
+            .items
+            .iter()
+            .map(|key| {
+                let is_dir = files
+                    .read(cx)
+                    .cache()
+                    .and_then(|c| c.entry(key.as_str()))
+                    .is_some_and(|e| e.is_dir());
+                (key.as_str().to_string(), is_dir)
+            })
+            .collect();
+        for (path, is_dir) in mentions {
+            self.insert_mention(&path, is_dir, cx);
+        }
     }
 
     /// The daemon is local, so files are referenced where they are.
@@ -702,10 +759,13 @@ impl Render for Composer {
             .and_then(|id| store.thread_for(id, cx))
             .is_some_and(|t| t.read(cx).stopping);
         let can_edit = self.can_edit(cx);
+        let controls = self.controls(cx);
+        let viewing_agent = self.store.read(cx).viewing_agent().is_some();
         let input_empty = self.input.read(cx).is_empty();
         let recording = matches!(self.voice, Voice::Recording { .. });
         let transcribing = matches!(self.voice, Voice::Transcribing { .. });
-        let can_send = can_edit && (!input_empty || recording) && !store.sending && !transcribing;
+        let can_send =
+            controls.send && (!input_empty || recording) && !store.sending && !transcribing;
         let store_error = store.error.clone();
         let pending_kind = self
             .conversation_id()
@@ -722,7 +782,7 @@ impl Render for Composer {
         let placeholder = self.placeholder(cx);
         self.input.update(cx, |input, cx| {
             input.set_placeholder(placeholder, cx);
-            input.set_disabled(!can_edit && connected, cx);
+            input.set_disabled(!controls.editor && connected, cx);
         });
 
         // The card's edge says who the composer waits for.
@@ -761,7 +821,23 @@ impl Render for Composer {
             .px_1p5()
             .pb_1p5()
             .items_center()
-            .child(
+            .child(if self.uploading > 0 {
+                // In place of the button, so the composer keeps its height.
+                div()
+                    .id("composer-attaching")
+                    .flex_none()
+                    .size(ControlSize::Large.height())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .tooltip(Tooltip::text("Attaching…"))
+                    .child(
+                        Spinner::new()
+                            .size(IconSize::Medium)
+                            .color(TextColor::Muted),
+                    )
+                    .into_any_element()
+            } else {
                 IconButton::new(
                     "composer-attach",
                     IconName::Paperclip,
@@ -769,9 +845,10 @@ impl Render for Composer {
                 )
                 .size(ControlSize::Large)
                 .icon_size(IconSize::Large)
-                .disabled(!can_edit)
-                .on_click(cx.listener(|this, _, _, cx| this.attach(cx))),
-            )
+                .disabled(!controls.editor)
+                .on_click(cx.listener(|this, _, _, cx| this.attach(cx)))
+                .into_any_element()
+            })
             .child(divider())
             // The pickers give way (clipped) before the send button does on
             // narrow panes; the web's compact toolbar is not built yet.
@@ -785,7 +862,7 @@ impl Render for Composer {
             )
             .children(self.render_context_badge(window, cx))
             .child(divider())
-            .child(self.render_mic(can_edit, cx))
+            .child(self.render_mic(controls.editor, cx))
             .children(self.render_stop(stoppable, stopping, cx))
             .child(
                 IconButton::new("composer-send", IconName::ArrowUp, send_label)
@@ -798,9 +875,22 @@ impl Render for Composer {
                     ),
             );
 
-        let header = self.render_header(can_edit, window, cx);
+        let header = self.render_header(controls.suggestions, window, cx);
+        let drop_target = c.drop_target;
         let surface = v_flex()
             .id("composer-surface")
+            // Rows dragged from the Files panel become mention chips.
+            .drag_over::<DraggedTreeItems<FilePath>>(move |style, _, _, _| style.bg(drop_target))
+            .on_drop(
+                cx.listener(|this, items: &DraggedTreeItems<FilePath>, _, cx| {
+                    this.mention_dropped(items, cx)
+                }),
+            )
+            // So are pull requests dragged from the Pull Requests panel.
+            .drag_over::<DraggedPullRequest>(move |style, _, _, _| style.bg(drop_target))
+            .on_drop(cx.listener(|this, pr: &DraggedPullRequest, _, cx| {
+                this.insert_reference(&format!("@{} ", pr.url), cx)
+            }))
             .w_full()
             .rounded_lg()
             .border_1()
@@ -829,6 +919,8 @@ impl Render for Composer {
                             .track_scroll(&self.input_scroll)
                             .text_role(TextRole::Body)
                             .text_color(c.text.default)
+                            // A sub-agent takes prompts only from its lead.
+                            .when(viewing_agent, |el| el.opacity(0.5))
                             .child(match self.render_dictation_chip(cx) {
                                 Some(chip) => h_flex()
                                     .items_start()
@@ -842,17 +934,26 @@ impl Render for Composer {
                     .child(Scrollbar::new(
                         "composer-scrollbar",
                         self.input_scroll.clone(),
-                    )),
+                    ))
+                    .when(viewing_agent, |el| {
+                        // The web's editor overlay: the way back, centred.
+                        el.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(
+                                    Button::new("composer-back-to-lead", "Back to lead")
+                                        .icon(IconName::ArrowLeft)
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.store.update(cx, |s, cx| s.leave_agent(cx));
+                                        })),
+                                ),
+                        )
+                    }),
             )
-            .when(self.uploading > 0, |el| {
-                el.child(
-                    div().px_3().child(
-                        Label::new("Attaching…")
-                            .role(TextRole::Caption)
-                            .color(TextColor::Muted),
-                    ),
-                )
-            })
             .child(toolbar);
 
         // The web's composer: `padding-block: 0.65rem` and a 0.55rem gap
@@ -912,5 +1013,61 @@ impl Render for Composer {
                     ),
             )
             .children(self.render_completion(window, cx))
+    }
+}
+
+/// The composer's chips: recognised `@…` mentions, with the web's icons
+/// (files green, directories and images blue).
+fn mention_atoms(text: &str) -> Vec<Atom> {
+    recognize_mentions(text)
+        .into_iter()
+        .map(|m| {
+            let (icon, color) = match m.kind {
+                MentionKind::File => (IconName::File, TextColor::from(Tone::Success)),
+                MentionKind::Directory => (IconName::Folder, Tone::Info.into()),
+                MentionKind::Image => (IconName::Image, Tone::Info.into()),
+                MentionKind::PullRequest => (IconName::GitPullRequest, TextColor::Muted),
+                MentionKind::Issue => (IconName::CircleAlert, TextColor::Muted),
+                MentionKind::Skill => (IconName::Sparkles, TextColor::Muted),
+                MentionKind::Tool => (IconName::Wrench, TextColor::Muted),
+                MentionKind::AgentProfile => (IconName::Users, TextColor::Muted),
+                MentionKind::LaunchDefinition => (IconName::Terminal, TextColor::Muted),
+            };
+            Atom {
+                range: m.range,
+                label: m.label.into(),
+                icon,
+                icon_color: color,
+                title: Some(m.title.into()),
+            }
+        })
+        .collect()
+}
+
+/// Reaches the window's composer from other views (the Files panel's
+/// "Mention in conversation", drops on the composer).
+#[derive(Clone)]
+pub struct ComposerHost(WeakEntity<Composer>);
+
+impl gpui::Global for ComposerHost {}
+
+/// Makes `composer` the one [`ComposerHost`] calls reach.
+pub fn install_composer_host(composer: WeakEntity<Composer>, cx: &mut App) {
+    cx.set_global(ComposerHost(composer));
+}
+
+impl ComposerHost {
+    /// Mentions `path` in the active composer and focuses it. `false` when
+    /// there is no composer.
+    pub fn insert_mention(path: &str, is_dir: bool, window: &mut Window, cx: &mut App) -> bool {
+        let Some(host) = cx.try_global::<ComposerHost>().cloned() else {
+            return false;
+        };
+        host.0
+            .update(cx, |composer, cx| {
+                composer.insert_mention(path, is_dir, cx);
+                window.focus(&composer.focus_handle(cx), cx);
+            })
+            .is_ok()
     }
 }

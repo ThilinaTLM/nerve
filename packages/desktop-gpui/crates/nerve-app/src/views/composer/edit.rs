@@ -65,7 +65,7 @@ impl Composer {
             return false;
         };
         let text = self.input.read(cx).text().trim().to_string();
-        if text.is_empty() || !self.can_edit(cx) {
+        if text.is_empty() || !self.controls(cx).send {
             return true;
         }
         let sent = self.store.update(cx, |store, cx| {

@@ -8,10 +8,10 @@
 //! popover.
 //!
 //! The data the bar needs and nothing else does (usage, daemon status,
-//! release, git summaries, launches) lives here, refreshed like the web:
-//! usage every 10s and on `usage.subscription.updated`, git on
-//! `git.workspace.changed` for the watched project, launches on `launch.*`,
-//! the daemon status on each (re)connect, the release check hourly.
+//! release) lives here, refreshed like the web: usage every 10s and on
+//! `usage.subscription.updated`, the daemon status on each (re)connect, the
+//! release check hourly. The git summaries and the launches are the store's
+//! shared models (`store.git`, `store.launches`).
 
 mod usage;
 
@@ -24,15 +24,10 @@ use gpui::{
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
     Task, WeakEntity, Window, div, px, relative, rems,
 };
-use nerve_client::contracts::operations::{
-    GitWorkspaceSnapshotGet, GitWorkspaceWatchClear, GitWorkspaceWatchSync, LaunchList,
-    StatusLatestReleaseGet, UsageSubscriptionGet,
-};
+use nerve_client::contracts::operations::{StatusLatestReleaseGet, UsageSubscriptionGet};
 use nerve_client::contracts::{
-    GitWorkspaceChangedNotice, GitWorkspaceSnapshotGetParams, GitWorkspaceSnapshotGetResult,
-    GitWorkspaceSnapshotGetResultSummariesItem as GitRepo, GitWorkspaceWatchClearParams,
-    GitWorkspaceWatchSyncParams, StatusLatestReleaseGetParams, StatusResponse,
-    UsageSubscriptionGetParams, UsageSubscriptionUpdatedNotice as Usage,
+    StatusLatestReleaseGetParams, StatusResponse, UsageSubscriptionGetParams,
+    UsageSubscriptionUpdatedNotice as Usage,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::{DEFAULT_REM_SIZE, MAX_REM_SIZE, MIN_REM_SIZE, STATUS_BAR_HEIGHT, radius};
@@ -44,8 +39,9 @@ use super::workspace::Workspace;
 use crate::actions::{FocusComposer, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut, ZoomReset};
 use crate::activity::Indicator;
 use crate::composer::state::Target;
+use crate::git::GitRepo;
 use crate::projects::tilde_path;
-use crate::store::{Connection, Store, StoreEvent};
+use crate::store::{Store, StoreEvent};
 use crate::tabs::TabKey;
 
 /// The web polls subscription usage this often.
@@ -64,12 +60,6 @@ enum Pop {
     Daemon,
 }
 
-/// A launch, as far as the bar cares.
-struct LaunchBrief {
-    project_id: Option<String>,
-    active: bool,
-}
-
 pub struct StatusBar {
     store: Entity<Store>,
     workspace: WeakEntity<Workspace>,
@@ -78,14 +68,8 @@ pub struct StatusBar {
     usage_task: Option<Task<()>>,
     daemon: Option<StatusResponse>,
     latest_release: Option<String>,
-    /// The project whose git summaries this session watches, and its snapshot.
-    git_project: Option<String>,
-    git: Option<GitWorkspaceSnapshotGetResult>,
-    launches: Vec<LaunchBrief>,
     open: Option<Pop>,
     tasks: Vec<Task<()>>,
-    git_task: Option<Task<()>>,
-    launches_task: Option<Task<()>>,
     _polls: Vec<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -97,10 +81,11 @@ impl StatusBar {
         cx: &mut Context<Self>,
     ) -> Self {
         let subscriptions = vec![
-            cx.observe(&store, |this, _, cx| {
-                this.sync_git(false, cx);
-                cx.notify();
-            }),
+            cx.observe(&store, |_, _, cx| cx.notify()),
+            // The snapshot belongs to the store's git model.
+            cx.observe(&store.read(cx).git.clone(), |_, _, cx| cx.notify()),
+            // The running launches belong to the store's launches model.
+            cx.observe(&store.read(cx).launches.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&store, |this, _, event, cx| match event {
                 StoreEvent::Connected => this.load_status(cx),
                 StoreEvent::WorkbenchConnected => this.load_workbench(cx),
@@ -132,13 +117,8 @@ impl StatusBar {
             usage_task: None,
             daemon: None,
             latest_release: None,
-            git_project: None,
-            git: None,
-            launches: Vec::new(),
             open: None,
             tasks: Vec::new(),
-            git_task: None,
-            launches_task: None,
             _polls: polls,
             _subscriptions: subscriptions,
         };
@@ -152,10 +132,7 @@ impl StatusBar {
 
     fn load_workbench(&mut self, cx: &mut Context<Self>) {
         self.load_usage(cx);
-        self.load_launches(cx);
         self.load_release(cx);
-        // Watches belong to the workbench session: declare them again.
-        self.sync_git(true, cx);
     }
 
     fn load_status(&mut self, cx: &mut Context<Self>) {
@@ -213,120 +190,17 @@ impl StatusBar {
         }));
     }
 
-    /// Running launches need only a project and a status, so the records
-    /// are read loosely: one odd record must not hide the rest.
-    fn load_launches(&mut self, cx: &mut Context<Self>) {
-        let workbench = self.store.read(cx).workbench.clone();
-        self.launches_task = Some(cx.spawn(async move |this, cx| {
-            let result = workbench
-                .request_json::<LaunchList>(serde_json::json!({}))
-                .await;
-            let _ = this.update(cx, |this, cx| match result {
-                Ok(result) => {
-                    this.launches = result["launches"]
-                        .as_array()
-                        .map(|launches| launches.iter().map(launch_brief).collect())
-                        .unwrap_or_default();
-                    cx.notify();
-                }
-                Err(e) => log::debug!("launch.list: {e}"),
-            });
-        }));
-    }
-
-    /// Keeps the selected project's git summaries live (the web's
-    /// `holdGitWorkspace({ visible: true })` for the active project).
-    fn sync_git(&mut self, force: bool, cx: &mut Context<Self>) {
-        let project = self.store.read(cx).selected_project.clone();
-        if project == self.git_project && !force {
+    fn notice(&mut self, event_type: &str, data: &serde_json::Value, cx: &mut Context<Self>) {
+        if event_type != "usage.subscription.updated" {
             return;
         }
-        let previous = std::mem::replace(&mut self.git_project, project.clone());
-        if previous != project {
-            self.git = None;
-        }
-        let workbench = self.store.read(cx).workbench.clone();
-        self.git_task = Some(cx.spawn(async move |this, cx| {
-            if let Some(previous) = previous.filter(|p| Some(p) != project.as_ref()) {
-                let params = GitWorkspaceWatchClearParams {
-                    project_id: previous,
-                };
-                let _ = workbench.request::<GitWorkspaceWatchClear>(&params).await;
-            }
-            let Some(project_id) = project else {
-                return;
-            };
-            let params = GitWorkspaceWatchSyncParams {
-                project_id: project_id.clone(),
-                visible: true,
-                detail: Vec::new(),
-                hint: None,
-            };
-            if let Err(e) = workbench.request::<GitWorkspaceWatchSync>(&params).await {
-                log::debug!("git.workspace.watch.sync: {e}");
-            }
-            let snapshot = workbench
-                .request::<GitWorkspaceSnapshotGet>(&GitWorkspaceSnapshotGetParams { project_id })
-                .await;
-            let _ = this.update(cx, |this, cx| this.apply_git(snapshot, cx));
-        }));
-    }
-
-    fn read_git(&mut self, cx: &mut Context<Self>) {
-        let Some(project_id) = self.git_project.clone() else {
-            return;
-        };
-        let workbench = self.store.read(cx).workbench.clone();
-        self.git_task = Some(cx.spawn(async move |this, cx| {
-            let snapshot = workbench
-                .request::<GitWorkspaceSnapshotGet>(&GitWorkspaceSnapshotGetParams { project_id })
-                .await;
-            let _ = this.update(cx, |this, cx| this.apply_git(snapshot, cx));
-        }));
-    }
-
-    fn apply_git(
-        &mut self,
-        snapshot: Result<GitWorkspaceSnapshotGetResult, nerve_client::ClientError>,
-        cx: &mut Context<Self>,
-    ) {
-        match snapshot {
-            Ok(snapshot) if Some(&snapshot.project_id) == self.git_project.as_ref() => {
-                self.git = Some(snapshot);
+        match serde_json::from_value::<Usage>(data.clone()) {
+            Ok(update) => {
+                self.usage.retain(|u| u.provider != update.provider);
+                self.usage.push(update);
                 cx.notify();
             }
-            Ok(_) => {}
-            Err(e) => log::debug!("git.workspace.snapshot.get: {e}"),
-        }
-    }
-
-    fn notice(&mut self, event_type: &str, data: &serde_json::Value, cx: &mut Context<Self>) {
-        match event_type {
-            "usage.subscription.updated" => match serde_json::from_value::<Usage>(data.clone()) {
-                Ok(update) => {
-                    self.usage.retain(|u| u.provider != update.provider);
-                    self.usage.push(update);
-                    cx.notify();
-                }
-                Err(e) => log::warn!("usage.subscription.updated: {e}"),
-            },
-            "git.workspace.changed" => {
-                let Ok(change) = serde_json::from_value::<GitWorkspaceChangedNotice>(data.clone())
-                else {
-                    return;
-                };
-                if Some(&change.project_id) != self.git_project.as_ref() {
-                    return;
-                }
-                let held = self.git.as_ref();
-                let stale = held.is_none_or(|g| !g.loaded || g.revision < change.revision);
-                if stale && (!change.repos.is_empty() || held.is_none_or(|g| !g.loaded)) {
-                    self.read_git(cx);
-                }
-            }
-            "launch.output" => {}
-            t if t.starts_with("launch.") => self.load_launches(cx),
-            _ => {}
+            Err(e) => log::warn!("usage.subscription.updated: {e}"),
         }
     }
 
@@ -359,6 +233,10 @@ impl StatusBar {
                     project_id: draft.project_id.clone(),
                 }
             }
+            TabKey::Diagram(_)
+            | TabKey::LaunchOutput(_)
+            | TabKey::GitDiff(_)
+            | TabKey::PullRequest(_) => return None,
         };
         let state = workspace.read(cx).composer.read(cx).state().clone();
         let model = state.read(cx).view(&target)?.resolution.model()?;
@@ -397,8 +275,9 @@ impl StatusBar {
         )
     }
 
-    fn git_chip(&self) -> Option<AnyElement> {
-        let snapshot = self.git.as_ref()?;
+    fn git_chip(&self, cx: &App) -> Option<AnyElement> {
+        let git = self.store.read(cx).git.read(cx);
+        let snapshot = git.snapshot()?;
         let repo = snapshot.summaries.first()?;
         let branch = repo
             .current_branch
@@ -461,12 +340,9 @@ impl StatusBar {
     }
 
     fn launches_chip(&self, cx: &App) -> Option<AnyElement> {
-        let project = self.store.read(cx).selected_project.clone()?;
-        let active = self
-            .launches
-            .iter()
-            .filter(|l| l.active && l.project_id.as_deref() == Some(project.as_str()))
-            .count();
+        let store = self.store.read(cx);
+        let project = store.selected_project.as_deref()?;
+        let active = store.launches.read(cx).running_count(project);
         (active > 0).then(|| {
             let noun = if active == 1 { "launch" } else { "launches" };
             chip("status-launches")
@@ -809,12 +685,10 @@ impl StatusBar {
 
     fn daemon_popover(&self, phone: bool, cx: &mut Context<Self>) -> AnyElement {
         let store = self.store.read(cx);
-        let (tone, summary) = match &store.connection {
-            Connection::Connected => (Tone::Success, "Connected"),
-            _ if store.daemon_exit.is_some() => (Tone::Destructive, "Stopped"),
-            Connection::Connecting => (Tone::Info, "Connecting"),
-            Connection::Disconnected(_) => (Tone::Warning, "Offline"),
-        };
+        let health = store.health();
+        let (tone, summary) = (health.tone(), health.summary());
+        let owned = store.owns_daemon();
+        let daemon_home = store.daemon.home.clone();
         let open = self.open == Some(Pop::Daemon);
         let trigger = div()
             .id("status-daemon-tip")
@@ -855,33 +729,38 @@ impl StatusBar {
                 }
             });
             let home = status.map(|s| s.storage.home.clone());
-            panel(rems(16.)).child(header("Nerve daemon", None)).child(
-                body().child(
-                    v_flex()
-                        .px_1p5()
-                        .py_0p5()
-                        .gap_1()
-                        .child(property(
-                            "Version",
-                            version,
-                            outdated.filter(|o| *o).map(|_| Tone::Warning),
-                            false,
-                        ))
-                        .child(property("Uptime", uptime, None, false))
-                        .child(property(
-                            "Index",
-                            index.map(|(l, _)| l.to_string()),
-                            index.map(|(_, t)| t),
-                            false,
-                        ))
-                        .child(
-                            div()
-                                .id("status-data-dir")
-                                .when_some(home.clone(), |el, home| el.tooltip(Tooltip::text(home)))
-                                .child(property("Data dir", home, None, true)),
-                        ),
-                ),
-            )
+            panel(rems(16.))
+                .child(header("Nerve daemon", None))
+                .child(
+                    body().child(
+                        v_flex()
+                            .px_1p5()
+                            .py_0p5()
+                            .gap_1()
+                            .child(property(
+                                "Version",
+                                version,
+                                outdated.filter(|o| *o).map(|_| Tone::Warning),
+                                false,
+                            ))
+                            .child(property("Uptime", uptime, None, false))
+                            .child(property(
+                                "Index",
+                                index.map(|(l, _)| l.to_string()),
+                                index.map(|(_, t)| t),
+                                false,
+                            ))
+                            .child(
+                                div()
+                                    .id("status-data-dir")
+                                    .when_some(home.clone(), |el, home| {
+                                        el.tooltip(Tooltip::text(home))
+                                    })
+                                    .child(property("Data dir", home, None, true)),
+                            ),
+                    ),
+                )
+                .child(self.daemon_actions(owned, daemon_home.clone(), cx))
         });
         Popover::new("status-daemon-popover", trigger)
             .placement(PopoverPlacement::AboveEnd)
@@ -889,6 +768,50 @@ impl StatusBar {
             .when_some(panel, |p, panel| p.content(panel))
             .on_dismiss(self.dismiss(cx))
             .into_any_element()
+    }
+
+    /// Restart (a daemon this app started), logs and crash reports.
+    fn daemon_actions(
+        &self,
+        owned: bool,
+        home: std::path::PathBuf,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let logs = home.join("logs");
+        let crashes = home.join("crashes");
+        let has_crashes = crashes.is_dir();
+        h_flex()
+            .px_1p5()
+            .pt_1()
+            .gap_1()
+            .flex_wrap()
+            .when(owned, |el| {
+                el.child(
+                    Button::new("status-daemon-restart", "Restart")
+                        .icon(IconName::RotateCcw)
+                        .size(ControlSize::Compact)
+                        .style(ButtonStyle::Outlined)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.open = None;
+                            this.store.update(cx, |s, _| s.restart_daemon());
+                            cx.notify();
+                        })),
+                )
+            })
+            .child(
+                Button::new("status-daemon-logs", "Logs")
+                    .size(ControlSize::Compact)
+                    .style(ButtonStyle::Outlined)
+                    .on_click(move |_, _, cx| cx.open_with_system(&logs)),
+            )
+            .when(has_crashes, |el| {
+                el.child(
+                    Button::new("status-daemon-crashes", "Crash reports")
+                        .size(ControlSize::Compact)
+                        .style(ButtonStyle::Outlined)
+                        .on_click(move |_, _, cx| cx.open_with_system(&crashes)),
+                )
+            })
     }
 
     fn dock_open(&self, side: DockSide, cx: &App) -> bool {
@@ -954,7 +877,7 @@ impl Render for StatusBar {
             .gap_0p5()
             .child(self.dock_toggle(DockSide::Left, cx))
             .children(self.project_chip(phone, cx))
-            .when(!phone, |el| el.children(self.git_chip()))
+            .when(!phone, |el| el.children(self.git_chip(cx)))
             .children(self.launches_chip(cx))
             .children(self.approvals_chip(cx))
             .children(self.fork_status(cx));
@@ -998,16 +921,6 @@ fn chip(id: &'static str) -> gpui::Stateful<gpui::Div> {
         .gap_1p5()
         .rounded(radius::SM)
         .whitespace_nowrap()
-}
-
-fn launch_brief(launch: &serde_json::Value) -> LaunchBrief {
-    LaunchBrief {
-        project_id: launch["projectId"].as_str().map(str::to_string),
-        active: matches!(
-            launch["status"].as_str(),
-            Some("starting" | "running" | "ready" | "stopping")
-        ),
-    }
 }
 
 fn change_count_label(n: u64) -> String {

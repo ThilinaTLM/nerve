@@ -64,7 +64,6 @@ let {
   externalDropHint = false,
   pendingDelete,
   deleteDescription,
-  deleteLabel,
   pendingReplace,
   cutPaths,
   pendingPaths = new Set(),
@@ -123,7 +122,6 @@ let {
   externalDropHint?: boolean;
   pendingDelete?: readonly FilesystemProjectEntry[];
   deleteDescription?: string;
-  deleteLabel: string;
   /** Server message listing what dropped files would overwrite. */
   pendingReplace?: string;
   /** Paths on the cut clipboard; they recede until pasted. */
@@ -486,9 +484,9 @@ function closeFilter(): void {
 
 <ConfirmDialog
   open={Boolean(pendingDelete?.length)}
-  title={deleteLabel === "Delete" ? "Delete permanently?" : "Move to trash?"}
+  title="Move to trash?"
   description={deleteDescription}
-  confirmLabel={deleteLabel === "Delete" ? "Delete" : "Move to Trash"}
+  confirmLabel="Move to Trash"
   destructive
   onConfirm={onConfirmDelete}
   onOpenChange={(open) => {

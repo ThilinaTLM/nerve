@@ -240,7 +240,7 @@ export function buildFileExplorerMenu(
     },
     { type: "separator" },
     {
-      label: nativeActions ? "Move to trash" : "Delete",
+      label: "Move to trash",
       icon: icons.trash,
       shortcut: shortcuts?.delete,
       destructive: true,
@@ -280,7 +280,7 @@ export function buildFileExplorerSelectionMenu(
     { label: "Copy paths", icon: icons.copy, onSelect: actions.copyPaths },
     { type: "separator" },
     {
-      label: nativeActions ? "Move to trash" : "Delete",
+      label: "Move to trash",
       icon: icons.trash,
       shortcut: shortcuts?.delete,
       destructive: true,

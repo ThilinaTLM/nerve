@@ -17,24 +17,30 @@ macro_rules! secondary {
 pub mod assets;
 pub mod color;
 pub mod components;
+pub mod file_icon;
+mod file_icon_data;
 pub mod focus;
 pub mod icon;
 pub mod label;
+pub mod media;
 pub mod motion;
 pub mod provider_icon;
 pub mod selection;
 pub mod style;
 pub mod text_area;
+pub mod text_atoms;
 pub mod text_units;
 pub mod theme;
 pub mod window_frame;
 
 pub use assets::{Assets, init_text_rendering_env, load_fonts};
+pub use file_icon::{FileIcon, file_icon};
 pub use icon::{Icon, IconName, Spinner};
 pub use label::{Label, TextColor};
 pub use provider_icon::provider_icon;
 pub use style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, v_flex};
 pub use text_area::{NavKey, TextArea, TextAreaEvent};
+pub use text_atoms::{Atom, AtomRecognizer};
 pub use theme::{ActiveTheme, Theme, ThemeId, Tone, set_theme};
 
 /// Everything a view usually needs.

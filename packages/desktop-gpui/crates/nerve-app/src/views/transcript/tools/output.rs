@@ -361,6 +361,26 @@ fn ansi_run(len: usize, style: &AnsiStyle, c: &Colors) -> TextRun {
     }
 }
 
+/// One line of process output as styled text: ANSI escapes become runs in
+/// the themed palette, and `tone` replaces the default text colour (stderr,
+/// warnings). For views that draw output a line at a time (the log view).
+pub fn terminal_line(
+    text: &str,
+    tone: Option<Hsla>,
+    colors: &Colors,
+) -> (SharedString, Vec<TextRun>) {
+    let parsed = ansi::parse(text);
+    let mut runs = terminal_runs(&parsed, colors);
+    if let Some(tone) = tone {
+        for run in &mut runs {
+            if run.color == colors.syntax.plain {
+                run.color = tone;
+            }
+        }
+    }
+    (SharedString::from(parsed.text), runs)
+}
+
 fn terminal_runs(parsed: &ansi::AnsiText, c: &Colors) -> Vec<TextRun> {
     let plain = AnsiStyle::default();
     let mut runs = Vec::with_capacity(parsed.spans.len() * 2 + 1);

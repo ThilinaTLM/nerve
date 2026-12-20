@@ -184,15 +184,26 @@ impl MarkdownDoc {
             .v_flex()
             .w_full()
             .min_w_0()
-            .text_role(TextRole::Body)
-            .text_color(c.text.default)
+            .map(|el| {
+                if options.thinking {
+                    el.text_size(render::THINKING_SIZE)
+                        .line_height(render::THINKING_LINE)
+                        .text_color(render::thinking_ink(cx))
+                } else {
+                    el.text_role(TextRole::Body).text_color(c.text.default)
+                }
+            })
             .when(!all.is_empty(), |el| {
                 el.child(render::column(&all, walk, render::Gaps::Document))
             })
             .when(caret_below, |el| {
                 el.child(
                     div()
-                        .h(TextRole::Body.line_height())
+                        .h(if options.thinking {
+                            render::THINKING_LINE
+                        } else {
+                            TextRole::Body.line_height()
+                        })
                         .flex()
                         .items_center()
                         .child(decor::caret()),

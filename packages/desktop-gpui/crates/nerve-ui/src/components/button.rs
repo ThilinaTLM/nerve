@@ -8,6 +8,7 @@ use gpui::{
     Toggled, Window, div, px,
 };
 
+use crate::components::Tooltip;
 use crate::icon::{Icon, IconName};
 use crate::label::TextColor;
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole, radius};
@@ -146,6 +147,7 @@ pub struct ButtonLike {
     highlighted: bool,
     reveal_group: Option<SharedString>,
     focus_handle: Option<FocusHandle>,
+    tooltip: Option<(SharedString, Option<SharedString>)>,
     on_click: Option<ClickHandler>,
     children: Vec<AnyElement>,
 }
@@ -174,9 +176,20 @@ impl ButtonLike {
             highlighted: false,
             reveal_group: None,
             focus_handle: None,
+            tooltip: None,
             on_click: None,
             children: Vec::new(),
         }
+    }
+
+    /// A tooltip on hover, with an optional keyboard shortcut ("F", "Ctrl+0").
+    pub fn tooltip(
+        mut self,
+        text: impl Into<SharedString>,
+        shortcut: Option<SharedString>,
+    ) -> Self {
+        self.tooltip = Some((text.into(), shortcut));
+        self
     }
 
     pub fn role(mut self, role: Role) -> Self {
@@ -363,6 +376,9 @@ impl RenderOnce for ButtonLike {
                     .group_hover(group, |st| st.opacity(1.))
                     .when(!self.disabled, |el| el.focus(|st| st.opacity(1.)))
             })
+            .when_some(self.tooltip, |el, (text, shortcut)| {
+                el.tooltip(Tooltip::with_shortcut(text, shortcut))
+            })
             .when(self.disabled, |el| el.cursor_not_allowed())
             .when(!self.disabled, |el| {
                 let (hover, active) = (s.hover, s.active);
@@ -496,6 +512,13 @@ impl IconButton {
 
     pub fn icon_size(mut self, size: IconSize) -> Self {
         self.icon_size = Some(size);
+        self
+    }
+
+    /// Shows the accessible name as a tooltip, with an optional shortcut.
+    pub fn tooltip(mut self, shortcut: Option<SharedString>) -> Self {
+        let name = self.base.name.clone();
+        self.base = self.base.tooltip(name, shortcut);
         self
     }
 

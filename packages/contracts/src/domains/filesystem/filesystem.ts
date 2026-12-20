@@ -190,7 +190,7 @@ export type FilesystemProjectEntryResponse = z.infer<
 
 export const FILESYSTEM_PROJECT_DELETE_MAX_PATHS = 1_000;
 
-/** Permanently delete entries (for clients without an OS trash bridge). */
+/** Permanently delete entries. */
 export const filesystemProjectEntriesDeleteRequestSchema = z.object({
   projectId: z.string().min(1),
   paths: z
@@ -206,6 +206,25 @@ export const filesystemProjectEntriesDeleteResponseSchema = z.object({
 });
 export type FilesystemProjectEntriesDeleteResponse = z.infer<
   typeof filesystemProjectEntriesDeleteResponseSchema
+>;
+
+/** Moves entries to the daemon host's OS trash (recoverable there). */
+export const filesystemProjectEntriesTrashRequestSchema = z.object({
+  projectId: z.string().min(1),
+  paths: z
+    .array(projectRelativePathSchema)
+    .min(1)
+    .max(FILESYSTEM_PROJECT_DELETE_MAX_PATHS),
+});
+export type FilesystemProjectEntriesTrashRequest = z.infer<
+  typeof filesystemProjectEntriesTrashRequestSchema
+>;
+export const filesystemProjectEntriesTrashResponseSchema = z.object({
+  /** Paths moved to the trash; missing paths are skipped. */
+  deleted: z.array(z.string()),
+});
+export type FilesystemProjectEntriesTrashResponse = z.infer<
+  typeof filesystemProjectEntriesTrashResponseSchema
 >;
 
 /** Fuzzy project path search (quick open). Respects ignore rules. */

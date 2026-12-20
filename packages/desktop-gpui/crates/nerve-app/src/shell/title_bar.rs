@@ -24,6 +24,7 @@ use nerve_ui::style::TITLE_BAR_HEIGHT;
 use super::workspace::{MenuKind, Workspace};
 use crate::activity::Indicator;
 use crate::projects::{ProjectItem, project_key, quick_items, tilde_path};
+use crate::views::launchpad::ProjectAvatar;
 
 /// The prefix of the picker row that opens a typed path.
 const OPEN_PATH: &str = "open-path:";
@@ -46,7 +47,7 @@ fn picker_glyph(indicator: Indicator) -> Option<PickerGlyph> {
         Indicator::NeedsUser => PickerGlyph::Icon(IconName::Bell, Tone::Warning.into()),
         Indicator::Error => PickerGlyph::Icon(IconName::TriangleAlert, Tone::Destructive.into()),
         Indicator::Aborted => PickerGlyph::Icon(IconName::CircleDot, Tone::Destructive.into()),
-        Indicator::Running => PickerGlyph::Spinner(Tone::Info.into()),
+        Indicator::Running => PickerGlyph::PulseDot(Tone::Info),
         Indicator::AwaitingAsync => PickerGlyph::Dot(Tone::Info),
         Indicator::ResultReady => PickerGlyph::Dot(Tone::Success),
         Indicator::Completed | Indicator::Idle => return None,
@@ -181,8 +182,13 @@ impl Workspace {
             .project_items()
             .into_iter()
             .map(|item| {
+                let (avatar_id, avatar_name) = (item.project.id.clone(), item.project.name.clone());
                 let mut row = PickerItem::new(item.project.id.clone(), item.project.name.clone())
                     .monogram(monogram(&item.project.name))
+                    .tile(move |size, _| {
+                        ProjectAvatar::new(avatar_id.clone(), avatar_name.clone(), size)
+                            .into_any_element()
+                    })
                     .keyword(item.project.directory.clone())
                     .checked(selected.as_deref() == Some(item.key.as_str()));
                 if let Some(glyph) = picker_glyph(item.indicator) {

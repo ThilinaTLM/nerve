@@ -1,0 +1,344 @@
+//! `LogView`: a terminal-style view of a [`LogWindow`], after the web's
+//! `LogView` (`ui-kit/…/log-view/log-view.svelte`). A `uniform_list` of
+//! one-line rows (lines are clipped, not wrapped: the list needs one row
+//! height) with ANSI colours from the transcript's output parser, the shared
+//! scrollbar, and the web's follow rules:
+//!
+//! - it follows new output while the reader is at the end;
+//! - a wheel scroll up (or dragging the scrollbar away) stops following,
+//!   reaching the end again resumes it;
+//! - near the top it loads earlier output, keeping the reader's place;
+//! - a floating button jumps to the latest output.
+//!
+//! The view does not own the window: the host creates it (and chooses when
+//! it is active), so a command's output tab can reuse the view with another
+//! [`LogSource`].
+
+mod rows;
+mod window;
+
+use gpui::{
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Render,
+    ScrollEvent, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    UniformListScrollHandle, Window, div, px, rems, uniform_list,
+};
+use nerve_ui::components::log_window::{LogLevel, LogLine};
+use nerve_ui::components::{
+    Button, ButtonStyle, FloatingLayer, FloatingNotice, FloatingToolbar, FloatingToolbarButton,
+    FloatingToolbarGroup, ScrollbarExt,
+};
+use nerve_ui::prelude::*;
+
+pub use self::rows::{Row, RowMap};
+pub use self::window::{LogEvent, LogFuture, LogSource, LogWindow};
+use super::transcript::terminal_line;
+
+/// Terminal rows (`--terminal-line-height`, as tool output).
+const ROW_HEIGHT: gpui::Rems = rems(1.0625);
+/// How close to the end counts as being at the end.
+const END_THRESHOLD: Pixels = px(24.);
+/// Within this distance of the top, earlier output loads.
+const TOP_THRESHOLD: Pixels = px(48.);
+
+pub struct LogView {
+    id: SharedString,
+    logs: Entity<LogWindow>,
+    /// Shown above the first line once the start of the output is loaded.
+    command: Option<SharedString>,
+    empty_label: SharedString,
+    scroll: UniformListScrollHandle,
+    /// The reader's intent to follow new output. Only a user scroll away from
+    /// the end clears it.
+    pinned: bool,
+    seen_revision: u64,
+    _events: Subscription,
+}
+
+impl LogView {
+    pub fn new(
+        id: impl Into<SharedString>,
+        logs: Entity<LogWindow>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let events = cx.subscribe(&logs, |this, _, event: &LogEvent, cx| {
+            if let LogEvent::Prepended { added } = *event
+                && !this.pinned
+            {
+                let start = this.row_map(cx).line_start();
+                this.scroll
+                    .scroll_to_item_strict(start + added, ScrollStrategy::Top);
+            }
+            cx.notify();
+        });
+        cx.observe(&logs, |_, _, cx| cx.notify()).detach();
+        Self {
+            id: id.into(),
+            logs,
+            command: None,
+            empty_label: "No output yet.".into(),
+            scroll: UniformListScrollHandle::new(),
+            pinned: true,
+            seen_revision: 0,
+            _events: events,
+        }
+    }
+
+    /// The command shown above the first line.
+    pub fn command(mut self, command: impl Into<SharedString>) -> Self {
+        self.command = Some(command.into());
+        self
+    }
+
+    pub fn set_command(&mut self, command: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.command != command {
+            self.command = command;
+            cx.notify();
+        }
+    }
+
+    pub fn empty_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.empty_label = label.into();
+        self
+    }
+
+    fn row_map(&self, cx: &gpui::App) -> RowMap {
+        let logs = self.logs.read(cx);
+        RowMap {
+            retention: !logs.state().has_more_before() && logs.state().truncated,
+            command: !logs.state().has_more_before() && self.command.is_some(),
+            empty: logs.state().is_empty() && logs.error().is_none(),
+            lines: logs.state().len(),
+            error: logs.error().is_some(),
+        }
+    }
+
+    fn jump_to_latest(&mut self, cx: &mut Context<Self>) {
+        self.pinned = true;
+        self.logs.update(cx, |logs, cx| logs.jump_to_latest(cx));
+        self.scroll.scroll_to_bottom();
+        cx.notify();
+    }
+
+    /// Distance of the viewport's end from the content's end.
+    fn distance_from_end(&self) -> Pixels {
+        let state = self.scroll.0.borrow();
+        let max = state.base_handle.max_offset().y;
+        let offset = -state.base_handle.offset().y;
+        (max - offset).max(px(0.))
+    }
+
+    /// Re-reads the scroll position: reaching the end resumes following, a
+    /// scroll away that no wheel reported (the scrollbar) stops it.
+    fn track_scroll(&mut self, cx: &mut Context<Self>) {
+        let revision = self.logs.read(cx).revision();
+        let (laid_out, pending_scroll, max) = {
+            let state = self.scroll.0.borrow();
+            (
+                state.last_item_size.is_some(),
+                state.deferred_scroll_to_item.is_some(),
+                state.base_handle.max_offset().y,
+            )
+        };
+        if revision != self.seen_revision {
+            self.seen_revision = revision;
+            if self.pinned && self.logs.read(cx).state().following {
+                self.scroll.scroll_to_bottom();
+            }
+        } else if laid_out && !pending_scroll {
+            let at_end = max <= px(0.) || self.distance_from_end() <= END_THRESHOLD;
+            if at_end {
+                self.pinned = true;
+            } else if self.pinned && self.logs.read(cx).state().following {
+                self.pinned = false;
+            }
+        }
+        let pinned = self.pinned;
+        self.logs.update(cx, |logs, cx| logs.hold(!pinned, cx));
+    }
+
+    /// Loads earlier output while the reader is near the top, or the lines
+    /// do not fill the viewport.
+    fn load_earlier_if_near_top(&mut self, cx: &mut Context<Self>) {
+        let (laid_out, max, offset) = {
+            let state = self.scroll.0.borrow();
+            (
+                state.last_item_size.is_some(),
+                state.base_handle.max_offset().y,
+                -state.base_handle.offset().y,
+            )
+        };
+        let logs = self.logs.read(cx);
+        let can_load = laid_out
+            && logs.state().has_more_before()
+            && logs.earlier_error().is_none()
+            && !logs.loading_earlier()
+            && !logs.loading();
+        if can_load && (max <= TOP_THRESHOLD || offset <= TOP_THRESHOLD) {
+            let logs = self.logs.clone();
+            cx.defer(move |cx| logs.update(cx, |logs, cx| logs.load_earlier(cx)));
+        }
+    }
+
+    fn row(&self, row: Row, cx: &gpui::App) -> AnyElement {
+        let c = cx.theme().colors.clone();
+        let base = div()
+            .h(ROW_HEIGHT)
+            .w_full()
+            .px_3()
+            .overflow_hidden()
+            .whitespace_nowrap();
+        match row {
+            Row::Retention => base
+                .text_color(c.text.muted)
+                .font_family(nerve_ui::style::FONT_SANS)
+                .child("Earlier output is no longer retained.")
+                .into_any_element(),
+            Row::Command => base
+                .text_color(c.text.default)
+                .child(format!("$ {}", self.command.as_deref().unwrap_or_default()))
+                .into_any_element(),
+            Row::Empty => base
+                .text_color(c.text.muted)
+                .child(if self.logs.read(cx).state().loaded {
+                    self.empty_label.clone()
+                } else {
+                    "Loading output…".into()
+                })
+                .into_any_element(),
+            Row::Error => {
+                let logs = self.logs.clone();
+                let message = self.logs.read(cx).error().unwrap_or_default().to_string();
+                base.text_color(c.destructive.fg)
+                    .font_family(nerve_ui::style::FONT_SANS)
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .child(SharedString::from(format!(
+                                "Could not load output: {message}"
+                            )))
+                            .child(
+                                Button::new("log-retry", "Retry")
+                                    .style(ButtonStyle::Ghost)
+                                    .on_click(move |_, _, cx| {
+                                        logs.update(cx, |logs, cx| logs.jump_to_latest(cx))
+                                    }),
+                            ),
+                    )
+                    .into_any_element()
+            }
+            Row::Line(ix) => {
+                let Some(line) = self.logs.read(cx).state().line(ix) else {
+                    return base.into_any_element();
+                };
+                let (text, runs) = terminal_line(&line.text, tone(line, &c), &c);
+                base.child(gpui::StyledText::new(text).with_runs(runs))
+                    .into_any_element()
+            }
+        }
+    }
+}
+
+/// The colour of a line without ANSI colours: stderr and errors are red,
+/// warnings amber.
+fn tone(line: &LogLine, c: &nerve_ui::theme::Colors) -> Option<gpui::Hsla> {
+    if line.is_error() {
+        Some(c.destructive.fg)
+    } else if line.level == Some(LogLevel::Warn) {
+        Some(c.warning.fg)
+    } else {
+        None
+    }
+}
+
+impl Render for LogView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.track_scroll(cx);
+        self.load_earlier_if_near_top(cx);
+        let c = cx.theme().colors.clone();
+        let map = self.row_map(cx);
+        let logs = self.logs.read(cx);
+        let following = logs.state().following;
+        let loading_earlier = logs.loading_earlier();
+        let earlier_error = logs.earlier_error().map(str::to_string);
+        let row_height = ROW_HEIGHT * _window.rem_size();
+
+        let list = uniform_list(
+            SharedString::from(format!("{}-rows", self.id)),
+            map.count(),
+            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                range.map(|ix| this.row(map.at(ix), cx)).collect::<Vec<_>>()
+            }),
+        )
+        .track_scroll(&self.scroll)
+        .size_full()
+        .py_3()
+        .text_role(TextRole::Code)
+        .font_mono();
+
+        let mut layer = FloatingLayer::new();
+        if loading_earlier {
+            layer = layer.bottom_start(FloatingNotice::new(
+                "log-earlier",
+                "Loading earlier output…",
+            ));
+        }
+        if let Some(message) = earlier_error {
+            let logs = self.logs.clone();
+            layer = layer.bottom_start(
+                FloatingNotice::new(
+                    "log-earlier-error",
+                    format!("Could not load earlier output: {message}"),
+                )
+                .warning()
+                .action(
+                    Button::new("log-earlier-retry", "Retry")
+                        .style(ButtonStyle::Ghost)
+                        .on_click(move |_, _, cx| {
+                            logs.update(cx, |logs, cx| logs.load_earlier(cx))
+                        }),
+                ),
+            );
+        }
+        if !self.pinned || !following {
+            let view = cx.entity();
+            layer = layer.bottom_end(
+                FloatingToolbar::new("log-nav", "Output navigation")
+                    .vertical()
+                    .group(
+                        FloatingToolbarGroup::new().child(
+                            FloatingToolbarButton::new("log-latest", "Jump to latest output")
+                                .icon(IconName::ArrowDown)
+                                .on_click(move |_, _, cx| {
+                                    view.update(cx, |this, cx| this.jump_to_latest(cx))
+                                }),
+                        ),
+                    ),
+            );
+        }
+
+        div()
+            .id(self.id.clone())
+            .role(gpui::Role::Log)
+            .aria_label("Output")
+            .relative()
+            .size_full()
+            .min_h_0()
+            .bg(c.surface.well)
+            .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
+                if event.delta.pixel_delta(row_height).y > px(0.) && this.pinned {
+                    this.pinned = false;
+                    cx.notify();
+                }
+            }))
+            .child(list)
+            .vertical_scrollbar(
+                SharedString::from(format!("{}-scrollbar", self.id)),
+                &self.scroll,
+            )
+            .child(layer)
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/mod.rs"]
+mod tests;

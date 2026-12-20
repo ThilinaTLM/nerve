@@ -67,3 +67,20 @@ fn step_skips_unselectable_and_wraps() {
     assert_eq!(step(&[false, false], None, true), None);
     assert_eq!(step(&[], Some(0), true), None);
 }
+
+#[test]
+fn scroll_target_brings_the_group_header_along() {
+    let entries = filter_entries(&sections(), false, "");
+    // [Header, Item, Item, Item]: the first item of a group shows its header.
+    assert_eq!(scroll_target(&entries, 1), 0);
+    assert_eq!(scroll_target(&entries, 2), 2);
+    assert_eq!(scroll_target(&entries, 3), 3);
+    assert_eq!(scroll_target(&entries, 0), 0);
+}
+
+#[test]
+fn virtual_list_height_is_rows_capped() {
+    assert_eq!(virtual_list_height(0, 2., 10.), 0.);
+    assert_eq!(virtual_list_height(3, 2., 10.), 6.);
+    assert_eq!(virtual_list_height(100, 2., 10.), 10.);
+}

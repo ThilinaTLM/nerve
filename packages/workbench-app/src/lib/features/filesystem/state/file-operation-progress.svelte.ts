@@ -33,7 +33,7 @@ export class FileWork {
   constructor(
     private readonly options: {
       projectId: string;
-      kind: "files.copy" | "files.move" | "files.trash" | "files.delete";
+      kind: "files.copy" | "files.move" | "files.trash";
       /** "Copying 3 items", "Moving “a.ts”". */
       title: string;
       total: number;

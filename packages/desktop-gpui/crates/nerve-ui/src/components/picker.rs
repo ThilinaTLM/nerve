@@ -4,21 +4,24 @@
 //! delegate: the owner sets sections of [`PickerItem`]s and subscribes to
 //! [`PickerEvent`].
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, ElementId, Entity, EventEmitter, FocusHandle,
     Focusable, FontWeight, HighlightStyle, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Rems, Render, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, Subscription, Window, div,
-    prelude::FluentBuilder, rems, svg,
+    ParentElement, Rems, Render, RenderOnce, Role, ScrollHandle, ScrollStrategy, SharedString,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, UniformListScrollHandle, Window,
+    div, prelude::FluentBuilder, px, rems, svg, uniform_list,
 };
 
 use crate::components::{
-    BUTTON_GROUP, ButtonLike, GroupLabel, PanelHeader, Scrollbar, SearchField, StatusDot, Switch,
+    BUTTON_GROUP, Badge, ButtonLike, GroupLabel, PanelHeader, Scrollbar, SearchField, StatusDot,
+    Switch,
 };
-use crate::icon::{Icon, IconName, Spinner};
+use crate::icon::{Icon, IconName};
 use crate::label::{Label, TextColor};
+use crate::motion::Spinner;
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
 use crate::text_area::{NavKey, TextArea, TextAreaEvent};
 use crate::theme::{ActiveTheme, Tone};
@@ -30,8 +33,23 @@ const PANEL_MAX_HEIGHT: f32 = 32.;
 const HEADER_HEIGHT: f32 = 2.;
 const SEARCH_HEIGHT: f32 = 2.25;
 const FOOTER_HEIGHT: f32 = 3.;
+/// A virtualized row (item, header or switch) in rems, plus the 1px gap
+/// the non-virtualized list puts between rows.
+const VIRTUAL_ROW_HEIGHT: f32 = 1.75;
 
 type RenderSlot = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
+
+type BuildTile = dyn Fn(gpui::Rems, &mut App) -> AnyElement + 'static;
+
+/// Builds a row's leading tile at the given size.
+#[derive(Clone)]
+pub struct PickerTile(Rc<BuildTile>);
+
+impl std::fmt::Debug for PickerTile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PickerTile")
+    }
+}
 
 /// One row of a [`Picker`].
 #[derive(Clone, Debug, Default)]
@@ -59,6 +77,8 @@ pub struct PickerItem {
     /// A letter tile instead of the icon (projects); two lines tall when the
     /// row has a description.
     pub monogram: Option<SharedString>,
+    /// A caller-built tile (project icon) instead of the monogram tile.
+    pub tile: Option<PickerTile>,
     /// A status glyph after the label.
     pub glyph: Option<PickerGlyph>,
     /// Extra searched text (not shown), e.g. a path.
@@ -67,14 +87,19 @@ pub struct PickerItem {
     pub description_color: Option<TextColor>,
     /// Render the description in the monospace face (paths).
     pub description_mono: bool,
+    /// A spinner in place of the icon: work on this row is in progress.
+    pub busy: bool,
+    /// A small chip after the label (e.g. "base").
+    pub tag: Option<(SharedString, Tone)>,
 }
 
 /// A small status glyph in a picker row.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PickerGlyph {
     Icon(IconName, TextColor),
-    Spinner(TextColor),
     Dot(Tone),
+    /// A dot fading in and out: work in progress.
+    PulseDot(Tone),
 }
 
 impl PickerGlyph {
@@ -84,11 +109,11 @@ impl PickerGlyph {
                 .size(IconSize::XSmall)
                 .color(color)
                 .into_any_element(),
-            PickerGlyph::Spinner(color) => Spinner::new()
-                .size(IconSize::XSmall)
-                .color(color)
-                .into_any_element(),
             PickerGlyph::Dot(tone) => StatusDot::new(tone).into_any_element(),
+            PickerGlyph::PulseDot(tone) => StatusDot::new(tone)
+                .size(rems(0.5))
+                .pulse(true)
+                .into_any_element(),
         }
     }
 }
@@ -155,6 +180,13 @@ impl PickerItem {
         self
     }
 
+    /// A caller-built tile in place of the monogram tile; it receives the
+    /// size the row wants.
+    pub fn tile(mut self, build: impl Fn(gpui::Rems, &mut App) -> AnyElement + 'static) -> Self {
+        self.tile = Some(PickerTile(Rc::new(build)));
+        self
+    }
+
     pub fn glyph(mut self, glyph: PickerGlyph) -> Self {
         self.glyph = Some(glyph);
         self
@@ -173,6 +205,18 @@ impl PickerItem {
 
     pub fn description_mono(mut self) -> Self {
         self.description_mono = true;
+        self
+    }
+
+    /// A spinner in place of the icon.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
+    }
+
+    /// A [`Badge`] chip after the label.
+    pub fn tag(mut self, label: impl Into<SharedString>, tone: Tone) -> Self {
+        self.tag = Some((label.into(), tone));
         self
     }
 
@@ -298,6 +342,20 @@ fn step(selectable: &[bool], from: Option<usize>, forward: bool) -> Option<usize
         .find(|&ix| selectable[ix])
 }
 
+/// The entry to scroll to so the highlighted row is visible: the first row
+/// of a group brings its header along.
+fn scroll_target(entries: &[Entry], ix: usize) -> usize {
+    match ix.checked_sub(1).and_then(|prev| entries.get(prev)) {
+        Some(Entry::Header(_)) => ix - 1,
+        _ => ix,
+    }
+}
+
+/// The virtualized list's height in rems: every entry is one row, capped.
+fn virtual_list_height(entries: usize, row: f32, max: f32) -> f32 {
+    (entries as f32 * row).min(max)
+}
+
 /// A searchable list of grouped rows for a popover. Up/Down move the
 /// highlight past disabled rows, Enter confirms, Escape dismisses, typing
 /// filters (case-insensitive, label and secondary text). Mouse hover moves
@@ -338,6 +396,9 @@ pub struct Picker {
     /// The highlight was moved with the keyboard (outlined), not the mouse.
     keyboard_highlight: bool,
     scroll: ScrollHandle,
+    /// Opt-in: render the rows in a `uniform_list` (see [`Picker::virtualized`]).
+    virtualized: bool,
+    uniform: UniformListScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -369,6 +430,8 @@ impl Picker {
             highlighted: None,
             keyboard_highlight: false,
             scroll: ScrollHandle::new(),
+            virtualized: false,
+            uniform: UniformListScrollHandle::new(),
             _subscriptions: Vec::new(),
         }
     }
@@ -422,6 +485,14 @@ impl Picker {
         self
     }
 
+    /// Renders only the visible rows, for long lists (branches, files).
+    /// Every row (item, group header, switch) gets one fixed height, so
+    /// items must be single-line: no description, detail or two-line tile.
+    pub fn virtualized(mut self, virtualized: bool) -> Self {
+        self.virtualized = virtualized;
+        self
+    }
+
     /// Adds a single-line search field that filters the rows and owns the
     /// keyboard focus.
     pub fn searchable(
@@ -446,6 +517,11 @@ impl Picker {
         self.sections = sections;
         self.refilter(false);
         cx.notify();
+    }
+
+    /// The text shown when nothing matches.
+    pub fn set_empty_text(&mut self, text: impl Into<SharedString>) {
+        self.empty_text = text.into();
     }
 
     pub fn set_switch(&mut self, switch: Option<PickerSwitch>, cx: &mut Context<Self>) {
@@ -527,6 +603,16 @@ impl Picker {
         if let Some(ix) = self.highlighted
             && kept != Some(ix)
         {
+            self.scroll_to(ix);
+        }
+    }
+
+    /// Scrolls entry `ix` into view.
+    fn scroll_to(&self, ix: usize) {
+        if self.virtualized {
+            self.uniform
+                .scroll_to_item(scroll_target(&self.entries, ix), ScrollStrategy::Nearest);
+        } else {
             self.scroll.scroll_to_item(ix);
         }
     }
@@ -535,7 +621,7 @@ impl Picker {
         if let Some(ix) = step(&self.selectable(), self.highlighted, forward) {
             self.highlighted = Some(ix);
             self.keyboard_highlight = true;
-            self.scroll.scroll_to_item(ix);
+            self.scroll_to(ix);
             cx.notify();
         }
     }
@@ -657,6 +743,37 @@ impl Picker {
             .into_any_element()
     }
 
+    /// One list row. Virtualized rows are wrapped to a fixed height.
+    fn render_entry(&self, ix: usize, entry: Entry, cx: &mut Context<Self>) -> AnyElement {
+        let row = match entry {
+            Entry::Switch => self.render_switch(ix, cx),
+            Entry::Header(section) => {
+                let section = &self.sections[section];
+                let mut label = GroupLabel::new(section.title.clone().unwrap_or_default()).dense();
+                if let Some(icon) = section.icon {
+                    label = label.icon(icon);
+                }
+                let first = ix == 0;
+                div()
+                    .when(!first && !self.virtualized, |el| el.pt_2())
+                    .when(self.virtualized, |el| el.h_full().flex().items_end())
+                    .child(label)
+                    .into_any_element()
+            }
+            Entry::Item { section, item } => self.render_item(ix, section, item, cx),
+        };
+        if self.virtualized {
+            div()
+                .h(rems(VIRTUAL_ROW_HEIGHT + 1. / 16.))
+                .pb(px(1.))
+                .overflow_hidden()
+                .child(row)
+                .into_any_element()
+        } else {
+            row
+        }
+    }
+
     fn hover(&mut self, ix: usize, cx: &mut Context<Self>) {
         if (self.highlighted != Some(ix) || self.keyboard_highlight)
             && self.selectable().get(ix) == Some(&true)
@@ -674,6 +791,7 @@ impl Picker {
         item: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let fixed = self.virtualized;
         let row = self.item(section, item);
         let highlighted = self.highlighted == Some(ix);
         let second_line = if row.disabled {
@@ -759,6 +877,9 @@ impl Picker {
                 .when_some(row.secondary.clone(), |el, secondary| {
                     el.child(Label::new(secondary).color(muted).truncate())
                 })
+                .when_some(row.tag.clone(), |el, (label, tone)| {
+                    el.child(Badge::new(label).tone(tone))
+                })
                 .into_any_element(),
         };
 
@@ -771,6 +892,9 @@ impl Picker {
             .children(leading)
             .when_some(row.monogram.clone(), |el, text| {
                 let size = if two_lines { rems(1.75) } else { rems(1.) };
+                if let Some(tile) = &row.tile {
+                    return el.child((tile.0)(size, cx));
+                }
                 el.child(
                     div()
                         .flex_none()
@@ -793,7 +917,7 @@ impl Picker {
                 )
             })
             .when(row.monogram.is_none(), |el| {
-                el.when_some(row.icon, |el, icon| {
+                el.when(row.icon.is_some() || row.busy, |el| {
                     // Centred on the first line of text.
                     el.child(
                         div()
@@ -801,7 +925,16 @@ impl Picker {
                             .h(TextRole::Ui.line_height())
                             .flex()
                             .items_center()
-                            .child(Icon::new(icon).size(IconSize::Medium).color(muted)),
+                            .child(match (row.busy, row.icon) {
+                                (false, Some(icon)) => Icon::new(icon)
+                                    .size(IconSize::Medium)
+                                    .color(muted)
+                                    .into_any_element(),
+                                _ => Spinner::new()
+                                    .size(IconSize::Medium)
+                                    .color(muted)
+                                    .into_any_element(),
+                            }),
                     )
                 })
             })
@@ -848,7 +981,7 @@ impl Picker {
         )
         .role(role)
         .size(ControlSize::Large)
-        .auto_height()
+        .when(!fixed, |b| b.auto_height())
         .full_width()
         // Checked rows carry the selection tint, as in the web app.
         .selected(row.checked && !row.disabled)
@@ -881,33 +1014,18 @@ impl Render for Picker {
             .iter()
             .filter(|entry| matches!(entry, Entry::Item { .. }))
             .count();
+        let entries = self.entries.clone();
+        let virtualized = self.virtualized;
         // Rows of a section sit 1px apart; sections are 8px apart.
-        let mut rows: Vec<AnyElement> = Vec::new();
-        for (ix, entry) in self.entries.clone().into_iter().enumerate() {
-            let row = match entry {
-                Entry::Switch => self.render_switch(ix, cx),
-                Entry::Header(section) => {
-                    let section = &self.sections[section];
-                    let mut label =
-                        GroupLabel::new(section.title.clone().unwrap_or_default()).dense();
-                    if let Some(icon) = section.icon {
-                        label = label.icon(icon);
-                    }
-                    let first = ix == 0;
-                    div()
-                        .when(!first, |el| el.pt_2())
-                        .child(label)
-                        .into_any_element()
-                }
-                Entry::Item { .. } => {
-                    let Entry::Item { section, item } = entry else {
-                        unreachable!()
-                    };
-                    self.render_item(ix, section, item, cx)
-                }
-            };
-            rows.push(row);
-        }
+        let rows: Vec<AnyElement> = if virtualized {
+            Vec::new()
+        } else {
+            entries
+                .iter()
+                .enumerate()
+                .map(|(ix, entry)| self.render_entry(ix, *entry, cx))
+                .collect()
+        };
         let header_actions = self.header_actions.clone().map(|render| render(window, cx));
         let footer = self.footer.clone().map(|render| render(window, cx));
         let has_header = self.title.is_some();
@@ -950,7 +1068,47 @@ impl Render for Picker {
                         .child(SearchField::new(&search)),
                 )
             })
-            .child(
+            .child(if virtualized {
+                let height = virtual_list_height(
+                    entries.len(),
+                    VIRTUAL_ROW_HEIGHT + 1. / 16.,
+                    list_max.0 - 0.5,
+                );
+                let list = uniform_list(
+                    SharedString::from(format!("{}-list", self.id)),
+                    entries.len(),
+                    cx.processor(|this, range: Range<usize>, _, cx| {
+                        range
+                            .map(|ix| {
+                                let entry = this.entries[ix];
+                                this.render_entry(ix, entry, cx)
+                            })
+                            .collect::<Vec<_>>()
+                    }),
+                )
+                .track_scroll(&self.uniform)
+                .w_full()
+                .h(rems(height));
+                div()
+                    .relative()
+                    .px_2()
+                    .pb_2()
+                    .when(!has_header && self.search.is_none(), |el| el.pt_2())
+                    .child(list)
+                    .when(item_count == 0, |el| {
+                        el.child(
+                            div()
+                                .px_1p5()
+                                .py_1p5()
+                                .child(Label::new(self.empty_text.clone()).color(TextColor::Muted)),
+                        )
+                    })
+                    .child(Scrollbar::new(
+                        SharedString::from(format!("{}-scrollbar", self.id)),
+                        self.uniform.clone(),
+                    ))
+                    .into_any_element()
+            } else {
                 div()
                     .relative()
                     .child(
@@ -974,8 +1132,9 @@ impl Render for Picker {
                     .child(Scrollbar::new(
                         SharedString::from(format!("{}-scrollbar", self.id)),
                         self.scroll.clone(),
-                    )),
-            )
+                    ))
+                    .into_any_element()
+            })
             .when_some(footer, |el, footer| {
                 el.child(
                     div()

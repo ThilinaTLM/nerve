@@ -29,15 +29,16 @@ pub enum TextRole {
     Body,
     /// 16/24px dialog titles and empty states (medium weight).
     Heading,
-    /// 13/19px monospace: code, commands, paths (with `.font_mono()`; the
-    /// web's `pre` at `line-height: 1.45`).
+    /// 12/18px monospace: code, commands, paths (with `.font_mono()`), a
+    /// step below the web's 13px `pre` so code reads quieter than prose.
     Code,
 }
 
 impl TextRole {
     pub const fn size(self) -> Rems {
         match self {
-            TextRole::Caption | TextRole::Ui | TextRole::Code => rems(0.8125),
+            TextRole::Caption | TextRole::Ui => rems(0.8125),
+            TextRole::Code => rems(0.78125),
             TextRole::Body => rems(0.9375),
             TextRole::Heading => rems(1.),
         }
@@ -47,7 +48,7 @@ impl TextRole {
         match self {
             TextRole::Caption => rems(1.125),
             TextRole::Ui => rems(1.25),
-            TextRole::Code => rems(1.1875),
+            TextRole::Code => rems(1.0625),
             TextRole::Body => rems(1.4375),
             TextRole::Heading => rems(1.5),
         }
@@ -63,7 +64,7 @@ pub const MAX_REM_SIZE: f32 = 24.;
 pub const TITLE_BAR_HEIGHT: Rems = rems(3.);
 pub const TAB_BAR_HEIGHT: Rems = rems(2.);
 pub const STATUS_BAR_HEIGHT: Rems = rems(1.375);
-pub const ROW_HEIGHT: Rems = rems(1.375);
+pub const ROW_HEIGHT: Rems = rems(1.25);
 /// Side inset of the transcript and composer, which use the pane's full width.
 pub const CONTENT_INSET: Rems = rems(1.25);
 

@@ -19,6 +19,7 @@ use super::highlight;
 use super::links;
 use super::parse::{Block, BlockKind, Code, Inline, Item, Link, Segment, Style};
 use super::table;
+use crate::mermaid::{self, MermaidCanvas};
 
 // Spacing follows `Markdown.svelte` in rems, so it scales with the UI size.
 // The web's `--spacing` is 0.25rem.
@@ -50,6 +51,26 @@ const CHECKBOX: Rems = rems(0.875);
 const TASK_INDENT: Rems = rems(1.25);
 /// Quote text sits `0.85rem` from its rule.
 const QUOTE_INDENT: Rems = rems(0.85);
+/// Reasoning is a step smaller than prose (14/22px against 15/23px).
+pub const THINKING_SIZE: Rems = rems(0.875);
+pub const THINKING_LINE: Rems = rems(1.375);
+
+/// Reasoning text: the muted foreground, faded further so it recedes behind
+/// the answer.
+pub fn thinking_ink(cx: &App) -> Hsla {
+    let mut color = cx.theme().colors.text.muted;
+    color.a *= 0.8;
+    color
+}
+
+/// One line of the document's text.
+fn text_line(walk: Walk) -> Rems {
+    if walk.thinking {
+        THINKING_LINE
+    } else {
+        TextRole::Body.line_height()
+    }
+}
 
 /// What a walk down the tree carries.
 #[derive(Clone, Copy)]
@@ -165,7 +186,7 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
                 walk.id("md-h", at),
                 &InlineBase {
                     color: if walk.thinking {
-                        c.text.muted
+                        thinking_ink(walk.cx)
                     } else {
                         c.text.default
                     },
@@ -203,13 +224,33 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
     }
 }
 
+/// A Mermaid block's frame on the page (the web's `mermaid-block h-80`).
+const DIAGRAM_HEIGHT: Rems = rems(20.);
+
 fn code_block(code: &Code, at: usize, walk: Walk) -> AnyElement {
+    // A diagram still being streamed shows as code until its fence closes.
+    let is_diagram = code.lang.as_deref().is_some_and(mermaid::is_mermaid);
+    if is_diagram && !walk.open_last {
+        let c = &walk.cx.theme().colors;
+        return div()
+            .w_full()
+            .h(DIAGRAM_HEIGHT)
+            .rounded(radius::SM)
+            .border_1()
+            .border_color(c.border.default)
+            .overflow_hidden()
+            .child(MermaidCanvas::new(
+                walk.id("md-mermaid", at),
+                code.text.clone(),
+            ))
+            .into_any_element();
+    }
     let spans = match (&code.lang, walk.open_last) {
         (Some(lang), false) => highlight::highlighted(&code.text, lang, walk.cx),
         _ => None,
     };
     let label = code.lang.as_deref().map(|lang| {
-        if lang.eq_ignore_ascii_case("mermaid") {
+        if mermaid::is_mermaid(lang) {
             "Diagram".to_string()
         } else {
             lang.to_string()
@@ -225,7 +266,7 @@ fn code_block(code: &Code, at: usize, walk: Walk) -> AnyElement {
 fn list(start: Option<u64>, items: &[Item], at: usize, walk: Walk) -> AnyElement {
     let c = &walk.cx.theme().colors;
     let ink = if walk.thinking {
-        c.text.muted
+        thinking_ink(walk.cx)
     } else {
         InlineBase::body(walk.cx).color
     };
@@ -233,7 +274,7 @@ fn list(start: Option<u64>, items: &[Item], at: usize, walk: Walk) -> AnyElement
     let task_list = items.iter().any(|item| item.checked.is_some());
     // The lead column is one body line tall, so a marker centres on the
     // item's first line.
-    let line = TextRole::Body.line_height();
+    let line = text_line(walk);
     div()
         .v_flex()
         .w_full()
@@ -395,7 +436,7 @@ fn prose<'a>(inline: &'a Inline, walk: Walk) -> (Cow<'a, Inline>, InlineBase) {
     if !walk.thinking {
         return (Cow::Borrowed(inline), InlineBase::body(walk.cx));
     }
-    let muted = walk.cx.theme().colors.text.muted;
+    let muted = thinking_ink(walk.cx);
     let mut at = 0;
     let mut any_bold = false;
     let bold_only = inline.segments.iter().all(|s| {

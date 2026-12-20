@@ -18,6 +18,7 @@ import {
 import {
   copyProjectEntry,
   deleteProjectEntries,
+  trashProjectEntries,
   moveProjectEntry,
 } from "../../../domains/filesystem/project-entry-mutations.js";
 import {
@@ -254,6 +255,11 @@ export const platformMethodHandlers: WorkbenchMethodHandlerMapFor<PlatformMethod
       ),
     "filesystem.project.entries.delete": (state, params) =>
       deleteProjectEntries(
+        params,
+        (projectId) => requireProject(state, projectId).directory,
+      ),
+    "filesystem.project.entries.trash": (state, params) =>
+      trashProjectEntries(
         params,
         (projectId) => requireProject(state, projectId).directory,
       ),

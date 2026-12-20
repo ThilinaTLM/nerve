@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId,
-    LayoutId, Pixels, TextLayout, TextRun, Window, fill, point, px, size,
+    LayoutId, Pixels, Point, TextLayout, TextRun, Window, fill, point, px, size,
 };
 
 /// Height of a frame, in ems of the line's font size: the web's inline
@@ -60,29 +60,46 @@ impl Framed {
         let height = (font_size * HEIGHT_EM).min(line);
         let inset = (line - height) / 2.;
         let text = self.layout.text();
-        let mut out: Vec<Bounds<Pixels>> = Vec::new();
-        for (offset, ch) in text[frame.range.clone()].char_indices() {
-            let ix = frame.range.start + offset;
-            let (Some(from), Some(to)) = (
-                self.layout.position_for_index(ix),
-                self.layout.position_for_index(ix + ch.len_utf8()),
-            ) else {
-                continue;
-            };
-            // A character at the end of a wrapped line reports its end on the next one.
-            let right = if to.y == from.y { to.x } else { bounds.right() };
-            match out.last_mut() {
-                Some(last) if last.origin.y == from.y + inset => {
-                    last.size.width = right - last.origin.x;
-                }
-                _ => out.push(Bounds {
-                    origin: point(from.x, from.y + inset),
-                    size: size(right - from.x, height),
-                }),
-            }
-        }
-        out
+        let glyphs = text[frame.range.clone()]
+            .char_indices()
+            .filter_map(|(offset, ch)| {
+                let ix = frame.range.start + offset;
+                Some((
+                    self.layout.position_for_index(ix)?,
+                    self.layout.position_for_index(ix + ch.len_utf8())?,
+                ))
+            });
+        glyph_boxes(glyphs, bounds.left(), inset, height)
     }
+}
+
+/// The boxes covering glyphs, one per line, given each glyph's start and end
+/// as `TextLayout::position_for_index` reports them. That reports an index at
+/// a wrap boundary at the end of the line before it, so the first glyph of a
+/// wrapped line starts there (`from` on the previous line, `to` on its own
+/// line); such a glyph starts at `left` one line down instead. `inset` and
+/// `height` place a box within its line.
+fn glyph_boxes(
+    glyphs: impl IntoIterator<Item = (Point<Pixels>, Point<Pixels>)>,
+    left: Pixels,
+    inset: Pixels,
+    height: Pixels,
+) -> Vec<Bounds<Pixels>> {
+    let mut out: Vec<Bounds<Pixels>> = Vec::new();
+    for (mut from, to) in glyphs {
+        if to.y > from.y {
+            from = point(left, to.y);
+        }
+        let top = from.y + inset;
+        match out.last_mut() {
+            Some(last) if last.origin.y == top => last.size.width = to.x - last.origin.x,
+            _ => out.push(Bounds {
+                origin: point(from.x, top),
+                size: size(to.x - from.x, height),
+            }),
+        }
+    }
+    out
 }
 
 impl Element for Framed {

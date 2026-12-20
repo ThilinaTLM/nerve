@@ -18,10 +18,14 @@ use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
 use crate::actions::*;
 use crate::activity::Indicator;
+use crate::git_diff::GitDiffPane;
+use crate::launch_output::{LaunchOutputPane, status::status_glyph};
+use crate::mermaid::{MermaidCanvas, OpenInTab};
 use crate::panels::{
     ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel,
     SearchPanel,
 };
+use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
 use crate::shell::status_bar::StatusBar;
@@ -30,6 +34,7 @@ use crate::tabs::{DraftTab, Tab, TabKey};
 use crate::views::composer::Composer;
 use crate::views::launchpad::Launchpad;
 use crate::views::notifications::Notifications;
+use crate::views::pull_request::PullRequestPane;
 use crate::views::transcript::TranscriptView;
 
 /// A panel being dragged by its rail tab.
@@ -94,7 +99,15 @@ pub struct Workspace {
     pub(super) store: Entity<Store>,
     layout: Layout,
     panels: Vec<Box<dyn PanelHandle>>,
+    /// The panels last reported as shown (see `Panel::on_visibility`).
+    shown_panels: Vec<&'static str>,
     thread_views: HashMap<String, Entity<TranscriptView>>,
+    /// The output of the open launch tabs, by launch entry.
+    launch_panes: HashMap<String, Entity<LaunchOutputPane>>,
+    /// The open git diff tabs, by tab id.
+    diff_panes: HashMap<String, Entity<GitDiffPane>>,
+    /// The open pull request tabs, by tab id.
+    pr_panes: HashMap<String, Entity<PullRequestPane>>,
     pub(super) composer: Entity<Composer>,
     /// The empty states: the launchpad, and a draft's hero.
     launchpad: Entity<Launchpad>,
@@ -119,11 +132,11 @@ impl Workspace {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let panels: Vec<Box<dyn PanelHandle>> = vec![
             Box::new(cx.new(|cx| ConversationsPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|_| FilesPanel)),
+            Box::new(cx.new(|cx| FilesPanel::new(store.clone(), window, cx))),
             Box::new(cx.new(|_| SearchPanel)),
-            Box::new(cx.new(|_| LaunchesPanel)),
-            Box::new(cx.new(|_| GitPanel)),
-            Box::new(cx.new(|_| PullRequestsPanel)),
+            Box::new(cx.new(|cx| LaunchesPanel::new(store.clone(), cx))),
+            Box::new(cx.new(|cx| GitPanel::new(store.clone(), cx))),
+            Box::new(cx.new(|cx| PullRequestsPanel::new(store.clone(), cx))),
             Box::new(cx.new(|_| NotesPanel)),
         ];
         let mut layout = Layout::load(cx);
@@ -133,8 +146,15 @@ impl Workspace {
             window.set_rem_size(px(rem));
         }
         let composer = cx.new(|cx| Composer::new(store.clone(), window, cx));
+        cx.set_global(OpenInTab({
+            let store = store.downgrade();
+            Rc::new(move |source, _, cx| {
+                store.update(cx, |s, cx| s.open_diagram(&source, cx)).ok();
+            })
+        }));
         crate::views::transcript::install_message_host(store.clone(), composer.downgrade(), cx);
         crate::views::transcript::install_menu_host(store.clone(), composer.downgrade(), cx);
+        crate::views::composer::install_composer_host(composer.downgrade(), cx);
         crate::views::transcript::install_subagent_host(&store, cx);
         cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_thread_views(window, cx);
@@ -167,7 +187,11 @@ impl Workspace {
             store,
             layout,
             panels,
+            shown_panels: Vec::new(),
             thread_views: HashMap::new(),
+            launch_panes: HashMap::new(),
+            diff_panes: HashMap::new(),
+            pr_panes: HashMap::new(),
             composer,
             launchpad,
             menu: None,
@@ -194,16 +218,130 @@ impl Workspace {
                 .entry(id)
                 .or_insert_with(|| cx.new(|cx| TranscriptView::new(thread, window, cx)));
         }
+        self.sync_launch_panes(cx);
+        self.sync_diff_panes(cx);
+        self.sync_pr_panes(cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
             .store
             .read(cx)
-            .tabs
-            .active_conversation()
+            .viewed_conversation()
             .and_then(|id| self.thread_views.get(id))
             .map(|view| view.read(cx).latest());
         self.composer
             .update(cx, |composer, cx| composer.set_latest(latest, cx));
+    }
+
+    /// One output pane per open launch tab; only the active tab's keeps its
+    /// output live.
+    fn sync_launch_panes(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let (open, active) = {
+            let tabs = &store.read(cx).tabs;
+            let open: Vec<String> = tabs
+                .items()
+                .iter()
+                .filter_map(|t| match t {
+                    Tab::LaunchOutput(l) => Some(l.id.clone()),
+                    _ => None,
+                })
+                .collect();
+            let active = match tabs.active() {
+                Some(TabKey::LaunchOutput(id)) => Some(id.clone()),
+                _ => None,
+            };
+            (open, active)
+        };
+        self.launch_panes.retain(|id, _| open.contains(id));
+        for id in open {
+            if !self.launch_panes.contains_key(&id) {
+                let pane = cx.new(|cx| LaunchOutputPane::new(id.clone(), store.clone(), cx));
+                // The tab's title and status come from the pane.
+                cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                self.launch_panes.insert(id.clone(), pane);
+            }
+            let is_active = active.as_deref() == Some(id.as_str());
+            self.launch_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
+    }
+
+    /// One pane per open pull request tab; only the active tab's loads.
+    fn sync_pr_panes(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let (project, open, active) = {
+            let s = store.read(cx);
+            let open: Vec<_> = s
+                .tabs
+                .items()
+                .iter()
+                .filter_map(|t| match t {
+                    Tab::PullRequest(pr) => Some(pr.clone()),
+                    _ => None,
+                })
+                .collect();
+            (
+                s.selected_project.clone(),
+                open,
+                s.tabs.active_pull_request(),
+            )
+        };
+        let Some(project) = project else {
+            self.pr_panes.clear();
+            return;
+        };
+        let ids: Vec<String> = open.iter().map(|p| p.id()).collect();
+        self.pr_panes
+            .retain(|id, pane| ids.contains(id) && pane.read(cx).project() == project);
+        for pr in open {
+            let id = pr.id();
+            if !self.pr_panes.contains_key(&id) {
+                let (project, store) = (project.clone(), store.clone());
+                let pane = cx.new(|cx| PullRequestPane::new(pr.clone(), project, store, cx));
+                cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                self.pr_panes.insert(id.clone(), pane);
+            }
+            let is_active = active.as_ref() == Some(&(pr.repo.clone(), pr.number));
+            self.pr_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
+    }
+
+    /// One pane per open git diff tab; only the active tab's loads.
+    fn sync_diff_panes(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let (project, open, active) = {
+            let s = store.read(cx);
+            let open: Vec<_> = s
+                .tabs
+                .items()
+                .iter()
+                .filter_map(|t| match t {
+                    Tab::GitDiff(d) => Some(d.clone()),
+                    _ => None,
+                })
+                .collect();
+            (
+                s.selected_project.clone(),
+                open,
+                s.tabs.active_git_diff().map(|d| d.id()),
+            )
+        };
+        let Some(project) = project else {
+            self.diff_panes.clear();
+            return;
+        };
+        let ids: Vec<String> = open.iter().map(|d| d.id()).collect();
+        self.diff_panes
+            .retain(|id, pane| ids.contains(id) && pane.read(cx).project() == project);
+        for diff in open {
+            let id = diff.id();
+            if !self.diff_panes.contains_key(&id) {
+                let (project, store) = (project.clone(), store.clone());
+                let pane = cx.new(|cx| GitDiffPane::new(diff, project, store, cx));
+                self.diff_panes.insert(id.clone(), pane);
+            }
+            let is_active = active.as_deref() == Some(id.as_str());
+            self.diff_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
     }
 
     fn panel(&self, id: &str) -> Option<&dyn PanelHandle> {
@@ -211,6 +349,29 @@ impl Workspace {
             .iter()
             .find(|p| p.id() == id)
             .map(|p| p.as_ref())
+    }
+
+    /// Tells panels when they become shown or hidden: the active panel of
+    /// each open dock is shown.
+    fn sync_panel_visibility(&mut self, cx: &mut Context<Self>) {
+        let mut shown: Vec<&'static str> = Vec::new();
+        for side in [DockSide::Left, DockSide::Right] {
+            if !self.dock_open(side) {
+                continue;
+            }
+            let active = self.layout.dock(side).active.clone();
+            if let Some(panel) = active.and_then(|id| self.panel(&id)) {
+                shown.push(panel.id());
+            }
+        }
+        for panel in &self.panels {
+            let was = self.shown_panels.contains(&panel.id());
+            let is = shown.contains(&panel.id());
+            if was != is {
+                panel.set_visible(is, cx);
+            }
+        }
+        self.shown_panels = shown;
     }
 
     fn update_layout(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Layout)) {
@@ -566,6 +727,8 @@ impl Workspace {
                             .unwrap_or(Indicator::Idle),
                         tooltip: None,
                         unsaved: false,
+                        icon: None,
+                        glyph: None,
                     }
                 }
                 Tab::Draft(draft) => CentreTab {
@@ -574,7 +737,63 @@ impl Workspace {
                     indicator: Indicator::Idle,
                     tooltip: Some(draft_tooltip(store, draft).into()),
                     unsaved: draft.has_text,
+                    icon: None,
+                    glyph: None,
                 },
+                Tab::Diagram(diagram) => CentreTab {
+                    key: tab.key(),
+                    title: diagram.title.clone().into(),
+                    indicator: Indicator::Idle,
+                    tooltip: None,
+                    unsaved: false,
+                    icon: Some(IconName::Network),
+                    glyph: None,
+                },
+                Tab::GitDiff(diff) => CentreTab {
+                    key: tab.key(),
+                    title: diff.file_name().to_string().into(),
+                    indicator: Indicator::Idle,
+                    tooltip: Some(diff.tooltip().into()),
+                    unsaved: false,
+                    icon: Some(IconName::Diff),
+                    glyph: None,
+                },
+                Tab::PullRequest(pr) => {
+                    let summary = store.prs.read(cx).pr(&pr.repo, pr.number);
+                    CentreTab {
+                        key: tab.key(),
+                        title: summary
+                            .map_or_else(|| format!("#{}", pr.number), |s| s.title.clone())
+                            .into(),
+                        indicator: Indicator::Idle,
+                        tooltip: summary.map(|s| format!("#{} {}", s.number, s.title).into()),
+                        unsaved: false,
+                        icon: Some(IconName::GitPullRequest),
+                        glyph: None,
+                    }
+                }
+                Tab::LaunchOutput(launch) => {
+                    let facts = self
+                        .launch_panes
+                        .get(&launch.id)
+                        .map(|p| p.read(cx).tab_facts());
+                    CentreTab {
+                        key: tab.key(),
+                        title: facts.as_ref().map_or("Launch".into(), |f| f.title.clone()),
+                        indicator: Indicator::Idle,
+                        tooltip: facts.as_ref().map(|f| f.tooltip.clone()),
+                        unsaved: false,
+                        icon: Some(IconName::Terminal),
+                        glyph: facts.and_then(|f| f.status).map(status_glyph).or_else(|| {
+                            Some(
+                                Icon::new(IconName::Terminal)
+                                    .size(IconSize::XSmall)
+                                    .color(TextColor::Muted)
+                                    .into_any_element(),
+                            )
+                        }),
+                    }
+                }
             })
             .collect();
         let accent = c.text.accent;
@@ -628,10 +847,10 @@ impl Workspace {
             indicator,
             tooltip,
             unsaved,
+            icon,
+            glyph,
         } = tab;
-        let slug = match &key {
-            TabKey::Conversation(id) | TabKey::Draft(id) => id.clone(),
-        };
+        let slug = key.id().to_string();
         let close_key = key.clone();
         let open_key = key.clone();
         let middle_key = key.clone();
@@ -639,10 +858,25 @@ impl Workspace {
             key: key.clone(),
             title: title.clone(),
         };
-        let is_draft = matches!(key, TabKey::Draft(_));
+        let drag_icon = icon.unwrap_or(if matches!(key, TabKey::Draft(_)) {
+            IconName::Pencil
+        } else {
+            IconName::MessageSquare
+        });
+        let glyph = match glyph.or_else(|| {
+            icon.map(|icon| {
+                Icon::new(icon)
+                    .size(IconSize::XSmall)
+                    .color(TextColor::Muted)
+                    .into_any_element()
+            })
+        }) {
+            Some(glyph) => glyph,
+            None => indicator.glyph(),
+        };
         TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
             .selected(selected)
-            .glyph(indicator.glyph())
+            .glyph(glyph)
             .marker(unsaved.then(|| {
                 // The web's `.draft-dot`: the draft holds unsent text.
                 div()
@@ -674,11 +908,7 @@ impl Workspace {
             )
             .on_drag(drag, move |d, _, _, cx| {
                 cx.new(|_| DragPreview {
-                    icon: Some(if is_draft {
-                        IconName::Pencil
-                    } else {
-                        IconName::MessageSquare
-                    }),
+                    icon: Some(drag_icon),
                     title: d.title.clone(),
                 })
             })
@@ -700,12 +930,47 @@ impl Workspace {
         let store = self.store.read(cx);
         let connected = store.connection == Connection::Connected;
         let no_tabs = store.tabs.active().is_none();
-        let content = if connected && (no_tabs || store.tabs.active_draft().is_some()) {
+        let diagram = store.tabs.active_diagram();
+        let on_diagram = diagram.is_some();
+        let launch = store
+            .tabs
+            .active_launch_output()
+            .and_then(|tab| self.launch_panes.get(&tab.id).cloned());
+        let on_launch = store.tabs.active_launch_output().is_some();
+        let git_diff = store
+            .tabs
+            .active_git_diff()
+            .and_then(|tab| self.diff_panes.get(&tab.id()).cloned());
+        let on_git_diff = store.tabs.active_git_diff().is_some();
+        let pull_request = store.tabs.active_pull_request().and_then(|(repo, number)| {
+            self.pr_panes
+                .get(&crate::tabs::PullRequestTab { repo, number }.id())
+                .cloned()
+        });
+        let on_pull_request = store.tabs.active_pull_request().is_some();
+        let content = if let Some(pane) = pull_request {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(pane) = git_diff {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(pane) = launch {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(diagram) = diagram {
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    MermaidCanvas::new(
+                        SharedString::from(format!("tab-{}", diagram.id)),
+                        diagram.source.clone(),
+                    )
+                    .in_tab(),
+                )
+                .into_any_element()
+        } else if connected && (no_tabs || store.tabs.active_draft().is_some()) {
             self.launchpad.clone().into_any_element()
         } else {
             match store
-                .tabs
-                .active_conversation()
+                .viewed_conversation()
                 .and_then(|id| self.thread_views.get(id))
             {
                 Some(view) => div()
@@ -713,10 +978,13 @@ impl Workspace {
                     .min_h_0()
                     .child(view.clone())
                     .into_any_element(),
-                None => self.empty_state(cx).into_any_element(),
+                // A tab's view is being built, or the daemon is away (the
+                // backend overlay says so).
+                None => div().flex_1().into_any_element(),
             }
         };
-        let show_composer = !no_tabs;
+        let show_composer =
+            !no_tabs && !on_diagram && !on_launch && !on_git_diff && !on_pull_request;
         v_flex().flex_1().min_w_0().h_full().child(
             v_flex()
                 .flex_1()
@@ -726,32 +994,6 @@ impl Workspace {
                 .child(content)
                 .when(show_composer, |el| el.child(self.composer.clone())),
         )
-    }
-
-    /// What the centre says when it cannot show a conversation: the
-    /// connection state, or nothing while a tab's view is being built.
-    fn empty_state(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let store = self.store.read(cx);
-        let (title, detail) = match &store.connection {
-            Connection::Connecting | Connection::Disconnected(_) if store.daemon_exit.is_some() => {
-                (
-                    "The Nerve daemon stopped",
-                    store.daemon_exit.clone().unwrap_or_default(),
-                )
-            }
-            Connection::Connecting => ("Connecting to Nerve", "Waiting for the daemon".to_string()),
-            Connection::Disconnected(reason) => ("Nerve is offline", reason.clone()),
-            Connection::Connected => return div().flex_1().into_any_element(),
-        };
-        v_flex()
-            .flex_1()
-            .items_center()
-            .justify_center()
-            .gap_1()
-            .px_6()
-            .child(Label::new(title).role(TextRole::Heading))
-            .child(Label::new(detail).color(TextColor::Muted))
-            .into_any_element()
     }
 
     // ---------- overlays ----------
@@ -878,6 +1120,11 @@ struct CentreTab {
     tooltip: Option<SharedString>,
     /// A draft with unsent text.
     unsaved: bool,
+    /// The tab's kind icon (the drag preview; replaces the activity
+    /// indicator unless `glyph` is set).
+    icon: Option<IconName>,
+    /// Replaces the glyph (a launch's status).
+    glyph: Option<AnyElement>,
 }
 
 fn draft_tooltip(store: &Store, draft: &DraftTab) -> String {
@@ -911,8 +1158,15 @@ impl Render for Workspace {
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle, cx);
         }
+        self.sync_panel_visibility(cx);
         let dragging_panel = self.dragging_panel;
         let menu = self.menu_overlay(cx);
+        let (health, ever_connected) = {
+            let store = self.store.read(cx);
+            (store.health(), store.ever_connected)
+        };
+        // Until the first connection the workspace has nothing to show.
+        let startup = !ever_connected && !health.is_ready();
         let corners = FrameGeometry::of(window).content_radius();
         let root = div()
             .id("workspace")
@@ -976,8 +1230,11 @@ impl Render for Workspace {
                 this.layout.save(cx);
                 cx.notify();
             }))
-            .child(self.title_bar(corners, window, cx))
-            .child(
+            .child(self.title_bar(corners, window, cx));
+        let root = if startup {
+            root.child(backend_status(&self.store, &health, Placement::Startup, cx))
+        } else {
+            root.child(
                 h_flex()
                     .relative()
                     .flex_1()
@@ -990,9 +1247,14 @@ impl Render for Workspace {
                     .when(!self.compact || dragging_panel, |el| {
                         el.child(self.dock(DockSide::Right, dragging_panel, cx))
                     })
-                    .children(self.drawer(dragging_panel, cx)),
+                    .children(self.drawer(dragging_panel, cx))
+                    .when(!health.is_ready(), |el| {
+                        el.child(backend_status(&self.store, &health, Placement::Overlay, cx))
+                    }),
             )
             .child(self.status_bar.clone())
+        };
+        let root = root
             .children(menu)
             .children(nerve_ui::prelude::ModalLayer::render(window, cx));
         window_frame(root.into_any_element(), window, cx)

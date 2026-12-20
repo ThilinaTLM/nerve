@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::num::NonZeroU64;
 
 use futures::StreamExt;
-use futures::channel::oneshot;
 use gpui::{AppContext, Context, Entity, EventEmitter, Task};
 use nerve_client::contracts::operations::{
     AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationDelete,
@@ -36,12 +35,18 @@ use nerve_client::contracts::{
 };
 use nerve_client::contracts::{ConversationForkParams, ConversationSelectHeadParams};
 use nerve_client::{
-    Channel, Client, ClientEvent, DaemonTarget, StreamCursor, StreamEvent, conversation_stream,
-    create_id,
+    Channel, Client, ClientEvent, DaemonState, DaemonTarget, Lifecycle, StreamCursor, StreamEvent,
+    Supervisor, conversation_stream, create_id,
 };
+
+use crate::backend::{Health, Inputs, Retry};
 
 use crate::composer::state::Target;
 use crate::dev::frame_stats::LoadTiming;
+use crate::files::FilesModel;
+use crate::git::GitWorkspace;
+use crate::github::PrModel;
+use crate::launches::LaunchModel;
 use crate::local_storage::LocalStorage;
 use crate::tabs::{DraftId, DraftTab, SavedTabs, TabKey, Tabs};
 use crate::transcript::{RunContext, Transcript};
@@ -73,6 +78,8 @@ pub struct Store {
     pending_tabs: Option<SavedTabs>,
     /// The loaded state of the open conversation tabs.
     pub threads: Vec<Entity<Thread>>,
+    /// The sub-agent each conversation tab shows in place of its lead.
+    pub agent_views: crate::agent_view::AgentViews,
     /// Root conversations whose finished, failed or interrupted result the
     /// user has not opened yet. Session-only.
     pub unseen: std::collections::HashSet<String>,
@@ -90,17 +97,37 @@ pub struct Store {
     pub forked: Option<(String, String)>,
     forked_clear: Option<Task<()>>,
     pub error: Option<String>,
-    /// Set when the daemon this app started has exited.
-    pub daemon_exit: Option<String>,
+    /// The daemon this app started, and what it is doing; `None` when
+    /// another process owns the daemon.
+    supervisor: Option<(Supervisor, DaemonState)>,
+    /// The server lifecycle, polled while disconnected (startup and upgrade
+    /// progress, a failed startup).
+    lifecycle: Option<Lifecycle>,
+    /// Whether this session has connected once: before, the window shows a
+    /// startup screen; after, an overlay over the stale workspace.
+    pub ever_connected: bool,
     /// The workbench channel: mention search, profiles, providers, prompt
     /// suggestions, dictation status.
     pub workbench: Client,
+    /// The selected project's git snapshot (status bar, Git Changes).
+    pub git: Entity<GitWorkspace>,
+    /// Each GitHub repository's pull requests (Pull Requests panel, PR tabs).
+    pub prs: Entity<PrModel>,
+    /// Runs and saved launches (status bar, Launches panel, launch output).
+    pub launches: Entity<LaunchModel>,
+    /// The selected project's directory cache and file operations.
+    #[allow(dead_code)] // read by the Files panel
+    pub files: Entity<FilesModel>,
     /// The daemon's home, for HTTP (attachments, dictation).
     pub daemon: DaemonTarget,
     _events: Task<()>,
     _workbench_events: Task<()>,
     _daemon: Option<Task<()>>,
+    _lifecycle_poll: Task<()>,
 }
+
+/// The lifecycle poll's interval while disconnected.
+const LIFECYCLE_POLL: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// What the composer and catalogs react to.
 pub enum StoreEvent {
@@ -123,6 +150,8 @@ pub enum StoreEvent {
 }
 
 impl EventEmitter<StoreEvent> for Store {}
+/// Client-side notices for the header notifications ([`Store::notify`]).
+impl EventEmitter<crate::notifications::LocalNotice> for Store {}
 
 /// The conversation channel and the daemon's address, for views that fetch
 /// on demand (tool call details, result images) without holding the store.
@@ -210,12 +239,17 @@ pub enum InteractionOutcome {
 }
 
 impl Store {
-    /// `daemon_exit` resolves when the daemon this app started exits.
+    /// `daemon` is the supervisor of the daemon this app started and its
+    /// state changes.
     pub fn new(
         target: DaemonTarget,
-        daemon_exit: Option<oneshot::Receiver<String>>,
+        daemon: Option<(
+            Supervisor,
+            futures::channel::mpsc::UnboundedReceiver<DaemonState>,
+        )>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let (supervisor, daemon_states) = daemon.unzip();
         let (client, mut events) = Client::connect(target.clone(), Channel::Conversations);
         cx.set_global(DaemonAccess {
             client: client.clone(),
@@ -246,6 +280,11 @@ impl Store {
                 }
             }
         });
+        let store = cx.entity();
+        let git = cx.new(|cx| GitWorkspace::new(&store, workbench.clone(), cx));
+        let files = cx.new(|cx| FilesModel::new(&store, &git, workbench.clone(), cx));
+        let prs = cx.new(|cx| PrModel::new(&store, &git, workbench.clone(), cx));
+        let launches = cx.new(|cx| LaunchModel::new(&store, workbench.clone(), cx));
         Self {
             client,
             connection: Connection::Connecting,
@@ -255,6 +294,7 @@ impl Store {
             tabs: Tabs::default(),
             pending_tabs: LocalStorage::get(cx, TABS_KEY),
             threads: Vec::new(),
+            agent_views: Default::default(),
             unseen: Default::default(),
             memory: crate::projects::ProjectMemory::load(cx),
             home: std::env::var("HOME").ok(),
@@ -263,21 +303,117 @@ impl Store {
             forked: None,
             forked_clear: None,
             error: None,
-            daemon_exit: None,
+            supervisor: supervisor.map(|s| (s, DaemonState::Starting)),
+            lifecycle: None,
+            ever_connected: false,
             workbench,
+            git,
+            prs,
+            launches,
+            files,
+            _lifecycle_poll: Self::poll_lifecycle(target.clone(), cx),
             daemon: target,
             _events: pump,
             _workbench_events: workbench_pump,
-            _daemon: daemon_exit.map(|exit| {
+            _daemon: daemon_states.map(|mut states| {
                 cx.spawn(async move |this, cx| {
-                    let Ok(text) = exit.await else { return };
-                    let _ = this.update(cx, |store, cx| {
-                        store.push_log("daemon", text.clone());
-                        store.daemon_exit = Some(text);
-                        cx.notify();
-                    });
+                    while let Some(state) = states.next().await {
+                        if this
+                            .update(cx, |store, cx| store.daemon_state(state, cx))
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
                 })
             }),
+        }
+    }
+
+    fn daemon_state(&mut self, state: DaemonState, cx: &mut Context<Self>) {
+        self.push_log("daemon", format!("{state:?}"));
+        if state == DaemonState::Adopted {
+            // Another process owns the home now; just connect to it.
+            self.supervisor = None;
+        } else if let Some((_, current)) = &mut self.supervisor {
+            *current = state;
+        }
+        cx.notify();
+    }
+
+    /// Reads `/api/lifecycle` while the conversation channel is down, so the
+    /// window can show startup and upgrade progress or a failed startup.
+    fn poll_lifecycle(target: DaemonTarget, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(LIFECYCLE_POLL).await;
+                let Ok(connected) =
+                    this.read_with(cx, |s, _| s.connection == Connection::Connected)
+                else {
+                    break;
+                };
+                if connected {
+                    continue;
+                }
+                let target = target.clone();
+                let lifecycle = cx
+                    .background_spawn(async move { nerve_client::get_lifecycle(&target).ok() })
+                    .await;
+                let updated = this.update(cx, |s, cx| {
+                    // A late answer must not outlive the connection.
+                    if s.connection != Connection::Connected && s.lifecycle != lifecycle {
+                        s.lifecycle = lifecycle;
+                        cx.notify();
+                    }
+                });
+                if updated.is_err() {
+                    break;
+                }
+            }
+        })
+    }
+
+    /// What the window shows about the daemon.
+    pub fn health(&self) -> Health {
+        Health::of(Inputs {
+            owned: self.supervisor.as_ref().map(|(_, state)| state),
+            connection: &self.connection,
+            lifecycle: self.lifecycle.as_ref(),
+            ever_connected: self.ever_connected,
+        })
+    }
+
+    /// Whether this app started the daemon (and can restart it).
+    pub fn owns_daemon(&self) -> bool {
+        self.supervisor.is_some()
+    }
+
+    /// Restarts the daemon this app started.
+    pub fn restart_daemon(&mut self) {
+        if let Some((supervisor, _)) = &self.supervisor {
+            supervisor.restart();
+        }
+    }
+
+    /// The Retry of a failed startup.
+    pub fn retry(&mut self, retry: Retry, cx: &mut Context<Self>) {
+        match retry {
+            Retry::RestartDaemon => self.restart_daemon(),
+            Retry::RetryStartup => {
+                let target = self.daemon.clone();
+                cx.spawn(async move |this, cx| {
+                    let result = cx
+                        .background_spawn(async move { nerve_client::retry_lifecycle(&target) })
+                        .await;
+                    if let Err(e) = result {
+                        let _ = this.update(cx, |s, cx| {
+                            s.error = Some(format!("{e:#}"));
+                            cx.notify();
+                        });
+                    }
+                })
+                .detach();
+            }
         }
     }
 
@@ -293,6 +429,21 @@ impl Store {
 
     fn push_log(&mut self, kind: &'static str, text: impl Into<String>) {
         log::debug!("{kind}: {}", text.into());
+    }
+
+    /// Posts a transient notice to the header notifications (not persisted).
+    pub fn notify(
+        &mut self,
+        level: crate::notifications::Level,
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.emit(crate::notifications::LocalNotice {
+            level,
+            title: title.into(),
+            detail: detail.into(),
+        });
     }
 
     pub fn project(&self, id: &str) -> Option<&Project> {
@@ -314,6 +465,8 @@ impl Store {
             }
             ClientEvent::Connected { .. } => {
                 self.connection = Connection::Connected;
+                self.ever_connected = true;
+                self.lifecycle = None;
                 self.push_log("client", "connected");
                 self.reload(cx);
                 cx.emit(StoreEvent::Connected);
@@ -780,7 +933,27 @@ impl Store {
                     cx.notify();
                 }
             }
+            TabKey::Diagram(_)
+            | TabKey::LaunchOutput(_)
+            | TabKey::GitDiff(_)
+            | TabKey::PullRequest(_) => {
+                if self.tabs.close(key).is_some() {
+                    self.mark_active_seen();
+                    self.persist_tabs(cx);
+                    cx.notify();
+                }
+            }
         }
+    }
+
+    /// Opens a Mermaid diagram in a tab of the current project, or activates
+    /// its tab if already open.
+    pub fn open_diagram(&mut self, source: &str, cx: &mut Context<Self>) {
+        let title = crate::mermaid::title(source);
+        self.tabs
+            .open_diagram(crate::tabs::DiagramTab::new(title, source.to_string()));
+        self.persist_tabs(cx);
+        cx.notify();
     }
 
     fn mark_active_seen(&mut self) {
@@ -812,6 +985,84 @@ impl Store {
         self.ensure_thread(&conversation_id, cx);
         self.persist_tabs(cx);
         cx.notify();
+    }
+
+    /// The conversation on screen: the sub-agent the active tab shows, else
+    /// the tab's own.
+    pub fn viewed_conversation(&self) -> Option<&str> {
+        let lead = self.active_conversation()?;
+        Some(self.agent_views.viewed(lead).unwrap_or(lead))
+    }
+
+    /// The tab's lead while one of its sub-agents is on screen.
+    pub fn viewing_agent(&self) -> Option<&str> {
+        let lead = self.active_conversation()?;
+        self.agent_views.viewed(lead).map(|_| lead)
+    }
+
+    /// The conversation `id` was spawned by, from its summary or the thread
+    /// that lists it as a child.
+    fn parent_of(&self, id: &str, cx: &gpui::App) -> Option<String> {
+        self.summary(id)
+            .and_then(|s| s.parent_conversation_id.clone())
+            .or_else(|| {
+                self.threads
+                    .iter()
+                    .map(|t| t.read(cx))
+                    .find(|t| t.children.iter().any(|c| c.id == id))
+                    .map(|t| t.id.clone())
+            })
+    }
+
+    /// Opens a sub-agent in the tab of its lead (the web's `viewAgent`),
+    /// opening that tab if needed. A sub-agent that is itself an open tab
+    /// activates that tab. The lead's own id returns to the lead.
+    pub fn open_agent(&mut self, id: String, cx: &mut Context<Self>) {
+        let tab_open = self
+            .tabs
+            .items()
+            .iter()
+            .any(|t| matches!(t, crate::tabs::Tab::Conversation(c) if *c == id));
+        let lead = crate::agent_view::root_of(&id, |c| self.parent_of(c, cx));
+        if tab_open || lead == id {
+            self.open_conversation(id.clone(), cx);
+            // Opening a lead (Back in the agents list) shows its own transcript.
+            if let Some(agent) = self.agent_views.back(&id) {
+                self.drop_agent_thread(&agent, cx);
+            }
+            return;
+        }
+        self.open_conversation(lead.clone(), cx);
+        if let Some(previous) = self.agent_views.show(&lead, &id) {
+            self.drop_agent_thread(&previous, cx);
+        }
+        self.ensure_thread(&id, cx);
+        cx.notify();
+    }
+
+    /// Returns the active tab to its lead conversation.
+    pub fn leave_agent(&mut self, cx: &mut Context<Self>) {
+        let Some(lead) = self.active_conversation().map(str::to_string) else {
+            return;
+        };
+        if let Some(agent) = self.agent_views.back(&lead) {
+            self.drop_agent_thread(&agent, cx);
+            cx.notify();
+        }
+    }
+
+    /// Releases a sub-agent's thread once no tab shows or holds it.
+    fn drop_agent_thread(&mut self, agent: &str, cx: &mut Context<Self>) {
+        let held = self.agent_views.is_viewed(agent)
+            || self
+                .tabs
+                .items()
+                .iter()
+                .any(|t| matches!(t, crate::tabs::Tab::Conversation(c) if c == agent));
+        if !held {
+            self.threads.retain(|t| t.read(cx).id != agent);
+            self.subscribe(cx);
+        }
     }
 
     fn ensure_thread(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
@@ -848,10 +1099,97 @@ impl Store {
     /// becomes active.
     pub fn close_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
         self.tabs.close_conversation_everywhere(conversation_id);
+        if let Some(agent) = self.agent_views.back(conversation_id) {
+            self.drop_agent_thread(&agent, cx);
+        }
         self.threads.retain(|t| t.read(cx).id != conversation_id);
         self.mark_active_seen();
         self.persist_tabs(cx);
         self.subscribe(cx);
+        cx.notify();
+    }
+
+    /// Opens a pull request in a centre tab of the current project, or
+    /// activates its tab.
+    pub fn open_pull_request(&mut self, repo: &str, number: u64, cx: &mut Context<Self>) {
+        self.tabs.open_pull_request(crate::tabs::PullRequestTab {
+            repo: repo.to_string(),
+            number,
+        });
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.notify();
+    }
+
+    /// Opens a file's diff in a centre tab of the current project, or
+    /// activates its tab.
+    pub fn open_git_diff(&mut self, diff: crate::git_diff::GitDiffTab, cx: &mut Context<Self>) {
+        self.tabs.open_git_diff(diff);
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.notify();
+    }
+
+    /// Opens a launch run's output in a centre tab (one tab per launch
+    /// entry: the saved launch, or the restart chain), showing that run, or
+    /// activates the tab. A run the model does not know yet is read from the
+    /// daemon first.
+    pub fn open_launch_output(&mut self, launch_id: &str, cx: &mut Context<Self>) {
+        if let Some(run) = self.launches.read(cx).launch(launch_id).cloned() {
+            return self.open_launch_run(&run, cx);
+        }
+        let workbench = self.workbench.clone();
+        let params = serde_json::json!({ "launchId": launch_id });
+        cx.spawn(async move |this, cx| {
+            let result = workbench
+                .request_json::<nerve_client::contracts::operations::LaunchGet>(params)
+                .await;
+            let run = result
+                .ok()
+                .and_then(|v| serde_json::from_value(v["launch"].clone()).ok());
+            let _ = this.update(cx, |this, cx| match run {
+                Some(run) => {
+                    this.launches.update(cx, |m, cx| m.refresh_launches(cx));
+                    this.open_launch_run(&run, cx);
+                }
+                None => log::debug!("launch.get: no such launch"),
+            });
+        })
+        .detach();
+    }
+
+    /// [`Store::open_launch_output`] for a run already at hand.
+    pub fn open_launch_run(
+        &mut self,
+        run: &crate::launches::types::LaunchRecord,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(project_id) = run
+            .project_id
+            .clone()
+            .filter(|p| self.selected_project.as_deref() != Some(p.as_str()))
+            .filter(|p| self.project(p).is_some())
+        {
+            self.visit(&project_id, cx);
+            self.selected_project = Some(project_id.clone());
+            self.tabs.select_project(&project_id);
+            self.show_session(cx);
+        }
+        let entry = crate::launch_output::entry::entry_id(run);
+        self.tabs.open_launch_output(&entry, Some(run.id.clone()));
+        self.launches
+            .update(cx, |m, cx| m.set_active_launch(Some(run.id.clone()), cx));
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.notify();
+    }
+
+    /// Makes a launch tab show another run of its entry.
+    pub fn show_launch_run(&mut self, entry: &str, run_id: &str, cx: &mut Context<Self>) {
+        self.tabs.show_launch_run(entry, run_id);
+        self.launches.update(cx, |m, cx| {
+            m.set_active_launch(Some(run_id.to_string()), cx)
+        });
         cx.notify();
     }
 
@@ -974,7 +1312,13 @@ impl Store {
         let (existing, draft) = match self.tabs.active() {
             Some(TabKey::Conversation(id)) => (Some(id.clone()), None),
             Some(TabKey::Draft(id)) => (None, self.tabs.draft(id).cloned()),
-            None => return false,
+            Some(
+                TabKey::Diagram(_)
+                | TabKey::LaunchOutput(_)
+                | TabKey::GitDiff(_)
+                | TabKey::PullRequest(_),
+            )
+            | None => return false,
         };
         if existing.is_none() && draft.is_none() {
             return false;
@@ -1293,7 +1637,7 @@ impl Store {
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
-        let Some(conversation_id) = self.active_conversation().map(str::to_string) else {
+        let Some(conversation_id) = self.viewed_conversation().map(str::to_string) else {
             return;
         };
         let client = self.client.clone();
@@ -1485,7 +1829,7 @@ impl Store {
 
     /// Whether the open conversation is running (or waiting on a tool/sub-agent).
     pub fn is_busy(&self, _cx: &gpui::App) -> bool {
-        self.active_conversation()
+        self.viewed_conversation()
             .map(str::to_string)
             .and_then(|id| self.summary(&id))
             .is_some_and(|c| {
