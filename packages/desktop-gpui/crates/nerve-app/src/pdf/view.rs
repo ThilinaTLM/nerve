@@ -564,7 +564,7 @@ impl PdfView {
             let this = this.clone();
             let mut b = FloatingToolbarButton::new(id, label)
                 .icon(icon)
-                .on_click(move |_, _, cx| this.update(cx, &run));
+                .on_click(move |_, _, cx| this.update(cx, run));
             if let Some(shortcut) = shortcut {
                 b = b.shortcut(shortcut);
             }
