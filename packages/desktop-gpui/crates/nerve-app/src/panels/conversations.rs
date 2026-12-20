@@ -22,6 +22,7 @@ use nerve_client::contracts::{
     ConversationSummary, ConversationSummaryReferencesItem as Reference,
     ConversationSummaryReferencesItemRelationship as Relationship, ConversationUpdateParamsPatch,
 };
+use nerve_ui::components::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 use nerve_ui::text_area::{NavKey, TextArea, TextAreaEvent};
@@ -653,44 +654,40 @@ impl Render for ConversationsPanel {
         let body = if entries.is_empty() {
             self.empty_state(cx)
         } else {
-            div()
-                .id("conversation-list")
-                .role(Role::List)
-                .aria_label("Conversations")
-                .flex_1()
-                .min_h_0()
-                .relative()
-                .px_2()
-                .child(
-                    list(self.list.clone(), move |ix, _window, cx| {
-                        match &entries[ix] {
-                            Entry::Header { key, count } => section_header(*key, *count),
-                            Entry::Row { row, faded } => {
-                                let id = &row.conversation.id;
-                                RowView {
-                                    row: row.clone(),
-                                    faded: *faded,
-                                    active: active.as_deref() == Some(id.as_str()),
-                                    open: open.contains(id),
-                                    unseen: unseen.contains(id),
-                                    current_repo: current_repo.clone(),
-                                    labels: labels.clone(),
-                                    anchor: renaming
-                                        .as_ref()
-                                        .filter(|(rid, _)| rid == id)
-                                        .map(|(_, a)| a.clone()),
-                                    menu_open,
-                                    panel: this.clone(),
-                                }
-                                .render(cx)
+            panel_scroll_body(
+                "conversation-scrollbar",
+                &self.list,
+                list(self.list.clone(), move |ix, _window, cx| {
+                    match &entries[ix] {
+                        Entry::Header { key, count } => section_header(*key, *count),
+                        Entry::Row { row, faded } => {
+                            let id = &row.conversation.id;
+                            RowView {
+                                row: row.clone(),
+                                faded: *faded,
+                                active: active.as_deref() == Some(id.as_str()),
+                                open: open.contains(id),
+                                unseen: unseen.contains(id),
+                                current_repo: current_repo.clone(),
+                                labels: labels.clone(),
+                                anchor: renaming
+                                    .as_ref()
+                                    .filter(|(rid, _)| rid == id)
+                                    .map(|(_, a)| a.clone()),
+                                menu_open,
+                                panel: this.clone(),
                             }
+                            .render(cx)
                         }
-                    })
-                    .size_full()
-                    .pb_2(),
-                )
-                .child(Scrollbar::new("conversation-scrollbar", self.list.clone()))
-                .into_any_element()
+                    }
+                })
+                .size_full()
+                .pb(PANEL_BODY_BOTTOM_PADDING),
+            )
+            .id("conversation-list")
+            .role(Role::List)
+            .aria_label("Conversations")
+            .into_any_element()
         };
 
         v_flex()
@@ -834,7 +831,6 @@ impl RowView {
             .role(Role::ListItem)
             .aria_label(SharedString::from(tooltip.join(", ")))
             .aria_selected(self.active)
-            .mx_1()
             .px_2p5()
             .py_2()
             .rounded(radius::MD)

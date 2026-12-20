@@ -430,6 +430,16 @@ impl TextArea {
         cx.notify();
     }
 
+    /// Selects the byte `range` (clamped to the text), e.g. a file name's
+    /// stem for renaming.
+    pub fn select_range(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
+        let end = range.end.min(self.content.len());
+        self.selected_range = range.start.min(end)..end;
+        self.selection_reversed = false;
+        self.report_cursor(cx);
+        cx.notify();
+    }
+
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.set_text("", cx);
     }

@@ -25,14 +25,11 @@ use gpui::{
     Task, WeakEntity, Window, div, px, relative, rems,
 };
 use nerve_client::contracts::operations::{
-    GitWorkspaceSnapshotGet, GitWorkspaceWatchClear, GitWorkspaceWatchSync, LaunchList,
-    StatusLatestReleaseGet, UsageSubscriptionGet,
+    LaunchList, StatusLatestReleaseGet, UsageSubscriptionGet,
 };
 use nerve_client::contracts::{
-    GitWorkspaceChangedNotice, GitWorkspaceSnapshotGetParams, GitWorkspaceSnapshotGetResult,
-    GitWorkspaceSnapshotGetResultSummariesItem as GitRepo, GitWorkspaceWatchClearParams,
-    GitWorkspaceWatchSyncParams, StatusLatestReleaseGetParams, StatusResponse,
-    UsageSubscriptionGetParams, UsageSubscriptionUpdatedNotice as Usage,
+    StatusLatestReleaseGetParams, StatusResponse, UsageSubscriptionGetParams,
+    UsageSubscriptionUpdatedNotice as Usage,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::{DEFAULT_REM_SIZE, MAX_REM_SIZE, MIN_REM_SIZE, STATUS_BAR_HEIGHT, radius};
@@ -44,6 +41,7 @@ use super::workspace::Workspace;
 use crate::actions::{FocusComposer, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut, ZoomReset};
 use crate::activity::Indicator;
 use crate::composer::state::Target;
+use crate::git::GitRepo;
 use crate::projects::tilde_path;
 use crate::store::{Store, StoreEvent};
 use crate::tabs::TabKey;
@@ -78,13 +76,9 @@ pub struct StatusBar {
     usage_task: Option<Task<()>>,
     daemon: Option<StatusResponse>,
     latest_release: Option<String>,
-    /// The project whose git summaries this session watches, and its snapshot.
-    git_project: Option<String>,
-    git: Option<GitWorkspaceSnapshotGetResult>,
     launches: Vec<LaunchBrief>,
     open: Option<Pop>,
     tasks: Vec<Task<()>>,
-    git_task: Option<Task<()>>,
     launches_task: Option<Task<()>>,
     _polls: Vec<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -97,10 +91,9 @@ impl StatusBar {
         cx: &mut Context<Self>,
     ) -> Self {
         let subscriptions = vec![
-            cx.observe(&store, |this, _, cx| {
-                this.sync_git(false, cx);
-                cx.notify();
-            }),
+            cx.observe(&store, |_, _, cx| cx.notify()),
+            // The snapshot belongs to the store's git model.
+            cx.observe(&store.read(cx).git.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&store, |this, _, event, cx| match event {
                 StoreEvent::Connected => this.load_status(cx),
                 StoreEvent::WorkbenchConnected => this.load_workbench(cx),
@@ -132,12 +125,9 @@ impl StatusBar {
             usage_task: None,
             daemon: None,
             latest_release: None,
-            git_project: None,
-            git: None,
             launches: Vec::new(),
             open: None,
             tasks: Vec::new(),
-            git_task: None,
             launches_task: None,
             _polls: polls,
             _subscriptions: subscriptions,
@@ -154,8 +144,6 @@ impl StatusBar {
         self.load_usage(cx);
         self.load_launches(cx);
         self.load_release(cx);
-        // Watches belong to the workbench session: declare them again.
-        self.sync_git(true, cx);
     }
 
     fn load_status(&mut self, cx: &mut Context<Self>) {
@@ -234,72 +222,6 @@ impl StatusBar {
         }));
     }
 
-    /// Keeps the selected project's git summaries live (the web's
-    /// `holdGitWorkspace({ visible: true })` for the active project).
-    fn sync_git(&mut self, force: bool, cx: &mut Context<Self>) {
-        let project = self.store.read(cx).selected_project.clone();
-        if project == self.git_project && !force {
-            return;
-        }
-        let previous = std::mem::replace(&mut self.git_project, project.clone());
-        if previous != project {
-            self.git = None;
-        }
-        let workbench = self.store.read(cx).workbench.clone();
-        self.git_task = Some(cx.spawn(async move |this, cx| {
-            if let Some(previous) = previous.filter(|p| Some(p) != project.as_ref()) {
-                let params = GitWorkspaceWatchClearParams {
-                    project_id: previous,
-                };
-                let _ = workbench.request::<GitWorkspaceWatchClear>(&params).await;
-            }
-            let Some(project_id) = project else {
-                return;
-            };
-            let params = GitWorkspaceWatchSyncParams {
-                project_id: project_id.clone(),
-                visible: true,
-                detail: Vec::new(),
-                hint: None,
-            };
-            if let Err(e) = workbench.request::<GitWorkspaceWatchSync>(&params).await {
-                log::debug!("git.workspace.watch.sync: {e}");
-            }
-            let snapshot = workbench
-                .request::<GitWorkspaceSnapshotGet>(&GitWorkspaceSnapshotGetParams { project_id })
-                .await;
-            let _ = this.update(cx, |this, cx| this.apply_git(snapshot, cx));
-        }));
-    }
-
-    fn read_git(&mut self, cx: &mut Context<Self>) {
-        let Some(project_id) = self.git_project.clone() else {
-            return;
-        };
-        let workbench = self.store.read(cx).workbench.clone();
-        self.git_task = Some(cx.spawn(async move |this, cx| {
-            let snapshot = workbench
-                .request::<GitWorkspaceSnapshotGet>(&GitWorkspaceSnapshotGetParams { project_id })
-                .await;
-            let _ = this.update(cx, |this, cx| this.apply_git(snapshot, cx));
-        }));
-    }
-
-    fn apply_git(
-        &mut self,
-        snapshot: Result<GitWorkspaceSnapshotGetResult, nerve_client::ClientError>,
-        cx: &mut Context<Self>,
-    ) {
-        match snapshot {
-            Ok(snapshot) if Some(&snapshot.project_id) == self.git_project.as_ref() => {
-                self.git = Some(snapshot);
-                cx.notify();
-            }
-            Ok(_) => {}
-            Err(e) => log::debug!("git.workspace.snapshot.get: {e}"),
-        }
-    }
-
     fn notice(&mut self, event_type: &str, data: &serde_json::Value, cx: &mut Context<Self>) {
         match event_type {
             "usage.subscription.updated" => match serde_json::from_value::<Usage>(data.clone()) {
@@ -310,20 +232,6 @@ impl StatusBar {
                 }
                 Err(e) => log::warn!("usage.subscription.updated: {e}"),
             },
-            "git.workspace.changed" => {
-                let Ok(change) = serde_json::from_value::<GitWorkspaceChangedNotice>(data.clone())
-                else {
-                    return;
-                };
-                if Some(&change.project_id) != self.git_project.as_ref() {
-                    return;
-                }
-                let held = self.git.as_ref();
-                let stale = held.is_none_or(|g| !g.loaded || g.revision < change.revision);
-                if stale && (!change.repos.is_empty() || held.is_none_or(|g| !g.loaded)) {
-                    self.read_git(cx);
-                }
-            }
             "launch.output" => {}
             t if t.starts_with("launch.") => self.load_launches(cx),
             _ => {}
@@ -398,8 +306,9 @@ impl StatusBar {
         )
     }
 
-    fn git_chip(&self) -> Option<AnyElement> {
-        let snapshot = self.git.as_ref()?;
+    fn git_chip(&self, cx: &App) -> Option<AnyElement> {
+        let git = self.store.read(cx).git.read(cx);
+        let snapshot = git.snapshot()?;
         let repo = snapshot.summaries.first()?;
         let branch = repo
             .current_branch
@@ -1002,7 +911,7 @@ impl Render for StatusBar {
             .gap_0p5()
             .child(self.dock_toggle(DockSide::Left, cx))
             .children(self.project_chip(phone, cx))
-            .when(!phone, |el| el.children(self.git_chip()))
+            .when(!phone, |el| el.children(self.git_chip(cx)))
             .children(self.launches_chip(cx))
             .children(self.approvals_chip(cx))
             .children(self.fork_status(cx));

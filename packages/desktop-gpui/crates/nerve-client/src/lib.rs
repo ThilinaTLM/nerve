@@ -16,9 +16,11 @@ pub use connection::{Channel, Client, ClientError, ClientEvent, StreamCursor, St
 pub use daemon::{Daemon, DaemonLaunch, checkout_server_main, ensure_daemon};
 pub use discovery::{DaemonTarget, default_home};
 pub use http::{
-    ATTACHMENT_MAX_BYTES, Lifecycle, LifecycleFailure, LifecycleProgress, LifecycleState,
-    TranscriptionError, get_asset, get_lifecycle, get_project_icon, get_status, retry_lifecycle,
-    transcribe, upload_attachment,
+    ATTACHMENT_MAX_BYTES, HttpError, Lifecycle, LifecycleFailure, LifecycleProgress,
+    LifecycleState, PROJECT_UPLOAD_MAX_FILE_BYTES, PROJECT_UPLOAD_MAX_FILES,
+    PROJECT_UPLOAD_MAX_TOTAL_BYTES, ProjectUploadFile, TranscriptionError, get_asset,
+    get_lifecycle, get_project_icon, get_status, retry_lifecycle, transcribe, upload_attachment,
+    upload_project_files,
 };
 pub use nerve_contracts as contracts;
 pub use supervisor::{DaemonState, MAX_RESTART_ATTEMPTS, Supervisor};

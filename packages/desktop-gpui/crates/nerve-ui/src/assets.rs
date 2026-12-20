@@ -31,7 +31,9 @@ impl AssetSource for Assets {
         Ok(ICON_FILES
             .iter()
             .find(|(name, _)| *name == path)
-            .map(|(_, bytes)| Cow::Borrowed(*bytes)))
+            .map(|(_, bytes)| *bytes)
+            .or_else(|| crate::file_icon::asset(path))
+            .map(Cow::Borrowed))
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
@@ -39,6 +41,7 @@ impl AssetSource for Assets {
             .iter()
             .filter(|(name, _)| name.starts_with(path))
             .map(|(name, _)| SharedString::from(*name))
+            .chain(crate::file_icon::assets_with_prefix(path).map(SharedString::from))
             .collect())
     }
 }

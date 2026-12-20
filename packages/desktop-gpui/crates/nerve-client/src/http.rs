@@ -15,6 +15,12 @@ use crate::DaemonTarget;
 /// The daemon rejects attachments above this size (`ATTACHMENT_UPLOAD_MAX_BYTES`).
 pub const ATTACHMENT_MAX_BYTES: usize = 20 * 1024 * 1024;
 
+/// The daemon's project-upload limits (`FILESYSTEM_PROJECT_UPLOAD_MAX_*`).
+pub const PROJECT_UPLOAD_MAX_FILES: usize = 500;
+pub const PROJECT_UPLOAD_MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
+pub const PROJECT_UPLOAD_MAX_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
+
+const PROJECT_UPLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(180);
 
@@ -29,6 +35,29 @@ fn agent(timeout: Duration) -> ureq::Agent {
 fn url(target: &DaemonTarget, path: &str) -> Result<String> {
     let port = target.read_daemon_file()?.port;
     Ok(format!("http://127.0.0.1:{port}/api{path}"))
+}
+
+/// A non-success reply from a daemon route, with the structured error of its
+/// `{ "error": { code, message } }` body (for example `PROJECT_ENTRY_EXISTS`).
+/// Helpers return it inside `anyhow::Error`: `{e:#}` shows the message, and
+/// `e.downcast_ref::<HttpError>()` gives the status and code.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct HttpError {
+    pub status: u16,
+    pub code: Option<String>,
+    pub message: String,
+}
+
+impl HttpError {
+    pub(crate) fn from_response(status: u16, body: &str, fallback: &str) -> Self {
+        let (code, message) = parse_error_body(body);
+        Self {
+            status,
+            code,
+            message: message.unwrap_or_else(|| format!("{fallback} ({status})")),
+        }
+    }
 }
 
 /// Code and message of the daemon's `{ "error": { code, message } }` body.
@@ -79,10 +108,8 @@ pub fn upload_attachment(
     let status = response.status();
     let text = response.body_mut().read_to_string()?;
     if !status.is_success() {
-        let (_, message) = parse_error_body(&text);
-        bail!(
-            "{}",
-            message.unwrap_or_else(|| format!("attachment upload failed ({status})"))
+        return Err(
+            HttpError::from_response(status.as_u16(), &text, "attachment upload failed").into(),
         );
     }
     #[derive(Deserialize)]
@@ -90,6 +117,61 @@ pub fn upload_attachment(
         path: String,
     }
     Ok(PathBuf::from(serde_json::from_str::<Saved>(&text)?.path))
+}
+
+/// A file to upload into a project; `name` is relative to the target folder
+/// and may contain `/` for subfolders.
+pub struct ProjectUploadFile {
+    pub name: String,
+    pub data: Vec<u8>,
+}
+
+/// Writes files into the project folder `path` ("" is the root) on the
+/// daemon's machine (`POST /api/filesystem/project/upload`). Nothing is
+/// overwritten: an existing target fails the whole request. Returns the
+/// project-relative paths written.
+pub fn upload_project_files(
+    target: &DaemonTarget,
+    project_id: &str,
+    path: &str,
+    files: &[ProjectUploadFile],
+) -> Result<Vec<String>> {
+    let token = target.read_token()?;
+    let boundary = format!("----nerve{}", uuid::Uuid::new_v4().simple());
+    let mut parts = vec![
+        Part::text("projectId", project_id),
+        Part::text("path", path),
+    ];
+    parts.extend(
+        files
+            .iter()
+            .map(|f| Part::file("files", &f.name, "application/octet-stream", &f.data)),
+    );
+    let body = multipart_body(&boundary, &parts);
+    let mut response = agent(PROJECT_UPLOAD_TIMEOUT)
+        .post(url(target, "/filesystem/project/upload")?)
+        .header("authorization", format!("Bearer {token}"))
+        .content_type(format!("multipart/form-data; boundary={boundary}"))
+        .send(&body[..])
+        .context("uploading files")?;
+    let status = response.status();
+    let text = response.body_mut().read_to_string()?;
+    if !status.is_success() {
+        return Err(HttpError::from_response(status.as_u16(), &text, "upload failed").into());
+    }
+    #[derive(Deserialize)]
+    struct Uploaded {
+        entries: Vec<Written>,
+    }
+    #[derive(Deserialize)]
+    struct Written {
+        path: String,
+    }
+    Ok(serde_json::from_str::<Uploaded>(&text)?
+        .entries
+        .into_iter()
+        .map(|e| e.path)
+        .collect())
 }
 
 const ASSET_TIMEOUT: Duration = Duration::from_secs(30);
@@ -236,11 +318,7 @@ pub fn retry_lifecycle(target: &DaemonTarget) -> Result<()> {
     let status = response.status();
     if !status.is_success() {
         let text = response.body_mut().read_to_string().unwrap_or_default();
-        let (_, message) = parse_error_body(&text);
-        bail!(
-            "{}",
-            message.unwrap_or_else(|| format!("retry failed ({status})"))
-        );
+        return Err(HttpError::from_response(status.as_u16(), &text, "retry failed").into());
     }
     Ok(())
 }
@@ -361,6 +439,10 @@ fn multipart_body(boundary: &str, parts: &[Part]) -> Vec<u8> {
             format!("Content-Disposition: form-data; name=\"{}\"", part.name).as_bytes(),
         );
         if let Some(filename) = part.filename {
+            let filename = filename
+                .replace('"', "%22")
+                .replace('\r', "%0D")
+                .replace('\n', "%0A");
             out.extend_from_slice(format!("; filename=\"{filename}\"").as_bytes());
         }
         out.extend_from_slice(b"\r\n");

@@ -19,6 +19,8 @@ pub enum MenuEntry {
         icon: Option<IconName>,
         disabled: bool,
         destructive: bool,
+        /// A key hint shown at the end of the row (not bound by the menu).
+        shortcut: Option<SharedString>,
         handler: MenuHandler,
     },
     Header(SharedString),
@@ -35,6 +37,7 @@ impl MenuEntry {
             icon: None,
             disabled: false,
             destructive: false,
+            shortcut: None,
             handler: Rc::new(handler),
         }
     }
@@ -49,6 +52,13 @@ impl MenuEntry {
     pub fn disabled(mut self, value: bool) -> Self {
         if let MenuEntry::Item { disabled, .. } = &mut self {
             *disabled = value;
+        }
+        self
+    }
+
+    pub fn shortcut(mut self, hint: impl Into<SharedString>) -> Self {
+        if let MenuEntry::Item { shortcut, .. } = &mut self {
+            *shortcut = Some(hint.into());
         }
         self
     }
@@ -191,6 +201,7 @@ impl RenderOnce for ContextMenu {
                     icon,
                     disabled,
                     destructive,
+                    shortcut,
                     handler,
                 } => {
                     let dismiss = dismiss.clone();
@@ -221,6 +232,7 @@ impl RenderOnce for ContextMenu {
                     .child(
                         div()
                             .h_flex()
+                            .w_full()
                             .gap_2()
                             .when_some(icon, |el, icon| {
                                 el.child(Icon::new(icon).size(IconSize::Small).color(
@@ -231,7 +243,14 @@ impl RenderOnce for ContextMenu {
                                     },
                                 ))
                             })
-                            .child(Label::new(label).color(color)),
+                            .child(Label::new(label).color(color))
+                            .when_some(shortcut, |el, hint| {
+                                el.child(div().flex_1().min_w(rems(1.))).child(
+                                    Label::new(hint)
+                                        .role(TextRole::Caption)
+                                        .color(TextColor::Muted),
+                                )
+                            }),
                     )
                     .into_any_element()
                 }

@@ -43,6 +43,8 @@ use crate::backend::{Health, Inputs, Retry};
 
 use crate::composer::state::Target;
 use crate::dev::frame_stats::LoadTiming;
+use crate::files::FilesModel;
+use crate::git::GitWorkspace;
 use crate::local_storage::LocalStorage;
 use crate::tabs::{DraftId, DraftTab, SavedTabs, TabKey, Tabs};
 use crate::transcript::{RunContext, Transcript};
@@ -103,6 +105,11 @@ pub struct Store {
     /// The workbench channel: mention search, profiles, providers, prompt
     /// suggestions, dictation status.
     pub workbench: Client,
+    /// The selected project's git snapshot (status bar, Git Changes).
+    pub git: Entity<GitWorkspace>,
+    /// The selected project's directory cache and file operations.
+    #[allow(dead_code)] // read by the Files panel
+    pub files: Entity<FilesModel>,
     /// The daemon's home, for HTTP (attachments, dictation).
     pub daemon: DaemonTarget,
     _events: Task<()>,
@@ -263,6 +270,9 @@ impl Store {
                 }
             }
         });
+        let store = cx.entity();
+        let git = cx.new(|cx| GitWorkspace::new(&store, workbench.clone(), cx));
+        let files = cx.new(|cx| FilesModel::new(&store, &git, workbench.clone(), cx));
         Self {
             client,
             connection: Connection::Connecting,
@@ -284,6 +294,8 @@ impl Store {
             lifecycle: None,
             ever_connected: false,
             workbench,
+            git,
+            files,
             _lifecycle_poll: Self::poll_lifecycle(target.clone(), cx),
             daemon: target,
             _events: pump,

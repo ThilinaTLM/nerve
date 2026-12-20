@@ -15,6 +15,8 @@ mod backend;
 mod composer;
 mod conversation_list;
 mod dev;
+mod files;
+mod git;
 mod local_storage;
 mod markdown;
 mod mermaid;
@@ -179,6 +181,9 @@ fn main() -> Result<()> {
     if std::env::var_os("NERVE_GPUI_MOTION_DEMO").is_some() {
         return dev::motion_demo::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
     }
+    if std::env::var_os("NERVE_GPUI_TREE_PREVIEW").is_some() {
+        return dev::tree_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
     if std::env::var_os("NERVE_GPUI_ISLAND_PREVIEW").is_some() {
         return dev::island_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
     }
@@ -214,6 +219,9 @@ fn main() -> Result<()> {
         cx.set_global(Theme::new(theme));
         nerve_ui::text_area::bind_keys(cx);
         nerve_ui::prelude::bind_modal_keys(cx);
+        nerve_ui::components::tree::bind_keys(cx);
+        panels::files::bind_keys(cx);
+        panels::git::bind_keys(cx);
         actions::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_window_closed(|cx, _| {

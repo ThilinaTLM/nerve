@@ -2,9 +2,11 @@
 
 pub mod conversation_dialogs;
 pub mod conversations;
+pub mod files;
+pub mod git;
 pub mod placeholders;
 
 pub use conversations::ConversationsPanel;
-pub use placeholders::{
-    FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel, SearchPanel,
-};
+pub use files::FilesPanel;
+pub use git::GitPanel;
+pub use placeholders::{LaunchesPanel, NotesPanel, PullRequestsPanel, SearchPanel};

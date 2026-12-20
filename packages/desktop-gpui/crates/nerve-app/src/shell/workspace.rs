@@ -96,6 +96,8 @@ pub struct Workspace {
     pub(super) store: Entity<Store>,
     layout: Layout,
     panels: Vec<Box<dyn PanelHandle>>,
+    /// The panels last reported as shown (see `Panel::on_visibility`).
+    shown_panels: Vec<&'static str>,
     thread_views: HashMap<String, Entity<TranscriptView>>,
     pub(super) composer: Entity<Composer>,
     /// The empty states: the launchpad, and a draft's hero.
@@ -121,10 +123,10 @@ impl Workspace {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let panels: Vec<Box<dyn PanelHandle>> = vec![
             Box::new(cx.new(|cx| ConversationsPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|_| FilesPanel)),
+            Box::new(cx.new(|cx| FilesPanel::new(store.clone(), window, cx))),
             Box::new(cx.new(|_| SearchPanel)),
             Box::new(cx.new(|_| LaunchesPanel)),
-            Box::new(cx.new(|_| GitPanel)),
+            Box::new(cx.new(|cx| GitPanel::new(store.clone(), cx))),
             Box::new(cx.new(|_| PullRequestsPanel)),
             Box::new(cx.new(|_| NotesPanel)),
         ];
@@ -143,6 +145,7 @@ impl Workspace {
         }));
         crate::views::transcript::install_message_host(store.clone(), composer.downgrade(), cx);
         crate::views::transcript::install_menu_host(store.clone(), composer.downgrade(), cx);
+        crate::views::composer::install_composer_host(composer.downgrade(), cx);
         crate::views::transcript::install_subagent_host(&store, cx);
         cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_thread_views(window, cx);
@@ -175,6 +178,7 @@ impl Workspace {
             store,
             layout,
             panels,
+            shown_panels: Vec::new(),
             thread_views: HashMap::new(),
             composer,
             launchpad,
@@ -219,6 +223,29 @@ impl Workspace {
             .iter()
             .find(|p| p.id() == id)
             .map(|p| p.as_ref())
+    }
+
+    /// Tells panels when they become shown or hidden: the active panel of
+    /// each open dock is shown.
+    fn sync_panel_visibility(&mut self, cx: &mut Context<Self>) {
+        let mut shown: Vec<&'static str> = Vec::new();
+        for side in [DockSide::Left, DockSide::Right] {
+            if !self.dock_open(side) {
+                continue;
+            }
+            let active = self.layout.dock(side).active.clone();
+            if let Some(panel) = active.and_then(|id| self.panel(&id)) {
+                shown.push(panel.id());
+            }
+        }
+        for panel in &self.panels {
+            let was = self.shown_panels.contains(&panel.id());
+            let is = shown.contains(&panel.id());
+            if was != is {
+                panel.set_visible(is, cx);
+            }
+        }
+        self.shown_panels = shown;
     }
 
     fn update_layout(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Layout)) {
@@ -927,6 +954,7 @@ impl Render for Workspace {
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle, cx);
         }
+        self.sync_panel_visibility(cx);
         let dragging_panel = self.dragging_panel;
         let menu = self.menu_overlay(cx);
         let (health, ever_connected) = {

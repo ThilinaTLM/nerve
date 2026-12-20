@@ -1,0 +1,158 @@
+//! The git workspace snapshot of the selected project, shared by the status
+//! bar and the Git Changes and Files panels.
+//!
+//! Like the web's `holdGitWorkspace({ visible: true })` for the active
+//! project: the model declares the watch on the workbench session (again on
+//! each reconnect), reads the snapshot, and re-reads it on
+//! `git.workspace.changed` when the notice is newer than what it holds.
+
+use gpui::{Context, Entity, EventEmitter, Task};
+use nerve_client::Client;
+use nerve_client::contracts::operations::{
+    GitWorkspaceSnapshotGet, GitWorkspaceWatchClear, GitWorkspaceWatchSync,
+};
+use nerve_client::contracts::{
+    GitWorkspaceChangedNotice, GitWorkspaceSnapshotGetParams, GitWorkspaceSnapshotGetResult,
+    GitWorkspaceWatchClearParams, GitWorkspaceWatchSyncParams,
+};
+
+use crate::store::{Store, StoreEvent};
+
+/// One repository's summary in the snapshot.
+pub use nerve_client::contracts::GitWorkspaceSnapshotGetResultSummariesItem as GitRepo;
+
+/// What dependants (the files model) react to.
+pub enum GitEvent {
+    /// `git.workspace.changed` for the watched project: files may have
+    /// changed status, whether or not the snapshot needed a re-read.
+    Changed { project_id: String },
+}
+
+impl EventEmitter<GitEvent> for GitWorkspace {}
+
+pub struct GitWorkspace {
+    workbench: Client,
+    /// The project whose git summaries this session watches.
+    project: Option<String>,
+    snapshot: Option<GitWorkspaceSnapshotGetResult>,
+    task: Option<Task<()>>,
+}
+
+impl GitWorkspace {
+    /// Follows `store`: its selected project, workbench (re)connects and
+    /// notices.
+    pub fn new(store: &Entity<Store>, workbench: Client, cx: &mut Context<Self>) -> Self {
+        cx.observe(store, |this, store, cx| {
+            let project = store.read(cx).selected_project.clone();
+            this.sync(project, false, cx);
+        })
+        .detach();
+        cx.subscribe(store, |this, store, event, cx| match event {
+            StoreEvent::WorkbenchConnected => {
+                // Watches belong to the workbench session: declare them again.
+                let project = store.read(cx).selected_project.clone();
+                this.sync(project, true, cx);
+            }
+            StoreEvent::WorkbenchNotice { event_type, data }
+                if event_type == "git.workspace.changed" =>
+            {
+                this.changed(data, cx)
+            }
+            _ => {}
+        })
+        .detach();
+        Self {
+            workbench,
+            project: None,
+            snapshot: None,
+            task: None,
+        }
+    }
+
+    pub fn snapshot(&self) -> Option<&GitWorkspaceSnapshotGetResult> {
+        self.snapshot.as_ref()
+    }
+
+    /// Watches `project` (clearing the previous project's watch) and reads
+    /// its snapshot. Without `force`, the same project is left alone.
+    pub fn sync(&mut self, project: Option<String>, force: bool, cx: &mut Context<Self>) {
+        if project == self.project && !force {
+            return;
+        }
+        let previous = std::mem::replace(&mut self.project, project.clone());
+        if previous != project {
+            self.snapshot = None;
+            cx.notify();
+        }
+        let workbench = self.workbench.clone();
+        self.task = Some(cx.spawn(async move |this, cx| {
+            if let Some(previous) = previous.filter(|p| Some(p) != project.as_ref()) {
+                let params = GitWorkspaceWatchClearParams {
+                    project_id: previous,
+                };
+                let _ = workbench.request::<GitWorkspaceWatchClear>(&params).await;
+            }
+            let Some(project_id) = project else {
+                return;
+            };
+            let params = GitWorkspaceWatchSyncParams {
+                project_id: project_id.clone(),
+                visible: true,
+                detail: Vec::new(),
+                hint: None,
+            };
+            if let Err(e) = workbench.request::<GitWorkspaceWatchSync>(&params).await {
+                log::debug!("git.workspace.watch.sync: {e}");
+            }
+            let snapshot = workbench
+                .request::<GitWorkspaceSnapshotGet>(&GitWorkspaceSnapshotGetParams { project_id })
+                .await;
+            let _ = this.update(cx, |this, cx| this.apply(snapshot, cx));
+        }));
+    }
+
+    fn read(&mut self, cx: &mut Context<Self>) {
+        let Some(project_id) = self.project.clone() else {
+            return;
+        };
+        let workbench = self.workbench.clone();
+        self.task = Some(cx.spawn(async move |this, cx| {
+            let snapshot = workbench
+                .request::<GitWorkspaceSnapshotGet>(&GitWorkspaceSnapshotGetParams { project_id })
+                .await;
+            let _ = this.update(cx, |this, cx| this.apply(snapshot, cx));
+        }));
+    }
+
+    fn apply(
+        &mut self,
+        snapshot: Result<GitWorkspaceSnapshotGetResult, nerve_client::ClientError>,
+        cx: &mut Context<Self>,
+    ) {
+        match snapshot {
+            Ok(snapshot) if Some(&snapshot.project_id) == self.project.as_ref() => {
+                self.snapshot = Some(snapshot);
+                cx.notify();
+            }
+            Ok(_) => {}
+            Err(e) => log::debug!("git.workspace.snapshot.get: {e}"),
+        }
+    }
+
+    fn changed(&mut self, data: &serde_json::Value, cx: &mut Context<Self>) {
+        let Ok(change) = serde_json::from_value::<GitWorkspaceChangedNotice>(data.clone()) else {
+            return;
+        };
+        if Some(&change.project_id) != self.project.as_ref() {
+            return;
+        }
+        let held = self.snapshot.as_ref();
+        let stale = held.is_none_or(|g| !g.loaded || g.revision < change.revision);
+        if stale && (!change.repos.is_empty() || held.is_none_or(|g| !g.loaded)) {
+            self.read(cx);
+        }
+        cx.emit(GitEvent::Changed {
+            project_id: change.project_id,
+        });
+    }
+}

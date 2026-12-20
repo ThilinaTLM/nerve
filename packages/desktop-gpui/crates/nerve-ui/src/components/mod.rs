@@ -7,6 +7,7 @@ mod empty_state;
 mod floating;
 mod group_label;
 mod modal;
+mod panel_body;
 mod panel_header;
 mod picker;
 mod popover;
@@ -21,6 +22,7 @@ mod switch;
 mod tab;
 mod text_input;
 mod tooltip;
+pub mod tree;
 
 pub use badge::{Badge, StatusDot};
 pub use button::{BUTTON_GROUP, Button, ButtonLike, ButtonStyle, Disclosure, Divider, IconButton};
@@ -37,6 +39,7 @@ pub use modal::{
     Confirm, ConfirmDialog, DialogShell, DialogSize, ModalLayer, ModalOptions,
     bind_keys as bind_modal_keys,
 };
+pub use panel_body::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
 pub use panel_header::PanelHeader;
 pub use picker::{
     Picker, PickerEvent, PickerGlyph, PickerItem, PickerMode, PickerSection, PickerSwitch,

@@ -23,6 +23,7 @@ use gpui::{
 };
 use nerve_client::DaemonTarget;
 use nerve_ui::Atom;
+use nerve_ui::components::tree::DraggedTreeItems;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
@@ -39,6 +40,7 @@ use crate::composer::completion::{
 use crate::composer::drafts;
 use crate::composer::mentions::{MentionKind, recognize_mentions};
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
+use crate::files::FilePath;
 use crate::store::{Connection, Store, StoreEvent};
 use crate::tabs::TabKey;
 use crate::views::transcript::LatestLink;
@@ -508,6 +510,38 @@ impl Composer {
         .detach();
     }
 
+    /// Inserts `@<path> ` at the cursor, a project-relative path or an
+    /// absolute one, which the mention recognizer turns into a chip. A
+    /// folder ends in `/`, as completion inserts it.
+    pub fn insert_mention(&mut self, path: &str, is_dir: bool, cx: &mut Context<Self>) {
+        let path = if is_dir && !path.ends_with('/') {
+            format!("{path}/")
+        } else {
+            path.to_string()
+        };
+        self.insert_reference(&format!("{} ", path_reference(&path)), cx);
+    }
+
+    /// Mentions the project files dragged here from the Files panel.
+    fn mention_dropped(&mut self, items: &DraggedTreeItems<FilePath>, cx: &mut Context<Self>) {
+        let files = self.store.read(cx).files.clone();
+        let mentions: Vec<(String, bool)> = items
+            .items
+            .iter()
+            .map(|key| {
+                let is_dir = files
+                    .read(cx)
+                    .cache()
+                    .and_then(|c| c.entry(key.as_str()))
+                    .is_some_and(|e| e.is_dir());
+                (key.as_str().to_string(), is_dir)
+            })
+            .collect();
+        for (path, is_dir) in mentions {
+            self.insert_mention(&path, is_dir, cx);
+        }
+    }
+
     /// The daemon is local, so files are referenced where they are.
     fn insert_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
         let text: String = paths
@@ -821,8 +855,16 @@ impl Render for Composer {
             );
 
         let header = self.render_header(can_edit, window, cx);
+        let drop_target = c.drop_target;
         let surface = v_flex()
             .id("composer-surface")
+            // Rows dragged from the Files panel become mention chips.
+            .drag_over::<DraggedTreeItems<FilePath>>(move |style, _, _, _| style.bg(drop_target))
+            .on_drop(
+                cx.listener(|this, items: &DraggedTreeItems<FilePath>, _, cx| {
+                    this.mention_dropped(items, cx)
+                }),
+            )
             .w_full()
             .rounded_lg()
             .border_1()
@@ -954,4 +996,32 @@ fn mention_atoms(text: &str) -> Vec<Atom> {
             }
         })
         .collect()
+}
+
+/// Reaches the window's composer from other views (the Files panel's
+/// "Mention in conversation", drops on the composer).
+#[derive(Clone)]
+pub struct ComposerHost(WeakEntity<Composer>);
+
+impl gpui::Global for ComposerHost {}
+
+/// Makes `composer` the one [`ComposerHost`] calls reach.
+pub fn install_composer_host(composer: WeakEntity<Composer>, cx: &mut App) {
+    cx.set_global(ComposerHost(composer));
+}
+
+impl ComposerHost {
+    /// Mentions `path` in the active composer and focuses it. `false` when
+    /// there is no composer.
+    pub fn insert_mention(path: &str, is_dir: bool, window: &mut Window, cx: &mut App) -> bool {
+        let Some(host) = cx.try_global::<ComposerHost>().cloned() else {
+            return false;
+        };
+        host.0
+            .update(cx, |composer, cx| {
+                composer.insert_mention(path, is_dir, cx);
+                window.focus(&composer.focus_handle(cx), cx);
+            })
+            .is_ok()
+    }
 }

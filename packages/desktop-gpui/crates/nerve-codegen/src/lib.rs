@@ -97,9 +97,26 @@ fn relax(value: &mut Value) {
                 relax(child);
             }
             collapse_string_union(map);
+            collapse_symbol_enum(map);
         }
         Value::Array(items) => items.iter_mut().for_each(relax),
         _ => {}
+    }
+}
+
+/// An enum whose members have no letters or digits (git's status codes
+/// `"?"`, `"!"`, `" "`) has no Rust variant names; it is a plain string.
+fn collapse_symbol_enum(map: &mut serde_json::Map<String, Value>) {
+    let Some(Value::Array(members)) = map.get("enum") else {
+        return;
+    };
+    let symbolic = members.iter().any(|m| {
+        m.as_str()
+            .is_some_and(|s| !s.chars().any(char::is_alphanumeric))
+    });
+    if symbolic {
+        map.remove("enum");
+        map.insert("type".into(), Value::String("string".into()));
     }
 }
 

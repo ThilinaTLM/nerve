@@ -34,6 +34,7 @@ import { compactionOperationSchema } from "../src/domains/core/compaction-operat
 import { modelInfoSchema } from "../src/domains/models/models.js";
 import { subscriptionUsageSchema } from "../src/domains/usage/usage.js";
 import { gitWorkspaceChangedEventSchema } from "../src/domains/git/git-workspace.js";
+import { filesystemProjectChangedEventSchema } from "../src/domains/filesystem/events.js";
 import { statusResponseSchema } from "../src/domains/status/status.js";
 import { toolCallSchema } from "../src/domains/core/tool-call.js";
 import { storedToolResultSchema } from "../src/domains/core/event.js";
@@ -135,6 +136,23 @@ const operations = [
   "git.workspace.snapshot.get",
   "launch.list",
   "status.latestRelease.get",
+  // Files and Git Changes panels
+  "filesystem.project.entries.list",
+  "filesystem.project.entries.create",
+  "filesystem.project.entries.move",
+  "filesystem.project.entries.copy",
+  "filesystem.project.entries.delete",
+  "filesystem.project.entries.trash",
+  "filesystem.project.monitor.sync",
+  "filesystem.project.monitor.clear",
+  "filesystem.project.refresh",
+  "filesystem.project.paths.search",
+  "git.project.files.status.get",
+  "git.workspace.refresh",
+  "git.file.stage",
+  "git.file.unstage",
+  "git.file.discard",
+  "git.file.diff.get",
 ] as const satisfies readonly OperationName[];
 
 /** Notifications the native client handles, by event type. */
@@ -156,6 +174,7 @@ const workbenchNotifications: Record<string, z.ZodType> = {
   "activity.updated": activityUpdatedEventSchema,
   "usage.subscription.updated": subscriptionUsageSchema,
   "git.workspace.changed": gitWorkspaceChangedEventSchema,
+  "filesystem.project.changed": filesystemProjectChangedEventSchema,
 };
 
 const named: Record<string, z.ZodType> = {
