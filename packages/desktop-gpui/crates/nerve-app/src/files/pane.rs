@@ -984,6 +984,6 @@ impl Render for FilePane {
             .min_h_0()
             .v_flex()
             .when(self.doc.is_none(), |el| el.flex())
-            .child(div().flex_1().min_h_0().relative().child(content))
+            .child(div().v_flex().flex_1().min_h_0().relative().child(content))
     }
 }

@@ -1359,22 +1359,27 @@ pub struct QuitHook(gpui::WeakEntity<Workspace>);
 
 impl gpui::Global for QuitHook {}
 
-/// Quits, asking about unsaved files first.
+/// Quits, asking about unsaved files first. Deferred: the action runs while
+/// the window is being updated, so the window cannot be borrowed again yet.
 pub fn request_quit(cx: &mut App) {
-    let Some(workspace) = cx.try_global::<QuitHook>().map(|h| h.0.clone()) else {
-        return cx.quit();
-    };
-    let Some(window) = cx.windows().into_iter().next() else {
-        return cx.quit();
-    };
-    let handled = window.update(cx, |_, window, cx| {
-        workspace
-            .update(cx, |w, cx| w.allow_close(window, cx))
-            .unwrap_or(true)
+    cx.defer(|cx| {
+        let Some(workspace) = cx.try_global::<QuitHook>().map(|h| h.0.clone()) else {
+            return cx.quit();
+        };
+        let Some(window) = cx.windows().into_iter().next() else {
+            return cx.quit();
+        };
+        let allowed = window
+            .update(cx, |_, window, cx| {
+                workspace
+                    .update(cx, |w, cx| w.allow_close(window, cx))
+                    .unwrap_or(true)
+            })
+            .unwrap_or(true);
+        if allowed {
+            cx.quit();
+        }
     });
-    if handled.unwrap_or(true) {
-        cx.quit();
-    }
 }
 
 /// Window width (rem) below which docks open as drawers: the web's compact
