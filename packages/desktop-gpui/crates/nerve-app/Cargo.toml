@@ -10,6 +10,14 @@ publish.workspace = true
 name = "nerve-gpui"
 path = "src/main.rs"
 
+[features]
+default = ["video-ffmpeg"]
+# Video (and Opus audio) through an ffmpeg child process; see media/ffmpeg.rs.
+video-ffmpeg = []
+# Packaging ships pinned LGPL ffmpeg/ffprobe binaries next to the app and
+# detection checks there after the user setting.
+ffmpeg-bundled = ["video-ffmpeg"]
+
 [dependencies]
 nerve-client = { path = "../nerve-client" }
 nerve-ui = { path = "../nerve-ui" }
@@ -50,3 +58,20 @@ tree-sitter-yaml = "0.7"
 similar = "2.7.0"
 # The window icon (decoded once; gpui already builds `image`).
 image = { version = "0.25", default-features = false, features = ["png"] }
+# Audio: symphonia (MPL-2.0, file-level copyleft; used unmodified) decodes
+# MP3/WAV/FLAC/Vorbis/AAC-M4A, rodio (MIT/Apache-2.0) plays through cpal.
+symphonia = { version = "=0.6.1", default-features = false, features = [
+  "mp3",
+  "flac",
+  "vorbis",
+  "ogg",
+  "wav",
+  "pcm",
+  "isomp4",
+  "aac",
+] }
+rodio = { version = "=0.23.0", default-features = false, features = [
+  "playback",
+] }
+# Random relay paths.
+getrandom = "0.3"

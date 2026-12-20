@@ -28,6 +28,7 @@ mod launch_output;
 mod launches;
 mod local_storage;
 mod markdown;
+mod media;
 mod mermaid;
 mod notifications;
 mod panels;
@@ -194,6 +195,13 @@ fn main() -> Result<()> {
     }
     if let Some(path) = std::env::var_os("NERVE_GPUI_EDITOR_PREVIEW") {
         return dev::editor_preview::run(
+            PathBuf::from(path),
+            args.theme.unwrap_or(ThemeId::NerveDark),
+            args.size,
+        );
+    }
+    if let Some(path) = std::env::var_os("NERVE_GPUI_MEDIA_PREVIEW") {
+        return dev::media_preview::run(
             PathBuf::from(path),
             args.theme.unwrap_or(ThemeId::NerveDark),
             args.size,
