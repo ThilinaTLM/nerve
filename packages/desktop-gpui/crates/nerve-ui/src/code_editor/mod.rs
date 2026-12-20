@@ -25,13 +25,12 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding,
-    MouseMoveEvent, Pixels, Render, SharedString, Subscription, Window, actions, canvas, div, px,
-    rems,
+    App, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding,
+    MouseMoveEvent, Render, SharedString, Subscription, Window, actions, div, px, rems,
 };
 use gpui_base::input::{
-    DiagnosticColors, Editor, EditorState, InputEditorStyle, InputEvent, Position, RangeDecoration,
-    RangeDecorationCollection, RangeDecorationStyle, RopeExt as _, TabSize,
+    DiagnosticColors, Editor, EditorState, InputEditorStyle, InputEvent, InputHitArea, Position,
+    RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, RopeExt as _, TabSize,
 };
 use regex::Regex;
 
@@ -243,8 +242,6 @@ pub struct CodeEditor {
     /// The pointer is over the gutter: fold chevrons show on every foldable
     /// line (always on folded ones).
     gutter_hover: Rc<Cell<bool>>,
-    /// Window x of the editor's left edge, from the last paint.
-    origin_x: Rc<Cell<Pixels>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -288,6 +285,15 @@ impl CodeEditor {
                     tab_size: 4,
                     hard_tabs: false,
                 })
+        });
+        // Keep the line numbers off the pane's left edge: a 3-digit line
+        // fills the gutter's fixed minimum width, so without an inset its
+        // first digit clips against the frame.
+        state.update(cx, |state, _| {
+            state.set_editor_paddings(Edges {
+                left: px(8.),
+                ..Default::default()
+            });
         });
         let focus = state.read(cx).focus_handle(cx);
         let subscriptions = vec![
@@ -340,7 +346,6 @@ impl CodeEditor {
             marks: None,
             bracket_key: None,
             gutter_hover: Rc::new(Cell::new(false)),
-            origin_x: Rc::new(Cell::new(px(0.))),
             _subscriptions: subscriptions,
         }
     }
@@ -1069,24 +1074,19 @@ impl Render for CodeEditor {
             self.apply_theme(cx);
         }
         let c = &cx.theme().colors;
-        let origin = self.origin_x.clone();
-        let digits = self
-            .state
-            .read(cx)
-            .text()
-            .lines_len()
-            .max(1)
-            .to_string()
-            .len();
-        // Line numbers, the fold column and their gaps (measured).
-        let gutter = px(28. + 6.5 * digits as f32);
         div()
             .id("code-editor")
             .key_context("CodeEditor")
             .relative()
             .size_full()
-            .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
-                let over = event.position.x - this.origin_x.get() < gutter;
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                let over = matches!(
+                    this.state
+                        .read(cx)
+                        .hit_test(event.position)
+                        .map(|hit| hit.area),
+                    Some(InputHitArea::Gutter { .. })
+                );
                 if this.gutter_hover.replace(over) != over {
                     cx.notify();
                 }
@@ -1096,14 +1096,6 @@ impl Render for CodeEditor {
                     cx.notify();
                 }
             }))
-            .child(
-                canvas(
-                    move |bounds, _, _| origin.set(bounds.origin.x),
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            )
             .size_full()
             .bg(c.surface.editor)
             .text_color(c.text.default)
