@@ -38,7 +38,7 @@ impl TextRole {
     pub const fn size(self) -> Rems {
         match self {
             TextRole::Caption | TextRole::Ui => rems(0.8125),
-            TextRole::Code => rems(0.75),
+            TextRole::Code => rems(0.78125),
             TextRole::Body => rems(0.9375),
             TextRole::Heading => rems(1.),
         }
@@ -48,7 +48,7 @@ impl TextRole {
         match self {
             TextRole::Caption => rems(1.125),
             TextRole::Ui => rems(1.25),
-            TextRole::Code => rems(1.125),
+            TextRole::Code => rems(1.0625),
             TextRole::Body => rems(1.4375),
             TextRole::Heading => rems(1.5),
         }
