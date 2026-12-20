@@ -1,10 +1,11 @@
-//! The diff's floating chrome: path and stats at the top start; change
-//! arrows, layout, find, Open file and the More menu at the top end; the find
-//! panel under them. No full-width rows (docs/ui/floating-toolbars.md).
+//! The diff's floating chrome: change arrows, layout, find, Open file and the
+//! More menu at the top end; the find panel under them. A right-click opens a
+//! context menu with the same actions. No full-width rows
+//! (docs/ui/floating-toolbars.md).
 
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
-    anchored, deferred, div,
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, anchored, deferred, div,
 };
 use nerve_ui::components::{
     ContextMenu, FloatingLayer, FloatingPanel, FloatingPanelSize, FloatingToolbar,
@@ -12,11 +13,9 @@ use nerve_ui::components::{
     SegmentedControl, TextInput,
 };
 use nerve_ui::icon::IconName;
-use nerve_ui::label::{Label, TextColor};
 use nerve_ui::prelude::*;
-use nerve_ui::theme::Tone;
 
-use super::{DiffView, Layout, Loaded};
+use super::{DiffView, Layout, Loaded, Menu, Shown};
 
 impl DiffView {
     pub(super) fn chrome(
@@ -33,26 +32,6 @@ impl DiffView {
         };
         let view = cx.entity();
         let id = self.id.clone();
-
-        let identity =
-            FloatingToolbar::new(SharedString::from(format!("{id}-identity")), "Diff file").group(
-                FloatingToolbarGroup::new()
-                    .child(FloatingToolbarText::new(loaded.path.clone()))
-                    .child(
-                        h_flex()
-                            .h(ControlSize::Small.height())
-                            .px_1p5()
-                            .gap_1()
-                            .child(
-                                Label::new(format!("+{}", loaded.model.additions))
-                                    .color(TextColor::Status(Tone::Success)),
-                            )
-                            .child(
-                                Label::new(format!("\u{2212}{}", loaded.model.deletions))
-                                    .color(TextColor::Status(Tone::Destructive)),
-                            ),
-                    ),
-            );
 
         let mut actions = FloatingToolbarGroup::new();
         if self.can_open {
@@ -76,7 +55,7 @@ impl DiffView {
                 FloatingToolbarButton::new(SharedString::from(format!("{id}-more")), "More")
                     .icon(IconName::Ellipsis)
                     .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
-                        this.menu = Some(event.position());
+                        this.menu = Some(Menu::More(event.position()));
                         cx.notify();
                     })),
             );
@@ -127,7 +106,6 @@ impl DiffView {
         .group(actions);
 
         let mut layer = layer
-            .top_start(identity)
             // Room for the rows' scrollbar lane.
             .top_end(div().pr_2().child(bar));
         if self.find.open {
@@ -190,27 +168,19 @@ impl DiffView {
             )
     }
 
-    pub(super) fn more_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let position = self.menu?;
+    pub(super) fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (position, context) = match self.menu {
+            Some(Menu::More(at)) => (at, false),
+            Some(Menu::Context(at)) => (at, true),
+            None => return None,
+        };
         let view = cx.entity();
-        let expanded = !self.expanded.is_empty();
-        let entries = vec![
-            MenuEntry::item("Find", {
-                let view = view.clone();
-                move |window, cx| view.update(cx, |this, cx| this.open_find(window, cx))
-            }),
-            MenuEntry::item(
-                if expanded {
-                    "Fold unchanged"
-                } else {
-                    "Expand all unchanged"
-                },
-                {
-                    let view = view.clone();
-                    move |_, cx| view.update(cx, |this, cx| this.toggle_expand_all(cx))
-                },
-            ),
-        ];
+        let entries = if context {
+            self.context_entries(&view)
+        } else {
+            self.more_entries(&view)
+        };
+        let id = if context { "diff-context" } else { "diff-more" };
         let dismiss = view.clone();
         let out = view;
         Some(
@@ -223,18 +193,153 @@ impl DiffView {
                                 cx.notify();
                             })
                         })
-                        .child(
-                            ContextMenu::new("diff-more", entries).on_dismiss(move |_, cx| {
-                                dismiss.update(cx, |this, cx| {
-                                    this.menu = None;
-                                    cx.notify();
-                                })
-                            }),
-                        ),
+                        .child(ContextMenu::new(id, entries).on_dismiss(move |_, cx| {
+                            dismiss.update(cx, |this, cx| {
+                                this.menu = None;
+                                cx.notify();
+                            })
+                        })),
                 ),
             )
             .with_priority(1)
             .into_any_element(),
         )
+    }
+
+    fn more_entries(&self, view: &Entity<DiffView>) -> Vec<MenuEntry> {
+        let expanded = !self.expanded.is_empty();
+        let fold_icon = if expanded {
+            IconName::ChevronsDownUp
+        } else {
+            IconName::ChevronsUpDown
+        };
+        vec![
+            MenuEntry::item("Find", {
+                let view = view.clone();
+                move |window, cx| view.update(cx, |this, cx| this.open_find(window, cx))
+            })
+            .icon(IconName::Search)
+            .shortcut(shortcut("F")),
+            MenuEntry::item(
+                if expanded {
+                    "Fold unchanged"
+                } else {
+                    "Expand all unchanged"
+                },
+                {
+                    let view = view.clone();
+                    move |_, cx| view.update(cx, |this, cx| this.toggle_expand_all(cx))
+                },
+            )
+            .icon(fold_icon),
+        ]
+    }
+
+    fn context_entries(&self, view: &Entity<DiffView>) -> Vec<MenuEntry> {
+        let has_diff = matches!(self.shown, Shown::Diff(_));
+        let (none, has_folds) = match &self.shown {
+            Shown::Diff(loaded) => (loaded.changes.is_empty(), !loaded.model.folds().is_empty()),
+            _ => (true, false),
+        };
+        let selected = self.selected_text();
+        let has_selection = selected.is_some();
+        let expanded = !self.expanded.is_empty();
+        let layout = self.layout;
+        let mut entries = vec![
+            MenuEntry::item("Copy", move |_, cx| {
+                if let Some(text) = &selected {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
+                }
+            })
+            .icon(IconName::Copy)
+            .shortcut(shortcut("C"))
+            .disabled(!has_selection),
+        ];
+        entries.push(MenuEntry::Separator);
+        entries.push(
+            MenuEntry::item("Previous change", {
+                let view = view.clone();
+                move |_, cx| view.update(cx, |this, cx| this.step(false, cx))
+            })
+            .icon(IconName::ChevronUp)
+            .disabled(none),
+        );
+        entries.push(
+            MenuEntry::item("Next change", {
+                let view = view.clone();
+                move |_, cx| view.update(cx, |this, cx| this.step(true, cx))
+            })
+            .icon(IconName::ChevronDown)
+            .disabled(none),
+        );
+        entries.push(MenuEntry::Separator);
+        entries.push(MenuEntry::Header("Layout".into()));
+        for option in [Layout::Unified, Layout::Split] {
+            entries.push(
+                MenuEntry::item(
+                    match option {
+                        Layout::Unified => "Unified",
+                        Layout::Split => "Split",
+                    },
+                    {
+                        let view = view.clone();
+                        move |_, cx| view.update(cx, |this, cx| this.set_layout(option, cx))
+                    },
+                )
+                .radio(option == layout),
+            );
+        }
+        let fold_icon = if expanded {
+            IconName::ChevronsDownUp
+        } else {
+            IconName::ChevronsUpDown
+        };
+        let mut actions = Vec::new();
+        if self.can_open && has_diff {
+            actions.push(
+                MenuEntry::item("Open file", {
+                    let view = view.clone();
+                    move |_, cx| {
+                        let line = view.read(cx).open_line();
+                        view.update(cx, |_, cx| cx.emit(super::DiffViewEvent::OpenFile { line }));
+                    }
+                })
+                .icon(IconName::FileCode),
+            );
+        }
+        actions.push(
+            MenuEntry::item("Find", {
+                let view = view.clone();
+                move |window, cx| view.update(cx, |this, cx| this.open_find(window, cx))
+            })
+            .icon(IconName::Search)
+            .shortcut(shortcut("F")),
+        );
+        actions.push(
+            MenuEntry::item(
+                if expanded {
+                    "Fold unchanged"
+                } else {
+                    "Expand all unchanged"
+                },
+                {
+                    let view = view.clone();
+                    move |_, cx| view.update(cx, |this, cx| this.toggle_expand_all(cx))
+                },
+            )
+            .icon(fold_icon)
+            .disabled(!has_folds),
+        );
+        entries.push(MenuEntry::Separator);
+        entries.extend(actions);
+        entries
+    }
+}
+
+fn shortcut(key: &str) -> SharedString {
+    if cfg!(target_os = "macos") {
+        format!("⌘{key}").into()
+    } else {
+        format!("Ctrl+{key}").into()
     }
 }

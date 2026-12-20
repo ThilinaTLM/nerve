@@ -49,7 +49,8 @@ active tab is the surface below it filling the track (dock: chrome with side
 hairlines; centre: editor), marked by a 2px accent top rule and no bottom
 line, so it joins its content. Inactive tabs are muted until hovered. Centre
 tabs are a fixed 11.5rem: status glyph, title, and a full-height close button
-dimmed until hovered (destructive tint). The new-conversation tab closes too;
+dimmed until hovered (destructive tint). An unsaved file or draft puts an
+accent dot in the glyph slot; the new-conversation tab closes too;
 with every tab closed the centre shows the mark and the main shortcuts, and
 no composer. Dock toggles live in the status bar.
 
@@ -237,7 +238,7 @@ Action labels (buttons, menu items) never end in an ellipsis: "Open folder", not
 
 ### Floating chrome for previews and output panes
 
-Previews and output panes (file tabs, Mermaid, launch output, background command output, the Git diff) have **no full-width header, toolbar or footer rows**. The content fills the pane edge to edge and every control floats over it in a `FloatingLayer` (`nerve-ui/src/components/floating.rs`): `FloatingToolbar` (groups of `FloatingToolbarButton` and `FloatingToolbarText`), `FloatingPanel` for tasks with fields (find), `FloatingNotice` for lasting status. Anchors, scrollbar lane and examples: [Floating toolbars](../../../docs/ui/floating-toolbars.md); the pane-by-pane table is in `docs/proposals/native-file-viewer/floating-chrome.md`. Bordered `border_t_1` separators between _content_ rows (split diff halves, list rows) are fine; bars are not.
+Previews and output panes (file tabs, Mermaid, launch output, background command output, the Git diff) have **no full-width header, toolbar or footer rows**. The content fills the pane edge to edge and every control floats over it in a `FloatingLayer` (`nerve-ui/src/components/floating.rs`): `FloatingToolbar` (groups of `FloatingToolbarButton` and `FloatingToolbarText`), `FloatingPanel` for tasks with fields (find), `FloatingNotice` for lasting status. The code editor is the exception: its actions (Cut/Copy/Paste, Find, Go to line, Save, Reload, Wrap, Auto save, File) live in an organized right-click menu, also opened from the keyboard (Shift+F10, Menu key), with no floating toolbar over source. Rendered previews keep their floating toolbar. The Git diff keeps its top-end toolbar and repeats those actions in its right-click menu. Anchors, scrollbar lane and examples: [Floating toolbars](../../../docs/ui/floating-toolbars.md); the pane-by-pane table is in `docs/proposals/native-file-viewer/floating-chrome.md`. Bordered `border_t_1` separators between _content_ rows (split diff halves, list rows) are fine; bars are not.
 
 ### Motion (`nerve-ui/src/motion`)
 

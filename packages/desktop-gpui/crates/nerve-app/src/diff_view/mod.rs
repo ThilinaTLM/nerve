@@ -7,9 +7,9 @@
 //! ([`words`]) and the editor's unbudgeted syntax highlighter
 //! (`code_syntax.rs`, parsed once per side).
 //!
-//! Its controls float over the rows ([`chrome`]): path and `+N −M` at the top
-//! start; previous/next change, Unified/Split, Find, Open file and More at the
-//! top end. Text selects per row and side ([`select`]).
+//! Its controls float over the rows ([`chrome`]): previous/next change,
+//! Unified/Split, Find, Open file and More at the top end, mirrored in a
+//! right-click menu. Text selects per row and side ([`select`]).
 
 mod chrome;
 pub mod model;
@@ -22,9 +22,10 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render,
-    ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription,
-    Task, UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder, rems, uniform_list,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement,
+    Pixels, Point, Render, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
+    StyledText, Subscription, Task, UniformListScrollHandle, Window, canvas, div,
+    prelude::FluentBuilder, rems, uniform_list,
 };
 use nerve_ui::components::{
     EmptyState, FloatingLayer, FloatingNotice, ScrollbarExt, SyntaxSpans, code_runs,
@@ -118,6 +119,12 @@ struct Find {
     current: Option<usize>,
 }
 
+/// An open menu and where its pointer pressed.
+enum Menu {
+    More(Point<Pixels>),
+    Context(Point<Pixels>),
+}
+
 pub struct DiffView {
     id: SharedString,
     shown: Shown,
@@ -132,8 +139,8 @@ pub struct DiffView {
     highlight_task: Option<Task<()>>,
     select: SelectState,
     find: Find,
-    /// The More menu's position.
-    menu: Option<Point<Pixels>>,
+    /// The open More or context menu's position.
+    menu: Option<Menu>,
     /// Whether the owner handles [`DiffViewEvent::OpenFile`].
     can_open: bool,
     focus: FocusHandle,
@@ -558,6 +565,11 @@ impl DiffView {
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
         let m = &key.modifiers;
+        if key.key == "escape" && !m.modified() && self.menu.take().is_some() {
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
         let command = (m.platform || m.control) && !m.alt && !m.shift;
         if command && key.key == "c" {
             if let Some(text) = self.selected_text() {
@@ -864,8 +876,21 @@ impl Render for DiffView {
                     .warning(),
             );
         }
-        root.child(div().size_full().flex().flex_col().child(body))
-            .child(layer)
-            .children(self.more_menu(cx))
+        root.child(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                        this.menu = Some(Menu::Context(event.position));
+                        cx.notify();
+                    }),
+                )
+                .child(body),
+        )
+        .child(layer)
+        .children(self.menu_overlay(cx))
     }
 }

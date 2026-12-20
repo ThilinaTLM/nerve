@@ -6,12 +6,12 @@ Part of [Native file viewer, editor and previews](README.md).
 
 - **Tab:** `Tab::File(FileTab { project_id, path, line })` with its `TabKey` and `SavedTab` twins in `tabs.rs`.
   - Deduplicated by project and path. Opening an open file with a line scrolls the existing tab.
-  - The title is the file name, and the tooltip is the project-relative path. The status shows a dirty dot.
+  - The title is the file name, and the tooltip is the project-relative path. The leading glyph slot shows an accent dot while the file is dirty.
   - A dirty tab never closes silently. See [Closing with unsaved changes](#closing-with-unsaved-changes).
 - **Pane:** `FilePane` (`nerve-app/src/files/pane.rs`) follows `GitDiffPane`. It keeps old content while reloading, and it reloads on `filesystem.project.changed` for its path.
   - It owns a `FileDocument`: the last `FilesystemFileResponse`, its `revision`, the `draft`, a `dirty` flag and a `saving` flag. The `FileView` is chosen by kind.
 - **Display mode:** `Rendered | Source` per tab, for the kinds that have both. It is saved with the tab.
-  - The tab's leading icon is the toggle, as on the web (`EditorTabStrip`): an open book while rendered, code while source; its tooltip and accessible name say the action ("Show code" / "Show preview").
+  - The tab's leading icon is the toggle, as on the web (`EditorTabStrip`): an open book while rendered, code while source; its tooltip and accessible name say the action ("Show code" / "Show preview"). While the file is dirty the slot shows the unsaved dot instead.
   - The same toggle is in the source editor's right-click menu ("Show preview"), the rendered view's right-click menu ("Show code") and the More menu. There is no toolbar switch.
 
 ## Kind detection
@@ -29,9 +29,9 @@ Part of [Native file viewer, editor and previews](README.md).
 ## Save and conflicts
 
 - **Unsaved indicator:**
-  - The toolbar's Save button carries an accent dot while the draft differs from disk, and so does the tab. Both disappear once saved.
+  - The tab's leading glyph slot shows an accent dot while the draft differs from disk; it disappears once saved. A rendered preview's Save button also carries an accent dot.
   - There is no "Unsaved changes" notice.
-- **Save** (Ctrl/Cmd+S, or the toolbar):
+- **Save** (Ctrl/Cmd+S, or the editor's right-click menu; rendered previews also have the toolbar):
   - Sends `PUT /api/filesystem/file` with `expectedRevision`.
   - On success, the response replaces the document. Typing that happened during the save stays in the draft, as the web's `reconcileSavedFileDraft` does.
 - **409 `FILE_REVISION_CONFLICT`:** a `FloatingNotice` (warning) says "Changed on disk", with:
@@ -51,13 +51,13 @@ The web app has no auto save; this is new.
   - **On focus change:** saves when the tab, pane or window loses focus.
   - **Off.**
 
-  The mode is a client setting in `LocalStorage` (`editor.autoSave`). It is set from the editor's More menu (under the "Auto save" group), and later from the client settings page.
+  The mode is a client setting in `LocalStorage` (`editor.autoSave`). It is set from the editor's right-click menu (under the "Auto save" group), and later from the client settings page.
 
-- **Other editor settings:** soft wrap (toolbar toggle or More) and the find panel's match case, whole word and regex toggles are remembered in `LocalStorage` (`editor.prefs`, as `wrapLines`, `matchCase`, `wholeWord`, `regex`). New tabs apply them without being set again.
+- **Other editor settings:** soft wrap (right-click menu) and the find panel's match case, whole word and regex toggles are remembered in `LocalStorage` (`editor.prefs`, as `wrapLines`, `matchCase`, `wholeWord`, `regex`). New tabs apply them without being set again.
 
 - **What it saves:** auto save goes through the same `PUT` with `expectedRevision` as a manual save. Saves run one at a time per tab; edits made during a save trigger the next one.
 - **On a conflict** (409, or a change on disk while dirty), auto save stops for that tab and the changed-on-disk notice appears. It resumes after the user picks Reload, Overwrite or Compare. Auto save never overwrites someone else's change.
-- **Not saved automatically:** read-only files and files with a save error. An error turns the Save button's dot into a warning dot, with the reason in its tooltip.
+- **Not saved automatically:** read-only files and files with a save error. An error shows a warning notice with Retry (and a warning dot on a preview's Save button).
 
 ## Closing with unsaved changes
 

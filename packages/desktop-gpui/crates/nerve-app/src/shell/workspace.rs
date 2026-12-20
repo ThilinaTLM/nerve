@@ -1069,12 +1069,20 @@ impl Workspace {
                         }
                         .into(),
                     });
+                    let dirty = store.is_file_dirty(&tab.key());
                     CentreTab {
                         key: tab.key(),
                         title: file.file_name().to_string().into(),
                         indicator: Indicator::Idle,
-                        tooltip: Some(file.path.clone().into()),
-                        unsaved: store.is_file_dirty(&tab.key()),
+                        tooltip: Some(
+                            if dirty {
+                                format!("{} · Unsaved changes", file.path)
+                            } else {
+                                file.path.clone()
+                            }
+                            .into(),
+                        ),
+                        unsaved: dirty,
                         icon: Some(IconName::FileText),
                         glyph: None,
                         toggle,
@@ -1236,31 +1244,34 @@ impl Workspace {
         };
         let tab = TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
             .selected(selected);
-        let tab = match toggle {
-            Some(toggle) => tab.glyph_button(
-                SharedString::from(format!("tab-toggle-{slug}")),
-                toggle.label.clone(),
-                Icon::new(toggle.icon)
-                    .size(IconSize::XSmall)
-                    .color(TextColor::Muted),
-                cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.toggle_file_display(&toggle_key, window, cx);
-                }),
-            ),
-            None => tab.glyph(glyph),
+        let tab = if unsaved {
+            // An unsaved file or draft shows an accent dot in the leading
+            // glyph slot, instead of the kind icon or the view toggle.
+            tab.glyph(
+                div()
+                    .flex_none()
+                    .size(rems(0.5))
+                    .rounded_full()
+                    .bg(accent)
+                    .into_any_element(),
+            )
+        } else {
+            match toggle {
+                Some(toggle) => tab.glyph_button(
+                    SharedString::from(format!("tab-toggle-{slug}")),
+                    toggle.label.clone(),
+                    Icon::new(toggle.icon)
+                        .size(IconSize::XSmall)
+                        .color(TextColor::Muted),
+                    cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.toggle_file_display(&toggle_key, window, cx);
+                    }),
+                ),
+                None => tab.glyph(glyph),
+            }
         };
-        tab.marker(unsaved.then(|| {
-            // The web's `.draft-dot`: the draft holds unsent text.
-            div()
-                .flex_none()
-                .mr_1()
-                .size(rems(0.32))
-                .rounded_full()
-                .bg(c.text.accent)
-                .into_any_element()
-        }))
-        .on_close(
+        tab.on_close(
             SharedString::from(format!("tab-close-{slug}")),
             format!("Close {title}"),
             cx.listener(move |this, _, _, cx| {

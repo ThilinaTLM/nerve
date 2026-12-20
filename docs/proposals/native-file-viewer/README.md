@@ -130,7 +130,7 @@ Depends on [Native transcript](../native-transcript.md) WP1 (`Scrollbar`) and WP
    - remote-daemon behaviour.
 3. **Editor:**
    - `nerve-ui::CodeEditor`;
-   - dirty state with the Save button dot, save and conflicts;
+   - dirty state with the tab's leading dot (and a preview's Save button dot), save and conflicts;
    - auto save and the close guard (tabs and app quit);
    - find and replace, go to line;
    - status bar readouts;

@@ -229,6 +229,7 @@ icons! {
     SquareSplitHorizontal => "square-split-horizontal",
     Terminal => "terminal",
     TextQuote => "text-quote",
+    TextSelect => "text-select",
     Trash2 => "trash-2",
     TriangleAlert => "triangle-alert",
     Undo2 => "undo-2",

@@ -206,8 +206,8 @@ impl FilePane {
         let subscriptions = vec![
             cx.subscribe_in(&editor, window, Self::on_editor_event),
             cx.subscribe_in(&editor_pane, window, Self::on_pane_event),
-            // The rendered view draws the pane's toolbar and menu from the
-            // outside, so its notifications must reach this pane too.
+            // The rendered view draws the pane's preview toolbar and menu from
+            // the outside, so its notifications must reach this pane too.
             cx.observe(&editor_pane, |_, _, cx| cx.notify()),
             cx.subscribe_in(
                 &store,
@@ -596,8 +596,8 @@ impl FilePane {
             .update(cx, |p, cx| p.set_more_groups(groups, cx));
     }
 
-    /// Mirrors the editor's dirty state to the store (tab dot, close guard),
-    /// the draft store and the auto save timer.
+    /// Mirrors the editor's dirty state to the store (tab indicator, close
+    /// guard), the draft store and the auto save timer.
     fn sync_dirty(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dirty = self.is_dirty(cx);
         let key = self.key.clone();

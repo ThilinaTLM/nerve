@@ -1,8 +1,7 @@
 //! `Tab`: the editor tab of a strip (the Electron editor tab): status glyph,
-//! title, an optional marker and a close button. The selected tab is the
-//! editor surface filling the track under an accent rule; the others are
-//! muted until hovered. The caller adds interaction (click, drag, tooltip)
-//! through the element traits.
+//! title and a close button. The selected tab is the editor surface filling the
+//! track under an accent rule; the others are muted until hovered. The caller
+//! adds interaction (click, drag, tooltip) through the element traits.
 
 use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, InteractiveElement, Interactivity, IntoElement,
@@ -28,7 +27,6 @@ pub struct Tab {
     selected: bool,
     glyph: Option<AnyElement>,
     glyph_button: Option<(ElementId, SharedString, AnyElement, ClickHandler)>,
-    marker: Option<AnyElement>,
     close: Option<(ElementId, SharedString, ClickHandler)>,
 }
 
@@ -40,7 +38,6 @@ impl Tab {
             selected: false,
             glyph: None,
             glyph_button: None,
-            marker: None,
             close: None,
         }
     }
@@ -72,12 +69,6 @@ impl Tab {
             glyph.into_any_element(),
             Box::new(handler),
         ));
-        self
-    }
-
-    /// A small marker after the title (e.g. a draft's unsaved dot).
-    pub fn marker(mut self, marker: Option<AnyElement>) -> Self {
-        self.marker = marker;
         self
     }
 
@@ -178,7 +169,6 @@ impl RenderOnce for Tab {
                     .whitespace_nowrap()
                     .child(self.title),
             )
-            .children(self.marker)
             .when_some(self.close, |el, (id, label, handler)| {
                 // The full tab height, dimmed until hovered, red on hover.
                 el.child(

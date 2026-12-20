@@ -15,7 +15,6 @@ use gpui::{
     deferred,
 };
 use nerve_client::MediaRequest;
-use nerve_ui::code_editor::ContextMenuItems;
 use nerve_ui::components::{
     ContextMenu, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, MenuEntry,
 };
@@ -184,28 +183,9 @@ impl FilePane {
     /// Tells the editor pane whether it is the visible view and wires its
     /// menus.
     pub(super) fn apply_mode(&mut self, cx: &mut Context<Self>) {
-        let has = self.view_has_rendered();
         let visible = !self.rendered();
         self.editor_pane
             .update(cx, |p, cx| p.set_source_visible(visible, cx));
-        let context_items: Option<ContextMenuItems> = has.then(|| {
-            let this = cx.weak_entity();
-            let items: ContextMenuItems = Rc::new(move |_, _| {
-                let this = this.clone();
-                vec![
-                    MenuEntry::item("Show preview", move |window, cx| {
-                        let _ = this.update(cx, |p, cx| {
-                            p.set_display_mode(DisplayMode::Rendered, window, cx)
-                        });
-                    })
-                    .icon(IconName::BookOpenText),
-                ]
-            });
-            items
-        });
-        self.editor_pane.update(cx, |p, cx| {
-            p.set_context_items(context_items, cx);
-        });
         self.refresh_more_items(cx);
     }
 
