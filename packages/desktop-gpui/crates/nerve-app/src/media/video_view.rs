@@ -1,5 +1,6 @@
 //! Video tab content (media.md, "Video"): frames from an ffmpeg child
-//! process painted through `img()`, a floating transport that fades out
+//! process painted through `img()`, inset by the floating layer's padding so
+//! the picture lines up with the bars, a floating transport that fades out
 //! while playing, and the "needs ffmpeg" state.
 //!
 //! Clock: the audio output's position when the file has sound, the wall
@@ -69,6 +70,7 @@ pub struct VideoView {
     current: Option<Arc<RenderImage>>,
     view_size: Rc<Cell<gpui::Size<Pixels>>>,
     scale: f32,
+    rem_size: f32,
     resize_task: Option<Task<()>>,
     activity: Rc<Cell<Instant>>,
     volume: f32,
@@ -130,6 +132,7 @@ impl VideoView {
             current: None,
             view_size: Rc::new(Cell::new(gpui::Size::default())),
             scale: 1.,
+            rem_size: 16.,
             resize_task: None,
             activity: Rc::new(Cell::new(Instant::now())),
             volume: 1.,
@@ -220,9 +223,10 @@ impl VideoView {
             .and_then(|i| i.video.as_ref())
             .map_or((640, 360), |v| (v.width, v.height));
         let size = self.view_size.get();
+        let pad = 2. * FLOATING_INSET.0 * self.rem_size;
         let view = (
-            f32::from(size.width) * self.scale,
-            f32::from(size.height) * self.scale,
+            (f32::from(size.width) - pad).max(0.) * self.scale,
+            (f32::from(size.height) - pad).max(0.) * self.scale,
         );
         if view.0 < 2. || view.1 < 2. {
             fit_size(src, (1280., 720.))
@@ -460,6 +464,7 @@ impl TransportControls for VideoView {
 impl Render for VideoView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.scale = window.scale_factor();
+        self.rem_size = f32::from(window.rem_size());
         self.take_frame(window);
         self.watch_size(cx);
         if self.playing {
@@ -501,6 +506,7 @@ impl Render for VideoView {
             (Some(image), _) => div()
                 .absolute()
                 .inset_0()
+                .p(FLOATING_INSET)
                 .child(
                     img(ImageSource::Render(image.clone()))
                         .size_full()

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, Rems,
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, rems,
 };
 
@@ -24,6 +24,10 @@ use crate::style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex
 use crate::theme::{ActiveTheme, Tone};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
+/// Gap between a floating layer's items and the pane edge. Content that
+/// lines up with the bars (a media picture) insets itself by the same amount.
+pub const FLOATING_INSET: Rems = rems(0.75);
 
 /// The shared surface of bars, panels and notices.
 fn surface<E: Styled>(el: E, cx: &App) -> E {
@@ -227,7 +231,7 @@ impl RenderOnce for FloatingLayer {
         v_flex()
             .absolute()
             .inset_0()
-            .p_3()
+            .p(FLOATING_INSET)
             .justify_between()
             .gap_2()
             .when(hidden, |el| el.invisible())

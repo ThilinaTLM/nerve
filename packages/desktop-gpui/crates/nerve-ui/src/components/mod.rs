@@ -35,8 +35,8 @@ pub use context_menu::{ContextMenu, MenuCheck, MenuEntry};
 pub use copy_button::{COPIED_DURATION, CopyButton};
 pub use empty_state::EmptyState;
 pub use floating::{
-    FloatingLayer, FloatingNotice, FloatingPanel, FloatingPanelSize, FloatingToolbar,
-    FloatingToolbarButton, FloatingToolbarGroup, FloatingToolbarText, Orientation,
+    FLOATING_INSET, FloatingLayer, FloatingNotice, FloatingPanel, FloatingPanelSize,
+    FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, FloatingToolbarText, Orientation,
 };
 pub use group_label::GroupLabel;
 pub use modal::{

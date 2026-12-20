@@ -76,6 +76,7 @@ The relay works the same with a local or a remote daemon.
 - **Audio:** a second process, `ffmpeg -ss <t> -i <url> -map 0:a:0 -f f32le -ac 2 -ar 48000 pipe:1`, feeds `rodio`. Opus audio files use only this one.
 - **Clock:** the audio clock is the master. Frames are shown when due and dropped when late. Video without audio uses the wall clock.
 - **Pause:** stops reading the pipes, so ffmpeg blocks on backpressure.
+- **Picture:** inset by the floating layer's padding (`FLOATING_INSET`, 12px), so its edges line up with the toolbars, as on the web.
 - **Seek and resize:** kill and restart both children at the new `-ss`. The last frame stays on screen until the next one arrives.
 - **Poster:** the first frame is decoded when the tab opens.
 - **Limits:** expect smooth playback up to 720p on this CPU path; 1080p and above may drop frames. A macOS `surface()` path and `-hwaccel auto` are later optimisations.
