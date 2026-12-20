@@ -3,8 +3,13 @@
 //! spans over the visible text; other CSI and OSC sequences are dropped.
 //! The basic sixteen colours (and 256-colour indices 0–15) are palette slots
 //! the theme resolves; higher 256-colour indices and truecolor stay literal.
+//! `find_urls` ports the web's HTTP(S) URL detection for log output.
 
 use std::ops::Range;
+use std::sync::OnceLock;
+
+use regex::Regex;
+use url::Url;
 
 /// A colour named by the program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -233,6 +238,71 @@ fn extended_color(rest: &[Option<i64>]) -> (Option<AnsiColor>, usize) {
         },
         _ => (None, 1),
     }
+}
+
+/// An HTTP(S) link in the visible text of a terminal line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UrlLink {
+    /// Byte range in the visible text (ANSI escapes removed).
+    pub range: Range<usize>,
+    pub url: String,
+}
+
+/// Finds HTTP(S) links in visible terminal text, as the web's
+/// `ansiToHtml(..., { linkifyUrls: true })`: trailing sentence punctuation
+/// and unbalanced closing brackets stay outside the link, and only URLs that
+/// parse as `http` or `https` are kept.
+pub fn find_urls(text: &str) -> Vec<UrlLink> {
+    static URL_PATTERN: OnceLock<Regex> = OnceLock::new();
+    let pattern = URL_PATTERN
+        .get_or_init(|| Regex::new(r#"(?i)https?://[^\s<>"']+"#).expect("valid URL pattern"));
+    pattern
+        .find_iter(text)
+        .filter_map(|found| {
+            let raw = found.as_str();
+            let url = trim_url_punctuation(raw);
+            if url.is_empty() || !is_safe_web_url(url) {
+                return None;
+            }
+            let start = found.start();
+            Some(UrlLink {
+                range: start..start + url.len(),
+                url: url.to_string(),
+            })
+        })
+        .collect()
+}
+
+fn trim_url_punctuation(value: &str) -> &str {
+    let mut end = value.len();
+    while end > 0 {
+        let last = value[..end].chars().next_back().expect("nonempty prefix");
+        if matches!(last, '.' | ',' | ';' | ':' | '!' | '?') {
+            end -= last.len_utf8();
+            continue;
+        }
+        let opening = match last {
+            ')' => Some('('),
+            ']' => Some('['),
+            '}' => Some('{'),
+            _ => None,
+        };
+        if let Some(opening) = opening {
+            let candidate = &value[..end];
+            if candidate.matches(last).count() > candidate.matches(opening).count() {
+                end -= last.len_utf8();
+                continue;
+            }
+        }
+        break;
+    }
+    &value[..end]
+}
+
+fn is_safe_web_url(value: &str) -> bool {
+    Url::parse(value)
+        .ok()
+        .is_some_and(|url| matches!(url.scheme(), "http" | "https"))
 }
 
 #[cfg(test)]

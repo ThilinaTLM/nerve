@@ -178,10 +178,8 @@ impl CommandOutputPane {
                     cx.notify();
                 }
             }
-            StoreEvent::Connected => {
-                if self.active {
-                    self.logs.update(cx, |logs, cx| logs.jump_to_latest(cx));
-                }
+            StoreEvent::Connected if self.active => {
+                self.logs.update(cx, |logs, cx| logs.jump_to_latest(cx));
             }
             _ => {}
         }

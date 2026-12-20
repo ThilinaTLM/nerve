@@ -1,5 +1,5 @@
-//! Cases from `ui-kit/src/lib/terminal/ansi.test.ts` (URL linkifying is not
-//! used by tool output and is not ported).
+//! Cases from `ui-kit/src/lib/terminal/ansi.test.ts` (including the URL
+//! linkifier used by the log view).
 
 use super::*;
 
@@ -86,4 +86,63 @@ fn reset_clears_everything() {
     assert_eq!(spans.len(), 1);
     assert_eq!(spans[0].0, "a");
     assert_eq!(parse("\x1b[1;31ma\x1b[0mb").text, "ab");
+}
+
+#[test]
+fn finds_only_http_urls_and_trims_sentence_punctuation() {
+    let text = "Open http://127.0.0.1:5173/docs, https://example.test/a_(b). or file:///tmp/log";
+    let urls: Vec<(Range<usize>, String)> = find_urls(text)
+        .into_iter()
+        .map(|link| (link.range, link.url))
+        .collect();
+    assert_eq!(
+        urls,
+        vec![
+            (5..31, "http://127.0.0.1:5173/docs".to_string()),
+            (33..59, "https://example.test/a_(b)".to_string()),
+        ]
+    );
+    let plain = find_urls("https://example.test");
+    assert_eq!(plain.len(), 1);
+    assert_eq!(plain[0].url, "https://example.test");
+}
+
+#[test]
+fn finds_urls_across_ansi_style_changes() {
+    let parsed = parse("\x1b[36mhttp://127.0.0.1:\x1b[1m5173\x1b[22m/\x1b[39m");
+    let links = find_urls(&parsed.text);
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].url, "http://127.0.0.1:5173/");
+    assert_eq!(
+        &parsed.text[links[0].range.clone()],
+        "http://127.0.0.1:5173/"
+    );
+}
+
+#[test]
+fn trims_unbalanced_closing_brackets_and_rejects_invalid_hosts() {
+    assert_eq!(
+        find_urls("(https://example.test)")
+            .into_iter()
+            .map(|l| l.url)
+            .collect::<Vec<_>>(),
+        ["https://example.test"]
+    );
+    assert_eq!(
+        find_urls("https://example.test/a_(b))")
+            .into_iter()
+            .map(|l| l.url)
+            .collect::<Vec<_>>(),
+        ["https://example.test/a_(b)"]
+    );
+    assert!(find_urls("http://[bad").is_empty());
+}
+
+#[test]
+fn url_ranges_are_byte_offsets_in_utf8_text() {
+    let text = "😀 https://example.test";
+    let links = find_urls(text);
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].range, 5..25);
+    assert_eq!(&text[links[0].range.clone()], "https://example.test");
 }

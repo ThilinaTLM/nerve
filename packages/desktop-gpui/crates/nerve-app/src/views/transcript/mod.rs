@@ -20,7 +20,7 @@ pub(crate) use menu::is_menu_key;
 pub use messages::install_message_host;
 pub use tools::ExtensionTools;
 pub use tools::install_subagent_host;
-pub use tools::terminal_line;
+pub use tools::{find_urls, terminal_line};
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};

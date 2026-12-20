@@ -34,6 +34,9 @@ chrono = { version = "0.4", default-features = false, features = [
 ] }
 pulldown-cmark = { version = "0.13", default-features = false }
 env_logger = "0.11"
+# HTTP(S) links in log output (port of the web `ansiToHtml` linkifier).
+regex = "1"
+url = "2"
 cpal = "0.18.2"
 # Syntax highlighting (one `tree-sitter` for all grammars; they only share
 # `tree-sitter-language`).

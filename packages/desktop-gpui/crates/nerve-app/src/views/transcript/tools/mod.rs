@@ -38,6 +38,7 @@ use gpui::{
 use nerve_ui::motion::Presence;
 use nerve_ui::prelude::*;
 
+pub use ansi::find_urls;
 pub use card::{CardAction, CardGlyph, Chip, GlyphSpec, OpenTarget, PrimaryArg, ToolCard};
 pub(super) use card::{TOGGLE_GROUP, expand_badge};
 pub use extension::ExtensionTools;

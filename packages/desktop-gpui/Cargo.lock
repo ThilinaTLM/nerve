@@ -4421,6 +4421,7 @@ dependencies = [
  "nerve-client",
  "nerve-ui",
  "pulldown-cmark",
+ "regex",
  "rodio",
  "serde",
  "serde_json",
@@ -4442,6 +4443,7 @@ dependencies = [
  "tree-sitter-typescript",
  "tree-sitter-xml",
  "tree-sitter-yaml",
+ "url",
 ]
 
 [[package]]

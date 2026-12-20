@@ -1,8 +1,8 @@
 //! `LogView`: a terminal-style view of a [`LogWindow`], after the web's
 //! `LogView` (`ui-kit/…/log-view/log-view.svelte`). A `uniform_list` of
 //! one-line rows (lines are clipped, not wrapped: the list needs one row
-//! height) with ANSI colours from the transcript's output parser, the shared
-//! scrollbar, and the web's follow rules:
+//! height) with ANSI colours from the transcript's output parser, clickable
+//! HTTP(S) links, the shared scrollbar, and the web's follow rules:
 //!
 //! - it follows new output while the reader is at the end;
 //! - a wheel scroll up (or dragging the scrollbar away) stops following,
@@ -18,9 +18,10 @@ mod rows;
 mod window;
 
 use gpui::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Render,
-    ScrollEvent, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    UniformListScrollHandle, Window, div, px, rems, uniform_list,
+    AnyElement, ClickEvent, Context, ElementId, Entity, InteractiveElement, InteractiveText,
+    IntoElement, ParentElement, Pixels, Render, ScrollEvent, ScrollStrategy, SharedString,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, UniformListScrollHandle, Window,
+    div, px, rems, uniform_list,
 };
 use nerve_ui::components::log_window::{LogLevel, LogLine};
 use nerve_ui::components::{
@@ -31,7 +32,7 @@ use nerve_ui::prelude::*;
 
 pub use self::rows::{Row, RowMap};
 pub use self::window::{LogEvent, LogFuture, LogSource, LogWindow};
-use super::transcript::terminal_line;
+use super::transcript::{find_urls, terminal_line};
 
 /// Terminal rows (`--terminal-line-height`, as tool output).
 const ROW_HEIGHT: gpui::Rems = rems(1.0625);
@@ -231,8 +232,40 @@ impl LogView {
                     return base.into_any_element();
                 };
                 let (text, runs) = terminal_line(&line.text, tone(line, &c), &c);
-                base.child(gpui::StyledText::new(text).with_runs(runs))
-                    .into_any_element()
+                let links = find_urls(&text);
+                let styled = StyledText::new(text).with_runs(runs);
+                let body = if links.is_empty() {
+                    styled.into_any_element()
+                } else {
+                    let ranges: Vec<std::ops::Range<usize>> =
+                        links.iter().map(|link| link.range.clone()).collect();
+                    let layout = styled.layout().clone();
+                    let id = ElementId::Name(format!("{}-line-{}", self.id, line.key).into());
+                    div()
+                        .id(id.clone())
+                        // `InteractiveText` shows the pointing hand over links;
+                        // the wrapper handles the click so a fast tap is not lost.
+                        .child(InteractiveText::new(id, styled).on_click(ranges, |_, _, _| {}))
+                        .on_click(move |event, _, cx| {
+                            let ClickEvent::Mouse(click) = event else {
+                                return;
+                            };
+                            let (Ok(down), Ok(up)) = (
+                                layout.index_for_position(click.down.position),
+                                layout.index_for_position(click.up.position),
+                            ) else {
+                                return;
+                            };
+                            if let Some(link) = links
+                                .iter()
+                                .find(|link| link.range.contains(&down) && link.range.contains(&up))
+                            {
+                                cx.open_url(&link.url);
+                            }
+                        })
+                        .into_any_element()
+                };
+                base.child(body).into_any_element()
             }
         }
     }
