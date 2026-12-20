@@ -64,7 +64,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
                         v.into()
                     }
                     MediaKind::Video => {
-                        let v = cx.new(|cx| VideoView::new(source, &name, cx).with_open_action());
+                        let v = cx.new(|cx| VideoView::new(source, cx).with_open_action());
                         if autoplay {
                             v.update(cx, |v, cx| v.play(cx));
                         }

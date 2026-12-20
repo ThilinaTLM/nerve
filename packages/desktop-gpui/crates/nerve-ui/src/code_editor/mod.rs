@@ -36,7 +36,7 @@ use gpui_base::input::{
 use regex::Regex;
 
 pub use gpui_base::input::Rope;
-pub use pane::{CodeEditorPane, MoreItem, PaneEvent};
+pub use pane::{ChromeSlot, CodeEditorPane, MoreItem, PaneEvent};
 pub use search::SearchOptions;
 pub use syntax::{CodeSyntax, SyntaxFactory, TextEdit};
 

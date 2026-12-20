@@ -6,9 +6,7 @@
 use std::sync::Arc;
 
 use gpui::prelude::*;
-use gpui::{
-    App, ClipboardItem, Context, Entity, EventEmitter, PathPromptOptions, SharedString, Window, div,
-};
+use gpui::{App, Context, Entity, EventEmitter, PathPromptOptions, SharedString, Window, div};
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::{TextArea, TextAreaEvent};
 
@@ -19,6 +17,10 @@ pub enum GateEvent {
     /// ffmpeg and ffprobe were found (also after a Retry or a new setting).
     Ready(Arc<FfmpegTools>),
     Missing,
+    /// The missing-ffmpeg state's "Open…" (the host opens the file).
+    Open,
+    /// The missing-ffmpeg state's "Copy path".
+    CopyPath,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -264,6 +266,18 @@ impl Render for FfmpegGate {
                         h_flex()
                             .gap_2()
                             .child(
+                                Button::new("ffmpeg-open", "Open…")
+                                    .style(ButtonStyle::Outlined)
+                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(GateEvent::Open))),
+                            )
+                            .child(
+                                Button::new("ffmpeg-copy", "Copy path")
+                                    .style(ButtonStyle::Outlined)
+                                    .on_click(
+                                        cx.listener(|_, _, _, cx| cx.emit(GateEvent::CopyPath)),
+                                    ),
+                            )
+                            .child(
                                 Button::new("ffmpeg-retry", "Retry")
                                     .icon(IconName::RefreshCw)
                                     .style(ButtonStyle::Outlined)
@@ -279,9 +293,4 @@ impl Render for FfmpegGate {
             })
             .child(layer)
     }
-}
-
-/// Copies text to the clipboard (the "Copy path" action).
-pub fn copy_text(text: &str, cx: &mut App) {
-    cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
 }

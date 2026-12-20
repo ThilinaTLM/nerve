@@ -48,7 +48,6 @@ enum Phase {
 
 pub struct VideoView {
     source: Arc<dyn RangeSource>,
-    name: SharedString,
     focus: FocusHandle,
     gate: Entity<FfmpegGate>,
     tools: Option<Arc<FfmpegTools>>,
@@ -92,11 +91,13 @@ impl Focusable for VideoView {
 }
 
 impl VideoView {
-    pub fn new(source: Arc<dyn RangeSource>, name: &str, cx: &mut Context<Self>) -> Self {
+    pub fn new(source: Arc<dyn RangeSource>, cx: &mut Context<Self>) -> Self {
         let gate = cx.new(|cx| FfmpegGate::new("Video preview needs ffmpeg", cx));
         let subscription = cx.subscribe(&gate, |this: &mut Self, _, event, cx| match event {
             GateEvent::Ready(tools) => this.ffmpeg_ready(tools.clone(), cx),
             GateEvent::Missing => cx.notify(),
+            GateEvent::Open => cx.emit(MediaEvent::Open),
+            GateEvent::CopyPath => cx.emit(MediaEvent::CopyPath),
         });
         // Decoder threads poke this when a frame is queued.
         let (frames_tx, mut frames_rx) = mpsc::unbounded::<()>();
@@ -111,7 +112,6 @@ impl VideoView {
         gate.update(cx, |g, cx| g.check(cx));
         Self {
             source,
-            name: name.to_string().into(),
             focus: cx.focus_handle(),
             gate,
             tools: None,
@@ -533,11 +533,19 @@ impl Render for VideoView {
             if self.open_action {
                 layer = layer.top_end(
                     FloatingToolbar::new("video-actions", "Video actions").group(
-                        FloatingToolbarGroup::new().child(
-                            FloatingToolbarButton::new("video-open", "Open in default app")
-                                .icon(IconName::ExternalLink)
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(MediaEvent::Open))),
-                        ),
+                        FloatingToolbarGroup::new()
+                            .child(
+                                FloatingToolbarButton::new("video-open", "Open in default app")
+                                    .icon(IconName::ExternalLink)
+                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(MediaEvent::Open))),
+                            )
+                            .child(
+                                FloatingToolbarButton::new("video-more", "More")
+                                    .icon(IconName::Ellipsis)
+                                    .on_click(cx.listener(|_, event: &gpui::ClickEvent, _, cx| {
+                                        cx.emit(MediaEvent::More(event.position()))
+                                    })),
+                            ),
                     ),
                 );
             }

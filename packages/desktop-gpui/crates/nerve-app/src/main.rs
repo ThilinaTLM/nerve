@@ -266,6 +266,7 @@ fn main() -> Result<()> {
         nerve_ui::prelude::bind_modal_keys(cx);
         nerve_ui::components::tree::bind_keys(cx);
         nerve_ui::code_editor::bind_keys(cx);
+        crate::pdf::bind_keys(cx);
         panels::files::bind_keys(cx);
         panels::git::bind_keys(cx);
         panels::launches::bind_keys(cx);

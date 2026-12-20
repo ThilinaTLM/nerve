@@ -274,14 +274,6 @@ impl AudioOutput {
         if self.muted { 0. } else { self.volume }
     }
 
-    pub fn volume(&self) -> f32 {
-        self.volume
-    }
-
-    pub fn muted(&self) -> bool {
-        self.muted
-    }
-
     pub fn set_volume(&mut self, volume: f32) {
         self.volume = volume.clamp(0., 1.);
         self.apply_volume();

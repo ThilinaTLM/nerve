@@ -14,4 +14,4 @@ mod view;
 mod zoom;
 
 #[allow(unused_imports)]
-pub use self::view::{PdfView, bind_keys};
+pub use self::view::{PdfEvent, PdfView, bind_keys};

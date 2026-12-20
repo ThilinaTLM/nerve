@@ -182,8 +182,11 @@ pub struct FfmpegTools {
     pub ffmpeg: PathBuf,
     pub ffprobe: PathBuf,
     /// First line of `-version`.
+    #[allow(dead_code)] // reported by the Details view
     pub version: String,
+    #[allow(dead_code)]
     pub origin: Origin,
+    #[allow(dead_code)] // consulted when a codec is missing
     pub decoders: Decoders,
 }
 

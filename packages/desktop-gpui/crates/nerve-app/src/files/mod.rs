@@ -13,6 +13,7 @@ pub mod autosave;
 pub mod cache;
 pub mod changes;
 pub mod compare;
+pub mod daemon_io;
 pub mod document;
 pub mod drafts;
 pub mod git_status;

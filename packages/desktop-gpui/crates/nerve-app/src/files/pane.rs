@@ -40,12 +40,15 @@ use nerve_ui::prelude::*;
 use super::autosave::{self, AutoSaveMode};
 use super::document::{FileDocument, size_label};
 use super::drafts::{self, Draft};
-use super::kind::{DisplayMode, FileKind, default_display_mode};
+use super::kind::{DisplayMode, FileKind};
 use super::local;
 use crate::code_syntax;
 use crate::markdown::highlight::language_for_path;
 use crate::store::{Store, StoreEvent};
+
+mod preview;
 use crate::tabs::{FileTab, TabKey};
+use preview::{ActionsMenu, Media, Preview};
 
 /// What the pane shows for its file. One variant per kind of view; the kinds
 /// without a dedicated view yet fall back as noted in [`FilePane::render_view`].
@@ -142,6 +145,17 @@ pub struct FilePane {
     doc: Option<FileDocument>,
     load: Load,
     view: FileView,
+    /// Rendered or source, for the kinds with both.
+    mode: DisplayMode,
+    preview: Preview,
+    preview_subs: Vec<Subscription>,
+    media: Media,
+    media_task: Option<Task<()>>,
+    /// The `ETag` of the image on screen.
+    etag: Option<String>,
+    pdf_confirmed: bool,
+    /// A More menu opened from a preview's button.
+    menu: Option<ActionsMenu>,
     active: bool,
     /// A change arrived while the tab was in the background.
     stale: bool,
@@ -211,6 +225,14 @@ impl FilePane {
             doc: None,
             load: Load::Loading,
             view: FileView::Code,
+            mode: DisplayMode::Source,
+            preview: Preview::None,
+            preview_subs: Vec::new(),
+            media: Media::Idle,
+            media_task: None,
+            etag: None,
+            pdf_confirmed: false,
+            menu: None,
             active: false,
             stale: false,
             recheck: false,
@@ -229,33 +251,12 @@ impl FilePane {
             _subscriptions: subscriptions,
         };
         this.refresh_more_items(cx);
+        cx.on_release(|this, cx| this.release_previews(cx)).detach();
         this
     }
 
     pub fn is_dirty(&self, cx: &gpui::App) -> bool {
         self.editor(cx).read(cx).is_dirty()
-    }
-
-    /// Rendered or source, for the kinds that have both: the tab's choice, else
-    /// the kind's default (rendered, unless a line is targeted or the
-    /// rendered content would be empty).
-    #[allow(dead_code)] // read by the rendered views (WP4)
-    pub fn display_mode(&self, cx: &gpui::App) -> DisplayMode {
-        self.tab.display.unwrap_or_else(|| {
-            let text = self.doc.as_ref().map(|_| self.draft_text(cx));
-            default_display_mode(&self.tab.path, text.as_deref(), self.tab.line)
-        })
-    }
-
-    /// Switches (and saves with the tab) the view of a kind with a rendered
-    /// and a source view.
-    #[allow(dead_code)] // called by the rendered views' Source toggle (WP4)
-    pub fn set_display_mode(&mut self, mode: DisplayMode, cx: &mut Context<Self>) {
-        self.tab.display = Some(mode);
-        let key = self.key.clone();
-        self.store
-            .update(cx, |s, cx| s.set_file_display(&key, mode, cx));
-        cx.notify();
     }
 
     pub fn file_name(&self) -> &str {
@@ -404,11 +405,25 @@ impl FilePane {
                     e.go_to_line(line.saturating_sub(line_start - 1).max(1), window, cx)
                 });
             }
+            if !in_place {
+                self.pick_mode(&text);
+            }
+            if self.view != FileView::Code {
+                self.sync_preview(window, cx);
+            } else {
+                self.mode = DisplayMode::Source;
+                self.apply_mode(cx);
+            }
+        } else {
+            self.apply_mode(cx);
         }
         self.first_load = false;
         self.doc = Some(doc);
         self.sync_dirty(window, cx);
         self.publish_readout(cx);
+        if !self.view.uses_editor() && !in_place {
+            self.load_media(window, cx);
+        }
         cx.notify();
     }
 
@@ -518,7 +533,11 @@ impl FilePane {
         cx: &mut Context<Self>,
     ) {
         match event {
-            CodeEditorEvent::Changed => self.sync_dirty(window, cx),
+            CodeEditorEvent::Changed => {
+                self.sync_dirty(window, cx);
+                self.sync_preview_text(cx);
+                cx.notify();
+            }
             CodeEditorEvent::CursorMoved { .. } => self.publish_readout(cx),
             CodeEditorEvent::FocusChanged(false)
                 if self.auto_save == AutoSaveMode::OnFocusChange =>
@@ -543,16 +562,9 @@ impl FilePane {
             PaneEvent::CompareRequested => {
                 cx.emit(FileEvent::CompareRequested);
             }
-            PaneEvent::MoreItem(0) if self.changes_available => {
-                cx.emit(FileEvent::ChangesRequested);
-            }
             PaneEvent::MoreItem(ix) => {
-                let ix = ix - usize::from(self.changes_available);
-                if let Some(mode) = AutoSaveMode::ALL.get(ix).copied() {
-                    self.auto_save = mode;
-                    mode.store(cx);
-                    self.refresh_more_items(cx);
-                    self.sync_dirty(window, cx);
+                if let Some(action) = self.more_actions().get(*ix).copied() {
+                    self.run_more(action, window, cx);
                 }
             }
         }
@@ -567,17 +579,7 @@ impl FilePane {
     }
 
     fn refresh_more_items(&mut self, cx: &mut Context<Self>) {
-        let changes = self.changes_available.then(|| MoreItem {
-            label: "Changes".into(),
-            selected: false,
-        });
-        let items = changes
-            .into_iter()
-            .chain(AutoSaveMode::ALL.iter().map(|mode| MoreItem {
-                label: mode.label().into(),
-                selected: *mode == self.auto_save,
-            }))
-            .collect();
+        let items = self.more_items();
         self.editor_pane
             .update(cx, |p, cx| p.set_more_items(items, cx));
     }
@@ -918,8 +920,13 @@ impl FilePane {
         let name = doc.response.name.clone();
         match self.view {
             // ADD A VIEW HERE: match its variant and return its element.
-            FileView::Code | FileView::Markdown | FileView::Mermaid | FileView::Svg => {
-                self.editor_pane.clone().into_any_element()
+            FileView::Code => self.editor_pane.clone().into_any_element(),
+            FileView::Markdown | FileView::Mermaid | FileView::Svg => {
+                if self.rendered() {
+                    self.render_rendered(cx)
+                } else {
+                    self.editor_pane.clone().into_any_element()
+                }
             }
             FileView::Binary => self.message(
                 "Binary file",
@@ -935,13 +942,9 @@ impl FilePane {
                 false,
                 cx,
             ),
-            FileView::Image | FileView::Pdf | FileView::Audio | FileView::Video => self.message(
-                "No preview yet",
-                format!("{name} · {size}"),
-                IconName::File,
-                false,
-                cx,
-            ),
+            FileView::Image | FileView::Pdf | FileView::Audio | FileView::Video => {
+                self.render_preview(cx)
+            }
         }
     }
 }
@@ -985,6 +988,14 @@ impl Render for FilePane {
             .min_h_0()
             .v_flex()
             .when(self.doc.is_none(), |el| el.flex())
-            .child(div().v_flex().flex_1().min_h_0().relative().child(content))
+            .child(
+                div()
+                    .v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .relative()
+                    .child(content)
+                    .children(self.render_menu(cx)),
+            )
     }
 }

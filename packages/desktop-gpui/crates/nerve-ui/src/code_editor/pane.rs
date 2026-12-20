@@ -44,6 +44,10 @@ pub struct MoreItem {
     pub selected: bool,
 }
 
+/// Builds an element each frame: the owner's top-start item (a
+/// Rendered/Source switch).
+pub type ChromeSlot = std::rc::Rc<dyn Fn(&mut Window, &mut gpui::App) -> gpui::AnyElement>;
+
 enum Menu {
     More(Point<Pixels>),
     Context(Point<Pixels>),
@@ -67,6 +71,10 @@ pub struct CodeEditorPane {
     read_only_reason: Option<SharedString>,
     info: Option<SharedString>,
     more_items: Vec<MoreItem>,
+    top_start: Option<ChromeSlot>,
+    /// Whether the editor is on screen (the owner may show a rendered view
+    /// instead and keep this pane for its text, toolbar and menu).
+    source_visible: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -139,6 +147,8 @@ impl CodeEditorPane {
             read_only_reason: None,
             info: None,
             more_items: Vec::new(),
+            top_start: None,
+            source_visible: true,
             _subscriptions: subscriptions,
         }
     }
@@ -178,6 +188,23 @@ impl CodeEditorPane {
     pub fn set_info_notice(&mut self, info: Option<SharedString>, cx: &mut Context<Self>) {
         if self.info != info {
             self.info = info;
+            cx.notify();
+        }
+    }
+
+    /// The owner's item at the top start of the pane.
+    pub fn set_top_start(&mut self, slot: Option<ChromeSlot>, cx: &mut Context<Self>) {
+        self.top_start = slot;
+        cx.notify();
+    }
+
+    /// `false` while the owner shows a rendered view instead of the editor:
+    /// the menu drops its editor-only items. Use [`Self::actions_toolbar`],
+    /// [`Self::notices_layer`] and [`Self::more_menu`] to draw the pane's
+    /// parts over that view.
+    pub fn set_source_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.source_visible != visible {
+            self.source_visible = visible;
             cx.notify();
         }
     }
@@ -276,7 +303,12 @@ impl CodeEditorPane {
         }
     }
 
-    fn toolbar(&self, cx: &mut Context<Self>) -> FloatingToolbar {
+    /// Save and More only: the actions the pane keeps under a rendered view.
+    pub fn actions_toolbar(&mut self, cx: &mut Context<Self>) -> FloatingToolbar {
+        self.toolbar(false, cx)
+    }
+
+    fn toolbar(&self, full: bool, cx: &mut Context<Self>) -> FloatingToolbar {
         let dirty = self.editor.read(cx).is_dirty();
         let save_error = self.save_error.clone();
         let wrap = self.editor.read(cx).soft_wrap();
@@ -284,8 +316,54 @@ impl CodeEditorPane {
         let this = cx.entity();
         let (find, save, more) = (this.clone(), this.clone(), this.clone());
         let wrap_this = this;
-        FloatingToolbar::new("code-toolbar", "Editor actions")
-            .group(
+        let mut actions = FloatingToolbarGroup::new().child(
+            FloatingToolbarButton::new("code-save", "Save")
+                .icon(IconName::Save)
+                .shortcut(if cfg!(target_os = "macos") {
+                    "⌘S"
+                } else {
+                    "Ctrl+S"
+                })
+                .disabled(!dirty || read_only)
+                .when_some(save_error, |b, error| {
+                    b.indicator(Tone::Warning, format!("failed: {error}"))
+                })
+                .when(dirty && self.save_error.is_none(), |b| {
+                    b.indicator(Tone::Brand, "unsaved changes")
+                })
+                .on_click(move |_, _, cx| {
+                    save.update(cx, |_, cx| cx.emit(PaneEvent::SaveRequested))
+                }),
+        );
+        if full {
+            actions = actions.child(
+                FloatingToolbarButton::new("code-wrap", "Wrap lines")
+                    .text("Wrap")
+                    .pressed(wrap)
+                    .on_click(move |_, window, cx| {
+                        wrap_this.update(cx, |p, cx| {
+                            p.editor.update(cx, |e, cx| {
+                                let wrap = !e.soft_wrap();
+                                e.set_soft_wrap(wrap, window, cx)
+                            })
+                        })
+                    }),
+            );
+        }
+        actions = actions.child(
+            FloatingToolbarButton::new("code-more", "More")
+                .icon(IconName::Ellipsis)
+                .on_click(move |event, _, cx| {
+                    let at = event.position();
+                    more.update(cx, |p, cx| {
+                        p.menu = Some(Menu::More(at));
+                        cx.notify();
+                    })
+                }),
+        );
+        let mut bar = FloatingToolbar::new("code-toolbar", "Editor actions");
+        if full {
+            bar = bar.group(
                 FloatingToolbarGroup::new().child(
                     FloatingToolbarButton::new("code-find", "Find")
                         .icon(IconName::Search)
@@ -299,53 +377,9 @@ impl CodeEditorPane {
                             find.update(cx, |p, cx| p.open_find(false, window, cx))
                         }),
                 ),
-            )
-            .group(
-                FloatingToolbarGroup::new()
-                    .child(
-                        FloatingToolbarButton::new("code-save", "Save")
-                            .icon(IconName::Save)
-                            .shortcut(if cfg!(target_os = "macos") {
-                                "⌘S"
-                            } else {
-                                "Ctrl+S"
-                            })
-                            .disabled(!dirty || read_only)
-                            .when_some(save_error, |b, error| {
-                                b.indicator(Tone::Warning, format!("failed: {error}"))
-                            })
-                            .when(dirty && self.save_error.is_none(), |b| {
-                                b.indicator(Tone::Brand, "unsaved changes")
-                            })
-                            .on_click(move |_, _, cx| {
-                                save.update(cx, |_, cx| cx.emit(PaneEvent::SaveRequested))
-                            }),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("code-wrap", "Wrap lines")
-                            .text("Wrap")
-                            .pressed(wrap)
-                            .on_click(move |_, window, cx| {
-                                wrap_this.update(cx, |p, cx| {
-                                    p.editor.update(cx, |e, cx| {
-                                        let wrap = !e.soft_wrap();
-                                        e.set_soft_wrap(wrap, window, cx)
-                                    })
-                                })
-                            }),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("code-more", "More")
-                            .icon(IconName::Ellipsis)
-                            .on_click(move |event, _, cx| {
-                                let at = event.position();
-                                more.update(cx, |p, cx| {
-                                    p.menu = Some(Menu::More(at));
-                                    cx.notify();
-                                })
-                            }),
-                    ),
-            )
+            );
+        }
+        bar.group(actions)
     }
 
     fn find_panel(&self, cx: &mut Context<Self>) -> FloatingPanel {
@@ -554,13 +588,16 @@ impl CodeEditorPane {
         };
         let (at, entries) = match menu {
             Menu::More(at) => {
-                let mut entries = vec![
-                    run("Go to line", |p, window, cx| p.open_goto(window, cx))
-                        .shortcut(go_to_hint()),
-                    run("Reload from disk", |_, _, cx| {
-                        cx.emit(PaneEvent::ReloadRequested)
-                    }),
-                ];
+                let mut entries = Vec::new();
+                if self.source_visible {
+                    entries.push(
+                        run("Go to line", |p, window, cx| p.open_goto(window, cx))
+                            .shortcut(go_to_hint()),
+                    );
+                }
+                entries.extend([run("Reload from disk", |_, _, cx| {
+                    cx.emit(PaneEvent::ReloadRequested)
+                })]);
                 if !self.more_items.is_empty() {
                     entries.push(MenuEntry::Separator);
                 }
@@ -600,15 +637,39 @@ fn go_to_hint() -> &'static str {
     }
 }
 
-impl Render for CodeEditorPane {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut layer = FloatingLayer::new().top_end(self.toolbar(cx));
-        if self.find_open {
-            layer = layer.top_end(self.find_panel(cx));
-        }
-        if self.goto_open {
-            layer = layer.top_end(self.goto_panel(cx));
-        }
+impl CodeEditorPane {
+    /// The More or context menu, when one is open.
+    pub fn more_menu(&mut self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let (at, entries) = self.menu_entries(cx)?;
+        let this = cx.entity();
+        let out = cx.entity();
+        Some(
+            deferred(
+                anchored().position(at).snap_to_window().child(
+                    div()
+                        .track_focus(&self.menu_focus)
+                        .on_mouse_down_out(move |_, _, cx| {
+                            out.update(cx, |p, cx| {
+                                p.menu = None;
+                                cx.notify()
+                            })
+                        })
+                        .child(
+                            ContextMenu::new("code-menu", entries).on_dismiss(move |_, cx| {
+                                this.update(cx, |p, cx| {
+                                    p.menu = None;
+                                    cx.notify()
+                                })
+                            }),
+                        ),
+                ),
+            )
+            .with_priority(1)
+            .into_any_element(),
+        )
+    }
+
+    fn add_notices(&self, mut layer: FloatingLayer, cx: &mut Context<Self>) -> FloatingLayer {
         if let Some(reason) = self.read_only_reason.clone() {
             layer = layer.bottom_start(FloatingNotice::new("code-read-only", reason));
         }
@@ -646,32 +707,30 @@ impl Render for CodeEditorPane {
                     ),
             );
         }
-        let menu = self.menu_entries(cx).map(|(at, entries)| {
-            let this = cx.entity();
-            let out = cx.entity();
-            deferred(
-                anchored().position(at).snap_to_window().child(
-                    div()
-                        .track_focus(&self.menu_focus)
-                        .on_mouse_down_out(move |_, _, cx| {
-                            out.update(cx, |p, cx| {
-                                p.menu = None;
-                                cx.notify()
-                            })
-                        })
-                        .child(
-                            ContextMenu::new("code-menu", entries).on_dismiss(move |_, cx| {
-                                this.update(cx, |p, cx| {
-                                    p.menu = None;
-                                    cx.notify()
-                                })
-                            }),
-                        ),
-                ),
-            )
-            .with_priority(1)
-        });
-        let _ = window;
+        layer
+    }
+
+    /// The pane's notices (read-only, changed on disk, info) alone, for an
+    /// owner that shows a rendered view over this pane.
+    pub fn notices_layer(&mut self, cx: &mut Context<Self>) -> FloatingLayer {
+        self.add_notices(FloatingLayer::new(), cx)
+    }
+}
+
+impl Render for CodeEditorPane {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut layer = FloatingLayer::new().top_end(self.toolbar(true, cx));
+        if let Some(slot) = self.top_start.clone() {
+            layer = layer.top_start(slot(window, cx));
+        }
+        if self.find_open {
+            layer = layer.top_end(self.find_panel(cx));
+        }
+        if self.goto_open {
+            layer = layer.top_end(self.goto_panel(cx));
+        }
+        layer = self.add_notices(layer, cx);
+        let menu = self.more_menu(cx);
         let in_panel = self.find_open || self.goto_open;
         div()
             .relative()
@@ -686,6 +745,8 @@ impl Render for CodeEditorPane {
             .child(
                 div()
                     .size_full()
+                    // Room for the Rendered/Source switch above the first line.
+                    .when(self.top_start.is_some(), |el| el.pt(px(40.)))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(|this, event: &MouseDownEvent, _, cx| {
