@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::files::kind::DisplayMode;
 use crate::git_diff::GitDiffTab;
 
 /// A locally generated id of a draft; the daemon never sees it.
@@ -77,6 +78,41 @@ impl PullRequestTab {
     }
 }
 
+/// A project file opened in a centre tab (`files::pane::FilePane`), one per
+/// project and path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileTab {
+    pub project_id: String,
+    /// As the daemon names it: project-relative, or absolute for a file
+    /// outside the project.
+    pub path: String,
+    /// A line to show; not saved.
+    pub line: Option<u32>,
+    /// The view the user picked for the kinds with a rendered and a source
+    /// view; `None` follows the kind's default.
+    pub display: Option<DisplayMode>,
+}
+
+impl FileTab {
+    pub fn new(project_id: impl Into<String>, path: impl Into<String>, line: Option<u32>) -> Self {
+        Self {
+            project_id: project_id.into(),
+            path: path.into(),
+            line,
+            display: None,
+        }
+    }
+
+    /// The tab key's id.
+    pub fn id(&self) -> String {
+        format!("file:{}:{}", self.project_id, self.path)
+    }
+
+    pub fn file_name(&self) -> &str {
+        self.path.rsplit(['/', '\\']).next().unwrap_or(&self.path)
+    }
+}
+
 /// A centre tab. A kind of tab with its own output view (a background
 /// command's, `docs/proposals/native-command-tabs.md`) joins here as one more
 /// variant, with its [`TabKey`] and [`SavedTab`] twins; the strip
@@ -90,6 +126,7 @@ pub enum Tab {
     LaunchOutput(LaunchOutputTab),
     GitDiff(GitDiffTab),
     PullRequest(PullRequestTab),
+    File(FileTab),
 }
 
 /// Identifies a tab.
@@ -104,6 +141,8 @@ pub enum TabKey {
     GitDiff(String),
     /// See [`PullRequestTab::id`].
     PullRequest(String),
+    /// See [`FileTab::id`].
+    File(String),
 }
 
 impl TabKey {
@@ -115,7 +154,8 @@ impl TabKey {
             | TabKey::Diagram(id)
             | TabKey::LaunchOutput(id)
             | TabKey::GitDiff(id)
-            | TabKey::PullRequest(id) => id,
+            | TabKey::PullRequest(id)
+            | TabKey::File(id) => id,
         }
     }
 }
@@ -129,6 +169,7 @@ impl Tab {
             Tab::LaunchOutput(launch) => TabKey::LaunchOutput(launch.id.clone()),
             Tab::GitDiff(diff) => TabKey::GitDiff(diff.id()),
             Tab::PullRequest(pr) => TabKey::PullRequest(pr.id()),
+            Tab::File(file) => TabKey::File(file.id()),
         }
     }
 }
@@ -221,6 +262,24 @@ impl Session {
         self.activate(key);
     }
 
+    /// Opens (or finds) the file's tab and activates it; `line` retargets an
+    /// open tab.
+    fn open_file(&mut self, file: FileTab) {
+        let key = TabKey::File(file.id());
+        match self.items.iter_mut().find_map(|t| match t {
+            Tab::File(f) if f.id() == file.id() => Some(f),
+            _ => None,
+        }) {
+            Some(open) => {
+                if file.line.is_some() {
+                    open.line = file.line;
+                }
+            }
+            None => self.items.push(Tab::File(file)),
+        }
+        self.activate(key);
+    }
+
     fn close(&mut self, key: &TabKey) -> Option<Tab> {
         let ix = self.position(key)?;
         let tab = self.items.remove(ix);
@@ -301,6 +360,13 @@ pub enum SavedTab {
         repo: String,
         number: u64,
     },
+    File {
+        #[serde(rename = "projectId")]
+        project_id: String,
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        display: Option<DisplayMode>,
+    },
 }
 
 impl SavedTab {
@@ -317,6 +383,9 @@ impl SavedTab {
                 }
                 .id(),
             ),
+            SavedTab::File {
+                project_id, path, ..
+            } => TabKey::File(FileTab::new(project_id.clone(), path.clone(), None).id()),
             SavedTab::GitDiff { repo, path, staged } => TabKey::GitDiff(
                 GitDiffTab {
                     repo: repo.clone(),
@@ -413,7 +482,8 @@ impl Tabs {
                     | Tab::Diagram(_)
                     | Tab::LaunchOutput(_)
                     | Tab::GitDiff(_)
-                    | Tab::PullRequest(_) => None,
+                    | Tab::PullRequest(_)
+                    | Tab::File(_) => None,
                 })
                 .collect()
         })
@@ -439,6 +509,55 @@ impl Tabs {
             }),
             _ => None,
         }
+    }
+
+    /// Opens a file in the current project (unless already open) and
+    /// activates it.
+    pub fn open_file(&mut self, file: FileTab) {
+        self.session_mut().open_file(file);
+    }
+
+    /// The active tab's file, if it is one.
+    pub fn active_file(&self) -> Option<&FileTab> {
+        let TabKey::File(id) = self.active()? else {
+            return None;
+        };
+        self.session()?.items.iter().find_map(|t| match t {
+            Tab::File(f) if &f.id() == id => Some(f),
+            _ => None,
+        })
+    }
+
+    /// Stores the view of a file tab; `false` when nothing changed.
+    pub fn set_file_display(&mut self, key: &TabKey, display: DisplayMode) -> bool {
+        let Some(session) = self.sessions.get_mut(&self.current) else {
+            return false;
+        };
+        session.items.iter_mut().any(|t| match t {
+            Tab::File(f) if &TabKey::File(f.id()) == key && f.display != Some(display) => {
+                f.display = Some(display);
+                true
+            }
+            _ => false,
+        })
+    }
+
+    /// The file tabs of every project.
+    pub fn all_files(&self) -> impl Iterator<Item = &FileTab> {
+        self.sessions.values().flat_map(|s| {
+            s.items.iter().filter_map(|t| match t {
+                Tab::File(f) => Some(f),
+                _ => None,
+            })
+        })
+    }
+
+    /// The file tabs of the current project.
+    pub fn files(&self) -> impl Iterator<Item = &FileTab> {
+        self.items().iter().filter_map(|t| match t {
+            Tab::File(f) => Some(f),
+            _ => None,
+        })
     }
 
     /// Opens a launch entry's output in the current project (unless already
@@ -625,6 +744,11 @@ impl Tabs {
                             repo: pr.repo.clone(),
                             number: pr.number,
                         },
+                        Tab::File(f) => SavedTab::File {
+                            project_id: f.project_id.clone(),
+                            path: f.path.clone(),
+                            display: f.display,
+                        },
                         Tab::GitDiff(d) => SavedTab::GitDiff {
                             repo: d.repo.clone(),
                             path: d.path.clone(),
@@ -667,6 +791,7 @@ impl Tabs {
                     SavedTab::Diagram { .. }
                     | SavedTab::LaunchOutput { .. }
                     | SavedTab::GitDiff { .. }
+                    | SavedTab::File { .. }
                     | SavedTab::PullRequest { .. } => true,
                 })
                 .collect();
@@ -695,6 +820,16 @@ impl Tabs {
                     SavedTab::PullRequest { repo, number } => Tab::PullRequest(PullRequestTab {
                         repo: repo.clone(),
                         number: *number,
+                    }),
+                    SavedTab::File {
+                        project_id,
+                        path,
+                        display,
+                    } => Tab::File(FileTab {
+                        project_id: project_id.clone(),
+                        path: path.clone(),
+                        line: None,
+                        display: *display,
                     }),
                     SavedTab::GitDiff { repo, path, staged } => Tab::GitDiff(GitDiffTab {
                         repo: repo.clone(),

@@ -237,7 +237,7 @@ Action labels (buttons, menu items) never end in an ellipsis: "Open folder", not
 
 ### Floating chrome for previews and output panes
 
-Previews and output panes (file tabs, Mermaid, launch output, background command output, the Git diff) have **no full-width header, toolbar or footer rows**. The content fills the pane edge to edge and every control floats over it in a `FloatingLayer` (`nerve-ui/src/components/floating.rs`): `FloatingToolbar` (groups of `FloatingToolbarButton` and `FloatingToolbarText`), `FloatingPanel` for tasks with fields (find), `FloatingNotice` for lasting status. Anchors, scrollbar lane and examples: [Floating toolbars](../../../docs/ui/floating-toolbars.md); the pane-by-pane table is in `docs/proposals/native-file-viewer/floating-chrome.md`. Bordered `border_t_1` separators between *content* rows (split diff halves, list rows) are fine; bars are not.
+Previews and output panes (file tabs, Mermaid, launch output, background command output, the Git diff) have **no full-width header, toolbar or footer rows**. The content fills the pane edge to edge and every control floats over it in a `FloatingLayer` (`nerve-ui/src/components/floating.rs`): `FloatingToolbar` (groups of `FloatingToolbarButton` and `FloatingToolbarText`), `FloatingPanel` for tasks with fields (find), `FloatingNotice` for lasting status. Anchors, scrollbar lane and examples: [Floating toolbars](../../../docs/ui/floating-toolbars.md); the pane-by-pane table is in `docs/proposals/native-file-viewer/floating-chrome.md`. Bordered `border_t_1` separators between _content_ rows (split diff halves, list rows) are fine; bars are not.
 
 ### Motion (`nerve-ui/src/motion`)
 

@@ -265,11 +265,17 @@ fn main() -> Result<()> {
         nerve_ui::text_area::bind_keys(cx);
         nerve_ui::prelude::bind_modal_keys(cx);
         nerve_ui::components::tree::bind_keys(cx);
+        nerve_ui::code_editor::bind_keys(cx);
         panels::files::bind_keys(cx);
         panels::git::bind_keys(cx);
         panels::launches::bind_keys(cx);
         actions::bind_keys(cx);
-        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &Quit, cx| shell::workspace::request_quit(cx));
+        cx.on_app_quit(|_| {
+            files::local::remove_copies();
+            async {}
+        })
+        .detach();
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();

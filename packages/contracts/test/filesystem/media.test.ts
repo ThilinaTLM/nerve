@@ -14,6 +14,11 @@ void test("media kinds follow the extension, case-insensitively", () => {
   assert.equal(mediaMimeType("rec.mkv"), "video/x-matroska");
 });
 
+void test("PDFs are served as media but have no player kind", () => {
+  assert.equal(mediaMimeType("docs/Spec.PDF"), "application/pdf");
+  assert.equal(mediaKind("docs/Spec.PDF"), undefined);
+});
+
 void test("non-media, extensionless and dotfiles are not media", () => {
   for (const path of [
     "notes.md",

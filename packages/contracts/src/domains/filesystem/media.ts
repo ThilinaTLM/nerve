@@ -29,6 +29,8 @@ export const MEDIA_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   ".aac": "audio/aac",
   ".flac": "audio/flac",
   ".weba": "audio/webm",
+  // Served for download and native preview; not a `MediaKind` (no player).
+  ".pdf": "application/pdf",
 };
 
 function extensionOf(path: string): string {
@@ -50,5 +52,8 @@ export function mediaMimeType(path: string | undefined): string | undefined {
 export function mediaKind(path: string | undefined): MediaKind | undefined {
   const mime = mediaMimeType(path);
   if (!mime) return undefined;
-  return mime.slice(0, mime.indexOf("/")) as MediaKind;
+  const kind = mime.slice(0, mime.indexOf("/"));
+  return kind === "image" || kind === "video" || kind === "audio"
+    ? kind
+    : undefined;
 }

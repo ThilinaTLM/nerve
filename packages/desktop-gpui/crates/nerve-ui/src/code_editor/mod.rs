@@ -36,7 +36,7 @@ use gpui_base::input::{
 use regex::Regex;
 
 pub use gpui_base::input::Rope;
-pub use pane::{CodeEditorPane, PaneEvent};
+pub use pane::{CodeEditorPane, MoreItem, PaneEvent};
 pub use search::SearchOptions;
 pub use syntax::{CodeSyntax, SyntaxFactory, TextEdit};
 
@@ -387,6 +387,17 @@ impl CodeEditor {
         self.last_cursor = None;
         self.bracket_key = None;
         self.refresh_search(cx);
+        cx.emit(CodeEditorEvent::Changed);
+        cx.notify();
+    }
+
+    /// Replaces the text without moving the saved baseline: the editor is
+    /// dirty when `text` differs from what was opened (a restored draft).
+    pub fn set_unsaved_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            state.set_value(text.to_string(), window, cx)
+        });
+        self.refresh_dirty(cx);
         cx.emit(CodeEditorEvent::Changed);
         cx.notify();
     }

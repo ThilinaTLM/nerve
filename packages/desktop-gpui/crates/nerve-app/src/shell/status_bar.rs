@@ -236,6 +236,7 @@ impl StatusBar {
             TabKey::Diagram(_)
             | TabKey::LaunchOutput(_)
             | TabKey::GitDiff(_)
+            | TabKey::File(_)
             | TabKey::PullRequest(_) => return None,
         };
         let state = workspace.read(cx).composer.read(cx).state().clone();
@@ -814,6 +815,25 @@ impl StatusBar {
             })
     }
 
+    /// The active file tab's cursor and format (Zed's status bar items):
+    /// position and selection, indentation, line ending, encoding, language.
+    fn file_readout(&self, cx: &App) -> Option<AnyElement> {
+        let readout = self.store.read(cx).file_readout.clone()?;
+        let item = |id: &'static str, text: String| chip(id).child(text);
+        Some(
+            h_flex()
+                .flex_none()
+                .gap_0p5()
+                .id("file-readout")
+                .child(item("file-position", readout.position()))
+                .child(item("file-indent", readout.indent.clone()))
+                .child(item("file-eol", readout.eol.to_string()))
+                .child(item("file-encoding", readout.encoding.to_string()))
+                .child(item("file-language", readout.language.to_string()))
+                .into_any_element(),
+        )
+    }
+
     fn dock_open(&self, side: DockSide, cx: &App) -> bool {
         self.workspace
             .upgrade()
@@ -884,6 +904,7 @@ impl Render for StatusBar {
         let right = h_flex()
             .flex_none()
             .gap_0p5()
+            .when(!phone, |el| el.children(self.file_readout(cx)))
             .children(self.usage_popover(phone, cx))
             .when(!phone, |el| el.child(self.layout_popover(window, cx)))
             .child(self.daemon_popover(phone, cx))
