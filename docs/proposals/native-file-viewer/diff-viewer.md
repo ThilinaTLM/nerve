@@ -37,7 +37,7 @@ One diff viewer, the upgraded `DiffView`, serves three places:
   - status tints from the theme (`success`/`destructive` at the diff alpha);
   - the active row highlight.
 - **Word diffs:** changed lines paired by `similar` get inline character-range tints (`similar::TextDiff::from_chars` per pair, limited to lines under 1,000 characters).
-- **Chrome:** the full-width toolbar goes. `top_start` holds the path and `+N −M` readout; `top_end` holds previous and next change, Unified/Split, Open file, and a More menu (Wrap, Expand all unchanged).
+- **Chrome:** the full-width toolbar goes. `top_start` holds the path and `+N −M` readout; `top_end` holds previous and next change, Unified/Split, Open file, Find, and a More menu (Expand all unchanged). Rows have a fixed height in a `uniform_list`, so there is no wrap; long lines scroll horizontally in a later change.
 - **Selection and copy:** rows register with `nerve_ui::selection`, one row per diff row. Copy gives the selected lines of the side under the pointer, without +/− markers.
 - **Find:** the find `FloatingPanel` from the editor, searching the modified side (or both, as an option).
 - **Open file:** opens the file tab at the line of the change under the cursor.
