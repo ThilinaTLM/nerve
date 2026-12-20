@@ -222,6 +222,12 @@ fn main() -> Result<()> {
             args.size,
         );
     }
+    if let Some(lines) = std::env::var("NERVE_GPUI_LOG_PREVIEW")
+        .ok()
+        .and_then(|n| n.parse().ok())
+    {
+        return dev::log_preview::run(lines, args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
     if std::env::var_os("NERVE_GPUI_TREE_PREVIEW").is_some() {
         return dev::tree_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
     }

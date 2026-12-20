@@ -552,6 +552,7 @@ impl Render for VideoView {
             let state = self.state();
             layer = layer
                 .idle(idle)
+                .fade_id("video-chrome")
                 .bottom(transport_bar::<Self>("video", &state, cx));
         }
 

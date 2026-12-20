@@ -90,6 +90,7 @@ impl MarkdownFileView {
         let view = cx.weak_entity();
         let path: SharedString = path.into();
         let env = DocEnv {
+            page: true,
             open_link: {
                 let path = path.clone();
                 Rc::new(move |href, cx| match file_link(&path, href) {

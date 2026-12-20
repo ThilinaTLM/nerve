@@ -604,10 +604,10 @@ impl Render for CodeEditorPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut layer = FloatingLayer::new().top_end(self.toolbar(cx));
         if self.find_open {
-            layer = layer.top_end(self.find_panel(cx));
+            layer = layer.top_end_below(self.find_panel(cx));
         }
         if self.goto_open {
-            layer = layer.top_end(self.goto_panel(cx));
+            layer = layer.top_end_below(self.goto_panel(cx));
         }
         if let Some(reason) = self.read_only_reason.clone() {
             layer = layer.bottom_start(FloatingNotice::new("code-read-only", reason));

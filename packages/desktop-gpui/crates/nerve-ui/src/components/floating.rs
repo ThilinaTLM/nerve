@@ -8,6 +8,8 @@
 //! positioned bars. Presses and wheel input on floating items never reach
 //! the (often pannable) content underneath.
 
+use std::time::{Duration, Instant};
+
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement,
@@ -17,6 +19,7 @@ use gpui::{
 use crate::components::{ButtonLike, ButtonStyle, IconButton};
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::TextColor;
+use crate::motion::{EASE_IN, ENTER, MotionProfile};
 use crate::style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, radius, v_flex};
 use crate::theme::{ActiveTheme, Tone};
 
@@ -43,11 +46,45 @@ fn surface<E: Styled>(el: E, cx: &App) -> E {
 #[derive(IntoElement, Default)]
 pub struct FloatingLayer {
     top_start: Vec<AnyElement>,
+    top_start_below: Vec<AnyElement>,
     top_end: Vec<AnyElement>,
+    top_end_below: Vec<AnyElement>,
     bottom_start: Vec<AnyElement>,
     bottom_end: Vec<AnyElement>,
     bottom: Vec<AnyElement>,
     idle: bool,
+    fade_id: Option<ElementId>,
+}
+
+/// How far an idle layer has faded, for the time since `idle` last changed.
+/// Fading out takes the exit duration, fading in the enter duration, with the
+/// motion tokens' easings; reduced motion snaps. Returns the opacity and
+/// whether the fade is still running.
+pub(crate) fn idle_opacity(
+    idle: bool,
+    since_change: Option<Duration>,
+    reduce_motion: bool,
+) -> (f32, bool) {
+    let rest = if idle { 0. } else { 1. };
+    let Some(elapsed) = since_change.filter(|_| !reduce_motion) else {
+        return (rest, false);
+    };
+    let (duration, easing) = if idle {
+        (MotionProfile::Standard.exit(), EASE_IN)
+    } else {
+        (MotionProfile::Compact.enter(), ENTER)
+    };
+    if elapsed >= duration {
+        return (rest, false);
+    }
+    let t = easing.ease(elapsed.as_secs_f32() / duration.as_secs_f32());
+    (if idle { 1. - t } else { t }, true)
+}
+
+/// Per-layer fade state.
+struct IdleFade {
+    idle: bool,
+    changed: Option<Instant>,
 }
 
 impl FloatingLayer {
@@ -55,13 +92,28 @@ impl FloatingLayer {
         Self::default()
     }
 
+    /// A bar at the top start. Bars of one top anchor sit side by side and
+    /// wrap when the pane is narrow.
     pub fn top_start(mut self, item: impl IntoElement) -> Self {
         self.top_start.push(item.into_any_element());
         self
     }
 
+    /// A panel (find, go to page) under the top-start bars.
+    pub fn top_start_below(mut self, item: impl IntoElement) -> Self {
+        self.top_start_below.push(item.into_any_element());
+        self
+    }
+
+    /// A bar at the top end; see [`Self::top_start`].
     pub fn top_end(mut self, item: impl IntoElement) -> Self {
         self.top_end.push(item.into_any_element());
+        self
+    }
+
+    /// A panel (find, go to line) under the top-end bars.
+    pub fn top_end_below(mut self, item: impl IntoElement) -> Self {
+        self.top_end_below.push(item.into_any_element());
         self
     }
 
@@ -85,21 +137,80 @@ impl FloatingLayer {
         self.idle = idle;
         self
     }
+
+    /// Fades the layer in and out when [`Self::idle`] changes. `id` keeps
+    /// the fade's state, so it must be stable and unique in its window;
+    /// without it the layer snaps.
+    pub fn fade_id(mut self, id: impl Into<ElementId>) -> Self {
+        self.fade_id = Some(id.into());
+        self
+    }
 }
 
 impl RenderOnce for FloatingLayer {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (opacity, hidden) = match &self.fade_id {
+            Some(id) => {
+                let state = window.use_keyed_state(id.clone(), cx, |_, _| IdleFade {
+                    idle: self.idle,
+                    changed: None,
+                });
+                state.update(cx, |fade, _| {
+                    if fade.idle != self.idle {
+                        fade.idle = self.idle;
+                        fade.changed = Some(Instant::now());
+                    }
+                });
+                let changed = state.read(cx).changed;
+                let (opacity, running) = idle_opacity(
+                    self.idle,
+                    changed.map(|at| at.elapsed()),
+                    cx.reduce_motion(),
+                );
+                if running {
+                    window.request_animation_frame();
+                }
+                // Inert once fully faded out.
+                (opacity, self.idle && !running)
+            }
+            None => (1., self.idle),
+        };
         let anchor = |items: Vec<AnyElement>| {
             (!items.is_empty()).then(|| v_flex().max_w_full().min_w_0().gap_2().children(items))
         };
-        let top = (!self.top_start.is_empty() || !self.top_end.is_empty()).then(|| {
+        // Top anchors: a wrapping row of bars, then panels stacked under it.
+        let top_anchor = |bars: Vec<AnyElement>, below: Vec<AnyElement>, end: bool| {
+            (!bars.is_empty() || !below.is_empty()).then(|| {
+                v_flex()
+                    .max_w_full()
+                    .min_w_0()
+                    .gap_2()
+                    .when(end, |a| a.ml_auto().items_end())
+                    .when(!end, |a| a.items_start())
+                    .children((!bars.is_empty()).then(|| {
+                        h_flex()
+                            .max_w_full()
+                            .flex_wrap()
+                            .items_start()
+                            .gap_2()
+                            .when(end, |r| r.justify_end())
+                            .children(bars)
+                    }))
+                    .children(below)
+            })
+        };
+        let top = (!self.top_start.is_empty()
+            || !self.top_start_below.is_empty()
+            || !self.top_end.is_empty()
+            || !self.top_end_below.is_empty())
+        .then(|| {
             h_flex()
                 .flex_wrap()
                 .items_start()
                 .justify_between()
                 .gap_2()
-                .children(anchor(self.top_start).map(|a| a.items_start()))
-                .children(anchor(self.top_end).map(|a| a.ml_auto().items_end()))
+                .children(top_anchor(self.top_start, self.top_start_below, false))
+                .children(top_anchor(self.top_end, self.top_end_below, true))
         });
         let corners = (!self.bottom_start.is_empty() || !self.bottom_end.is_empty()).then(|| {
             h_flex()
@@ -119,7 +230,8 @@ impl RenderOnce for FloatingLayer {
             .p_3()
             .justify_between()
             .gap_2()
-            .when(self.idle, |el| el.invisible())
+            .when(hidden, |el| el.invisible())
+            .when(opacity < 1., |el| el.opacity(opacity))
             .child(div().children(top))
             .child(v_flex().gap_2().children(corners).children(bottom))
     }
@@ -621,3 +733,7 @@ impl RenderOnce for FloatingNotice {
             })
     }
 }
+
+#[cfg(test)]
+#[path = "tests/floating.rs"]
+mod tests;

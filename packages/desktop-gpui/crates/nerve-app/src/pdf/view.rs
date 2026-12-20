@@ -14,6 +14,7 @@ use gpui::{
     IntoElement, KeyBinding, ObjectFit, ParentElement, Pixels, Point, Render, RenderImage,
     ScrollHandle, SharedString, Size, Styled, Task, Window, actions, div, img, px, size,
 };
+use nerve_ui::NavKey;
 use nerve_ui::prelude::*;
 
 use super::cache::{DEFAULT_BUDGET, Key, PageCache};
@@ -119,15 +120,24 @@ impl PdfView {
     /// label). Opening and rendering run in the background.
     pub fn new(bytes: Arc<[u8]>, name: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         let goto_input = cx.new(|cx| {
-            TextArea::new(cx)
+            let mut input = TextArea::new(cx)
                 .single_line(true)
-                .placeholder("Page number")
+                .placeholder("Page number");
+            // Escape reaches the view as an event instead of dying in the field.
+            input.set_intercept_navigation(true);
+            input
         });
-        let subscription = cx.subscribe(&goto_input, |this, _, event: &TextAreaEvent, cx| {
-            if matches!(event, TextAreaEvent::Submit) {
-                this.submit_goto(cx);
-            }
-        });
+        let subscription =
+            cx.subscribe(
+                &goto_input,
+                |this, _, event: &TextAreaEvent, cx| match event {
+                    TextAreaEvent::Submit | TextAreaEvent::Navigate(NavKey::Enter) => {
+                        this.submit_goto(cx)
+                    }
+                    TextAreaEvent::Navigate(NavKey::Escape) => this.escape_goto(cx),
+                    _ => {}
+                },
+            );
         let mut this = Self {
             name: name.into(),
             bytes,
@@ -338,6 +348,36 @@ impl PdfView {
         });
     }
 
+    /// Zooms by `factor` keeping the document point under `pointer` (window
+    /// coordinates) where it is.
+    fn zoom_at(&mut self, factor: f32, pointer: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.engine.is_none() {
+            return;
+        }
+        let next = (self.zoom * factor).clamp(zoom::MIN_ZOOM, zoom::MAX_ZOOM);
+        if (next - self.zoom).abs() < f32::EPSILON {
+            return;
+        }
+        let origin = self.scroll.bounds().origin;
+        let (px_, py) = (
+            (pointer.x - origin.x).as_f32(),
+            (pointer.y - origin.y).as_f32(),
+        );
+        let (page, fraction) = self.page_at(self.scroll_y() + py);
+        let across = (-self.scroll.offset().x.as_f32() + px_) / self.content_width().max(1.0);
+        self.mode = ZoomMode::Custom(next);
+        self.relayout(Some((page, fraction)));
+        let y = self.tops[page] + fraction * self.page_px(page).1 - py;
+        self.scroll_to_y(y);
+        let (max_x, _) = self.max_scroll();
+        let x = (across * self.content_width() - px_).clamp(0.0, max_x);
+        self.scroll.set_offset(Point {
+            x: px(-x),
+            y: self.scroll.offset().y,
+        });
+        cx.notify();
+    }
+
     fn zoom_by(&mut self, up: bool, cx: &mut Context<Self>) {
         let next = zoom::step(self.zoom, up);
         self.set_mode(ZoomMode::Custom(next), cx);
@@ -384,6 +424,21 @@ impl PdfView {
             window.focus(&self.focus, cx);
             cx.notify();
         }
+    }
+
+    /// Escape in the go-to-page field closes the panel.
+    fn escape_goto(&mut self, cx: &mut Context<Self>) {
+        self.goto_open = false;
+        cx.defer(|cx| {
+            cx.active_window().map(|window| {
+                window
+                    .update(cx, |_, window, cx| {
+                        window.dispatch_action(Box::new(FocusPages), cx)
+                    })
+                    .ok()
+            });
+        });
+        cx.notify();
     }
 
     fn submit_goto(&mut self, cx: &mut Context<Self>) {
@@ -782,7 +837,7 @@ impl Render for PdfView {
                                 .icon(IconName::Lock),
                         ),
                     )
-                    .child(FloatingLayer::new().top_start(self.password_panel(window, cx)));
+                    .child(FloatingLayer::new().top_start_below(self.password_panel(window, cx)));
             }
             State::Ready => {}
         }
@@ -832,6 +887,19 @@ impl Render for PdfView {
             .size_full()
             .overflow_scroll()
             .track_scroll(&self.scroll)
+            .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, window, cx| {
+                let m = &event.modifiers;
+                if !(m.control || m.platform) {
+                    return;
+                }
+                cx.stop_propagation();
+                let delta = event.delta.pixel_delta(window.line_height());
+                this.zoom_at(
+                    nerve_ui::media::pan_zoom::wheel_factor(delta.y.as_f32()),
+                    event.position,
+                    cx,
+                );
+            }))
             .child(
                 div()
                     .relative()
@@ -842,7 +910,7 @@ impl Render for PdfView {
 
         let mut layer = FloatingLayer::new().top_start(self.page_toolbar(cx));
         if self.goto_open {
-            layer = layer.top_start(self.goto_panel(cx));
+            layer = layer.top_start_below(self.goto_panel(cx));
         }
         layer = layer.bottom_end(self.zoom_bar(cx));
         if self.fonts_notice {
