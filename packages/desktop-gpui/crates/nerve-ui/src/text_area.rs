@@ -170,6 +170,10 @@ pub enum TextAreaEvent {
     },
     /// Files were dropped on the editor, or pasted without any text.
     DropPaths(Vec<PathBuf>),
+    /// The caret moved or the text changed and the editor has been laid out
+    /// since: an owner that scrolls the editor should bring
+    /// [`TextArea::caret_bounds`] into view.
+    RevealCaret,
 }
 
 /// What an edit is, for undo grouping and chip recognition.
@@ -226,6 +230,11 @@ pub struct TextArea {
     redo_stack: Vec<Snapshot>,
     /// Whether the last edit was plain typing, so consecutive keystrokes undo together.
     coalesce_typing: bool,
+    /// A chip anchored between two characters that is not part of the text
+    /// (the dictation chip): an atom with an empty range at its offset.
+    inline_chip: Option<Atom>,
+    /// The caret moved since the last paint; paint then emits `RevealCaret`.
+    reveal_pending: bool,
 }
 
 impl EventEmitter<TextAreaEvent> for TextArea {}
@@ -253,6 +262,8 @@ impl TextArea {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             coalesce_typing: false,
+            inline_chip: None,
+            reveal_pending: false,
         }
     }
 
@@ -373,6 +384,89 @@ impl TextArea {
         self.content.is_empty()
     }
 
+    /// Shows `chip` (its range is ignored) at the byte `offset`, replacing any
+    /// earlier one. It is not part of the text: edits before it move it, and
+    /// the text around it is untouched.
+    pub fn set_inline_chip(&mut self, offset: usize, mut chip: Atom, cx: &mut Context<Self>) {
+        let offset = clamp_to_boundary(&self.content, offset);
+        chip.range = offset..offset;
+        self.inline_chip = Some(chip);
+        cx.notify();
+    }
+
+    /// Changes the label of the inline chip, if any.
+    pub fn set_inline_chip_label(
+        &mut self,
+        label: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        let label = label.into();
+        if let Some(chip) = &mut self.inline_chip
+            && chip.label != label
+        {
+            chip.label = label;
+            cx.notify();
+        }
+    }
+
+    /// Where the inline chip currently is.
+    pub fn inline_chip_offset(&self) -> Option<usize> {
+        self.inline_chip.as_ref().map(|c| c.range.start)
+    }
+
+    /// Removes the inline chip and returns where it was.
+    pub fn remove_inline_chip(&mut self, cx: &mut Context<Self>) -> Option<usize> {
+        let chip = self.inline_chip.take()?;
+        cx.notify();
+        Some(chip.range.start)
+    }
+
+    /// Removes the inline chip and inserts `text` where it was (as a paste:
+    /// mentions become chips). The caret stays on its text, or follows the
+    /// inserted text when it was at the chip. `None` without a chip.
+    pub fn replace_inline_chip(&mut self, text: &str, cx: &mut Context<Self>) -> Option<()> {
+        let at = self.remove_inline_chip(cx)?;
+        let selection = self.selected_range.clone();
+        self.replace(at..at, text, Edit::Insert, cx);
+        let shift = |o: usize| if o >= at { o + text.len() } else { o };
+        self.selected_range = shift(selection.start)..shift(selection.end);
+        self.report_cursor(cx);
+        // Text inserted elsewhere must not scroll the editor to the caret.
+        self.reveal_pending = selection.end == at;
+        Some(())
+    }
+
+    /// The chips to lay out: the atoms plus the inline chip, in order.
+    fn display_atoms(&self) -> std::borrow::Cow<'_, [Atom]> {
+        let Some(chip) = &self.inline_chip else {
+            return std::borrow::Cow::Borrowed(&self.atoms);
+        };
+        let mut at = chip.range.start.min(self.content.len());
+        // Never inside an atom (e.g. after an undo).
+        if let Some(a) = self
+            .atoms
+            .iter()
+            .find(|a| a.range.start < at && at < a.range.end)
+        {
+            at = a.range.start;
+        }
+        let mut atoms = self.atoms.clone();
+        let ix = atoms.partition_point(|a| a.range.start < at);
+        atoms.insert(
+            ix,
+            Atom {
+                range: at..at,
+                ..chip.clone()
+            },
+        );
+        std::borrow::Cow::Owned(atoms)
+    }
+
+    /// Nothing to show but the placeholder.
+    fn shows_placeholder(&self) -> bool {
+        self.content.is_empty() && self.inline_chip.is_none()
+    }
+
     /// No-op (and no re-render) when unchanged, so owners can call it from render.
     pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
         if self.disabled != disabled {
@@ -399,6 +493,7 @@ impl TextArea {
         self.push_undo();
         self.content = text.into();
         self.atoms = self.recognize(&self.content, 0);
+        self.clamp_inline_chip();
         let end = self.content.len();
         self.selected_range = end..end;
         self.selection_reversed = false;
@@ -413,6 +508,7 @@ impl TextArea {
     /// text is replaced without an undo step, and the history is cleared so
     /// undo cannot bring back the previous document.
     pub fn load_document(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
+        self.inline_chip = None;
         self.set_text(text, cx);
         self.undo_stack.clear();
         self.redo_stack.clear();
@@ -446,6 +542,7 @@ impl TextArea {
 
     /// Emits [`TextAreaEvent::CursorMoved`] if the caret moved since the last report.
     fn report_cursor(&mut self, cx: &mut Context<Self>) {
+        self.reveal_pending = true;
         let cursor = self.cursor_offset();
         if cursor != self.reported_cursor {
             self.reported_cursor = cursor;
@@ -470,6 +567,23 @@ impl TextArea {
         }
         self.redo_stack.clear();
         self.coalesce_typing = false;
+    }
+
+    /// Moves the inline chip over an edit that replaced `range` with
+    /// `inserted` bytes; an edit across it leaves it at the edit's start.
+    fn map_inline_chip(&mut self, range: &Range<usize>, inserted: usize) {
+        if let Some(chip) = &mut self.inline_chip {
+            let at = map_anchor(chip.range.start, range, inserted);
+            chip.range = at..at;
+        }
+    }
+
+    fn clamp_inline_chip(&mut self) {
+        let content = &self.content;
+        if let Some(chip) = &mut self.inline_chip {
+            let at = clamp_to_boundary(content, chip.range.start);
+            chip.range = at..at;
+        }
     }
 
     fn snapshot(&self) -> Snapshot {
@@ -511,6 +625,7 @@ impl TextArea {
         };
         self.content.replace_range(range.clone(), &text);
         text_atoms::map_through_edit(&mut self.atoms, &range, text.len());
+        self.map_inline_chip(&range, text.len());
         let cursor = range.start + text.len();
         if edit == Edit::Insert && !text.is_empty() {
             let span = text_atoms::token_span(&self.content, range.start..cursor);
@@ -530,6 +645,7 @@ impl TextArea {
         self.content = snapshot.content;
         self.selected_range = snapshot.selection;
         self.atoms = snapshot.atoms;
+        self.clamp_inline_chip();
         self.selection_reversed = false;
         self.marked_range = None;
         self.coalesce_typing = false;
@@ -901,11 +1017,11 @@ impl TextArea {
         placeholder_color: Hsla,
     ) -> (String, Vec<TextRun>, DisplayMap) {
         let style = window.text_style();
-        let is_placeholder = self.content.is_empty();
+        let is_placeholder = self.shows_placeholder();
         let (text, map) = if is_placeholder {
             (self.placeholder.to_string(), DisplayMap::default())
         } else {
-            DisplayMap::build(&self.content, &self.atoms)
+            DisplayMap::build(&self.content, &self.display_atoms())
         };
         let color = if is_placeholder {
             placeholder_color
@@ -1082,6 +1198,7 @@ impl EntityInputHandler for TextArea {
         }
         self.content.replace_range(range.clone(), new_text);
         text_atoms::map_through_edit(&mut self.atoms, &range, new_text.len());
+        self.map_inline_chip(&range, new_text.len());
         self.marked_range =
             (!new_text.is_empty()).then(|| range.start..range.start + new_text.len());
         let start_utf16 = offset_to_utf16(&self.content, range.start);
@@ -1329,7 +1446,7 @@ impl Element for TextAreaElement {
         let style = window.text_style();
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line_height = window.line_height();
-        let is_placeholder = input.content.is_empty();
+        let is_placeholder = input.shows_placeholder();
         let (text, runs, map) = input.display_runs(window, theme_colors.text.placeholder);
         let lines = shape(
             &text,
@@ -1345,7 +1462,7 @@ impl Element for TextAreaElement {
             bounds,
             map,
         };
-        let (chips, icons) = chip_quads(&layout, &input.atoms, font_size, bounds, cx);
+        let (chips, icons) = chip_quads(&layout, &input.display_atoms(), font_size, bounds, cx);
 
         let focused = input.focus_handle.is_focused(window);
         let mut selection = Vec::new();
@@ -1462,13 +1579,16 @@ impl Element for TextAreaElement {
         let lines = std::mem::take(&mut prepaint.lines);
         let map = std::mem::take(&mut prepaint.map);
         let line_height = prepaint.line_height;
-        self.input.update(cx, |input, _| {
+        self.input.update(cx, |input, cx| {
             input.layout = Some(Layout {
                 lines,
                 line_height,
                 bounds,
                 map,
             });
+            if std::mem::take(&mut input.reveal_pending) {
+                cx.emit(TextAreaEvent::RevealCaret);
+            }
         });
     }
 }
@@ -1641,6 +1761,28 @@ fn same_style(a: &TextRun, b: &TextRun) -> bool {
 }
 
 /// Clamps `range` to `text` and widens it to character boundaries.
+/// Where an anchor at `at` ends up after `range` is replaced by `inserted`
+/// bytes: before the edit it stays (also at its start), after it shifts, and
+/// inside it moves to the edit's start.
+fn map_anchor(at: usize, range: &Range<usize>, inserted: usize) -> usize {
+    if at <= range.start {
+        at
+    } else if at >= range.end {
+        at - range.len() + inserted
+    } else {
+        range.start
+    }
+}
+
+/// `offset` clamped to the text and moved back to a character boundary.
+fn clamp_to_boundary(text: &str, offset: usize) -> usize {
+    let mut offset = offset.min(text.len());
+    while !text.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    offset
+}
+
 fn snap_range(text: &str, range: Range<usize>) -> Range<usize> {
     let mut end = range.end.min(text.len());
     let mut start = range.start.min(end);

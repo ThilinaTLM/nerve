@@ -16,7 +16,9 @@ use nerve_client::contracts::operations::CompletionSearch;
 use nerve_ui::prelude::*;
 
 use super::Composer;
-use crate::composer::completion::{Row, TokenKind, parse_slash, slash_rows, token_at};
+use crate::composer::completion::{
+    Row, TokenKind, arrange_mentions, parse_slash, slash_rows, token_at,
+};
 
 const DEBOUNCE: Duration = Duration::from_millis(90);
 const LIMIT: u64 = 21;
@@ -44,19 +46,6 @@ fn kind_icon(kind: &str) -> IconName {
         "launch" | "launch_definition" => IconName::Play,
         "slash" => IconName::SquareSlash,
         _ => IconName::AtSign,
-    }
-}
-
-fn kind_group(kind: &str) -> &'static str {
-    match kind {
-        "file" | "directory" => "Files",
-        "pull_request" => "Pull requests",
-        "issue" => "Issues",
-        "skill" => "Skills",
-        "tool" => "Tools",
-        "agent_profile" | "subagent" => "Agents",
-        "launch" | "launch_definition" => "Launches",
-        _ => "Results",
     }
 }
 
@@ -135,7 +124,8 @@ impl Composer {
             .filter(|p| p.usable_by_lead && p.applicable && p.error.is_none())
             .map(|p| (p.name.clone(), p.label.clone()))
             .collect();
-        let running = self.store.read(cx).is_busy(cx);
+        // `/abort` whenever Stop would show.
+        let running = self.store.read(cx).has_stoppable_work(cx);
         slash_rows(&commands, &profiles, running, query)
     }
 
@@ -163,27 +153,23 @@ impl Composer {
                 popup.loading = false;
                 match result {
                     Ok(result) => {
-                        popup.rows = result
+                        let rows = result
                             .items
                             .into_iter()
-                            .map(|item| {
-                                let kind = item.kind.to_string();
-                                Row {
-                                    label: item
-                                        .display_label
-                                        .clone()
-                                        .unwrap_or_else(|| item.label.clone()),
-                                    detail: item.detail.clone(),
-                                    apply: item.apply.clone().unwrap_or_else(|| item.label.clone()),
-                                    group: Some(kind_group(&kind).to_string()),
-                                    available: item.available != Some(false),
-                                    reason: item.unavailable_reason.clone(),
-                                    kind,
-                                }
+                            .map(|item| Row {
+                                label: item
+                                    .display_label
+                                    .clone()
+                                    .unwrap_or_else(|| item.label.clone()),
+                                detail: item.detail.clone(),
+                                apply: item.apply.clone().unwrap_or_else(|| item.label.clone()),
+                                group: None,
+                                available: item.available != Some(false),
+                                reason: item.unavailable_reason.clone(),
+                                kind: item.kind.to_string(),
                             })
                             .collect();
-                        // Usable rows first, as the web popup sorts them.
-                        popup.rows.sort_by_key(|r| !r.available);
+                        popup.rows = arrange_mentions(rows, query.is_empty());
                         popup.note = result
                             .sources
                             .iter()
@@ -235,7 +221,35 @@ impl Composer {
             }
             _ => {}
         }
+        self.scroll_completion_to_selected();
         cx.notify();
+    }
+
+    /// Scrolls the selected row (and its group label, for a group's first
+    /// row) into view; the list's children are labels and rows in order.
+    fn scroll_completion_to_selected(&self) {
+        let Some(popup) = self.completion.as_ref() else {
+            return;
+        };
+        let mut child = 0;
+        let mut last_group: Option<&String> = None;
+        for (ix, row) in popup.rows.iter().enumerate() {
+            if row.group.is_some() && row.group.as_ref() != last_group {
+                child += 1;
+                last_group = row.group.as_ref();
+            }
+            if ix == popup.selected {
+                let first_in_group = ix == 0 || popup.rows[ix - 1].group != row.group;
+                let target = if first_in_group && child > 0 {
+                    child - 1
+                } else {
+                    child
+                };
+                self.completion_scroll.scroll_to_item(target);
+                return;
+            }
+            child += 1;
+        }
     }
 
     fn close_completion(&mut self, dismissed_at: Option<usize>, cx: &mut Context<Self>) {
@@ -306,12 +320,21 @@ impl Composer {
             TokenKind::Slash => Some("Runs now — nothing is sent to the agent".to_string()),
             TokenKind::Mention => popup.note.clone(),
         };
-        let mut list = v_flex().gap_px();
+        let mut list = v_flex()
+            .id("completion-list")
+            .max_h(rems(18.))
+            .overflow_y_scroll()
+            .track_scroll(&self.completion_scroll);
         let mut last_group: Option<String> = None;
         for (ix, row) in popup.rows.iter().enumerate() {
             if row.group != last_group {
                 if let Some(group) = &row.group {
-                    list = list.child(GroupLabel::new(group.clone()));
+                    list = list.child(
+                        h_flex()
+                            .h(rems(1.5))
+                            .flex_none()
+                            .child(GroupLabel::new(group.clone()).dense()),
+                    );
                 }
                 last_group = row.group.clone();
             }
@@ -321,7 +344,8 @@ impl Composer {
                     .id(("completion-row", ix))
                     .gap_2()
                     .px_2()
-                    .h(ControlSize::Small.height())
+                    .h(ControlSize::Medium.height())
+                    .flex_none()
                     .rounded_md()
                     .when(selected, |el| el.bg(c.ghost.selected))
                     .hover(|el| el.bg(c.ghost.hover))
@@ -371,7 +395,6 @@ impl Composer {
         let panel = v_flex()
             .id("completion-popup")
             .w(rems(26.))
-            .max_h(rems(20.))
             .p_1()
             .rounded_lg()
             .border_1()
@@ -379,21 +402,10 @@ impl Composer {
             .bg(c.surface.elevated)
             .shadow_lg()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_completion(None, cx)))
-            .child(
-                div()
-                    .relative()
-                    .child(
-                        div()
-                            .id("completion-list")
-                            .overflow_y_scroll()
-                            .track_scroll(&self.completion_scroll)
-                            .child(list),
-                    )
-                    .child(Scrollbar::new(
-                        "completion-scrollbar",
-                        self.completion_scroll.clone(),
-                    )),
-            )
+            .child(div().relative().child(list).child(Scrollbar::new(
+                "completion-scrollbar",
+                self.completion_scroll.clone(),
+            )))
             .when(empty, |el| {
                 el.child(
                     div().px_2().py_1p5().child(

@@ -103,3 +103,22 @@ fn ranges_widen_to_whole_atoms() {
     assert_eq!(snap_out(&atoms, 5..9), 2..9);
     assert_eq!(snap_out(&atoms, 7..9), 7..9);
 }
+
+#[test]
+fn empty_atom_is_a_chip_between_characters() {
+    let chip = Atom {
+        range: 2..2,
+        label: "Listening".into(),
+        icon: IconName::Mic,
+        icon_color: TextColor::Default,
+        title: None,
+    };
+    let (display, map) = DisplayMap::build("abcd", &[chip]);
+    let width = display.len() - 4;
+    assert_eq!(&display[..2], "ab");
+    assert!(display.ends_with("cd"));
+    assert_eq!(map.to_display(1), 1);
+    assert_eq!(map.to_display(2), 2 + width);
+    assert_eq!(map.to_buffer(2 + width), 2);
+    assert_eq!(map.to_buffer(3 + width), 3);
+}

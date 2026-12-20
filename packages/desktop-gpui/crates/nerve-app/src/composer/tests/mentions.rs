@@ -51,3 +51,13 @@ fn ignores_bare_words_emails_and_mid_word_at() {
     assert!(recognize_mentions("@a//b.rs").is_empty());
     assert!(recognize_mentions("@..").is_empty());
 }
+
+#[test]
+fn nested_repository_paths_keep_their_prefix() {
+    assert_eq!(project_relative(".", "src/a.rs"), "src/a.rs");
+    assert_eq!(
+        project_relative("apps/web", "src/a.rs"),
+        "apps/web/src/a.rs"
+    );
+    assert_eq!(project_relative("apps/web", ""), "apps/web");
+}

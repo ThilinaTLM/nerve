@@ -130,7 +130,6 @@ impl LaunchesPanel {
             let row_shared = shared.clone();
             let row_panel = panel.clone();
             let rule_shared = shared.clone();
-            let drag_shared = shared.clone();
             TreeView::new(
                 "launches-tree",
                 move |row, state, _window, cx| render_row(row, &state, &row_shared, &row_panel, cx),
@@ -141,10 +140,13 @@ impl LaunchesPanel {
             .reorder(
                 ReorderConfig::new(move |sources, target, zone| {
                     let shared = rule_shared.borrow();
-                    plan_launch_moves(&shared.nodes, sources, target, drop_zone(zone))
-                        .is_some_and(|plan| !plan.noop)
+                    shared.caps.manage
+                        && plan_launch_moves(&shared.nodes, sources, target, drop_zone(zone))
+                            .is_some_and(|plan| !plan.noop)
                 })
-                .can_drag(move |_| drag_shared.borrow().caps.manage),
+                // Anyone can drag a definition into the composer; only
+                // managers can move it within the tree (the rule above).
+                .can_drag(|_| true),
             )
             .bottom_padding(PANEL_BODY_BOTTOM_PADDING)
         });

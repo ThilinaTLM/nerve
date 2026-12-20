@@ -5,6 +5,7 @@
 
 mod chips;
 mod completions;
+mod drops;
 mod edit;
 mod island;
 mod pickers;
@@ -26,6 +27,8 @@ use nerve_ui::Atom;
 use nerve_ui::components::tree::DraggedTreeItems;
 
 use crate::git_ui::pr_card::DraggedPullRequest;
+use crate::launches::types::EntryRef;
+use crate::panels::git::GitKey;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
@@ -300,6 +303,7 @@ impl Composer {
                 cx.notify();
             }
             TextAreaEvent::CursorMoved => self.update_completion(cx),
+            TextAreaEvent::RevealCaret => self.reveal_caret(cx),
             TextAreaEvent::Navigate(key) => self.completion_navigate(*key, window, cx),
             TextAreaEvent::PasteImage { bytes, format } => {
                 let mime = format!("image/{}", format!("{format:?}").to_lowercase());
@@ -612,13 +616,34 @@ impl Composer {
         .detach();
     }
 
+    /// Scrolls the composer's own scroll area so the caret line is visible.
+    fn reveal_caret(&mut self, cx: &mut Context<Self>) {
+        let Some(caret) = self.input.read(cx).caret_bounds() else {
+            return;
+        };
+        let view = self.input_scroll.bounds();
+        // Keep a little context around the caret line.
+        let margin = px(4.);
+        let mut offset = self.input_scroll.offset();
+        if caret.top() < view.top() + margin {
+            offset.y += view.top() + margin - caret.top();
+        } else if caret.bottom() > view.bottom() - margin {
+            offset.y -= caret.bottom() - (view.bottom() - margin);
+        } else {
+            return;
+        }
+        offset.y = offset.y.min(px(0.));
+        self.input_scroll.set_offset(offset);
+        cx.notify();
+    }
+
     // --- voice ---------------------------------------------------------------
 
     fn toggle_recording(&mut self, cx: &mut Context<Self>) {
         match self.voice {
             Voice::Idle => self.start_recording(cx),
             Voice::Recording { .. } => self.stop_recording(cx),
-            Voice::Transcribing { .. } => self.voice = Voice::Idle,
+            Voice::Transcribing { .. } => self.cancel_recording(cx),
         }
         cx.notify();
     }
@@ -633,6 +658,7 @@ impl Composer {
                             .await;
                         let capped = this
                             .update(cx, |this, cx| {
+                                this.sync_dictation_chip(cx);
                                 cx.notify();
                                 matches!(&this.voice, Voice::Recording { recorder, .. } if recorder.is_capped())
                             })
@@ -648,6 +674,19 @@ impl Composer {
                     _tick: tick,
                     send_after: false,
                 };
+                // The chip marks where the transcript will go.
+                self.input.update(cx, |input, cx| {
+                    let at = input.cursor_offset();
+                    let chip = Atom {
+                        range: at..at,
+                        label: "Listening".into(),
+                        icon: IconName::Mic,
+                        icon_color: TextColor::Status(Tone::Destructive),
+                        title: None,
+                    };
+                    input.set_inline_chip(at, chip, cx);
+                });
+                self.sync_dictation_chip(cx);
                 self.error = None;
             }
             Err(e) => self.error = Some(format!("Could not start the microphone: {e:#}")),
@@ -659,6 +698,7 @@ impl Composer {
             recorder.cancel();
         }
         self.voice = Voice::Idle;
+        self.sync_dictation_chip(cx);
         cx.notify();
     }
 
@@ -675,6 +715,7 @@ impl Composer {
             Ok(recording) => recording,
             Err(e) => {
                 self.error = Some(format!("Recording failed: {e:#}"));
+                self.sync_dictation_chip(cx);
                 cx.notify();
                 return;
             }
@@ -692,7 +733,7 @@ impl Composer {
                 this.voice = Voice::Idle;
                 match result {
                     Ok(text) if !text.trim().is_empty() => {
-                        this.insert_reference(&format!("{} ", text.trim()), cx);
+                        this.insert_transcript(text.trim(), cx);
                         if send_after {
                             this.submit(cx);
                         }
@@ -700,11 +741,32 @@ impl Composer {
                     Ok(_) => this.error = Some("Nothing was heard".into()),
                     Err(e) => this.error = Some(format!("Dictation failed: {e}")),
                 }
+                this.sync_dictation_chip(cx);
                 cx.notify();
             });
         });
         self.voice = Voice::Transcribing { _task: task };
+        self.sync_dictation_chip(cx);
         cx.notify();
+    }
+
+    /// Inserts a transcript where dictation started (the inline chip), or at
+    /// the caret if the chip is gone.
+    fn insert_transcript(&mut self, text: &str, cx: &mut Context<Self>) {
+        let text = format!("{text} ");
+        let replaced = self.input.update(cx, |input, cx| {
+            let at = input.inline_chip_offset()?;
+            let before = &input.text()[..at];
+            let pad = if before.is_empty() || before.ends_with(char::is_whitespace) {
+                ""
+            } else {
+                " "
+            };
+            input.replace_inline_chip(&format!("{pad}{text}"), cx)
+        });
+        if replaced.is_none() {
+            self.insert_reference(&text, cx);
+        }
     }
 
     // --- panels --------------------------------------------------------------
@@ -753,7 +815,9 @@ impl Render for Composer {
         let store = self.store.read(cx);
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
-        let stoppable = busy && self.conversation_id().is_some();
+        // Also while the conversation waits on sub-agents or background
+        // commands, as on the web.
+        let stoppable = self.conversation_id().is_some() && store.has_stoppable_work(cx);
         let stopping = self
             .conversation_id()
             .and_then(|id| store.thread_for(id, cx))
@@ -761,11 +825,11 @@ impl Render for Composer {
         let can_edit = self.can_edit(cx);
         let controls = self.controls(cx);
         let viewing_agent = self.store.read(cx).viewing_agent().is_some();
-        let input_empty = self.input.read(cx).is_empty();
         let recording = matches!(self.voice, Voice::Recording { .. });
         let transcribing = matches!(self.voice, Voice::Transcribing { .. });
-        let can_send =
-            controls.send && (!input_empty || recording) && !store.sending && !transcribing;
+        // As on the web, Send stays solid while the editor is empty; an
+        // empty prompt is simply not sent.
+        let can_send = controls.send && !store.sending && !transcribing;
         let store_error = store.error.clone();
         let pending_kind = self
             .conversation_id()
@@ -778,7 +842,6 @@ impl Render for Composer {
             .and_then(|t| self.state.read(cx).view(t))
             .and_then(|v| v.profile.as_deref())
             == Some("planning");
-        let focused = self.input.focus_handle(cx).contains_focused(window, cx);
         let placeholder = self.placeholder(cx);
         self.input.update(cx, |input, cx| {
             input.set_placeholder(placeholder, cx);
@@ -791,7 +854,7 @@ impl Render for Composer {
             Some(_) => c.info.border,
             None if self.edit.is_some() => c.info.fg,
             None if planning => c.info.fg,
-            None if focused => c.text.accent,
+            // No focus ring: the caret shows where typing goes.
             None => c.border.default,
         };
         let error = self.error.clone().or(store_error);
@@ -891,6 +954,20 @@ impl Render for Composer {
             .on_drop(cx.listener(|this, pr: &DraggedPullRequest, _, cx| {
                 this.insert_reference(&format!("@{} ", pr.url), cx)
             }))
+            // Launch definitions from the Launches panel.
+            .drag_over::<DraggedTreeItems<EntryRef>>(move |style, _, _, _| style.bg(drop_target))
+            .on_drop(
+                cx.listener(|this, items: &DraggedTreeItems<EntryRef>, _, cx| {
+                    this.launches_dropped(items, cx)
+                }),
+            )
+            // And changed files from the Git panel.
+            .drag_over::<DraggedTreeItems<GitKey>>(move |style, _, _, _| style.bg(drop_target))
+            .on_drop(
+                cx.listener(|this, items: &DraggedTreeItems<GitKey>, _, cx| {
+                    this.changes_dropped(items, cx)
+                }),
+            )
             .w_full()
             .rounded_lg()
             .border_1()
@@ -921,15 +998,7 @@ impl Render for Composer {
                             .text_color(c.text.default)
                             // A sub-agent takes prompts only from its lead.
                             .when(viewing_agent, |el| el.opacity(0.5))
-                            .child(match self.render_dictation_chip(cx) {
-                                Some(chip) => h_flex()
-                                    .items_start()
-                                    .gap_1()
-                                    .child(chip)
-                                    .child(div().flex_1().min_w_0().child(self.input.clone()))
-                                    .into_any_element(),
-                                None => self.input.clone().into_any_element(),
-                            }),
+                            .child(self.input.clone()),
                     )
                     .child(Scrollbar::new(
                         "composer-scrollbar",

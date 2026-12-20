@@ -193,6 +193,69 @@ pub fn slash_rows(
         .collect()
 }
 
+/// Mention groups in popup order (the web's scope order, without files).
+const MENTION_GROUPS: [&str; 6] = [
+    "Pull requests",
+    "Issues",
+    "Skills",
+    "Tools",
+    "Agents",
+    "Launches",
+];
+/// Rows kept per group while searching (the web shows three; the popup scrolls).
+const GROUP_ROWS: usize = 5;
+/// Rows of a bare `@` ("Recent").
+const RECENT_ROWS: usize = 8;
+
+/// The popup group of a completion kind; `None` for kinds that are not
+/// suggested (files and folders).
+pub fn mention_group(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "pull_request" => "Pull requests",
+        "issue" => "Issues",
+        "skill" => "Skills",
+        "tool" => "Tools",
+        "agent_profile" | "subagent" => "Agents",
+        "launch" | "launch_definition" => "Launches",
+        _ => return None,
+    })
+}
+
+/// Drops unsuggested kinds and arranges the rest: a bare `@` is one flat
+/// "Recent" group in server order, a search has each group once in a fixed
+/// order. Unavailable rows come last within a group; server order is kept
+/// otherwise.
+pub fn arrange_mentions(rows: Vec<Row>, recent: bool) -> Vec<Row> {
+    let mut rows: Vec<Row> = rows
+        .into_iter()
+        .filter_map(|mut row| {
+            let group = mention_group(&row.kind)?;
+            row.group = Some(if recent { "Recent" } else { group }.to_string());
+            Some(row)
+        })
+        .collect();
+    if recent {
+        rows.sort_by_key(|r| !r.available);
+        rows.truncate(RECENT_ROWS);
+        return rows;
+    }
+    let position = |row: &Row| {
+        MENTION_GROUPS
+            .iter()
+            .position(|g| Some(*g) == row.group.as_deref())
+            .unwrap_or(MENTION_GROUPS.len())
+    };
+    // Stable: relevance order survives inside each (group, availability).
+    rows.sort_by_key(|r| (position(r), !r.available));
+    let mut seen: Vec<usize> = vec![0; MENTION_GROUPS.len() + 1];
+    rows.retain(|r| {
+        let count = &mut seen[position(r)];
+        *count += 1;
+        *count <= GROUP_ROWS
+    });
+    rows
+}
+
 /// Quotes a path reference that contains whitespace, as the web does.
 pub fn path_reference(path: &str) -> String {
     if path.chars().any(char::is_whitespace) {

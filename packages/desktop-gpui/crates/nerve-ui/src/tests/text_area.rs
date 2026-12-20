@@ -94,3 +94,22 @@ fn snaps_ranges_to_char_boundaries() {
     let (start, end) = (9, 3);
     assert_eq!(snap_range(text, start..end), 3..3);
 }
+
+#[test]
+fn anchor_follows_edits_before_it() {
+    // Typing before the anchor shifts it, typing at it leaves it before the
+    // new text, and replacing across it collapses it to the edit's start.
+    assert_eq!(map_anchor(10, &(2..2), 3), 13);
+    assert_eq!(map_anchor(10, &(10..10), 3), 10);
+    assert_eq!(map_anchor(10, &(12..12), 3), 10);
+    assert_eq!(map_anchor(10, &(2..6), 1), 7);
+    assert_eq!(map_anchor(10, &(8..12), 0), 8);
+    assert_eq!(map_anchor(10, &(10..12), 0), 10);
+    assert_eq!(map_anchor(10, &(4..10), 0), 4);
+}
+
+#[test]
+fn anchor_clamps_to_a_char_boundary() {
+    assert_eq!(clamp_to_boundary("aé", 2), 1);
+    assert_eq!(clamp_to_boundary("ab", 9), 2);
+}

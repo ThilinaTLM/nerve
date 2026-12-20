@@ -1839,6 +1839,42 @@ impl Store {
                 )
             })
     }
+
+    /// Whether Stop has anything to stop on the conversation on screen: its
+    /// own turn, its running background commands, or a sub-agent's work. An
+    /// idle conversation waiting on those still wakes when they report back
+    /// (the web's `hasStoppableWork`).
+    pub fn has_stoppable_work(&self, cx: &gpui::App) -> bool {
+        if self.is_busy(cx) {
+            return true;
+        }
+        let Some(thread) = self
+            .viewed_conversation()
+            .and_then(|id| self.thread_for(id, cx))
+        else {
+            return false;
+        };
+        let thread = thread.read(cx);
+        has_stoppable_work(&thread.async_bash, &thread.children)
+    }
+}
+
+/// Running background commands or sub-agents still at work (running,
+/// waiting, or idle on their own background work).
+pub fn has_stoppable_work(
+    async_bash: &[nerve_client::contracts::AsyncBash],
+    children: &[ConversationSummary],
+) -> bool {
+    async_bash
+        .iter()
+        .any(|c| c.status == nerve_client::contracts::AsyncBashStatus::Running)
+        || children.iter().any(|c| {
+            c.pending_work
+                || matches!(
+                    c.status,
+                    ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting
+                )
+        })
 }
 
 /// An open conversation's transcript and stream cursor.
