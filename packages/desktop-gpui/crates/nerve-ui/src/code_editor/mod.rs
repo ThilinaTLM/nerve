@@ -30,7 +30,7 @@ use gpui_base::input::{
 };
 
 pub use gpui_base::input::Rope;
-pub use pane::{CodeEditorPane, PaneEvent};
+pub use pane::{CodeEditorPane, MoreItem, PaneEvent, SaveStatus};
 pub use syntax::{CodeSyntax, SyntaxFactory, TextEdit};
 
 use crate::icon::{Icon, IconName};
@@ -265,6 +265,17 @@ impl CodeEditor {
         cx.notify();
     }
 
+    /// Replaces the text without moving the saved baseline: the editor is
+    /// dirty when `text` differs from what was opened (a restored draft).
+    pub fn set_unsaved_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            state.set_value(text.to_string(), window, cx)
+        });
+        self.refresh_dirty(cx);
+        cx.emit(CodeEditorEvent::Changed);
+        cx.notify();
+    }
+
     pub fn text(&self, cx: &App) -> String {
         self.state.read(cx).text().to_string()
     }
@@ -283,7 +294,14 @@ impl CodeEditor {
 
     /// The current text is what is on disk now.
     pub fn mark_saved(&mut self, cx: &mut Context<Self>) {
-        self.baseline = self.state.read(cx).text().clone();
+        let current = self.state.read(cx).text().clone();
+        self.mark_saved_as(current, cx);
+    }
+
+    /// `saved` (a snapshot of the text, from [`Self::rope`]) is what is on
+    /// disk now; edits made since stay unsaved.
+    pub fn mark_saved_as(&mut self, saved: Rope, cx: &mut Context<Self>) {
+        self.baseline = saved;
         self.refresh_dirty(cx);
         cx.emit(CodeEditorEvent::Changed);
     }

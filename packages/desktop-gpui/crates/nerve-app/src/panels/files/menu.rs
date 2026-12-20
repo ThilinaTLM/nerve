@@ -103,14 +103,24 @@ fn trash(shortcut: &'static str) -> MenuItem {
     }
 }
 
-/// Opening in the system's default app and showing in the file manager are
-/// always available: this client is the desktop shell.
-fn native_items() -> [MenuItem; 3] {
-    [
-        MenuItem::Separator,
-        item(MenuAction::OpenDefault, "Open with default app", None),
-        item(MenuAction::Reveal, "Show in file manager", None),
-    ]
+/// Opening in the system's default app and showing in the file manager need
+/// the project on this machine. With a remote daemon a file can only be
+/// opened as a downloaded copy, and a folder not at all.
+fn native_items(file: bool) -> Vec<MenuItem> {
+    if crate::files::local::daemon_is_local() {
+        vec![
+            MenuItem::Separator,
+            item(MenuAction::OpenDefault, "Open with default app", None),
+            item(MenuAction::Reveal, "Show in file manager", None),
+        ]
+    } else if file {
+        vec![
+            MenuItem::Separator,
+            item(MenuAction::OpenDefault, "Open a copy", None),
+        ]
+    } else {
+        Vec::new()
+    }
 }
 
 pub fn build_menu(target: MenuTarget, can_paste: bool, shortcuts: &Shortcuts) -> Vec<MenuItem> {
@@ -124,7 +134,7 @@ pub fn build_menu(target: MenuTarget, can_paste: bool, shortcuts: &Shortcuts) ->
             if can_paste {
                 items.push(item(Paste, "Paste", Some(s.paste)));
             }
-            items.extend(native_items());
+            items.extend(native_items(false));
             items.push(MenuItem::Separator);
             items.push(item(CopyPath, "Copy path", None));
         }
@@ -152,7 +162,7 @@ pub fn build_menu(target: MenuTarget, can_paste: bool, shortcuts: &Shortcuts) ->
             }
             items.push(MenuItem::Separator);
             items.push(item(Mention, "Mention in conversation", None));
-            items.extend(native_items());
+            items.extend(native_items(!directory));
             items.push(MenuItem::Separator);
             items.push(item(CopyPath, "Copy path", None));
             items.push(item(CopyRelativePath, "Copy relative path", None));

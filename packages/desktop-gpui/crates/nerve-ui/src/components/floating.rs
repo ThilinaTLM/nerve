@@ -271,6 +271,8 @@ pub struct FloatingToolbarButton {
     disabled: bool,
     busy: bool,
     destructive: bool,
+    indicator: Option<Tone>,
+    state: Option<SharedString>,
     on_click: Option<ClickHandler>,
 }
 
@@ -287,6 +289,8 @@ impl FloatingToolbarButton {
             disabled: false,
             busy: false,
             destructive: false,
+            indicator: None,
+            state: None,
             on_click: None,
         }
     }
@@ -330,6 +334,20 @@ impl FloatingToolbarButton {
         self
     }
 
+    /// A small dot on the button's top-end corner (unsaved changes, a
+    /// problem), in `tone`'s colour. Name the state with [`Self::state`].
+    pub fn indicator(mut self, tone: Tone) -> Self {
+        self.indicator = Some(tone);
+        self
+    }
+
+    /// The state the indicator stands for ("unsaved changes"); appended to
+    /// the accessible name.
+    pub fn state(mut self, state: impl Into<SharedString>) -> Self {
+        self.state = Some(state.into());
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -342,9 +360,13 @@ impl FloatingToolbarButton {
 impl RenderOnce for FloatingToolbarButton {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let pressed = self.pressed.unwrap_or(false);
-        let name = match &self.text {
+        let name: SharedString = match &self.text {
             Some(text) if text != &self.label => format!("{text}, {}", self.label).into(),
             _ => self.label.clone(),
+        };
+        let name = match &self.state {
+            Some(state) => format!("{name}, {state}").into(),
+            None => name,
         };
         let color = if self.disabled || self.busy {
             TextColor::Disabled
@@ -392,7 +414,18 @@ impl RenderOnce for FloatingToolbarButton {
         } else {
             div().into_any_element()
         };
-        button.child(content)
+        let dot = self.indicator.map(|tone| {
+            div()
+                .absolute()
+                .top(px(-1.))
+                .right(px(-2.))
+                .size(px(7.))
+                .rounded_full()
+                .border_1()
+                .border_color(_cx.theme().colors.surface.elevated)
+                .bg(_cx.theme().status(tone).fg)
+        });
+        button.child(div().relative().child(content).children(dot))
     }
 }
 

@@ -118,6 +118,9 @@ impl Preview {
             |this, pane, event: &PaneEvent, window, cx| match event {
                 PaneEvent::SaveRequested => this.save(pane, cx),
                 PaneEvent::ReloadRequested => this.reload(pane, window, cx),
+                PaneEvent::OverwriteRequested
+                | PaneEvent::CompareRequested
+                | PaneEvent::MoreItem(_) => {}
             },
         )
         .detach();

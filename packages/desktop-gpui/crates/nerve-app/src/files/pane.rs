@@ -1,0 +1,989 @@
+//! A project file in a centre tab (docs/proposals/native-file-viewer/
+//! file-tab.md). Follows [`GitDiffPane`](crate::git_diff::GitDiffPane): the
+//! pane keeps the old content while it reloads, and reloads when the daemon
+//! says the file's folder changed.
+//!
+//! Everything goes through the daemon: `GET`/`PUT /api/filesystem/file` for
+//! text, `/api/filesystem/media` for bytes. Saves are serialised per tab,
+//! check the file's revision and stop on a conflict.
+//!
+//! # Adding a view
+//!
+//! A kind of file gets its own view in three places, all in this file:
+//! 1. add the variant to [`FileView`] (placeholders exist for every kind);
+//! 2. map the kind to it in [`FileView::for_kind`];
+//! 3. render it in [`FilePane::render_view`]. Views read the response from
+//!    `self.doc` and, for text, the unsaved text from [`FilePane::draft_text`]
+//!    (rendered Markdown, Mermaid and SVG follow the draft).
+//!
+//! Views draw their own controls in a `FloatingLayer` (docs/design-system.md);
+//! the pane adds no bars.
+
+use std::time::Duration;
+
+use futures::channel::oneshot;
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
+    AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
+    ParentElement, Render, SharedString, Styled, Subscription, Task, Window, div,
+};
+use nerve_client::contracts::{
+    FilesystemFileQuery, FilesystemFileResponse, FilesystemFileSaveRequest,
+};
+use nerve_client::{HttpError, SaveError};
+use nerve_ui::code_editor::{
+    CodeEditor, CodeEditorEvent, CodeEditorPane, MoreItem, PaneEvent, SaveStatus,
+};
+use nerve_ui::components::{Button, ButtonStyle, EmptyState};
+use nerve_ui::prelude::*;
+
+use super::autosave::{self, AutoSaveMode};
+use super::document::{FileDocument, size_label};
+use super::drafts::{self, Draft};
+use super::kind::{DisplayMode, FileKind, default_display_mode};
+use super::local;
+use crate::code_syntax;
+use crate::markdown::highlight::language_for_path;
+use crate::store::{Store, StoreEvent};
+use crate::tabs::{FileTab, TabKey};
+
+/// What the pane shows for its file. One variant per kind of view; the kinds
+/// without a dedicated view yet fall back as noted in [`FilePane::render_view`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileView {
+    /// The code editor, editable or read-only.
+    Code,
+    /// A message: not text, nothing to preview.
+    Binary,
+    /// A message: larger than the daemon reads.
+    TooLarge,
+    Markdown,
+    Mermaid,
+    Svg,
+    Image,
+    Pdf,
+    Audio,
+    Video,
+}
+
+impl FileView {
+    pub fn for_kind(kind: FileKind) -> Self {
+        match kind {
+            FileKind::Code | FileKind::Html => Self::Code,
+            FileKind::Markdown => Self::Markdown,
+            FileKind::Mermaid => Self::Mermaid,
+            FileKind::Svg => Self::Svg,
+            FileKind::Image => Self::Image,
+            FileKind::Pdf => Self::Pdf,
+            FileKind::Audio => Self::Audio,
+            FileKind::Video => Self::Video,
+            FileKind::Binary => Self::Binary,
+            FileKind::TooLarge => Self::TooLarge,
+        }
+    }
+
+    /// Whether the view shows text through the code editor.
+    fn uses_editor(self) -> bool {
+        matches!(
+            self,
+            Self::Code | Self::Markdown | Self::Mermaid | Self::Svg
+        )
+    }
+}
+
+enum Load {
+    Loading,
+    Ready,
+    Failed(SharedString),
+}
+
+/// Raised to the workspace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileEvent {
+    /// "Compare" on the changed-on-disk notice: show disk against the draft.
+    /// The diff view for it is not built yet.
+    CompareRequested,
+}
+
+/// The cursor and format of the active file, for the status bar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Readout {
+    pub line: usize,
+    pub column: usize,
+    pub selected: usize,
+    pub cursors: usize,
+    pub indent: String,
+    pub eol: &'static str,
+    pub encoding: &'static str,
+    pub language: &'static str,
+}
+
+impl Readout {
+    /// `Ln 3, Col 5 · 12 selected`.
+    pub fn position(&self) -> String {
+        let mut text = format!("Ln {}, Col {}", self.line, self.column);
+        if self.cursors > 1 {
+            text.push_str(&format!(" · {} cursors", self.cursors));
+        }
+        if self.selected > 0 {
+            text.push_str(&format!(" · {} selected", self.selected));
+        }
+        text
+    }
+}
+
+pub fn language_label(language: &str) -> &'static str {
+    match language {
+        "rust" => "Rust",
+        "typescript" => "TypeScript",
+        "tsx" => "TSX",
+        "javascript" => "JavaScript",
+        "python" => "Python",
+        "go" => "Go",
+        "toml" => "TOML",
+        "json" => "JSON",
+        "yaml" => "YAML",
+        "markdown" => "Markdown",
+        "css" => "CSS",
+        "html" => "HTML",
+        "bash" => "Shell",
+        "xml" => "XML",
+        "diff" => "Diff",
+        _ => "Plain Text",
+    }
+}
+
+pub struct FilePane {
+    tab: FileTab,
+    key: TabKey,
+    store: Entity<Store>,
+    editor_pane: Entity<CodeEditorPane>,
+    doc: Option<FileDocument>,
+    load: Load,
+    view: FileView,
+    active: bool,
+    /// A change arrived while the tab was in the background.
+    stale: bool,
+    /// A change arrived while a save was running.
+    recheck: bool,
+    /// The first load restores a stored draft once.
+    first_load: bool,
+    /// A line to show once the text is in.
+    pending_line: Option<u32>,
+    saving: bool,
+    save_again: bool,
+    /// The file changed on disk under unsaved text: saving is paused.
+    conflict: bool,
+    save_error: Option<SharedString>,
+    waiters: Vec<oneshot::Sender<bool>>,
+    auto_save: AutoSaveMode,
+    load_task: Option<Task<()>>,
+    save_task: Option<Task<()>>,
+    autosave_task: Option<Task<()>>,
+    draft_task: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<FileEvent> for FilePane {}
+
+impl Focusable for FilePane {
+    fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
+        self.editor_pane.read(cx).focus_handle(cx)
+    }
+}
+
+impl FilePane {
+    pub fn new(
+        tab: FileTab,
+        store: Entity<Store>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let editor_pane = cx.new(|cx| CodeEditorPane::new(code_syntax::factory(), window, cx));
+        let editor = editor_pane.read(cx).editor().clone();
+        let focus = editor.read(cx).focus_handle(cx);
+        let subscriptions = vec![
+            cx.subscribe_in(&editor, window, Self::on_editor_event),
+            cx.subscribe_in(&editor_pane, window, Self::on_pane_event),
+            cx.on_blur(&focus, window, |this, window, cx| {
+                if this.auto_save == AutoSaveMode::OnFocusChange {
+                    this.save(false, window, cx);
+                }
+            }),
+            cx.subscribe_in(
+                &store,
+                window,
+                |this, _, event: &StoreEvent, window, cx| match event {
+                    StoreEvent::WorkbenchNotice { event_type, data }
+                        if event_type == "filesystem.project.changed" =>
+                    {
+                        this.on_project_changed(data, window, cx)
+                    }
+                    StoreEvent::WorkbenchConnected if this.active => this.check_disk(window, cx),
+                    _ => {}
+                },
+            ),
+        ];
+        let auto_save = AutoSaveMode::load(cx);
+        let mut this = Self {
+            key: TabKey::File(tab.id()),
+            pending_line: tab.line,
+            tab,
+            store,
+            editor_pane,
+            doc: None,
+            load: Load::Loading,
+            view: FileView::Code,
+            active: false,
+            stale: false,
+            recheck: false,
+            first_load: true,
+            saving: false,
+            save_again: false,
+            conflict: false,
+            save_error: None,
+            waiters: Vec::new(),
+            auto_save,
+            load_task: None,
+            save_task: None,
+            autosave_task: None,
+            draft_task: None,
+            _subscriptions: subscriptions,
+        };
+        this.refresh_more_items(cx);
+        this
+    }
+
+    pub fn is_dirty(&self, cx: &gpui::App) -> bool {
+        self.editor(cx).read(cx).is_dirty()
+    }
+
+    /// Rendered or source, for the kinds that have both: the tab's choice, else
+    /// the kind's default (rendered, unless a line is targeted or the
+    /// rendered content would be empty).
+    #[allow(dead_code)] // read by the rendered views (WP4)
+    pub fn display_mode(&self, cx: &gpui::App) -> DisplayMode {
+        self.tab.display.unwrap_or_else(|| {
+            let text = self.doc.as_ref().map(|_| self.draft_text(cx));
+            default_display_mode(&self.tab.path, text.as_deref(), self.tab.line)
+        })
+    }
+
+    /// Switches (and saves with the tab) the view of a kind with a rendered
+    /// and a source view.
+    #[allow(dead_code)] // called by the rendered views' Source toggle (WP4)
+    pub fn set_display_mode(&mut self, mode: DisplayMode, cx: &mut Context<Self>) {
+        self.tab.display = Some(mode);
+        let key = self.key.clone();
+        self.store
+            .update(cx, |s, cx| s.set_file_display(&key, mode, cx));
+        cx.notify();
+    }
+
+    pub fn file_name(&self) -> &str {
+        self.tab.file_name()
+    }
+
+    fn editor(&self, cx: &gpui::App) -> Entity<CodeEditor> {
+        self.editor_pane.read(cx).editor().clone()
+    }
+
+    /// The text as the user sees it, unsaved changes included. Rendered
+    /// views read this.
+    pub fn draft_text(&self, cx: &gpui::App) -> String {
+        self.editor(cx).read(cx).text(cx)
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut gpui::App) {
+        let editor = self.editor(cx);
+        editor.update(cx, |e, cx| e.focus(window, cx));
+    }
+
+    /// Shows `line` (1-based), now or once the file is loaded.
+    pub fn go_to_line(&mut self, line: u32, window: &mut Window, cx: &mut Context<Self>) {
+        if self.doc.is_some() && self.view.uses_editor() {
+            self.editor(cx)
+                .update(cx, |e, cx| e.go_to_line(line as usize, window, cx));
+        } else {
+            self.pending_line = Some(line);
+        }
+    }
+
+    /// Only the active tab loads; a tab that was away checks the disk when
+    /// shown, and a draft left in the background saves under focus-change
+    /// auto save.
+    pub fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active == active {
+            return;
+        }
+        self.active = active;
+        if active {
+            if self.doc.is_none() {
+                self.load(window, cx);
+            } else if self.stale {
+                self.check_disk(window, cx);
+            }
+            self.publish_readout(cx);
+        } else if self.auto_save == AutoSaveMode::OnFocusChange {
+            self.save(false, window, cx);
+        }
+    }
+
+    /// The window lost focus.
+    pub fn window_blurred(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.auto_save == AutoSaveMode::OnFocusChange {
+            self.save(false, window, cx);
+        }
+    }
+
+    // ---------- loading ----------
+
+    fn query(&self) -> FilesystemFileQuery {
+        FilesystemFileQuery {
+            line: self
+                .pending_line
+                .and_then(|l| std::num::NonZeroU64::new(u64::from(l))),
+            path: self.tab.path.clone(),
+            project_id: self.tab.project_id.clone(),
+        }
+    }
+
+    fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.stale = false;
+        let target = self.store.read(cx).daemon.clone();
+        let query = self.query();
+        self.load_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_spawn(async move { nerve_client::file_content(&target, &query) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(response) => this.apply_loaded(response, window, cx),
+                Err(e) => {
+                    // Keep the old content up when a reload fails.
+                    if this.doc.is_none() {
+                        this.load = Load::Failed(message(&e).into());
+                    }
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    /// Replaces the document with the daemon's reply, keeping the cursor
+    /// line of a reload.
+    fn apply_loaded(
+        &mut self,
+        response: FilesystemFileResponse,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let keep_line = (self.doc.is_some() && self.view.uses_editor())
+            .then(|| self.editor(cx).read(cx).cursor_info(cx).line);
+        let doc = FileDocument::new(response);
+        self.view = FileView::for_kind(doc.kind);
+        self.load = Load::Ready;
+        self.conflict = false;
+        self.save_error = None;
+        self.editor_pane
+            .update(cx, |p, cx| p.set_external_change(false, cx));
+        if self.view.uses_editor() {
+            let text = doc.response.text.clone().unwrap_or_default();
+            let language = language_for_path(&doc.response.path);
+            let editable = doc.editable();
+            let reason = doc.read_only_reason();
+            let line_start = doc.response.line_start.map_or(1, |l| l.get() as usize);
+            let editor = self.editor(cx);
+            editor.update(cx, |e, cx| {
+                e.open(&text, language, window, cx);
+                e.set_read_only(!editable, cx);
+            });
+            self.editor_pane.update(cx, |p, cx| {
+                p.set_read_only_reason(reason.map(Into::into), cx);
+                p.set_info_notice(None, cx);
+            });
+            if self.first_load
+                && editable
+                && let Some(revision) = doc.revision()
+                && let Some(draft) = drafts::get(cx, &self.tab.id())
+                && draft.revision == revision
+                && draft.text != text
+            {
+                editor.update(cx, |e, cx| e.set_unsaved_text(&draft.text, window, cx));
+                self.editor_pane.update(cx, |p, cx| {
+                    p.set_info_notice(Some("Restored your unsaved changes.".into()), cx)
+                });
+            }
+            let line = self.pending_line.take().map(|l| l as usize).or(keep_line);
+            if let Some(line) = line {
+                editor.update(cx, |e, cx| {
+                    e.go_to_line(line.saturating_sub(line_start - 1).max(1), window, cx)
+                });
+            }
+        }
+        self.first_load = false;
+        self.doc = Some(doc);
+        self.sync_dirty(window, cx);
+        self.publish_readout(cx);
+        cx.notify();
+    }
+
+    // ---------- disk changes ----------
+
+    fn on_project_changed(
+        &mut self,
+        data: &serde_json::Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok(notice) = serde_json::from_value::<
+            nerve_client::contracts::FilesystemProjectChangedNotice,
+        >(data.clone()) else {
+            return;
+        };
+        if notice.project_id != self.tab.project_id || self.doc.is_none() {
+            return;
+        }
+        let parent = super::paths::parent_path(&self.tab.path);
+        let mine = notice.full_refresh_required
+            || (!self.tab.path.starts_with('/') && notice.directories.iter().any(|d| d == parent));
+        if !mine {
+            return;
+        }
+        if self.active {
+            self.check_disk(window, cx);
+        } else {
+            self.stale = true;
+        }
+    }
+
+    /// Compares the file on disk with the loaded revision: a clean tab
+    /// reloads, a dirty one pauses saving behind the changed-on-disk notice.
+    fn check_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.stale = false;
+        if self.saving {
+            self.recheck = true;
+            return;
+        }
+        let target = self.store.read(cx).daemon.clone();
+        let query = FilesystemFileQuery {
+            line: None,
+            ..self.query()
+        };
+        self.load_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_spawn(async move { nerve_client::file_content(&target, &query) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Ok(response) = result else { return };
+                if this.saving {
+                    this.recheck = true;
+                    return;
+                }
+                let same = this.doc.as_ref().is_some_and(|d| {
+                    d.response.revision == response.revision
+                        && d.response.size == response.size
+                        && d.response.mtime_ms == response.mtime_ms
+                });
+                if same {
+                    return;
+                }
+                if this.is_dirty(cx) {
+                    this.conflict = true;
+                    this.editor_pane
+                        .update(cx, |p, cx| p.set_external_change(true, cx));
+                    this.autosave_task = None;
+                } else {
+                    this.apply_loaded(response, window, cx);
+                }
+            });
+        }));
+    }
+
+    /// Reload: drops the draft and the notice, then reads the file.
+    fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = self.store.read(cx).daemon.clone();
+        let query = FilesystemFileQuery {
+            line: None,
+            ..self.query()
+        };
+        self.load_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_spawn(async move { nerve_client::file_content(&target, &query) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(response) => {
+                    drafts::set(cx, &this.tab.id(), None);
+                    this.apply_loaded(response, window, cx)
+                }
+                Err(e) => {
+                    this.save_error = Some(message(&e).into());
+                    this.push_save_status(cx);
+                }
+            });
+        }));
+    }
+
+    // ---------- editing and saving ----------
+
+    fn on_editor_event(
+        &mut self,
+        _: &Entity<CodeEditor>,
+        event: &CodeEditorEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            CodeEditorEvent::Changed => self.sync_dirty(window, cx),
+            CodeEditorEvent::CursorMoved => self.publish_readout(cx),
+            _ => {}
+        }
+    }
+
+    fn on_pane_event(
+        &mut self,
+        _: &Entity<CodeEditorPane>,
+        event: &PaneEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            PaneEvent::SaveRequested => self.save(false, window, cx),
+            PaneEvent::ReloadRequested => self.reload(window, cx),
+            PaneEvent::OverwriteRequested => self.save(true, window, cx),
+            PaneEvent::CompareRequested => {
+                cx.emit(FileEvent::CompareRequested);
+                log::info!("compare of {} is not built yet", self.tab.path);
+            }
+            PaneEvent::MoreItem(ix) => {
+                if let Some(mode) = AutoSaveMode::ALL.get(*ix).copied() {
+                    self.auto_save = mode;
+                    mode.store(cx);
+                    self.refresh_more_items(cx);
+                    self.sync_dirty(window, cx);
+                }
+            }
+        }
+    }
+
+    fn refresh_more_items(&mut self, cx: &mut Context<Self>) {
+        let items = AutoSaveMode::ALL
+            .iter()
+            .map(|mode| MoreItem {
+                label: mode.label().into(),
+                selected: *mode == self.auto_save,
+            })
+            .collect();
+        self.editor_pane
+            .update(cx, |p, cx| p.set_more_items(items, cx));
+    }
+
+    /// Mirrors the editor's dirty state to the store (tab dot, close guard),
+    /// the draft store and the auto save timer.
+    fn sync_dirty(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dirty = self.is_dirty(cx);
+        let key = self.key.clone();
+        self.store
+            .update(cx, |s, cx| s.set_file_dirty(&key, dirty, cx));
+        self.publish_readout(cx);
+        self.push_save_status(cx);
+        self.schedule_draft(cx);
+        self.autosave_task = None;
+        let editable = self.doc.as_ref().is_some_and(FileDocument::editable);
+        if dirty
+            && editable
+            && !self.conflict
+            && !self.saving
+            && self.save_error.is_none()
+            && self.auto_save == AutoSaveMode::AfterDelay
+        {
+            self.autosave_task = Some(cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(autosave::DELAY).await;
+                let _ = this.update_in(cx, |this, window, cx| this.save(false, window, cx));
+            }));
+        }
+    }
+
+    fn push_save_status(&mut self, cx: &mut Context<Self>) {
+        let status = SaveStatus {
+            saving: self.saving,
+            error: self.save_error.clone(),
+        };
+        self.editor_pane
+            .update(cx, |p, cx| p.set_save_status(status, cx));
+    }
+
+    /// Keeps the unsaved text in `LocalStorage` (debounced) for crash
+    /// recovery.
+    fn schedule_draft(&mut self, cx: &mut Context<Self>) {
+        let id = self.tab.id();
+        self.draft_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(800))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let draft = (this.is_dirty(cx))
+                    .then(|| this.doc.as_ref().and_then(FileDocument::revision))
+                    .flatten()
+                    .map(|revision| Draft {
+                        revision: revision.to_string(),
+                        text: this.draft_text(cx),
+                    });
+                drafts::set(cx, &id, draft);
+            });
+        }));
+    }
+
+    /// Flushes a pending auto save before a close: `None` when nothing is
+    /// waiting to be saved by auto save.
+    pub fn save_and_wait_if_auto(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<oneshot::Receiver<bool>> {
+        (self.auto_save != AutoSaveMode::Off && self.is_dirty(cx) && !self.conflict)
+            .then(|| self.save_and_wait(window, cx))
+    }
+
+    /// Saves now, then resolves with whether the tab ended up clean. A
+    /// conflict, an error or a read-only file resolve `false`.
+    pub fn save_and_wait(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> oneshot::Receiver<bool> {
+        let (tx, rx) = oneshot::channel();
+        self.waiters.push(tx);
+        self.save(false, window, cx);
+        rx
+    }
+
+    fn resolve_waiters(&mut self, ok: bool) {
+        for waiter in self.waiters.drain(..) {
+            let _ = waiter.send(ok);
+        }
+    }
+
+    /// Saves the draft if it differs from disk. `overwrite` saves over a
+    /// version that changed on disk (after the user chose Overwrite).
+    pub fn save(&mut self, overwrite: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.autosave_task = None;
+        let Some(doc) = &self.doc else {
+            return self.resolve_waiters(false);
+        };
+        let Some(revision) = doc
+            .revision()
+            .map(str::to_string)
+            .filter(|_| doc.editable())
+        else {
+            return self.resolve_waiters(false);
+        };
+        if self.saving {
+            self.save_again = true;
+            return;
+        }
+        if self.conflict && !overwrite {
+            return self.resolve_waiters(false);
+        }
+        if !self.is_dirty(cx) && !overwrite {
+            return self.resolve_waiters(true);
+        }
+        let rope = self.editor(cx).read(cx).rope(cx);
+        let text = rope.to_string();
+        self.saving = true;
+        self.save_again = false;
+        self.save_error = None;
+        if overwrite {
+            self.conflict = false;
+            self.editor_pane
+                .update(cx, |p, cx| p.set_external_change(false, cx));
+        }
+        self.push_save_status(cx);
+        let target = self.store.read(cx).daemon.clone();
+        let (project_id, path) = (self.tab.project_id.clone(), self.tab.path.clone());
+        self.save_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    // Overwrite saves against the revision now on disk.
+                    let expected_revision = if overwrite {
+                        let current = nerve_client::file_content(
+                            &target,
+                            &FilesystemFileQuery {
+                                line: None,
+                                path: path.clone(),
+                                project_id: project_id.clone(),
+                            },
+                        )
+                        .map_err(SaveError::Failed)?;
+                        current.revision.unwrap_or(revision)
+                    } else {
+                        revision
+                    };
+                    nerve_client::save_file(
+                        &target,
+                        &FilesystemFileSaveRequest {
+                            expected_revision,
+                            path,
+                            project_id,
+                            text,
+                        },
+                    )
+                })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.finish_save(result, rope, window, cx)
+            });
+        }));
+    }
+
+    fn finish_save(
+        &mut self,
+        result: Result<FilesystemFileResponse, SaveError>,
+        saved: nerve_ui::code_editor::Rope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.saving = false;
+        match result {
+            Ok(response) => {
+                self.doc = Some(FileDocument::new(response));
+                self.editor(cx)
+                    .update(cx, |e, cx| e.mark_saved_as(saved, cx));
+                drafts::set(cx, &self.tab.id(), None);
+                let dirty = self.is_dirty(cx);
+                if dirty && self.save_again {
+                    self.save_again = false;
+                    self.save(false, window, cx);
+                } else {
+                    self.save_again = false;
+                    self.sync_dirty(window, cx);
+                    self.resolve_waiters(!dirty);
+                }
+                if self.recheck {
+                    self.recheck = false;
+                    self.check_disk(window, cx);
+                }
+            }
+            Err(SaveError::Conflict(_)) => {
+                self.conflict = true;
+                self.save_again = false;
+                self.editor_pane
+                    .update(cx, |p, cx| p.set_external_change(true, cx));
+                self.push_save_status(cx);
+                self.resolve_waiters(false);
+            }
+            Err(SaveError::Failed(e)) => {
+                self.save_again = false;
+                self.save_error = Some(message(&e).into());
+                self.push_save_status(cx);
+                self.resolve_waiters(false);
+            }
+        }
+        cx.notify();
+    }
+
+    // ---------- status bar ----------
+
+    fn readout(&self, cx: &gpui::App) -> Option<Readout> {
+        if !self.view.uses_editor() || self.doc.is_none() {
+            return None;
+        }
+        let editor = self.editor(cx);
+        let editor = editor.read(cx);
+        let info = editor.cursor_info(cx);
+        let indent = editor.indent();
+        Some(Readout {
+            line: info.line,
+            column: info.column,
+            selected: info.selected,
+            cursors: info.cursors,
+            indent: if indent.hard_tabs {
+                format!("Tabs: {}", indent.size)
+            } else {
+                format!("Spaces: {}", indent.size)
+            },
+            eol: if editor.uses_crlf() { "CRLF" } else { "LF" },
+            encoding: "UTF-8",
+            language: language_label(editor.language()),
+        })
+    }
+
+    fn publish_readout(&mut self, cx: &mut Context<Self>) {
+        if !self.active {
+            return;
+        }
+        let readout = self.readout(cx);
+        self.store.update(cx, |s, cx| {
+            if s.file_readout != readout {
+                s.file_readout = readout;
+                cx.notify();
+            }
+        });
+    }
+
+    // ---------- opening elsewhere ----------
+
+    /// The daemon-side absolute path (what Copy path copies).
+    fn absolute_path(&self) -> String {
+        self.doc
+            .as_ref()
+            .map_or_else(|| self.tab.path.clone(), |d| d.response.path.clone())
+    }
+
+    /// "Open…" on a local daemon, "Open a copy" on a remote one: the copy is
+    /// downloaded through the daemon and opened from a temporary directory.
+    fn open_externally(&mut self, cx: &mut Context<Self>) {
+        let path = self.absolute_path();
+        if local::daemon_is_local() {
+            return local::open_with_default_app(std::path::Path::new(&path), cx);
+        }
+        let target = self.store.read(cx).daemon.clone();
+        super::open::open_copy(
+            target,
+            self.tab.project_id.clone(),
+            self.tab.path.clone(),
+            cx,
+        );
+    }
+
+    // ---------- rendering ----------
+
+    fn open_label(&self) -> &'static str {
+        if local::daemon_is_local() {
+            "Open…"
+        } else {
+            "Open a copy"
+        }
+    }
+
+    /// Whether the file can be handed to another app: a local daemon opens
+    /// the path; a remote one needs bytes it can serve (text, media, PDF).
+    fn can_open_externally(&self) -> bool {
+        local::daemon_is_local()
+            || self.doc.as_ref().is_some_and(|d| {
+                d.response.text.is_some()
+                    || matches!(
+                        d.kind,
+                        FileKind::Image | FileKind::Pdf | FileKind::Audio | FileKind::Video
+                    )
+            })
+    }
+
+    fn message(
+        &self,
+        title: impl Into<SharedString>,
+        detail: impl Into<SharedString>,
+        icon: IconName,
+        retry: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let (open, copy, again) = (cx.entity(), cx.entity(), cx.entity());
+        let path = self.absolute_path();
+        let mut actions = div().h_flex().gap_2();
+        if retry {
+            actions = actions.child(
+                Button::new("file-retry", "Retry")
+                    .style(ButtonStyle::Outlined)
+                    .on_click(move |_, window, cx| again.update(cx, |p, cx| p.load(window, cx))),
+            );
+        }
+        if self.doc.is_some() && self.can_open_externally() {
+            actions = actions.child(
+                Button::new("file-open", self.open_label())
+                    .style(ButtonStyle::Outlined)
+                    .on_click(move |_, _, cx| open.update(cx, |p, cx| p.open_externally(cx))),
+            );
+        }
+        actions = actions.child(
+            Button::new("file-copy-path", "Copy path")
+                .style(ButtonStyle::Outlined)
+                .on_click(move |_, _, cx| {
+                    let _ = &copy;
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.clone()))
+                }),
+        );
+        EmptyState::new(title, detail)
+            .icon(icon)
+            .action(actions)
+            .into_any_element()
+    }
+
+    /// Draws the current view. Kinds without a dedicated view yet show the
+    /// editor (text kinds) or a message (media).
+    fn render_view(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let Some(doc) = &self.doc else {
+            return div().into_any_element();
+        };
+        let size = size_label(doc.response.size);
+        let name = doc.response.name.clone();
+        match self.view {
+            // ADD A VIEW HERE: match its variant and return its element.
+            FileView::Code | FileView::Markdown | FileView::Mermaid | FileView::Svg => {
+                self.editor_pane.clone().into_any_element()
+            }
+            FileView::Binary => self.message(
+                "Binary file",
+                format!("{name} · {size}. It can't be shown here."),
+                IconName::File,
+                false,
+                cx,
+            ),
+            FileView::TooLarge => self.message(
+                "File too large",
+                format!("{name} · {size} is larger than Nerve reads."),
+                IconName::File,
+                false,
+                cx,
+            ),
+            FileView::Image | FileView::Pdf | FileView::Audio | FileView::Video => self.message(
+                "No preview yet",
+                format!("{name} · {size}"),
+                IconName::File,
+                false,
+                cx,
+            ),
+        }
+    }
+}
+
+/// A user-presentable failure.
+fn message(error: &anyhow::Error) -> String {
+    match error.downcast_ref::<HttpError>() {
+        Some(e) => e.message.clone(),
+        None => format!("{error:#}"),
+    }
+}
+
+impl Render for FilePane {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let content = match &self.load {
+            Load::Ready => self.render_view(cx),
+            Load::Loading => div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    Label::new("Loading…")
+                        .role(TextRole::Caption)
+                        .color(TextColor::Muted),
+                )
+                .into_any_element(),
+            Load::Failed(error) => {
+                let error = error.clone();
+                self.message(
+                    "Can't open the file",
+                    error,
+                    IconName::TriangleAlert,
+                    true,
+                    cx,
+                )
+            }
+        };
+        div()
+            .size_full()
+            .min_h_0()
+            .v_flex()
+            .when(self.doc.is_none(), |el| el.flex())
+            .child(div().flex_1().min_h_0().relative().child(content))
+    }
+}

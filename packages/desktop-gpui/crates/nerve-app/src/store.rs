@@ -2,7 +2,7 @@
 //! per centre tab) and routing of live events. Views observe [`Store`] and
 //! [`Thread`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
 
 use futures::StreamExt;
@@ -120,6 +120,10 @@ pub struct Store {
     pub files: Entity<FilesModel>,
     /// The daemon's home, for HTTP (attachments, dictation).
     pub daemon: DaemonTarget,
+    /// File tabs with unsaved changes (see [`Store::close_tab`]).
+    dirty_files: HashSet<TabKey>,
+    /// The active file tab's cursor and format, for the status bar.
+    pub file_readout: Option<crate::files::pane::Readout>,
     _events: Task<()>,
     _workbench_events: Task<()>,
     _daemon: Option<Task<()>>,
@@ -142,6 +146,14 @@ pub enum StoreEvent {
     },
     AgentConfigurationChanged(AgentConfigurationChangedNotice),
     ConversationDefaultsChanged,
+    /// A file tab was opened or activated; `line` retargets it.
+    FileOpened {
+        key: TabKey,
+        line: Option<u32>,
+    },
+    /// Tabs with unsaved changes were asked to close; the workspace asks
+    /// the user, then calls [`Store::close_tabs_now`].
+    CloseGuard(Vec<TabKey>),
     /// `completion.changed`, `agentProfiles.changed`, `transcription.changed`, …
     WorkbenchNotice {
         event_type: String,
@@ -292,6 +304,8 @@ impl Store {
             conversations: HashMap::new(),
             selected_project: None,
             tabs: Tabs::default(),
+            dirty_files: HashSet::new(),
+            file_readout: None,
             pending_tabs: LocalStorage::get(cx, TABS_KEY),
             threads: Vec::new(),
             agent_views: Default::default(),
@@ -923,6 +937,85 @@ impl Store {
     /// Closes a tab; the neighbour to the right (else left) becomes active.
     /// A draft's text stays saved.
     pub fn close_tab(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        if self.dirty_files.contains(key) {
+            cx.emit(StoreEvent::CloseGuard(vec![key.clone()]));
+            return;
+        }
+        self.close_tab_now(key, cx);
+    }
+
+    #[allow(dead_code)] // Close others / Close all, once the tab menu has them
+    /// Closes several tabs, asking once for those with unsaved changes.
+    pub fn close_tabs(&mut self, keys: &[TabKey], cx: &mut Context<Self>) {
+        let (dirty, clean): (Vec<_>, Vec<_>) = keys
+            .iter()
+            .cloned()
+            .partition(|k| self.dirty_files.contains(k));
+        for key in &clean {
+            self.close_tab_now(key, cx);
+        }
+        if !dirty.is_empty() {
+            cx.emit(StoreEvent::CloseGuard(dirty));
+        }
+    }
+
+    /// Closes tabs without asking (the user decided, or they are clean).
+    pub fn close_tabs_now(&mut self, keys: &[TabKey], cx: &mut Context<Self>) {
+        for key in keys {
+            self.close_tab_now(key, cx);
+        }
+    }
+
+    pub fn is_file_dirty(&self, key: &TabKey) -> bool {
+        self.dirty_files.contains(key)
+    }
+
+    /// Records whether a file tab has unsaved changes.
+    pub fn set_file_dirty(&mut self, key: &TabKey, dirty: bool, cx: &mut Context<Self>) {
+        let changed = if dirty {
+            self.dirty_files.insert(key.clone())
+        } else {
+            self.dirty_files.remove(key)
+        };
+        if changed {
+            cx.notify();
+        }
+    }
+
+    /// File tabs with unsaved changes, in any project.
+    pub fn dirty_file_keys(&self) -> Vec<TabKey> {
+        self.dirty_files.iter().cloned().collect()
+    }
+
+    /// Opens a file of the selected project in a tab (at `line`), or
+    /// activates its tab.
+    pub fn open_file(&mut self, path: &str, line: Option<u32>, cx: &mut Context<Self>) {
+        let Some(project) = self.selected_project.clone() else {
+            return;
+        };
+        let file = crate::tabs::FileTab::new(project, path, line);
+        let key = TabKey::File(file.id());
+        self.tabs.open_file(file);
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.emit(StoreEvent::FileOpened { key, line });
+        cx.notify();
+    }
+
+    /// Stores the view a file tab was switched to.
+    pub fn set_file_display(
+        &mut self,
+        key: &TabKey,
+        display: crate::files::kind::DisplayMode,
+        cx: &mut Context<Self>,
+    ) {
+        if self.tabs.set_file_display(key, display) {
+            self.persist_tabs(cx);
+        }
+    }
+
+    fn close_tab_now(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        self.dirty_files.remove(key);
         match key {
             TabKey::Conversation(id) => self.close_conversation(id, cx),
             TabKey::Draft(id) => {
@@ -936,6 +1029,7 @@ impl Store {
             TabKey::Diagram(_)
             | TabKey::LaunchOutput(_)
             | TabKey::GitDiff(_)
+            | TabKey::File(_)
             | TabKey::PullRequest(_) => {
                 if self.tabs.close(key).is_some() {
                     self.mark_active_seen();
@@ -1316,6 +1410,7 @@ impl Store {
                 TabKey::Diagram(_)
                 | TabKey::LaunchOutput(_)
                 | TabKey::GitDiff(_)
+                | TabKey::File(_)
                 | TabKey::PullRequest(_),
             )
             | None => return false,

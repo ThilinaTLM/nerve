@@ -9,11 +9,18 @@
 //! `file-explorer-actions.svelte.ts`, `file-panel-controller.svelte.ts` and
 //! `files-tree-controller.svelte.ts`.
 
+pub mod autosave;
 pub mod cache;
+pub mod document;
+pub mod drafts;
 pub mod git_status;
+pub mod guard;
 mod import;
+pub mod kind;
 pub mod local;
 pub mod monitor;
+pub mod open;
+pub mod pane;
 pub mod paths;
 pub mod refresh;
 

@@ -225,6 +225,7 @@ impl Composer {
                 TabKey::Diagram(_)
                 | TabKey::LaunchOutput(_)
                 | TabKey::GitDiff(_)
+                | TabKey::File(_)
                 | TabKey::PullRequest(_),
             )
             | None => None,

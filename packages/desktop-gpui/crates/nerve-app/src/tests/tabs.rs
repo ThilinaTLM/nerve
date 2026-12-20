@@ -314,3 +314,22 @@ fn a_pull_request_opens_once_and_survives_a_restore() {
     assert_eq!(keys(&restored), keys(&tabs));
     assert_eq!(restored.active_pull_request(), Some((".".to_string(), 7)));
 }
+
+#[test]
+fn file_tabs_dedupe_retarget_and_restore() {
+    let mut tabs = new();
+    tabs.open_file(FileTab::new("p", "src/a.rs", None));
+    tabs.open_file(FileTab::new("p", "src/b.rs", Some(3)));
+    // Opening an open file at a line retargets its tab instead of adding one.
+    tabs.open_file(FileTab::new("p", "src/a.rs", Some(40)));
+    assert_eq!(tabs.items().len(), 2);
+    assert_eq!(tabs.active_file().map(|f| f.line), Some(Some(40)));
+
+    let saved = tabs.snapshot();
+    let mut restored = new();
+    restored.restore(saved, |_| true, |_, _| true, |_| true);
+    assert_eq!(restored.items().len(), 2);
+    // The line is not saved.
+    assert_eq!(restored.active_file().map(|f| f.line), Some(None));
+    assert_eq!(restored.active_file().unwrap().path, "src/a.rs");
+}

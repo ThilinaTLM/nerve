@@ -158,12 +158,11 @@ pub enum OpenTarget {
 }
 
 impl OpenTarget {
-    /// Opens the target: URLs in the browser, files with the system's
-    /// default app (the file viewer follow-up takes these over).
-    pub fn open(&self, cx: &App) {
+    /// Opens the target: URLs in the browser, files in a file tab.
+    pub fn open(&self, cx: &mut App) {
         match self {
             OpenTarget::Url(url) => cx.open_url(url),
-            OpenTarget::Path { path, .. } => cx.open_url(&format!("file://{path}")),
+            OpenTarget::Path { path, line } => crate::files::open::open_path(path, *line, cx),
         }
     }
 }

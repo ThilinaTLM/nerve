@@ -6,7 +6,8 @@
 use gpui::prelude::*;
 use gpui::{
     Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
-    MouseDownEvent, Pixels, Point, Render, Subscription, Window, anchored, deferred, div, px,
+    MouseDownEvent, Pixels, Point, Render, SharedString, Subscription, Window, anchored, deferred,
+    div, px,
 };
 
 use super::{CodeEditor, CodeEditorEvent, EditAction, SyntaxFactory};
@@ -17,6 +18,7 @@ use crate::components::{
 };
 use crate::icon::IconName;
 use crate::text_area::{TextArea, TextAreaEvent};
+use crate::theme::Tone;
 use crate::{ControlSize, StyledExt};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +28,29 @@ pub enum PaneEvent {
     SaveRequested,
     /// The user asked to reload the file from disk.
     ReloadRequested,
+    /// "Overwrite" on the changed-on-disk notice: save over the new version.
+    OverwriteRequested,
+    /// "Compare" on the changed-on-disk notice.
+    CompareRequested,
+    /// The owner's item `n` of the More menu ([`CodeEditorPane::set_more_items`]).
+    MoreItem(usize),
+}
+
+/// An item the owner adds to the More menu (auto save modes).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MoreItem {
+    pub label: SharedString,
+    /// Drawn with a check, for the current choice of a group.
+    pub selected: bool,
+}
+
+/// What the owner tells the pane about saving.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SaveStatus {
+    /// A save is in flight.
+    pub saving: bool,
+    /// The last save failed: the Save button's dot turns into a warning.
+    pub error: Option<SharedString>,
 }
 
 enum Menu {
@@ -46,6 +71,10 @@ pub struct CodeEditorPane {
     menu: Option<Menu>,
     menu_focus: FocusHandle,
     external_change: bool,
+    read_only_reason: Option<SharedString>,
+    info: Option<SharedString>,
+    save_status: SaveStatus,
+    more_items: Vec<MoreItem>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -108,6 +137,10 @@ impl CodeEditorPane {
             menu: None,
             menu_focus: cx.focus_handle(),
             external_change: false,
+            read_only_reason: None,
+            info: None,
+            save_status: SaveStatus::default(),
+            more_items: Vec::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -122,6 +155,35 @@ impl CodeEditorPane {
             self.external_change = changed;
             cx.notify();
         }
+    }
+
+    /// Why the file cannot be edited, shown as an info notice.
+    pub fn set_read_only_reason(&mut self, reason: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.read_only_reason != reason {
+            self.read_only_reason = reason;
+            cx.notify();
+        }
+    }
+
+    /// A dismissible info notice ("Restored unsaved changes").
+    pub fn set_info_notice(&mut self, info: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.info != info {
+            self.info = info;
+            cx.notify();
+        }
+    }
+
+    pub fn set_save_status(&mut self, status: SaveStatus, cx: &mut Context<Self>) {
+        if self.save_status != status {
+            self.save_status = status;
+            cx.notify();
+        }
+    }
+
+    /// Items appended to the More menu; a press emits [`PaneEvent::MoreItem`].
+    pub fn set_more_items(&mut self, items: Vec<MoreItem>, cx: &mut Context<Self>) {
+        self.more_items = items;
+        cx.notify();
     }
 
     pub fn open_find(&mut self, replace: bool, cx: &mut Context<Self>) {
@@ -236,7 +298,19 @@ impl CodeEditorPane {
                     .child(
                         FloatingToolbarButton::new("code-save", "Save")
                             .icon(IconName::Save)
+                            .shortcut(if cfg!(target_os = "macos") {
+                                "⌘S"
+                            } else {
+                                "Ctrl+S"
+                            })
+                            .busy(self.save_status.saving)
                             .disabled(!dirty || read_only)
+                            .when(dirty, |b| match &self.save_status.error {
+                                Some(error) => b
+                                    .indicator(Tone::Warning)
+                                    .state(format!("save failed: {error}")),
+                                None => b.indicator(Tone::Brand).state("unsaved changes"),
+                            })
                             .on_click(move |_, _, cx| {
                                 save.update(cx, |_, cx| cx.emit(PaneEvent::SaveRequested))
                             }),
@@ -451,15 +525,29 @@ impl CodeEditorPane {
             })
         };
         let (at, entries) = match menu {
-            Menu::More(at) => (
-                *at,
-                vec![
+            Menu::More(at) => {
+                let mut entries = vec![
                     run("Go to line", |p, _, cx| p.open_goto(cx)).shortcut(go_to_hint()),
                     run("Reload from disk", |_, _, cx| {
                         cx.emit(PaneEvent::ReloadRequested)
                     }),
-                ],
-            ),
+                ];
+                if !self.more_items.is_empty() {
+                    entries.push(MenuEntry::Separator);
+                }
+                for (ix, item) in self.more_items.iter().enumerate() {
+                    let this = this.clone();
+                    let entry = MenuEntry::item(item.label.clone(), move |_, cx| {
+                        this.update(cx, |_, cx| cx.emit(PaneEvent::MoreItem(ix)))
+                    });
+                    entries.push(if item.selected {
+                        entry.icon(IconName::Check)
+                    } else {
+                        entry
+                    });
+                }
+                (*at, entries)
+            }
             Menu::Context(at) => (
                 *at,
                 vec![
@@ -493,26 +581,42 @@ impl Render for CodeEditorPane {
         if self.goto_open {
             layer = layer.top_end(self.goto_panel(cx));
         }
-        if dirty {
-            layer = layer.bottom_start(FloatingNotice::new("code-unsaved", "Unsaved changes"));
+        let _ = dirty;
+        if let Some(reason) = self.read_only_reason.clone() {
+            layer = layer.bottom_start(FloatingNotice::new("code-read-only", reason));
+        }
+        if let Some(info) = self.info.clone() {
+            let dismiss = cx.entity();
+            layer = layer.bottom_start(FloatingNotice::new("code-info", info).on_dismiss(
+                move |_, _, cx| dismiss.update(cx, |p, cx| p.set_info_notice(None, cx)),
+            ));
         }
         if self.external_change {
-            let this = cx.entity();
-            let dismiss = cx.entity();
+            let action = |id: &'static str, label: &'static str, event: PaneEvent| {
+                let this = cx.entity();
+                Button::new(id, label)
+                    .style(ButtonStyle::Ghost)
+                    .size(ControlSize::Small)
+                    .on_click(move |_, _, cx| this.update(cx, |_, cx| cx.emit(event)))
+            };
             layer = layer.bottom_start(
                 FloatingNotice::new("code-external", "Changed on disk")
                     .warning()
                     .action(
-                        Button::new("code-reload", "Reload")
-                            .style(ButtonStyle::Ghost)
-                            .size(ControlSize::Small)
-                            .on_click(move |_, _, cx| {
-                                this.update(cx, |_, cx| cx.emit(PaneEvent::ReloadRequested))
-                            }),
-                    )
-                    .on_dismiss(move |_, _, cx| {
-                        dismiss.update(cx, |p, cx| p.set_external_change(false, cx))
-                    }),
+                        div()
+                            .h_flex()
+                            .child(action("code-reload", "Reload", PaneEvent::ReloadRequested))
+                            .child(action(
+                                "code-overwrite",
+                                "Overwrite",
+                                PaneEvent::OverwriteRequested,
+                            ))
+                            .child(action(
+                                "code-compare",
+                                "Compare",
+                                PaneEvent::CompareRequested,
+                            )),
+                    ),
             );
         }
         let menu = self.menu_entries(cx).map(|(at, entries)| {
