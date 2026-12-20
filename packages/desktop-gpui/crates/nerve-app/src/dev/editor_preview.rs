@@ -120,7 +120,9 @@ impl Preview {
                 PaneEvent::ReloadRequested => this.reload(pane, window, cx),
                 PaneEvent::OverwriteRequested
                 | PaneEvent::CompareRequested
-                | PaneEvent::MoreItem(_) => {}
+                | PaneEvent::MoreItem(_)
+                | PaneEvent::WrapChanged(_)
+                | PaneEvent::SearchOptionsChanged(_) => {}
             },
         )
         .detach();

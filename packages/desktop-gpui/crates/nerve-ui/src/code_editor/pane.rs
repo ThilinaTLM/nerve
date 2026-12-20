@@ -5,7 +5,7 @@
 
 use gpui::prelude::*;
 use gpui::{
-    Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
     MouseDownEvent, Pixels, Point, Render, SharedString, Subscription, Window, anchored, deferred,
     div, px,
 };
@@ -14,7 +14,7 @@ use super::{CodeEditor, CodeEditorEvent, EditAction, SearchOptions, SyntaxFactor
 use crate::components::{
     Button, ButtonStyle, ContextMenu, FloatingLayer, FloatingNotice, FloatingPanel,
     FloatingPanelSize, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup,
-    FloatingToolbarText, MenuEntry, TextInput,
+    FloatingToolbarText, MenuCheck, MenuEntry, TextInput,
 };
 use crate::icon::IconName;
 use crate::text_area::{TextArea, TextAreaEvent};
@@ -32,16 +32,75 @@ pub enum PaneEvent {
     OverwriteRequested,
     /// "Compare" on the changed-on-disk notice.
     CompareRequested,
-    /// The owner's item `n` of the More menu ([`CodeEditorPane::set_more_items`]).
+    /// The owner's item `n` of the More menu ([`CodeEditorPane::set_more_groups`]).
     MoreItem(usize),
+    /// Wrap lines was toggled from the toolbar or the More menu; the owner
+    /// can remember it.
+    WrapChanged(bool),
+    /// The find panel's options changed; the owner can remember them.
+    SearchOptionsChanged(SearchOptions),
 }
 
-/// An item the owner adds to the More menu (auto save modes).
+/// An item the owner adds to the More menu: an action, or a checked choice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MoreItem {
     pub label: SharedString,
-    /// Drawn with a check, for the current choice of a group.
-    pub selected: bool,
+    pub check: Option<MenuCheck>,
+    pub icon: Option<IconName>,
+}
+
+impl MoreItem {
+    pub fn action(label: impl Into<SharedString>) -> Self {
+        Self {
+            label: label.into(),
+            check: None,
+            icon: None,
+        }
+    }
+
+    pub fn checkbox(label: impl Into<SharedString>, checked: bool) -> Self {
+        Self {
+            label: label.into(),
+            check: Some(MenuCheck::Checkbox(checked)),
+            icon: None,
+        }
+    }
+
+    pub fn radio(label: impl Into<SharedString>, checked: bool) -> Self {
+        Self {
+            label: label.into(),
+            check: Some(MenuCheck::Radio(checked)),
+            icon: None,
+        }
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        if self.check.is_none() {
+            self.icon = Some(icon);
+        }
+        self
+    }
+}
+
+/// A titled group of owner items in the More menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MoreGroup {
+    pub header: Option<SharedString>,
+    pub items: Vec<MoreItem>,
+}
+
+impl MoreGroup {
+    pub fn new(items: Vec<MoreItem>) -> Self {
+        Self {
+            header: None,
+            items,
+        }
+    }
+
+    pub fn header(mut self, header: impl Into<SharedString>) -> Self {
+        self.header = Some(header.into());
+        self
+    }
 }
 
 /// Builds the entries the owner adds to the editor's right-click menu.
@@ -69,7 +128,7 @@ pub struct CodeEditorPane {
     external_change: bool,
     read_only_reason: Option<SharedString>,
     info: Option<SharedString>,
-    more_items: Vec<MoreItem>,
+    more_groups: Vec<MoreGroup>,
     context_items: Option<ContextMenuItems>,
     /// Whether the editor is on screen (the owner may show a rendered view
     /// instead and keep this pane for its text, toolbar and menu).
@@ -145,7 +204,7 @@ impl CodeEditorPane {
             external_change: false,
             read_only_reason: None,
             info: None,
-            more_items: Vec::new(),
+            more_groups: Vec::new(),
             context_items: None,
             source_visible: true,
             _subscriptions: subscriptions,
@@ -202,9 +261,10 @@ impl CodeEditorPane {
         }
     }
 
-    /// Items appended to the More menu; a press emits [`PaneEvent::MoreItem`].
-    pub fn set_more_items(&mut self, items: Vec<MoreItem>, cx: &mut Context<Self>) {
-        self.more_items = items;
+    /// Groups appended to the More menu; a press emits [`PaneEvent::MoreItem`]
+    /// with the item's flat index across the groups.
+    pub fn set_more_groups(&mut self, groups: Vec<MoreGroup>, cx: &mut Context<Self>) {
+        self.more_groups = groups;
         cx.notify();
     }
 
@@ -212,6 +272,56 @@ impl CodeEditorPane {
     pub fn set_context_items(&mut self, items: Option<ContextMenuItems>, cx: &mut Context<Self>) {
         self.context_items = items;
         cx.notify();
+    }
+
+    /// Applies remembered editor settings without reporting them back.
+    pub fn apply_prefs(
+        &mut self,
+        wrap_lines: bool,
+        options: SearchOptions,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.editor.read(cx).soft_wrap() != wrap_lines {
+            self.editor
+                .update(cx, |e, cx| e.set_soft_wrap(wrap_lines, window, cx));
+        }
+        self.set_search_options(options, cx);
+        cx.notify();
+    }
+
+    pub fn wrap_lines(&self, cx: &App) -> bool {
+        self.editor.read(cx).soft_wrap()
+    }
+
+    pub fn set_wrap_lines(&mut self, wrap: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.read(cx).soft_wrap() == wrap {
+            return;
+        }
+        self.editor
+            .update(cx, |e, cx| e.set_soft_wrap(wrap, window, cx));
+        cx.emit(PaneEvent::WrapChanged(wrap));
+        cx.notify();
+    }
+
+    fn toggle_wrap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wrap = !self.editor.read(cx).soft_wrap();
+        self.set_wrap_lines(wrap, window, cx);
+    }
+
+    fn set_search_options(&mut self, options: SearchOptions, cx: &mut Context<Self>) {
+        if self.search_options() == options {
+            return;
+        }
+        self.match_case = options.match_case;
+        self.whole_word = options.whole_word;
+        self.regex = options.regex;
+        self.update_search(false, cx);
+        cx.notify();
+    }
+
+    fn report_search_options(&self, cx: &mut Context<Self>) {
+        cx.emit(PaneEvent::SearchOptionsChanged(self.search_options()));
     }
 
     fn search_options(&self) -> SearchOptions {
@@ -340,12 +450,7 @@ impl CodeEditorPane {
                     .text("Wrap")
                     .pressed(wrap)
                     .on_click(move |_, window, cx| {
-                        wrap_this.update(cx, |p, cx| {
-                            p.editor.update(cx, |e, cx| {
-                                let wrap = !e.soft_wrap();
-                                e.set_soft_wrap(wrap, window, cx)
-                            })
-                        })
+                        wrap_this.update(cx, |p, cx| p.toggle_wrap(window, cx))
                     }),
             );
         }
@@ -447,7 +552,8 @@ impl CodeEditorPane {
                             .on_click(move |_, _, cx| {
                                 case.update(cx, |p, cx| {
                                     p.match_case = !p.match_case;
-                                    p.update_search(false, cx)
+                                    p.update_search(false, cx);
+                                    p.report_search_options(cx);
                                 })
                             }),
                     )
@@ -458,7 +564,8 @@ impl CodeEditorPane {
                             .on_click(move |_, _, cx| {
                                 word.update(cx, |p, cx| {
                                     p.whole_word = !p.whole_word;
-                                    p.update_search(false, cx)
+                                    p.update_search(false, cx);
+                                    p.report_search_options(cx);
                                 })
                             }),
                     )
@@ -469,7 +576,8 @@ impl CodeEditorPane {
                             .on_click(move |_, _, cx| {
                                 regex.update(cx, |p, cx| {
                                     p.regex = !p.regex;
-                                    p.update_search(false, cx)
+                                    p.update_search(false, cx);
+                                    p.report_search_options(cx);
                                 })
                             }),
                     )
@@ -597,23 +705,52 @@ impl CodeEditorPane {
                         run("Go to line", |p, window, cx| p.open_goto(window, cx))
                             .shortcut(go_to_hint()),
                     );
-                }
-                entries.extend([run("Reload from disk", |_, _, cx| {
-                    cx.emit(PaneEvent::ReloadRequested)
-                })]);
-                if !self.more_items.is_empty() {
-                    entries.push(MenuEntry::Separator);
-                }
-                for (ix, item) in self.more_items.iter().enumerate() {
+                    let wrap = self.editor.read(cx).soft_wrap();
                     let this = this.clone();
-                    let entry = MenuEntry::item(item.label.clone(), move |_, cx| {
-                        this.update(cx, |_, cx| cx.emit(PaneEvent::MoreItem(ix)))
-                    });
-                    entries.push(if item.selected {
-                        entry.icon(IconName::Check)
-                    } else {
-                        entry
-                    });
+                    entries.push(
+                        MenuEntry::item("Wrap lines", move |window, cx| {
+                            this.update(cx, |p, cx| p.toggle_wrap(window, cx))
+                        })
+                        .checked(wrap),
+                    );
+                }
+                entries.push(
+                    run("Reload from disk", |_, _, cx| {
+                        cx.emit(PaneEvent::ReloadRequested)
+                    })
+                    .icon(IconName::RotateCcw),
+                );
+                let mut index = 0;
+                let mut owner_started = false;
+                for group in &self.more_groups {
+                    if group.items.is_empty() {
+                        continue;
+                    }
+                    let header = group.header.is_some();
+                    if !entries.is_empty() && (!owner_started || !header) {
+                        entries.push(MenuEntry::Separator);
+                    }
+                    if let Some(header) = &group.header {
+                        entries.push(MenuEntry::Header(header.clone()));
+                    }
+                    for item in &group.items {
+                        let ix = index;
+                        index += 1;
+                        let this = this.clone();
+                        let entry = MenuEntry::item(item.label.clone(), move |_, cx| {
+                            this.update(cx, |_, cx| cx.emit(PaneEvent::MoreItem(ix)))
+                        });
+                        let entry = match item.icon {
+                            Some(icon) => entry.icon(icon),
+                            None => entry,
+                        };
+                        entries.push(match item.check {
+                            Some(MenuCheck::Checkbox(checked)) => entry.checked(checked),
+                            Some(MenuCheck::Radio(selected)) => entry.radio(selected),
+                            None => entry,
+                        });
+                    }
+                    owner_started = true;
                 }
                 (*at, entries)
             }

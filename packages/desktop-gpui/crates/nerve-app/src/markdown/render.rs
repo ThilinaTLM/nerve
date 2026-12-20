@@ -38,31 +38,29 @@ const PAGE_BLOCK_GAP: Rems = rems(0.75);
 
 /// A heading on a file's page: the web's preview sets every heading at body
 /// size, which reads as a list of bold lines in a long document, so the page
-/// scales them.
+/// scales them. Headings carry no rule of their own; only an explicit `---`
+/// draws a line.
 struct HeadingStyle {
     size: f32,
     weight: FontWeight,
     above: Rems,
     below: Rems,
-    /// A rule under the heading.
-    rule: bool,
 }
 
 fn heading_style(level: u8) -> HeadingStyle {
-    let (size, weight, above, below, rule) = match level {
-        1 => (1.75, FontWeight::SEMIBOLD, 0.5, 0.75, true),
-        2 => (1.4, FontWeight::SEMIBOLD, 2., 0.625, true),
-        3 => (1.2, FontWeight::SEMIBOLD, 1.5, 0.5, false),
-        4 => (1.05, FontWeight::MEDIUM, 1.25, 0.375, false),
-        5 => (1., FontWeight::MEDIUM, 1.25, 0.375, false),
-        _ => (0.9, FontWeight::MEDIUM, 1.25, 0.375, false),
+    let (size, weight, above, below) = match level {
+        1 => (1.75, FontWeight::SEMIBOLD, 0.5, 0.75),
+        2 => (1.4, FontWeight::SEMIBOLD, 2., 0.625),
+        3 => (1.2, FontWeight::SEMIBOLD, 1.5, 0.5),
+        4 => (1.05, FontWeight::MEDIUM, 1.25, 0.375),
+        5 => (1., FontWeight::MEDIUM, 1.25, 0.375),
+        _ => (0.9, FontWeight::MEDIUM, 1.25, 0.375),
     };
     HeadingStyle {
         size,
         weight,
         above: rems(above),
         below: rems(below),
-        rule,
     }
 }
 
@@ -227,9 +225,6 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
             div()
                 .text_size(rems(size))
                 .line_height(rems(size * 1.25))
-                .when(style.rule, |el| {
-                    el.pb(rems(0.3)).border_b_1().border_color(c.border.default)
-                })
                 .child(self::inline(
                     inline,
                     walk,

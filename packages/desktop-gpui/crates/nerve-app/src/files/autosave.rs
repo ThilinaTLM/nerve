@@ -27,9 +27,9 @@ impl AutoSaveMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::AfterDelay => "Auto save: after delay",
-            Self::OnFocusChange => "Auto save: on focus change",
-            Self::Off => "Auto save: off",
+            Self::AfterDelay => "After delay",
+            Self::OnFocusChange => "On focus change",
+            Self::Off => "Off",
         }
     }
 

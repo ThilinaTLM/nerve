@@ -579,14 +579,55 @@ impl FilePane {
     }
 
     /// The labels the editor pane's More menu shows for [`Self::more_actions`].
-    pub(super) fn more_items(&self) -> Vec<MoreItem> {
-        self.more_actions()
-            .into_iter()
-            .map(|action| MoreItem {
-                label: self.action_label(action).into(),
-                selected: action == MoreAction::AutoSave(self.auto_save),
-            })
-            .collect()
+    fn action_icon(&self, action: MoreAction) -> Option<IconName> {
+        Some(match action {
+            MoreAction::ToggleDisplay if self.rendered() => IconName::Code2,
+            MoreAction::ToggleDisplay => IconName::BookOpenText,
+            MoreAction::Changes => IconName::Diff,
+            MoreAction::AutoSave(_) => return None,
+            MoreAction::OpenExternally | MoreAction::OpenInBrowser => IconName::ExternalLink,
+            MoreAction::Reveal => IconName::FolderOpen,
+            MoreAction::CopyPath => IconName::Copy,
+        })
+    }
+
+    fn more_item(&self, action: MoreAction) -> MoreItem {
+        let item = MoreItem::action(self.action_label(action));
+        match self.action_icon(action) {
+            Some(icon) => item.icon(icon),
+            None => item,
+        }
+    }
+
+    /// The editor pane's More menu groups, in the same flat order as
+    /// [`Self::more_actions`] (a `MoreItem` index names its action).
+    pub(super) fn more_groups(&self) -> Vec<MoreGroup> {
+        let mut view = Vec::new();
+        let mut auto_save = Vec::new();
+        let mut file = Vec::new();
+        for action in self.more_actions() {
+            match action {
+                MoreAction::AutoSave(mode) => auto_save.push(MoreItem::radio(
+                    self.action_label(action),
+                    mode == self.auto_save,
+                )),
+                MoreAction::ToggleDisplay | MoreAction::Changes => {
+                    view.push(self.more_item(action))
+                }
+                _ => file.push(self.more_item(action)),
+            }
+        }
+        let mut groups = Vec::new();
+        if !view.is_empty() {
+            groups.push(MoreGroup::new(view));
+        }
+        if !auto_save.is_empty() {
+            groups.push(MoreGroup::new(auto_save).header("Auto save"));
+        }
+        if !file.is_empty() {
+            groups.push(MoreGroup::new(file).header("File"));
+        }
+        groups
     }
 
     /// The menu of an image or media view's More button.
@@ -606,25 +647,50 @@ impl FilePane {
         };
         if let (Some(view), _) = &ffmpeg {
             let view = view.clone();
-            entries.push(MenuEntry::item("Set ffmpeg location", move |_, cx| {
-                view.update(cx, |v, cx| v.show_ffmpeg_location(cx))
-            }));
+            entries.push(
+                MenuEntry::item("Set ffmpeg location", move |_, cx| {
+                    view.update(cx, |v, cx| v.show_ffmpeg_location(cx))
+                })
+                .icon(IconName::SlidersHorizontal),
+            );
         }
         if let (_, Some(view)) = &ffmpeg {
             let view = view.clone();
-            entries.push(MenuEntry::item("Set ffmpeg location", move |_, cx| {
-                view.update(cx, |v, cx| v.show_ffmpeg_location(cx))
-            }));
+            entries.push(
+                MenuEntry::item("Set ffmpeg location", move |_, cx| {
+                    view.update(cx, |v, cx| v.show_ffmpeg_location(cx))
+                })
+                .icon(IconName::SlidersHorizontal),
+            );
         }
+        let mut view_entries = Vec::new();
+        let mut file_entries = Vec::new();
         for action in self.more_actions() {
             if matches!(action, MoreAction::AutoSave(_)) {
                 continue;
             }
             let this = this.clone();
-            entries.push(MenuEntry::item(
-                self.action_label(action),
-                move |window, cx| this.update(cx, |p, cx| p.run_more(action, window, cx)),
-            ));
+            let mut entry = MenuEntry::item(self.action_label(action), move |window, cx| {
+                this.update(cx, |p, cx| p.run_more(action, window, cx))
+            });
+            if let Some(icon) = self.action_icon(action) {
+                entry = entry.icon(icon);
+            }
+            if matches!(action, MoreAction::ToggleDisplay | MoreAction::Changes) {
+                view_entries.push(entry);
+            } else {
+                file_entries.push(entry);
+            }
+        }
+        if !view_entries.is_empty() {
+            if !entries.is_empty() {
+                entries.push(MenuEntry::Separator);
+            }
+            entries.extend(view_entries);
+        }
+        if !file_entries.is_empty() {
+            entries.push(MenuEntry::Header("File".into()));
+            entries.extend(file_entries);
         }
         let (out, dismiss) = (this.clone(), this);
         deferred(

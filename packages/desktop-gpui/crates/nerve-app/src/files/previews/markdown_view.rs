@@ -18,16 +18,18 @@ use std::time::Duration;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, AppContext as _, ClipboardItem, Context, ElementId, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, Role,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Rems, Render, Role,
     ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Task, Window, div, point, px,
     rems,
 };
 use nerve_ui::components::{
-    FloatingLayer, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, Scrollbar,
+    ContextMenu, FloatingLayer, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup,
+    MenuEntry, Popover, PopoverPlacement, Scrollbar,
 };
 use nerve_ui::selection::{Pointer, PointerHandler, PointerLayer, RowScope, set_current_row};
 use nerve_ui::style::CONTENT_INSET;
 use nerve_ui::{ActiveTheme, IconName};
+use serde::{Deserialize, Serialize};
 
 use super::chrome::Chrome;
 use super::common;
@@ -35,12 +37,54 @@ use super::decode::decode;
 use super::doc_select::DocSelect;
 use super::loader::SharedLoader;
 use super::paths::{file_link, resolve_relative, without_front_matter};
+use crate::local_storage::LocalStorage;
 use crate::markdown::{DocEnv, ImageState, MarkdownDoc, RenderOptions, links};
 
 const DEBOUNCE: Duration = Duration::from_millis(150);
 const COPIED: Duration = Duration::from_millis(1500);
-/// The reading measure of the page.
-const PAGE_WIDTH: gpui::Rems = rems(48.);
+/// The rendered page's reading widths (`markdown.width` in `LocalStorage`).
+const WIDTH_KEY: &str = "markdown.width";
+const NARROW_WIDTH: Rems = rems(36.);
+const NORMAL_WIDTH: Rems = rems(48.);
+
+/// How wide a rendered Markdown page sits in its pane. Remembered across
+/// tabs and restarts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReadingWidth {
+    Narrow,
+    #[default]
+    Normal,
+    Full,
+}
+
+impl ReadingWidth {
+    pub const ALL: [Self; 3] = [Self::Narrow, Self::Normal, Self::Full];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Narrow => "Narrow",
+            Self::Normal => "Normal",
+            Self::Full => "Full",
+        }
+    }
+
+    fn max_width(self) -> Option<Rems> {
+        match self {
+            Self::Narrow => Some(NARROW_WIDTH),
+            Self::Normal => Some(NORMAL_WIDTH),
+            Self::Full => None,
+        }
+    }
+
+    fn load(cx: &App) -> Self {
+        LocalStorage::get(cx, WIDTH_KEY).unwrap_or_default()
+    }
+
+    fn store(self, cx: &mut App) {
+        LocalStorage::set(cx, WIDTH_KEY, &self);
+    }
+}
 
 pub enum MarkdownFileEvent {
     /// A link names another project file.
@@ -65,6 +109,8 @@ pub struct MarkdownFileView {
     select: DocSelect,
     scroll: ScrollHandle,
     focus: FocusHandle,
+    width: ReadingWidth,
+    width_menu_open: bool,
     chrome: Chrome,
     pending: Option<Task<()>>,
     copied: Option<Task<()>>,
@@ -131,6 +177,8 @@ impl MarkdownFileView {
             select: DocSelect::new(),
             scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
+            width: ReadingWidth::load(cx),
+            width_menu_open: false,
             chrome: Chrome::default(),
             pending: None,
             copied: None,
@@ -141,6 +189,19 @@ impl MarkdownFileView {
 
     pub fn set_chrome(&mut self, chrome: Chrome, cx: &mut Context<Self>) {
         self.chrome = chrome;
+        cx.notify();
+    }
+
+    pub fn reading_width(&self) -> ReadingWidth {
+        self.width
+    }
+
+    pub fn set_reading_width(&mut self, width: ReadingWidth, cx: &mut Context<Self>) {
+        if self.width != width {
+            self.width = width;
+            width.store(cx);
+        }
+        self.width_menu_open = false;
         cx.notify();
     }
 
@@ -342,26 +403,61 @@ impl Render for MarkdownFileView {
             .child(
                 div()
                     .w_full()
-                    .max_w(PAGE_WIDTH)
-                    .mx_auto()
+                    .when_some(self.width.max_width(), |el, max| el.max_w(max).mx_auto())
                     .px(CONTENT_INSET)
                     .pt(rems(3.5))
                     .pb(rems(4.))
                     .when(!empty, |el| el.child(document)),
             );
 
+        let width_entries: Vec<MenuEntry> = ReadingWidth::ALL
+            .iter()
+            .map(|&option| {
+                let view = cx.weak_entity();
+                MenuEntry::item(option.label(), move |_, cx| {
+                    let _ = view.update(cx, |view, cx| view.set_reading_width(option, cx));
+                })
+                .radio(option == self.width)
+            })
+            .collect();
+        let width_button = FloatingToolbarButton::new((self.id.clone(), "width"), "Reading width")
+            .text(self.width.label())
+            .pressed(self.width_menu_open)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.width_menu_open = !this.width_menu_open;
+                cx.notify();
+            }));
+        let width_dismiss = cx.weak_entity();
+        let width_control = Popover::new((self.id.clone(), "width-popover"), width_button)
+            .placement(PopoverPlacement::BelowEnd)
+            .when(self.width_menu_open, |popover| {
+                popover.content(
+                    ContextMenu::new("markdown-width-menu", width_entries)
+                        .aria_label("Reading width")
+                        .focus_first(),
+                )
+            })
+            .on_dismiss(move |_, cx| {
+                let _ = width_dismiss.update(cx, |view, cx| {
+                    view.width_menu_open = false;
+                    cx.notify();
+                });
+            });
+
         let mut layer = FloatingLayer::new();
         layer = layer.top_end(
             FloatingToolbar::new((self.id.clone(), "actions"), "Actions").group(
-                FloatingToolbarGroup::new().child(
-                    FloatingToolbarButton::new((self.id.clone(), "copy"), "Copy")
-                        .icon(if self.copied.is_some() {
-                            IconName::Check
-                        } else {
-                            IconName::Copy
-                        })
-                        .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
-                ),
+                FloatingToolbarGroup::new()
+                    .child(
+                        FloatingToolbarButton::new((self.id.clone(), "copy"), "Copy")
+                            .icon(if self.copied.is_some() {
+                                IconName::Check
+                            } else {
+                                IconName::Copy
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
+                    )
+                    .child(width_control),
             ),
         );
         if let Some(item) = common::slot(&self.chrome.top_end, window, cx) {
@@ -397,3 +493,7 @@ impl Render for MarkdownFileView {
             .child(layer)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/markdown_view.rs"]
+mod tests;

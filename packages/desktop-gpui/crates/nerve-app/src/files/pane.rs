@@ -32,7 +32,7 @@ use nerve_client::contracts::{
 };
 use nerve_client::{HttpError, SaveError};
 use nerve_ui::code_editor::{
-    CodeEditor, CodeEditorEvent, CodeEditorPane, MoreItem, PaneEvent, language_label,
+    CodeEditor, CodeEditorEvent, CodeEditorPane, MoreGroup, MoreItem, PaneEvent, language_label,
 };
 use nerve_ui::components::{Button, ButtonStyle, EmptyState};
 use nerve_ui::prelude::*;
@@ -40,6 +40,7 @@ use nerve_ui::prelude::*;
 use super::autosave::{self, AutoSaveMode};
 use super::document::{FileDocument, size_label};
 use super::drafts::{self, Draft};
+use super::editor_prefs::EditorPrefs;
 use super::kind::{DisplayMode, FileKind, has_rendered_view as path_has_rendered_view};
 use super::local;
 use crate::code_syntax;
@@ -197,6 +198,10 @@ impl FilePane {
         cx: &mut Context<Self>,
     ) -> Self {
         let editor_pane = cx.new(|cx| CodeEditorPane::new(code_syntax::factory(), window, cx));
+        let prefs = EditorPrefs::load(cx);
+        editor_pane.update(cx, |pane, cx| {
+            pane.apply_prefs(prefs.wrap_lines, prefs.search_options(), window, cx)
+        });
         let editor = editor_pane.read(cx).editor().clone();
         let subscriptions = vec![
             cx.subscribe_in(&editor, window, Self::on_editor_event),
@@ -570,6 +575,10 @@ impl FilePane {
                     self.run_more(action, window, cx);
                 }
             }
+            PaneEvent::WrapChanged(wrap) => EditorPrefs::set_wrap_lines(cx, *wrap),
+            PaneEvent::SearchOptionsChanged(options) => {
+                EditorPrefs::set_search_options(cx, *options)
+            }
         }
     }
 
@@ -582,9 +591,9 @@ impl FilePane {
     }
 
     fn refresh_more_items(&mut self, cx: &mut Context<Self>) {
-        let items = self.more_items();
+        let groups = self.more_groups();
         self.editor_pane
-            .update(cx, |p, cx| p.set_more_items(items, cx));
+            .update(cx, |p, cx| p.set_more_groups(groups, cx));
     }
 
     /// Mirrors the editor's dirty state to the store (tab dot, close guard),

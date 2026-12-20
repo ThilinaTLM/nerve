@@ -11,6 +11,8 @@ Markdown, Mermaid and SVG have both a rendered and a source view; switch with th
   - Links to other project files open file tabs. Relative images resolve against the file's project path and load through `/api/filesystem/media` (never the client's disk; see [remote daemon](file-tab.md#remote-daemon)).
   - Text selection and Copy reuse `nerve_ui::selection`, with the document as one row, as transcript rows do.
   - Front matter is hidden. A document that renders empty opens in Source.
+  - Headings on the page scale by level and have no rules of their own; only an explicit `---` draws a separator.
+  - The top-end toolbar has a reading-width control (Narrow, Normal or Full) beside Copy. The choice is remembered in `LocalStorage` (`markdown.width`) across tabs and restarts.
   - Read aloud follows [Native read aloud](../native-read-aloud.md) when it lands.
 - **Mermaid:** the existing `mermaid` view (`merman` to SVG) in the shared pan and zoom view.
   - A parse error shows as a `FloatingNotice` over the last good diagram, so typing doesn't blank the view.

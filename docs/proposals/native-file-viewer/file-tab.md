@@ -51,7 +51,9 @@ The web app has no auto save; this is new.
   - **On focus change:** saves when the tab, pane or window loses focus.
   - **Off.**
 
-  The mode is a client setting in `LocalStorage` (`editor.autoSave`). It is set from the editor's More menu, and later from the client settings page.
+  The mode is a client setting in `LocalStorage` (`editor.autoSave`). It is set from the editor's More menu (under the "Auto save" group), and later from the client settings page.
+
+- **Other editor settings:** soft wrap (toolbar toggle or More) and the find panel's match case, whole word and regex toggles are remembered in `LocalStorage` (`editor.prefs`, as `wrapLines`, `matchCase`, `wholeWord`, `regex`). New tabs apply them without being set again.
 
 - **What it saves:** auto save goes through the same `PUT` with `expectedRevision` as a manual save. Saves run one at a time per tab; edits made during a save trigger the next one.
 - **On a conflict** (409, or a change on disk while dirty), auto save stops for that tab and the changed-on-disk notice appears. It resumes after the user picks Reload, Overwrite or Compare. Auto save never overwrites someone else's change.

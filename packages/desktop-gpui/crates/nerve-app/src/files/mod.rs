@@ -16,6 +16,7 @@ pub mod compare;
 pub mod daemon_io;
 pub mod document;
 pub mod drafts;
+pub mod editor_prefs;
 pub mod git_status;
 pub mod guard;
 mod import;

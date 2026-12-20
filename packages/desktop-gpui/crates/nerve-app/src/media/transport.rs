@@ -166,20 +166,20 @@ pub fn transport_bar<V: TransportControls>(
             .iter()
             .map(|&s| {
                 let entity = entity.clone();
-                let item = MenuEntry::item(speed_label(s), move |_, cx| {
+                MenuEntry::item(speed_label(s), move |_, cx| {
                     let _ = entity.update(cx, |v, cx| {
                         v.set_speed(s, cx);
                         v.set_speed_menu_open(false, cx);
                     });
-                });
-                if (s - speed).abs() < 0.001 {
-                    item.icon(IconName::Check)
-                } else {
-                    item
-                }
+                })
+                .radio((s - speed).abs() < 0.001)
             })
             .collect();
-        p.content(ContextMenu::new("media-speed-menu", entries).aria_label("Playback speed"))
+        p.content(
+            ContextMenu::new("media-speed-menu", entries)
+                .aria_label("Playback speed")
+                .focus_first(),
+        )
     })
     .on_dismiss(move |_, cx| {
         let _ = dismiss.update(cx, |v, cx| v.set_speed_menu_open(false, cx));
