@@ -24,10 +24,37 @@ pub struct DraftTab {
     pub has_text: bool,
 }
 
+/// A Mermaid diagram opened from a message, shown on its own. It keeps
+/// its source, so it outlives the message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiagramTab {
+    /// Derived from the source: the same diagram opens one tab.
+    pub id: String,
+    pub title: String,
+    pub source: String,
+}
+
+impl DiagramTab {
+    pub fn new(title: String, source: String) -> Self {
+        Self {
+            id: format!("diagram-{:016x}", fnv1a(&source)),
+            title,
+            source,
+        }
+    }
+}
+
+fn fnv1a(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tab {
     Conversation(String),
     Draft(DraftTab),
+    Diagram(DiagramTab),
 }
 
 /// Identifies a tab.
@@ -35,6 +62,16 @@ pub enum Tab {
 pub enum TabKey {
     Conversation(String),
     Draft(DraftId),
+    Diagram(String),
+}
+
+impl TabKey {
+    /// The id inside the key, for element ids.
+    pub fn id(&self) -> &str {
+        match self {
+            TabKey::Conversation(id) | TabKey::Draft(id) | TabKey::Diagram(id) => id,
+        }
+    }
 }
 
 impl Tab {
@@ -42,6 +79,7 @@ impl Tab {
         match self {
             Tab::Conversation(id) => TabKey::Conversation(id.clone()),
             Tab::Draft(draft) => TabKey::Draft(draft.id.clone()),
+            Tab::Diagram(diagram) => TabKey::Diagram(diagram.id.clone()),
         }
     }
 }
@@ -87,6 +125,14 @@ impl Session {
             self.items.push(Tab::Conversation(id.to_string()));
         }
         self.activate(TabKey::Conversation(id.to_string()));
+    }
+
+    fn open_diagram(&mut self, diagram: DiagramTab) {
+        let key = TabKey::Diagram(diagram.id.clone());
+        if self.position(&key).is_none() {
+            self.items.push(Tab::Diagram(diagram));
+        }
+        self.activate(key);
     }
 
     fn close(&mut self, key: &TabKey) -> Option<Tab> {
@@ -152,6 +198,11 @@ pub enum SavedTab {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         profile: Option<String>,
     },
+    Diagram {
+        id: String,
+        title: String,
+        source: String,
+    },
 }
 
 impl SavedTab {
@@ -159,6 +210,7 @@ impl SavedTab {
         match self {
             SavedTab::Conversation { id } => TabKey::Conversation(id.clone()),
             SavedTab::Draft { id, .. } => TabKey::Draft(id.clone()),
+            SavedTab::Diagram { id, .. } => TabKey::Diagram(id.clone()),
         }
     }
 }
@@ -243,7 +295,7 @@ impl Tabs {
                 .iter()
                 .filter_map(|t| match t {
                     Tab::Conversation(id) => Some(id.clone()),
-                    Tab::Draft(_) => None,
+                    Tab::Draft(_) | Tab::Diagram(_) => None,
                 })
                 .collect()
         })
@@ -251,6 +303,24 @@ impl Tabs {
 
     pub fn position(&self, key: &TabKey) -> Option<usize> {
         self.session()?.position(key)
+    }
+
+    /// Opens a diagram in the current project (unless already open) and
+    /// activates it.
+    pub fn open_diagram(&mut self, diagram: DiagramTab) {
+        self.session_mut().open_diagram(diagram);
+    }
+
+    /// The active tab's diagram, if it is one.
+    pub fn active_diagram(&self) -> Option<&DiagramTab> {
+        let session = self.session()?;
+        match session.active.as_ref()? {
+            TabKey::Diagram(id) => session.items.iter().find_map(|t| match t {
+                Tab::Diagram(d) if &d.id == id => Some(d),
+                _ => None,
+            }),
+            _ => None,
+        }
     }
 
     /// Opens a conversation in the current project (appended unless already
@@ -345,6 +415,11 @@ impl Tabs {
                             id: d.id.clone(),
                             profile: d.profile.clone(),
                         },
+                        Tab::Diagram(d) => SavedTab::Diagram {
+                            id: d.id.clone(),
+                            title: d.title.clone(),
+                            source: d.source.clone(),
+                        },
                     })
                     .collect();
                 let saved = SavedSession {
@@ -377,6 +452,7 @@ impl Tabs {
                 .filter(|t| match t {
                     SavedTab::Conversation { id } => has_conversation(&project, id),
                     SavedTab::Draft { id, .. } => has_draft(id),
+                    SavedTab::Diagram { .. } => true,
                 })
                 .collect();
             let mut seen = HashSet::new();
@@ -394,6 +470,9 @@ impl Tabs {
                         profile: profile.clone(),
                         has_text: true,
                     }),
+                    SavedTab::Diagram { title, source, .. } => {
+                        Tab::Diagram(DiagramTab::new(title.clone(), source.clone()))
+                    }
                 });
             }
             let saved_key = |ix: usize| saved.tabs.get(ix).map(SavedTab::key);

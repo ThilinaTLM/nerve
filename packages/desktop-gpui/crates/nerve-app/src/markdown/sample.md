@@ -97,6 +97,17 @@ steps:
   - run: cargo test
 ```
 
+```mermaid
+stateDiagram-v2
+    [*] --> Starting: spawn / attach
+    Starting --> Ready: socket open
+    Ready --> Reconnecting: socket lost
+    Reconnecting --> Ready
+    Ready --> Restarting: daemon exited
+    Restarting --> Starting: backoff
+    Restarting --> Failed: 5 attempts
+```
+
 ```
 A fence without a language, with a very long line that needs to scroll horizontally because it is far wider than the message column ........................
 ```

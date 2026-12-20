@@ -29,6 +29,8 @@ env_logger = "0.11"
 cpal = "0.18.2"
 # Syntax highlighting (one `tree-sitter` for all grammars; they only share
 # `tree-sitter-language`).
+# Mermaid diagrams: source → SVG in Rust (Zed's backend too); gpui rasterizes it.
+merman = "=0.13.1"
 tree-sitter = "0.27"
 tree-sitter-highlight = "0.27"
 tree-sitter-bash = "0.25"

@@ -17,6 +17,7 @@ mod conversation_list;
 mod dev;
 mod local_storage;
 mod markdown;
+mod mermaid;
 mod notifications;
 mod panels;
 mod projects;

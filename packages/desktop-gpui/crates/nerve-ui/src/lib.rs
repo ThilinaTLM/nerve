@@ -20,6 +20,7 @@ pub mod components;
 pub mod focus;
 pub mod icon;
 pub mod label;
+pub mod media;
 pub mod motion;
 pub mod provider_icon;
 pub mod selection;

@@ -891,7 +891,24 @@ impl Store {
                     cx.notify();
                 }
             }
+            TabKey::Diagram(_) => {
+                if self.tabs.close(key).is_some() {
+                    self.mark_active_seen();
+                    self.persist_tabs(cx);
+                    cx.notify();
+                }
+            }
         }
+    }
+
+    /// Opens a Mermaid diagram in a tab of the current project, or activates
+    /// its tab if already open.
+    pub fn open_diagram(&mut self, source: &str, cx: &mut Context<Self>) {
+        let title = crate::mermaid::title(source);
+        self.tabs
+            .open_diagram(crate::tabs::DiagramTab::new(title, source.to_string()));
+        self.persist_tabs(cx);
+        cx.notify();
     }
 
     fn mark_active_seen(&mut self) {
@@ -1085,7 +1102,7 @@ impl Store {
         let (existing, draft) = match self.tabs.active() {
             Some(TabKey::Conversation(id)) => (Some(id.clone()), None),
             Some(TabKey::Draft(id)) => (None, self.tabs.draft(id).cloned()),
-            None => return false,
+            Some(TabKey::Diagram(_)) | None => return false,
         };
         if existing.is_none() && draft.is_none() {
             return false;

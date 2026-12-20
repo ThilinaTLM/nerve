@@ -4,6 +4,7 @@ mod code_block;
 mod context_menu;
 mod copy_button;
 mod empty_state;
+mod floating;
 mod group_label;
 mod modal;
 mod panel_header;
@@ -27,6 +28,10 @@ pub use code_block::{CodeBlock, SyntaxRole, SyntaxSpans, code_runs};
 pub use context_menu::{ContextMenu, MenuEntry};
 pub use copy_button::{COPIED_DURATION, CopyButton};
 pub use empty_state::EmptyState;
+pub use floating::{
+    FloatingLayer, FloatingNotice, FloatingPanel, FloatingPanelSize, FloatingToolbar,
+    FloatingToolbarButton, FloatingToolbarGroup, FloatingToolbarText, Orientation,
+};
 pub use group_label::GroupLabel;
 pub use modal::{
     Confirm, ConfirmDialog, DialogShell, DialogSize, ModalLayer, ModalOptions,

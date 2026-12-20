@@ -18,6 +18,7 @@ use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
 use crate::actions::*;
 use crate::activity::Indicator;
+use crate::mermaid::{MermaidCanvas, OpenInTab};
 use crate::panels::{
     ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel,
     SearchPanel,
@@ -134,6 +135,12 @@ impl Workspace {
             window.set_rem_size(px(rem));
         }
         let composer = cx.new(|cx| Composer::new(store.clone(), window, cx));
+        cx.set_global(OpenInTab({
+            let store = store.downgrade();
+            Rc::new(move |source, _, cx| {
+                store.update(cx, |s, cx| s.open_diagram(&source, cx)).ok();
+            })
+        }));
         crate::views::transcript::install_message_host(store.clone(), composer.downgrade(), cx);
         crate::views::transcript::install_menu_host(store.clone(), composer.downgrade(), cx);
         crate::views::transcript::install_subagent_host(&store, cx);
@@ -567,6 +574,7 @@ impl Workspace {
                             .unwrap_or(Indicator::Idle),
                         tooltip: None,
                         unsaved: false,
+                        icon: None,
                     }
                 }
                 Tab::Draft(draft) => CentreTab {
@@ -575,6 +583,15 @@ impl Workspace {
                     indicator: Indicator::Idle,
                     tooltip: Some(draft_tooltip(store, draft).into()),
                     unsaved: draft.has_text,
+                    icon: None,
+                },
+                Tab::Diagram(diagram) => CentreTab {
+                    key: tab.key(),
+                    title: diagram.title.clone().into(),
+                    indicator: Indicator::Idle,
+                    tooltip: None,
+                    unsaved: false,
+                    icon: Some(IconName::Network),
                 },
             })
             .collect();
@@ -629,10 +646,9 @@ impl Workspace {
             indicator,
             tooltip,
             unsaved,
+            icon,
         } = tab;
-        let slug = match &key {
-            TabKey::Conversation(id) | TabKey::Draft(id) => id.clone(),
-        };
+        let slug = key.id().to_string();
         let close_key = key.clone();
         let open_key = key.clone();
         let middle_key = key.clone();
@@ -640,10 +656,21 @@ impl Workspace {
             key: key.clone(),
             title: title.clone(),
         };
-        let is_draft = matches!(key, TabKey::Draft(_));
+        let drag_icon = icon.unwrap_or(if matches!(key, TabKey::Draft(_)) {
+            IconName::Pencil
+        } else {
+            IconName::MessageSquare
+        });
+        let glyph = match icon {
+            Some(icon) => Icon::new(icon)
+                .size(IconSize::XSmall)
+                .color(TextColor::Muted)
+                .into_any_element(),
+            None => indicator.glyph(),
+        };
         TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
             .selected(selected)
-            .glyph(indicator.glyph())
+            .glyph(glyph)
             .marker(unsaved.then(|| {
                 // The web's `.draft-dot`: the draft holds unsent text.
                 div()
@@ -675,11 +702,7 @@ impl Workspace {
             )
             .on_drag(drag, move |d, _, _, cx| {
                 cx.new(|_| DragPreview {
-                    icon: Some(if is_draft {
-                        IconName::Pencil
-                    } else {
-                        IconName::MessageSquare
-                    }),
+                    icon: Some(drag_icon),
                     title: d.title.clone(),
                 })
             })
@@ -701,7 +724,21 @@ impl Workspace {
         let store = self.store.read(cx);
         let connected = store.connection == Connection::Connected;
         let no_tabs = store.tabs.active().is_none();
-        let content = if connected && (no_tabs || store.tabs.active_draft().is_some()) {
+        let diagram = store.tabs.active_diagram();
+        let on_diagram = diagram.is_some();
+        let content = if let Some(diagram) = diagram {
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    MermaidCanvas::new(
+                        SharedString::from(format!("tab-{}", diagram.id)),
+                        diagram.source.clone(),
+                    )
+                    .in_tab(),
+                )
+                .into_any_element()
+        } else if connected && (no_tabs || store.tabs.active_draft().is_some()) {
             self.launchpad.clone().into_any_element()
         } else {
             match store
@@ -719,7 +756,7 @@ impl Workspace {
                 None => div().flex_1().into_any_element(),
             }
         };
-        let show_composer = !no_tabs;
+        let show_composer = !no_tabs && !on_diagram;
         v_flex().flex_1().min_w_0().h_full().child(
             v_flex()
                 .flex_1()
@@ -855,6 +892,8 @@ struct CentreTab {
     tooltip: Option<SharedString>,
     /// A draft with unsent text.
     unsaved: bool,
+    /// Replaces the activity indicator (diagram tabs).
+    icon: Option<IconName>,
 }
 
 fn draft_tooltip(store: &Store, draft: &DraftTab) -> String {

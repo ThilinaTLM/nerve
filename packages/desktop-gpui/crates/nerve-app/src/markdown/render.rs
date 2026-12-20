@@ -19,6 +19,7 @@ use super::highlight;
 use super::links;
 use super::parse::{Block, BlockKind, Code, Inline, Item, Link, Segment, Style};
 use super::table;
+use crate::mermaid::{self, MermaidCanvas};
 
 // Spacing follows `Markdown.svelte` in rems, so it scales with the UI size.
 // The web's `--spacing` is 0.25rem.
@@ -223,13 +224,33 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
     }
 }
 
+/// A Mermaid block's frame on the page (the web's `mermaid-block h-80`).
+const DIAGRAM_HEIGHT: Rems = rems(20.);
+
 fn code_block(code: &Code, at: usize, walk: Walk) -> AnyElement {
+    // A diagram still being streamed shows as code until its fence closes.
+    let is_diagram = code.lang.as_deref().is_some_and(mermaid::is_mermaid);
+    if is_diagram && !walk.open_last {
+        let c = &walk.cx.theme().colors;
+        return div()
+            .w_full()
+            .h(DIAGRAM_HEIGHT)
+            .rounded(radius::SM)
+            .border_1()
+            .border_color(c.border.default)
+            .overflow_hidden()
+            .child(MermaidCanvas::new(
+                walk.id("md-mermaid", at),
+                code.text.clone(),
+            ))
+            .into_any_element();
+    }
     let spans = match (&code.lang, walk.open_last) {
         (Some(lang), false) => highlight::highlighted(&code.text, lang, walk.cx),
         _ => None,
     };
     let label = code.lang.as_deref().map(|lang| {
-        if lang.eq_ignore_ascii_case("mermaid") {
+        if mermaid::is_mermaid(lang) {
             "Diagram".to_string()
         } else {
             lang.to_string()

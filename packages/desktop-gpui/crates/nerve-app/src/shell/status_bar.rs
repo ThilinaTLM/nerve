@@ -359,6 +359,7 @@ impl StatusBar {
                     project_id: draft.project_id.clone(),
                 }
             }
+            TabKey::Diagram(_) => return None,
         };
         let state = workspace.read(cx).composer.read(cx).state().clone();
         let model = state.read(cx).view(&target)?.resolution.model()?;

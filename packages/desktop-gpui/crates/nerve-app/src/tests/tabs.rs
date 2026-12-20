@@ -199,3 +199,24 @@ fn snapshot_round_trips_and_drops_stale_tabs() {
     restored.select_project("lost");
     assert!(restored.items().is_empty());
 }
+
+#[test]
+fn a_diagram_opens_once_and_survives_a_restore() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    let diagram = DiagramTab::new("Flowchart".into(), "flowchart TD\n  A --> B".into());
+    tabs.open_diagram(diagram.clone());
+    tabs.activate(&conv("c1"));
+    // The same source activates the open tab.
+    tabs.open_diagram(DiagramTab::new("Flowchart".into(), diagram.source.clone()));
+    assert_eq!(
+        keys(&tabs),
+        [conv("c1"), TabKey::Diagram(diagram.id.clone())]
+    );
+    assert_eq!(tabs.active_diagram(), Some(&diagram));
+
+    let mut restored = Tabs::default();
+    restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(restored.active_diagram(), Some(&diagram));
+}

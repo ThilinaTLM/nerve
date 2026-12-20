@@ -215,7 +215,7 @@ impl Composer {
                 id: d.id.clone(),
                 project_id: d.project_id.clone(),
             }),
-            None => None,
+            Some(TabKey::Diagram(_)) | None => None,
         };
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
