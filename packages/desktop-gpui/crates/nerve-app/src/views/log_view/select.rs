@@ -16,7 +16,7 @@ use nerve_ui::selection::{
 use super::{LogView, Row};
 
 /// How far above or below text a press still starts a selection.
-const PRESS_SLOP: Pixels = px(8.);
+pub(super) const PRESS_SLOP: Pixels = px(8.);
 /// Longest step the auto-scroll takes for one frame.
 const MAX_SCROLL_STEP: Duration = Duration::from_millis(50);
 
@@ -280,6 +280,18 @@ impl LogView {
             .collect();
         let text = assemble(&lines, &range);
         (!text.is_empty()).then_some(text)
+    }
+
+    /// The visible text of every loaded line, as Copy loaded output produces
+    /// it.
+    pub(super) fn loaded_text(&self, cx: &App) -> String {
+        self.logs
+            .read(cx)
+            .state()
+            .iter()
+            .map(|line| crate::views::transcript::visible_text(&line.text))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     /// Escape clears the selection; Copy copies it. Returns whether the key

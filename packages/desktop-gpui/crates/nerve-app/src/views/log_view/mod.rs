@@ -10,24 +10,27 @@
 //! - near the top it loads earlier output, keeping the reader's place;
 //! - a floating button jumps to the latest output;
 //! - drag-select spans lines (double-click a word, triple-click a line), and
-//!   Copy copies the visible text.
+//!   Copy copies the visible text; right-click copies the selection, line,
+//!   command or loaded output, or opens a link under the pointer.
 //!
 //! The view does not own the window: the host creates it (and chooses when
 //! it is active), so a command's output tab can reuse the view with another
 //! [`LogSource`].
 
+mod menu;
 mod rows;
 mod select;
 mod window;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, ClickEvent, Context, ElementId, Entity, FocusHandle, InteractiveElement,
-    InteractiveText, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, ScrollEvent,
-    ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription,
-    TextRun, UnderlineStyle, UniformListScrollHandle, WeakEntity, Window, div, px, rems,
-    uniform_list,
+    AnyElement, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, InteractiveElement,
+    InteractiveText, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels,
+    Render, ScrollEvent, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
+    StyledText, Subscription, TextRun, UnderlineStyle, UniformListScrollHandle, WeakEntity, Window,
+    div, point, px, rems, uniform_list,
 };
 use nerve_ui::components::log_window::{LogLevel, LogLine};
 use nerve_ui::components::{
@@ -61,6 +64,10 @@ pub struct LogView {
     focus: FocusHandle,
     /// Text selection across lines (`select.rs`).
     select: select::SelectState,
+    /// The context menu (`menu.rs`).
+    menu: menu::MenuState,
+    /// The log list's bounds, to anchor the keyboard-opened menu.
+    bounds: Rc<Cell<Bounds<Pixels>>>,
     /// The reader's intent to follow new output. Only a user scroll away from
     /// the end clears it.
     pinned: bool,
@@ -97,6 +104,8 @@ impl LogView {
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle().tab_stop(true),
             select: select::SelectState::new(),
+            menu: menu::MenuState::new(cx),
+            bounds: Rc::new(Cell::new(Bounds::default())),
             pinned: true,
             hovered_link: None,
             seen_revision: 0,
@@ -214,10 +223,30 @@ impl LogView {
                 .font_family(nerve_ui::style::FONT_SANS)
                 .child("Earlier output is no longer retained.")
                 .into_any_element(),
-            Row::Command => base
-                .text_color(c.text.default)
-                .child(format!("$ {}", self.command.as_deref().unwrap_or_default()))
-                .into_any_element(),
+            Row::Command => {
+                let text = self.command.as_deref().unwrap_or_default().to_string();
+                let menu_view = view.clone();
+                base.text_color(c.text.default)
+                    .child(format!("$ {text}"))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        move |event: &MouseDownEvent, window, cx| {
+                            let text = text.clone();
+                            menu_view
+                                .update(cx, |this, cx| {
+                                    this.open_menu_at(
+                                        event.position,
+                                        menu::Target::Command { text },
+                                        window,
+                                        cx,
+                                    )
+                                })
+                                .ok();
+                            cx.stop_propagation();
+                        },
+                    )
+                    .into_any_element()
+            }
             Row::Empty => base
                 .text_color(c.text.muted)
                 .child(if self.logs.read(cx).state().loaded {
@@ -486,7 +515,13 @@ impl Render for LogView {
             );
         }
 
+        let bounds = self.bounds.clone();
         div()
+            .on_children_prepainted(move |children, _, _| {
+                if let Some(first) = children.first() {
+                    bounds.set(*first);
+                }
+            })
             .id(self.id.clone())
             .role(gpui::Role::Log)
             .aria_label("Output")
@@ -495,11 +530,23 @@ impl Render for LogView {
             .min_h_0()
             .bg(c.surface.well)
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if this.select_key(&event.keystroke, cx) {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if crate::views::transcript::is_menu_key(&event.keystroke) {
+                    let at = this.bounds.get().origin + point(px(24.), px(24.));
+                    this.open_menu_at(at, menu::Target::Background, window, cx);
+                    cx.stop_propagation();
+                } else if this.select_key(&event.keystroke, cx) {
                     cx.stop_propagation();
                 }
             }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    let target = menu::target_at(this, event.position, cx);
+                    this.open_menu_at(event.position, target, window, cx);
+                    cx.stop_propagation();
+                }),
+            )
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
                 if event.delta.pixel_delta(row_height).y > px(0.) && this.pinned {
                     this.pinned = false;
@@ -512,6 +559,7 @@ impl Render for LogView {
                 &self.scroll,
             )
             .child(layer)
+            .children(self.menu_overlay(cx))
     }
 }
 
