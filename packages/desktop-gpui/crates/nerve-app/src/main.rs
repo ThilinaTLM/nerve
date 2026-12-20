@@ -14,6 +14,7 @@ mod activity;
 mod agent_view;
 mod backend;
 mod code_syntax;
+mod command_output;
 mod composer;
 mod conversation_list;
 mod desktop_identity;

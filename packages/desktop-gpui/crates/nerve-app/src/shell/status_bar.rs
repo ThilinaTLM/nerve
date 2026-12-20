@@ -235,6 +235,7 @@ impl StatusBar {
             }
             TabKey::Diagram(_)
             | TabKey::LaunchOutput(_)
+            | TabKey::Command(_)
             | TabKey::GitDiff(_)
             | TabKey::File(_)
             | TabKey::Compare(_)

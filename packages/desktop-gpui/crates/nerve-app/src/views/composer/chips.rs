@@ -274,6 +274,10 @@ impl Composer {
                 this.close_panel(window, cx);
                 this.store.update(cx, |s, cx| s.open_agent(id, cx));
             }),
+            open_command: with(|this, id, window, cx| {
+                this.close_panel(window, cx);
+                this.store.update(cx, |s, cx| s.open_task(&id, cx));
+            }),
             stop_command: with(|this, id, _, cx| {
                 this.store.update(cx, |s, cx| s.cancel_async_bash(id, cx));
             }),

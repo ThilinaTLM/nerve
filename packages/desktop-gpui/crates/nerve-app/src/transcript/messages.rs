@@ -693,6 +693,7 @@ fn task_source(p: &Value, launch: bool) -> TaskNotice {
         }
     } else {
         TaskNotice {
+            task_id: p["task"]["id"].as_str().map(str::to_string),
             event: outcome.clone(),
             status: outcome,
             exit_code,

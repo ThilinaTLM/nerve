@@ -286,6 +286,7 @@ pub(crate) struct HeaderActions {
     pub dismiss: Callback,
     pub toggle_folded: Callback,
     pub open_agent: WithId,
+    pub open_command: WithId,
     pub stop_command: WithId,
     /// Send (or queue) a suggestion's prompt.
     pub send: WithId,
@@ -624,13 +625,16 @@ fn command_rows(model: &HeaderModel, actions: &HeaderActions, cx: &App) -> Vec<A
     let (rows, folded) = fold(&model.commands, CommandEntry::running);
     let row = |ix: usize, command: &CommandEntry| {
         let stop = actions.stop_command.clone();
+        let open = actions.open_command.clone();
+        let dismiss = actions.dismiss.clone();
         let id = command.id.clone();
+        let open_id = command.id.clone();
         let label = command.label();
         h_flex()
             .id(("activity-command", ix))
             .role(Role::ListItem)
             .aria_label(SharedString::from(format!(
-                "{} ({label})",
+                "Open command tab: {} ({label})",
                 command.first_line()
             )))
             .tooltip(Tooltip::text(command.command.clone()))
@@ -639,7 +643,12 @@ fn command_rows(model: &HeaderModel, actions: &HeaderActions, cx: &App) -> Vec<A
             .px_2()
             .gap_2()
             .rounded(nerve_ui::style::radius::MD)
+            .cursor_pointer()
             .hover(|st| st.bg(c.ghost.hover))
+            .on_click(move |_, window, cx| {
+                dismiss(window, cx);
+                open(open_id.clone(), window, cx);
+            })
             .child(
                 h_flex()
                     .flex_none()
@@ -671,7 +680,10 @@ fn command_rows(model: &HeaderModel, actions: &HeaderActions, cx: &App) -> Vec<A
                         "Stop command",
                     )
                     .size(ControlSize::Compact)
-                    .on_click(move |_, window, cx| stop(id.clone(), window, cx)),
+                    .on_click(move |_, window, cx| {
+                        cx.stop_propagation();
+                        stop(id.clone(), window, cx);
+                    }),
                 )
             })
             .into_any_element()

@@ -126,6 +126,7 @@ const operations = [
   "conversation.retryResponse",
   "conversation.cancelCompaction",
   "asyncBash.cancel",
+  "asyncBash.logs",
   "completion.slash.list",
   // Tool cards and transcript actions
   "toolCall.getDetails",

@@ -33,6 +33,9 @@ pub enum MessageIntent {
     DiscardQueued { input_id: String },
     /// Open another conversation (a fork's source).
     OpenConversation(String),
+    /// Open a background task's output: a background command's tab, else its
+    /// launch (`openTaskFromNotice` on the web).
+    OpenTask(String),
     /// Cancel the pending compaction request.
     CancelCompaction,
     /// Start the agent loop again after a run ended unfinished.
@@ -99,6 +102,9 @@ pub fn install_message_host(
         }
         MessageIntent::OpenConversation(id) => {
             store.update(cx, |store, cx| store.open_agent(id, cx));
+        }
+        MessageIntent::OpenTask(id) => {
+            store.update(cx, |store, cx| store.open_task(&id, cx));
         }
         MessageIntent::CancelCompaction => active(&store, cx, Store::cancel_compaction),
         MessageIntent::Continue => active(&store, cx, Store::continue_run),

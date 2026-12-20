@@ -64,6 +64,18 @@ pub struct LaunchOutputTab {
     pub run_id: Option<String>,
 }
 
+/// A background command's output (`async_bash`). One tab per command id, in
+/// the project of the conversation that started it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandTab {
+    /// The command id (`bash_…`).
+    pub id: String,
+    pub conversation_id: String,
+    /// The command text, for the tab title until a log response carries the
+    /// run's record (a restored tab).
+    pub command: String,
+}
+
 /// A pull request's tab: its conversation, commits, checks and files.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PullRequestTab {
@@ -157,6 +169,7 @@ pub enum Tab {
     Draft(DraftTab),
     Diagram(DiagramTab),
     LaunchOutput(LaunchOutputTab),
+    Command(CommandTab),
     GitDiff(GitDiffTab),
     PullRequest(PullRequestTab),
     File(FileTab),
@@ -171,6 +184,8 @@ pub enum TabKey {
     Diagram(String),
     /// A launch entry id.
     LaunchOutput(String),
+    /// A background command id.
+    Command(String),
     /// See [`GitDiffTab::id`].
     GitDiff(String),
     /// See [`PullRequestTab::id`].
@@ -189,6 +204,7 @@ impl TabKey {
             | TabKey::Draft(id)
             | TabKey::Diagram(id)
             | TabKey::LaunchOutput(id)
+            | TabKey::Command(id)
             | TabKey::GitDiff(id)
             | TabKey::PullRequest(id)
             | TabKey::File(id)
@@ -204,6 +220,7 @@ impl Tab {
             Tab::Draft(draft) => TabKey::Draft(draft.id.clone()),
             Tab::Diagram(diagram) => TabKey::Diagram(diagram.id.clone()),
             Tab::LaunchOutput(launch) => TabKey::LaunchOutput(launch.id.clone()),
+            Tab::Command(command) => TabKey::Command(command.id.clone()),
             Tab::GitDiff(diff) => TabKey::GitDiff(diff.id()),
             Tab::PullRequest(pr) => TabKey::PullRequest(pr.id()),
             Tab::File(file) => TabKey::File(file.id()),
@@ -280,6 +297,24 @@ impl Session {
                 id: id.to_string(),
                 run_id,
             })),
+        }
+        self.activate(key);
+    }
+
+    /// Opens (or finds) the command's tab and activates it.
+    fn open_command(&mut self, tab: CommandTab) {
+        let key = TabKey::Command(tab.id.clone());
+        match self.items.iter_mut().find_map(|t| match t {
+            Tab::Command(c) if c.id == tab.id => Some(c),
+            _ => None,
+        }) {
+            Some(open) => {
+                open.conversation_id = tab.conversation_id;
+                if !tab.command.is_empty() {
+                    open.command = tab.command;
+                }
+            }
+            None => self.items.push(Tab::Command(tab)),
         }
         self.activate(key);
     }
@@ -397,6 +432,12 @@ pub enum SavedTab {
     LaunchOutput {
         id: String,
     },
+    Command {
+        id: String,
+        #[serde(rename = "conversationId")]
+        conversation_id: String,
+        command: String,
+    },
     GitDiff {
         repo: String,
         path: String,
@@ -422,6 +463,7 @@ impl SavedTab {
             SavedTab::Draft { id, .. } => TabKey::Draft(id.clone()),
             SavedTab::Diagram { id, .. } => TabKey::Diagram(id.clone()),
             SavedTab::LaunchOutput { id } => TabKey::LaunchOutput(id.clone()),
+            SavedTab::Command { id, .. } => TabKey::Command(id.clone()),
             SavedTab::PullRequest { repo, number } => TabKey::PullRequest(
                 PullRequestTab {
                     repo: repo.clone(),
@@ -527,6 +569,7 @@ impl Tabs {
                     Tab::Draft(_)
                     | Tab::Diagram(_)
                     | Tab::LaunchOutput(_)
+                    | Tab::Command(_)
                     | Tab::GitDiff(_)
                     | Tab::PullRequest(_)
                     | Tab::File(_)
@@ -611,6 +654,30 @@ impl Tabs {
     /// open) and activates it, showing `run_id` when given.
     pub fn open_launch_output(&mut self, id: &str, run_id: Option<String>) {
         self.session_mut().open_launch_output(id, run_id);
+    }
+
+    /// Opens a background command's output in the current project (unless
+    /// already open) and activates it.
+    pub fn open_command(&mut self, tab: CommandTab) {
+        self.session_mut().open_command(tab);
+    }
+
+    /// The command tab of `id`, in any project.
+    pub fn command(&self, id: &str) -> Option<&CommandTab> {
+        self.sessions.values().find_map(|s| {
+            s.items.iter().find_map(|t| match t {
+                Tab::Command(c) if c.id == id => Some(c),
+                _ => None,
+            })
+        })
+    }
+
+    /// The active tab's command, if it is one.
+    pub fn active_command(&self) -> Option<&CommandTab> {
+        match self.active()? {
+            TabKey::Command(id) => self.command(id),
+            _ => None,
+        }
     }
 
     /// Opens a file's comparison in the current project (unless already
@@ -798,6 +865,11 @@ impl Tabs {
                             source: d.source.clone(),
                         },
                         Tab::LaunchOutput(l) => SavedTab::LaunchOutput { id: l.id.clone() },
+                        Tab::Command(c) => SavedTab::Command {
+                            id: c.id.clone(),
+                            conversation_id: c.conversation_id.clone(),
+                            command: c.command.clone(),
+                        },
                         Tab::PullRequest(pr) => SavedTab::PullRequest {
                             repo: pr.repo.clone(),
                             number: pr.number,
@@ -849,6 +921,7 @@ impl Tabs {
                     // runs are known (`launch_output::LaunchOutputPane`).
                     SavedTab::Diagram { .. }
                     | SavedTab::LaunchOutput { .. }
+                    | SavedTab::Command { .. }
                     | SavedTab::GitDiff { .. }
                     | SavedTab::File { .. }
                     | SavedTab::PullRequest { .. } => true,
@@ -875,6 +948,15 @@ impl Tabs {
                     SavedTab::LaunchOutput { id } => Tab::LaunchOutput(LaunchOutputTab {
                         id: id.clone(),
                         run_id: None,
+                    }),
+                    SavedTab::Command {
+                        id,
+                        conversation_id,
+                        command,
+                    } => Tab::Command(CommandTab {
+                        id: id.clone(),
+                        conversation_id: conversation_id.clone(),
+                        command: command.clone(),
                     }),
                     SavedTab::PullRequest { repo, number } => Tab::PullRequest(PullRequestTab {
                         repo: repo.clone(),

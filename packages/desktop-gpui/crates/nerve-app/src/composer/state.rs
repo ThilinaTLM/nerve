@@ -216,6 +216,7 @@ impl ComposerState {
             StoreEvent::DraftClosed(id) => this.forget_draft(id, cx),
             StoreEvent::DraftSent { .. }
             | StoreEvent::FileOpened { .. }
+            | StoreEvent::AsyncBashChanged { .. }
             | StoreEvent::CloseGuard(_) => {}
             StoreEvent::AgentConfigurationChanged(notice) => {
                 match &notice.scope {

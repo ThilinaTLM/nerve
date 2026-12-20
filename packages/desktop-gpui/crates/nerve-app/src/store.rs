@@ -48,7 +48,7 @@ use crate::git::GitWorkspace;
 use crate::github::PrModel;
 use crate::launches::LaunchModel;
 use crate::local_storage::LocalStorage;
-use crate::tabs::{DraftId, DraftTab, SavedTabs, TabKey, Tabs};
+use crate::tabs::{CommandTab, DraftId, DraftTab, SavedTabs, TabKey, Tabs};
 use crate::transcript::{RunContext, Transcript};
 
 /// The tab sessions' key in [`LocalStorage`].
@@ -120,6 +120,9 @@ pub struct Store {
     pub files: Entity<FilesModel>,
     /// The daemon's home, for HTTP (attachments, dictation).
     pub daemon: DaemonTarget,
+    /// Background commands seen in snapshots and notices, by id, for opening
+    /// their output tabs by id.
+    pub async_bash: HashMap<String, AsyncBash>,
     /// File tabs with unsaved changes (see [`Store::close_tab`]).
     dirty_files: HashSet<TabKey>,
     /// The active file tab's cursor and format, for the status bar.
@@ -154,6 +157,12 @@ pub enum StoreEvent {
     /// Tabs with unsaved changes were asked to close; the workspace asks
     /// the user, then calls [`Store::close_tabs_now`].
     CloseGuard(Vec<TabKey>),
+    /// A conversation's background commands changed (a notice or a freshly
+    /// loaded snapshot).
+    AsyncBashChanged {
+        conversation_id: String,
+        async_bash: Vec<AsyncBash>,
+    },
     /// `completion.changed`, `agentProfiles.changed`, `transcription.changed`, …
     WorkbenchNotice {
         event_type: String,
@@ -304,6 +313,7 @@ impl Store {
             conversations: HashMap::new(),
             selected_project: None,
             tabs: Tabs::default(),
+            async_bash: HashMap::new(),
             dirty_files: HashSet::new(),
             file_readout: None,
             pending_tabs: LocalStorage::get(cx, TABS_KEY),
@@ -623,10 +633,17 @@ impl Store {
                 let Some(notice) = parse::<ConversationAsyncBashNotice>(data) else {
                     return;
                 };
-                self.update_thread(&notice.conversation_id, cx, |t| {
-                    t.async_bash = notice.async_bash
+                let conversation_id = notice.conversation_id;
+                let async_bash = notice.async_bash;
+                for bash in &async_bash {
+                    self.async_bash.insert(bash.id.clone(), bash.clone());
+                }
+                self.update_thread(&conversation_id, cx, |t| t.async_bash = async_bash.clone());
+                self.sync_run(&conversation_id, cx);
+                cx.emit(StoreEvent::AsyncBashChanged {
+                    conversation_id,
+                    async_bash,
                 });
-                self.sync_run(&notice.conversation_id, cx);
             }
             t if t == ConversationCompactionNotice::TYPE => {
                 let Some(notice) = parse::<ConversationCompactionNotice>(data) else {
@@ -1029,6 +1046,7 @@ impl Store {
             }
             TabKey::Diagram(_)
             | TabKey::LaunchOutput(_)
+            | TabKey::Command(_)
             | TabKey::GitDiff(_)
             | TabKey::File(_)
             | TabKey::Compare(_)
@@ -1263,6 +1281,54 @@ impl Store {
         .detach();
     }
 
+    /// Opens a background command's output tab, activating it, or falls back
+    /// to a launch of the same id (`openTaskFromNotice` on the web).
+    pub fn open_task(&mut self, id: &str, cx: &mut Context<Self>) {
+        let bash = self.async_bash.get(id).cloned().or_else(|| {
+            self.threads.iter().find_map(|thread| {
+                thread
+                    .read(cx)
+                    .async_bash
+                    .iter()
+                    .find(|b| b.id == id)
+                    .cloned()
+            })
+        });
+        let Some(bash) = bash else {
+            return self.open_launch_output(id, cx);
+        };
+        self.open_command(&bash, cx);
+    }
+
+    /// Opens a background command's output tab in its conversation's project
+    /// (unless already open) and activates it.
+    pub fn open_command(&mut self, bash: &AsyncBash, cx: &mut Context<Self>) {
+        self.async_bash.insert(bash.id.clone(), bash.clone());
+        if let Some(project_id) = self.project_of_conversation(&bash.conversation_id)
+            && self.selected_project.as_deref() != Some(project_id.as_str())
+        {
+            self.visit(&project_id, cx);
+            self.selected_project = Some(project_id.clone());
+            self.tabs.select_project(&project_id);
+            self.show_session(cx);
+        }
+        self.tabs.open_command(CommandTab {
+            id: bash.id.clone(),
+            conversation_id: bash.conversation_id.clone(),
+            command: bash.command.clone(),
+        });
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.notify();
+    }
+
+    fn project_of_conversation(&self, conversation_id: &str) -> Option<String> {
+        self.conversations
+            .iter()
+            .find(|(_, list)| list.iter().any(|c| c.id == conversation_id))
+            .map(|(project, _)| project.clone())
+    }
+
     /// [`Store::open_launch_output`] for a run already at hand.
     pub fn open_launch_run(
         &mut self,
@@ -1348,6 +1414,8 @@ impl Store {
             let _ = this.update(cx, |store, cx| {
                 let mut subscribe = false;
                 let status = store.summary(&id).map(|c| c.status);
+                let mut loaded_bash = None;
+                let thread_id = id.clone();
                 thread.update(cx, |t, cx| {
                     if t.generation != generation {
                         return;
@@ -1363,7 +1431,9 @@ impl Store {
                             t.load_timing = Some(timing);
                             t.transcript = transcript;
                             t.queue = snapshot.queue;
-                            t.async_bash = snapshot.async_bash;
+                            let async_bash = snapshot.async_bash;
+                            t.async_bash = async_bash.clone();
+                            loaded_bash = Some(async_bash);
                             t.children = snapshot.children;
                             t.working_directory = snapshot.config.working_directory;
                             t.compaction = snapshot.compaction;
@@ -1377,6 +1447,18 @@ impl Store {
                     }
                     cx.notify();
                 });
+                if let Some(async_bash) = loaded_bash {
+                    store
+                        .async_bash
+                        .retain(|_, b| b.conversation_id != thread_id);
+                    for bash in &async_bash {
+                        store.async_bash.insert(bash.id.clone(), bash.clone());
+                    }
+                    cx.emit(StoreEvent::AsyncBashChanged {
+                        conversation_id: thread_id.clone(),
+                        async_bash,
+                    });
+                }
                 if subscribe {
                     store.subscribe(cx);
                 }
@@ -1420,6 +1502,7 @@ impl Store {
             Some(
                 TabKey::Diagram(_)
                 | TabKey::LaunchOutput(_)
+                | TabKey::Command(_)
                 | TabKey::GitDiff(_)
                 | TabKey::File(_)
                 | TabKey::Compare(_)

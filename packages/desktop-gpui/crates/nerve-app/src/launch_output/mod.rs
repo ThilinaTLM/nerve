@@ -484,7 +484,7 @@ impl Render for LaunchOutputPane {
         v_flex()
             .id("launch-output")
             .relative()
-            .flex_1()
+            .size_full()
             .min_h_0()
             .bg(c.surface.editor)
             .child(div().flex_1().min_h_0().child(view))

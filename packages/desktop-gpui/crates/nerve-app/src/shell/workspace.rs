@@ -18,6 +18,7 @@ use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
 use crate::actions::*;
 use crate::activity::Indicator;
+use crate::command_output::{self, CommandOutputPane};
 use crate::files::guard::{GuardChoice, GuardDialog};
 use crate::files::kind::{self, DisplayMode};
 use crate::files::pane::FilePane;
@@ -109,6 +110,8 @@ pub struct Workspace {
     thread_views: HashMap<String, Entity<TranscriptView>>,
     /// The output of the open launch tabs, by launch entry.
     launch_panes: HashMap<String, Entity<LaunchOutputPane>>,
+    /// The output of the open background command tabs, by command id.
+    command_panes: HashMap<String, Entity<CommandOutputPane>>,
     /// The open git diff tabs, by tab id.
     diff_panes: HashMap<String, Entity<GitDiffPane>>,
     /// The open file tabs of every project, by tab id: a pane holds unsaved
@@ -227,6 +230,7 @@ impl Workspace {
             shown_panels: Vec::new(),
             thread_views: HashMap::new(),
             launch_panes: HashMap::new(),
+            command_panes: HashMap::new(),
             diff_panes: HashMap::new(),
             file_panes: HashMap::new(),
             pr_panes: HashMap::new(),
@@ -260,6 +264,7 @@ impl Workspace {
                 .or_insert_with(|| cx.new(|cx| TranscriptView::new(thread, window, cx)));
         }
         self.sync_launch_panes(cx);
+        self.sync_command_panes(cx);
         self.sync_diff_panes(cx);
         self.sync_file_panes(window, cx);
         self.sync_compare_panes(cx);
@@ -305,6 +310,47 @@ impl Workspace {
             }
             let is_active = active.as_deref() == Some(id.as_str());
             self.launch_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
+    }
+
+    /// One output pane per open command tab; only the active tab's keeps its
+    /// output live.
+    fn sync_command_panes(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let (open, active) = {
+            let tabs = &store.read(cx).tabs;
+            let open: Vec<_> = tabs
+                .items()
+                .iter()
+                .filter_map(|t| match t {
+                    Tab::Command(c) => Some(c.clone()),
+                    _ => None,
+                })
+                .collect();
+            let active = match tabs.active() {
+                Some(TabKey::Command(id)) => Some(id.clone()),
+                _ => None,
+            };
+            (open, active)
+        };
+        let ids: Vec<&str> = open.iter().map(|c| c.id.as_str()).collect();
+        self.command_panes
+            .retain(|id, _| ids.contains(&id.as_str()));
+        for tab in open {
+            if !self.command_panes.contains_key(&tab.id) {
+                let (conversation_id, command, bash_id) = (
+                    tab.conversation_id.clone(),
+                    tab.command.clone(),
+                    tab.id.clone(),
+                );
+                let store = store.clone();
+                let pane = cx
+                    .new(|cx| CommandOutputPane::new(conversation_id, bash_id, command, store, cx));
+                cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                self.command_panes.insert(tab.id.clone(), pane);
+            }
+            let is_active = active.as_deref() == Some(tab.id.as_str());
+            self.command_panes[&tab.id].update(cx, |pane, cx| pane.set_active(is_active, cx));
         }
     }
 
@@ -1049,6 +1095,40 @@ impl Workspace {
                         toggle: None,
                     }
                 }
+                Tab::Command(command) => {
+                    let facts = self
+                        .command_panes
+                        .get(&command.id)
+                        .map(|p| p.read(cx).tab_facts());
+                    let title = facts.as_ref().map_or_else(
+                        || command_output::title(&command.command, &command.id).into(),
+                        |f| f.title.clone(),
+                    );
+                    let tooltip = facts.as_ref().map_or_else(
+                        || format!("Bash · {}", command.id).into(),
+                        |f| f.tooltip.clone(),
+                    );
+                    let status = facts.as_ref().and_then(|f| f.status);
+                    CentreTab {
+                        key: tab.key(),
+                        title,
+                        indicator: Indicator::Idle,
+                        tooltip: Some(tooltip),
+                        unsaved: false,
+                        icon: Some(IconName::Terminal),
+                        glyph: status
+                            .map(command_output::status::status_glyph)
+                            .or_else(|| {
+                                Some(
+                                    Icon::new(IconName::Terminal)
+                                        .size(IconSize::XSmall)
+                                        .color(TextColor::Muted)
+                                        .into_any_element(),
+                                )
+                            }),
+                        toggle: None,
+                    }
+                }
                 Tab::LaunchOutput(launch) => {
                     let facts = self
                         .launch_panes
@@ -1266,6 +1346,11 @@ impl Workspace {
             .active_launch_output()
             .and_then(|tab| self.launch_panes.get(&tab.id).cloned());
         let on_launch = store.tabs.active_launch_output().is_some();
+        let command = store
+            .tabs
+            .active_command()
+            .and_then(|tab| self.command_panes.get(&tab.id).cloned());
+        let on_command = store.tabs.active_command().is_some();
         let git_diff = store
             .tabs
             .active_git_diff()
@@ -1299,6 +1384,8 @@ impl Workspace {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(pane) = launch {
             div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(pane) = command {
+            div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(diagram) = diagram {
             div()
                 .flex_1()
@@ -1331,6 +1418,7 @@ impl Workspace {
         let show_composer = !no_tabs
             && !on_diagram
             && !on_launch
+            && !on_command
             && !on_git_diff
             && !on_pull_request
             && !on_file

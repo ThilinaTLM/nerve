@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::transcript::activity::RunActivityKind;
-use crate::transcript::notice::NoticeKind;
+use crate::transcript::notice::{NoticeActionKind, NoticeKind};
 use crate::transcript::{LiveDelta, Transcript};
 
 /// A transcript from events in the order they happened.
@@ -456,6 +456,10 @@ fn a_command_notice_learns_its_command_from_the_snapshot() {
         panic!()
     };
     assert_eq!(before.arg, None);
+    assert_eq!(
+        before.action.as_ref().map(|a| (&a.kind, a.label.as_str())),
+        Some((&NoticeActionKind::OpenTask("bash_1".into()), "Open task"))
+    );
     let bash: AsyncBash = serde_json::from_value(json!({
         "command": "pnpm test\n--watch", "conversationId": "conv_1", "exitCode": 0, "finishedAt": null,
         "id": "bash_1", "processRef": null, "startedAt": at(0), "status": "completed",
