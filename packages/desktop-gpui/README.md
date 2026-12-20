@@ -15,6 +15,8 @@ cargo run -p nerve-app -- --attach          # only connect; never start a daemon
 cargo run -p nerve-app -- --theme graphite  # nerve-light, nerve-dark, melange-*, graphite, indigo
 ```
 
+Code editor proof of concept (no daemon; [`nerve_ui::code_editor`](crates/nerve-ui/src/code_editor/mod.rs) on gpui-base): `NERVE_GPUI_EDITOR_PREVIEW=<file> cargo run --release -p nerve-app -- --theme nerve-dark --size 1100x700`. Ctrl/Cmd+S writes the file directly.
+
 A started daemon needs a built `workbench-server` (`pnpm gpui:dev` builds it; `--server <main.js>` picks another) and `node` on `PATH` (`NERVE_NODE` overrides).
 
 Every staging release also publishes it as `npx @nervekit/desktop@next-gpui`: a Node launcher without Electron (`packages/desktop-shell/src/gpui/bin.ts`) runs the platform's `nerve-gpui` from `@nervekit/gpui-<triple>` with the bundled daemon (`--server dist/daemon.js`, `NERVE_NODE` set to the launcher's Node). See [the release runbook](../../docs/runbooks/release.md#packages). Linux needs the X11/Wayland, xkbcommon, fontconfig, Vulkan and ALSA runtime libraries.
@@ -61,7 +63,7 @@ Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucid
 
 ## Known gaps
 
-- Transcript text selects across messages (assistant and user text, reasoning, code blocks; Ctrl/Cmd+C, and Copy/Quote selection in the context menu), but not yet in tool cards, notices or members of tool folds. There is no Read aloud: [Native read aloud](../../docs/proposals/native-read-aloud.md). The file viewer is a follow-up: [Native file viewer](../../docs/proposals/native-file-viewer.md). Tool paths open in the system's handler, not a file viewer.
+- Transcript text selects across messages (assistant and user text, reasoning, code blocks; Ctrl/Cmd+C, and Copy/Quote selection in the context menu), but not yet in tool cards, notices or members of tool folds. There is no Read aloud: [Native read aloud](../../docs/proposals/native-read-aloud.md). The file viewer is a follow-up: [Native file viewer](../../docs/proposals/native-file-viewer/README.md). Tool paths open in the system's handler, not a file viewer.
 - Tab reaches only the transcript rows on screen (the list is virtual) and does not scroll a partly hidden control into view; Page Up/Down from the transcript move to the rest. A file path in a tool header is a mouse target only (gpui text has no inline focusable ranges); the card's details dialog shows it.
 - The composer misses the web's "Updated profile available" notice and "Apply updated profile" action, and its toolbar overlaps itself when the centre is narrower than about 30rem (both docks open at 1024px).
 - The Conversations and Files panels are built; Search, Launches, Git Changes, Pull Requests and Scratch Notes hold their dock slots and show "Coming soon".

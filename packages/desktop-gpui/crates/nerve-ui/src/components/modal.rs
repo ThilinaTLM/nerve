@@ -24,7 +24,7 @@ use crate::window_frame::{CornersExt, FrameGeometry};
 actions!(modal, [Cancel, FocusNextInModal, FocusPreviousInModal]);
 
 const KEY_CONTEXT: &str = "Modal";
-pub(crate) const POPOVER_KEY_CONTEXT: &str = "Popover";
+pub(crate) const POPOVER_KEY_CONTEXT: &str = "NervePopover";
 
 /// Escape closes dialogs and popovers; Tab and Shift+Tab cycle within a
 /// dialog.

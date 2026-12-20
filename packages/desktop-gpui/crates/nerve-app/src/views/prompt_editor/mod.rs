@@ -273,6 +273,8 @@ impl PromptEditor {
     ) {
         match event {
             TextAreaEvent::Submit => self.request_submit(cx),
+            // Single-line fields only.
+            TextAreaEvent::SubmitBackward => {}
             TextAreaEvent::Changed => {
                 self.update_highlights(cx);
                 self.update_completion(cx);

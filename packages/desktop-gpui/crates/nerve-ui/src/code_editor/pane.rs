@@ -1,0 +1,570 @@
+//! A [`CodeEditor`] with its floating chrome (docs/ui/floating-toolbars.md):
+//! a top-end toolbar (find, save, wrap, more), the find/replace and go-to-line
+//! panels under it, and notices at the bottom-start. No header or footer rows;
+//! the cursor readout belongs to the shell's status bar.
+
+use gpui::prelude::*;
+use gpui::{
+    Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton,
+    MouseDownEvent, Pixels, Point, Render, Subscription, Window, anchored, deferred, div, px,
+};
+
+use super::{CodeEditor, CodeEditorEvent, EditAction, SyntaxFactory};
+use crate::components::{
+    Button, ButtonStyle, ContextMenu, FloatingLayer, FloatingNotice, FloatingPanel,
+    FloatingPanelSize, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup,
+    FloatingToolbarText, MenuEntry, TextInput,
+};
+use crate::icon::IconName;
+use crate::text_area::{TextArea, TextAreaEvent};
+use crate::{ControlSize, StyledExt};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaneEvent {
+    /// Save (button or Mod+S); the owner writes the file and calls
+    /// [`CodeEditor::mark_saved`].
+    SaveRequested,
+    /// The user asked to reload the file from disk.
+    ReloadRequested,
+}
+
+enum Menu {
+    More(Point<Pixels>),
+    Context(Point<Pixels>),
+}
+
+pub struct CodeEditorPane {
+    editor: Entity<CodeEditor>,
+    find_input: Entity<TextArea>,
+    replace_input: Entity<TextArea>,
+    goto_input: Entity<TextArea>,
+    find_open: bool,
+    replace_open: bool,
+    goto_open: bool,
+    match_case: bool,
+    whole_word: bool,
+    menu: Option<Menu>,
+    menu_focus: FocusHandle,
+    external_change: bool,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<PaneEvent> for CodeEditorPane {}
+
+impl Focusable for CodeEditorPane {
+    fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
+        self.editor.read(cx).focus_handle(cx)
+    }
+}
+
+fn field(placeholder: &'static str, cx: &mut Context<CodeEditorPane>) -> Entity<TextArea> {
+    cx.new(|cx| TextArea::new(cx).single_line(true).placeholder(placeholder))
+}
+
+impl CodeEditorPane {
+    pub fn new(factory: SyntaxFactory, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let editor = cx.new(|cx| CodeEditor::new(factory, window, cx));
+        let find_input = field("Find", cx);
+        let replace_input = field("Replace", cx);
+        let goto_input = field("Line number", cx);
+        let subscriptions = vec![
+            cx.subscribe(
+                &editor,
+                |this, _, event: &CodeEditorEvent, cx| match event {
+                    CodeEditorEvent::SaveRequested => cx.emit(PaneEvent::SaveRequested),
+                    CodeEditorEvent::FindRequested { replace } => this.open_find(*replace, cx),
+                    CodeEditorEvent::GoToLineRequested => this.open_goto(cx),
+                    CodeEditorEvent::Changed | CodeEditorEvent::CursorMoved => cx.notify(),
+                },
+            ),
+            cx.subscribe(&find_input, |this, _, event: &TextAreaEvent, cx| {
+                if matches!(event, TextAreaEvent::Changed) {
+                    this.update_search(true, cx);
+                }
+            }),
+        ];
+        let mut subscriptions = subscriptions;
+        for input in [&find_input, &replace_input, &goto_input] {
+            subscriptions.push(cx.subscribe_in(
+                input,
+                window,
+                |this, field, event: &TextAreaEvent, window, cx| match event {
+                    TextAreaEvent::Submit => this.field_submit(field, false, window, cx),
+                    TextAreaEvent::SubmitBackward => this.field_submit(field, true, window, cx),
+                    _ => {}
+                },
+            ));
+        }
+        Self {
+            editor,
+            find_input,
+            replace_input,
+            goto_input,
+            find_open: false,
+            replace_open: false,
+            goto_open: false,
+            match_case: false,
+            whole_word: false,
+            menu: None,
+            menu_focus: cx.focus_handle(),
+            external_change: false,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    pub fn editor(&self) -> &Entity<CodeEditor> {
+        &self.editor
+    }
+
+    /// Shows or hides the "Changed on disk" notice.
+    pub fn set_external_change(&mut self, changed: bool, cx: &mut Context<Self>) {
+        if self.external_change != changed {
+            self.external_change = changed;
+            cx.notify();
+        }
+    }
+
+    pub fn open_find(&mut self, replace: bool, cx: &mut Context<Self>) {
+        self.goto_open = false;
+        self.find_open = true;
+        self.replace_open = replace || self.replace_open;
+        if let Some(seed) = self.editor.read(cx).selected_single_line(cx) {
+            self.find_input.update(cx, |i, cx| i.set_text(seed, cx));
+        }
+        self.find_input.update(cx, |i, cx| i.select_all_text(cx));
+        self.update_search(false, cx);
+        cx.notify();
+        let focus = self.find_input.read(cx).focus_handle_ref().clone();
+        cx.defer(move |cx| {
+            cx.active_window()
+                .map(|w| w.update(cx, |_, window, cx| window.focus(&focus, cx)).ok());
+        });
+    }
+
+    pub fn open_goto(&mut self, cx: &mut Context<Self>) {
+        self.find_open = false;
+        self.editor.update(cx, |e, cx| e.close_search(cx));
+        self.goto_open = true;
+        self.goto_input.update(cx, |i, cx| i.clear(cx));
+        cx.notify();
+        let focus = self.goto_input.read(cx).focus_handle_ref().clone();
+        cx.defer(move |cx| {
+            cx.active_window()
+                .map(|w| w.update(cx, |_, window, cx| window.focus(&focus, cx)).ok());
+        });
+    }
+
+    fn close_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.find_open {
+            self.editor.update(cx, |e, cx| e.close_search(cx));
+        }
+        self.find_open = false;
+        self.goto_open = false;
+        self.editor.update(cx, |e, cx| e.focus(window, cx));
+        cx.notify();
+    }
+
+    /// `select_first`: jump to the first match at or after the viewport.
+    fn update_search(&mut self, select_first: bool, cx: &mut Context<Self>) {
+        let query = self.find_input.read(cx).text().to_string();
+        let (case, word) = (self.match_case, self.whole_word);
+        self.editor.update(cx, |e, cx| {
+            e.set_search(&query, case, word, cx);
+            if select_first && !query.is_empty() {
+                e.step_search(true, cx);
+            }
+        });
+        cx.notify();
+    }
+
+    fn submit_goto(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.goto_input.read(cx).text().to_string();
+        if let Ok(line) = text.trim().parse::<usize>() {
+            self.editor
+                .update(cx, |e, cx| e.go_to_line(line, window, cx));
+            self.goto_open = false;
+            cx.notify();
+        }
+    }
+
+    /// Enter and Shift+Enter in the panels' fields.
+    fn field_submit(
+        &mut self,
+        field: &Entity<TextArea>,
+        backward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if *field == self.goto_input {
+            if !backward {
+                self.submit_goto(window, cx);
+            }
+        } else if *field == self.replace_input {
+            if !backward {
+                let with = self.replace_input.read(cx).text().to_string();
+                self.editor
+                    .update(cx, |e, cx| e.replace_current(&with, window, cx));
+            }
+        } else {
+            self.editor.update(cx, |e, cx| e.step_search(!backward, cx));
+        }
+    }
+
+    fn toolbar(&self, cx: &mut Context<Self>) -> FloatingToolbar {
+        let dirty = self.editor.read(cx).is_dirty();
+        let wrap = self.editor.read(cx).soft_wrap();
+        let read_only = self.editor.read(cx).is_read_only();
+        let this = cx.entity();
+        let (find, save, more) = (this.clone(), this.clone(), this.clone());
+        let wrap_this = this;
+        FloatingToolbar::new("code-toolbar", "Editor actions")
+            .group(
+                FloatingToolbarGroup::new().child(
+                    FloatingToolbarButton::new("code-find", "Find")
+                        .icon(IconName::Search)
+                        .shortcut(if cfg!(target_os = "macos") {
+                            "⌘F"
+                        } else {
+                            "Ctrl+F"
+                        })
+                        .pressed(self.find_open)
+                        .on_click(move |_, _, cx| find.update(cx, |p, cx| p.open_find(false, cx))),
+                ),
+            )
+            .group(
+                FloatingToolbarGroup::new()
+                    .child(
+                        FloatingToolbarButton::new("code-save", "Save")
+                            .icon(IconName::Save)
+                            .disabled(!dirty || read_only)
+                            .on_click(move |_, _, cx| {
+                                save.update(cx, |_, cx| cx.emit(PaneEvent::SaveRequested))
+                            }),
+                    )
+                    .child(
+                        FloatingToolbarButton::new("code-wrap", "Wrap lines")
+                            .text("Wrap")
+                            .pressed(wrap)
+                            .on_click(move |_, window, cx| {
+                                wrap_this.update(cx, |p, cx| {
+                                    p.editor.update(cx, |e, cx| {
+                                        let wrap = !e.soft_wrap();
+                                        e.set_soft_wrap(wrap, window, cx)
+                                    })
+                                })
+                            }),
+                    )
+                    .child(
+                        FloatingToolbarButton::new("code-more", "More")
+                            .icon(IconName::Ellipsis)
+                            .on_click(move |event, _, cx| {
+                                let at = event.position();
+                                more.update(cx, |p, cx| {
+                                    p.menu = Some(Menu::More(at));
+                                    cx.notify();
+                                })
+                            }),
+                    ),
+            )
+    }
+
+    fn find_panel(&self, cx: &mut Context<Self>) -> FloatingPanel {
+        let (current, total) = self.editor.read(cx).search_counts(cx);
+        let has_query = !self.find_input.read(cx).is_empty();
+        let readout = if !has_query {
+            String::new()
+        } else if total == 0 {
+            "No results".to_string()
+        } else {
+            format!("{current}/{total}")
+        };
+        let this = cx.entity();
+        let (case, word, prev, next, close, all, one, toggle) = (
+            this.clone(),
+            this.clone(),
+            this.clone(),
+            this.clone(),
+            this.clone(),
+            this.clone(),
+            this.clone(),
+            this,
+        );
+        let mut panel = FloatingPanel::new("code-find-panel", "Find and replace")
+            .size(FloatingPanelSize::Large)
+            .child(
+                div()
+                    .h_flex()
+                    .gap_0p5()
+                    .child(
+                        FloatingToolbarButton::new("code-replace-toggle", "Toggle replace")
+                            .icon(if self.replace_open {
+                                IconName::ChevronDown
+                            } else {
+                                IconName::ChevronRight
+                            })
+                            .on_click(move |_, _, cx| {
+                                toggle.update(cx, |p, cx| {
+                                    p.replace_open = !p.replace_open;
+                                    cx.notify()
+                                })
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(TextInput::new(&self.find_input)),
+                    )
+                    .child(FloatingToolbarText::new(readout))
+                    .child(
+                        FloatingToolbarButton::new("code-case", "Match case")
+                            .text("Aa")
+                            .pressed(self.match_case)
+                            .on_click(move |_, _, cx| {
+                                case.update(cx, |p, cx| {
+                                    p.match_case = !p.match_case;
+                                    p.update_search(false, cx)
+                                })
+                            }),
+                    )
+                    .child(
+                        FloatingToolbarButton::new("code-word", "Whole word")
+                            .text("W")
+                            .pressed(self.whole_word)
+                            .on_click(move |_, _, cx| {
+                                word.update(cx, |p, cx| {
+                                    p.whole_word = !p.whole_word;
+                                    p.update_search(false, cx)
+                                })
+                            }),
+                    )
+                    .child(
+                        FloatingToolbarButton::new("code-prev", "Previous match")
+                            .icon(IconName::ArrowUp)
+                            .shortcut("Shift+Enter")
+                            .on_click(move |_, _, cx| {
+                                prev.update(cx, |p, cx| {
+                                    p.editor.update(cx, |e, cx| e.step_search(false, cx))
+                                })
+                            }),
+                    )
+                    .child(
+                        FloatingToolbarButton::new("code-next", "Next match")
+                            .icon(IconName::ArrowDown)
+                            .shortcut("Enter")
+                            .on_click(move |_, _, cx| {
+                                next.update(cx, |p, cx| {
+                                    p.editor.update(cx, |e, cx| e.step_search(true, cx))
+                                })
+                            }),
+                    )
+                    .child(
+                        FloatingToolbarButton::new("code-find-close", "Close")
+                            .icon(IconName::X)
+                            .shortcut("Esc")
+                            .on_click(move |_, window, cx| {
+                                close.update(cx, |p, cx| p.close_panels(window, cx))
+                            }),
+                    ),
+            );
+        if self.replace_open {
+            panel = panel.child(
+                div()
+                    .h_flex()
+                    .gap_0p5()
+                    .pl(px(26.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(TextInput::new(&self.replace_input)),
+                    )
+                    .child(
+                        FloatingToolbarButton::new("code-replace-one", "Replace")
+                            .text("Replace")
+                            .disabled(total == 0)
+                            .on_click(move |_, window, cx| {
+                                one.update(cx, |p, cx| {
+                                    let with = p.replace_input.read(cx).text().to_string();
+                                    p.editor
+                                        .update(cx, |e, cx| e.replace_current(&with, window, cx))
+                                })
+                            }),
+                    )
+                    .child(
+                        FloatingToolbarButton::new("code-replace-all", "Replace all")
+                            .text("All")
+                            .disabled(total == 0)
+                            .on_click(move |_, window, cx| {
+                                all.update(cx, |p, cx| {
+                                    let with = p.replace_input.read(cx).text().to_string();
+                                    p.editor
+                                        .update(cx, |e, cx| e.replace_all(&with, window, cx))
+                                })
+                            }),
+                    ),
+            );
+        }
+        panel
+    }
+
+    fn goto_panel(&self, cx: &mut Context<Self>) -> FloatingPanel {
+        let lines = self.editor.read(cx).cursor_info(cx).lines;
+        let this = cx.entity();
+        FloatingPanel::new("code-goto-panel", "Go to line")
+            .size(FloatingPanelSize::Small)
+            .child(
+                div()
+                    .h_flex()
+                    .gap_0p5()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(TextInput::new(&self.goto_input)),
+                    )
+                    .child(FloatingToolbarText::new(format!("of {lines}")))
+                    .child(
+                        FloatingToolbarButton::new("code-goto-close", "Close")
+                            .icon(IconName::X)
+                            .on_click(move |_, window, cx| {
+                                this.update(cx, |p, cx| p.close_panels(window, cx))
+                            }),
+                    ),
+            )
+    }
+
+    fn menu_entries(&self, cx: &mut Context<Self>) -> Option<(Point<Pixels>, Vec<MenuEntry>)> {
+        let menu = self.menu.as_ref()?;
+        let this = cx.entity();
+        let run = |label: &'static str, f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            let this = this.clone();
+            MenuEntry::item(label, move |window, cx| {
+                this.update(cx, |p, cx| f(p, window, cx))
+            })
+        };
+        let edit = |label: &'static str, action: EditAction| {
+            let this = this.clone();
+            MenuEntry::item(label, move |window, cx| {
+                let editor = this.read(cx).editor.clone();
+                editor.update(cx, |e, cx| e.dispatch_edit(action, window, cx))
+            })
+        };
+        let (at, entries) = match menu {
+            Menu::More(at) => (
+                *at,
+                vec![
+                    run("Go to line", |p, _, cx| p.open_goto(cx)).shortcut(go_to_hint()),
+                    run("Reload from disk", |_, _, cx| {
+                        cx.emit(PaneEvent::ReloadRequested)
+                    }),
+                ],
+            ),
+            Menu::Context(at) => (
+                *at,
+                vec![
+                    edit("Cut", EditAction::Cut),
+                    edit("Copy", EditAction::Copy),
+                    edit("Paste", EditAction::Paste),
+                    edit("Select all", EditAction::SelectAll),
+                    run("Find", |p, _, cx| p.open_find(false, cx)),
+                ],
+            ),
+        };
+        Some((at, entries))
+    }
+}
+
+fn go_to_hint() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "⌘G"
+    } else {
+        "Ctrl+G"
+    }
+}
+
+impl Render for CodeEditorPane {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let dirty = self.editor.read(cx).is_dirty();
+        let mut layer = FloatingLayer::new().top_end(self.toolbar(cx));
+        if self.find_open {
+            layer = layer.top_end(self.find_panel(cx));
+        }
+        if self.goto_open {
+            layer = layer.top_end(self.goto_panel(cx));
+        }
+        if dirty {
+            layer = layer.bottom_start(FloatingNotice::new("code-unsaved", "Unsaved changes"));
+        }
+        if self.external_change {
+            let this = cx.entity();
+            let dismiss = cx.entity();
+            layer = layer.bottom_start(
+                FloatingNotice::new("code-external", "Changed on disk")
+                    .warning()
+                    .action(
+                        Button::new("code-reload", "Reload")
+                            .style(ButtonStyle::Ghost)
+                            .size(ControlSize::Small)
+                            .on_click(move |_, _, cx| {
+                                this.update(cx, |_, cx| cx.emit(PaneEvent::ReloadRequested))
+                            }),
+                    )
+                    .on_dismiss(move |_, _, cx| {
+                        dismiss.update(cx, |p, cx| p.set_external_change(false, cx))
+                    }),
+            );
+        }
+        let menu = self.menu_entries(cx).map(|(at, entries)| {
+            let this = cx.entity();
+            let out = cx.entity();
+            deferred(
+                anchored().position(at).snap_to_window().child(
+                    div()
+                        .track_focus(&self.menu_focus)
+                        .on_mouse_down_out(move |_, _, cx| {
+                            out.update(cx, |p, cx| {
+                                p.menu = None;
+                                cx.notify()
+                            })
+                        })
+                        .child(
+                            ContextMenu::new("code-menu", entries).on_dismiss(move |_, cx| {
+                                this.update(cx, |p, cx| {
+                                    p.menu = None;
+                                    cx.notify()
+                                })
+                            }),
+                        ),
+                ),
+            )
+            .with_priority(1)
+        });
+        let _ = window;
+        let in_panel = self.find_open || self.goto_open;
+        div()
+            .relative()
+            .size_full()
+            .when(in_panel, |el| {
+                el.on_action(
+                    cx.listener(|this, _: &crate::text_area::Escape, window, cx| {
+                        this.close_panels(window, cx)
+                    }),
+                )
+            })
+            .child(
+                div()
+                    .size_full()
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                            this.menu = Some(Menu::Context(event.position));
+                            cx.notify();
+                        }),
+                    )
+                    .child(self.editor.clone()),
+            )
+            .child(layer)
+            .children(menu)
+    }
+}

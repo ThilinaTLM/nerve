@@ -13,6 +13,7 @@ mod actions;
 mod activity;
 mod agent_view;
 mod backend;
+mod code_syntax;
 mod composer;
 mod conversation_list;
 mod desktop_identity;
@@ -190,6 +191,13 @@ fn main() -> Result<()> {
     let args = parse_args()?;
     if std::env::var_os("NERVE_GPUI_MOTION_DEMO").is_some() {
         return dev::motion_demo::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
+    if let Some(path) = std::env::var_os("NERVE_GPUI_EDITOR_PREVIEW") {
+        return dev::editor_preview::run(
+            PathBuf::from(path),
+            args.theme.unwrap_or(ThemeId::NerveDark),
+            args.size,
+        );
     }
     if std::env::var_os("NERVE_GPUI_TREE_PREVIEW").is_some() {
         return dev::tree_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);

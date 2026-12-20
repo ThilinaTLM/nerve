@@ -158,6 +158,8 @@ pub enum TextAreaEvent {
     /// Enter was pressed while `submit_on_enter` is set (or in single-line
     /// mode), or Mod+Enter was pressed.
     Submit,
+    /// Shift+Enter in a single-line field (which has no newline to insert).
+    SubmitBackward,
     /// The caret moved (by typing, editing, the keyboard or the mouse).
     CursorMoved,
     /// A navigation key while [`TextArea::set_intercept_navigation`] is on;
@@ -697,7 +699,9 @@ impl TextArea {
     }
 
     fn newline(&mut self, _: &Newline, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.single_line {
+        if self.single_line {
+            cx.emit(TextAreaEvent::SubmitBackward);
+        } else {
             self.replace(self.selected_range.clone(), "\n", Edit::Other, cx);
         }
     }
