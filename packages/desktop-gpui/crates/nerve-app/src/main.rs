@@ -16,8 +16,12 @@ mod backend;
 mod composer;
 mod conversation_list;
 mod dev;
+mod diff_view;
 mod files;
 mod git;
+mod git_diff;
+mod git_ui;
+mod github;
 mod launch_output;
 mod launches;
 mod local_storage;
@@ -26,6 +30,8 @@ mod mermaid;
 mod notifications;
 mod panels;
 mod projects;
+mod relative_time;
+mod sections_storage;
 mod shell;
 mod store;
 mod tabs;
@@ -186,6 +192,9 @@ fn main() -> Result<()> {
     }
     if std::env::var_os("NERVE_GPUI_TREE_PREVIEW").is_some() {
         return dev::tree_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
+    if std::env::var_os("NERVE_GPUI_SECTIONS_PREVIEW").is_some() {
+        return dev::sections_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
     }
     if std::env::var_os("NERVE_GPUI_ISLAND_PREVIEW").is_some() {
         return dev::island_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);

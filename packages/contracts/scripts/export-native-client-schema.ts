@@ -34,6 +34,18 @@ import { compactionOperationSchema } from "../src/domains/core/compaction-operat
 import { modelInfoSchema } from "../src/domains/models/models.js";
 import { subscriptionUsageSchema } from "../src/domains/usage/usage.js";
 import { gitWorkspaceChangedEventSchema } from "../src/domains/git/git-workspace.js";
+import { githubPrChangedEventSchema } from "../src/domains/git/events.js";
+import {
+  githubChecksSummarySchema,
+  githubPrCommitSchema,
+  githubPrConversationSchema,
+  githubPrCoreSchema,
+  githubPrFileDiffResponseSchema,
+  githubPrFileSchema,
+  githubPrOverviewSchema,
+  githubPrSchema,
+  githubPrSnapshotSchema,
+} from "../src/domains/git/git.js";
 import { filesystemProjectChangedEventSchema } from "../src/domains/filesystem/events.js";
 import { statusResponseSchema } from "../src/domains/status/status.js";
 import { toolCallSchema } from "../src/domains/core/tool-call.js";
@@ -156,6 +168,35 @@ const operations = [
   "git.file.unstage",
   "git.file.discard",
   "git.file.diff.get",
+  // Branch picker
+  "git.branches.list",
+  "git.branch.create",
+  "git.branch.switch",
+  "git.branch.delete",
+  // Pull Requests panel and pull request tabs
+  "github.pr.snapshot.get",
+  "github.pr.watch.sync",
+  "github.pr.watch.clear",
+  "github.pr.refresh",
+  "github.pr.initial.get",
+  "github.pr.core.get",
+  "github.pr.conversation.get",
+  "github.pr.overview.get",
+  "github.pr.commits.get",
+  "github.pr.checks.get",
+  "github.pr.files.get",
+  "github.pr.file.diff.get",
+  "github.pr.merge",
+  "git.operation.start",
+  "git.worktree.remove",
+  // Git panel
+  "git.repo.detail.get",
+  "git.operation.cancel",
+  "git.operation.bulk.start",
+  "git.stash.create",
+  "git.stash.apply",
+  "git.stash.drop",
+  "git.worktree.create",
   // Launches panel: runs, saved definitions, folders and their placement
   "launch.startDefinition",
   "launch.cancel",
@@ -194,6 +235,7 @@ const workbenchNotifications: Record<string, z.ZodType> = {
   "usage.subscription.updated": subscriptionUsageSchema,
   "git.workspace.changed": gitWorkspaceChangedEventSchema,
   "filesystem.project.changed": filesystemProjectChangedEventSchema,
+  "github.pr.changed": githubPrChangedEventSchema,
 };
 
 const named: Record<string, z.ZodType> = {
@@ -224,6 +266,16 @@ const named: Record<string, z.ZodType> = {
   AsyncBash: asyncBashSchema,
   CompactionOperation: compactionOperationSchema,
   ModelInfo: modelInfoSchema,
+  // Pull requests: shared by the snapshot, the tabs and the card
+  GithubPr: githubPrSchema,
+  GithubChecksSummary: githubChecksSummarySchema,
+  GithubPrCore: githubPrCoreSchema,
+  GithubPrConversation: githubPrConversationSchema,
+  GithubPrOverview: githubPrOverviewSchema,
+  GithubPrCommit: githubPrCommitSchema,
+  GithubPrFile: githubPrFileSchema,
+  GithubPrFileDiff: githubPrFileDiffResponseSchema,
+  GithubPrSnapshot: githubPrSnapshotSchema,
   Activity: activitySchema,
   // `GET /api/client-config`'s `status` (the status bar's daemon popover)
   StatusResponse: statusResponseSchema,

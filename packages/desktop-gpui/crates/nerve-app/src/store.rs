@@ -45,6 +45,7 @@ use crate::composer::state::Target;
 use crate::dev::frame_stats::LoadTiming;
 use crate::files::FilesModel;
 use crate::git::GitWorkspace;
+use crate::github::PrModel;
 use crate::launches::LaunchModel;
 use crate::local_storage::LocalStorage;
 use crate::tabs::{DraftId, DraftTab, SavedTabs, TabKey, Tabs};
@@ -110,6 +111,8 @@ pub struct Store {
     pub workbench: Client,
     /// The selected project's git snapshot (status bar, Git Changes).
     pub git: Entity<GitWorkspace>,
+    /// Each GitHub repository's pull requests (Pull Requests panel, PR tabs).
+    pub prs: Entity<PrModel>,
     /// Runs and saved launches (status bar, Launches panel, launch output).
     pub launches: Entity<LaunchModel>,
     /// The selected project's directory cache and file operations.
@@ -147,6 +150,8 @@ pub enum StoreEvent {
 }
 
 impl EventEmitter<StoreEvent> for Store {}
+/// Client-side notices for the header notifications ([`Store::notify`]).
+impl EventEmitter<crate::notifications::LocalNotice> for Store {}
 
 /// The conversation channel and the daemon's address, for views that fetch
 /// on demand (tool call details, result images) without holding the store.
@@ -278,6 +283,7 @@ impl Store {
         let store = cx.entity();
         let git = cx.new(|cx| GitWorkspace::new(&store, workbench.clone(), cx));
         let files = cx.new(|cx| FilesModel::new(&store, &git, workbench.clone(), cx));
+        let prs = cx.new(|cx| PrModel::new(&store, &git, workbench.clone(), cx));
         let launches = cx.new(|cx| LaunchModel::new(&store, workbench.clone(), cx));
         Self {
             client,
@@ -302,6 +308,7 @@ impl Store {
             ever_connected: false,
             workbench,
             git,
+            prs,
             launches,
             files,
             _lifecycle_poll: Self::poll_lifecycle(target.clone(), cx),
@@ -422,6 +429,21 @@ impl Store {
 
     fn push_log(&mut self, kind: &'static str, text: impl Into<String>) {
         log::debug!("{kind}: {}", text.into());
+    }
+
+    /// Posts a transient notice to the header notifications (not persisted).
+    pub fn notify(
+        &mut self,
+        level: crate::notifications::Level,
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.emit(crate::notifications::LocalNotice {
+            level,
+            title: title.into(),
+            detail: detail.into(),
+        });
     }
 
     pub fn project(&self, id: &str) -> Option<&Project> {
@@ -911,7 +933,10 @@ impl Store {
                     cx.notify();
                 }
             }
-            TabKey::Diagram(_) | TabKey::LaunchOutput(_) => {
+            TabKey::Diagram(_)
+            | TabKey::LaunchOutput(_)
+            | TabKey::GitDiff(_)
+            | TabKey::PullRequest(_) => {
                 if self.tabs.close(key).is_some() {
                     self.mark_active_seen();
                     self.persist_tabs(cx);
@@ -1081,6 +1106,27 @@ impl Store {
         self.mark_active_seen();
         self.persist_tabs(cx);
         self.subscribe(cx);
+        cx.notify();
+    }
+
+    /// Opens a pull request in a centre tab of the current project, or
+    /// activates its tab.
+    pub fn open_pull_request(&mut self, repo: &str, number: u64, cx: &mut Context<Self>) {
+        self.tabs.open_pull_request(crate::tabs::PullRequestTab {
+            repo: repo.to_string(),
+            number,
+        });
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.notify();
+    }
+
+    /// Opens a file's diff in a centre tab of the current project, or
+    /// activates its tab.
+    pub fn open_git_diff(&mut self, diff: crate::git_diff::GitDiffTab, cx: &mut Context<Self>) {
+        self.tabs.open_git_diff(diff);
+        self.mark_active_seen();
+        self.persist_tabs(cx);
         cx.notify();
     }
 
@@ -1266,7 +1312,13 @@ impl Store {
         let (existing, draft) = match self.tabs.active() {
             Some(TabKey::Conversation(id)) => (Some(id.clone()), None),
             Some(TabKey::Draft(id)) => (None, self.tabs.draft(id).cloned()),
-            Some(TabKey::Diagram(_) | TabKey::LaunchOutput(_)) | None => return false,
+            Some(
+                TabKey::Diagram(_)
+                | TabKey::LaunchOutput(_)
+                | TabKey::GitDiff(_)
+                | TabKey::PullRequest(_),
+            )
+            | None => return false,
         };
         if existing.is_none() && draft.is_none() {
             return false;

@@ -139,11 +139,7 @@ fn a_clean_tree_keeps_both_sections_empty() {
 
 #[test]
 fn several_repositories_get_headers_and_clean_ones_no_sections() {
-    let repos = repo_list(
-        vec!["web".to_string(), ".".to_string(), "api".to_string()],
-        &[],
-    );
-    assert_eq!(repos, [".", "api", "web"]);
+    let repos: Vec<String> = [".", "api", "web"].map(String::from).to_vec();
     let changes = vec![change("api", "api/x.rs", ' ', 'M')];
     let layout = layout(&repos, &changes, ViewMode::Flat);
     assert_eq!(names(&layout.levels[0]), ["project root", "api", "web"]);
@@ -297,6 +293,7 @@ fn a_file_menu_offers_its_section_action_and_path_actions() {
         [
             MenuKind::Unstage,
             MenuKind::Discard,
+            MenuKind::Stash,
             MenuKind::Mention,
             MenuKind::CopyPath,
             MenuKind::CopyRelativePath,
@@ -321,6 +318,10 @@ fn a_section_menu_acts_on_everything_and_has_no_paths() {
             MenuItem::Action {
                 kind: MenuKind::Discard,
                 label: "Discard all".into()
+            },
+            MenuItem::Action {
+                kind: MenuKind::Stash,
+                label: "Stash all".into()
             },
         ]
     );

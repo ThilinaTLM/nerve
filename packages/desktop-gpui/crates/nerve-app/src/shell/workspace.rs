@@ -18,6 +18,7 @@ use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
 use crate::actions::*;
 use crate::activity::Indicator;
+use crate::git_diff::GitDiffPane;
 use crate::launch_output::{LaunchOutputPane, status::status_glyph};
 use crate::mermaid::{MermaidCanvas, OpenInTab};
 use crate::panels::{
@@ -33,6 +34,7 @@ use crate::tabs::{DraftTab, Tab, TabKey};
 use crate::views::composer::Composer;
 use crate::views::launchpad::Launchpad;
 use crate::views::notifications::Notifications;
+use crate::views::pull_request::PullRequestPane;
 use crate::views::transcript::TranscriptView;
 
 /// A panel being dragged by its rail tab.
@@ -102,6 +104,10 @@ pub struct Workspace {
     thread_views: HashMap<String, Entity<TranscriptView>>,
     /// The output of the open launch tabs, by launch entry.
     launch_panes: HashMap<String, Entity<LaunchOutputPane>>,
+    /// The open git diff tabs, by tab id.
+    diff_panes: HashMap<String, Entity<GitDiffPane>>,
+    /// The open pull request tabs, by tab id.
+    pr_panes: HashMap<String, Entity<PullRequestPane>>,
     pub(super) composer: Entity<Composer>,
     /// The empty states: the launchpad, and a draft's hero.
     launchpad: Entity<Launchpad>,
@@ -130,7 +136,7 @@ impl Workspace {
             Box::new(cx.new(|_| SearchPanel)),
             Box::new(cx.new(|cx| LaunchesPanel::new(store.clone(), cx))),
             Box::new(cx.new(|cx| GitPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|_| PullRequestsPanel)),
+            Box::new(cx.new(|cx| PullRequestsPanel::new(store.clone(), cx))),
             Box::new(cx.new(|_| NotesPanel)),
         ];
         let mut layout = Layout::load(cx);
@@ -184,6 +190,8 @@ impl Workspace {
             shown_panels: Vec::new(),
             thread_views: HashMap::new(),
             launch_panes: HashMap::new(),
+            diff_panes: HashMap::new(),
+            pr_panes: HashMap::new(),
             composer,
             launchpad,
             menu: None,
@@ -211,6 +219,8 @@ impl Workspace {
                 .or_insert_with(|| cx.new(|cx| TranscriptView::new(thread, window, cx)));
         }
         self.sync_launch_panes(cx);
+        self.sync_diff_panes(cx);
+        self.sync_pr_panes(cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
             .store
@@ -252,6 +262,85 @@ impl Workspace {
             }
             let is_active = active.as_deref() == Some(id.as_str());
             self.launch_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
+    }
+
+    /// One pane per open pull request tab; only the active tab's loads.
+    fn sync_pr_panes(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let (project, open, active) = {
+            let s = store.read(cx);
+            let open: Vec<_> = s
+                .tabs
+                .items()
+                .iter()
+                .filter_map(|t| match t {
+                    Tab::PullRequest(pr) => Some(pr.clone()),
+                    _ => None,
+                })
+                .collect();
+            (
+                s.selected_project.clone(),
+                open,
+                s.tabs.active_pull_request(),
+            )
+        };
+        let Some(project) = project else {
+            self.pr_panes.clear();
+            return;
+        };
+        let ids: Vec<String> = open.iter().map(|p| p.id()).collect();
+        self.pr_panes
+            .retain(|id, pane| ids.contains(id) && pane.read(cx).project() == project);
+        for pr in open {
+            let id = pr.id();
+            if !self.pr_panes.contains_key(&id) {
+                let (project, store) = (project.clone(), store.clone());
+                let pane = cx.new(|cx| PullRequestPane::new(pr.clone(), project, store, cx));
+                cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                self.pr_panes.insert(id.clone(), pane);
+            }
+            let is_active = active.as_ref() == Some(&(pr.repo.clone(), pr.number));
+            self.pr_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
+    }
+
+    /// One pane per open git diff tab; only the active tab's loads.
+    fn sync_diff_panes(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let (project, open, active) = {
+            let s = store.read(cx);
+            let open: Vec<_> = s
+                .tabs
+                .items()
+                .iter()
+                .filter_map(|t| match t {
+                    Tab::GitDiff(d) => Some(d.clone()),
+                    _ => None,
+                })
+                .collect();
+            (
+                s.selected_project.clone(),
+                open,
+                s.tabs.active_git_diff().map(|d| d.id()),
+            )
+        };
+        let Some(project) = project else {
+            self.diff_panes.clear();
+            return;
+        };
+        let ids: Vec<String> = open.iter().map(|d| d.id()).collect();
+        self.diff_panes
+            .retain(|id, pane| ids.contains(id) && pane.read(cx).project() == project);
+        for diff in open {
+            let id = diff.id();
+            if !self.diff_panes.contains_key(&id) {
+                let (project, store) = (project.clone(), store.clone());
+                let pane = cx.new(|cx| GitDiffPane::new(diff, project, store, cx));
+                self.diff_panes.insert(id.clone(), pane);
+            }
+            let is_active = active.as_deref() == Some(id.as_str());
+            self.diff_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
         }
     }
 
@@ -660,6 +749,29 @@ impl Workspace {
                     icon: Some(IconName::Network),
                     glyph: None,
                 },
+                Tab::GitDiff(diff) => CentreTab {
+                    key: tab.key(),
+                    title: diff.file_name().to_string().into(),
+                    indicator: Indicator::Idle,
+                    tooltip: Some(diff.tooltip().into()),
+                    unsaved: false,
+                    icon: Some(IconName::Diff),
+                    glyph: None,
+                },
+                Tab::PullRequest(pr) => {
+                    let summary = store.prs.read(cx).pr(&pr.repo, pr.number);
+                    CentreTab {
+                        key: tab.key(),
+                        title: summary
+                            .map_or_else(|| format!("#{}", pr.number), |s| s.title.clone())
+                            .into(),
+                        indicator: Indicator::Idle,
+                        tooltip: summary.map(|s| format!("#{} {}", s.number, s.title).into()),
+                        unsaved: false,
+                        icon: Some(IconName::GitPullRequest),
+                        glyph: None,
+                    }
+                }
                 Tab::LaunchOutput(launch) => {
                     let facts = self
                         .launch_panes
@@ -825,7 +937,22 @@ impl Workspace {
             .active_launch_output()
             .and_then(|tab| self.launch_panes.get(&tab.id).cloned());
         let on_launch = store.tabs.active_launch_output().is_some();
-        let content = if let Some(pane) = launch {
+        let git_diff = store
+            .tabs
+            .active_git_diff()
+            .and_then(|tab| self.diff_panes.get(&tab.id()).cloned());
+        let on_git_diff = store.tabs.active_git_diff().is_some();
+        let pull_request = store.tabs.active_pull_request().and_then(|(repo, number)| {
+            self.pr_panes
+                .get(&crate::tabs::PullRequestTab { repo, number }.id())
+                .cloned()
+        });
+        let on_pull_request = store.tabs.active_pull_request().is_some();
+        let content = if let Some(pane) = pull_request {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(pane) = git_diff {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(pane) = launch {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(diagram) = diagram {
             div()
@@ -856,7 +983,8 @@ impl Workspace {
                 None => div().flex_1().into_any_element(),
             }
         };
-        let show_composer = !no_tabs && !on_diagram && !on_launch;
+        let show_composer =
+            !no_tabs && !on_diagram && !on_launch && !on_git_diff && !on_pull_request;
         v_flex().flex_1().min_w_0().h_full().child(
             v_flex()
                 .flex_1()

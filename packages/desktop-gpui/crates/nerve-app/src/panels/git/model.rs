@@ -227,23 +227,6 @@ impl ViewMode {
     }
 }
 
-/// The repositories to list: those discovered plus any a change names, the
-/// root one first.
-pub fn repo_list(discovered: impl IntoIterator<Item = String>, changes: &[Change]) -> Vec<String> {
-    let mut repos: Vec<String> = discovered.into_iter().collect();
-    for change in changes {
-        if !repos.contains(&change.repo) {
-            repos.push(change.repo.clone());
-        }
-    }
-    if repos.is_empty() {
-        repos.push(".".to_string());
-    }
-    repos.sort_by_key(|r| (r != ".", r.to_lowercase()));
-    repos.dedup();
-    repos
-}
-
 /// The children of one parent, to hand to `TreeModel::set_children`.
 pub struct Level {
     pub parent: Option<GitKey>,
@@ -648,6 +631,7 @@ pub enum MenuKind {
     Stage,
     Unstage,
     Discard,
+    Stash,
     Mention,
     CopyPath,
     CopyRelativePath,
@@ -701,6 +685,13 @@ pub fn menu_items(keys: &[GitKey], entries: &[Entry]) -> Vec<MenuItem> {
     }
     if !entries.is_empty() {
         items.push(action(MenuKind::Discard, "Discard"));
+    }
+    // Stashing takes one row's changes: a section, a folder or a file.
+    if let [key] = keys
+        && key.area().is_some()
+        && !entries.is_empty()
+    {
+        items.push(action(MenuKind::Stash, "Stash"));
     }
     let paths = key_paths(keys);
     let group = |items: &mut Vec<MenuItem>, more: Vec<MenuItem>| {

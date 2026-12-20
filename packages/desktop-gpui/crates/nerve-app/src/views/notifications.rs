@@ -18,13 +18,17 @@ use nerve_client::contracts::{
 use nerve_ui::prelude::*;
 
 use crate::notifications::{
-    self, Action, Child, ChildStatus, Kind, NotificationItem, Source, notification_time,
+    self, Action, Child, ChildStatus, Kind, LocalNotice, NotificationItem, Source,
+    notification_time,
 };
 use crate::store::{Store, StoreEvent};
 
 pub struct Notifications {
     store: Entity<Store>,
     activities: Vec<Activity>,
+    /// Client-side notices, newest last: (serial, notice, time).
+    local: Vec<(u64, LocalNotice, i64)>,
+    local_serial: u64,
     read_ids: HashSet<String>,
     /// The first daemon snapshot counts as already seen.
     loaded: bool,
@@ -40,6 +44,15 @@ impl Notifications {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
         let subscriptions = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
+            cx.subscribe(&store, |this, _, notice: &LocalNotice, cx| {
+                this.local_serial += 1;
+                this.local.push((
+                    this.local_serial,
+                    notice.clone(),
+                    crate::relative_time::now_ms(),
+                ));
+                cx.notify();
+            }),
             cx.subscribe(&store, |this, _, event, cx| match event {
                 StoreEvent::WorkbenchConnected => this.load(cx),
                 StoreEvent::WorkbenchNotice { event_type, data }
@@ -56,6 +69,8 @@ impl Notifications {
         let mut this = Self {
             store,
             activities: Vec::new(),
+            local: Vec::new(),
+            local_serial: 0,
             read_ids: HashSet::new(),
             loaded: false,
             open: false,
@@ -132,13 +147,19 @@ impl Notifications {
             .iter()
             .map(|p| (p.id.clone(), p.name.clone()))
             .collect();
-        notifications::build(&notifications::Input {
+        let mut items = notifications::build(&notifications::Input {
             activities: &self.activities,
             conversations: &conversations,
             project_names: &project_names,
             active_project_id: store.selected_project.as_deref(),
             read_ids: &self.read_ids,
-        })
+        });
+        items.extend(self.local.iter().map(|(serial, notice, at)| {
+            let id = format!("{}{serial}", notifications::LOCAL_PREFIX);
+            notice.item(*serial, *at, !self.read_ids.contains(&id))
+        }));
+        items.sort_by(|a, b| a.rank().cmp(&b.rank()).then(b.at_ms.cmp(&a.at_ms)));
+        items
     }
 
     fn mark_visible_read(&mut self, cx: &gpui::App) {
@@ -216,6 +237,13 @@ impl Notifications {
     }
 
     fn dismiss(&mut self, item: &NotificationItem, cx: &mut Context<Self>) {
+        if item.id.starts_with(notifications::LOCAL_PREFIX) {
+            self.local.retain(|(serial, ..)| {
+                format!("{}{serial}", notifications::LOCAL_PREFIX) != item.id
+            });
+            cx.notify();
+            return;
+        }
         if item.conversation_id.is_some() || !item.is_activity() {
             // A conversation entry has nothing to dismiss on the daemon.
             self.read_ids.insert(item.id.clone());
@@ -247,6 +275,7 @@ impl Notifications {
     }
 
     fn clear(&mut self, cx: &mut Context<Self>) {
+        self.local.clear();
         let workbench = self.store.read(cx).workbench.clone();
         let task = cx.spawn(async move |this, cx| {
             let result = workbench

@@ -576,7 +576,12 @@ impl LaunchesPanel {
                     let shared = self.shared.borrow();
                     launch_step_target(&shared.nodes, &entry, step == menu::Step::Up).and_then(
                         |(target, zone)| {
-                            plan_launch_moves(&shared.nodes, std::slice::from_ref(&entry), Some(&target), zone)
+                            plan_launch_moves(
+                                &shared.nodes,
+                                std::slice::from_ref(&entry),
+                                Some(&target),
+                                zone,
+                            )
                         },
                     )
                 };

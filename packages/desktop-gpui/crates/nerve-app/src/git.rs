@@ -111,6 +111,32 @@ impl GitWorkspace {
         }));
     }
 
+    /// "May select soon" (hover, focus): asks the daemon to warm `repo`'s
+    /// detail at low priority.
+    pub fn hint(&mut self, repo: String, cx: &mut Context<Self>) {
+        let Some(project_id) = self.project.clone() else {
+            return;
+        };
+        let workbench = self.workbench.clone();
+        cx.spawn(async move |_, _| {
+            let params = GitWorkspaceWatchSyncParams {
+                project_id,
+                visible: true,
+                detail: Vec::new(),
+                hint: Some(repo),
+            };
+            if let Err(e) = workbench.request::<GitWorkspaceWatchSync>(&params).await {
+                log::debug!("git.workspace.watch.sync (hint): {e}");
+            }
+        })
+        .detach();
+    }
+
+    /// Reads the snapshot again (after a mutation of the repository).
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.read(cx);
+    }
+
     fn read(&mut self, cx: &mut Context<Self>) {
         let Some(project_id) = self.project.clone() else {
             return;

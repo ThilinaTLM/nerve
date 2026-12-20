@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::git_diff::GitDiffTab;
+
 /// A locally generated id of a draft; the daemon never sees it.
 pub type DraftId = String;
 
@@ -61,6 +63,20 @@ pub struct LaunchOutputTab {
     pub run_id: Option<String>,
 }
 
+/// A pull request's tab: its conversation, commits, checks and files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestTab {
+    /// The repository's path in the project.
+    pub repo: String,
+    pub number: u64,
+}
+
+impl PullRequestTab {
+    pub fn id(&self) -> String {
+        format!("pr:{}:{}", self.repo, self.number)
+    }
+}
+
 /// A centre tab. A kind of tab with its own output view (a background
 /// command's, `docs/proposals/native-command-tabs.md`) joins here as one more
 /// variant, with its [`TabKey`] and [`SavedTab`] twins; the strip
@@ -72,6 +88,8 @@ pub enum Tab {
     Draft(DraftTab),
     Diagram(DiagramTab),
     LaunchOutput(LaunchOutputTab),
+    GitDiff(GitDiffTab),
+    PullRequest(PullRequestTab),
 }
 
 /// Identifies a tab.
@@ -82,6 +100,10 @@ pub enum TabKey {
     Diagram(String),
     /// A launch entry id.
     LaunchOutput(String),
+    /// See [`GitDiffTab::id`].
+    GitDiff(String),
+    /// See [`PullRequestTab::id`].
+    PullRequest(String),
 }
 
 impl TabKey {
@@ -91,7 +113,9 @@ impl TabKey {
             TabKey::Conversation(id)
             | TabKey::Draft(id)
             | TabKey::Diagram(id)
-            | TabKey::LaunchOutput(id) => id,
+            | TabKey::LaunchOutput(id)
+            | TabKey::GitDiff(id)
+            | TabKey::PullRequest(id) => id,
         }
     }
 }
@@ -103,6 +127,8 @@ impl Tab {
             Tab::Draft(draft) => TabKey::Draft(draft.id.clone()),
             Tab::Diagram(diagram) => TabKey::Diagram(diagram.id.clone()),
             Tab::LaunchOutput(launch) => TabKey::LaunchOutput(launch.id.clone()),
+            Tab::GitDiff(diff) => TabKey::GitDiff(diff.id()),
+            Tab::PullRequest(pr) => TabKey::PullRequest(pr.id()),
         }
     }
 }
@@ -179,6 +205,22 @@ impl Session {
         self.activate(key);
     }
 
+    fn open_pull_request(&mut self, pr: PullRequestTab) {
+        let key = TabKey::PullRequest(pr.id());
+        if self.position(&key).is_none() {
+            self.items.push(Tab::PullRequest(pr));
+        }
+        self.activate(key);
+    }
+
+    fn open_git_diff(&mut self, diff: GitDiffTab) {
+        let key = TabKey::GitDiff(diff.id());
+        if self.position(&key).is_none() {
+            self.items.push(Tab::GitDiff(diff));
+        }
+        self.activate(key);
+    }
+
     fn close(&mut self, key: &TabKey) -> Option<Tab> {
         let ix = self.position(key)?;
         let tab = self.items.remove(ix);
@@ -250,6 +292,15 @@ pub enum SavedTab {
     LaunchOutput {
         id: String,
     },
+    GitDiff {
+        repo: String,
+        path: String,
+        staged: bool,
+    },
+    PullRequest {
+        repo: String,
+        number: u64,
+    },
 }
 
 impl SavedTab {
@@ -259,6 +310,21 @@ impl SavedTab {
             SavedTab::Draft { id, .. } => TabKey::Draft(id.clone()),
             SavedTab::Diagram { id, .. } => TabKey::Diagram(id.clone()),
             SavedTab::LaunchOutput { id } => TabKey::LaunchOutput(id.clone()),
+            SavedTab::PullRequest { repo, number } => TabKey::PullRequest(
+                PullRequestTab {
+                    repo: repo.clone(),
+                    number: *number,
+                }
+                .id(),
+            ),
+            SavedTab::GitDiff { repo, path, staged } => TabKey::GitDiff(
+                GitDiffTab {
+                    repo: repo.clone(),
+                    path: path.clone(),
+                    staged: *staged,
+                }
+                .id(),
+            ),
         }
     }
 }
@@ -343,7 +409,11 @@ impl Tabs {
                 .iter()
                 .filter_map(|t| match t {
                     Tab::Conversation(id) => Some(id.clone()),
-                    Tab::Draft(_) | Tab::Diagram(_) | Tab::LaunchOutput(_) => None,
+                    Tab::Draft(_)
+                    | Tab::Diagram(_)
+                    | Tab::LaunchOutput(_)
+                    | Tab::GitDiff(_)
+                    | Tab::PullRequest(_) => None,
                 })
                 .collect()
         })
@@ -377,6 +447,12 @@ impl Tabs {
         self.session_mut().open_launch_output(id, run_id);
     }
 
+    /// Opens a file's diff in the current project (unless already open) and
+    /// activates it.
+    pub fn open_git_diff(&mut self, diff: GitDiffTab) {
+        self.session_mut().open_git_diff(diff);
+    }
+
     /// The launch tab of entry `id`, in any project.
     pub fn launch_output(&self, id: &str) -> Option<&LaunchOutputTab> {
         self.sessions.values().find_map(|s| {
@@ -393,6 +469,45 @@ impl Tabs {
             TabKey::LaunchOutput(id) => self.launch_output(id),
             _ => None,
         }
+    }
+
+    /// Opens a pull request in the current project (unless already open)
+    /// and activates it.
+    pub fn open_pull_request(&mut self, pr: PullRequestTab) {
+        self.session_mut().open_pull_request(pr);
+    }
+
+    /// The pull requests open in the current project: (repo, number).
+    pub fn pull_requests(&self) -> Vec<(String, u64)> {
+        self.items()
+            .iter()
+            .filter_map(|t| match t {
+                Tab::PullRequest(pr) => Some((pr.repo.clone(), pr.number)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The active tab's pull request, if it is one.
+    pub fn active_pull_request(&self) -> Option<(String, u64)> {
+        let TabKey::PullRequest(id) = self.active()? else {
+            return None;
+        };
+        self.items().iter().find_map(|t| match t {
+            Tab::PullRequest(pr) if &pr.id() == id => Some((pr.repo.clone(), pr.number)),
+            _ => None,
+        })
+    }
+
+    /// The active tab's git diff, if it is one.
+    pub fn active_git_diff(&self) -> Option<&GitDiffTab> {
+        let TabKey::GitDiff(id) = self.active()? else {
+            return None;
+        };
+        self.session()?.items.iter().find_map(|t| match t {
+            Tab::GitDiff(d) if &d.id() == id => Some(d),
+            _ => None,
+        })
     }
 
     /// Makes the launch tab of entry `id` show `run_id`.
@@ -506,6 +621,15 @@ impl Tabs {
                             source: d.source.clone(),
                         },
                         Tab::LaunchOutput(l) => SavedTab::LaunchOutput { id: l.id.clone() },
+                        Tab::PullRequest(pr) => SavedTab::PullRequest {
+                            repo: pr.repo.clone(),
+                            number: pr.number,
+                        },
+                        Tab::GitDiff(d) => SavedTab::GitDiff {
+                            repo: d.repo.clone(),
+                            path: d.path.clone(),
+                            staged: d.staged,
+                        },
                     })
                     .collect();
                 let saved = SavedSession {
@@ -540,7 +664,10 @@ impl Tabs {
                     SavedTab::Draft { id, .. } => has_draft(id),
                     // A launch entry that is gone closes its tab once the
                     // runs are known (`launch_output::LaunchOutputPane`).
-                    SavedTab::Diagram { .. } | SavedTab::LaunchOutput { .. } => true,
+                    SavedTab::Diagram { .. }
+                    | SavedTab::LaunchOutput { .. }
+                    | SavedTab::GitDiff { .. }
+                    | SavedTab::PullRequest { .. } => true,
                 })
                 .collect();
             let mut seen = HashSet::new();
@@ -564,6 +691,15 @@ impl Tabs {
                     SavedTab::LaunchOutput { id } => Tab::LaunchOutput(LaunchOutputTab {
                         id: id.clone(),
                         run_id: None,
+                    }),
+                    SavedTab::PullRequest { repo, number } => Tab::PullRequest(PullRequestTab {
+                        repo: repo.clone(),
+                        number: *number,
+                    }),
+                    SavedTab::GitDiff { repo, path, staged } => Tab::GitDiff(GitDiffTab {
+                        repo: repo.clone(),
+                        path: path.clone(),
+                        staged: *staged,
                     }),
                 });
             }

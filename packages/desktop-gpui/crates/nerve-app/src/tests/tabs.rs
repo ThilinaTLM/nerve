@@ -271,3 +271,46 @@ fn launch_tabs_close_and_persist_without_their_run() {
     assert!(restored.close(&launch("e1")).is_some());
     assert_eq!(restored.active(), Some(&conv("c1")));
 }
+
+#[test]
+fn a_git_diff_opens_once_per_file_and_area_and_survives_a_restore() {
+    let diff = |staged| GitDiffTab {
+        repo: ".".into(),
+        path: "src/a.rs".into(),
+        staged,
+    };
+    let mut tabs = new();
+    tabs.open_git_diff(diff(false));
+    tabs.open_git_diff(diff(true));
+    tabs.open_git_diff(diff(false));
+    assert_eq!(tabs.items().len(), 2);
+    assert_eq!(tabs.active_git_diff(), Some(&diff(false)));
+    let mut restored = Tabs::default();
+    restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(keys(&restored), keys(&tabs));
+    assert_eq!(restored.active_git_diff(), Some(&diff(false)));
+}
+
+#[test]
+fn a_pull_request_opens_once_and_survives_a_restore() {
+    let pr = |repo: &str, number| PullRequestTab {
+        repo: repo.into(),
+        number,
+    };
+    let mut tabs = new();
+    tabs.open_pull_request(pr(".", 7));
+    tabs.open_pull_request(pr("wt", 7));
+    tabs.open_pull_request(pr(".", 7));
+    assert_eq!(tabs.items().len(), 2);
+    assert_eq!(tabs.active_pull_request(), Some((".".to_string(), 7)));
+    assert_eq!(
+        tabs.pull_requests(),
+        [(".".to_string(), 7), ("wt".to_string(), 7)]
+    );
+    let mut restored = Tabs::default();
+    restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(keys(&restored), keys(&tabs));
+    assert_eq!(restored.active_pull_request(), Some((".".to_string(), 7)));
+}

@@ -60,13 +60,15 @@ impl Framed {
         let height = (font_size * HEIGHT_EM).min(line);
         let inset = (line - height) / 2.;
         let text = self.layout.text();
-        let glyphs = text[frame.range.clone()].char_indices().filter_map(|(offset, ch)| {
-            let ix = frame.range.start + offset;
-            Some((
-                self.layout.position_for_index(ix)?,
-                self.layout.position_for_index(ix + ch.len_utf8())?,
-            ))
-        });
+        let glyphs = text[frame.range.clone()]
+            .char_indices()
+            .filter_map(|(offset, ch)| {
+                let ix = frame.range.start + offset;
+                Some((
+                    self.layout.position_for_index(ix)?,
+                    self.layout.position_for_index(ix + ch.len_utf8())?,
+                ))
+            });
         glyph_boxes(glyphs, bounds.left(), inset, height)
     }
 }

@@ -1,10 +1,20 @@
-//! The Git Changes panel: Staged and Unstaged sections over the shared tree,
-//! as a tree or a flat list, with stage, unstage and discard on a file, a
-//! folder, a section or the selection, and drag between the sections. A port
-//! of the web's `GitChangesArea.svelte` (changes only: no commit, branches,
-//! stashes or sync). Decisions live in [`model`].
+//! The Git panel: the project's repositories and worktrees, the selected
+//! branch with its pull request, and its changes (Staged and Unstaged over
+//! the shared tree, as a tree or a flat list, with stage, unstage, discard
+//! and stash on a file, a folder, a section or the selection, and drag
+//! between the sections). A port of the web's `GitPanel.svelte`,
+//! `GitRepoTree.svelte` and `GitChangesArea.svelte`. Rules live in
+//! [`model`] (changes), [`repos`] (list) and [`remote`] (actions, menus);
+//! the daemon operations in [`ops`]; the rows in [`list`]; the branch
+//! section in [`branch`]; the dialogs in [`dialogs`].
 
+mod branch;
+mod dialogs;
+mod list;
 mod model;
+mod ops;
+mod remote;
+mod repos;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -14,36 +24,53 @@ use std::rc::Rc;
 use gpui::KeyBinding;
 use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, ElementId, Entity, FocusHandle,
-    InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, actions, anchored,
-    deferred, div, prelude::FluentBuilder, rems,
+    InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window,
+    actions, anchored, deferred, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::operations::{
-    GitFileDiscard, GitFileStage, GitFileUnstage, GitProjectFilesStatusGet, GitWorkspaceRefresh,
+    GitFileDiscard, GitFileStage, GitFileUnstage, GitProjectFilesStatusGet, GitStashCreate,
+    GitWorkspaceRefresh,
 };
 use nerve_client::contracts::{
-    GitFileStageParams, GitProjectFilesStatusGetParams, GitProjectFilesStatusGetResult,
+    Activity, ActivityUpdatedNotice, GitFileStageParams, GitProjectFilesStatusGetParams,
+    GitProjectFilesStatusGetResult, GitStashCreateParams, GitStashCreateParamsArea,
     GitWorkspaceRefreshParams,
 };
+use nerve_ui::NavKey;
 use nerve_ui::components::tree::{
     DropEffect, DropTarget, Placeholder, RowKind, RowState, TreeEvent, TreeRow, TreeView,
 };
-use nerve_ui::components::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
+use nerve_ui::components::{
+    PANEL_BODY_BOTTOM_PADDING, PanelSections, SearchField, Section, SectionsLayout, SegmentOption,
+    SegmentedControl, panel_scroll_body,
+};
 use nerve_ui::prelude::*;
-use nerve_ui::{FileIcon, IconSize, Spinner};
+use nerve_ui::text_area::TextArea;
+use nerve_ui::{FileIcon, IconSize, Spinner, TextAreaEvent};
+use serde::{Deserialize, Serialize};
 
 use crate::actions::Dismiss;
-use crate::git::GitEvent;
+use crate::git::{GitEvent, GitRepo, GitWorkspace};
+use crate::git_ui::BranchPicker;
+use crate::github::PrModel;
+use crate::github::watch::Interest;
 use crate::local_storage::LocalStorage;
+use crate::sections_storage;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
 use crate::store::{Store, StoreEvent};
 use crate::views::composer::ComposerHost;
 
+use self::list::{ROW_REMS, Target};
 use self::model::{
-    Area, Change, GitKey, MenuItem, MenuKind, Op, Target, ViewMode, changed_files, copy_text,
-    counts, discard_message, drop_op, empty_label, expanded_keys, key_paths, layout, menu_items,
-    plan, repo_list, resolve, status_letter, status_title, status_tone, sync_collapsed,
+    Area, Change, GitKey, MenuItem, MenuKind, Op, ViewMode, changed_files, copy_text, counts,
+    discard_message, drop_op, empty_label, expanded_keys, key_paths, layout, menu_items, plan,
+    resolve, status_letter, status_title, status_tone, sync_collapsed,
+};
+use self::repos::{
+    Facts, Filter, Group, RemoteOp, Shown, build_groups, default_selected, filter_counts,
+    filter_groups, nav_rows,
 };
 
 actions!(
@@ -70,9 +97,26 @@ pub fn bind_keys(cx: &mut App) {
 
 /// The key of the view mode preference in [`LocalStorage`].
 const MODE_KEY: &str = "git.changes.viewMode";
+const PANEL_ID: &str = "git";
 
 fn collapsed_key(project: &str, repo: &str) -> String {
     format!("git.changeTreeCollapsed.v1:{project}:{repo}")
+}
+
+fn view_key(project: &str) -> String {
+    format!("git.panelView.v1:{project}")
+}
+
+/// The remembered list choices of a project.
+#[derive(Default, Serialize, Deserialize)]
+struct ViewPrefs {
+    #[serde(default)]
+    filter: String,
+    /// `None` until the user or the first snapshot decided what is open.
+    #[serde(default)]
+    expanded: Option<Vec<String>>,
+    #[serde(default)]
+    selected: Option<String>,
 }
 
 /// What the rows draw, shared with the tree's row closure.
@@ -86,6 +130,8 @@ struct RowData {
 
 pub struct GitPanel {
     store: Entity<Store>,
+    git: Entity<GitWorkspace>,
+    prs: Entity<PrModel>,
     tree: Entity<TreeView<GitKey>>,
     rows: Rc<RefCell<RowData>>,
     /// The project the changes belong to.
@@ -107,10 +153,33 @@ pub struct GitPanel {
     refreshing: bool,
     /// Requests in flight.
     busy: usize,
-    error: Option<SharedString>,
     /// The rows a context menu is open on, and where.
     menu: Option<(Vec<GitKey>, Point<Pixels>)>,
+    /// A repository, worktree or all-repositories menu.
+    repo_menu: Option<(Target, Point<Pixels>)>,
     menu_focus: FocusHandle,
+    // The repository list.
+    layout: SectionsLayout,
+    search: Entity<TextArea>,
+    query: String,
+    filter: Filter,
+    expanded: HashSet<String>,
+    expansion_known: bool,
+    selected: Option<String>,
+    cursor: Option<String>,
+    list_focus: FocusHandle,
+    list_scroll: ScrollHandle,
+    hint_task: Option<Task<()>>,
+    last_hint: Option<String>,
+    // Remote operations.
+    activities: Vec<Activity>,
+    cancelling: HashSet<String>,
+    // The branch section.
+    picker: Option<Entity<BranchPicker>>,
+    _picker_subscription: Option<Subscription>,
+    expanded_pr: Option<u64>,
+    interests: Vec<Interest>,
+    visible: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -137,16 +206,37 @@ impl GitPanel {
             .disclosure_for(|row| matches!(row.key, Some(GitKey::Section(..) | GitKey::Repo(_))))
             .bottom_padding(PANEL_BODY_BOTTOM_PADDING)
         });
+        let search = cx.new(|cx| {
+            let mut area = TextArea::new(cx)
+                .placeholder("Filter repos or branches")
+                .single_line(true);
+            area.set_intercept_navigation(true);
+            area
+        });
         let mode = LocalStorage::get::<String>(cx, MODE_KEY)
             .and_then(|m| ViewMode::parse(&m))
             .unwrap_or(ViewMode::Tree);
-        let git = store.read(cx).git.clone();
+        let (git, prs) = {
+            let s = store.read(cx);
+            (s.git.clone(), s.prs.clone())
+        };
         let subscriptions = vec![
             cx.observe(&store, |this, _, cx| this.follow_project(cx)),
-            cx.subscribe(&store, |this, _, event: &StoreEvent, cx| {
-                if matches!(event, StoreEvent::WorkbenchConnected) {
+            cx.subscribe(&store, |this, _, event: &StoreEvent, cx| match event {
+                StoreEvent::WorkbenchConnected => {
                     this.fetch(false, cx);
+                    this.load_activities(cx);
                 }
+                StoreEvent::WorkbenchNotice { event_type, data }
+                    if event_type == "activity.updated" =>
+                {
+                    if let Ok(notice) =
+                        serde_json::from_value::<ActivityUpdatedNotice>(data.clone())
+                    {
+                        this.apply_activity(notice, cx);
+                    }
+                }
+                _ => {}
             }),
             cx.subscribe(&git, |this, _, event: &GitEvent, cx| {
                 let GitEvent::Changed { project_id } = event;
@@ -155,14 +245,30 @@ impl GitPanel {
                 }
             }),
             // The repositories the snapshot found.
-            cx.observe(&git, |this, _, cx| this.relayout(cx)),
+            cx.observe(&git, |this, _, cx| this.on_git(cx)),
+            cx.observe(&prs, |this, _, cx| {
+                this.sync_picker(cx);
+                cx.notify();
+            }),
             cx.observe(&tree, |this, _, cx| this.sync_expansion(cx)),
             cx.subscribe(&tree, |this, _, event: &TreeEvent<GitKey>, cx| {
                 this.on_tree_event(event, cx)
             }),
+            cx.subscribe(&search, |this, search, e: &TextAreaEvent, cx| match e {
+                TextAreaEvent::Changed => {
+                    this.query = search.read(cx).text().to_string();
+                    cx.notify();
+                }
+                TextAreaEvent::Navigate(NavKey::Escape) => {
+                    search.update(cx, |s, cx| s.clear(cx));
+                }
+                _ => {}
+            }),
         ];
         let mut this = Self {
             store,
+            git,
+            prs,
             tree,
             rows,
             project: None,
@@ -177,12 +283,32 @@ impl GitPanel {
             fetch: None,
             refreshing: false,
             busy: 0,
-            error: None,
             menu: None,
+            repo_menu: None,
             menu_focus: cx.focus_handle(),
+            layout: SectionsLayout::default(),
+            search,
+            query: String::new(),
+            filter: Filter::All,
+            expanded: HashSet::new(),
+            expansion_known: false,
+            selected: None,
+            cursor: None,
+            list_focus: cx.focus_handle(),
+            list_scroll: ScrollHandle::new(),
+            hint_task: None,
+            last_hint: None,
+            activities: Vec::new(),
+            cancelling: HashSet::new(),
+            picker: None,
+            _picker_subscription: None,
+            expanded_pr: None,
+            interests: Vec::new(),
+            visible: false,
             _subscriptions: subscriptions,
         };
         this.follow_project(cx);
+        this.load_activities(cx);
         this
     }
 
@@ -190,6 +316,139 @@ impl GitPanel {
         let store = self.store.read(cx);
         let id = self.project.as_deref()?;
         store.project(id).map(|p| p.directory.clone())
+    }
+
+    // ---------- repositories ----------
+
+    /// Every repository and worktree of the snapshot.
+    fn repos(&self, cx: &App) -> Vec<GitRepo> {
+        self.git
+            .read(cx)
+            .snapshot()
+            .map(|s| s.summaries.iter().filter(|r| r.is_repo).cloned().collect())
+            .unwrap_or_default()
+    }
+
+    fn groups(&self, cx: &App) -> Vec<Group> {
+        build_groups(&self.repos(cx))
+    }
+
+    fn group_of(&self, repo: &GitRepo, cx: &App) -> Option<Group> {
+        self.groups(cx)
+            .into_iter()
+            .find(|g| g.key == repo.worktree_group)
+    }
+
+    fn selected_repo(&self, cx: &App) -> Option<GitRepo> {
+        let path = self.selected.as_deref()?;
+        self.repos(cx).into_iter().find(|r| r.relative_path == path)
+    }
+
+    /// What the rules need besides the summaries.
+    fn facts(&self, cx: &App) -> Facts {
+        let project = self.project.as_deref();
+        let repos = self.repos(cx);
+        let prs = repos
+            .iter()
+            .filter_map(|r| Some((r.relative_path.clone(), self.pr_of(r, cx)?.1)))
+            .collect();
+        Facts {
+            activities: self
+                .activities
+                .iter()
+                .filter(|a| {
+                    a.scope
+                        .as_ref()
+                        .and_then(|s| s.project_id.as_deref())
+                        .is_none_or(|id| Some(id) == project)
+                })
+                .cloned()
+                .collect(),
+            errors: self
+                .git
+                .read(cx)
+                .snapshot()
+                .map(|s| s.errors.clone())
+                .unwrap_or_default(),
+            prs,
+        }
+    }
+
+    fn shown(&self, facts: &Facts, cx: &App) -> Vec<Shown> {
+        filter_groups(&self.groups(cx), self.filter, &self.query, facts)
+    }
+
+    fn select_repo(&mut self, path: &str, cx: &mut Context<Self>) {
+        if self.selected.as_deref() == Some(path) {
+            return;
+        }
+        self.selected = Some(path.to_string());
+        self.expanded_pr = None;
+        self.save_view(cx);
+        self.sync_picker(cx);
+        self.relayout(cx);
+    }
+
+    fn save_view(&self, cx: &mut App) {
+        let Some(project) = &self.project else { return };
+        let mut expanded: Vec<String> = self.expanded.iter().cloned().collect();
+        expanded.sort();
+        LocalStorage::set(
+            cx,
+            &view_key(project),
+            &ViewPrefs {
+                filter: self.filter.id().to_string(),
+                expanded: self.expansion_known.then_some(expanded),
+                selected: self.selected.clone(),
+            },
+        );
+    }
+
+    fn save_layout(&self, cx: &mut App) {
+        if let Some(project) = &self.project {
+            sections_storage::save(cx, PANEL_ID, project, &self.layout);
+        }
+    }
+
+    fn set_filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
+        self.filter = filter;
+        self.save_view(cx);
+        cx.notify();
+    }
+
+    /// A discovery snapshot arrived: forget what is gone, pick a selection
+    /// and, on the first load, open the selected repository.
+    fn on_git(&mut self, cx: &mut Context<Self>) {
+        let repos = self.repos(cx);
+        if !repos.is_empty() {
+            let valid = self
+                .selected
+                .as_ref()
+                .is_some_and(|s| repos.iter().any(|r| &r.relative_path == s));
+            if !valid {
+                self.selected = default_selected(&repos);
+                self.save_view(cx);
+            }
+            let keys: HashSet<&str> = repos.iter().map(|r| r.worktree_group.as_str()).collect();
+            let before = self.expanded.len();
+            self.expanded.retain(|k| keys.contains(k.as_str()));
+            let mut changed = before != self.expanded.len();
+            if !self.expansion_known {
+                let key = self
+                    .selected_repo(cx)
+                    .map(|r| r.worktree_group)
+                    .or_else(|| self.groups(cx).first().map(|g| g.key.clone()));
+                self.expanded.extend(key);
+                self.expansion_known = true;
+                changed = true;
+            }
+            if changed {
+                self.save_view(cx);
+            }
+        }
+        self.sync_interests(cx);
+        self.sync_picker(cx);
+        self.relayout(cx);
     }
 
     // ---------- data ----------
@@ -205,8 +464,30 @@ impl GitPanel {
         self.collapsed.clear();
         self.loaded = false;
         self.menu = None;
-        self.error = None;
-        self.relayout(cx);
+        self.repo_menu = None;
+        self.picker = None;
+        self._picker_subscription = None;
+        self.interests.clear();
+        self.last_hint = None;
+        self.cursor = None;
+        self.expanded_pr = None;
+        self.layout = SectionsLayout::default();
+        self.selected = None;
+        self.expanded.clear();
+        self.expansion_known = false;
+        self.filter = Filter::All;
+        if let Some(project) = self.project.clone() {
+            self.layout = sections_storage::load(cx, PANEL_ID, &project);
+            if let Some(prefs) = LocalStorage::get::<ViewPrefs>(cx, &view_key(&project)) {
+                self.filter = Filter::from_id(&prefs.filter);
+                self.selected = prefs.selected;
+                if let Some(expanded) = prefs.expanded {
+                    self.expanded = expanded.into_iter().collect();
+                    self.expansion_known = true;
+                }
+            }
+        }
+        self.on_git(cx);
         self.fetch(false, cx);
     }
 
@@ -281,48 +562,43 @@ impl GitPanel {
         true
     }
 
-    /// The repositories listed: those the snapshot discovered and those the
-    /// changes name.
-    fn repos(&self, cx: &App) -> Vec<String> {
-        let git = self.store.read(cx).git.read(cx);
-        let discovered = git
-            .snapshot()
-            .map(|s| {
-                s.summaries
-                    .iter()
-                    .filter(|r| r.is_repo)
-                    .map(|r| r.relative_path.clone())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        repo_list(discovered, &self.changes)
+    /// The changes of the selected worktree.
+    fn selected_changes(&self) -> Vec<Change> {
+        let Some(selected) = &self.selected else {
+            return Vec::new();
+        };
+        self.changes
+            .iter()
+            .filter(|c| &c.repo == selected)
+            .cloned()
+            .collect()
     }
 
-    fn ensure_collapsed(&mut self, repos: &[String], cx: &App) {
+    fn ensure_collapsed(&mut self, repo: &str, cx: &App) {
         let Some(project) = self.project.clone() else {
             return;
         };
-        for repo in repos {
-            if !self.collapsed.contains_key(repo) {
-                let stored: Vec<String> =
-                    LocalStorage::get(cx, &collapsed_key(&project, repo)).unwrap_or_default();
-                self.collapsed
-                    .insert(repo.clone(), stored.into_iter().collect());
-            }
+        if !self.collapsed.contains_key(repo) {
+            let stored: Vec<String> =
+                LocalStorage::get(cx, &collapsed_key(&project, repo)).unwrap_or_default();
+            self.collapsed
+                .insert(repo.to_string(), stored.into_iter().collect());
         }
     }
 
-    /// Rebuilds the tree from the changes, the repositories and the mode.
+    /// Rebuilds the tree from the selected worktree's changes and the mode.
     fn relayout(&mut self, cx: &mut Context<Self>) {
-        let repos = self.repos(cx);
-        self.ensure_collapsed(&repos, cx);
-        let laid = layout(&repos, &self.changes, self.mode);
+        let repos: Vec<String> = self.selected.iter().cloned().collect();
+        for repo in &repos {
+            self.ensure_collapsed(repo, cx);
+        }
+        let mine = self.selected_changes();
+        let laid = layout(&repos, &mine, self.mode);
         let expanded = expanded_keys(&laid.branches, &self.collapsed);
         self.branches = laid.branches;
         {
             let mut rows = self.rows.borrow_mut();
-            rows.files = self
-                .changes
+            rows.files = mine
                 .iter()
                 .flat_map(|c| {
                     Area::ALL
@@ -331,12 +607,15 @@ impl GitPanel {
                         .map(|a| (c.key(a), c.clone()))
                 })
                 .collect();
-            rows.counts = counts(&self.changes);
+            rows.counts = counts(&mine);
             rows.mode = Some(self.mode);
             rows.busy = self.busy > 0;
         }
         let revision = self.tree.update(cx, |tree, cx| {
             tree.update_model(cx, |model| {
+                if laid.levels.is_empty() {
+                    model.set_children(None, Vec::new());
+                }
                 for level in laid.levels {
                     let empty = level.children.is_empty();
                     model.set_children(level.parent.as_ref(), level.children);
@@ -397,7 +676,10 @@ impl GitPanel {
             if let Err(e) = result {
                 log::debug!("git.workspace.refresh: {e}");
             }
-            let _ = this.update(cx, |this, cx| this.fetch(true, cx));
+            let _ = this.update(cx, |this, cx| {
+                this.git.update(cx, |g, cx| g.refresh(cx));
+                this.fetch(true, cx)
+            });
         })
         .detach();
         cx.notify();
@@ -433,12 +715,11 @@ impl GitPanel {
         );
     }
 
-    fn execute(&mut self, op: Op, targets: Vec<Target>, cx: &mut Context<Self>) {
+    fn execute(&mut self, op: Op, targets: Vec<model::Target>, cx: &mut Context<Self>) {
         let Some(project) = self.project.clone() else {
             return;
         };
         self.busy += 1;
-        self.error = None;
         self.rows.borrow_mut().busy = true;
         let client = self.store.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
@@ -455,14 +736,56 @@ impl GitPanel {
                     Op::Discard => client.request::<GitFileDiscard>(&params).await.map(drop),
                 };
                 if let Err(e) = result {
-                    failure = Some(format!("{} failed for {}: {e}", op.label(), target.path));
+                    failure = Some((
+                        format!("{} failed for {}", op.label(), target.path),
+                        ops::message(&e),
+                    ));
                     break;
                 }
             }
             let _ = this.update(cx, |this, cx| {
                 this.busy -= 1;
                 this.rows.borrow_mut().busy = this.busy > 0;
-                this.error = failure.map(SharedString::from);
+                if let Some((title, detail)) = failure {
+                    this.fail(title, detail, cx);
+                }
+                this.fetch(true, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Stashes the changes of `area` in the selected worktree: all of them,
+    /// or those at `paths`.
+    fn stash(&mut self, area: Area, paths: Vec<String>, cx: &mut Context<Self>) {
+        let (Some(project), Some(repo)) = (self.project.clone(), self.selected.clone()) else {
+            return;
+        };
+        if self.busy > 0 {
+            return;
+        }
+        self.busy += 1;
+        self.rows.borrow_mut().busy = true;
+        let client = self.store.read(cx).workbench.clone();
+        let params = GitStashCreateParams {
+            area: match area {
+                Area::Staged => GitStashCreateParamsArea::Staged,
+                Area::Unstaged => GitStashCreateParamsArea::Unstaged,
+            },
+            paths,
+            project_id: project,
+            repo,
+        };
+        cx.spawn(async move |this, cx| {
+            let result = client.request::<GitStashCreate>(&params).await;
+            let _ = this.update(cx, |this, cx| {
+                this.busy -= 1;
+                this.rows.borrow_mut().busy = this.busy > 0;
+                if let Err(e) = result {
+                    this.fail("Could not stash the changes", ops::message(&e), cx);
+                }
                 this.fetch(true, cx);
                 cx.notify();
             });
@@ -477,18 +800,15 @@ impl GitPanel {
 
     fn on_tree_event(&mut self, event: &TreeEvent<GitKey>, cx: &mut Context<Self>) {
         match event {
-            // The diff tab comes with the file viewer; until then a file
-            // opens in the default app.
-            TreeEvent::Activate(GitKey::File(repo, _, path))
-            | TreeEvent::Secondary(GitKey::File(repo, _, path)) => {
-                let deleted = self
-                    .changes
-                    .iter()
-                    .any(|c| c.repo == *repo && c.repo_path() == path && c.deleted());
-                if let (false, Some(dir)) = (deleted, self.project_directory(cx)) {
-                    let full = format!("{dir}/{}", model::project_path(repo, path));
-                    crate::files::local::open_with_default_app(Path::new(&full), cx);
-                }
+            TreeEvent::Activate(GitKey::File(repo, area, path))
+            | TreeEvent::Secondary(GitKey::File(repo, area, path)) => {
+                let diff = crate::git_diff::GitDiffTab {
+                    repo: repo.clone(),
+                    path: path.clone(),
+                    staged: *area == Area::Staged,
+                };
+                self.store
+                    .update(cx, |store, cx| store.open_git_diff(diff, cx));
             }
             TreeEvent::ContextMenu {
                 target,
@@ -525,36 +845,40 @@ impl GitPanel {
     // ---------- rendering ----------
 
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let (mode_icon, mode_name) = match self.mode {
-            ViewMode::Tree => (IconName::List, "Show as list"),
-            ViewMode::Flat => (IconName::FolderTree, "Show as tree"),
-        };
-        let count = changed_files(&self.changes);
-        PanelHeader::new("Git Changes")
+        let count: u64 = self.repos(cx).iter().map(|r| r.change_count).sum();
+        let multi = self.repos(cx).len() > 1;
+        let this = cx.entity().downgrade();
+        PanelHeader::new("Git changes")
             .when(count > 0, |h| h.count(count.to_string()))
-            .actions([
-                IconButton::new("git-view-mode", mode_icon, mode_name)
-                    .size(ControlSize::Medium)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let mode = this.mode.toggled();
-                        this.set_mode(mode, cx)
-                    }))
-                    .into_any_element(),
-                IconButton::new("git-refresh", IconName::RefreshCw, "Refresh")
+            .actions(
+                multi
+                    .then(|| {
+                        IconButton::new("git-all-repos", IconName::Ellipsis, "All repositories")
+                            .size(ControlSize::Medium)
+                            .on_click(move |e, _, cx| {
+                                let position = e.position();
+                                let _ = this.update(cx, |p, cx| {
+                                    p.open_target_menu(Target::Bulk, position, cx)
+                                });
+                            })
+                            .into_any_element()
+                    })
+                    .into_iter()
+                    .chain([IconButton::new(
+                        "git-refresh",
+                        IconName::RefreshCw,
+                        "Refresh Git changes",
+                    )
                     .size(ControlSize::Medium)
                     .disabled(self.project.is_none() || self.refreshing)
                     .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)))
-                    .into_any_element(),
-            ])
+                    .into_any_element()]),
+            )
     }
 
     fn banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let c = cx.theme().colors.clone();
-        let message = self
-            .error
-            .clone()
-            .or_else(|| self.status_errors.first().cloned().map(SharedString::from))?;
-        let dismissable = self.error.is_some();
+        let message = self.status_errors.first().cloned()?;
         Some(
             h_flex()
                 .flex_none()
@@ -568,29 +892,36 @@ impl GitPanel {
                 .text_color(c.destructive.fg)
                 .text_role(TextRole::Caption)
                 .child(div().flex_1().min_w_0().child(message))
-                .when(dismissable, |el| {
-                    el.child(
-                        IconButton::new("git-dismiss-error", IconName::X, "Dismiss")
-                            .size(ControlSize::Compact)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.error = None;
-                                cx.notify();
-                            })),
-                    )
-                })
                 .into_any_element(),
         )
     }
 
-    fn body(&self, cx: &mut Context<Self>) -> AnyElement {
-        let store = self.store.read(cx);
-        if store.selected_project.is_none() {
-            return EmptyState::new(
-                "No project selected.",
-                "Use the projects button in the title bar to get started.",
+    /// Search and the All, Changed and Attention scope.
+    fn filter_bar(&self, counts: [usize; 3], cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.entity().downgrade();
+        v_flex()
+            .flex_none()
+            .gap_1p5()
+            .px_2()
+            .pb_1p5()
+            .child(SearchField::new(&self.search))
+            .child(
+                SegmentedControl::new("git-filter", "Show")
+                    .options([
+                        SegmentOption::new("all", format!("All {}", counts[0])),
+                        SegmentOption::new("changed", format!("Changed {}", counts[1])),
+                        SegmentOption::new("attention", format!("Attention {}", counts[2])),
+                    ])
+                    .selected(Some(self.filter.id()))
+                    .on_select(move |id, _, cx| {
+                        let filter = Filter::from_id(id.as_ref());
+                        let _ = this.update(cx, |p, cx| p.set_filter(filter, cx));
+                    }),
             )
-            .into_any_element();
-        }
+            .into_any_element()
+    }
+
+    fn changes_body(&self, cx: &mut Context<Self>) -> AnyElement {
         if !self.loaded {
             return h_flex()
                 .flex_1()
@@ -601,10 +932,159 @@ impl GitPanel {
                 .child(Label::new("Loading changes…").color(TextColor::Muted))
                 .into_any_element();
         }
-        let not_a_repo = store.git.read(cx).snapshot().is_some_and(|s| {
-            s.loaded && !s.project_is_repo && !s.summaries.iter().any(|r| r.is_repo)
-        });
-        if not_a_repo && self.changes.is_empty() {
+        if self.selected_changes().is_empty() {
+            return div()
+                .px_2()
+                .py_1()
+                .child(Label::new("Working tree clean.").color(TextColor::Muted))
+                .into_any_element();
+        }
+        let handle = self.tree.read(cx).scroll_handle().clone();
+        panel_scroll_body("git-scrollbar", &handle, self.tree.clone()).into_any_element()
+    }
+
+    /// The mode toggle and the stash count of the Changes header.
+    fn changes_actions(&self, repo: &GitRepo, cx: &mut Context<Self>) -> AnyElement {
+        let (icon, name) = match self.mode {
+            ViewMode::Tree => (IconName::List, "Show as list"),
+            ViewMode::Flat => (IconName::FolderTree, "Show as tree"),
+        };
+        let this = cx.entity().downgrade();
+        let stashes = repo.stash_count;
+        let busy = ops_busy(repo, &self.facts(cx));
+        let repo_c = repo.clone();
+        h_flex()
+            .gap_0p5()
+            .when(stashes > 0, |row| {
+                let this = this.clone();
+                row.child(
+                    div()
+                        .id("git-stashes-wrap")
+                        .tooltip(Tooltip::text(format!(
+                            "{stashes} {} in {} (shared by all worktrees). Open stashes",
+                            if stashes == 1 { "stash" } else { "stashes" },
+                            repo.name
+                        )))
+                        .child(
+                            Button::new("git-stashes", stashes.to_string())
+                                .icon(IconName::Archive)
+                                .size(ControlSize::Compact)
+                                .style(ButtonStyle::Ghost)
+                                .disabled(busy)
+                                .on_click(move |_, window, cx| {
+                                    let repo = repo_c.clone();
+                                    let _ =
+                                        this.update(cx, |p, cx| p.open_stashes(&repo, window, cx));
+                                }),
+                        ),
+                )
+            })
+            .child(
+                IconButton::new("git-view-mode", icon, name)
+                    .size(ControlSize::Medium)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let mode = this.mode.toggled();
+                        this.set_mode(mode, cx)
+                    })),
+            )
+            .into_any_element()
+    }
+
+    fn sections(
+        &mut self,
+        repos: &[GitRepo],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let facts = self.facts(cx);
+        let groups = self.groups(cx);
+        let show_list = repos.len() > 1;
+        let selected = self.selected_repo(cx);
+        let mut sections = PanelSections::new("git-sections", self.layout.clone());
+        if show_list {
+            let shown = self.shown(&facts, cx);
+            let forced = self.forced_open();
+            let rows = nav_rows(&shown, |k| self.is_open(k, forced)).len();
+            let row_px = ROW_REMS * 16. + 2.;
+            let list = self.repo_list(&shown, &facts, window, cx);
+            sections = sections.section(
+                Section::new("list", "Repositories")
+                    .headerless()
+                    .fit_content()
+                    .min_height(3.5)
+                    .auto_max_share(0.5)
+                    .content_height(rows as f32 * row_px + 12.)
+                    .body(list),
+            );
+        }
+        if let Some(repo) = selected.clone() {
+            let group = groups
+                .iter()
+                .find(|g| g.key == repo.worktree_group)
+                .cloned();
+            let body = self.branch_body(&repo, &facts, window, cx);
+            let mut branch = Section::new("branch", "")
+                .header_extra(self.branch_label(&repo))
+                .auto_max_share(0.45)
+                .content_height(self.branch_content_px(&repo, cx))
+                .body(body);
+            if let Some(group) = &group {
+                branch = branch.actions(self.branch_actions(&repo, group, &facts, cx));
+            }
+            let mine = self.selected_changes();
+            let staged = mine.iter().filter(|c| c.staged).count();
+            let count = if self.loaded {
+                mine.len() as u64
+            } else {
+                repo.change_count
+            };
+            let meta = match (count, staged) {
+                (0, _) => "none".to_string(),
+                (n, 0) => n.to_string(),
+                (n, s) => format!("{n} \u{b7} {s} staged"),
+            };
+            sections = sections.section(branch).section(
+                Section::new("changes", "Changes")
+                    .count(meta)
+                    .default_collapsed()
+                    .min_height(6.)
+                    .actions(self.changes_actions(&repo, cx))
+                    .body(self.changes_body(cx)),
+            );
+        }
+        let this = cx.entity().downgrade();
+        sections
+            .on_change(move |layout, _, cx| {
+                let _ = this.update(cx, |p, cx| {
+                    p.layout = layout;
+                    p.save_layout(cx);
+                    cx.notify();
+                });
+            })
+            .into_any_element()
+    }
+
+    fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.store.read(cx).selected_project.is_none() {
+            return EmptyState::new(
+                "No project selected.",
+                "Use the projects button in the title bar to get started.",
+            )
+            .into_any_element();
+        }
+        let loaded = self.git.read(cx).snapshot().is_some_and(|s| s.loaded);
+        let repos = self.repos(cx);
+        if repos.is_empty() {
+            if !loaded {
+                return h_flex()
+                    .flex_1()
+                    .justify_center()
+                    .items_center()
+                    .gap_2()
+                    .child(Spinner::new())
+                    .child(Label::new("Loading Git repositories…").color(TextColor::Muted))
+                    .into_any_element();
+            }
             return EmptyState::new(
                 "Not a Git repository",
                 "This project's folder has no repository.",
@@ -612,11 +1092,48 @@ impl GitPanel {
             .icon(IconName::GitBranch)
             .into_any_element();
         }
-        let handle = self.tree.read(cx).scroll_handle().clone();
-        panel_scroll_body("git-scrollbar", &handle, self.tree.clone()).into_any_element()
+        self.sections(&repos, window, cx)
+    }
+
+    /// A context menu popup at `position`; any choice or a click outside
+    /// closes it.
+    fn menu_popup(
+        &self,
+        id: &'static str,
+        entries: Vec<MenuEntry>,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let this = cx.entity().downgrade();
+        deferred(
+            anchored().position(position).snap_to_window().child(
+                div()
+                    .track_focus(&self.menu_focus)
+                    .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
+                        this.close_menus(cx);
+                    }))
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        this.close_menus(cx);
+                    }))
+                    .child(ContextMenu::new(id, entries).on_dismiss(move |_, cx| {
+                        let _ = this.update(cx, |p, cx| p.close_menus(cx));
+                    })),
+            ),
+        )
+        .with_priority(1)
+        .into_any_element()
+    }
+
+    fn close_menus(&mut self, cx: &mut Context<Self>) {
+        self.menu = None;
+        self.repo_menu = None;
+        cx.notify();
     }
 
     fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if let Some((entries, position)) = self.target_menu(cx) {
+            return Some(self.menu_popup("git-repo-menu", entries, position, cx));
+        }
         let (keys, position) = self.menu.clone()?;
         let entries = resolve(&keys, &self.changes);
         let directory = self.project_directory(cx).unwrap_or_default();
@@ -632,6 +1149,7 @@ impl GitPanel {
             let paths = paths.clone();
             let directory = directory.clone();
             let panel = panel.clone();
+            let entries = entries.clone();
             let first = paths.first().map(|(p, _)| format!("{directory}/{p}"));
             let handler = move |window: &mut Window, cx: &mut App| match kind {
                 MenuKind::Stage | MenuKind::Unstage | MenuKind::Discard => {
@@ -642,6 +1160,22 @@ impl GitPanel {
                     };
                     let keys = keys.clone();
                     let _ = panel.update(cx, |p, cx| p.request(op, keys, window, cx));
+                }
+                MenuKind::Stash => {
+                    let Some(area) = keys.first().and_then(|k| k.area()) else {
+                        return;
+                    };
+                    let whole = matches!(keys.first(), Some(GitKey::Section(..)));
+                    let paths: Vec<String> = if whole {
+                        Vec::new()
+                    } else {
+                        entries
+                            .iter()
+                            .filter(|e| e.area == area)
+                            .map(|e| e.path.clone())
+                            .collect()
+                    };
+                    let _ = panel.update(cx, |p, cx| p.stash(area, paths, cx));
                 }
                 MenuKind::Mention => {
                     for (path, is_dir) in &paths {
@@ -668,6 +1202,7 @@ impl GitPanel {
                 MenuKind::Stage => IconName::Plus,
                 MenuKind::Unstage => IconName::Minus,
                 MenuKind::Discard => IconName::Undo2,
+                MenuKind::Stash => IconName::Archive,
                 MenuKind::Mention => IconName::AtSign,
                 MenuKind::CopyPath | MenuKind::CopyRelativePath => IconName::Copy,
                 MenuKind::OpenWithDefault => IconName::ExternalLink,
@@ -683,34 +1218,13 @@ impl GitPanel {
         if menu.is_empty() {
             return None;
         }
-        let this = cx.entity().downgrade();
-        Some(
-            deferred(
-                anchored().position(position).snap_to_window().child(
-                    div()
-                        .track_focus(&self.menu_focus)
-                        .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
-                            this.menu = None;
-                            cx.notify();
-                        }))
-                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                            this.menu = None;
-                            cx.notify();
-                        }))
-                        .child(ContextMenu::new("git-changes-menu", menu).on_dismiss(
-                            move |_, cx| {
-                                let _ = this.update(cx, |p, cx| {
-                                    p.menu = None;
-                                    cx.notify();
-                                });
-                            },
-                        )),
-                ),
-            )
-            .with_priority(1)
-            .into_any_element(),
-        )
+        Some(self.menu_popup("git-changes-menu", menu, position, cx))
     }
+}
+
+/// Another operation is running in the repository.
+fn ops_busy(repo: &GitRepo, facts: &Facts) -> bool {
+    repos::running_operation(&facts.activities, &repo.relative_path).is_some()
 }
 
 impl Panel for GitPanel {
@@ -722,17 +1236,34 @@ impl Panel for GitPanel {
         "Git Changes".into()
     }
 
-    fn count(&self, _cx: &App) -> Option<SharedString> {
-        let count = changed_files(&self.changes);
+    fn count(&self, cx: &App) -> Option<SharedString> {
+        let count: u64 = self.repos(cx).iter().map(|r| r.change_count).sum();
+        let count = if count == 0 {
+            changed_files(&self.changes) as u64
+        } else {
+            count
+        };
         (count > 0).then(|| count.to_string().into())
+    }
+
+    fn on_visibility(&mut self, visible: bool, cx: &mut Context<Self>) {
+        self.visible = visible;
+        self.sync_interests(cx);
     }
 }
 
 impl Render for GitPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.menu.is_some() && !self.menu_focus.contains_focused(window, cx) {
+        if (self.menu.is_some() || self.repo_menu.is_some())
+            && !self.menu_focus.contains_focused(window, cx)
+        {
             window.focus(&self.menu_focus, cx);
         }
+        let counts = {
+            let facts = self.facts(cx);
+            filter_counts(&self.repos(cx), &facts)
+        };
+        let show_filter = self.repos(cx).len() > 1;
         v_flex()
             .size_full()
             .key_context("GitPanel")
@@ -750,7 +1281,8 @@ impl Render for GitPanel {
             }))
             .child(self.header(cx))
             .children(self.banner(cx))
-            .child(self.body(cx))
+            .when(show_filter, |el| el.child(self.filter_bar(counts, cx)))
+            .child(div().flex_1().min_h_0().child(self.body(window, cx)))
             .children(self.menu_overlay(cx))
     }
 }
@@ -932,5 +1464,21 @@ fn action_buttons(
             })
             .into_any_element()
     })
+    .collect::<Vec<_>>()
+    .into_iter()
+    .chain(all.then(|| {
+        let panel = panel.clone();
+        IconButton::new(
+            ElementId::Name(format!("git-stash-{key:?}").into()),
+            IconName::Archive,
+            format!("Stash all {} changes", area.id()),
+        )
+        .disabled(busy)
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            let _ = panel.update(cx, |p, cx| p.stash(area, Vec::new(), cx));
+        })
+        .into_any_element()
+    }))
     .collect()
 }

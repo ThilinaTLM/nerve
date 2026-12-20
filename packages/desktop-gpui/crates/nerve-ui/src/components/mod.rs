@@ -10,6 +10,8 @@ pub mod log_window;
 mod modal;
 mod panel_body;
 mod panel_header;
+mod panel_sections;
+mod panel_sections_sizing;
 mod picker;
 mod popover;
 mod progress_ring;
@@ -42,6 +44,8 @@ pub use modal::{
 };
 pub use panel_body::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
 pub use panel_header::PanelHeader;
+pub use panel_sections::{PanelSections, Section};
+pub use panel_sections_sizing::SectionsLayout;
 pub use picker::{
     Picker, PickerEvent, PickerGlyph, PickerItem, PickerMode, PickerSection, PickerSwitch,
     PickerTrigger,

@@ -24,6 +24,8 @@ use gpui::{
 use nerve_client::DaemonTarget;
 use nerve_ui::Atom;
 use nerve_ui::components::tree::DraggedTreeItems;
+
+use crate::git_ui::pr_card::DraggedPullRequest;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
@@ -226,7 +228,13 @@ impl Composer {
                 id: d.id.clone(),
                 project_id: d.project_id.clone(),
             }),
-            Some(TabKey::Diagram(_) | TabKey::LaunchOutput(_)) | None => None,
+            Some(
+                TabKey::Diagram(_)
+                | TabKey::LaunchOutput(_)
+                | TabKey::GitDiff(_)
+                | TabKey::PullRequest(_),
+            )
+            | None => None,
         };
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
@@ -878,6 +886,11 @@ impl Render for Composer {
                     this.mention_dropped(items, cx)
                 }),
             )
+            // So are pull requests dragged from the Pull Requests panel.
+            .drag_over::<DraggedPullRequest>(move |style, _, _, _| style.bg(drop_target))
+            .on_drop(cx.listener(|this, pr: &DraggedPullRequest, _, cx| {
+                this.insert_reference(&format!("@{} ", pr.url), cx)
+            }))
             .w_full()
             .rounded_lg()
             .border_1()
