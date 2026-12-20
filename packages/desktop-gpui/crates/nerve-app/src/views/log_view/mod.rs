@@ -20,8 +20,8 @@ mod window;
 use gpui::{
     AnyElement, ClickEvent, Context, ElementId, Entity, InteractiveElement, InteractiveText,
     IntoElement, ParentElement, Pixels, Render, ScrollEvent, ScrollStrategy, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, Subscription, UniformListScrollHandle, Window,
-    div, px, rems, uniform_list,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, TextRun, UnderlineStyle,
+    UniformListScrollHandle, WeakEntity, Window, div, px, rems, uniform_list,
 };
 use nerve_ui::components::log_window::{LogLevel, LogLine};
 use nerve_ui::components::{
@@ -51,6 +51,9 @@ pub struct LogView {
     /// The reader's intent to follow new output. Only a user scroll away from
     /// the end clears it.
     pinned: bool,
+    /// The link under the pointer: its line key and index in that line's
+    /// links. Only that URL is underlined while the pointer is over it.
+    hovered_link: Option<(String, usize)>,
     seen_revision: u64,
     _events: Subscription,
 }
@@ -69,6 +72,7 @@ impl LogView {
                 this.scroll
                     .scroll_to_item_strict(start + added, ScrollStrategy::Top);
             }
+            this.hovered_link = None;
             cx.notify();
         });
         cx.observe(&logs, |_, _, cx| cx.notify()).detach();
@@ -79,6 +83,7 @@ impl LogView {
             empty_label: "No output yet.".into(),
             scroll: UniformListScrollHandle::new(),
             pinned: true,
+            hovered_link: None,
             seen_revision: 0,
             _events: events,
         }
@@ -180,7 +185,7 @@ impl LogView {
         }
     }
 
-    fn row(&self, row: Row, cx: &gpui::App) -> AnyElement {
+    fn row(&self, row: Row, view: &WeakEntity<Self>, cx: &gpui::App) -> AnyElement {
         let c = cx.theme().colors.clone();
         let base = div()
             .h(ROW_HEIGHT)
@@ -231,8 +236,16 @@ impl LogView {
                 let Some(line) = self.logs.read(cx).state().line(ix) else {
                     return base.into_any_element();
                 };
-                let (text, runs) = terminal_line(&line.text, tone(line, &c), &c);
+                let (text, mut runs) = terminal_line(&line.text, tone(line, &c), &c);
                 let links = find_urls(&text);
+                if let Some(link) = self
+                    .hovered_link
+                    .as_ref()
+                    .filter(|(key, _)| key == &line.key)
+                    .and_then(|(_, ix)| links.get(*ix))
+                {
+                    runs = underline_range(runs, link.range.clone());
+                }
                 let styled = StyledText::new(text).with_runs(runs);
                 let body = if links.is_empty() {
                     styled.into_any_element()
@@ -241,11 +254,49 @@ impl LogView {
                         links.iter().map(|link| link.range.clone()).collect();
                     let layout = styled.layout().clone();
                     let id = ElementId::Name(format!("{}-line-{}", self.id, line.key).into());
+                    let hover_links = links.clone();
+                    let hover_line = line.key.clone();
+                    let hover_view = view.clone();
+                    let leave_line = line.key.clone();
+                    let leave_view = view.clone();
                     div()
                         .id(id.clone())
-                        // `InteractiveText` shows the pointing hand over links;
-                        // the wrapper handles the click so a fast tap is not lost.
-                        .child(InteractiveText::new(id, styled).on_click(ranges, |_, _, _| {}))
+                        // `InteractiveText` shows the pointing hand over links
+                        // and reports the hovered character; the wrapper handles
+                        // clicks and leaving the row, so a fast tap is not lost.
+                        .child(
+                            InteractiveText::new(id, styled)
+                                .on_click(ranges, |_, _, _| {})
+                                .on_hover(move |hovered, _, _, cx| {
+                                    let next = hovered
+                                        .and_then(|ix| {
+                                            hover_links
+                                                .iter()
+                                                .position(|link| link.range.contains(&ix))
+                                        })
+                                        .map(|ix| (hover_line.clone(), ix));
+                                    let _ = hover_view.update(cx, |view, cx| {
+                                        if view.hovered_link != next {
+                                            view.hovered_link = next;
+                                            cx.notify();
+                                        }
+                                    });
+                                }),
+                        )
+                        .on_hover(move |hovered: &bool, _, cx| {
+                            if !hovered {
+                                let _ = leave_view.update(cx, |view, cx| {
+                                    if view
+                                        .hovered_link
+                                        .as_ref()
+                                        .is_some_and(|(key, _)| key == &leave_line)
+                                    {
+                                        view.hovered_link = None;
+                                        cx.notify();
+                                    }
+                                });
+                            }
+                        })
                         .on_click(move |event, _, cx| {
                             let ClickEvent::Mouse(click) = event else {
                                 return;
@@ -269,6 +320,42 @@ impl LogView {
             }
         }
     }
+}
+
+/// Underlines `range` in `runs`, splitting runs at its edges.
+fn underline_range(runs: Vec<TextRun>, range: std::ops::Range<usize>) -> Vec<TextRun> {
+    let mut out = Vec::with_capacity(runs.len() + 2);
+    let mut start = 0;
+    for run in runs {
+        let end = start + run.len;
+        let (from, to) = (range.start.max(start), range.end.min(end));
+        if from >= to {
+            out.push(run);
+        } else {
+            if from > start {
+                out.push(TextRun {
+                    len: from - start,
+                    ..run.clone()
+                });
+            }
+            let mut linked = run.clone();
+            linked.len = to - from;
+            linked.underline = Some(UnderlineStyle {
+                thickness: px(1.),
+                color: None,
+                wavy: false,
+            });
+            out.push(linked);
+            if end > to {
+                out.push(TextRun {
+                    len: end - to,
+                    ..run
+                });
+            }
+        }
+        start = end;
+    }
+    out
 }
 
 /// The colour of a line without ANSI colours: stderr and errors are red,
@@ -295,11 +382,14 @@ impl Render for LogView {
         let earlier_error = logs.earlier_error().map(str::to_string);
         let row_height = ROW_HEIGHT * _window.rem_size();
 
+        let view = cx.entity().downgrade();
         let list = uniform_list(
             SharedString::from(format!("{}-rows", self.id)),
             map.count(),
             cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                range.map(|ix| this.row(map.at(ix), cx)).collect::<Vec<_>>()
+                range
+                    .map(|ix| this.row(map.at(ix), &view, cx))
+                    .collect::<Vec<_>>()
             }),
         )
         .track_scroll(&self.scroll)
