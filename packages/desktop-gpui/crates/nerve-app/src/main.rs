@@ -31,6 +31,7 @@ mod markdown;
 mod mermaid;
 mod notifications;
 mod panels;
+mod pdf;
 mod projects;
 mod relative_time;
 mod sections_storage;
@@ -194,6 +195,13 @@ fn main() -> Result<()> {
     }
     if let Some(path) = std::env::var_os("NERVE_GPUI_EDITOR_PREVIEW") {
         return dev::editor_preview::run(
+            PathBuf::from(path),
+            args.theme.unwrap_or(ThemeId::NerveDark),
+            args.size,
+        );
+    }
+    if let Some(path) = std::env::var_os("NERVE_GPUI_PDF_PREVIEW") {
+        return dev::pdf_preview::run(
             PathBuf::from(path),
             args.theme.unwrap_or(ThemeId::NerveDark),
             args.size,

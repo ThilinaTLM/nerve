@@ -48,5 +48,9 @@ tree-sitter-typescript = "0.23"
 tree-sitter-xml = "0.7"
 tree-sitter-yaml = "0.7"
 similar = "2.7.0"
+# PDF rendering (pure Rust, CPU) and the system font lookup for the fonts a PDF
+# does not embed (CJK).
+hayro = "=0.10.0"
+fontdb = "0.23"
 # The window icon (decoded once; gpui already builds `image`).
 image = { version = "0.25", default-features = false, features = ["png"] }
