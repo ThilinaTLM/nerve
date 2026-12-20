@@ -222,6 +222,7 @@ impl RenderOnce for FloatingToolbar {
                 row.id(ix)
                     .items_center()
                     .gap_0p5()
+                    .when(group.grow, |el| el.flex_1().min_w_0())
                     .when_some(group.label, |el, label| {
                         el.role(Role::Group).aria_label(label)
                     })
@@ -236,12 +237,20 @@ impl RenderOnce for FloatingToolbar {
 #[derive(Default)]
 pub struct FloatingToolbarGroup {
     label: Option<SharedString>,
+    grow: bool,
     children: Vec<AnyElement>,
 }
 
 impl FloatingToolbarGroup {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Takes the free width of a `fill` bar (the timeline of a media
+    /// transport).
+    pub fn grow(mut self) -> Self {
+        self.grow = true;
+        self
     }
 
     /// Accessible name when the group is a meaningful set ("Zoom").
