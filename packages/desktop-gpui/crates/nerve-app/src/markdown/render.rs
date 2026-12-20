@@ -1,5 +1,6 @@
 //! Blocks → GPUI elements, styled like `ui-kit`'s `Markdown.svelte`.
 
+use gpui::StyledImage as _;
 use std::borrow::Cow;
 
 use gpui::{
@@ -14,10 +15,11 @@ use nerve_ui::style::{FONT_MONO_INLINE, FONT_SANS, radius};
 use nerve_ui::{ActiveTheme, Icon, IconName, IconSize, StyledExt, TextRole};
 
 use super::decor::{self, StreamDecor, TrailingCaret};
+use super::env::{DocEnv, ImageState};
 use super::frames::{Framed, take_frames};
 use super::highlight;
 use super::links;
-use super::parse::{Block, BlockKind, Code, Inline, Item, Link, Segment, Style};
+use super::parse::{Block, BlockKind, Code, Inline, InlineImage, Item, Link, Segment, Style};
 use super::table;
 use crate::mermaid::{self, MermaidCanvas};
 
@@ -87,6 +89,8 @@ pub struct Walk<'a> {
     /// The selectable text this document's texts belong to; `None` when the
     /// document is not part of the selection.
     pub select: Option<&'a TextSlot>,
+    /// Links and images, in a file tab.
+    pub env: Option<&'a DocEnv>,
     pub cx: &'a App,
 }
 
@@ -172,6 +176,9 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
     let c = &walk.cx.theme().colors;
     let at = b.range.start;
     match &b.kind {
+        BlockKind::Paragraph(inline) if walk.env.is_some() && image_only(inline) => {
+            image_row(inline, walk)
+        }
         BlockKind::Paragraph(inline) => {
             let (inline, base) = prose(inline, walk);
             div()
@@ -220,6 +227,111 @@ fn block(b: &Block, walk: Walk) -> AnyElement {
         BlockKind::Html(html) => div()
             .text_color(c.text.muted)
             .child(SharedString::from(html.clone()))
+            .into_any_element(),
+    }
+}
+
+/// A paragraph of only images (and the links around them): shown as
+/// pictures when the host loads them.
+fn image_only(inline: &Inline) -> bool {
+    if inline.images.is_empty() {
+        return false;
+    }
+    let mut at = 0;
+    for image in &inline.images {
+        if !inline.text[at..image.range.start].trim().is_empty() {
+            return false;
+        }
+        at = image.range.end;
+    }
+    inline.text[at..].trim().is_empty()
+}
+
+/// Collects the addresses of the pictures `block` holds.
+pub fn collect_images(block: &Block, out: &mut Vec<String>) {
+    match &block.kind {
+        BlockKind::Paragraph(inline) if image_only(inline) => {
+            for image in &inline.images {
+                if !out.contains(&image.src) {
+                    out.push(image.src.clone());
+                }
+            }
+        }
+        BlockKind::Quote(blocks) => blocks.iter().for_each(|b| collect_images(b, out)),
+        BlockKind::List { items, .. } => items
+            .iter()
+            .flat_map(|item| &item.blocks)
+            .for_each(|b| collect_images(b, out)),
+        _ => {}
+    }
+}
+
+/// A row of pictures at their own size, shrunk to the column. A picture
+/// inside a link opens it.
+fn image_row(inline: &Inline, walk: Walk) -> AnyElement {
+    let Some(env) = walk.env else {
+        return div().into_any_element();
+    };
+    let c = &walk.cx.theme().colors;
+    div()
+        .h_flex()
+        .flex_wrap()
+        .items_center()
+        .gap_2()
+        .children(inline.images.iter().enumerate().map(|(ix, image)| {
+            let alt = inline.text[image.range.clone()].to_string();
+            let picture = picture(image, &alt, env, walk);
+            let link = inline
+                .links
+                .iter()
+                .find(|l| l.range.start <= image.range.start && image.range.end <= l.range.end);
+            match link {
+                Some(link) => {
+                    let (href, open) = (link.href.clone(), env.open_link.clone());
+                    div()
+                        .id(walk.id("md-image-link", image.range.start ^ (ix << 20)))
+                        .max_w_full()
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| open(&href, cx))
+                        .child(picture)
+                        .into_any_element()
+                }
+                None => picture,
+            }
+        }))
+        .text_color(c.text.muted)
+        .into_any_element()
+}
+
+fn picture(image: &InlineImage, alt: &str, env: &DocEnv, walk: Walk) -> AnyElement {
+    let c = &walk.cx.theme().colors;
+    match (env.image)(&image.src, walk.cx) {
+        ImageState::Ready {
+            image,
+            width,
+            height,
+        } => div()
+            .w(px(width as f32))
+            .max_w_full()
+            .aspect_ratio(width as f32 / height.max(1) as f32)
+            .child(
+                gpui::img(gpui::ImageSource::Render(image))
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Contain),
+            )
+            .into_any_element(),
+        state => div()
+            .px_2()
+            .py_0p5()
+            .rounded(radius::SM)
+            .bg(c.surface.well)
+            .text_role(TextRole::Ui)
+            .text_color(if matches!(state, ImageState::Loading) {
+                c.text.disabled
+            } else {
+                c.text.muted
+            })
+            .child(SharedString::from(alt.to_string()))
             .into_any_element(),
     }
 }
@@ -546,7 +658,8 @@ pub fn inline(inline: &Inline, walk: Walk, id: ElementId, base: &InlineBase) -> 
     let frames = take_frames(&mut runs);
     let text = StyledText::new(SharedString::from(inline.text.clone())).with_runs(runs);
     let layout = text.layout().clone();
-    let element = linked(inline, text, id, layout.clone());
+    let open = walk.env.map(|env| env.open_link.clone());
+    let element = linked(inline, text, id, layout.clone(), open);
     let element = if frames.is_empty() {
         element
     } else {
@@ -581,7 +694,13 @@ pub fn inline(inline: &Inline, walk: Walk, id: ElementId, base: &InlineBase) -> 
 }
 
 /// `text`, with its links clickable.
-fn linked(inline: &Inline, text: StyledText, id: ElementId, layout: TextLayout) -> AnyElement {
+fn linked(
+    inline: &Inline,
+    text: StyledText,
+    id: ElementId,
+    layout: TextLayout,
+    open: Option<super::env::LinkHandler>,
+) -> AnyElement {
     if inline.links.is_empty() {
         return text.into_any_element();
     }
@@ -607,7 +726,10 @@ fn linked(inline: &Inline, text: StyledText, id: ElementId, layout: TextLayout) 
                 .iter()
                 .find(|l| l.range.contains(&down) && l.range.contains(&up))
             {
-                links::open(&link.href, cx);
+                match &open {
+                    Some(open) => open(&link.href, cx),
+                    None => links::open(&link.href, cx),
+                }
             }
         })
         .into_any_element()
@@ -678,6 +800,7 @@ pub fn framed(inline: &Inline) -> Cow<'_, Inline> {
         text,
         segments,
         links,
+        images: inline.images.clone(),
         map,
     })
 }

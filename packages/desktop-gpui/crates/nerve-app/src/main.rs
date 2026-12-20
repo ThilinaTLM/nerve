@@ -199,6 +199,13 @@ fn main() -> Result<()> {
             args.size,
         );
     }
+    if let Some(path) = std::env::var_os("NERVE_GPUI_FILE_PREVIEW") {
+        return dev::file_preview::run(
+            PathBuf::from(path),
+            args.theme.unwrap_or(ThemeId::NerveDark),
+            args.size,
+        );
+    }
     if std::env::var_os("NERVE_GPUI_TREE_PREVIEW").is_some() {
         return dev::tree_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
     }

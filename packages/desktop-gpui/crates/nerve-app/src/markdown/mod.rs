@@ -7,6 +7,7 @@
 //! from the split; any other change re-parses everything.
 
 mod decor;
+mod env;
 mod frames;
 pub mod highlight;
 pub mod links;
@@ -23,6 +24,7 @@ use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, prelude::Fl
 use nerve_ui::{ActiveTheme, StyledExt, TextRole};
 
 pub use decor::StreamDecor;
+pub use env::{DocEnv, ImageState};
 pub use parse::Block;
 use render::Walk;
 
@@ -147,6 +149,16 @@ impl MarkdownDoc {
         self.parsed_bytes
     }
 
+    /// The addresses of the images that show as pictures (paragraphs of only
+    /// images), once each, in document order.
+    pub fn image_sources(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for block in self.blocks() {
+            render::collect_images(block, &mut out);
+        }
+        out
+    }
+
     /// What copying the source range `range` gives: the Markdown of the blocks
     /// it covers entirely, the plain text of the others.
     pub fn selected_text(&self, range: std::ops::Range<usize>) -> String {
@@ -159,6 +171,12 @@ impl MarkdownDoc {
     }
 
     pub fn render_with(&self, options: RenderOptions, cx: &App) -> AnyElement {
+        self.render_in(options, None, cx)
+    }
+
+    /// [`render_with`](Self::render_with) in a file tab: `env` opens links
+    /// and supplies images.
+    pub fn render_in(&self, options: RenderOptions, env: Option<&DocEnv>, cx: &App) -> AnyElement {
         let c = &cx.theme().colors;
         let decor = options.stream.map(|mut decor| {
             decor.source_end = self.source.trim_end().len();
@@ -176,6 +194,7 @@ impl MarkdownDoc {
             decor,
             thinking: options.thinking,
             select: slot.as_ref(),
+            env,
             cx,
         };
         let all: Vec<&Block> = self.blocks().collect();

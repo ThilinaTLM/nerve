@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, AppContext, ClipboardItem, Context, ElementId, FocusHandle, Focusable, Global,
+    AnyElement, App, AppContext, ClipboardItem, Context, ElementId, FocusHandle, Focusable, Global,
     ImageSource, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, RenderOnce,
     SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img, rems,
 };
@@ -41,6 +41,10 @@ pub struct MermaidCanvas {
     source: SharedString,
     file_name: SharedString,
     mode: Mode,
+    copy_svg: bool,
+    notice: Option<AnyElement>,
+    top_start: Vec<AnyElement>,
+    top_end: Vec<AnyElement>,
 }
 
 impl MermaidCanvas {
@@ -51,7 +55,37 @@ impl MermaidCanvas {
             source: source.into(),
             file_name: "diagram".into(),
             mode: Mode::Inline,
+            copy_svg: false,
+            notice: None,
+            top_start: Vec::new(),
+            top_end: Vec::new(),
         }
+    }
+
+    /// Copy puts the SVG on the clipboard instead of the source (a file tab
+    /// already has the source in its editor).
+    pub fn copy_svg(mut self) -> Self {
+        self.copy_svg = true;
+        self
+    }
+
+    /// A `FloatingNotice` in the bottom-start corner (a parse error over the
+    /// last good diagram).
+    pub fn notice(mut self, notice: impl IntoElement) -> Self {
+        self.notice = Some(notice.into_any_element());
+        self
+    }
+
+    /// The host's item in the top-start corner.
+    pub fn top_start(mut self, item: impl IntoElement) -> Self {
+        self.top_start.push(item.into_any_element());
+        self
+    }
+
+    /// The host's item in the top-end corner.
+    pub fn top_end(mut self, item: impl IntoElement) -> Self {
+        self.top_end.push(item.into_any_element());
+        self
     }
 
     /// The download's file name stem.
@@ -74,9 +108,18 @@ impl MermaidCanvas {
 }
 
 impl RenderOnce for MermaidCanvas {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let media = ZoomableMedia::new(self.id.clone(), "Mermaid diagram")
+    fn render(mut self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let mut media = ZoomableMedia::new(self.id.clone(), "Mermaid diagram")
             .wheel_zoom(self.mode != Mode::Inline);
+        for item in std::mem::take(&mut self.top_start) {
+            media = media.top_start(item);
+        }
+        for item in std::mem::take(&mut self.top_end) {
+            media = media.top_end(item);
+        }
+        if let Some(notice) = self.notice.take() {
+            media = media.notice(notice);
+        }
         match diagram(&self.source, cx) {
             Diagram::Rendering => media.overlay(rendering_overlay(cx)),
             Diagram::Failed(error) => {
@@ -105,10 +148,15 @@ impl MermaidCanvas {
         let source = self.source.clone();
         let svg = rendered.svg.clone();
         let file_name = self.file_name.clone();
+        let copied = if self.copy_svg {
+            ("Copy SVG", rendered.svg.clone())
+        } else {
+            ("Copy Mermaid source", source.clone())
+        };
         let mut media = media
             .content(rendered.width, rendered.height, picture)
-            .on_copy("Copy Mermaid source", move |_, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(source.to_string()))
+            .on_copy(copied.0, move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(copied.1.to_string()))
             })
             .on_download("Download SVG", move |_, cx| {
                 download_svg(svg.clone(), &file_name, cx)
@@ -169,6 +217,7 @@ fn failed_overlay(
         .absolute()
         .inset_0()
         .p_4()
+        .pt(rems(3.5))
         .gap_3()
         .overflow_y_scroll()
         .child(

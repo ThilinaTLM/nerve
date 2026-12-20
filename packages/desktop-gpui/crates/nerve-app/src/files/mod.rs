@@ -15,6 +15,8 @@ mod import;
 pub mod local;
 pub mod monitor;
 pub mod paths;
+#[allow(dead_code)] // Hosted by the file tab.
+pub mod previews;
 pub mod refresh;
 
 use std::collections::{HashMap, HashSet};
