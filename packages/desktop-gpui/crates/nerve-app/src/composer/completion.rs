@@ -148,6 +148,9 @@ pub struct Row {
     pub kind: String,
     pub group: Option<String>,
     pub available: bool,
+    /// A skill, tool or agent that is turned off here; accepting a skill
+    /// turns it on.
+    pub off: bool,
     pub reason: Option<String>,
 }
 
@@ -173,6 +176,7 @@ pub fn slash_rows(
                         kind: "slash".into(),
                         group: None,
                         available: true,
+                        off: false,
                         reason: None,
                     })
                     .collect::<Vec<_>>()
@@ -184,6 +188,7 @@ pub fn slash_rows(
                     kind: "slash".into(),
                     group: None,
                     available: true,
+                    off: false,
                     reason: None,
                 }]
             }

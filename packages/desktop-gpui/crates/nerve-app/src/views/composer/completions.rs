@@ -19,6 +19,7 @@ use super::Composer;
 use crate::composer::completion::{
     Row, TokenKind, arrange_mentions, parse_slash, slash_rows, token_at,
 };
+use crate::composer::settings::{escape, skill_kind};
 
 const DEBOUNCE: Duration = Duration::from_millis(90);
 const LIMIT: u64 = 21;
@@ -165,6 +166,7 @@ impl Composer {
                                 apply: item.apply.clone().unwrap_or_else(|| item.label.clone()),
                                 group: None,
                                 available: item.available != Some(false),
+                                off: item.enabled == Some(false),
                                 reason: item.unavailable_reason.clone(),
                                 kind: item.kind.to_string(),
                             })
@@ -303,9 +305,49 @@ impl Composer {
                 if keep_open {
                     self.update_completion(cx);
                 }
+                if row.kind == "skill" {
+                    self.enable_mentioned_skill(&row.apply, cx);
+                }
             }
         }
         cx.notify();
+    }
+
+    /// A skill mentioned from the popup is turned on for this conversation
+    /// (or draft) when it is off, as the web's "Enable & insert".
+    fn enable_mentioned_skill(&mut self, apply: &str, cx: &mut Context<Self>) {
+        let Some(target) = self.target.clone() else {
+            return;
+        };
+        let name = apply.trim_start_matches('@').trim_start_matches("skill:");
+        let project = self.project_id(cx).unwrap_or_default();
+        let state = self.state.read(cx);
+        let Some(skill) = state
+            .skills(&project)
+            .iter()
+            .find(|s| s.name == name)
+            .cloned()
+        else {
+            return;
+        };
+        let Some(view) = state.view(&target) else {
+            return;
+        };
+        let source = skill.source.to_string();
+        let kind = skill_kind(&source);
+        if view.resolution.skill_enabled(kind, &skill.name) {
+            return;
+        }
+        let pointer = format!("/skills/{}/{}", escape(kind), escape(&skill.name));
+        if let Some(profile) = view.resolution.locked_by(&pointer) {
+            self.error = Some(format!(
+                "{} stays off: the {profile} profile requires it.",
+                skill.name
+            ));
+            return;
+        }
+        self.state
+            .update(cx, |s, cx| s.set_skill(&target, &skill, true, cx));
     }
 
     pub(super) fn render_completion(
@@ -378,6 +420,10 @@ impl Composer {
                             row.reason
                                 .clone()
                                 .filter(|_| !row.available)
+                                .or_else(|| {
+                                    (row.off && row.kind == "skill")
+                                        .then(|| "Off · turns on when mentioned".to_string())
+                                })
                                 .or_else(|| row.detail.clone())
                                 .map(|d| {
                                     Label::new(d)

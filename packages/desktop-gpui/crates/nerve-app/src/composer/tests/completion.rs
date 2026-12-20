@@ -74,6 +74,7 @@ fn mention(kind: &str, label: &str, available: bool) -> Row {
         kind: kind.into(),
         group: None,
         available,
+        off: false,
         reason: None,
     }
 }
