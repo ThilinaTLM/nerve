@@ -349,7 +349,9 @@ impl GitPanel {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let forced = self.forced_open();
-        let focused = self.list_focus.contains_focused(window, cx);
+        // The cursor ring is for keyboard navigation only, not after a click.
+        let focused =
+            self.list_focus.contains_focused(window, cx) && window.last_input_was_keyboard();
         let mut rows: Vec<AnyElement> = Vec::new();
         for entry in shown {
             let open = self.is_open(&entry.group.key, forced);

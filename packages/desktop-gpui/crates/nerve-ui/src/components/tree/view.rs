@@ -1114,6 +1114,8 @@ impl<K: TreeKey> TreeView<K> {
         let is_cursor = key.as_ref().is_some_and(|k| self.model.cursor() == Some(k));
         let marked = key.as_ref().is_some_and(|k| self.model.is_marked(k));
         let tree_focused = self.focus.contains_focused(window, cx);
+        // The cursor ring is for keyboard navigation only, not after a click.
+        let keyboard = window.last_input_was_keyboard();
         let drop_target = self.drop_hover.as_ref().is_some_and(|h| {
             h.effect != DropEffect::None
                 && matches!((&h.target, &key), (DropTarget::Row(t), Some(k)) if t == k)
@@ -1207,7 +1209,7 @@ impl<K: TreeKey> TreeView<K> {
                 c.text.row
             })
             .when(highlight, |el| el.bg(c.ghost.selected))
-            .when(is_cursor && tree_focused, |el| {
+            .when(is_cursor && tree_focused && keyboard, |el| {
                 el.border_color(c.border.focused)
             })
             .when(!highlight && !dragging && key.is_some(), |el| {
