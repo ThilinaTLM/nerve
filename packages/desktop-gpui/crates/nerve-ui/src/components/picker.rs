@@ -33,6 +33,16 @@ const FOOTER_HEIGHT: f32 = 3.;
 
 type RenderSlot = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
 
+/// Builds a row's leading tile at the given size.
+#[derive(Clone)]
+pub struct PickerTile(Rc<dyn Fn(gpui::Rems, &mut App) -> AnyElement + 'static>);
+
+impl std::fmt::Debug for PickerTile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PickerTile")
+    }
+}
+
 /// One row of a [`Picker`].
 #[derive(Clone, Debug, Default)]
 pub struct PickerItem {
@@ -59,6 +69,8 @@ pub struct PickerItem {
     /// A letter tile instead of the icon (projects); two lines tall when the
     /// row has a description.
     pub monogram: Option<SharedString>,
+    /// A caller-built tile (project icon) instead of the monogram tile.
+    pub tile: Option<PickerTile>,
     /// A status glyph after the label.
     pub glyph: Option<PickerGlyph>,
     /// Extra searched text (not shown), e.g. a path.
@@ -152,6 +164,13 @@ impl PickerItem {
     /// A letter tile in place of the icon.
     pub fn monogram(mut self, text: impl Into<SharedString>) -> Self {
         self.monogram = Some(text.into());
+        self
+    }
+
+    /// A caller-built tile in place of the monogram tile; it receives the
+    /// size the row wants.
+    pub fn tile(mut self, build: impl Fn(gpui::Rems, &mut App) -> AnyElement + 'static) -> Self {
+        self.tile = Some(PickerTile(Rc::new(build)));
         self
     }
 
@@ -771,6 +790,9 @@ impl Picker {
             .children(leading)
             .when_some(row.monogram.clone(), |el, text| {
                 let size = if two_lines { rems(1.75) } else { rems(1.) };
+                if let Some(tile) = &row.tile {
+                    return el.child((tile.0)(size, cx));
+                }
                 el.child(
                     div()
                         .flex_none()

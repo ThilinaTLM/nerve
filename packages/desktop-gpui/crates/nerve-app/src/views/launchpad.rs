@@ -578,6 +578,7 @@ impl ProjectAvatar {
 impl RenderOnce for ProjectAvatar {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = cx.theme().colors.clone();
+        let radius = rems((self.size.0 * 0.25).min(0.75));
         let tile = div()
             .flex_none()
             .size(self.size)
@@ -585,14 +586,20 @@ impl RenderOnce for ProjectAvatar {
             .items_center()
             .justify_center()
             .overflow_hidden()
-            .rounded(rems(0.75))
+            .rounded(radius)
             .border_1()
             .border_color(c.border.variant)
             .bg(c.element.background)
             .shadow_sm();
         match project_icon(&self.project_id, cx) {
             IconState::Ready(image) => {
-                tile.child(img(image).size_full().object_fit(ObjectFit::Cover))
+                tile.child(
+                    // The tile's clip is rectangular, so the image rounds itself.
+                    img(image)
+                        .size_full()
+                        .rounded(radius)
+                        .object_fit(ObjectFit::Cover),
+                )
             }
             _ => tile
                 .text_color(c.text.muted)
