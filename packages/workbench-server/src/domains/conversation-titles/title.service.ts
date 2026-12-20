@@ -99,8 +99,10 @@ export class ConversationTitleService {
             apiKey: resolved.apiKey,
             headers: { ...resolved.model.headers, ...resolved.headers },
             signal,
+            sessionId: job.input.conversationId,
             maxTokens: 64,
             reasoning: "minimal",
+            disableContinuation: true,
           },
         );
         usage = message.usage;

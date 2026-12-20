@@ -298,6 +298,8 @@ export type GenerateSummaryInput = {
   summaryProfile?: CompactionSummaryProfile;
   thinkingLevel?: ThinkingLevel;
   env?: Record<string, string>;
+  /** Provider session the summary request belongs to (for routing and caching). */
+  sessionId?: string;
   /** Called with the accumulated text as the summary streams in. */
   onProgress?: (progress: SummaryStreamProgress) => void;
 };
@@ -319,6 +321,7 @@ export async function generateSummary({
   summaryProfile,
   thinkingLevel,
   env,
+  sessionId,
   onProgress,
 }: GenerateSummaryInput): Promise<Result<string, CompactionError>> {
   let budget;
@@ -357,8 +360,25 @@ export async function generateSummary({
 
   const completionOptions =
     model.reasoning && thinkingLevel && thinkingLevel !== "off"
-      ? { maxTokens, signal, apiKey, headers, env, reasoning: thinkingLevel }
-      : { maxTokens, signal, apiKey, headers, env };
+      ? {
+          maxTokens,
+          signal,
+          apiKey,
+          headers,
+          env,
+          sessionId,
+          reasoning: thinkingLevel,
+          disableContinuation: true,
+        }
+      : {
+          maxTokens,
+          signal,
+          apiKey,
+          headers,
+          env,
+          sessionId,
+          disableContinuation: true,
+        };
 
   const requestSummary = async (
     text: string,
@@ -585,6 +605,7 @@ export async function compact(
   signal?: AbortSignal,
   thinkingLevel?: ThinkingLevel,
   env?: Record<string, string>,
+  sessionId?: string,
 ): Promise<Result<CompactionResult, CompactionError>> {
   const {
     firstKeptEntryId,
@@ -621,6 +642,7 @@ export async function compact(
     previousSummary,
     thinkingLevel,
     env,
+    sessionId,
     fileReferences: [...modifiedFiles, ...readFiles],
     onProgress: (progress) => {
       repaired ||= progress.attempt === 2;

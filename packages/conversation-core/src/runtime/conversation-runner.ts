@@ -126,6 +126,7 @@ export class ConversationRunner {
           reasoningLevel: config.reasoningLevel,
           autoSettings,
           signal,
+          sessionId: id,
           onProgress: (progress) => {
             if (!signal.aborted)
               this.options.compactions.progress(id, operation.id, progress);
