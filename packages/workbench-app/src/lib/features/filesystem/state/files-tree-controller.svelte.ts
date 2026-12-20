@@ -41,10 +41,9 @@ import {
 import {
   copyFileExplorerEntries,
   createFileExplorerEntry,
-  deleteFileExplorerEntries,
+  trashFileExplorerEntries,
   moveFileExplorerEntries,
   planCopyNames,
-  type DeleteMethod,
   type FileOperationContext,
 } from "./file-explorer-operations.svelte";
 import {
@@ -213,9 +212,6 @@ export class FilesTreeController {
       (directory) => directory.loading || directory.refreshing,
     ),
   );
-  readonly deleteMethod = $derived<DeleteMethod>(
-    desktopRuntime.isDesktop ? "trash" : "delete",
-  );
   readonly deleteDescription = $derived.by(() => {
     const entries = this.pendingDelete;
     if (!entries?.length) return undefined;
@@ -223,9 +219,7 @@ export class FilesTreeController {
       entries.length === 1
         ? `“${entries[0]?.name}”`
         : `${entries.length} items`;
-    return this.deleteMethod === "trash"
-      ? `${subject} will be moved to the operating-system trash and may be recoverable there.`
-      : `${subject} will be permanently deleted. This cannot be undone.`;
+    return `${subject} will be moved to the trash of the machine running Nerve and may be recoverable there.`;
   });
   readonly operationContext = $derived.by<FileOperationContext | undefined>(
     () => {
@@ -715,7 +709,7 @@ export class FilesTreeController {
     const context = this.operationContext;
     this.pendingDelete = undefined;
     if (!entries || !context) return;
-    await deleteFileExplorerEntries(context, entries, this.deleteMethod);
+    await trashFileExplorerEntries(context, entries);
     this.selection = emptyPanelSelection;
   };
 

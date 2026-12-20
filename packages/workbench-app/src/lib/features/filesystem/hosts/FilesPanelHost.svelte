@@ -74,7 +74,6 @@ $effect(() => tree.handleRevealRequest());
   externalDropHint={drag.externalDropHint}
   pendingDelete={tree.pendingDelete}
   deleteDescription={tree.deleteDescription}
-  deleteLabel={tree.deleteMethod === "trash" ? "Move to Trash" : "Delete"}
   pendingReplace={drag.pendingReplace?.message}
   bind:treeController={tree.treeController}
   onPreferenceChange={setFilesPanelPreference}

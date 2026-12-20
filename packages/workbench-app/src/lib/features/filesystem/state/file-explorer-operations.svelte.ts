@@ -1,12 +1,11 @@
 import { SvelteSet } from "svelte/reactivity";
 import type { FilesystemProjectEntry } from "@nervekit/contracts/filesystem";
 import { confirmFileTabsAtPath } from "$lib/application/workspace";
-import { getDesktopBridge } from "$lib/platform/desktop/desktop-bridge.svelte";
 import {
   copyProjectEntry,
   createProjectEntry,
-  deleteProjectEntries,
   moveProjectEntry,
+  trashProjectEntries,
 } from "../api/filesystem.api";
 import { describeFileOperationError } from "./file-operation-errors";
 import { FileWork } from "./file-operation-progress.svelte";
@@ -225,25 +224,19 @@ export function planCopyNames(
   });
 }
 
-export type DeleteMethod = "trash" | "delete";
-
-/** Trashes (desktop) or permanently deletes entries, closing their tabs. */
-export async function deleteFileExplorerEntries(
+/** Moves entries to the daemon host's OS trash, closing their tabs. */
+export async function trashFileExplorerEntries(
   context: FileOperationContext,
   entries: readonly FilesystemProjectEntry[],
-  method: DeleteMethod,
 ): Promise<void> {
   const removed: string[] = [];
   let failure: unknown;
-  const bridge = method === "trash" ? getDesktopBridge() : undefined;
-  if (method === "trash" && !bridge) return;
   const paths = entries.map((entry) => entry.path);
   const names = describeNames(paths);
   const work = new FileWork({
     projectId: context.projectId,
-    kind: method === "trash" ? "files.trash" : "files.delete",
-    title:
-      method === "trash" ? `Moving ${names} to trash` : `Deleting ${names}`,
+    kind: "files.trash",
+    title: `Moving ${names} to trash`,
     total: entries.length,
     pendingPaths: paths,
   });
@@ -260,14 +253,7 @@ export async function deleteFileExplorerEntries(
       )
         break;
       work.step(index, entry.path);
-      if (bridge) {
-        await bridge.files.trashProjectEntry({
-          projectId: context.projectId,
-          relativePath: entry.path,
-        });
-      } else {
-        await deleteProjectEntries(context.projectId, [entry.path]);
-      }
+      await trashProjectEntries(context.projectId, [entry.path]);
       closeFileTabsAtPath({
         projectId: context.projectId,
         path: entry.path,
@@ -287,16 +273,13 @@ export async function deleteFileExplorerEntries(
   if (failure) {
     work.finish({
       status: "failed",
-      title:
-        method === "trash"
-          ? "Could not move entry to trash"
-          : "Could not delete entry",
+      title: "Could not move entry to trash",
       message: describeFileOperationError(failure),
     });
   } else if (work.cancelled) {
     work.finish({
       status: "cancelled",
-      title: `${method === "trash" ? "Moved to trash:" : "Deleted"} ${removed.length} of ${entries.length} items`,
+      title: `Moved to trash: ${removed.length} of ${entries.length} items`,
     });
   } else {
     // Declining a tab's unsaved changes stops quietly; what was removed counts.
@@ -304,10 +287,7 @@ export async function deleteFileExplorerEntries(
       removed.length > 0
         ? {
             status: "succeeded",
-            title:
-              method === "trash"
-                ? `Moved ${removedNames} to trash`
-                : `Deleted ${removedNames}`,
+            title: `Moved ${removedNames} to trash`,
           }
         : undefined,
     );

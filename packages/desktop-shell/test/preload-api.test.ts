@@ -67,7 +67,6 @@ function preloadApiShape() {
       },
       openProjectEntry: invoke,
       revealProjectEntry: invoke,
-      trashProjectEntry: invoke,
     },
   };
 }
@@ -185,7 +184,6 @@ describe("desktop preload API", () => {
       api.clipboard.writeImage(png),
       api.files.openProjectEntry(target),
       api.files.revealProjectEntry(target),
-      api.files.trashProjectEntry(target),
     ]);
     const expected = [
       ["desktop.window.minimize"],
@@ -204,7 +202,6 @@ describe("desktop preload API", () => {
       ["desktop.clipboard.writeImage", png],
       ["desktop.files.openProjectEntry", target],
       ["desktop.files.revealProjectEntry", target],
-      ["desktop.files.trashProjectEntry", target],
     ];
     assert.deepEqual(
       invocations.map(({ channel, args }) => [channel, ...args]),

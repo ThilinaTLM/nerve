@@ -57,7 +57,6 @@ const ipcChannels = [
   "desktop.files.unsubscribeOpenPathRequests",
   "desktop.files.openProjectEntry",
   "desktop.files.revealProjectEntry",
-  "desktop.files.trashProjectEntry",
   "desktop.daemon.getCapability",
   "desktop.daemon.restart",
   "desktop.clipboard.readText",

@@ -118,8 +118,6 @@ function createDesktopPreloadApi({
         ipcRenderer.invoke("desktop.files.openProjectEntry", target),
       revealProjectEntry: (target) =>
         ipcRenderer.invoke("desktop.files.revealProjectEntry", target),
-      trashProjectEntry: (target) =>
-        ipcRenderer.invoke("desktop.files.trashProjectEntry", target),
     },
   };
 }

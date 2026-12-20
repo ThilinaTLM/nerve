@@ -27,9 +27,4 @@ export function registerFilesIpc(projectRoots: KnownProjectRoots): void {
     shell.showItemInFolder(await resolveEntry(target, false));
     return { ok: true };
   });
-  ipcMain.handle("desktop.files.trashProjectEntry", async (event, target) => {
-    senderWindow(event);
-    await shell.trashItem(await resolveEntry(target, false));
-    return { ok: true };
-  });
 }

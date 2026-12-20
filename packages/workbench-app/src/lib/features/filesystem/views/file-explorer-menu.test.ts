@@ -77,7 +77,7 @@ describe("file explorer menus", () => {
     assert.ok(labels(directory, true).includes("Open with default app"));
   });
 
-  it("trashes on desktop and deletes permanently elsewhere", () => {
+  it("offers Move to trash on every client", () => {
     const file: FilesystemProjectEntry = {
       name: "a.ts",
       path: "a.ts",
@@ -85,7 +85,7 @@ describe("file explorer menus", () => {
       symlink: false,
     };
     assert.ok(labels(file, true).includes("Move to trash"));
-    assert.ok(labels(file, false).includes("Delete"));
+    assert.ok(labels(file, false).includes("Move to trash"));
     assert.ok(!labels(file, false).includes("Paste"));
     const pasteable = buildFileExplorerMenu(
       { ...file, name: "src", path: "src", kind: "directory" },
