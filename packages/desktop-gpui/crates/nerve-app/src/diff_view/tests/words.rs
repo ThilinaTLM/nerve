@@ -23,9 +23,9 @@ fn pairs_the_nth_removed_with_the_nth_added() {
     )
     .unwrap();
     // lines: keep, -foo(1), +foo(7), bar(2), +baz
-    assert_eq!(m.words.get(&1), Some(&vec![4..5]));
-    assert_eq!(m.words.get(&2), Some(&vec![4..5]));
-    assert!(m.words.get(&4).is_none());
+    assert_eq!(m.words.get(&1), Some(&[4..5].to_vec()));
+    assert_eq!(m.words.get(&2), Some(&[4..5].to_vec()));
+    assert!(!m.words.contains_key(&4));
 }
 
 #[test]
