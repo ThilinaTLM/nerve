@@ -352,7 +352,7 @@ impl PdfView {
 
     // ---- Zoom and navigation ----------------------------------------
 
-    fn set_mode(&mut self, mode: ZoomMode, cx: &mut Context<Self>) {
+    pub(super) fn set_mode(&mut self, mode: ZoomMode, cx: &mut Context<Self>) {
         if self.engine.is_none() {
             return;
         }
@@ -979,9 +979,7 @@ impl Render for PdfView {
                     .children(pages),
             );
 
-        let mut layer = FloatingLayer::new()
-            .top_start(self.page_toolbar(cx))
-            .top_end(div().pr_2().child(self.find_button(cx)));
+        let mut layer = FloatingLayer::new().top_start(self.page_toolbar(cx));
         if self.goto_open {
             layer = layer.top_start_below(self.goto_panel(cx));
         }
@@ -1071,7 +1069,8 @@ impl Render for PdfView {
                 .size_full()
                 .relative()
                 .child(PointerLayer::new(surface, pointer))
-                .vertical_scrollbar("pdf-scrollbar", &self.scroll),
+                .vertical_scrollbar("pdf-scrollbar", &self.scroll)
+                .horizontal_scrollbar("pdf-scrollbar-x", &self.scroll),
         )
         .child(layer)
         .children(self.context_menu(cx))

@@ -4,7 +4,8 @@
 //! `autoHideScrollbar` behaviour.
 //!
 //! The bar is an absolute child that covers its container and paints a
-//! 4 px thumb inside an 8 px lane on the right edge. It costs no layout. It
+//! 4 px thumb inside an 8 px lane on the right edge (vertical) or the bottom
+//! edge (horizontal). It costs no layout. It
 //! is hidden until the user shows intent: wheel, scroll keys, a pointer
 //! within [`EDGE_REACH`] of the edge, or a drag. It lingers for
 //! [`LINGER`], then fades out. Content growth never shows it.
@@ -16,8 +17,8 @@ use std::time::{Duration, Instant};
 use gpui::{
     App, Bounds, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
     IntoElement, KeystrokeEvent, ListState, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Point, ScrollEvent, ScrollHandle, Style, Subscription,
-    Task, UniformListScrollHandle, Window, point, px, relative, size,
+    MouseUpEvent, ParentElement, Pixels, Point, ScrollEvent, ScrollHandle, Size, Style,
+    Subscription, Task, UniformListScrollHandle, Window, point, px, relative, size,
 };
 
 use crate::theme::ActiveTheme;
@@ -28,7 +29,7 @@ const LANE_WIDTH: f32 = 8.0;
 const THUMB_WIDTH: f32 = 4.0;
 /// Shortest thumb, so it stays grabbable in very long content.
 const MIN_THUMB: f32 = 48.0;
-/// Pointer distance from the right edge that counts as reaching for it.
+/// Pointer distance from the bar's edge that counts as reaching for it.
 const EDGE_REACH: f32 = 16.0;
 
 /// How long the bar stays after the last intent.
@@ -102,7 +103,8 @@ impl ScrollableHandle for ListState {
     }
 }
 
-/// `.vertical_scrollbar(id, &handle)` on any container.
+/// `.vertical_scrollbar(id, &handle)` / `.horizontal_scrollbar(..)` on any
+/// container.
 pub trait ScrollbarExt: ParentElement + Sized {
     /// Adds a [`Scrollbar`] over this container. The container must be
     /// `relative()` and track `handle` (`track_scroll`, or be the list).
@@ -112,6 +114,77 @@ pub trait ScrollbarExt: ParentElement + Sized {
             Scrollbar::new(id, handle.clone()).into_any_element(),
         ));
         this
+    }
+
+    /// Adds a horizontal [`Scrollbar`] along the bottom edge; it shows only
+    /// when the content is wider than the container.
+    fn horizontal_scrollbar<H: ScrollableHandle>(
+        self,
+        id: impl Into<ElementId>,
+        handle: &H,
+    ) -> Self {
+        let mut this = self;
+        this.extend(std::iter::once(
+            Scrollbar::new(id, handle.clone())
+                .axis(ScrollAxis::Horizontal)
+                .into_any_element(),
+        ));
+        this
+    }
+}
+
+/// Which way a [`Scrollbar`] scrolls.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollAxis {
+    #[default]
+    Vertical,
+    Horizontal,
+}
+
+impl ScrollAxis {
+    fn of(self, p: Point<Pixels>) -> Pixels {
+        match self {
+            ScrollAxis::Vertical => p.y,
+            ScrollAxis::Horizontal => p.x,
+        }
+    }
+
+    fn len(self, s: Size<Pixels>) -> Pixels {
+        match self {
+            ScrollAxis::Vertical => s.height,
+            ScrollAxis::Horizontal => s.width,
+        }
+    }
+
+    /// `p` with this axis set to `v`.
+    fn with(self, p: Point<Pixels>, v: Pixels) -> Point<Pixels> {
+        match self {
+            ScrollAxis::Vertical => point(p.x, v),
+            ScrollAxis::Horizontal => point(v, p.y),
+        }
+    }
+
+    /// The lane along the bar's edge. A horizontal lane leaves the corner
+    /// to the vertical one.
+    fn lane(self, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+        match self {
+            ScrollAxis::Vertical => Bounds::from_corners(
+                point(bounds.right() - px(LANE_WIDTH), bounds.top()),
+                bounds.bottom_right(),
+            ),
+            ScrollAxis::Horizontal => Bounds::from_corners(
+                point(bounds.left(), bounds.bottom() - px(LANE_WIDTH)),
+                point(bounds.right() - px(LANE_WIDTH), bounds.bottom()),
+            ),
+        }
+    }
+
+    /// The pointer's distance from the bar's edge, inward.
+    fn distance_from_edge(self, bounds: Bounds<Pixels>, p: Point<Pixels>) -> f32 {
+        f32::from(match self {
+            ScrollAxis::Vertical => bounds.right() - p.x,
+            ScrollAxis::Horizontal => bounds.bottom() - p.y,
+        })
     }
 }
 
@@ -160,7 +233,7 @@ fn page_offset(offset: f32, viewport: f32, max: f32, click: f32, thumb: Thumb) -
     target.clamp(0.0, max)
 }
 
-/// Where the pointer is relative to the right edge of the container.
+/// Where the pointer is relative to the bar's edge of the container.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Reach {
     near_edge: bool,
@@ -238,6 +311,7 @@ type Shared = Rc<RefCell<State>>;
 pub struct Scrollbar<H: ScrollableHandle> {
     id: ElementId,
     handle: H,
+    axis: ScrollAxis,
 }
 
 impl<H: ScrollableHandle> Scrollbar<H> {
@@ -245,7 +319,13 @@ impl<H: ScrollableHandle> Scrollbar<H> {
         Self {
             id: id.into(),
             handle,
+            axis: ScrollAxis::Vertical,
         }
+    }
+
+    pub fn axis(mut self, axis: ScrollAxis) -> Self {
+        self.axis = axis;
+        self
     }
 }
 
@@ -316,12 +396,11 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
         // The lane is not content: a press there reaches the scrollbar, not a
         // selection layer or row underneath. Before the bar's own hitbox so
         // that one stays hovered.
-        if self.handle.max_offset().y > px(0.) {
-            let lane = Bounds::from_corners(
-                point(bounds.right() - px(LANE_WIDTH), bounds.top()),
-                bounds.bottom_right(),
+        if self.axis.of(self.handle.max_offset()) > px(0.) {
+            window.insert_hitbox(
+                self.axis.lane(bounds),
+                HitboxBehavior::BlockMouseExceptScroll,
             );
-            window.insert_hitbox(lane, HitboxBehavior::BlockMouseExceptScroll);
         }
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         Some(ScrollbarPrepaint { state, hitbox })
@@ -341,10 +420,12 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
             return;
         };
         let handle = &self.handle;
-        let track = f32::from(bounds.size.height);
-        let viewport = f32::from(handle.viewport().size.height);
-        let max = f32::from(handle.max_offset().y);
-        let offset = (-f32::from(handle.offset().y)).clamp(0.0, max.max(0.0));
+        let axis = self.axis;
+        let lane = axis.lane(bounds);
+        let track = f32::from(axis.len(lane.size));
+        let viewport = f32::from(axis.len(handle.viewport().size));
+        let max = f32::from(axis.of(handle.max_offset()));
+        let offset = (-f32::from(axis.of(handle.offset()))).clamp(0.0, max.max(0.0));
         let Some(thumb) = thumb_geometry(track, viewport, max, offset, MIN_THUMB) else {
             // Nothing to scroll: stay out of the way and forget old intent.
             let mut s = state.borrow_mut();
@@ -394,14 +475,17 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
             s.opacity
         };
 
-        let lane_left = bounds.right() - px(LANE_WIDTH);
-        let thumb_bounds = Bounds::new(
-            point(
-                lane_left + px((LANE_WIDTH - THUMB_WIDTH) / 2.0),
-                bounds.top() + px(thumb.start),
+        let inset = px((LANE_WIDTH - THUMB_WIDTH) / 2.0);
+        let thumb_bounds = match axis {
+            ScrollAxis::Vertical => Bounds::new(
+                point(lane.left() + inset, lane.top() + px(thumb.start)),
+                size(px(THUMB_WIDTH), px(thumb.len)),
             ),
-            size(px(THUMB_WIDTH), px(thumb.len)),
-        );
+            ScrollAxis::Horizontal => Bounds::new(
+                point(lane.left() + px(thumb.start), lane.top() + inset),
+                size(px(thumb.len), px(THUMB_WIDTH)),
+            ),
+        };
 
         if opacity > 0.0 {
             let colors = &cx.theme().colors;
@@ -418,11 +502,13 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
         }
 
         // Geometry the listeners need, captured by value.
-        let top = f32::from(bounds.top());
+        let start = axis.of(lane.origin);
         let lane_hit = move |position: Point<Pixels>| {
+            // The corner belongs to the vertical bar.
+            let along = axis == ScrollAxis::Vertical || position.x < lane.right();
             reach(
-                f32::from(bounds.right() - position.x),
-                bounds.contains(&position),
+                axis.distance_from_edge(bounds, position),
+                along && bounds.contains(&position),
             )
         };
 
@@ -432,7 +518,7 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
             move |event: &ScrollEvent, phase, window, _| {
                 if phase.bubble()
                     && hitbox.should_handle_scroll(window)
-                    && event.delta.pixel_delta(px(1.)).y != px(0.)
+                    && axis.of(event.delta.pixel_delta(px(1.))) != px(0.)
                 {
                     state.borrow_mut().last_intent = Some(Instant::now());
                     window.refresh();
@@ -450,9 +536,9 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
                 }
                 let mut s = state.borrow_mut();
                 if let Some(grab) = s.drag_grab {
-                    let start = f32::from(event.position.y) - top - grab;
-                    let new = offset_for_thumb_start(start, thumb.len, track, max);
-                    handle.set_offset(point(handle.offset().x, px(-new)));
+                    let at = f32::from(axis.of(event.position) - start) - grab;
+                    let new = offset_for_thumb_start(at, thumb.len, track, max);
+                    handle.set_offset(axis.with(handle.offset(), px(-new)));
                     window.refresh();
                     return;
                 }
@@ -464,7 +550,7 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
                 };
                 s.reach = reach;
                 s.thumb_hovered =
-                    reach.in_lane && thumb_bounds_hit(event.position.y, bounds.top(), thumb);
+                    reach.in_lane && thumb_bounds_hit(axis.of(event.position), start, thumb);
                 if reach.near_edge || before.0.in_lane {
                     s.last_intent = Some(Instant::now());
                 }
@@ -490,13 +576,13 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
                 if s.opacity <= 0.0 {
                     return;
                 }
-                let pointer = f32::from(event.position.y) - top;
-                if thumb_bounds_hit(event.position.y, bounds.top(), thumb) {
+                let pointer = f32::from(axis.of(event.position) - start);
+                if thumb_bounds_hit(axis.of(event.position), start, thumb) {
                     handle.drag_started();
                     s.drag_grab = Some(pointer - thumb.start);
                 } else {
                     let target = page_offset(offset, viewport, max, pointer, thumb);
-                    handle.set_offset(point(handle.offset().x, px(-target)));
+                    handle.set_offset(axis.with(handle.offset(), px(-target)));
                     s.last_intent = Some(Instant::now());
                 }
                 window.refresh();

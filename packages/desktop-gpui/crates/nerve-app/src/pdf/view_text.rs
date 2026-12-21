@@ -21,7 +21,7 @@ use super::select::{self, Resolve, TextPos};
 use super::text::Rect;
 use super::text_store::TextStore;
 use super::view::PdfView;
-use super::zoom::PX_PER_POINT;
+use super::zoom::{PX_PER_POINT, ZoomMode};
 
 /// Page texts loading at once for the pages on screen.
 const MAX_TEXT_IN_FLIGHT: usize = 2;
@@ -439,24 +439,6 @@ impl PdfView {
 
     // ---- Chrome --------------------------------------------------------
 
-    pub(super) fn find_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        FloatingToolbar::new("pdf-find-bar", "Find").group(
-            FloatingToolbarGroup::new().child(
-                FloatingToolbarButton::new("pdf-find", "Find")
-                    .icon(IconName::Search)
-                    .shortcut(shortcut("F"))
-                    .pressed(self.find.open)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        if this.find.open {
-                            this.close_find(window, cx);
-                        } else {
-                            this.open_find(window, cx);
-                        }
-                    })),
-            ),
-        )
-    }
-
     pub(super) fn find_panel(&self, cx: &mut Context<Self>) -> FloatingPanel {
         let has_query = !self.find.input.read(cx).is_empty();
         let error = self.find.error.clone();
@@ -550,6 +532,7 @@ impl PdfView {
                 let view = view.clone();
                 move |_, cx| view.update(cx, |this, cx| this.select_all(cx))
             })
+            .icon(IconName::TextSelect)
             .shortcut(shortcut("A")),
             MenuEntry::Separator,
             MenuEntry::item("Find", {
@@ -558,6 +541,17 @@ impl PdfView {
             })
             .icon(IconName::Search)
             .shortcut(shortcut("F")),
+            MenuEntry::Separator,
+            MenuEntry::item("Fit width", {
+                let view = view.clone();
+                move |_, cx| view.update(cx, |this, cx| this.set_mode(ZoomMode::FitWidth, cx))
+            })
+            .icon(IconName::ArrowRightLeft),
+            MenuEntry::item("Fit page", {
+                let view = view.clone();
+                move |_, cx| view.update(cx, |this, cx| this.set_mode(ZoomMode::FitPage, cx))
+            })
+            .icon(IconName::Maximize2),
         ];
         let (out, dismiss) = (view.clone(), view);
         Some(
