@@ -152,6 +152,7 @@ fn close_and_move_items_disable_at_the_edges() {
 #[test]
 fn file_menu_offers_file_items_and_respects_paths_and_wrap() {
     let kind = TabMenuKind::File {
+        preview: false,
         wrap: false,
         has_relative_path: true,
         has_absolute_path: true,
@@ -175,10 +176,18 @@ fn file_menu_offers_file_items_and_respects_paths_and_wrap() {
         ]
     );
     assert_eq!(label(&items, TabMenuAction::ToggleWrap), "Wrap long lines");
+    assert!(matches!(
+        item(&items, TabMenuAction::ToggleWrap),
+        TabMenuItem::Item {
+            checked: Some(false),
+            ..
+        }
+    ));
     assert!(!disabled(&items, TabMenuAction::Refresh));
 
     let wrapped = menu(
         &TabMenuKind::File {
+            preview: false,
             wrap: true,
             has_relative_path: false,
             has_absolute_path: false,
@@ -187,10 +196,13 @@ fn file_menu_offers_file_items_and_respects_paths_and_wrap() {
         1,
         &shortcuts(),
     );
-    assert_eq!(
-        label(&wrapped, TabMenuAction::ToggleWrap),
-        "Disable line wrap"
-    );
+    assert!(matches!(
+        item(&wrapped, TabMenuAction::ToggleWrap),
+        TabMenuItem::Item {
+            checked: Some(true),
+            ..
+        }
+    ));
     assert!(disabled(&wrapped, TabMenuAction::CopyPath));
     assert!(disabled(&wrapped, TabMenuAction::CopyRelativePath));
     assert!(disabled(&wrapped, TabMenuAction::RevealInFiles));

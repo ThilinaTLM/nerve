@@ -33,7 +33,6 @@ use gpui::{
 };
 use nerve_ui::prelude::*;
 
-use crate::dev::frame_stats;
 use crate::store::Thread;
 use crate::transcript::RowChange;
 use crate::transcript::fold::FoldedRows;
@@ -372,7 +371,7 @@ impl TranscriptView {
     }
 
     fn render_row(&mut self, ix: usize, window: &mut Window, cx: &mut App) -> AnyElement {
-        frame_stats::count_row_render();
+        nerve_ui::perf_count!("transcript.row_built");
         let Some(row) = self.folded.row(ix, self.thread.read(cx).transcript.rows()) else {
             return div().into_any_element();
         };
@@ -421,7 +420,7 @@ impl TranscriptView {
 
 impl Render for TranscriptView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        frame_stats::count_transcript_render();
+        nerve_ui::perf_rendered!();
         // Set together with `loaded`, so this is the first render of the load.
         if let Some(timing) = self
             .thread
@@ -450,7 +449,7 @@ impl Render for TranscriptView {
         let now = Instant::now();
         let frame = self.scroll.frame(now, cx.reduce_motion());
         if frame.animating {
-            crate::dev::frame_stats::count_animation_frame();
+            nerve_ui::perf_count!("transcript.animation_frame");
             window.request_animation_frame();
         }
         self.publish_latest(frame.show_latest, cx);

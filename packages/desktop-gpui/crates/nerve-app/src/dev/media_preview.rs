@@ -16,7 +16,6 @@ use gpui::{
 use gpui_platform::application;
 use nerve_ui::{Assets, Theme, ThemeId};
 
-use super::frame_stats::StatsRoot;
 use crate::local_storage::LocalStorage;
 use crate::media::{AudioView, LocalFileSource, MediaKind, VideoView};
 
@@ -31,6 +30,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
     let kind = MediaKind::detect(&name, None).unwrap_or(MediaKind::Video);
     let autoplay = std::env::var_os("NERVE_GPUI_MEDIA_AUTOPLAY").is_some_and(|v| v != "0");
     application().with_assets(Assets).run(move |cx: &mut App| {
+        super::start_perf(cx);
         if let Err(e) = nerve_ui::load_fonts(cx) {
             log::error!("loading fonts: {e:#}");
         }
@@ -72,8 +72,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
                     }
                 };
                 let _ = window;
-                let root = cx.new(|_| Root { view });
-                cx.new(|cx| StatsRoot::new(root, cx))
+                cx.new(|_| Root { view })
             },
         )
         .detach_and_log_err(cx);
@@ -88,6 +87,7 @@ struct Root {
 
 impl Render for Root {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         gpui::div().size_full().child(self.view.clone())
     }
 }

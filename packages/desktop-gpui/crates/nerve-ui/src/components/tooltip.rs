@@ -38,6 +38,7 @@ impl Tooltip {
 
 impl Render for Tooltip {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::perf_rendered!();
         let c = cx.theme().colors.clone();
         let mut lines = self.lines.iter().cloned();
         div()

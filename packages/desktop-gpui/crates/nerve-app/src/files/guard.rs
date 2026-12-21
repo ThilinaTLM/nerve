@@ -1,6 +1,5 @@
 //! The "unsaved changes" dialog of closing a file tab, several tabs or the
-//! app (docs/proposals/native-file-viewer/file-tab.md, Closing with unsaved
-//! changes). One modal lists the files; the default is Save and close.
+//! app. One modal lists the files; the default is Save and close.
 
 use std::rc::Rc;
 
@@ -56,6 +55,7 @@ impl Focusable for GuardDialog {
 
 impl Render for GuardDialog {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let many = self.names.len() > 1;
         let title: SharedString = if many {
             format!("Save changes to {} files?", self.names.len()).into()

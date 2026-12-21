@@ -59,7 +59,7 @@ struct Starter {
 /// The launchpad's fallback when the daemon names no default profile.
 const FALLBACK_PROFILE: &str = "coding";
 /// The web's `@min-[32rem]` container query: four starters per row from here.
-const WIDE_PANE: f32 = 32.;
+const WIDE_PANE: f32 = 38.;
 /// Dot spacing (`1.375rem`) and how far the field reaches (60% of the
 /// farthest-corner radius).
 const DOT_STEP: f32 = 1.375;
@@ -207,6 +207,7 @@ impl Launchpad {
 
 impl Render for Launchpad {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let store = self.store.read(cx);
         let draft = store.tabs.active_draft().map(|d| d.project_id.clone());
         let project_id = draft.clone().or_else(|| store.selected_project.clone());

@@ -81,6 +81,7 @@ impl MarkdownSample {
 
 impl Render for MarkdownSample {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         div()
             .id("markdown-sample")
             .size_full()

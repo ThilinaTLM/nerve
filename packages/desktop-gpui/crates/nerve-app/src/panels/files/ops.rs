@@ -155,6 +155,14 @@ impl FilesPanel {
     }
 
     /// Opens a file in a tab.
+    pub(super) fn preview_entry(&mut self, path: &str, cx: &mut Context<Self>) {
+        if self.entry_kind(path, cx) == (true, true) {
+            return;
+        }
+        self.store
+            .update(cx, |store, cx| store.open_file_preview(path, cx));
+    }
+
     pub(super) fn open_entry(&mut self, path: &str, cx: &mut Context<Self>) {
         if self.entry_kind(path, cx) == (true, true) {
             return;

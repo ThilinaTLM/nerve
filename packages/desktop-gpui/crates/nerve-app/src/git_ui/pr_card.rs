@@ -37,6 +37,7 @@ struct DragPreview {
 
 impl Render for DragPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         h_flex()
             .gap_1p5()
             .px_2()

@@ -1,5 +1,5 @@
 //! Rendered and image previews of a file tab: Markdown, Mermaid, SVG and
-//! raster images (docs/proposals/native-file-viewer/previews.md).
+//! raster images.
 //!
 //! These are views over bytes or text the host gives them. None of them does
 //! daemon or disk I/O: a Markdown file's images arrive through the host's

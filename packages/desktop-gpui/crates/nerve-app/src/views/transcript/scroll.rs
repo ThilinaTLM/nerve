@@ -1,5 +1,5 @@
-//! Scroll control of the transcript, on top of gpui's own tail following
-//! (docs/proposals/native-transcript.md, "Scrolling"). The list already
+//! Scroll control of the transcript, on top of gpui's own tail following.
+//! The list already
 //! follows the tail while at the end and stops when the wheel goes up; this
 //! adds what it lacks: scroll keys, a 32 px resume zone, "Jump to latest",
 //! edge fades and the remembered position of closed conversations. Rules are

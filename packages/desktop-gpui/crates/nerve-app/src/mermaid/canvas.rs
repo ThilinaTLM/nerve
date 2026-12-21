@@ -263,6 +263,7 @@ impl Focusable for FullScreenDiagram {
 
 impl Render for FullScreenDiagram {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let size = window.viewport_size();
         let margin = rems(2.).to_pixels(window.rem_size());

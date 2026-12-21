@@ -1,5 +1,4 @@
-//! Finding `ffmpeg` and `ffprobe` (see docs/proposals/native-file-viewer/
-//! media.md, "Finding ffmpeg"). Video and Opus audio decode in a child
+//! Finding `ffmpeg` and `ffprobe`. Video and Opus audio decode in a child
 //! process, so the binary stays out of our licence boundary.
 //!
 //! Order: the client setting (`media.ffmpegPath` in `LocalStorage`), a copy

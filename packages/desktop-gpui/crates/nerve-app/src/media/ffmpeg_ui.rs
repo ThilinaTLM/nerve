@@ -240,6 +240,7 @@ impl FfmpegGate {
 
 impl Render for FfmpegGate {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         if std::mem::take(&mut self.focus_pending) {
             let handle = gpui::Focusable::focus_handle(self.input.read(cx), cx);
             window.focus(&handle, cx);

@@ -1,8 +1,7 @@
 //! `Scrollbar`: an auto-hiding overlay scrollbar for scroll containers and
 //! lists. Ports the core of Zed's `ui::Scrollbar` (thumb geometry, track
 //! click paging, proportional thumb drag, keyed state) and the web's
-//! `autoHideScrollbar` behaviour (docs/proposals/native-transcript.md,
-//! "Scrollbar").
+//! `autoHideScrollbar` behaviour.
 //!
 //! The bar is an absolute child that covers its container and paints a
 //! 4 px thumb inside an 8 px lane on the right edge. It costs no layout. It
@@ -314,6 +313,16 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
             });
             (state.clone(), state)
         });
+        // The lane is not content: a press there reaches the scrollbar, not a
+        // selection layer or row underneath. Before the bar's own hitbox so
+        // that one stays hovered.
+        if self.handle.max_offset().y > px(0.) {
+            let lane = Bounds::from_corners(
+                point(bounds.right() - px(LANE_WIDTH), bounds.top()),
+                bounds.bottom_right(),
+            );
+            window.insert_hitbox(lane, HitboxBehavior::BlockMouseExceptScroll);
+        }
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         Some(ScrollbarPrepaint { state, hitbox })
     }

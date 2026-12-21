@@ -25,6 +25,7 @@ macro_rules! placeholder_panel {
 
         impl Render for $name {
             fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                nerve_ui::perf_rendered!();
                 coming_soon($title, IconName::$icon, cx)
             }
         }

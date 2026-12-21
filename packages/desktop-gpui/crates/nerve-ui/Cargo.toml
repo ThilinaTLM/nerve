@@ -6,6 +6,11 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Render counters and GPUI's frame profiler (`nerve_ui::perf`). Off in shipped
+# builds: the counting macros then expand to nothing.
+perf = ["gpui/profiler", "dep:serde_json", "dep:log"]
+
 [dependencies]
 regex = "1"
 gpui.workspace = true
@@ -13,6 +18,8 @@ gpui-base.workspace = true
 anyhow.workspace = true
 unicode-segmentation = "1"
 serde.workspace = true
+serde_json = { workspace = true, optional = true }
+log = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -1204,6 +1204,7 @@ impl Panel for LaunchesPanel {
 
 impl Render for LaunchesPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         if self.menu.is_some() && !self.menu_focus.contains_focused(window, cx) {
             window.focus(&self.menu_focus, cx);
         }

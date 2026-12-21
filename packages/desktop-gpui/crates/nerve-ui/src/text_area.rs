@@ -1259,6 +1259,7 @@ impl Focusable for TextArea {
 
 impl Render for TextArea {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::perf_rendered!();
         let drop_target = cx.theme().colors.drop_target;
         div()
             .id("text-area")

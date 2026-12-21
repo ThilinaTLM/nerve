@@ -64,6 +64,7 @@ impl MermaidFileView {
 
 impl Render for MermaidFileView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let mut error = None;
         match diagram(&self.source, cx) {
             Diagram::Ready(_) => self.shown = Some(self.source.clone()),

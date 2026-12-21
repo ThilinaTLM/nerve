@@ -78,6 +78,7 @@ impl RenameForm {
 
 impl Render for RenameForm {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let value = self.value(cx);
         let error = value.as_ref().err().copied().flatten();
         v_flex()
@@ -187,6 +188,7 @@ impl Focusable for CleanUpDialog {
 
 impl Render for CleanUpDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let total = self.conversations(cx).len();
         let ids = model::prune_candidates(self.conversations(cx), self.prune());
         let remove = ids.len();

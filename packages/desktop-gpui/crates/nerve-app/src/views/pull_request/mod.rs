@@ -670,6 +670,7 @@ impl Focusable for PullRequestPane {
 
 impl Render for PullRequestPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let summary = self
             .model

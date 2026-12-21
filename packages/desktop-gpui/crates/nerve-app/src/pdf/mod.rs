@@ -1,5 +1,5 @@
-//! The PDF view of the file tab (docs/proposals/native-file-viewer/pdf.md):
-//! pages from an in-memory PDF, rendered by `hayro` on a background executor
+//! The PDF view of the file tab: pages from an in-memory PDF, rendered by
+//! `hayro` on a background executor
 //! into a DPI-bucketed LRU bitmap cache, with floating chrome only.
 //!
 //! The view does no I/O: the host (the file tab) downloads the bytes from the

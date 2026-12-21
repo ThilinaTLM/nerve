@@ -951,6 +951,7 @@ impl CodeEditorPane {
 
 impl Render for CodeEditorPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::perf_rendered!();
         let mut layer = FloatingLayer::new();
         if self.find_open {
             layer = layer.top_end_below(self.find_panel(cx));

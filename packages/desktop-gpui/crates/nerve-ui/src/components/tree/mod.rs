@@ -1,7 +1,7 @@
 //! A reusable virtualized tree: a pure model ([`TreeModel`]) and a GPUI view
 //! ([`TreeView`]) with selection, keyboard navigation, typeahead, drag and
 //! drop, inline editing, indent guides and sticky ancestor rows. Nothing in
-//! it is specific to files or git (docs/proposals/native-files-panel.md).
+//! it is specific to files or git.
 //!
 //! Call [`bind_keys`] once at startup to register the `TreeView` key
 //! bindings.

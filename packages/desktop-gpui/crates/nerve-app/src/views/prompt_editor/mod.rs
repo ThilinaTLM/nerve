@@ -400,6 +400,7 @@ impl Focusable for PromptEditor {
 
 impl Render for PromptEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let style = self.style;
         let mut max_height = rems(style.max_height).to_pixels(window.rem_size());

@@ -332,6 +332,7 @@ fn length(value: &str) -> Option<f32> {
 
 impl Render for SvgFileView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let mut media = ZoomableMedia::new(self.id.clone(), "SVG image")
             .wheel_zoom(true)
             .transparency_toggle();

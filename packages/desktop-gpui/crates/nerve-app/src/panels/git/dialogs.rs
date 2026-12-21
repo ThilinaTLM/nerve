@@ -140,6 +140,7 @@ impl Focusable for StashDialog {
 
 impl Render for StashDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let this = cx.entity().downgrade();
         let count = self.stashes.len();
@@ -396,6 +397,7 @@ impl Focusable for WorktreeCreateDialog {
 
 impl Render for WorktreeCreateDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         if !std::mem::replace(&mut self.focused, true) {
             window.focus(&self.branch.focus_handle(cx), cx);
         }
@@ -505,6 +507,7 @@ impl Focusable for WorktreeRemoveDialog {
 
 impl Render for WorktreeRemoveDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let t = &self.target;
         let dirty = t.change_count > 0;
         let this = cx.entity().downgrade();

@@ -1,5 +1,5 @@
-//! A project file in a centre tab (docs/proposals/native-file-viewer/
-//! file-tab.md). Follows [`GitDiffPane`](crate::git_diff::GitDiffPane): the
+//! A project file in a centre tab. Follows
+//! [`GitDiffPane`](crate::git_diff::GitDiffPane): the
 //! pane keeps the old content while it reloads, and reloads when the daemon
 //! says the file's folder changed.
 //!
@@ -1002,6 +1002,7 @@ fn message(error: &anyhow::Error) -> String {
 
 impl Render for FilePane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let content = match &self.load {
             Load::Ready => self.render_view(window, cx),
             Load::Loading => div()

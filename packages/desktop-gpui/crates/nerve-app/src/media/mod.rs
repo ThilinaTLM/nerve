@@ -1,5 +1,4 @@
-//! Audio and video playback for the file tab (docs/proposals/
-//! native-file-viewer/media.md). The views read bytes through a
+//! Audio and video playback for the file tab. The views read bytes through a
 //! [`RangeSource`], so they work the same for a daemon on another machine.
 //!
 //! - [`AudioView`]: symphonia + rodio, plus ffmpeg for Opus.

@@ -471,3 +471,28 @@ fn close_groups_slice_the_held_tabs() {
     assert!(tabs.keys_left_of(&conv("missing")).is_empty());
     assert!(tabs.keys_right_of(&conv("missing")).is_empty());
 }
+
+#[test]
+fn a_new_preview_replaces_the_old_one_in_place_until_kept() {
+    let mut tabs = new();
+    let preview = |path: &str| FileTab::new("p", path, None).previewing();
+    let file_key = |path: &str| TabKey::File(FileTab::new("p", path, None).id());
+    tabs.open_file(FileTab::new("p", "kept.rs", None));
+    tabs.open_file(preview("a.rs"));
+    tabs.open_file(preview("b.rs"));
+    let paths = |t: &Tabs| t.files().map(|f| f.path.clone()).collect::<Vec<_>>();
+    assert_eq!(paths(&tabs), ["kept.rs", "b.rs"]);
+    assert_eq!(tabs.active(), Some(&file_key("b.rs")));
+
+    // Opening it for real keeps it, so the next preview adds a tab.
+    tabs.open_file(FileTab::new("p", "b.rs", None));
+    tabs.open_file(preview("c.rs"));
+    assert_eq!(paths(&tabs), ["kept.rs", "b.rs", "c.rs"]);
+
+    // A preview click on a kept tab leaves it kept; keeping is explicit.
+    tabs.open_file(preview("kept.rs"));
+    tabs.open_file(preview("d.rs"));
+    assert_eq!(paths(&tabs), ["kept.rs", "b.rs", "d.rs"]);
+    assert!(tabs.keep_file(&file_key("d.rs")));
+    assert!(!tabs.keep_file(&file_key("d.rs")));
+}

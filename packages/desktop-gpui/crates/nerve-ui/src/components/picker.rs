@@ -1023,6 +1023,7 @@ impl Focusable for Picker {
 
 impl Render for Picker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::perf_rendered!();
         let colors = cx.theme().colors.clone();
         let item_count = self
             .entries

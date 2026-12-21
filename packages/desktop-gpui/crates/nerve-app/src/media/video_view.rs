@@ -463,6 +463,7 @@ impl TransportControls for VideoView {
 
 impl Render for VideoView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         self.scale = window.scale_factor();
         self.rem_size = f32::from(window.rem_size());
         self.take_frame(window);

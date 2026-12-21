@@ -368,6 +368,7 @@ impl MarkdownFileView {
 
 impl Render for MarkdownFileView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         self.select.prepare(&self.scroll, window);
         let colors = cx.theme().colors.clone();
         // Texts built now join the selection as row 0.

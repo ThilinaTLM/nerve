@@ -18,6 +18,7 @@ struct Host(gpui::Entity<LogView>);
 
 impl Render for Host {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         nerve_ui::v_flex()
             .relative()
             .child(div().flex_1().min_h_0().child(self.0.clone()))

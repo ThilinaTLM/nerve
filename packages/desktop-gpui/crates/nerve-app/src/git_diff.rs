@@ -205,6 +205,7 @@ impl GitDiffPane {
 
 impl Render for GitDiffPane {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         div().size_full().min_h_0().child(self.view.clone())
     }
 }

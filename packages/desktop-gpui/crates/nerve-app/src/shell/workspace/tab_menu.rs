@@ -30,6 +30,7 @@ pub enum TabMenuAction {
     CopyRelativePath,
     RevealInFiles,
     ToggleWrap,
+    KeepOpen,
     CopyId,
     ClosePane,
     CloseOthers,
@@ -48,6 +49,8 @@ pub enum TabMenuItem {
         icon: Option<IconName>,
         disabled: bool,
         shortcut: Option<&'static str>,
+        /// `Some` draws the row as a checkbox in that state.
+        checked: Option<bool>,
     },
     Separator,
 }
@@ -60,6 +63,7 @@ pub enum TabMenuKind {
         done: bool,
     },
     File {
+        preview: bool,
         wrap: bool,
         has_relative_path: bool,
         has_absolute_path: bool,
@@ -110,6 +114,7 @@ fn item(
         icon,
         disabled,
         shortcut,
+        checked: None,
     }
 }
 
@@ -157,10 +162,20 @@ pub fn menu(
             ));
         }
         TabMenuKind::File {
+            preview,
             wrap,
             has_relative_path,
             has_absolute_path,
         } => {
+            if *preview {
+                content.push(item(
+                    "Keep open",
+                    TabMenuAction::KeepOpen,
+                    Some(IconName::Pin),
+                    false,
+                    None,
+                ));
+            }
             content.push(item(
                 "Copy path",
                 TabMenuAction::CopyPath,
@@ -182,17 +197,14 @@ pub fn menu(
                 !has_relative_path,
                 None,
             ));
-            content.push(item(
-                if *wrap {
-                    "Disable line wrap"
-                } else {
-                    "Wrap long lines"
-                },
-                TabMenuAction::ToggleWrap,
-                None,
-                false,
-                None,
-            ));
+            content.push(TabMenuItem::Item {
+                label: "Wrap long lines",
+                action: TabMenuAction::ToggleWrap,
+                icon: None,
+                disabled: false,
+                shortcut: None,
+                checked: Some(*wrap),
+            });
         }
         TabMenuKind::Refreshable | TabMenuKind::Static => {}
     }
@@ -348,6 +360,7 @@ pub(super) fn entries(
                     });
                 (
                     TabMenuKind::File {
+                        preview: file.preview,
                         wrap,
                         has_relative_path: relative,
                         has_absolute_path: absolute.is_some(),
@@ -363,7 +376,9 @@ pub(super) fn entries(
                     }),
                 )
             }
-            Tab::Draft(_) | Tab::Diagram(_) => (TabMenuKind::Static, index, count, None, None),
+            Tab::Draft(_) | Tab::Diagram(_) | Tab::RequestPreview(_) => {
+                (TabMenuKind::Static, index, count, None, None)
+            }
             Tab::LaunchOutput(_)
             | Tab::Command(_)
             | Tab::GitDiff(_)
@@ -383,6 +398,7 @@ pub(super) fn entries(
             icon,
             disabled,
             shortcut,
+            checked,
         } = item
         else {
             entries.push(MenuEntry::Separator);
@@ -460,6 +476,10 @@ pub(super) fn entries(
                     });
                 }
             }
+            TabMenuAction::KeepOpen => {
+                let key = key.clone();
+                let _ = store.update(cx, |s, cx| s.keep_file(&key, cx));
+            }
             TabMenuAction::ToggleWrap => {
                 let key = key.clone();
                 let this = this.clone();
@@ -502,6 +522,9 @@ pub(super) fn entries(
             entry = entry.icon(icon);
         }
         entry = entry.disabled(disabled);
+        if let Some(checked) = checked {
+            entry = entry.checked(checked);
+        }
         if let Some(shortcut) = shortcut {
             entry = entry.shortcut(shortcut);
         }
@@ -611,7 +634,7 @@ impl Workspace {
                     pane.update(cx, |pane, cx| pane.refresh(cx));
                 }
             }
-            TabKey::Draft(_) | TabKey::Diagram(_) => {}
+            TabKey::Draft(_) | TabKey::Diagram(_) | TabKey::RequestPreview(_) => {}
         }
     }
 

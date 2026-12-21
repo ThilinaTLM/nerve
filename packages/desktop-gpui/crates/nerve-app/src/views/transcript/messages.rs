@@ -304,7 +304,7 @@ fn streamed_markdown(
         return None;
     }
     if frame.animating {
-        crate::dev::frame_stats::count_animation_frame();
+        nerve_ui::perf_count!("transcript.animation_frame");
         window.request_animation_frame();
     }
     Some(frame.doc.render_with(
@@ -721,7 +721,7 @@ pub fn user_bubble(
         .skin
         .frame(Instant::now(), &is_queued, cx.reduce_motion());
     if skin.animating {
-        crate::dev::frame_stats::count_animation_frame();
+        nerve_ui::perf_count!("transcript.animation_frame");
         window.request_animation_frame();
     }
     let delivered = if is_queued {

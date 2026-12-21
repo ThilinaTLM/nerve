@@ -405,6 +405,7 @@ impl Focusable for PlanSheet {
 
 impl Render for PlanSheet {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let title: SharedString = self
             .review

@@ -189,7 +189,7 @@ pub fn render(
         cx.reduce_motion(),
     );
     if frame.animating {
-        crate::dev::frame_stats::count_animation_frame();
+        nerve_ui::perf_count!("transcript.animation_frame");
         window.request_animation_frame();
     }
     if frame.settled {
@@ -231,6 +231,7 @@ pub fn render(
 
 impl Render for ActivityRow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let view = &self.view;
         if !view.mounted {
             return div().into_any_element();

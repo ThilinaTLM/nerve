@@ -64,6 +64,7 @@ impl Focusable for PrMergeDialog {
 
 impl Render for PrMergeDialog {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let primary = self.on_confirm.clone();
         let secondary = self.on_confirm.clone();
         let follow_up = self.follow_up;

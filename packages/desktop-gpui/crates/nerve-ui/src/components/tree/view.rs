@@ -1393,6 +1393,7 @@ impl<K: TreeKey> TreeView<K> {
 
 impl<K: TreeKey> Render for TreeView<K> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::perf_rendered!();
         let c = cx.theme().colors.clone();
         self.scroll_into_view();
         let entity = cx.entity();

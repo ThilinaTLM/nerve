@@ -630,6 +630,7 @@ impl Panel for ConversationsPanel {
 
 impl Render for ConversationsPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let store = self.store.read(cx);
         let active = store.active_conversation().map(str::to_string);
         let open: Rc<Vec<String>> = Rc::new(

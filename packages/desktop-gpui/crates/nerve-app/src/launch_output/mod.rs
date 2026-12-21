@@ -7,8 +7,7 @@
 //! The pane reads runs from the shared [`LaunchModel`] and follows its
 //! changes. Which run a tab shows is the tab's own state
 //! ([`crate::tabs::LaunchOutputTab`]); a restart switches the tab to the new
-//! run. A command tab (`docs/proposals/native-command-tabs.md`) reuses the
-//! same pieces: [`LogView`] over its own `LogSource`, [`status`] for its
+//! run. A command tab reuses the same pieces: [`LogView`] over its own `LogSource`, [`status`] for its
 //! glyph and elapsed time, and the tab strip's `CentreTab`.
 
 pub mod entry;
@@ -460,6 +459,7 @@ impl LaunchOutputPane {
 
 impl Render for LaunchOutputPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let Some(shown) = &self.shown else {
             return v_flex()

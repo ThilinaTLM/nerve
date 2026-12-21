@@ -362,6 +362,7 @@ impl Preview {
 
 impl Render for Preview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let tree = self.tree.clone();
         let button = |id: &'static str, label: &'static str| Button::new(id, label);
@@ -629,6 +630,7 @@ impl ReorderPreview {
 
 impl Render for ReorderPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         v_flex()
             .key_context("Workspace")

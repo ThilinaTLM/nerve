@@ -37,6 +37,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import perftrace  # noqa: E402
+
 def _repo_root() -> Path:
     """The Nerve checkout: the first ancestor of this file or the working
     directory that contains packages/desktop-gpui."""
@@ -51,6 +54,12 @@ ROOT = _repo_root()
 GPUI_ROOT = ROOT / "packages" / "desktop-gpui"
 STATE_DIR = GPUI_ROOT / "target" / "ui-driver"
 DEFAULT_BINARY = GPUI_ROOT / "target" / "debug" / "nerve-gpui"
+# `cargo build --profile profiling -p nerve-app --features perf`: release
+# speed, line tables for `perf cpu`, and the app's performance trace.
+PERF_BINARY = GPUI_ROOT / "target" / "profiling" / "nerve-gpui"
+PERF_BUILD = "cd packages/desktop-gpui && cargo build --profile profiling -p nerve-app --features perf"
+# The app flushes its trace every 250 ms (nerve_ui::perf::FLUSH_INTERVAL).
+PERF_FLUSH = 0.35
 # The app's window title (nerve-app main.rs). The private display holds only
 # this app, so the title alone identifies its window.
 WINDOW_TITLE = "Nerve"
@@ -419,7 +428,8 @@ class Session:
 
     @classmethod
     def start(cls, home: str | Path, size=(1280, 800), theme: str = "nerve-dark", scale: float = 1.0,
-              name: str = "default", binary: Path = DEFAULT_BINARY, extra_args=()) -> "Session":
+              name: str = "default", binary: Path = DEFAULT_BINARY, extra_args=(),
+              perf: bool = False) -> "Session":
         """`home` is the Nerve home of a running daemon (`data/storage-N` for
         `pnpm dev --slot N`); the app connects to it over loopback."""
         if sys.platform != "linux":
@@ -429,8 +439,8 @@ class Session:
         _require("Xvfb", "xdotool", "import", "dbus-daemon", "gdbus")
         binary = Path(binary)
         if not binary.exists():
-            raise DriverError(f"{binary} missing; build it with "
-                              "`cd packages/desktop-gpui && cargo build -p nerve-app`")
+            raise DriverError(f"{binary} missing; build it with `"
+                              + (PERF_BUILD if perf else "cd packages/desktop-gpui && cargo build -p nerve-app") + "`")
         daemon_home = Path(home).resolve()
         if not (daemon_home / "daemon.json").exists():
             raise DriverError(f"no daemon is running for {daemon_home} (no daemon.json); start one with "
@@ -454,12 +464,19 @@ class Session:
                    # Software Vulkan keeps Xvfb rendering independent of the host GPU when present.
                    **({"VK_DRIVER_FILES": os.environ["NERVE_GPUI_QA_VULKAN_ICD"]}
                       if os.environ.get("NERVE_GPUI_QA_VULKAN_ICD") else {}))
+        perf_file = None
+        if perf:
+            # Outside the temporary HOME, so the trace survives `stop`.
+            perf_file = STATE_DIR / "perf" / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+            perf_file.parent.mkdir(parents=True, exist_ok=True)
+            env["NERVE_GPUI_PERF"] = str(perf_file)
         pids: dict[str, int] = {}
         # --attach: the session never starts a daemon of its own.
         args = [str(binary), "--home", str(daemon_home), "--attach", "--size", f"{size[0]}x{size[1]}", "--theme", theme]
         args += list(extra_args)
         info = {"home": str(tmp), "daemon_home": str(daemon_home), "theme": theme, "env": env, "pids": pids,
-                "scale": scale, "binary": str(binary), "args": args}
+                "scale": scale, "binary": str(binary), "args": args,
+                **({"perf": {"file": str(perf_file), "offset": 0, "at": time.time()}} if perf_file else {})}
         session = cls(name, info)
         try:
             session._spawn_stack(tmp, env, pids, scale)
@@ -875,6 +892,29 @@ class Session:
         self._x("mouseup", "1")
         return (x0, y0), (x1, y1)
 
+    # Performance trace ---------------------------------------------------------
+
+    def _perf(self) -> dict:
+        perf = self.info.get("perf")
+        if not perf:
+            raise DriverError("this session has no performance trace; restart it with `start --perf`")
+        return perf
+
+    def perf_mark(self) -> None:
+        """Start a measurement window: later reports cover only what follows."""
+        perf = self._perf()
+        time.sleep(PERF_FLUSH)  # let work before the mark reach the file
+        perf["offset"] = Path(perf["file"]).stat().st_size
+        perf["at"] = time.time()
+        self.path(self.name).write_text(json.dumps(self.info, indent=2))
+
+    def perf_window(self) -> tuple[list[dict], float]:
+        """Records since the last mark (or the start) and the window length."""
+        perf = self._perf()
+        time.sleep(PERF_FLUSH)
+        records = perftrace.read(Path(perf["file"]), perf["offset"])
+        return records, time.time() - perf["at"]
+
     def park_pointer(self) -> None:
         """Move the pointer to the screen's far corner, outside every app window,
         so nothing shows hover."""
@@ -1170,7 +1210,9 @@ def main(argv=None) -> int:
     p.add_argument("--theme", choices=THEMES, default="nerve-dark")
     p.add_argument("--light", action="store_true", help="shorthand for --theme nerve-light")
     p.add_argument("--scale", type=float, default=1.0, help="UI scale via Xft.dpi (e.g. 2 for HiDPI)")
-    p.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
+    p.add_argument("--binary", type=Path, help=f"app binary (default {DEFAULT_BINARY.relative_to(ROOT)}, "
+                   f"or {PERF_BINARY.relative_to(ROOT)} with --perf)")
+    p.add_argument("--perf", action="store_true", help="record the app's performance trace (needs the perf build)")
     sub.add_parser("stop", help="stop the session and delete its temporary home")
     sub.add_parser("status", help="show the session")
     sub.add_parser("windows", help="list the app's windows; * marks the active one")
@@ -1229,6 +1271,22 @@ def main(argv=None) -> int:
     p.add_argument("after", type=Path)
     p.add_argument("--out", type=Path, help="write the after image with changes marked in red")
     p.add_argument("--threshold", type=int, default=0, help="ignore per-pixel differences up to this (0-255)")
+    p = sub.add_parser("perf", help="performance trace: mark, report, idle, cpu (see SKILL.md)")
+    perf_sub = p.add_subparsers(dest="perf_cmd", required=True)
+    perf_sub.add_parser("mark", help="start a measurement window")
+    q = perf_sub.add_parser("report", help="summarize the window since the last mark (or a --file)")
+    q.add_argument("--file", type=Path, help="a trace file instead of the session (works without a session)")
+    q.add_argument("--last", type=float, help="with --file: only the last N seconds")
+    q.add_argument("--from", dest="from_s", type=float, help="with --file: from N seconds after app start")
+    q.add_argument("--to", dest="to_s", type=float, help="with --file: up to N seconds after app start")
+    q.add_argument("--timeline", type=float, metavar="SECONDS", help="one line per bucket of this many seconds")
+    q.add_argument("--top", type=int, default=8, help="entries per list (default 8)")
+    q = perf_sub.add_parser("idle", help="park the pointer, expect no draws for SECONDS; exit 1 if any")
+    q.add_argument("seconds", nargs="?", type=float, default=3.0)
+    q = perf_sub.add_parser("cpu", help="sample the app with Linux perf; top functions by self time")
+    q.add_argument("seconds", nargs="?", type=float, default=10.0)
+    q.add_argument("--top", type=int, default=20)
+    q.add_argument("--all-threads", action="store_true", help="functions of every thread, not only the main one")
     p = sub.add_parser("audit", help="layout findings for the current size")
     p.add_argument("--profile", default="desktop", choices=sorted(PROFILES))
     p = sub.add_parser("sweep", help="resize through profiles: screenshots, audits, contact sheet")
@@ -1241,16 +1299,26 @@ def main(argv=None) -> int:
             size = PROFILES[args.profile]["size"] if args.profile else args.size or (1280, 800)
             home = args.home if args.home else ROOT / "data" / f"storage-{args.slot}"
             theme = "nerve-light" if args.light else args.theme
-            s = Session.start(home, size, theme, args.scale, args.session, args.binary)
+            binary = args.binary or (PERF_BINARY if args.perf else DEFAULT_BINARY)
+            s = Session.start(home, size, theme, args.scale, args.session, binary, perf=args.perf)
             w, h = s.geometry()
             _emit(args, {"session": args.session, "display": s.env["DISPLAY"], "window": s.window, "size": [w, h]},
-                  f"session {args.session}: {s.info['daemon_home']} {theme} {w}x{h} on private display {s.env['DISPLAY']}")
+                  f"session {args.session}: {s.info['daemon_home']} {theme} {w}x{h} on private display {s.env['DISPLAY']}"
+                  + (f"\nperf trace: {s.info['perf']['file']}" if args.perf else ""))
             return 0
         if args.cmd == "stop":
             path = Session.path(args.session)
             if path.exists():
                 Session(args.session, json.loads(path.read_text())).stop()
             print(f"session {args.session} stopped")
+            return 0
+        if args.cmd == "perf" and args.perf_cmd == "report" and args.file:
+            records = perftrace.window(perftrace.read(args.file), args.last, args.from_s, args.to_s)
+            if args.timeline:
+                print(perftrace.timeline(records, args.timeline))
+            else:
+                summary = perftrace.summarize(records)
+                _emit(args, summary, perftrace.format_summary(summary, args.top))
             return 0
         if args.cmd == "frames":
             out = args.out or args.video.with_suffix(".frames.png")
@@ -1355,6 +1423,35 @@ def main(argv=None) -> int:
                 print(f"recorded {seconds:.1f}s: {path}")
                 if args.strip:
                     print(f"filmstrip: {filmstrip(path, path.with_suffix('.frames.png'))}")
+        elif args.cmd == "perf":
+            if args.perf_cmd == "mark":
+                s.perf_mark()
+                print("marked; act, then `perf report`")
+            elif args.perf_cmd == "report":
+                records, seconds = s.perf_window()
+                if args.timeline:
+                    print(perftrace.timeline(records, args.timeline))
+                else:
+                    summary = perftrace.summarize(records, seconds)
+                    _emit(args, summary, perftrace.format_summary(summary, args.top))
+            elif args.perf_cmd == "idle":
+                s.park_pointer()
+                s.settle()
+                s.perf_mark()
+                time.sleep(args.seconds)
+                records, seconds = s.perf_window()
+                summary = perftrace.summarize(records, seconds)
+                idle = summary["draws"] == 0
+                _emit(args, {"idle": idle, **summary},
+                      f"idle: 0 draws in {seconds:.1f} s" if idle
+                      else "NOT idle:\n" + perftrace.format_summary(summary))
+                return 0 if idle else 1
+            elif args.perf_cmd == "cpu":
+                _require("perf")
+                out = STATE_DIR / "perf" / f"{args.session}-{time.strftime('%H%M%S')}.perf.data"
+                out.parent.mkdir(parents=True, exist_ok=True)
+                print(perftrace.cpu_profile(s.info["pids"]["app"], args.seconds, out, args.top, args.all_threads))
+                print(f"data: {out} (`perf report -i` it for call detail)")
         elif args.cmd == "audit":
             snap = s.snapshot()
             findings = audit(snap, args.profile)

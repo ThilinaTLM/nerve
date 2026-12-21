@@ -17,6 +17,8 @@ video-ffmpeg = []
 # Packaging ships pinned LGPL ffmpeg/ffprobe binaries next to the app and
 # detection checks there after the user setting.
 ffmpeg-bundled = ["video-ffmpeg"]
+# Performance trace for agents (`NERVE_GPUI_PERF=<file>`, see `perf.rs`).
+perf = ["nerve-ui/perf"]
 
 [dependencies]
 nerve-client = { path = "../nerve-client" }

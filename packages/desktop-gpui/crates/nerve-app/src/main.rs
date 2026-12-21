@@ -254,6 +254,7 @@ fn main() -> Result<()> {
             log::error!("loading fonts: {e:#}");
         }
         dev::apply_motion_override(cx);
+        dev::start_perf(cx);
         if let Some(fixture) = fixture {
             dev::fixture::open(fixture, args.theme, args.size, cx);
             return;
@@ -313,8 +314,7 @@ fn main() -> Result<()> {
             },
             move |window, cx| {
                 let store = cx.new(|cx| Store::new(target, owned, cx));
-                let workspace = cx.new(|cx| Workspace::new(store, window, cx));
-                cx.new(|cx| dev::frame_stats::StatsRoot::new(workspace, cx))
+                cx.new(|cx| Workspace::new(store, window, cx))
             },
         )
         .detach_and_log_err(cx);

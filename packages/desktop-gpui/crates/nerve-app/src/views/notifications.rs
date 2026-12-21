@@ -514,6 +514,7 @@ impl Focusable for Notifications {
 
 impl Render for Notifications {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let items = self.items(cx);
         let attention = items.iter().filter(|i| i.rank() == 0).count();

@@ -235,7 +235,7 @@ fn entrance(
         .presence
         .frame(now, true, true, entrance.profile, Duration::ZERO, reduce);
     if frame.animating {
-        crate::dev::frame_stats::count_animation_frame();
+        nerve_ui::perf_count!("transcript.animation_frame");
         window.request_animation_frame();
     } else {
         state.entrance = None;
