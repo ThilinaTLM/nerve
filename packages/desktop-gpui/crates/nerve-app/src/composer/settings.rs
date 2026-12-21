@@ -258,6 +258,30 @@ impl Resolution {
     }
 }
 
+/// Context tokens at which auto-compaction triggers from the resolved
+/// `compaction` settings: the profile's percent of the window, or the
+/// absolute token limit when lower. `None` when auto-compaction is off or the
+/// window is unknown (the web's `autoCompactionThreshold`).
+pub fn auto_compaction_threshold(settings: &Value, context_window: u64) -> Option<u64> {
+    if context_window == 0 {
+        return None;
+    }
+    let compaction = settings.get("compaction")?;
+    if !compaction.get("auto")?.as_bool()? {
+        return None;
+    }
+    let percent = match compaction.get("profile")?.as_str()? {
+        "aggressive" => 70,
+        "balanced" => 80,
+        "conservative" => 90,
+        "custom" => compaction.get("customTriggerPercent")?.as_u64()?,
+        _ => return None,
+    };
+    let by_percent = (context_window as f64 * (percent as f64 / 100.0)).floor() as u64;
+    let limit = compaction.get("triggerTokenLimit").and_then(Value::as_u64);
+    Some(limit.map_or(by_percent, |limit| by_percent.min(limit)))
+}
+
 /// Sets `value` at `pointer` (e.g. `/skills/file/review`) in a sparse
 /// override document, creating objects on the way.
 pub fn set_pointer(document: &mut Value, pointer: &str, value: Value) {

@@ -1,6 +1,72 @@
 use super::*;
 
 #[test]
+fn auto_compaction_threshold_follows_the_profile_and_token_limit() {
+    let settings = |compaction: Value| json!({ "compaction": compaction });
+    assert_eq!(
+        auto_compaction_threshold(
+            &settings(json!({
+                "auto": true,
+                "profile": "balanced",
+                "customTriggerPercent": 80,
+                "triggerTokenLimit": 400_000
+            })),
+            1_000_000
+        ),
+        Some(400_000)
+    );
+    assert_eq!(
+        auto_compaction_threshold(
+            &settings(json!({
+                "auto": true,
+                "profile": "aggressive",
+                "customTriggerPercent": 80,
+                "triggerTokenLimit": null
+            })),
+            200_000
+        ),
+        Some(140_000)
+    );
+    assert_eq!(
+        auto_compaction_threshold(
+            &settings(json!({
+                "auto": true,
+                "profile": "custom",
+                "customTriggerPercent": 75,
+                "triggerTokenLimit": null
+            })),
+            1_000_000
+        ),
+        Some(750_000)
+    );
+    assert_eq!(
+        auto_compaction_threshold(
+            &settings(json!({
+                "auto": false,
+                "profile": "balanced",
+                "customTriggerPercent": 80,
+                "triggerTokenLimit": null
+            })),
+            1_000_000
+        ),
+        None
+    );
+    assert_eq!(
+        auto_compaction_threshold(
+            &settings(json!({
+                "auto": true,
+                "profile": "balanced",
+                "customTriggerPercent": 80,
+                "triggerTokenLimit": null
+            })),
+            0
+        ),
+        None
+    );
+    assert_eq!(auto_compaction_threshold(&json!({}), 100_000), None);
+}
+
+#[test]
 fn reads_resolved_settings_and_locks() {
     let r = Resolution::from_json(&json!({
         "settings": {

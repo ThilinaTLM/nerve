@@ -141,6 +141,7 @@ pub struct ButtonLike {
     disabled: bool,
     square: bool,
     full_width: bool,
+    center_content: bool,
     auto_height: bool,
     muted: bool,
     highlighted: bool,
@@ -170,6 +171,7 @@ impl ButtonLike {
             disabled: false,
             square: false,
             full_width: false,
+            center_content: false,
             auto_height: false,
             muted: false,
             highlighted: false,
@@ -236,6 +238,12 @@ impl ButtonLike {
 
     pub fn full_width(mut self) -> Self {
         self.full_width = true;
+        self
+    }
+
+    /// Centers the children horizontally (e.g. a full-width text button).
+    pub fn center_content(mut self) -> Self {
+        self.center_content = true;
         self
     }
 
@@ -354,6 +362,7 @@ impl RenderOnce for ButtonLike {
             .when(self.auto_height, |el| el.min_h(height).py_1())
             .when(!self.auto_height, |el| el.h(height))
             .when(self.square, |el| el.w(height).justify_center())
+            .when(self.center_content, |el| el.justify_center())
             .when(!self.square, |el| match self.size {
                 ControlSize::Large | ControlSize::Medium => el.px_2(),
                 ControlSize::Small | ControlSize::Compact => el.px_1p5(),
@@ -446,6 +455,11 @@ impl Button {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.base = self.base.disabled(disabled);
+        self
+    }
+
+    pub fn full_width(mut self) -> Self {
+        self.base = self.base.full_width().center_content();
         self
     }
 

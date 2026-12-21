@@ -4,6 +4,7 @@
 //! above it, queued prompts, slash commands and `@` mention completion.
 
 mod chips;
+mod context;
 mod edit;
 mod island;
 mod pickers;
@@ -33,7 +34,7 @@ use crate::composer::completion::{SlashCommand, parse_slash, slash_rows};
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
 use crate::store::{Connection, Store, StoreEvent};
-use crate::tabs::TabKey;
+use crate::tabs::{PreviewSection, TabKey};
 use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent};
 use crate::views::transcript::LatestLink;
 
@@ -73,6 +74,13 @@ pub struct Composer {
     header_layout: std::rc::Rc<HeaderLayout>,
     /// A sent message being edited (`edit.rs`); its text replaces the draft.
     edit: Option<EditTarget>,
+    /// The session-details button just copied (shows a check for 1.2 s).
+    session_copied: bool,
+    session_copied_generation: u32,
+    /// The next-request preview being fetched, if any.
+    preview_busy: Option<PreviewSection>,
+    /// Bumped when the target changes, so a late preview result is ignored.
+    preview_generation: u64,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -159,6 +167,10 @@ impl Composer {
             show_folded: false,
             header_layout: Default::default(),
             edit: None,
+            session_copied: false,
+            session_copied_generation: 0,
+            preview_busy: None,
+            preview_generation: 0,
             _subscriptions: subscriptions,
         };
         this.sync_target(cx);
@@ -228,7 +240,8 @@ impl Composer {
                 | TabKey::GitDiff(_)
                 | TabKey::File(_)
                 | TabKey::Compare(_)
-                | TabKey::PullRequest(_),
+                | TabKey::PullRequest(_)
+                | TabKey::RequestPreview(_),
             )
             | None => None,
         };
@@ -251,6 +264,9 @@ impl Composer {
             self.edit = None;
             self.panel = None;
             self.error = None;
+            self.session_copied = false;
+            self.preview_generation = self.preview_generation.wrapping_add(1);
+            self.preview_busy = None;
             // Each conversation and draft keeps its own unsent text.
             let text = target
                 .as_ref()
