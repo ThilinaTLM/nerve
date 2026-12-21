@@ -421,6 +421,22 @@ fn a_pull_request_opens_once_and_survives_a_restore() {
 }
 
 #[test]
+fn removing_a_project_drops_its_session() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_draft(draft("a"));
+    tabs.remove_project("p");
+    assert!(tabs.items().is_empty());
+    assert_eq!(tabs.active(), None);
+    assert!(tabs.snapshot().is_empty());
+
+    tabs.select_project("p");
+    tabs.open_conversation("c2");
+    tabs.remove_project("other");
+    assert_eq!(keys(&tabs), [conv("c2")]);
+}
+
+#[test]
 fn file_tabs_dedupe_retarget_and_restore() {
     let mut tabs = new();
     tabs.open_file(FileTab::new("p", "src/a.rs", None));

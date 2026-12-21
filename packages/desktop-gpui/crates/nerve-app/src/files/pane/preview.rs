@@ -24,7 +24,7 @@ use crate::files::daemon_io::{DaemonLoader, DaemonSource};
 use crate::files::kind::default_display_mode;
 use crate::files::previews::{
     Chrome, ImageView, ImageViewEvent, MarkdownFileEvent, MarkdownFileView, MermaidFileView,
-    SvgFileView,
+    ReadingWidth, SvgFileView,
 };
 use crate::media::{AudioView, MediaEvent, VideoView};
 use crate::pdf::{PdfEvent, PdfView};
@@ -92,6 +92,9 @@ impl PaneMenu {
 pub(super) enum MoreAction {
     ToggleDisplay,
     Changes,
+    /// Copies the rendered Markdown's selection, else its text.
+    CopyText,
+    Width(ReadingWidth),
     AutoSave(AutoSaveMode),
     OpenExternally,
     OpenInBrowser,
@@ -233,7 +236,13 @@ impl FilePane {
         let _ = window;
         self.apply_mode(cx);
         let text = self.draft_text(cx);
-        let chrome = self.text_chrome();
+        // A Markdown page keeps the whole pane for reading: its actions are
+        // in the right-click menu.
+        let chrome = if self.view == FileView::Markdown {
+            Chrome::default()
+        } else {
+            self.text_chrome()
+        };
         let loader_target = self.store.read(cx).daemon.clone();
         let project = self.tab.project_id.clone();
         match (self.view, &self.preview) {
@@ -250,7 +259,7 @@ impl FilePane {
                 });
                 let path = self.tab.path.clone();
                 let view = cx.new(|cx| MarkdownFileView::new(path, &text, loader, cx));
-                view.update(cx, |v, cx| v.set_chrome(chrome, cx));
+
                 self.preview_subs =
                     vec![
                         cx.subscribe(&view, |_, _, event: &MarkdownFileEvent, cx| match event {
@@ -285,6 +294,8 @@ impl FilePane {
             }
             _ => {}
         }
+        // The More menu offers the view's own options.
+        self.refresh_more_items(cx);
     }
 
     /// The rendered view follows the draft.
@@ -506,6 +517,10 @@ impl FilePane {
         if self.changes_available {
             actions.push(MoreAction::Changes);
         }
+        if let (true, Preview::Markdown(_)) = (self.rendered(), &self.preview) {
+            actions.push(MoreAction::CopyText);
+            actions.extend(ReadingWidth::ALL.map(MoreAction::Width));
+        }
         actions.extend(AutoSaveMode::ALL.iter().map(|m| MoreAction::AutoSave(*m)));
         if self.can_open_externally() {
             actions.push(MoreAction::OpenExternally);
@@ -524,6 +539,8 @@ impl FilePane {
         match action {
             MoreAction::ToggleDisplay => self.toggle_label().into(),
             MoreAction::Changes => "Changes".into(),
+            MoreAction::CopyText => "Copy".into(),
+            MoreAction::Width(width) => width.label().into(),
             MoreAction::AutoSave(mode) => mode.label().to_string(),
             MoreAction::OpenExternally if local::daemon_is_local() => "Open in default app".into(),
             MoreAction::OpenExternally => "Open a copy".into(),
@@ -542,6 +559,17 @@ impl FilePane {
         match action {
             MoreAction::ToggleDisplay => self.toggle_display_mode(window, cx),
             MoreAction::Changes => cx.emit(FileEvent::ChangesRequested),
+            MoreAction::CopyText => {
+                if let Preview::Markdown(view) = &self.preview {
+                    view.update(cx, |v, cx| v.copy(cx));
+                }
+            }
+            MoreAction::Width(width) => {
+                if let Preview::Markdown(view) = &self.preview {
+                    view.update(cx, |v, cx| v.set_reading_width(width, cx));
+                }
+                self.refresh_more_items(cx);
+            }
             MoreAction::AutoSave(mode) => {
                 self.auto_save = mode;
                 mode.store(cx);
@@ -564,7 +592,8 @@ impl FilePane {
             MoreAction::ToggleDisplay if self.rendered() => IconName::Code2,
             MoreAction::ToggleDisplay => IconName::BookOpenText,
             MoreAction::Changes => IconName::Diff,
-            MoreAction::AutoSave(_) => return None,
+            MoreAction::AutoSave(_) | MoreAction::Width(_) => return None,
+            MoreAction::CopyText => IconName::Copy,
             MoreAction::OpenExternally | MoreAction::OpenInBrowser => IconName::ExternalLink,
             MoreAction::Reveal => IconName::FolderOpen,
             MoreAction::CopyPath => IconName::Copy,
@@ -581,8 +610,9 @@ impl FilePane {
 
     /// The editor pane's More menu groups, in the same flat order as
     /// [`Self::more_actions`] (a `MoreItem` index names its action).
-    pub(super) fn more_groups(&self) -> Vec<MoreGroup> {
+    pub(super) fn more_groups(&self, cx: &gpui::App) -> Vec<MoreGroup> {
         let mut view = Vec::new();
+        let mut width = Vec::new();
         let mut auto_save = Vec::new();
         let mut file = Vec::new();
         for action in self.more_actions() {
@@ -591,7 +621,11 @@ impl FilePane {
                     self.action_label(action),
                     mode == self.auto_save,
                 )),
-                MoreAction::ToggleDisplay | MoreAction::Changes => {
+                MoreAction::Width(option) => width.push(MoreItem::radio(
+                    self.action_label(action),
+                    self.preview_width(cx) == Some(option),
+                )),
+                MoreAction::ToggleDisplay | MoreAction::Changes | MoreAction::CopyText => {
                     view.push(self.more_item(action))
                 }
                 _ => file.push(self.more_item(action)),
@@ -601,6 +635,9 @@ impl FilePane {
         if !view.is_empty() {
             groups.push(MoreGroup::new(view));
         }
+        if !width.is_empty() {
+            groups.push(MoreGroup::new(width).header("Reading width"));
+        }
         if !auto_save.is_empty() {
             groups.push(MoreGroup::new(auto_save).header("Auto save"));
         }
@@ -608,6 +645,14 @@ impl FilePane {
             groups.push(MoreGroup::new(file).header("File"));
         }
         groups
+    }
+
+    /// The rendered Markdown's reading width.
+    fn preview_width(&self, cx: &gpui::App) -> Option<ReadingWidth> {
+        match &self.preview {
+            Preview::Markdown(view) => Some(view.read(cx).reading_width()),
+            _ => None,
+        }
     }
 
     /// The menu of an image or media view's More button.
@@ -790,12 +835,52 @@ impl FilePane {
     fn rendered_menu(&self, at: Point<Pixels>, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity();
         let toggle = this.clone();
-        let entries = vec![
+        let mut entries = vec![
             MenuEntry::item(self.toggle_label(), move |window, cx| {
                 toggle.update(cx, |p, cx| p.toggle_display_mode(window, cx))
             })
             .icon(IconName::Code2),
         ];
+        // A Markdown page has no floating toolbar, so its menu carries
+        // everything the toolbar's Save and More did.
+        if matches!(self.preview, Preview::Markdown(_)) {
+            if self.is_dirty(cx) {
+                let pane = this.clone();
+                entries.push(
+                    MenuEntry::item("Save", move |window, cx| {
+                        pane.update(cx, |p, cx| p.save(false, window, cx))
+                    })
+                    .icon(IconName::Save),
+                );
+            }
+            let mut group = 0;
+            for action in self.more_actions() {
+                let (next, header) = match action {
+                    MoreAction::ToggleDisplay => continue,
+                    MoreAction::Changes | MoreAction::CopyText => (1, None),
+                    MoreAction::Width(_) => (2, Some("Reading width")),
+                    MoreAction::AutoSave(_) => (3, Some("Auto save")),
+                    _ => (4, Some("File")),
+                };
+                if next != group {
+                    group = next;
+                    entries.push(MenuEntry::Separator);
+                    entries.extend(header.map(|h| MenuEntry::Header(h.into())));
+                }
+                let pane = this.clone();
+                let item = MenuEntry::item(self.action_label(action), move |window, cx| {
+                    pane.update(cx, |p, cx| p.run_more(action, window, cx))
+                });
+                entries.push(match action {
+                    MoreAction::Width(w) => item.radio(self.preview_width(cx) == Some(w)),
+                    MoreAction::AutoSave(mode) => item.radio(mode == self.auto_save),
+                    _ => match self.action_icon(action) {
+                        Some(icon) => item.icon(icon),
+                        None => item,
+                    },
+                });
+            }
+        }
         let (out, dismiss) = (this.clone(), this);
         deferred(
             anchored().position(at).snap_to_window().child(

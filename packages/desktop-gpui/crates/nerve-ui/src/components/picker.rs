@@ -16,8 +16,8 @@ use gpui::{
 };
 
 use crate::components::{
-    BUTTON_GROUP, Badge, ButtonLike, GroupLabel, PanelHeader, Scrollbar, SearchField, StatusDot,
-    Switch,
+    BUTTON_GROUP, Badge, ButtonLike, Checkbox, GroupLabel, PanelHeader, Radio, Scrollbar,
+    SearchField, StatusDot, Switch,
 };
 use crate::icon::{Icon, IconName};
 use crate::label::{Label, TextColor};
@@ -380,6 +380,8 @@ fn virtual_list_height(entries: usize, row: f32, max: f32) -> f32 {
 pub struct Picker {
     id: SharedString,
     mode: PickerMode,
+    /// Single mode: a [`Radio`] mark leads each row.
+    radio: bool,
     dismiss_on_confirm: bool,
     focus_handle: FocusHandle,
     search: Option<Entity<TextArea>>,
@@ -417,6 +419,7 @@ impl Picker {
         Self {
             id: id.into(),
             mode,
+            radio: false,
             dismiss_on_confirm: true,
             focus_handle: cx.focus_handle(),
             search: None,
@@ -446,6 +449,14 @@ impl Picker {
     /// level.
     pub fn dismiss_on_confirm(mut self, dismiss: bool) -> Self {
         self.dismiss_on_confirm = dismiss;
+        self
+    }
+
+    /// Single mode: lead each row with a [`Radio`] mark, for choices where
+    /// the options are peers (a profile, a rule set) rather than things with
+    /// their own icon. Multi mode always leads with a [`Checkbox`].
+    pub fn radio(mut self) -> Self {
+        self.radio = true;
         self
     }
 
@@ -844,15 +855,15 @@ impl Picker {
         let outline = highlighted && self.keyboard_highlight;
 
         let leading = if multi {
-            let (icon, color) = match (row.checked, row.disabled) {
-                (true, false) => (IconName::CircleCheck, TextColor::Accent),
-                (true, true) => (IconName::CircleCheck, TextColor::Disabled),
-                (false, _) => (IconName::Circle, muted),
-            };
             Some(
-                Icon::new(icon)
-                    .size(IconSize::Medium)
-                    .color(color)
+                Checkbox::new(row.checked)
+                    .disabled(row.disabled)
+                    .into_any_element(),
+            )
+        } else if self.radio {
+            Some(
+                Radio::new(row.checked)
+                    .disabled(row.disabled)
                     .into_any_element(),
             )
         } else {
@@ -990,13 +1001,20 @@ impl Picker {
                 )
             });
 
+        // One-line rows are compact; rows with a second line or a wrapping
+        // detail grow. Virtualized rows keep their fixed slot height.
+        let grows = two_lines || row.detail.is_some();
         let base = ButtonLike::new(
             SharedString::from(format!("{}-item-{}", self.id, row.id)),
             name,
         )
         .role(role)
-        .size(ControlSize::Large)
-        .when(!fixed, |b| b.auto_height())
+        .size(if fixed || grows {
+            ControlSize::Large
+        } else {
+            ControlSize::Medium
+        })
+        .when(!fixed && grows, |b| b.auto_height())
         .full_width()
         // Checked rows carry the selection tint, as in the web app.
         .selected(row.checked && !row.disabled)

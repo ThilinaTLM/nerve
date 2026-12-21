@@ -627,6 +627,15 @@ impl Tabs {
         self.current = project_id.to_string();
     }
 
+    /// Drops a project's session (the project was removed): its conversations,
+    /// drafts and other tabs are gone.
+    pub fn remove_project(&mut self, project_id: &str) {
+        self.sessions.remove(project_id);
+        if self.current == project_id {
+            self.current.clear();
+        }
+    }
+
     pub fn items(&self) -> &[Tab] {
         self.session().map_or(&[], |s| &s.items)
     }

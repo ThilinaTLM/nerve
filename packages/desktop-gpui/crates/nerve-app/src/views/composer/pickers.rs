@@ -32,6 +32,7 @@ impl Pickers {
         Self {
             profile: cx.new(|cx| {
                 Picker::new("profile-picker", PickerMode::Single, window, cx)
+                    .radio()
                     .title("Agent profile")
                     .searchable("Search profiles", window, cx)
                     .width(rems(24.))
@@ -51,6 +52,7 @@ impl Pickers {
             permission: cx.new(|cx| {
                 let composer = composer.clone();
                 Picker::new("permission-picker", PickerMode::Single, window, cx)
+                    .radio()
                     .title("Permissions")
                     .searchable("Search permissions", window, cx)
                     .width(rems(24.))
@@ -356,7 +358,6 @@ impl Composer {
                     .filter(|p| !view.child || view.profile.as_deref() == Some(p.name.as_str()))
                     .map(|p| {
                         let mut item = PickerItem::new(p.name.clone(), p.label.clone())
-                            .icon(profile_icon(&p.name))
                             .checked(view.profile.as_deref() == Some(p.name.as_str()));
                         if p.needs_review {
                             item = item
@@ -420,7 +421,6 @@ impl Composer {
                             "Custom"
                         };
                         let mut item = PickerItem::new(r.id.clone(), r.name.clone())
-                            .icon(permission_icon(&r.id))
                             .checked(r.id == current)
                             .disabled(locked.as_ref().map(|p| format!("Locked by {p}")));
                         if let Some(description) = &r.description {

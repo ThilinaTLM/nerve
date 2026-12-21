@@ -10,7 +10,8 @@ use gpui::{AppContext, Context, Entity, EventEmitter, Task};
 use nerve_client::contracts::operations::{
     AsyncBashCancel, ConversationCompact, ConversationCreate, ConversationDelete,
     ConversationForcePush, ConversationGetHistory, ConversationGetSnapshot, ConversationList,
-    ConversationStop, ConversationUpdate, InputCancel, InputSubmit, ProjectCreate, ProjectList,
+    ConversationStop, ConversationUpdate, InputCancel, InputSubmit, ProjectCreate, ProjectDelete,
+    ProjectList,
 };
 use nerve_client::contracts::operations::{
     ConversationCancelCompaction, ConversationContinue, ConversationRetryResponse,
@@ -31,8 +32,8 @@ use nerve_client::contracts::{
     ConversationGetSnapshotParams, ConversationHeadNotice, ConversationListParams,
     ConversationLiveNotice, ConversationStopParams, ConversationSummary, ConversationSummaryStatus,
     ConversationToolCallNotice, ConversationToolCallNoticeToolCall, InputSubmitParams,
-    InputSubmitParamsSource, Notice, Project, ProjectCreateParams, ProjectListParams,
-    StatusResponse,
+    InputSubmitParamsSource, Notice, Project, ProjectCreateParams, ProjectDeleteParams,
+    ProjectListParams, StatusResponse,
 };
 use nerve_client::contracts::{ConversationForkParams, ConversationSelectHeadParams};
 use nerve_client::{
@@ -760,6 +761,25 @@ impl Store {
         }
     }
 
+    /// The project to select when none is: the last selected project, else
+    /// the most recently visited, else the first.
+    fn default_project(&self, projects: &[Project]) -> Option<String> {
+        let key = |p: &Project| crate::projects::project_key(&p.directory);
+        let remembered = self.memory.selected.as_deref();
+        projects
+            .iter()
+            .find(|p| Some(key(p).as_str()) == remembered)
+            .or_else(|| {
+                projects
+                    .iter()
+                    .filter_map(|p| self.memory.recency.get(&key(p)).map(|t| (t, p)))
+                    .max_by_key(|(t, _)| **t)
+                    .map(|(_, p)| p)
+            })
+            .or(projects.first())
+            .map(|p| p.id.clone())
+    }
+
     /// Loads projects and every project's conversations (listing a project is
     /// also what makes the daemon send its `conversation.changed` notices).
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -779,22 +799,12 @@ impl Store {
                 }
             };
             let _ = this.update(cx, |s, cx| {
-                if s.selected_project.is_none() {
-                    // The last selected project, else the most recently visited.
-                    let key = |p: &Project| crate::projects::project_key(&p.directory);
-                    let remembered = s.memory.selected.as_deref();
-                    s.selected_project = projects
-                        .iter()
-                        .find(|p| Some(key(p).as_str()) == remembered)
-                        .or_else(|| {
-                            projects
-                                .iter()
-                                .filter_map(|p| s.memory.recency.get(&key(p)).map(|t| (t, p)))
-                                .max_by_key(|(t, _)| **t)
-                                .map(|(_, p)| p)
-                        })
-                        .or(projects.first())
-                        .map(|p| p.id.clone());
+                let still_there = s
+                    .selected_project
+                    .as_deref()
+                    .is_some_and(|id| projects.iter().any(|p| p.id == id));
+                if !still_there {
+                    s.selected_project = s.default_project(&projects);
                     if let Some(id) = &s.selected_project {
                         s.tabs.select_project(id);
                     }
@@ -1800,6 +1810,63 @@ impl Store {
             },
             cx,
         );
+    }
+
+    /// Removes a project from Nerve; its conversations are deleted with it,
+    /// while files on disk stay. Once the daemon confirms, the project's tabs
+    /// and state are dropped and another project is selected when it was the
+    /// current one.
+    pub fn delete_project(&mut self, project_id: String, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let result = client
+                .request::<ProjectDelete>(&ProjectDeleteParams {
+                    project_id: project_id.clone(),
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| match result {
+                Ok(_) => s.project_removed(&project_id, cx),
+                Err(e) => {
+                    s.error = Some(format!("Could not remove the project: {e}"));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Applies a removed project to the store: its conversations, tabs and
+    /// drafts go, and the selection moves when it was the current project.
+    fn project_removed(&mut self, project_id: &str, cx: &mut Context<Self>) {
+        let mut ids = self.tabs.conversations_of(project_id);
+        if let Some(list) = self.conversations.remove(project_id) {
+            ids.extend(list.into_iter().map(|c| c.id));
+        }
+        for id in ids {
+            self.close_conversation(&id, cx);
+        }
+        self.tabs.remove_project(project_id);
+        self.projects.retain(|p| p.id != project_id);
+        let live: HashSet<String> = self
+            .conversations
+            .values()
+            .flatten()
+            .map(|c| c.id.clone())
+            .collect();
+        self.async_bash
+            .retain(|_, bash| live.contains(&bash.conversation_id));
+        if self.selected_project.as_deref() == Some(project_id) {
+            self.selected_project = self.default_project(&self.projects);
+            if let Some(id) = self.selected_project.clone() {
+                self.select_project(id, cx);
+            } else {
+                self.show_session(cx);
+                cx.notify();
+            }
+        } else {
+            self.persist_tabs(cx);
+            cx.notify();
+        }
     }
 
     /// Deletes `ids` one by one (the Clean up dialog), skipping any that are

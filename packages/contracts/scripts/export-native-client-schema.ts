@@ -96,6 +96,7 @@ import {
 const operations = [
   "project.list",
   "project.create",
+  "project.delete",
   "conversation.list",
   "conversation.create",
   "conversation.getSnapshot",

@@ -49,12 +49,14 @@ struct HeadingStyle {
 
 fn heading_style(level: u8) -> HeadingStyle {
     let (size, weight, above, below) = match level {
-        1 => (1.75, FontWeight::SEMIBOLD, 0.5, 0.75),
-        2 => (1.4, FontWeight::SEMIBOLD, 2., 0.625),
-        3 => (1.2, FontWeight::SEMIBOLD, 1.5, 0.5),
-        4 => (1.05, FontWeight::MEDIUM, 1.25, 0.375),
-        5 => (1., FontWeight::MEDIUM, 1.25, 0.375),
-        _ => (0.9, FontWeight::MEDIUM, 1.25, 0.375),
+        // Sizes are multiples of the body size (15px): a title is a third
+        // larger, and level 4 and below are body-sized bold lines.
+        1 => (1.35, FontWeight::SEMIBOLD, 0.25, 0.625),
+        2 => (1.2, FontWeight::SEMIBOLD, 1.5, 0.5),
+        3 => (1.1, FontWeight::SEMIBOLD, 1.25, 0.4),
+        4 => (1., FontWeight::SEMIBOLD, 1., 0.3),
+        5 => (1., FontWeight::MEDIUM, 1., 0.3),
+        _ => (0.93, FontWeight::MEDIUM, 1., 0.3),
     };
     HeadingStyle {
         size,

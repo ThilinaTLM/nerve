@@ -290,6 +290,8 @@ fn a_file_menu_offers_its_section_action_and_path_actions() {
     assert_eq!(
         kinds(&items),
         [
+            MenuKind::OpenDiff,
+            MenuKind::OpenFile,
             MenuKind::Unstage,
             MenuKind::Discard,
             MenuKind::Stash,

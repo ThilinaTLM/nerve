@@ -622,7 +622,7 @@ impl FilePane {
     }
 
     fn refresh_more_items(&mut self, cx: &mut Context<Self>) {
-        let groups = self.more_groups();
+        let groups = self.more_groups(cx);
         self.editor_pane
             .update(cx, |p, cx| p.set_more_groups(groups, cx));
     }

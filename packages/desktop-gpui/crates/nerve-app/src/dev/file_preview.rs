@@ -136,7 +136,6 @@ impl Preview {
             Kind::Markdown => {
                 let view: Entity<MarkdownFileView> =
                     cx.new(|cx| MarkdownFileView::new(relative.clone(), &text, loader, cx));
-                view.update(cx, |v, cx| v.set_chrome(Chrome::default(), cx));
                 cx.subscribe(&view, |_, _, event: &MarkdownFileEvent, _| match event {
                     MarkdownFileEvent::OpenFile { path, line } => {
                         log::warn!("open file {path} at {line:?}");
