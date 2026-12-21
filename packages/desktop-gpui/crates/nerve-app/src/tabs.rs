@@ -938,6 +938,61 @@ impl Tabs {
         session.items.insert(to, tab);
     }
 
+    /// Swaps the tab at `key` with its neighbour `delta` slots away (−1 or 1).
+    /// `false` when it is already at that edge.
+    pub fn shift_tab(&mut self, key: &TabKey, delta: isize) -> bool {
+        let Some(session) = self.sessions.get_mut(&self.current) else {
+            return false;
+        };
+        let Some(from) = session.position(key) else {
+            return false;
+        };
+        let to = from as isize + delta;
+        if to < 0 || to as usize >= session.items.len() {
+            return false;
+        }
+        session.items.swap(from, to as usize);
+        true
+    }
+
+    /// The keys of the tabs left of `key`, in order.
+    pub fn keys_left_of(&self, key: &TabKey) -> Vec<TabKey> {
+        let Some(session) = self.session() else {
+            return Vec::new();
+        };
+        let Some(at) = session.position(key) else {
+            return Vec::new();
+        };
+        session.items[..at].iter().map(Tab::key).collect()
+    }
+
+    /// The keys of the tabs right of `key`, in order.
+    pub fn keys_right_of(&self, key: &TabKey) -> Vec<TabKey> {
+        let Some(session) = self.session() else {
+            return Vec::new();
+        };
+        let Some(at) = session.position(key) else {
+            return Vec::new();
+        };
+        session.items[at + 1..].iter().map(Tab::key).collect()
+    }
+
+    /// The keys of every tab except `key`, in order.
+    pub fn keys_except(&self, key: &TabKey) -> Vec<TabKey> {
+        let Some(session) = self.session() else {
+            return Vec::new();
+        };
+        if session.position(key).is_none() {
+            return Vec::new();
+        }
+        session
+            .items
+            .iter()
+            .map(Tab::key)
+            .filter(|k| k != key)
+            .collect()
+    }
+
     /// What to persist: sessions with at least one tab.
     pub fn snapshot(&self) -> SavedTabs {
         self.sessions

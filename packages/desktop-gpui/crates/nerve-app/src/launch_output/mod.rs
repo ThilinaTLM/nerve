@@ -127,6 +127,16 @@ impl LaunchOutputPane {
         pane
     }
 
+    /// Reloads the entry's runs and the shown output (`Refresh` on its tab).
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.launches
+            .update(cx, |model, cx| model.refresh_launches(cx));
+        if let Some(shown) = &self.shown {
+            shown.logs.update(cx, |logs, cx| logs.refresh(cx));
+        }
+        cx.notify();
+    }
+
     /// Keeps the output live while the tab is the active one.
     pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
         if self.active == active {

@@ -132,6 +132,13 @@ impl CommandOutputPane {
         pane
     }
 
+    /// Catches the output up with the daemon (`Refresh` on its tab).
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.logs.update(cx, |logs, cx| logs.refresh(cx));
+        self.sync_from_source(cx);
+        cx.notify();
+    }
+
     /// Keeps the output live while the tab is the active one.
     pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
         if self.active == active {

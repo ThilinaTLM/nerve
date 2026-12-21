@@ -271,6 +271,37 @@ impl FilePane {
         self.tab.file_name()
     }
 
+    /// Reloads the file from disk (`Refresh` on its tab). Unsaved text is
+    /// never dropped: the user is told to save or discard it first.
+    pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_dirty(cx) {
+            self.store.update(cx, |store, cx| {
+                store.notify(
+                    crate::notifications::Level::Warning,
+                    "File has unsaved changes",
+                    "Save or discard your changes before refreshing.",
+                    cx,
+                )
+            });
+            return;
+        }
+        self.reload(window, cx);
+    }
+
+    /// Whether the editor soft-wraps long lines.
+    pub fn wrap_lines(&self, cx: &gpui::App) -> bool {
+        self.editor_pane.read(cx).wrap_lines(cx)
+    }
+
+    /// Flips soft wrap for the tab; the editor remembers the choice as its
+    /// default through [`PaneEvent::WrapChanged`].
+    pub fn toggle_wrap_lines(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wrap = !self.wrap_lines(cx);
+        self.editor_pane
+            .update(cx, |pane, cx| pane.set_wrap_lines(wrap, window, cx));
+        cx.notify();
+    }
+
     fn editor(&self, cx: &gpui::App) -> Entity<CodeEditor> {
         self.editor_pane.read(cx).editor().clone()
     }

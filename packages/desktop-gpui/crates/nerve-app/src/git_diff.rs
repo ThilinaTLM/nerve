@@ -133,6 +133,11 @@ impl GitDiffPane {
         }
     }
 
+    /// Reloads the diff (`Refresh` on its tab).
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.load(cx);
+    }
+
     fn load(&mut self, cx: &mut Context<Self>) {
         self.stale = false;
         let first = !self.loaded;

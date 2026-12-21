@@ -131,6 +131,9 @@ pub struct Store {
     pub async_bash: HashMap<String, AsyncBash>,
     /// File tabs with unsaved changes (see [`Store::close_tab`]).
     dirty_files: HashSet<TabKey>,
+    /// The tab to activate when a guarded [`Store::close_tabs`] finishes and
+    /// the active tab was among the closed ones.
+    pending_close_focus: Option<TabKey>,
     /// The active file tab's cursor and format, for the status bar.
     pub file_readout: Option<crate::files::pane::Readout>,
     _events: Task<()>,
@@ -321,6 +324,7 @@ impl Store {
             tabs: Tabs::default(),
             async_bash: HashMap::new(),
             dirty_files: HashSet::new(),
+            pending_close_focus: None,
             file_readout: None,
             pending_tabs: LocalStorage::get(cx, TABS_KEY),
             threads: Vec::new(),
@@ -744,6 +748,13 @@ impl Store {
             .cloned()
     }
 
+    /// Reloads a conversation's snapshot and history (`Refresh` on its tab).
+    pub fn refresh_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
+        if let Some(thread) = self.thread_for(conversation_id, cx) {
+            self.load_thread(thread, cx);
+        }
+    }
+
     /// Loads projects and every project's conversations (listing a project is
     /// also what makes the daemon send its `conversation.changed` notices).
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -983,6 +994,7 @@ impl Store {
     /// Closes a tab; the neighbour to the right (else left) becomes active.
     /// A draft's text stays saved.
     pub fn close_tab(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        self.pending_close_focus = None;
         if self.dirty_files.contains(key) {
             cx.emit(StoreEvent::CloseGuard(vec![key.clone()]));
             return;
@@ -990,25 +1002,62 @@ impl Store {
         self.close_tab_now(key, cx);
     }
 
-    #[allow(dead_code)] // Close others / Close all, once the tab menu has them
-    /// Closes several tabs, asking once for those with unsaved changes.
-    pub fn close_tabs(&mut self, keys: &[TabKey], cx: &mut Context<Self>) {
-        let (dirty, clean): (Vec<_>, Vec<_>) = keys
-            .iter()
-            .cloned()
-            .partition(|k| self.dirty_files.contains(k));
-        for key in &clean {
-            self.close_tab_now(key, cx);
+    /// Closes several tabs. When any of them has unsaved changes, asks once
+    /// for the whole set before closing any of them. `focus` becomes active
+    /// when the active tab was among the closed ones (the web's
+    /// `fallbackPreferred`).
+    pub fn close_tabs(&mut self, keys: &[TabKey], focus: Option<&TabKey>, cx: &mut Context<Self>) {
+        if keys.is_empty() {
+            return;
         }
-        if !dirty.is_empty() {
-            cx.emit(StoreEvent::CloseGuard(dirty));
+        self.pending_close_focus = focus.filter(|key| !keys.contains(key)).cloned();
+        if keys.iter().any(|key| self.dirty_files.contains(key)) {
+            cx.emit(StoreEvent::CloseGuard(keys.to_vec()));
+            return;
         }
+        self.close_tabs_now(keys, cx);
+    }
+
+    /// Closes every tab except `key`; `key` becomes active when the active
+    /// tab closes.
+    pub fn close_other_tabs(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        let keys = self.tabs.keys_except(key);
+        self.close_tabs(&keys, Some(key), cx);
+    }
+
+    /// Closes the tabs right of `key`; `key` becomes active when the active
+    /// tab closes.
+    pub fn close_tabs_right_of(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        let keys = self.tabs.keys_right_of(key);
+        self.close_tabs(&keys, Some(key), cx);
+    }
+
+    /// Closes the tabs left of `key`; `key` becomes active when the active
+    /// tab closes.
+    pub fn close_tabs_left_of(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        let keys = self.tabs.keys_left_of(key);
+        self.close_tabs(&keys, Some(key), cx);
     }
 
     /// Closes tabs without asking (the user decided, or they are clean).
     pub fn close_tabs_now(&mut self, keys: &[TabKey], cx: &mut Context<Self>) {
+        let focus = self.pending_close_focus.take();
+        let active_closed = self
+            .tabs
+            .active()
+            .is_some_and(|active| keys.contains(active));
         for key in keys {
             self.close_tab_now(key, cx);
+        }
+        if active_closed
+            && let Some(focus) = focus
+            && !keys.contains(&focus)
+            && self.tabs.position(&focus).is_some()
+        {
+            self.tabs.activate(&focus);
+            self.mark_active_seen();
+            self.persist_tabs(cx);
+            cx.notify();
         }
     }
 
@@ -1430,6 +1479,14 @@ impl Store {
         self.tabs.move_tab(key, to);
         self.persist_tabs(cx);
         cx.notify();
+    }
+
+    /// Moves a tab one slot left (`delta` −1) or right (+1).
+    pub fn shift_tab(&mut self, key: &TabKey, delta: isize, cx: &mut Context<Self>) {
+        if self.tabs.shift_tab(key, delta) {
+            self.persist_tabs(cx);
+            cx.notify();
+        }
     }
 
     /// Fetches snapshot and full history, then subscribes from the snapshot's sequence.
