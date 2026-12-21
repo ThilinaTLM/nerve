@@ -30,8 +30,8 @@ fn main() -> anyhow::Result<()> {
     futures::executor::block_on(async move {
         while let Some(event) = events.next().await {
             match event {
-                ClientEvent::Connected { session_id } => {
-                    println!("connected: {session_id}");
+                ClientEvent::Connected { .. } => {
+                    println!("connected");
                     break;
                 }
                 ClientEvent::Disconnected { reason, .. } => anyhow::bail!("disconnected: {reason}"),

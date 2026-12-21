@@ -60,7 +60,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -131,11 +130,6 @@ jobs:
         with:
           toolchain: 1.97.1
           targets: ${{ matrix.target }}
-      # Dependencies only (workspace crates are rebuilt), so a version bump
-      # still restores it; mostly pays off when a failed cut is rerun.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: native-prebuild-${{ matrix.target }}
       - run: pnpm install --frozen-lockfile
       - name: Verify runner architecture
         env:
@@ -196,10 +190,6 @@ jobs:
         with:
           toolchain: 1.100.1
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: packages/desktop-gpui
-          shared-key: gpui-build-${{ matrix.target }}
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -344,7 +334,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build extension packages
