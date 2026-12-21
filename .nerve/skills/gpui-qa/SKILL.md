@@ -1,7 +1,7 @@
 ---
 name: gpui-qa
 description: >-
-  Use when you need to see or check the native GPUI client (`packages/desktop-gpui`, binary `nerve-gpui`): screenshots, clicking or typing in its UI, reading its accessibility tree, recording an interaction or animation, comparing screenshots, or checking layout at desktop window sizes. Runs the client in a private Xvfb display against a dev-slot daemon on Linux. For the Electron/web app use nerve-qa instead; for Rust logic use `cargo test`.
+  Use when you need to see or check the native GPUI client (`packages/desktop-gpui`, binary `nerve-gpui`): screenshots, clicking or typing in its UI, reading its accessibility tree, recording an interaction or animation, comparing screenshots, checking layout at desktop window sizes, or measuring performance (slow or laggy UI, frame times, needless re-renders, CPU profiles, a user's trace file). Runs the client in a private Xvfb display against a dev-slot daemon on Linux. For the Electron/web app use nerve-qa instead; for Rust logic use `cargo test`.
 ---
 
 # GPUI QA
@@ -55,6 +55,7 @@ Typing into the composer is safe. Pressing Enter or clicking `Send` creates a co
 | Compare images     | `diff before.png after.png [--out marked.png] [--threshold N]`; exit 1 when they differ                                                                                                   |
 | Layout audit       | `audit --profile desktop` for the current size                                                                                                                                            |
 | Every size at once | `sweep [--profiles compact,laptop] [--out DIR]`                                                                                                                                           |
+| Performance        | `perf mark`, `perf report`, `perf idle`, `perf cpu` in a `start --perf` session; read [performance.md](performance.md) first                                                              |
 
 **Targets:** a ref (`e12`), a selector, or `X,Y` in window pixels. Selectors: `role`, `role:text` (case-insensitive substring of the name), `role=Exact name`, `role~regex`; an empty role matches any (`:Send`). Roles are AT-SPI names; the client uses `button` (title-bar and panel actions, Send/Stop), `page tab` (dock rail tabs named after their panel, and centre conversation tabs), `list item` (conversations, tool calls), `menu item` (context menus), `entry` (the composer and the Filter field) and `log` (the transcript). A ref is re-found by its role/name path, so after the UI changes a ref may report as stale. Run `tree` again then.
 

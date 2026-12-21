@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the pure parts of uidriver (tree model, selectors, audit rules)."""
 
+import json
 import sys
 import tempfile
 import unittest
@@ -10,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from uidriver import (  # noqa: E402
     PROFILES, DriverError, Rect, Session, audit, build_tree, distinct_times, format_tree, image_diff,
     motion_bursts, parse_selector)
+import perftrace  # noqa: E402
 
 VIEWPORT = Rect(0, 0, 400, 300)
 
@@ -156,6 +158,56 @@ class FrameRateTests(unittest.TestCase):
     def test_no_motion_is_no_burst(self):
         self.assertEqual(motion_bursts([]), [])
 
+
+class PerfTraceTests(unittest.TestCase):
+    RUN = [
+        {"k": "start", "pid": 1},
+        {"k": "draw", "t": 100, "ms": 2.0, "rl": 1.0, "pp": 0.5, "pt": 0.5, "inv": 2},
+        {"k": "draw", "t": 200, "ms": 20.0, "rl": 15.0, "pp": 3.0, "pt": 2.0, "inv": 4, "ri": 16.6},
+        {"k": "view", "t": 201, "n": "TranscriptView", "p": "request_layout", "ms": 12.0},
+        {"k": "task", "t": 300, "loc": "nerve-app/src/store.rs:540", "ms": 3.0},
+        {"k": "tick", "t": 350, "polls": 10, "poll_ms": 1.0,
+         "r": {"Workspace": 2, "StatusBar": 2, "TranscriptView": 1}, "c": {"client.stream": 4}},
+    ]
+
+    def write(self, records, extra=""):
+        f = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False)
+        f.write("\n".join(json.dumps(r) for r in records) + "\n" + extra)
+        f.close()
+        return Path(f.name)
+
+    def test_read_keeps_the_last_run_and_skips_a_partial_line(self):
+        path = self.write([{"k": "start"}, {"k": "draw", "t": 1, "ms": 1}] + self.RUN, '{"k": "dr')
+        records = perftrace.read(path)
+        self.assertEqual(len(records), len(self.RUN))
+
+    def test_summary_counts_late_draws_renders_per_draw_and_groups_slow_work(self):
+        s = perftrace.summarize(perftrace.read(self.write(self.RUN)), seconds=1.0)
+        self.assertEqual((s["draws"], s["late"]), (2, 1))
+        self.assertEqual(s["renders"]["Workspace"], 2)
+        self.assertEqual(s["slow_work"][0]["name"], "task nerve-app/src/store.rs:540")
+        self.assertAlmostEqual(s["main_busy"], 0.03)  # (2 + 20 + 3 + 1) ms of 1 s
+        text = perftrace.format_summary(s)
+        self.assertIn("renders/draw  Workspace 1.00  StatusBar 1.00  TranscriptView 0.50", text)
+        self.assertIn("client.stream 4.0", text)
+
+    def test_window_and_timeline_slice_by_app_time(self):
+        records = perftrace.read(self.write(self.RUN))
+        self.assertEqual([r["t"] for r in perftrace.window(records, last_s=0.1)], [300, 350])
+        lines = perftrace.timeline(records, 0.2).splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("late   1", lines[0])
+
+    def test_cpu_report_rows_and_threads(self):
+        symbols = ("# Samples: 2K of event 'cpu-clock'\n"
+                   "    12.50%  nerve-gpui         [.] taffy::compute::flexbox::compute   -   -\n"
+                   "     3.00%  libnvidia-glcore.so  [.] 0x0000000000a00844\n"
+                   "     2.00%  libnvidia-glcore.so  [.] 0x0000000000a0f562\n")
+        lines = perftrace.format_cpu(symbols).splitlines()
+        self.assertEqual(lines[1:], [" 12.50%  taffy::compute::flexbox::compute",
+                                     "  5.00%  [libnvidia-glcore.so] (no symbols)"])
+        threads = "    78.10%   745:nerve-gpui     \n    12.12%   658:nerve-gpui\n"
+        self.assertEqual(perftrace.format_threads(threads, 658), "threads  nerve-gpui 745 78.10%  main 12.12%")
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,8 +2,8 @@
 // daemon need, prepares the slot's home, then runs the client. The client
 // uses the slot's running daemon or starts its own (stopped when it exits),
 // like `pnpm desktop:dev`. Other arguments go to nerve-gpui (`--theme`, `--size`).
-// `--perf` runs the performance build instead and writes its trace (see
-// .nerve/skills/gpui-qa/performance.md); `NERVE_GPUI_PERF` picks the file.
+// `--perf` runs the performance build instead and writes a new trace per
+// launch (see .nerve/skills/gpui-qa/performance.md).
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { CliError, defineCli } from "../../../scripts/cli/main.ts";
@@ -33,11 +33,10 @@ function splitArgs(args: string[]): {
   };
 }
 
-/** The trace file: `$NERVE_GPUI_PERF`, else a new file per launch where the
- * gpui-qa driver keeps its traces. */
+/** A new trace file per launch, where the gpui-qa driver keeps its traces.
+ * An inherited `NERVE_GPUI_PERF` is ignored: launches started from a Nerve
+ * daemon can inherit another client's file, and two writers mix their runs. */
 async function perfTrace(gpui: string, slot: number): Promise<string> {
-  const chosen = process.env.NERVE_GPUI_PERF;
-  if (chosen) return chosen;
   const dir = join(gpui, "target", "ui-driver", "perf");
   await mkdir(dir, { recursive: true });
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "");

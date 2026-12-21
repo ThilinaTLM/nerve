@@ -192,6 +192,9 @@ pub(crate) fn spawn(
         .env(SHUTDOWN_ON_STDIN_CLOSE_ENV, "1")
         .env("NODE_OPTIONS", node_options())
         .env_remove("NERVE_DAEMON_TOKEN")
+        // A perf client's trace file is its own: the daemon would pass it on
+        // to the clients it launches, which would then write into it too.
+        .env_remove("NERVE_GPUI_PERF")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
