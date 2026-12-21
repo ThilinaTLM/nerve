@@ -1,5 +1,5 @@
-//! A project file in a centre tab (docs/proposals/native-file-viewer/
-//! file-tab.md). Follows [`GitDiffPane`](crate::git_diff::GitDiffPane): the
+//! A project file in a centre tab. Follows
+//! [`GitDiffPane`](crate::git_diff::GitDiffPane): the
 //! pane keeps the old content while it reloads, and reloads when the daemon
 //! says the file's folder changed.
 //!

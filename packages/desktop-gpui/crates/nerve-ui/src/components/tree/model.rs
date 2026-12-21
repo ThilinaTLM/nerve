@@ -1,7 +1,7 @@
 //! The tree model: nodes keyed by a consumer id, flattened into visible rows,
 //! with selection, keyboard navigation and typeahead. Pure Rust, no GPUI.
 //! Ports the tested behaviour of the web's `panel-tree.ts` and
-//! `panel-selection.ts` (docs/proposals/native-files-panel.md, "Tree model").
+//! `panel-selection.ts`.
 //!
 //! The consumer owns the data: it supplies [`NodeSpec`]s with
 //! [`TreeModel::set_children`] (for the roots, and for each folder once it is

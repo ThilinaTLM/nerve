@@ -2,7 +2,7 @@
 
 **Status:** Proposed · **Labels:** feature, voice, native, desktop-gpui
 
-> Read aloud for assistant messages in the GPUI client (`packages/desktop-gpui`): native playback of the daemon's speech stream, with sentence highlighting. Follows [Native transcript](native-transcript.md), which leaves the message action out. Nothing here changes the daemon or the database.
+> Read aloud for assistant messages in the GPUI client (`packages/desktop-gpui`): native playback of the daemon's speech stream, with sentence highlighting. Follows the native transcript, which leaves the message action out. Nothing here changes the daemon or the database.
 
 ## Problem
 
@@ -22,7 +22,7 @@ The web app reads assistant replies aloud with the daemon's local speech model. 
 
   Most of these have unit tests that can be ported.
 
-- **GPUI client:** `cpal` is already a dependency, used for dictation input (`voice.rs`). Nothing uses audio output. The transcript's `MarkdownDoc` and message actions come from [Native transcript](native-transcript.md) (WP3 and WP5).
+- **GPUI client:** `cpal` is already a dependency, used for dictation input (`voice.rs`). Nothing uses audio output. The transcript's `MarkdownDoc` and message actions come from the native transcript's Markdown and message-action work.
 
 ## Goals
 
@@ -61,7 +61,7 @@ Exports only, in `packages/contracts/scripts/export-native-client-schema.ts`, fo
 
 ## Work breakdown
 
-Depends on [Native transcript](native-transcript.md) WP3 (`MarkdownDoc`) and WP5 (message actions). The PoC and the decoder can start earlier.
+Depends on the native transcript's `MarkdownDoc` and message actions. The PoC and the decoder can start earlier.
 
 1. **Playback PoC:** play a recorded synthesize stream through `cpal` output on Linux (PipeWire and PulseAudio), and measure latency. Check device changes and release.
 2. **Client and decoder:** the contract exports, `synthesize` in `nerve-client`, and the stream decoder with tests on recorded frames.

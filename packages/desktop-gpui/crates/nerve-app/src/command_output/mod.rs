@@ -1,5 +1,4 @@
-//! A background command's output in a centre tab
-//! (`docs/proposals/native-command-tabs.md`), as the web's
+//! A background command's output in a centre tab, as the web's
 //! `AsyncBashCenterHost` and `AsyncBashOutputPane`. It shows the command's
 //! streaming output through a [`LogView`] whose [`AsyncBashLogSource`] pages
 //! the run's output file by byte offset, with the command's status, duration

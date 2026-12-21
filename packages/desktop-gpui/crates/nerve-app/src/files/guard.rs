@@ -1,6 +1,5 @@
 //! The "unsaved changes" dialog of closing a file tab, several tabs or the
-//! app (docs/proposals/native-file-viewer/file-tab.md, Closing with unsaved
-//! changes). One modal lists the files; the default is Save and close.
+//! app. One modal lists the files; the default is Save and close.
 
 use std::rc::Rc;
 

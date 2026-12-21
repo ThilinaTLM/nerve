@@ -214,7 +214,7 @@ impl RequestPreviewTab {
 }
 
 /// A centre tab. A kind of tab with its own output view (a background
-/// command's, `docs/proposals/native-command-tabs.md`) joins here as one more
+/// command's) joins here as one more
 /// variant, with its [`TabKey`] and [`SavedTab`] twins; the strip
 /// (`shell/workspace.rs` `CentreTab`) only needs its icon, title, tooltip and
 /// status.

@@ -1,8 +1,7 @@
 //! `Scrollbar`: an auto-hiding overlay scrollbar for scroll containers and
 //! lists. Ports the core of Zed's `ui::Scrollbar` (thumb geometry, track
 //! click paging, proportional thumb drag, keyed state) and the web's
-//! `autoHideScrollbar` behaviour (docs/proposals/native-transcript.md,
-//! "Scrollbar").
+//! `autoHideScrollbar` behaviour.
 //!
 //! The bar is an absolute child that covers its container and paints a
 //! 4 px thumb inside an 8 px lane on the right edge. It costs no layout. It

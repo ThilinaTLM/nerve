@@ -1,6 +1,6 @@
 //! The code editor on one file (`NERVE_GPUI_EDITOR_PREVIEW=<path>`), run
-//! without a daemon. Proof of concept for docs/proposals/native-file-viewer:
-//! Mod+S writes the file directly (the real version goes through the daemon)
+//! without a daemon. Mod+S writes the file directly (the real version goes
+//! through the daemon)
 //! and the file's mtime is polled every second for the "Changed on disk"
 //! notice.
 //!
