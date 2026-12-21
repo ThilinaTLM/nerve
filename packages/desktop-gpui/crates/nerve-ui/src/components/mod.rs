@@ -1,5 +1,6 @@
 mod badge;
 mod button;
+mod checkbox;
 mod code_block;
 mod context_menu;
 mod copy_button;
@@ -30,6 +31,7 @@ pub mod tree;
 
 pub use badge::{Badge, StatusDot};
 pub use button::{BUTTON_GROUP, Button, ButtonLike, ButtonStyle, Disclosure, Divider, IconButton};
+pub use checkbox::{Checkbox, Radio};
 pub use code_block::{CodeBlock, SyntaxRole, SyntaxSpans, code_runs};
 pub use context_menu::{ContextMenu, MenuCheck, MenuEntry};
 pub use copy_button::{COPIED_DURATION, CopyButton};

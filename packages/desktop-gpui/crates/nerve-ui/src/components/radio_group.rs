@@ -5,10 +5,10 @@ use std::rc::Rc;
 
 use gpui::{
     App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::components::ButtonLike;
+use crate::components::{ButtonLike, Radio};
 use crate::label::Label;
 use crate::style::{ControlSize, StyledExt, TextRole};
 use crate::theme::ActiveTheme;
@@ -106,25 +106,7 @@ impl RenderOnce for RadioGroup {
                         .items_start()
                         .gap_2()
                         .w_full()
-                        .child(
-                            div().h(TextRole::Ui.line_height()).h_flex().child(
-                                div()
-                                    .size(rems(0.875))
-                                    .rounded_full()
-                                    .border_1()
-                                    .border_color(if on { c.solid.accent } else { c.border.input })
-                                    .h_flex()
-                                    .justify_center()
-                                    .when(on, |el| {
-                                        el.child(
-                                            div()
-                                                .size(rems(0.4375))
-                                                .rounded_full()
-                                                .bg(c.solid.accent),
-                                        )
-                                    }),
-                            ),
-                        )
+                        .child(Radio::new(on))
                         .child(
                             div()
                                 .v_flex()
