@@ -1,12 +1,12 @@
 //! `Tab`: the editor tab of a strip (the Electron editor tab): status glyph,
 //! title and a close button. The selected tab is the editor surface filling the
-//! track under an accent rule; the others are muted until hovered. The caller
+//! track; the others are muted until hovered. The caller
 //! adds interaction (click, drag, tooltip) through the element traits.
 
 use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, InteractiveElement, Interactivity, IntoElement,
     ParentElement, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder, px, rems,
+    Window, div, prelude::FluentBuilder, rems,
 };
 
 use crate::components::Tooltip;
@@ -122,15 +122,7 @@ impl RenderOnce for Tab {
             .cursor_pointer()
             .map(|el| {
                 if self.selected {
-                    el.bg(c.surface.editor).text_color(c.text.default).child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .right_0()
-                            .h(px(2.))
-                            .bg(c.text.accent),
-                    )
+                    el.bg(c.surface.editor).text_color(c.text.default)
                 } else {
                     el.border_b_1()
                         .text_color(c.text.muted)

@@ -977,21 +977,12 @@ impl Workspace {
                 TextColor::Muted
             }))
             // The active tab is the panel's surface filling the track: side
-            // hairlines, an accent top rule, no bottom line.
+            // hairlines, no top rule and no bottom line.
             .map(|el| {
                 if active {
                     el.bg(c.surface.chrome)
                         .border_x_1()
                         .border_color(c.border.default)
-                        .child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .right_0()
-                                .h(px(2.))
-                                .bg(accent),
-                        )
                 } else {
                     el.border_b_1()
                         .border_color(c.border.default)
