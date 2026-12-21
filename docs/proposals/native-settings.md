@@ -146,29 +146,29 @@ Layer-aware pieces go in `nerve-app/src/settings/ui/`:
 
 ## Pages
 
-| Group | Page | Layers | Milestone |
-|---|---|---|---|
-| Connections | Providers (+ Custom providers, Custom models) | User | 4 |
-| Connections | Accounts | User and project (index) | 4 |
-| Agent | General (+ Titles) | User, Project on request | 1 |
-| Agent | Scoped models | User | 4 |
-| Agent | Agent profiles | Origin groups, LevelMenu | 3 |
-| Agent | Sub-agents | Origin groups, launch switches | 2 |
-| Agent | Permissions | User and built-in, project files | 3 |
-| Agent | Tools | User, Project on request | 2 |
-| Agent | Skills | Origin groups, review pages | 2 |
-| Agent | MCP servers | Origin groups, inner page | 2 |
-| Agent | Extensions | Layered, inner page, accounts | 3 |
-| App | Appearance | User (this computer) | 1 |
-| App | Notifications | User | 4 |
-| App | Dictation | User | 4 |
-| App | Read aloud | User | 4 |
-| App | Suggestions | Origin groups, project file | 3 |
-| System | Remote access | User | 4 |
-| System | Storage | User | 4 |
-| System | Jobs | User | 4 |
-| System | Advanced | User (application configuration) | 4 |
-| System | About (+ Shortcuts) | none | 4 |
+| Group       | Page                                          | Layers                           | Milestone |
+| ----------- | --------------------------------------------- | -------------------------------- | --------- |
+| Connections | Providers (+ Custom providers, Custom models) | User                             | 4         |
+| Connections | Accounts                                      | User and project (index)         | 4         |
+| Agent       | General (+ Titles)                            | User, Project on request         | 1         |
+| Agent       | Scoped models                                 | User                             | 4         |
+| Agent       | Agent profiles                                | Origin groups, LevelMenu         | 3         |
+| Agent       | Sub-agents                                    | Origin groups, launch switches   | 2         |
+| Agent       | Permissions                                   | User and built-in, project files | 3         |
+| Agent       | Tools                                         | User, Project on request         | 2         |
+| Agent       | Skills                                        | Origin groups, review pages      | 2         |
+| Agent       | MCP servers                                   | Origin groups, inner page        | 2         |
+| Agent       | Extensions                                    | Layered, inner page, accounts    | 3         |
+| App         | Appearance                                    | User (this computer)             | 1         |
+| App         | Notifications                                 | User                             | 4         |
+| App         | Dictation                                     | User                             | 4         |
+| App         | Read aloud                                    | User                             | 4         |
+| App         | Suggestions                                   | Origin groups, project file      | 3         |
+| System      | Remote access                                 | User                             | 4         |
+| System      | Storage                                       | User                             | 4         |
+| System      | Jobs                                          | User                             | 4         |
+| System      | Advanced                                      | User (application configuration) | 4         |
+| System      | About (+ Shortcuts)                           | none                             | 4         |
 
 **Appearance** in the native client holds its own choices: the theme, which `main.rs` already stores locally, and the UI size, which is the rem size. The web's desktop options, header style and close to tray, apply only where the native shell supports them.
 
@@ -196,7 +196,7 @@ Each milestone checks its pages against the web on the same dev slot, with and w
 
 ## Acceptance
 
-- Every rule in [Settings UI patterns](../ui/settings.md) under *Layers and origin groups* and *Provenance* holds for the ported pages.
+- Every rule in [Settings UI patterns](../ui/settings.md) under _Layers and origin groups_ and _Provenance_ holds for the ported pages.
 - Changing a value in the native client shows up in the web app and the reverse. A conflicting edit shows the conflict message instead of overwriting.
 - With project A's settings tab open, switching to project B and back never writes to B.
 - A project value set back to the user's value clears the override, and the override count updates.
