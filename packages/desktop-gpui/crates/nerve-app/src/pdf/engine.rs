@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+pub use super::text::PageText;
+
 /// A page's size in PDF points (1/72 inch), rotation applied.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PageSize {
@@ -29,18 +31,6 @@ pub enum OpenError {
     Unreadable(String),
 }
 
-/// Text of one glyph run on a page, in page points (top-left origin). Reserved
-/// for text selection and find (WP8); no engine produces them yet.
-#[allow(dead_code)]
-#[derive(Clone, Debug, PartialEq)]
-pub struct GlyphRun {
-    pub text: String,
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-}
-
 /// An open document. Methods are called from background threads.
 pub trait PdfEngine: Send + Sync {
     fn page_sizes(&self) -> &[PageSize];
@@ -51,10 +41,9 @@ pub trait PdfEngine: Send + Sync {
     /// True once a render needed a font that isn't installed.
     fn missing_fonts(&self) -> bool;
 
-    #[allow(dead_code)]
-    fn glyph_runs(&self, _index: usize) -> Vec<GlyphRun> {
-        Vec::new()
-    }
+    /// The text of page `index` in reading order, in page points. Runs on
+    /// its own worker, so it never waits behind renders.
+    fn extract_text(&self, index: usize) -> Result<PageText, String>;
 }
 
 pub type SharedEngine = Arc<dyn PdfEngine>;

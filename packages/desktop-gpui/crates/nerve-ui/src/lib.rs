@@ -27,6 +27,7 @@ pub mod media;
 pub mod motion;
 pub mod perf;
 pub mod provider_icon;
+pub mod search;
 pub mod selection;
 pub mod style;
 pub mod text_area;

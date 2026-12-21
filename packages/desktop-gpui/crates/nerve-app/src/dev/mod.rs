@@ -14,6 +14,7 @@ pub mod log_preview;
 pub mod media_preview;
 pub mod motion_demo;
 pub mod pdf_preview;
+pub mod pdf_text;
 pub mod sections_preview;
 pub mod tree_preview;
 

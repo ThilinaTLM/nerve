@@ -11,7 +11,7 @@
 mod brackets;
 mod comment;
 mod pane;
-mod search;
+use crate::search;
 mod syntax;
 
 #[cfg(test)]

@@ -139,3 +139,12 @@ latest` appears there after a wheel up. The scrollbar lingers only 1 s,
 - **Tree items select on a single click and open on a double click:**
   `click 'tree item=README.md' --count 2` opens the file tab; a single
   click only highlights the row. (confirmed 2026-12-20)
+
+## PDF view
+
+- **The PDF view runs daemon-free:** export `NERVE_GPUI_PDF_PREVIEW=<file.pdf>`
+  and start with `--home` holding `{}` as `daemon.json`. Pages have no tree
+  entries; drag and click by `X,Y` from a `shot`. There is no `xclip`: read
+  the clipboard with `DISPLAY=:N python3 -c "import tkinter as t; r=t.Tk();
+r.withdraw(); print(r.clipboard_get())"` (`N` from `start`'s output).
+  (confirmed 2026-12-21)
