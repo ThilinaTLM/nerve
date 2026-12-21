@@ -39,6 +39,7 @@ impl Pickers {
             }),
             model: cx.new(|cx| {
                 Picker::new("model-picker", PickerMode::Single, window, cx)
+                    .dismiss_on_confirm(false)
                     .title("Model")
                     .show_count(true)
                     .searchable("Search models", window, cx)
