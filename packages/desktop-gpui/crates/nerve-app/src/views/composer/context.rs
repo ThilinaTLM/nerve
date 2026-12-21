@@ -388,7 +388,7 @@ impl Composer {
                 .py_2p5()
                 .gap_2()
                 .child(Label::new(label).color(TextColor::Muted))
-                .children(body)
+                .child(v_flex().gap_1().children(body))
         };
         let not_yet = |text: &str| vec![note(text).into_any_element()];
         let sections: Vec<AnyElement> = match (&own, &subagents) {
@@ -588,7 +588,7 @@ impl Composer {
             .children(sections)
             .child(divider())
             .child(
-                h_flex().p_1().justify_center().child(
+                h_flex().w_full().p_1().child(
                     Button::new(
                         "context-compact",
                         if compacting {
@@ -597,6 +597,7 @@ impl Composer {
                             "Compact context"
                         },
                     )
+                    .full_width()
                     .icon(IconName::FoldVertical)
                     .disabled(compact_disabled)
                     .on_click(cx.listener(move |this, _, window, cx| {

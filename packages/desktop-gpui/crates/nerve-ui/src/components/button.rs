@@ -449,6 +449,11 @@ impl Button {
         self
     }
 
+    pub fn full_width(mut self) -> Self {
+        self.base = self.base.full_width();
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,

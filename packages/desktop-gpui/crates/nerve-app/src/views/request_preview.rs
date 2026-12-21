@@ -4,12 +4,11 @@
 
 use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Window, div, rems,
+    ParentElement, Render, Styled, Window, div,
 };
 use nerve_ui::code_editor::CodeEditorPane;
 use nerve_ui::components::{
     FloatingLayer, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup,
-    FloatingToolbarText,
 };
 use nerve_ui::prelude::*;
 use serde::Deserialize;
@@ -205,26 +204,14 @@ impl Render for RequestPreviewPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
         let toolbar = self.section_toolbar();
-        let note = FloatingToolbar::new("request-preview-source", "Preview source").group(
-            FloatingToolbarGroup::new().child(FloatingToolbarText::new(
-                "Snapshot from when this pane was opened.",
-            )),
-        );
-        let layer = FloatingLayer::new().top_start(note).top_end(toolbar);
+        let layer = FloatingLayer::new().top_end(toolbar);
         v_flex()
             .id("request-preview")
             .relative()
             .size_full()
             .min_h_0()
             .bg(c.surface.editor)
-            // Clear of the floating toolbars above the text.
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .pt(rems(3.))
-                    .child(self.editor_pane.clone()),
-            )
+            .child(div().flex_1().min_h_0().child(self.editor_pane.clone()))
             .child(layer)
     }
 }
