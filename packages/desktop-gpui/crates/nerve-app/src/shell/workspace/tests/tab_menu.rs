@@ -175,6 +175,13 @@ fn file_menu_offers_file_items_and_respects_paths_and_wrap() {
         ]
     );
     assert_eq!(label(&items, TabMenuAction::ToggleWrap), "Wrap long lines");
+    assert!(matches!(
+        item(&items, TabMenuAction::ToggleWrap),
+        TabMenuItem::Item {
+            checked: Some(false),
+            ..
+        }
+    ));
     assert!(!disabled(&items, TabMenuAction::Refresh));
 
     let wrapped = menu(
@@ -187,10 +194,13 @@ fn file_menu_offers_file_items_and_respects_paths_and_wrap() {
         1,
         &shortcuts(),
     );
-    assert_eq!(
-        label(&wrapped, TabMenuAction::ToggleWrap),
-        "Disable line wrap"
-    );
+    assert!(matches!(
+        item(&wrapped, TabMenuAction::ToggleWrap),
+        TabMenuItem::Item {
+            checked: Some(true),
+            ..
+        }
+    ));
     assert!(disabled(&wrapped, TabMenuAction::CopyPath));
     assert!(disabled(&wrapped, TabMenuAction::CopyRelativePath));
     assert!(disabled(&wrapped, TabMenuAction::RevealInFiles));

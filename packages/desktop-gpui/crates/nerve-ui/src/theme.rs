@@ -446,8 +446,10 @@ impl Theme {
         let chrome = bg.lighten(i.steps.panel);
         let element = fg.mix(i.mixes.muted, bg);
         let border = fg.mix(i.mixes.border, bg);
-        let on_solid = if dark {
-            oklch(0.17, 0.008, 60.0)
+        // Text on the accent fill. A light accent takes deep ink in its own
+        // hue (neutral black looks like a stain on it); a dark one takes white.
+        let on_solid = if i.primary.l > 0.62 {
+            oklch(0.22, 0.04, i.primary.h)
         } else {
             oklch(0.99, 0.002, 70.0)
         };

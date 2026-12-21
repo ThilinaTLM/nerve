@@ -61,7 +61,7 @@ pub const MIN_REM_SIZE: f32 = 10.;
 pub const MAX_REM_SIZE: f32 = 24.;
 
 /// Shell metrics.
-pub const TITLE_BAR_HEIGHT: Rems = rems(3.);
+pub const TITLE_BAR_HEIGHT: Rems = rems(2.5);
 pub const TAB_BAR_HEIGHT: Rems = rems(2.);
 pub const STATUS_BAR_HEIGHT: Rems = rems(1.375);
 pub const ROW_HEIGHT: Rems = rems(1.25);

@@ -59,7 +59,7 @@ struct Starter {
 /// The launchpad's fallback when the daemon names no default profile.
 const FALLBACK_PROFILE: &str = "coding";
 /// The web's `@min-[32rem]` container query: four starters per row from here.
-const WIDE_PANE: f32 = 32.;
+const WIDE_PANE: f32 = 38.;
 /// Dot spacing (`1.375rem`) and how far the field reaches (60% of the
 /// farthest-corner radius).
 const DOT_STEP: f32 = 1.375;

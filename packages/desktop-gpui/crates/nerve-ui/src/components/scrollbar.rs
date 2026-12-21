@@ -314,6 +314,16 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
             });
             (state.clone(), state)
         });
+        // The lane is not content: a press there reaches the scrollbar, not a
+        // selection layer or row underneath. Before the bar's own hitbox so
+        // that one stays hovered.
+        if self.handle.max_offset().y > px(0.) {
+            let lane = Bounds::from_corners(
+                point(bounds.right() - px(LANE_WIDTH), bounds.top()),
+                bounds.bottom_right(),
+            );
+            window.insert_hitbox(lane, HitboxBehavior::BlockMouseExceptScroll);
+        }
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         Some(ScrollbarPrepaint { state, hitbox })
     }
