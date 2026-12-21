@@ -14,8 +14,8 @@
 //! - The replace toggle exists only where replacing does (the editor).
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, Entity, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, rems,
+    AnyElement, App, ClickEvent, ElementId, Entity, IntoElement, ParentElement, Rems, RenderOnce,
+    SharedString, Styled, Window, div, px, rems,
 };
 
 use super::{FloatingPanel, FloatingPanelSize, FloatingToolbarButton, TextInput};
@@ -26,11 +26,21 @@ use crate::theme::ActiveTheme;
 
 type Handler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// The height of a one-line field (its 1.5 rem box and 1 px borders): the
-/// buttons beside a field centre on it, not on the error text under it.
-fn field_height() -> gpui::Length {
-    // 1.5 rem + 2 px at the default 16 px rem.
-    rems(1.625).into()
+/// The box of a one-line [`TextInput`] without its 1 px borders: a `Ui`
+/// line and 0.25 rem padding above and below. The buttons beside a field
+/// sit in a column this tall, 1 px down, so they centre on the field and
+/// not on the error text under it.
+fn field_inner_height() -> Rems {
+    rems(TextRole::Ui.line_height().0 + 0.5)
+}
+
+/// A column beside a field, centred on the field's box.
+fn beside_field() -> gpui::Div {
+    div()
+        .mt(px(1.))
+        .h(field_inner_height())
+        .flex_none()
+        .h_flex()
 }
 
 /// A search option shown as a toggle inside the find field.
@@ -227,10 +237,7 @@ impl FindPanel {
 /// both rows, so the buttons line up in columns and the fields share their
 /// right edge.
 fn slots(buttons: [Option<AnyElement>; 3]) -> gpui::Div {
-    div()
-        .h(field_height())
-        .flex_none()
-        .h_flex()
+    beside_field()
         .gap_0p5()
         .children(buttons.into_iter().map(|b| {
             div()
@@ -261,11 +268,8 @@ impl RenderOnce for FindPanel {
         let can_step = self.can_step && !invalid;
         let lead = |el: gpui::Div, child: Option<AnyElement>| {
             el.child(
-                div()
+                beside_field()
                     .w(ControlSize::Small.height())
-                    .h(field_height())
-                    .flex_none()
-                    .h_flex()
                     .children(child),
             )
         };
