@@ -32,6 +32,7 @@ use nerve_client::contracts::{
     ConversationLiveNotice, ConversationStopParams, ConversationSummary, ConversationSummaryStatus,
     ConversationToolCallNotice, ConversationToolCallNoticeToolCall, InputSubmitParams,
     InputSubmitParamsSource, Notice, Project, ProjectCreateParams, ProjectListParams,
+    StatusResponse,
 };
 use nerve_client::contracts::{ConversationForkParams, ConversationSelectHeadParams};
 use nerve_client::{
@@ -48,7 +49,9 @@ use crate::git::GitWorkspace;
 use crate::github::PrModel;
 use crate::launches::LaunchModel;
 use crate::local_storage::LocalStorage;
-use crate::tabs::{CommandTab, DraftId, DraftTab, SavedTabs, TabKey, Tabs};
+use crate::tabs::{
+    CommandTab, DraftId, DraftTab, PreviewSection, RequestPreviewTab, SavedTabs, TabKey, Tabs,
+};
 use crate::transcript::{RunContext, Transcript};
 
 /// The tab sessions' key in [`LocalStorage`].
@@ -120,6 +123,9 @@ pub struct Store {
     pub files: Entity<FilesModel>,
     /// The daemon's home, for HTTP (attachments, dictation).
     pub daemon: DaemonTarget,
+    /// The daemon's status (id, data directory, version), read on connect.
+    /// Shared by the status bar and the composer's session details.
+    pub daemon_status: Option<StatusResponse>,
     /// Background commands seen in snapshots and notices, by id, for opening
     /// their output tabs by id.
     pub async_bash: HashMap<String, AsyncBash>,
@@ -306,7 +312,7 @@ impl Store {
         let files = cx.new(|cx| FilesModel::new(&store, &git, workbench.clone(), cx));
         let prs = cx.new(|cx| PrModel::new(&store, &git, workbench.clone(), cx));
         let launches = cx.new(|cx| LaunchModel::new(&store, workbench.clone(), cx));
-        Self {
+        let mut this = Self {
             client,
             connection: Connection::Connecting,
             projects: Vec::new(),
@@ -337,6 +343,7 @@ impl Store {
             files,
             _lifecycle_poll: Self::poll_lifecycle(target.clone(), cx),
             daemon: target,
+            daemon_status: None,
             _events: pump,
             _workbench_events: workbench_pump,
             _daemon: daemon_states.map(|mut states| {
@@ -351,7 +358,28 @@ impl Store {
                     }
                 })
             }),
-        }
+        };
+        this.load_status(cx);
+        this
+    }
+
+    /// Reads the daemon's status over HTTP; the status bar and the session
+    /// details in the context popover share it.
+    fn load_status(&mut self, cx: &mut Context<Self>) {
+        let target = self.daemon.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move { nerve_client::get_status(&target) })
+                .await;
+            let _ = this.update(cx, |store, cx| match result {
+                Ok(status) => {
+                    store.daemon_status = Some(status);
+                    cx.notify();
+                }
+                Err(e) => log::warn!("client-config: {e:#}"),
+            });
+        })
+        .detach();
     }
 
     fn daemon_state(&mut self, state: DaemonState, cx: &mut Context<Self>) {
@@ -493,6 +521,7 @@ impl Store {
                 self.lifecycle = None;
                 self.push_log("client", "connected");
                 self.reload(cx);
+                self.load_status(cx);
                 cx.emit(StoreEvent::Connected);
             }
             ClientEvent::Disconnected { reason, .. } => {
@@ -1050,7 +1079,8 @@ impl Store {
             | TabKey::GitDiff(_)
             | TabKey::File(_)
             | TabKey::Compare(_)
-            | TabKey::PullRequest(_) => {
+            | TabKey::PullRequest(_)
+            | TabKey::RequestPreview(_) => {
                 if self.tabs.close(key).is_some() {
                     self.mark_active_seen();
                     self.persist_tabs(cx);
@@ -1058,6 +1088,37 @@ impl Store {
                 }
             }
         }
+    }
+
+    /// Opens (or refreshes) a next-request preview tab of its project and
+    /// activates it.
+    pub fn open_request_preview(&mut self, preview: RequestPreviewTab, cx: &mut Context<Self>) {
+        let project_id = preview.project_id.clone();
+        if self.selected_project.as_deref() != Some(project_id.as_str())
+            && self.project(&project_id).is_some()
+        {
+            self.visit(&project_id, cx);
+            self.selected_project = Some(project_id.clone());
+            self.tabs.select_project(&project_id);
+            self.show_session(cx);
+        }
+        self.tabs.open_request_preview(preview);
+        cx.notify();
+    }
+
+    /// Switches a request preview between its system prompt and tools;
+    /// `false` when nothing changed.
+    pub fn set_request_preview_section(
+        &mut self,
+        id: &str,
+        section: PreviewSection,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let changed = self.tabs.set_request_preview_section(id, section);
+        if changed {
+            cx.notify();
+        }
+        changed
     }
 
     /// Opens a Mermaid diagram in a tab of the current project, or activates
@@ -1506,7 +1567,8 @@ impl Store {
                 | TabKey::GitDiff(_)
                 | TabKey::File(_)
                 | TabKey::Compare(_)
-                | TabKey::PullRequest(_),
+                | TabKey::PullRequest(_)
+                | TabKey::RequestPreview(_),
             )
             | None => return false,
         };

@@ -356,6 +356,48 @@ fn a_comparison_opens_once_and_is_not_restored() {
 }
 
 #[test]
+fn a_request_preview_refreshes_in_place_switches_section_and_is_not_restored() {
+    let preview = |section| RequestPreviewTab {
+        source_id: "conv_1".into(),
+        project_id: "p".into(),
+        section,
+        system_prompt: "prompt".into(),
+        tools_text: Some("tools".into()),
+        tool_count: Some(2),
+    };
+    let mut tabs = new();
+    tabs.open_request_preview(preview(PreviewSection::SystemPrompt));
+    assert_eq!(tabs.items().len(), 1);
+    let id = preview(PreviewSection::SystemPrompt).id();
+    assert_eq!(
+        tabs.active_request_preview().unwrap().section,
+        PreviewSection::SystemPrompt
+    );
+    assert!(tabs.set_request_preview_section(&id, PreviewSection::Tools));
+    assert!(!tabs.set_request_preview_section(&id, PreviewSection::Tools));
+    assert_eq!(
+        tabs.active_request_preview().unwrap().section,
+        PreviewSection::Tools
+    );
+
+    // A second snapshot for the same source replaces the open one in place.
+    let mut refreshed = preview(PreviewSection::Tools);
+    refreshed.system_prompt = "new prompt".into();
+    tabs.open_request_preview(refreshed);
+    assert_eq!(tabs.items().len(), 1);
+    assert_eq!(
+        tabs.active_request_preview().unwrap().system_prompt,
+        "new prompt"
+    );
+
+    // Previews need live composer state, so they are not restored.
+    let mut restored = Tabs::default();
+    restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert!(restored.items().is_empty());
+}
+
+#[test]
 fn a_pull_request_opens_once_and_survives_a_restore() {
     let pr = |repo: &str, number| PullRequestTab {
         repo: repo.into(),

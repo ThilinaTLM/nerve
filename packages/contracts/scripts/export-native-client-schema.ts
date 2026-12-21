@@ -121,6 +121,7 @@ const operations = [
   "conversation.setAgentProfile",
   "conversation.compact",
   "conversation.getUsage",
+  "conversation.previewSystemPrompt",
   "conversation.forcePush",
   // Transcript run activity and compaction notices
   "conversation.retryResponse",

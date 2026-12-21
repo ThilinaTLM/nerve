@@ -7,11 +7,11 @@
 //! connection, and the right dock toggle. Each right-hand chip opens a
 //! popover.
 //!
-//! The data the bar needs and nothing else does (usage, daemon status,
-//! release) lives here, refreshed like the web: usage every 10s and on
-//! `usage.subscription.updated`, the daemon status on each (re)connect, the
-//! release check hourly. The git summaries and the launches are the store's
-//! shared models (`store.git`, `store.launches`).
+//! The data the bar needs and nothing else does (usage, release) lives here,
+//! refreshed like the web: usage every 10s and on `usage.subscription.updated`,
+//! the release check hourly. The daemon status is read by the store on each
+//! (re)connect (`store.daemon_status`); the git summaries and the launches
+//! are the store's shared models (`store.git`, `store.launches`).
 
 mod usage;
 
@@ -20,13 +20,13 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Action, AnyElement, App, AppContext, Context, Entity, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Task, WeakEntity, Window, div, px, relative, rems,
+    Action, AnyElement, App, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity,
+    Window, div, px, relative, rems,
 };
 use nerve_client::contracts::operations::{StatusLatestReleaseGet, UsageSubscriptionGet};
 use nerve_client::contracts::{
-    StatusLatestReleaseGetParams, StatusResponse, UsageSubscriptionGetParams,
+    StatusLatestReleaseGetParams, UsageSubscriptionGetParams,
     UsageSubscriptionUpdatedNotice as Usage,
 };
 use nerve_ui::prelude::*;
@@ -66,7 +66,6 @@ pub struct StatusBar {
     /// The newest snapshot per provider.
     usage: Vec<Usage>,
     usage_task: Option<Task<()>>,
-    daemon: Option<StatusResponse>,
     latest_release: Option<String>,
     open: Option<Pop>,
     tasks: Vec<Task<()>>,
@@ -87,7 +86,6 @@ impl StatusBar {
             // The running launches belong to the store's launches model.
             cx.observe(&store.read(cx).launches.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&store, |this, _, event, cx| match event {
-                StoreEvent::Connected => this.load_status(cx),
                 StoreEvent::WorkbenchConnected => this.load_workbench(cx),
                 StoreEvent::WorkbenchNotice { event_type, data } => {
                     this.notice(event_type, data, cx)
@@ -115,7 +113,6 @@ impl StatusBar {
             workspace,
             usage: Vec::new(),
             usage_task: None,
-            daemon: None,
             latest_release: None,
             open: None,
             tasks: Vec::new(),
@@ -123,7 +120,6 @@ impl StatusBar {
             _subscriptions: subscriptions,
         };
         // Either channel may already be connected.
-        this.load_status(cx);
         this.load_workbench(cx);
         this
     }
@@ -133,22 +129,6 @@ impl StatusBar {
     fn load_workbench(&mut self, cx: &mut Context<Self>) {
         self.load_usage(cx);
         self.load_release(cx);
-    }
-
-    fn load_status(&mut self, cx: &mut Context<Self>) {
-        let target = self.store.read(cx).daemon.clone();
-        let fetch = cx.background_spawn(async move { nerve_client::get_status(&target) });
-        self.tasks.retain(|t| !t.is_ready());
-        self.tasks.push(cx.spawn(async move |this, cx| {
-            let result = fetch.await;
-            let _ = this.update(cx, |this, cx| match result {
-                Ok(status) => {
-                    this.daemon = Some(status);
-                    cx.notify();
-                }
-                Err(e) => log::warn!("client-config: {e:#}"),
-            });
-        }));
     }
 
     /// One request at a time: a slow provider API must not pile up polls.
@@ -239,7 +219,8 @@ impl StatusBar {
             | TabKey::GitDiff(_)
             | TabKey::File(_)
             | TabKey::Compare(_)
-            | TabKey::PullRequest(_) => return None,
+            | TabKey::PullRequest(_)
+            | TabKey::RequestPreview(_) => return None,
         };
         let state = workspace.read(cx).composer.read(cx).state().clone();
         let model = state.read(cx).view(&target)?.resolution.model()?;
@@ -259,8 +240,8 @@ impl StatusBar {
             Some(p) => {
                 // The daemon's home, as the web: the daemon may run as
                 // another user or on another machine.
-                let home = self
-                    .daemon
+                let home = store
+                    .daemon_status
                     .as_ref()
                     .map(|d| d.storage.user_home.as_str())
                     .or(store.home.as_deref());
@@ -693,6 +674,7 @@ impl StatusBar {
         let owned = store.owns_daemon();
         let daemon_home = store.daemon.home.clone();
         let open = self.open == Some(Pop::Daemon);
+        let daemon_status = open.then(|| store.daemon_status.clone()).flatten();
         let trigger = div()
             .id("status-daemon-tip")
             .flex_none()
@@ -714,7 +696,7 @@ impl StatusBar {
                     .on_click(cx.listener(|this, _, _, cx| this.toggle(Pop::Daemon, cx))),
             );
         let panel = open.then(|| {
-            let status = self.daemon.as_ref();
+            let status = daemon_status.as_ref();
             let (version, outdated) = status
                 .map(|s| version_label(&s.version, self.latest_release.as_deref()))
                 .unzip();

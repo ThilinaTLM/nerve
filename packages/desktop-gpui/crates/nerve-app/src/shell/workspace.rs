@@ -34,11 +34,12 @@ use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
 use crate::shell::status_bar::StatusBar;
 use crate::store::{Connection, Store, StoreEvent};
-use crate::tabs::{DraftTab, Tab, TabKey};
+use crate::tabs::{DraftTab, RequestPreviewTab, Tab, TabKey};
 use crate::views::composer::Composer;
 use crate::views::launchpad::Launchpad;
 use crate::views::notifications::Notifications;
 use crate::views::pull_request::PullRequestPane;
+use crate::views::request_preview::RequestPreviewPane;
 use crate::views::transcript::TranscriptView;
 
 mod links;
@@ -119,6 +120,8 @@ pub struct Workspace {
     file_panes: HashMap<String, Entity<FilePane>>,
     /// The open pull request tabs, by tab id.
     pr_panes: HashMap<String, Entity<PullRequestPane>>,
+    /// The open next-request preview tabs, by tab id.
+    preview_panes: HashMap<String, Entity<RequestPreviewPane>>,
     /// Comparison tabs and file Changes (`links`).
     links: links::Links,
     pub(super) composer: Entity<Composer>,
@@ -234,6 +237,7 @@ impl Workspace {
             diff_panes: HashMap::new(),
             file_panes: HashMap::new(),
             pr_panes: HashMap::new(),
+            preview_panes: HashMap::new(),
             links: links::Links::default(),
             composer,
             launchpad,
@@ -269,6 +273,7 @@ impl Workspace {
         self.sync_file_panes(window, cx);
         self.sync_compare_panes(cx);
         self.sync_pr_panes(cx);
+        self.sync_preview_panes(window, cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
             .store
@@ -351,6 +356,34 @@ impl Workspace {
             }
             let is_active = active.as_deref() == Some(tab.id.as_str());
             self.command_panes[&tab.id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
+    }
+
+    /// One pane per open request-preview tab; each shows the tab's snapshot.
+    fn sync_preview_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open: Vec<RequestPreviewTab> = self
+            .store
+            .read(cx)
+            .tabs
+            .items()
+            .iter()
+            .filter_map(|tab| match tab {
+                Tab::RequestPreview(preview) => Some(preview.clone()),
+                _ => None,
+            })
+            .collect();
+        let ids: Vec<String> = open.iter().map(RequestPreviewTab::id).collect();
+        self.preview_panes.retain(|id, _| ids.contains(id));
+        for tab in open {
+            let id = tab.id();
+            if !self.preview_panes.contains_key(&id) {
+                let store = self.store.clone();
+                let pane = cx.new(|cx| RequestPreviewPane::new(id.clone(), store, window, cx));
+                cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                self.preview_panes.insert(id.clone(), pane);
+            }
+            let pane = self.preview_panes[&id].clone();
+            pane.update(cx, |pane, cx| pane.show(&tab, window, cx));
         }
     }
 
@@ -1088,6 +1121,16 @@ impl Workspace {
                         toggle,
                     }
                 }
+                Tab::RequestPreview(_) => CentreTab {
+                    key: tab.key(),
+                    title: "Next request".into(),
+                    indicator: Indicator::Idle,
+                    tooltip: Some("System prompt and tools for the next request".into()),
+                    unsaved: false,
+                    icon: Some(IconName::TextAlignStart),
+                    glyph: None,
+                    toggle: None,
+                },
                 Tab::PullRequest(pr) => {
                     let summary = store.prs.read(cx).pr(&pr.repo, pr.number);
                     CentreTab {
@@ -1282,10 +1325,18 @@ impl Workspace {
         .when_some(tooltip, |el, text| el.tooltip(Tooltip::text(text)))
         .on_click(cx.listener(move |this, _, window, cx| {
             this.store.update(cx, |s, cx| s.activate_tab(&open_key, cx));
-            match this.file_panes.get(open_key.id()) {
-                Some(pane) if matches!(open_key, TabKey::File(_)) => {
-                    pane.update(cx, |p, cx| p.focus(window, cx))
-                }
+            match &open_key {
+                key @ TabKey::File(_) => match this.file_panes.get(key.id()) {
+                    Some(pane) => pane.update(cx, |p, cx| p.focus(window, cx)),
+                    None => window.focus(&this.composer.focus_handle(cx), cx),
+                },
+                key @ TabKey::RequestPreview(_) => match this.preview_panes.get(key.id()) {
+                    Some(pane) => {
+                        let handle = pane.read(cx).focus_handle(cx);
+                        window.focus(&handle, cx);
+                    }
+                    None => window.focus(&this.composer.focus_handle(cx), cx),
+                },
                 _ => window.focus(&this.composer.focus_handle(cx), cx),
             }
         }))
@@ -1383,6 +1434,11 @@ impl Workspace {
                 .cloned()
         });
         let on_pull_request = store.tabs.active_pull_request().is_some();
+        let preview = store
+            .tabs
+            .active_request_preview()
+            .and_then(|tab| self.preview_panes.get(&tab.id()).cloned());
+        let on_preview = store.tabs.active_request_preview().is_some();
         let content = if let Some(pane) = file {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if on_file {
@@ -1397,6 +1453,10 @@ impl Workspace {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(pane) = command {
             div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(pane) = preview {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if on_preview {
+            div().flex_1().into_any_element()
         } else if let Some(diagram) = diagram {
             div()
                 .flex_1()
@@ -1433,7 +1493,8 @@ impl Workspace {
             && !on_git_diff
             && !on_pull_request
             && !on_file
-            && !on_compare;
+            && !on_compare
+            && !on_preview;
         v_flex().flex_1().min_w_0().h_full().child(
             v_flex()
                 .flex_1()

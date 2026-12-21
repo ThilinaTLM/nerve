@@ -158,6 +158,52 @@ impl CompareTab {
     }
 }
 
+/// Which part of the next request a preview shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewSection {
+    SystemPrompt,
+    Tools,
+}
+
+/// A snapshot of the next request's system prompt and tool definitions, opened
+/// from the composer context popover (the web's system-prompt pane). The
+/// content is in memory only: the tab is not restored.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RequestPreviewTab {
+    /// The conversation id or `pending:<draft id>` the snapshot was captured for.
+    pub source_id: String,
+    pub project_id: String,
+    pub section: PreviewSection,
+    pub system_prompt: String,
+    /// The tool definitions rendered as Markdown; `None` when unavailable.
+    pub tools_text: Option<String>,
+    pub tool_count: Option<usize>,
+}
+
+impl RequestPreviewTab {
+    /// The tab key's id.
+    pub fn id(&self) -> String {
+        format!("preview:{}", self.source_id)
+    }
+
+    /// The text for the section on screen; an unavailable preview explains
+    /// itself in both sections.
+    pub fn text(&self) -> &str {
+        match self.section {
+            PreviewSection::SystemPrompt => &self.system_prompt,
+            PreviewSection::Tools => self.tools_text.as_deref().unwrap_or(&self.system_prompt),
+        }
+    }
+
+    /// The Tools toggle's label, with the tool count when available.
+    pub fn tools_label(&self) -> String {
+        match self.tool_count {
+            Some(count) => format!("Tools ({count})"),
+            None => "Tools".to_string(),
+        }
+    }
+}
+
 /// A centre tab. A kind of tab with its own output view (a background
 /// command's, `docs/proposals/native-command-tabs.md`) joins here as one more
 /// variant, with its [`TabKey`] and [`SavedTab`] twins; the strip
@@ -174,6 +220,7 @@ pub enum Tab {
     PullRequest(PullRequestTab),
     File(FileTab),
     Compare(CompareTab),
+    RequestPreview(RequestPreviewTab),
 }
 
 /// Identifies a tab.
@@ -194,6 +241,8 @@ pub enum TabKey {
     File(String),
     /// See [`CompareTab::id`].
     Compare(String),
+    /// See [`RequestPreviewTab::id`].
+    RequestPreview(String),
 }
 
 impl TabKey {
@@ -208,7 +257,8 @@ impl TabKey {
             | TabKey::GitDiff(id)
             | TabKey::PullRequest(id)
             | TabKey::File(id)
-            | TabKey::Compare(id) => id,
+            | TabKey::Compare(id)
+            | TabKey::RequestPreview(id) => id,
         }
     }
 }
@@ -225,6 +275,7 @@ impl Tab {
             Tab::PullRequest(pr) => TabKey::PullRequest(pr.id()),
             Tab::File(file) => TabKey::File(file.id()),
             Tab::Compare(compare) => TabKey::Compare(compare.id()),
+            Tab::RequestPreview(preview) => TabKey::RequestPreview(preview.id()),
         }
     }
 }
@@ -339,6 +390,20 @@ impl Session {
         let key = TabKey::Compare(compare.id());
         if self.position(&key).is_none() {
             self.items.push(Tab::Compare(compare));
+        }
+        self.activate(key);
+    }
+
+    /// Opens a request preview, replacing the snapshot of an open one for
+    /// the same source, and activates it.
+    fn open_request_preview(&mut self, tab: RequestPreviewTab) {
+        let key = TabKey::RequestPreview(tab.id());
+        match self.items.iter_mut().find_map(|t| match t {
+            Tab::RequestPreview(existing) if existing.id() == tab.id() => Some(existing),
+            _ => None,
+        }) {
+            Some(open) => *open = tab,
+            None => self.items.push(Tab::RequestPreview(tab)),
         }
         self.activate(key);
     }
@@ -573,7 +638,8 @@ impl Tabs {
                     | Tab::GitDiff(_)
                     | Tab::PullRequest(_)
                     | Tab::File(_)
-                    | Tab::Compare(_) => None,
+                    | Tab::Compare(_)
+                    | Tab::RequestPreview(_) => None,
                 })
                 .collect()
         })
@@ -684,6 +750,40 @@ impl Tabs {
     /// open) and activates it.
     pub fn open_compare(&mut self, compare: CompareTab) {
         self.session_mut().open_compare(compare);
+    }
+
+    /// Opens a next-request preview in the current project, replacing the
+    /// snapshot of an open preview for the same source, and activates it.
+    pub fn open_request_preview(&mut self, tab: RequestPreviewTab) {
+        self.session_mut().open_request_preview(tab);
+    }
+
+    /// The active tab's request preview, if it is one.
+    pub fn active_request_preview(&self) -> Option<&RequestPreviewTab> {
+        let TabKey::RequestPreview(id) = self.active()? else {
+            return None;
+        };
+        self.session()?.items.iter().find_map(|t| match t {
+            Tab::RequestPreview(preview) if &preview.id() == id => Some(preview),
+            _ => None,
+        })
+    }
+
+    /// Switches a preview between its system prompt and tool definitions;
+    /// `false` when nothing changed.
+    pub fn set_request_preview_section(&mut self, id: &str, section: PreviewSection) -> bool {
+        for session in self.sessions.values_mut() {
+            for tab in &mut session.items {
+                if let Tab::RequestPreview(preview) = tab
+                    && preview.id() == id
+                    && preview.section != section
+                {
+                    preview.section = section;
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// Opens a file's diff in the current project (unless already open) and
@@ -844,11 +944,12 @@ impl Tabs {
             .iter()
             .filter(|(project, s)| !project.is_empty() && !s.items.is_empty())
             .map(|(project, s)| {
-                // A comparison needs its open file's text: not restored.
+                // A comparison needs its open file's text and a request
+                // preview needs a live composer: neither is restored.
                 let kept: Vec<&Tab> = s
                     .items
                     .iter()
-                    .filter(|t| !matches!(t, Tab::Compare(_)))
+                    .filter(|t| !matches!(t, Tab::Compare(_) | Tab::RequestPreview(_)))
                     .collect();
                 let index = |key: &TabKey| kept.iter().position(|t| &t.key() == key);
                 let tabs = kept
@@ -884,7 +985,9 @@ impl Tabs {
                             path: d.path.clone(),
                             staged: d.staged,
                         },
-                        Tab::Compare(_) => unreachable!("filtered out above"),
+                        Tab::Compare(_) | Tab::RequestPreview(_) => {
+                            unreachable!("filtered out above")
+                        }
                     })
                     .collect();
                 let saved = SavedSession {

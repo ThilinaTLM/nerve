@@ -228,6 +228,7 @@ icons! {
     SquareSlash => "square-slash",
     SquareSplitHorizontal => "square-split-horizontal",
     Terminal => "terminal",
+    TextAlignStart => "text-align-start",
     TextQuote => "text-quote",
     TextSelect => "text-select",
     Trash2 => "trash-2",
