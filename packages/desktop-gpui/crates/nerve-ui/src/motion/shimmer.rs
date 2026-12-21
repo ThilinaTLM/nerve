@@ -158,6 +158,7 @@ impl Default for ShimmerView {
 
 impl Render for ShimmerView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        crate::perf_rendered!();
         let (text, base, lit) = (self.text.clone(), self.base, self.lit);
         div().text_role(self.role).text_color(base).with_animation(
             "shimmer",

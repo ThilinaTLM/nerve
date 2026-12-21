@@ -56,6 +56,7 @@ impl Focusable for GuardDialog {
 
 impl Render for GuardDialog {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let many = self.names.len() > 1;
         let title: SharedString = if many {
             format!("Save changes to {} files?", self.names.len()).into()

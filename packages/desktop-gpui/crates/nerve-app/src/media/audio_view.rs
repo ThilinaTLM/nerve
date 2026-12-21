@@ -438,6 +438,7 @@ impl TransportControls for AudioView {
 
 impl Render for AudioView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let failed = match &self.phase {
             Phase::Failed(m) => Some(m.clone()),

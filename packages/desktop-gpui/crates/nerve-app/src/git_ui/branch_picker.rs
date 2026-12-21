@@ -313,6 +313,7 @@ impl BranchPicker {
 
 impl Render for BranchPicker {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let repo = self.branches.read(cx).context(cx).map(|(repo, _)| repo);
         let current = repo.as_ref().and_then(|r| r.current_branch.clone());

@@ -1002,6 +1002,7 @@ fn message(error: &anyhow::Error) -> String {
 
 impl Render for FilePane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let content = match &self.load {
             Load::Ready => self.render_view(window, cx),
             Load::Loading => div()

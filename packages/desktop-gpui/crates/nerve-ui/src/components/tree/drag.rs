@@ -48,6 +48,7 @@ pub(super) struct DragPreview {
 
 impl Render for DragPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::perf_rendered!();
         let c = cx.theme().colors.clone();
         let more = self.count.saturating_sub(1);
         h_flex()

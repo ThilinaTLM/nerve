@@ -288,6 +288,7 @@ impl Focusable for ToolDetails {
 
 impl Render for ToolDetails {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         // Commands show where they ran; other calls their argument.
         let description: SharedString = match (self.command(), &self.pres.primary) {

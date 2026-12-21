@@ -466,8 +466,9 @@ impl FilesPanel {
                 let path = key.as_ref().map_or("", |k| k.as_str()).to_string();
                 self.files.update(cx, |f, cx| f.retry(&path, cx));
             }
-            // A click only selects. The file viewer will open the file here.
-            TreeEvent::Activate(_) => {}
+            // A click (or Enter) previews the file; a double click or
+            // Mod+Enter keeps it.
+            TreeEvent::Activate(key) => self.preview_entry(key.as_str(), cx),
             TreeEvent::Secondary(key) => self.open_entry(key.as_str(), cx),
             TreeEvent::ContextMenu {
                 target,
@@ -937,6 +938,7 @@ impl Panel for FilesPanel {
 
 impl Render for FilesPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let (has_project, busy) = {
             let files = self.files.read(cx);
             (files.active_project().is_some(), files.is_busy())

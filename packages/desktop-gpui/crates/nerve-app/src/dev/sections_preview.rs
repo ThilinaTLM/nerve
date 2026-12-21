@@ -104,6 +104,7 @@ fn text_body(text: &'static str) -> impl IntoElement {
 
 impl Render for Preview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let this = cx.entity().downgrade();
         let tree_body = panel_scroll_body(

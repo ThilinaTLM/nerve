@@ -202,6 +202,7 @@ impl Focusable for RequestPreviewPane {
 
 impl Render for RequestPreviewPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let toolbar = self.section_toolbar();
         let layer = FloatingLayer::new().top_end(toolbar);

@@ -870,6 +870,7 @@ impl StatusBar {
 
 impl Render for StatusBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let corners = FrameGeometry::of(window).content_radius();
         let phone = f32::from(window.viewport_size().width) / f32::from(window.rem_size())

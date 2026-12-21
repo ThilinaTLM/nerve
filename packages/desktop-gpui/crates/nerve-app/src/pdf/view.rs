@@ -798,6 +798,7 @@ impl Focusable for PdfView {
 
 impl Render for PdfView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let root = div()
             .id("pdf-view")

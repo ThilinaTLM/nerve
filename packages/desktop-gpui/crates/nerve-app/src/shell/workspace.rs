@@ -8,8 +8,8 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, CursorStyle, DragMoveEvent, Entity,
     FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, anchored, deferred, div, px, relative, rems,
+    ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point, px, relative, rems,
 };
 use nerve_ui::components::{ContextMenu, MenuEntry, Picker, Tab as TabShell};
 use nerve_ui::prelude::*;
@@ -72,6 +72,7 @@ struct DragPreview {
 
 impl Render for DragPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         h_flex()
             .gap_1p5()
             .px_2()
@@ -91,6 +92,7 @@ struct EmptyView;
 
 impl Render for EmptyView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         div()
     }
 }
@@ -131,6 +133,9 @@ pub struct Workspace {
     links: links::Links,
     /// The rename popover of a conversation tab, when open.
     tab_rename: Option<tab_menu::TabRename>,
+    /// Scroll of the tab strip, and the tab last scrolled into view.
+    tab_scroll: ScrollHandle,
+    revealed_tab: std::cell::RefCell<Option<TabKey>>,
     pub(super) composer: Entity<Composer>,
     /// The empty states: the launchpad, and a draft's hero.
     launchpad: Entity<Launchpad>,
@@ -249,6 +254,8 @@ impl Workspace {
             preview_panes: HashMap::new(),
             links: links::Links::default(),
             tab_rename: None,
+            tab_scroll: ScrollHandle::new(),
+            revealed_tab: Default::default(),
             composer,
             launchpad,
             menu: None,
@@ -268,6 +275,7 @@ impl Workspace {
 
     /// One `TranscriptView` per open tab, created lazily and dropped on close.
     fn sync_thread_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        nerve_ui::perf_count!("workspace.sync_thread_views");
         let threads = self.store.read(cx).threads.clone();
         let open: Vec<String> = threads.iter().map(|t| t.read(cx).id.clone()).collect();
         self.thread_views.retain(|id, _| open.contains(id));
@@ -1226,20 +1234,30 @@ impl Workspace {
             .collect();
         let accent = c.text.accent;
         let line = c.border.default;
-        let mut bar = h_flex()
-            .id("tab-bar")
-            .role(Role::TabList)
-            .aria_label("Open conversations")
-            .flex_none()
-            .h(TAB_BAR_HEIGHT)
+        // Keep the active tab fully visible: scroll it in when it changes.
+        if let Some(ix) = tabs.iter().position(|t| active.as_ref() == Some(&t.key))
+            && self.revealed_tab.borrow().as_ref() != active.as_ref()
+        {
+            self.tab_scroll.scroll_to_item(ix);
+            *self.revealed_tab.borrow_mut() = active.clone();
+        }
+        let max = self.tab_scroll.max_offset().x;
+        let offset = self.tab_scroll.offset().x;
+        let overflowing = max > px(0.);
+        let mut strip = h_flex()
+            .id("tab-strip")
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .items_stretch()
-            .bg(c.surface.chrome_track)
-            .overflow_x_scroll();
+            .overflow_x_scroll()
+            .track_scroll(&self.tab_scroll)
+            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()));
         for (ix, tab) in tabs.into_iter().enumerate() {
             let selected = active.as_ref() == Some(&tab.key);
-            bar = bar.child(self.centre_tab(ix, tab, selected, cx));
+            strip = strip.child(self.centre_tab(ix, tab, selected, cx));
         }
-        bar.child(
+        let strip = strip.child(
             div()
                 .id("tab-bar-end")
                 .flex_1()
@@ -1250,14 +1268,80 @@ impl Workspace {
                     let end = this.store.read(cx).tabs.items().len();
                     this.store.update(cx, |s, cx| s.move_tab(&d.key, end, cx));
                 })),
-        )
-        .child(
-            h_flex().px_1().border_b_1().border_color(line).child(
+        );
+        let arrow =
+            |id: &'static str, icon: IconName, label: &'static str, dir: f32, enabled: bool| {
+                let handle = self.tab_scroll.clone();
+                let hover = c.ghost.hover;
+                div()
+                    .id(id)
+                    .role(Role::Button)
+                    .aria_label(label)
+                    .flex_none()
+                    .w(rems(1.5))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .border_b_1()
+                    .map(|el| {
+                        if dir < 0. {
+                            el.border_r_1()
+                        } else {
+                            el.border_l_1()
+                        }
+                    })
+                    .border_color(line)
+                    .when(enabled, |el| {
+                        el.cursor_pointer()
+                            .hover(move |s| s.bg(hover))
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                let viewport = handle.bounds().size.width;
+                                let max = handle.max_offset().x;
+                                let x =
+                                    (handle.offset().x - viewport * 0.6 * dir).clamp(-max, px(0.));
+                                handle.set_offset(point(x, handle.offset().y));
+                                cx.notify();
+                            }))
+                    })
+                    .child(Icon::new(icon).size(IconSize::XSmall).color(if enabled {
+                        TextColor::Default
+                    } else {
+                        TextColor::Disabled
+                    }))
+            };
+        h_flex()
+            .id("tab-bar")
+            .role(Role::TabList)
+            .aria_label("Open conversations")
+            .flex_none()
+            .h(TAB_BAR_HEIGHT)
+            .items_stretch()
+            .bg(c.surface.chrome_track)
+            .when(overflowing, |el| {
+                el.child(arrow(
+                    "tab-scroll-left",
+                    IconName::ChevronLeft,
+                    "Scroll tabs left",
+                    -1.,
+                    offset < px(0.),
+                ))
+            })
+            .child(strip)
+            .when(overflowing, |el| {
+                el.child(arrow(
+                    "tab-scroll-right",
+                    IconName::ChevronRight,
+                    "Scroll tabs right",
+                    1.,
+                    offset > -max,
+                ))
+            })
+            .child(h_flex().px_1().border_b_1().border_color(line).child(
                 IconButton::new("tab-new", IconName::Plus, "New chat").on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(NewConversation), cx)
                 }),
-            ),
-        )
+            ))
     }
 
     fn centre_tab(
@@ -1305,8 +1389,16 @@ impl Workspace {
             Some(glyph) => glyph,
             None => indicator.glyph(),
         };
+        let preview = matches!(key, TabKey::File(_))
+            && self
+                .store
+                .read(cx)
+                .tabs
+                .files()
+                .any(|f| f.preview && f.id() == key.id());
         let tab = TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
-            .selected(selected);
+            .selected(selected)
+            .italic(preview);
         let tab = if unsaved {
             // An unsaved file or draft shows an accent dot in the leading
             // glyph slot, instead of the kind icon or the view toggle.
@@ -1343,8 +1435,14 @@ impl Workspace {
             }),
         )
         .when_some(tooltip, |el, text| el.tooltip(Tooltip::text(text)))
-        .on_click(cx.listener(move |this, _, window, cx| {
-            this.store.update(cx, |s, cx| s.activate_tab(&open_key, cx));
+        .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
+            this.store.update(cx, |s, cx| {
+                s.activate_tab(&open_key, cx);
+                // A double click keeps a preview tab.
+                if e.click_count() >= 2 {
+                    s.keep_file(&open_key, cx);
+                }
+            });
             match &open_key {
                 key @ TabKey::File(_) => match this.file_panes.get(key.id()) {
                     Some(pane) => pane.update(cx, |p, cx| p.focus(window, cx)),
@@ -1730,6 +1828,7 @@ impl Focusable for Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         if !cx.has_active_drag() {
             self.dragging_panel = false;

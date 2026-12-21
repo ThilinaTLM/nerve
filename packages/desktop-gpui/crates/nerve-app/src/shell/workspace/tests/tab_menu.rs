@@ -152,6 +152,7 @@ fn close_and_move_items_disable_at_the_edges() {
 #[test]
 fn file_menu_offers_file_items_and_respects_paths_and_wrap() {
     let kind = TabMenuKind::File {
+        preview: false,
         wrap: false,
         has_relative_path: true,
         has_absolute_path: true,
@@ -186,6 +187,7 @@ fn file_menu_offers_file_items_and_respects_paths_and_wrap() {
 
     let wrapped = menu(
         &TabMenuKind::File {
+            preview: false,
             wrap: true,
             has_relative_path: false,
             has_absolute_path: false,

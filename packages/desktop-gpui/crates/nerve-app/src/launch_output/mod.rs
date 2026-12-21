@@ -460,6 +460,7 @@ impl LaunchOutputPane {
 
 impl Render for LaunchOutputPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let Some(shown) = &self.shown else {
             return v_flex()

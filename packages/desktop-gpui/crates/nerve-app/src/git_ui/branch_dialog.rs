@@ -163,6 +163,7 @@ impl Focusable for BranchDialog {
 
 impl Render for BranchDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         if std::mem::take(&mut self.focus_input) {
             let input = match self.view {
                 DialogView::Switch => &self.filter,

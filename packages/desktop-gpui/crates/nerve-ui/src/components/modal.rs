@@ -472,6 +472,7 @@ impl Focusable for ConfirmDialog {
 
 impl Render for ConfirmDialog {
     fn render(&mut self, _window: &mut Window, _cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        crate::perf_rendered!();
         use crate::components::{Button, ButtonStyle};
         let on_confirm = self.on_confirm.clone();
         DialogShell::new("confirm-dialog", &self.focus, self.title.clone())

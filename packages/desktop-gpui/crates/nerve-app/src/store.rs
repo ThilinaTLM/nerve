@@ -43,7 +43,7 @@ use nerve_client::{
 use crate::backend::{Health, Inputs, Retry};
 
 use crate::composer::state::Target;
-use crate::dev::frame_stats::LoadTiming;
+use crate::dev::load_timing::LoadTiming;
 use crate::files::FilesModel;
 use crate::git::GitWorkspace;
 use crate::github::PrModel;
@@ -514,6 +514,11 @@ impl Store {
     }
 
     fn handle(&mut self, event: ClientEvent, cx: &mut Context<Self>) {
+        nerve_ui::perf_count!(&match &event {
+            ClientEvent::StreamEvents { .. } => "client.stream".to_string(),
+            ClientEvent::Notice { event_type, .. } => format!("client.notice.{event_type}"),
+            _ => "client.connection".to_string(),
+        });
         match event {
             ClientEvent::Connecting => {
                 self.connection = Connection::Connecting;
@@ -1073,6 +1078,10 @@ impl Store {
             self.dirty_files.remove(key)
         };
         if changed {
+            // Edited text is work to keep.
+            if dirty {
+                self.tabs.keep_file(key);
+            }
             cx.notify();
         }
     }
@@ -1095,6 +1104,28 @@ impl Store {
         self.persist_tabs(cx);
         cx.emit(StoreEvent::FileOpened { key, line });
         cx.notify();
+    }
+
+    /// Opens a file as a preview tab (a single click): it replaces the
+    /// previous preview, and an already open file only gets focus.
+    pub fn open_file_preview(&mut self, path: &str, cx: &mut Context<Self>) {
+        let Some(project) = self.selected_project.clone() else {
+            return;
+        };
+        let file = crate::tabs::FileTab::new(project, path, None).previewing();
+        let key = TabKey::File(file.id());
+        self.tabs.open_file(file);
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.emit(StoreEvent::FileOpened { key, line: None });
+        cx.notify();
+    }
+
+    /// Turns a preview file tab into a normal tab.
+    pub fn keep_file(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        if self.tabs.keep_file(key) {
+            cx.notify();
+        }
     }
 
     /// Stores the view a file tab was switched to.

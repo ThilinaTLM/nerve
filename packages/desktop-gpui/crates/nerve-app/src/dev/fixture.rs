@@ -17,7 +17,6 @@ use nerve_ui::style::CONTENT_INSET;
 use nerve_ui::{Theme, ThemeId};
 use serde_json::{Value, json};
 
-use super::frame_stats::StatsRoot;
 use crate::store::Thread;
 use crate::transcript::Transcript;
 use crate::views::composer::{island_frame, latest_segment};
@@ -102,8 +101,7 @@ pub fn open(fixture: Fixture, theme: Option<ThemeId>, window_size: (f32, f32), c
                 let simulation = Simulation::new(history.len() as u64 + 1, head);
                 spawn_simulation(thread, simulation, cx);
             }
-            let root = cx.new(|cx| FixtureRoot::new(view, cx));
-            cx.new(|cx| StatsRoot::new(root, cx))
+            cx.new(|cx| FixtureRoot::new(view, cx))
         },
     )
     .detach_and_log_err(cx);
@@ -134,6 +132,7 @@ impl FixtureRoot {
 
 impl Render for FixtureRoot {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let shown = self.latest.read(cx).shown();
         self.latest_mounted |= shown;
         let exited = cx.weak_entity();

@@ -35,8 +35,6 @@ use nerve_ui::prelude::*;
 use nerve_ui::style::{CONTENT_INSET, radius};
 use nerve_ui::{Assets, Theme, ThemeId};
 
-use super::frame_stats::StatsRoot;
-
 const ROWS: usize = 36;
 /// A little longer than the standard spring response.
 const BULK_SETTLE: Duration = Duration::from_millis(450);
@@ -48,6 +46,7 @@ const CORPUS: &str = "The transcript streams in bursts, so the reveal pacer smoo
 
 pub fn run(theme: ThemeId, window_size: (f32, f32)) -> Result<()> {
     application().with_assets(Assets).run(move |cx: &mut App| {
+        super::start_perf(cx);
         if let Err(e) = nerve_ui::load_fonts(cx) {
             log::error!("loading fonts: {e:#}");
         }
@@ -69,11 +68,7 @@ pub fn run(theme: ThemeId, window_size: (f32, f32)) -> Result<()> {
                 }),
                 ..Default::default()
             },
-            // `NERVE_GPUI_FRAME_STATS=1` logs draw times and draws/s.
-            |_, cx| {
-                let demo = cx.new(MotionDemo::new);
-                cx.new(|cx| StatsRoot::new(demo, cx))
-            },
+            |_, cx| cx.new(MotionDemo::new),
         )
         .detach_and_log_err(cx);
         cx.activate(true);
@@ -367,6 +362,7 @@ impl MotionDemo {
 
 impl Render for MotionDemo {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         self.renders.set(self.renders.get() + 1);
         let colors = cx.theme().colors.clone();
         let reduce = cx.reduce_motion();
@@ -645,6 +641,7 @@ impl Probe {
 
 impl Render for Probe {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         self.renders.set(self.renders.get() + 1);
         match self.kind {
             ProbeKind::Idle => Icon::new(IconName::LoaderCircle).into_any_element(),
@@ -741,6 +738,7 @@ impl StreamDemo {
 
 impl Render for StreamDemo {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let now = Instant::now();
         let dt = self
             .last_frame

@@ -30,6 +30,7 @@ pub enum TabMenuAction {
     CopyRelativePath,
     RevealInFiles,
     ToggleWrap,
+    KeepOpen,
     CopyId,
     ClosePane,
     CloseOthers,
@@ -62,6 +63,7 @@ pub enum TabMenuKind {
         done: bool,
     },
     File {
+        preview: bool,
         wrap: bool,
         has_relative_path: bool,
         has_absolute_path: bool,
@@ -160,10 +162,20 @@ pub fn menu(
             ));
         }
         TabMenuKind::File {
+            preview,
             wrap,
             has_relative_path,
             has_absolute_path,
         } => {
+            if *preview {
+                content.push(item(
+                    "Keep open",
+                    TabMenuAction::KeepOpen,
+                    Some(IconName::Pin),
+                    false,
+                    None,
+                ));
+            }
             content.push(item(
                 "Copy path",
                 TabMenuAction::CopyPath,
@@ -348,6 +360,7 @@ pub(super) fn entries(
                     });
                 (
                     TabMenuKind::File {
+                        preview: file.preview,
                         wrap,
                         has_relative_path: relative,
                         has_absolute_path: absolute.is_some(),
@@ -462,6 +475,10 @@ pub(super) fn entries(
                         workspace.reveal_in_files(&project_id, &path, window, cx)
                     });
                 }
+            }
+            TabMenuAction::KeepOpen => {
+                let key = key.clone();
+                let _ = store.update(cx, |s, cx| s.keep_file(&key, cx));
             }
             TabMenuAction::ToggleWrap => {
                 let key = key.clone();

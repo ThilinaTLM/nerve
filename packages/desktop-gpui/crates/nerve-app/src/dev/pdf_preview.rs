@@ -11,7 +11,6 @@ use gpui::{App, Bounds, Focusable as _, TitlebarOptions, WindowBounds, WindowOpt
 use gpui_platform::application;
 use nerve_ui::{Assets, Theme, ThemeId};
 
-use super::frame_stats::StatsRoot;
 use crate::pdf::{PdfView, bind_keys};
 
 pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()> {
@@ -23,6 +22,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     application().with_assets(Assets).run(move |cx: &mut App| {
+        super::start_perf(cx);
         if let Err(e) = nerve_ui::load_fonts(cx) {
             log::error!("loading fonts: {e:#}");
         }
@@ -55,7 +55,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
                 {
                     autoscroll(&view, speed, cx);
                 }
-                cx.new(|cx| StatsRoot::new(view, cx))
+                view
             },
         )
         .detach_and_log_err(cx);

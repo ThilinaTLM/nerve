@@ -24,6 +24,13 @@ futures = "0.3"
 anyhow = "1"
 log = "0.4"
 
+# Performance measurement build (`.nerve/skills/gpui-qa`, "Performance"):
+# `cargo build --profile profiling -p nerve-app --features perf`. Release
+# speed plus line tables for `perf` stacks, in `target/profiling`.
+[profile.profiling]
+inherits = "release"
+debug = "line-tables-only"
+
 # GPUI's recommended fixes for transitive dependencies (see the gpui README).
 [patch.crates-io]
 calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }

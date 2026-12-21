@@ -778,6 +778,7 @@ async fn spans_of(
 
 impl Render for DiffView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let root = div()
             .id(self.id.clone())

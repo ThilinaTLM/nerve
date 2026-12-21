@@ -25,6 +25,7 @@ pub struct Tab {
     base: Stateful<Div>,
     title: SharedString,
     selected: bool,
+    italic: bool,
     glyph: Option<AnyElement>,
     glyph_button: Option<(ElementId, SharedString, AnyElement, ClickHandler)>,
     close: Option<(ElementId, SharedString, ClickHandler)>,
@@ -36,6 +37,7 @@ impl Tab {
             base: div().id(id),
             title: title.into(),
             selected: false,
+            italic: false,
             glyph: None,
             glyph_button: None,
             close: None,
@@ -44,6 +46,12 @@ impl Tab {
 
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// An italic title marks a preview tab, which the next preview replaces.
+    pub fn italic(mut self, italic: bool) -> Self {
+        self.italic = italic;
         self
     }
 
@@ -167,6 +175,7 @@ impl RenderOnce for Tab {
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
+                    .when(self.italic, |el| el.italic())
                     .child(self.title),
             )
             .when_some(self.close, |el, (id, label, handler)| {

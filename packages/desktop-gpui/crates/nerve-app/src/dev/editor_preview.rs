@@ -23,7 +23,6 @@ use nerve_ui::code_editor::{CodeEditorEvent, CodeEditorPane, PaneEvent};
 use nerve_ui::prelude::*;
 use nerve_ui::{Assets, Theme, ThemeId};
 
-use super::frame_stats::StatsRoot;
 use crate::code_syntax;
 use crate::markdown::highlight::language_for_path;
 
@@ -37,6 +36,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
         started.elapsed()
     );
     application().with_assets(Assets).run(move |cx: &mut App| {
+        super::start_perf(cx);
         if let Err(e) = nerve_ui::load_fonts(cx) {
             log::error!("loading fonts: {e:#}");
         }
@@ -60,10 +60,7 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
                 }),
                 ..Default::default()
             },
-            move |window, cx| {
-                let preview = cx.new(|cx| Preview::new(path, text, started, window, cx));
-                cx.new(|cx| StatsRoot::new(preview, cx))
-            },
+            move |window, cx| cx.new(|cx| Preview::new(path, text, started, window, cx)),
         )
         .detach_and_log_err(cx);
         cx.activate(true);
@@ -219,6 +216,7 @@ fn status_line(editor: &Entity<nerve_ui::code_editor::CodeEditor>, cx: &App) -> 
 
 impl Render for Preview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         if !self.painted {
             self.painted = true;
             let started = self.started;

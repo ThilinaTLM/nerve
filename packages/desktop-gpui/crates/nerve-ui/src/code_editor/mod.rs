@@ -1070,6 +1070,7 @@ pub enum EditAction {
 
 impl Render for CodeEditor {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::perf_rendered!();
         if self.applied_theme != Some(cx.theme().id) {
             self.apply_theme(cx);
         }

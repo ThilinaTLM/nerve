@@ -103,6 +103,9 @@ pub struct FileTab {
     /// The view the user picked for the kinds with a rendered and a source
     /// view; `None` follows the kind's default.
     pub display: Option<DisplayMode>,
+    /// Opened by a single click: the next preview replaces it, until the user
+    /// keeps it. Not saved.
+    pub preview: bool,
 }
 
 impl FileTab {
@@ -112,7 +115,13 @@ impl FileTab {
             path: path.into(),
             line,
             display: None,
+            preview: false,
         }
+    }
+
+    pub fn previewing(mut self) -> Self {
+        self.preview = true;
+        self
     }
 
     /// The tab key's id.
@@ -420,10 +429,41 @@ impl Session {
                 if file.line.is_some() {
                     open.line = file.line;
                 }
+                // Opening for real keeps a preview; a preview click never
+                // demotes a kept tab.
+                if !file.preview {
+                    open.preview = false;
+                }
             }
-            None => self.items.push(Tab::File(file)),
+            None => {
+                // A new preview takes the old one's place.
+                let old = file.preview.then(|| {
+                    self.items
+                        .iter()
+                        .position(|t| matches!(t, Tab::File(f) if f.preview))
+                });
+                match old.flatten() {
+                    Some(ix) => {
+                        let gone = self.items[ix].key();
+                        self.mru.retain(|k| k != &gone);
+                        self.items[ix] = Tab::File(file);
+                    }
+                    None => self.items.push(Tab::File(file)),
+                }
+            }
         }
         self.activate(key);
+    }
+
+    /// Turns a preview file tab into a normal one; `false` when it is not one.
+    fn keep_file(&mut self, key: &TabKey) -> bool {
+        self.items.iter_mut().any(|t| match t {
+            Tab::File(f) if &TabKey::File(f.id()) == key && f.preview => {
+                f.preview = false;
+                true
+            }
+            _ => false,
+        })
     }
 
     fn close(&mut self, key: &TabKey) -> Option<Tab> {
@@ -671,6 +711,11 @@ impl Tabs {
     /// activates it.
     pub fn open_file(&mut self, file: FileTab) {
         self.session_mut().open_file(file);
+    }
+
+    /// Keeps a preview file tab open; `false` when it was not a preview.
+    pub fn keep_file(&mut self, key: &TabKey) -> bool {
+        self.session_mut().keep_file(key)
     }
 
     /// The active tab's file, if it is one.
@@ -1129,6 +1174,7 @@ impl Tabs {
                         path: path.clone(),
                         line: None,
                         display: *display,
+                        preview: false,
                     }),
                     SavedTab::GitDiff { repo, path, staged } => Tab::GitDiff(GitDiffTab {
                         repo: repo.clone(),

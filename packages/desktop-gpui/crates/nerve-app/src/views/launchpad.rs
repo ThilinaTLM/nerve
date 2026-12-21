@@ -207,6 +207,7 @@ impl Launchpad {
 
 impl Render for Launchpad {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let store = self.store.read(cx);
         let draft = store.tabs.active_draft().map(|d| d.project_id.clone());
         let project_id = draft.clone().or_else(|| store.selected_project.clone());

@@ -312,6 +312,7 @@ impl CommandOutputPane {
 
 impl Render for CommandOutputPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         let view = self.view.clone();
         let mut layer = FloatingLayer::new();

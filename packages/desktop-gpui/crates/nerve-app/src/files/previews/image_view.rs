@@ -93,6 +93,7 @@ impl ImageView {
 
 impl Render for ImageView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let mut media = ZoomableMedia::new(self.id.clone(), "Image")
             .max_fit_scale(1.)
             .wheel_zoom(true)

@@ -433,6 +433,7 @@ fn tone(line: &LogLine, c: &nerve_ui::theme::Colors) -> Option<gpui::Hsla> {
 
 impl Render for LogView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         self.track_scroll(cx);
         self.load_earlier_if_near_top(cx);
         self.prepare_selection(window, cx);

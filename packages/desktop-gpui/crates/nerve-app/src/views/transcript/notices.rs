@@ -213,6 +213,7 @@ impl Focusable for NoticeDetailsDialog {
 
 impl Render for NoticeDetailsDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let d = &self.details;
         let c = cx.theme().colors.clone();
         let mut shell = DialogShell::new("notice-details", &self.focus, d.title.clone())

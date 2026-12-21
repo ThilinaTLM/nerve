@@ -225,6 +225,7 @@ struct SessionTooltip {
 
 impl Render for SessionTooltip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
         v_flex()
             .elevation(Elevation::Elevated, cx)

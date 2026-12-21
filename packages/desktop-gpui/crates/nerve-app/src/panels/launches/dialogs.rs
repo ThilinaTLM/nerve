@@ -308,6 +308,7 @@ impl Focusable for DefinitionDialog {
 
 impl Render for DefinitionDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let (title, description, submit) = self.texts();
         let port_error = parse_port(self.port.read(cx).text())
             .is_err()
@@ -542,6 +543,7 @@ impl Focusable for FolderDialog {
 
 impl Render for FolderDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
         let create = matches!(self.mode, FolderMode::Create { .. });
         let duplicate = self.duplicate(cx);
         let this = cx.entity().downgrade();
