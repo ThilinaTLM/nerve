@@ -11,7 +11,9 @@ use gpui::{
     ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point, px, relative, rems,
 };
-use nerve_ui::components::{ContextMenu, MenuEntry, Picker, Tab as TabShell};
+use nerve_ui::components::{
+    Confirm, ConfirmDialog, ContextMenu, MenuEntry, Picker, Tab as TabShell,
+};
 use nerve_ui::prelude::*;
 use nerve_ui::style::{DEFAULT_REM_SIZE, FONT_SANS, MAX_REM_SIZE, MIN_REM_SIZE, TAB_BAR_HEIGHT};
 use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
@@ -1709,6 +1711,7 @@ impl Workspace {
             MenuKind::Project(project_id) => {
                 let store = self.store.read(cx);
                 let directory = store.project(&project_id)?.directory.clone();
+                let label = crate::projects::short_label(&directory, store.home.as_deref());
                 let select = {
                     let store = self.store.clone();
                     let id = project_id.clone();
@@ -1721,12 +1724,42 @@ impl Workspace {
                         window.focus(&composer.focus_handle(cx), cx);
                     }
                 };
+                let remove = {
+                    let store = self.store.clone();
+                    let id = project_id.clone();
+                    move |window: &mut Window, cx: &mut App| {
+                        let store = store.clone();
+                        let id = id.clone();
+                        ConfirmDialog::open(
+                            Confirm {
+                                title: "Remove project?".into(),
+                                description: Some(
+                                    format!(
+                                        "This removes “{label}” from Nerve and deletes its Nerve conversations. Files on disk are not deleted."
+                                    )
+                                    .into(),
+                                ),
+                                confirm_label: "Remove".into(),
+                                destructive: true,
+                            },
+                            move |_, cx| {
+                                store.update(cx, |s, cx| s.delete_project(id.clone(), cx))
+                            },
+                            window,
+                            cx,
+                        );
+                    }
+                };
                 vec![
                     MenuEntry::item("New conversation", select).icon(IconName::Plus),
                     MenuEntry::item("Copy path", move |_, cx| {
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(directory.clone()))
                     })
                     .icon(IconName::Copy),
+                    MenuEntry::Separator,
+                    MenuEntry::item("Remove", remove)
+                        .icon(IconName::Trash2)
+                        .destructive(),
                 ]
             }
         };
