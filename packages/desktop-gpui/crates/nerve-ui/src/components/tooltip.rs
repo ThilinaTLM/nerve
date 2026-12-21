@@ -47,6 +47,18 @@ const GAP: f32 = 8.;
 const SLACK: f32 = 4.;
 
 impl Tooltip {
+    /// The box of a tooltip with its own content (a hover card): the
+    /// elevated surface, Outfit and the width cap. Tooltips are drawn in a
+    /// layer outside the root, so they set their font themselves. Build the
+    /// card from this, not from a bare `div`; plain text uses [`Tooltip::text`].
+    pub fn surface(cx: &App) -> gpui::Div {
+        div()
+            .elevation(Elevation::Elevated, cx)
+            .v_flex()
+            .max_w(rems(MAX_REMS))
+            .font_family(FONT_SANS)
+    }
+
     /// The text width of the box: the widest line, capped at the maximum.
     /// An explicit width makes the text wrap and the box height agree; a
     /// `max_w` alone lets the box be measured wider than it is laid out,
@@ -105,16 +117,21 @@ impl Render for Tooltip {
             .font_family(FONT_SANS)
             .text_role(TextRole::Caption)
             .children(lines.next().map(|title| {
+                // The title shrinks and wraps; the keys keep their size.
                 h_flex()
+                    .w_full()
                     .gap_2()
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(c.text.default)
                             .child(title),
                     )
                     .children(self.shortcut.clone().map(|keys| {
                         div()
+                            .flex_none()
                             .px_1()
                             .rounded(radius::SM)
                             .border_1()
@@ -123,6 +140,12 @@ impl Render for Tooltip {
                             .child(keys)
                     }))
             }))
-            .children(lines.map(|line| div().text_color(c.text.muted).child(line)))
+            .children(lines.map(|line| {
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .text_color(c.text.muted)
+                    .child(line)
+            }))
     }
 }

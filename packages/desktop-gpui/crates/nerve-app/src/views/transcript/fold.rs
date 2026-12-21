@@ -964,9 +964,7 @@ impl Render for PreviewTooltip {
                     .child(title),
             )
         };
-        let mut body = v_flex()
-            .elevation(Elevation::Elevated, cx)
-            .max_w(rems(24.))
+        let mut body = Tooltip::surface(cx)
             .px_2()
             .py_2()
             .gap_1p5()
