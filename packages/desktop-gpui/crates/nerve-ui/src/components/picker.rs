@@ -265,7 +265,8 @@ pub struct PickerSwitch {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum PickerMode {
-    /// Confirming a row emits `Confirm` and `Dismiss`.
+    /// Confirming a row emits `Confirm`, then `Dismiss` unless the picker
+    /// was built with [`Picker::dismiss_on_confirm`] off.
     #[default]
     Single,
     /// Confirming a row toggles it (`Toggle`); the picker stays open.
@@ -280,7 +281,8 @@ pub enum PickerEvent {
     Toggle { id: SharedString, checked: bool },
     /// The switch row was toggled to the given state.
     SwitchToggled(bool),
-    /// Escape, or a row was chosen in single mode: close the popover.
+    /// Escape, or a row was chosen in a single-mode picker that closes on
+    /// confirm: close the popover.
     Dismiss,
     /// The search text changed (the owner may add rows for it, e.g. "Open <path>").
     QueryChanged(String),
@@ -378,6 +380,7 @@ fn virtual_list_height(entries: usize, row: f32, max: f32) -> f32 {
 pub struct Picker {
     id: SharedString,
     mode: PickerMode,
+    dismiss_on_confirm: bool,
     focus_handle: FocusHandle,
     search: Option<Entity<TextArea>>,
     query: String,
@@ -414,6 +417,7 @@ impl Picker {
         Self {
             id: id.into(),
             mode,
+            dismiss_on_confirm: true,
             focus_handle: cx.focus_handle(),
             search: None,
             query: String::new(),
@@ -434,6 +438,15 @@ impl Picker {
             uniform: UniformListScrollHandle::new(),
             _subscriptions: Vec::new(),
         }
+    }
+
+    /// Whether choosing a row in single mode emits [`PickerEvent::Dismiss`]
+    /// after [`PickerEvent::Confirm`] (default `true`). Turn it off when the
+    /// picker has controls that apply to the choice, like a model's reasoning
+    /// level.
+    pub fn dismiss_on_confirm(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_confirm = dismiss;
+        self
     }
 
     /// A title row above the list.
@@ -643,7 +656,9 @@ impl Picker {
                 match self.mode {
                     PickerMode::Single => {
                         cx.emit(PickerEvent::Confirm(row.id.clone()));
-                        cx.emit(PickerEvent::Dismiss);
+                        if self.dismiss_on_confirm {
+                            cx.emit(PickerEvent::Dismiss);
+                        }
                     }
                     PickerMode::Multi => {
                         row.checked = !row.checked;
