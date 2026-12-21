@@ -272,6 +272,50 @@ fn launch_tabs_close_and_persist_without_their_run() {
     assert_eq!(restored.active(), Some(&conv("c1")));
 }
 
+fn command(id: &str) -> TabKey {
+    TabKey::Command(id.into())
+}
+
+#[test]
+fn a_command_opens_one_tab_and_survives_a_restore() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_command(CommandTab {
+        id: "bash_1".into(),
+        conversation_id: "c1".into(),
+        command: "make build".into(),
+    });
+    tabs.open_conversation("c2");
+    tabs.open_command(CommandTab {
+        id: "bash_1".into(),
+        conversation_id: "c1".into(),
+        command: "make build".into(),
+    });
+    assert_eq!(keys(&tabs), [conv("c1"), command("bash_1"), conv("c2")]);
+    assert_eq!(tabs.active(), Some(&command("bash_1")));
+    assert_eq!(
+        tabs.active_command().map(|c| c.command.as_str()),
+        Some("make build")
+    );
+
+    let saved = tabs.snapshot();
+    let json = serde_json::to_string(&saved).unwrap();
+    let saved: SavedTabs = serde_json::from_str(&json).unwrap();
+    let mut restored = Tabs::default();
+    restored.restore(saved, |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(keys(&restored), [conv("c1"), command("bash_1"), conv("c2")]);
+    assert_eq!(restored.active(), Some(&command("bash_1")));
+    assert_eq!(
+        restored
+            .command("bash_1")
+            .map(|c| c.conversation_id.as_str()),
+        Some("c1")
+    );
+    assert!(restored.close(&command("bash_1")).is_some());
+    assert_eq!(restored.active(), Some(&conv("c2")));
+}
+
 #[test]
 fn a_git_diff_opens_once_per_file_and_area_and_survives_a_restore() {
     let diff = |staged| GitDiffTab {
@@ -290,6 +334,25 @@ fn a_git_diff_opens_once_per_file_and_area_and_survives_a_restore() {
     restored.select_project("p");
     assert_eq!(keys(&restored), keys(&tabs));
     assert_eq!(restored.active_git_diff(), Some(&diff(false)));
+}
+
+#[test]
+fn a_comparison_opens_once_and_is_not_restored() {
+    let file = FileTab::new("p", "src/a.rs", None);
+    let mut tabs = new();
+    tabs.open_file(file.clone());
+    tabs.open_compare(CompareTab::new(&file));
+    tabs.open_compare(CompareTab::new(&file));
+    assert_eq!(tabs.items().len(), 2);
+    assert_eq!(
+        tabs.active(),
+        Some(&TabKey::Compare(CompareTab::new(&file).id()))
+    );
+    let mut restored = Tabs::default();
+    restored.restore(tabs.snapshot(), |_| true, |_, _| true, |_| true);
+    restored.select_project("p");
+    assert_eq!(restored.items().len(), 1);
+    assert_eq!(restored.active(), Some(&TabKey::File(file.id())));
 }
 
 #[test]
@@ -313,4 +376,23 @@ fn a_pull_request_opens_once_and_survives_a_restore() {
     restored.select_project("p");
     assert_eq!(keys(&restored), keys(&tabs));
     assert_eq!(restored.active_pull_request(), Some((".".to_string(), 7)));
+}
+
+#[test]
+fn file_tabs_dedupe_retarget_and_restore() {
+    let mut tabs = new();
+    tabs.open_file(FileTab::new("p", "src/a.rs", None));
+    tabs.open_file(FileTab::new("p", "src/b.rs", Some(3)));
+    // Opening an open file at a line retargets its tab instead of adding one.
+    tabs.open_file(FileTab::new("p", "src/a.rs", Some(40)));
+    assert_eq!(tabs.items().len(), 2);
+    assert_eq!(tabs.active_file().map(|f| f.line), Some(Some(40)));
+
+    let saved = tabs.snapshot();
+    let mut restored = new();
+    restored.restore(saved, |_| true, |_, _| true, |_| true);
+    assert_eq!(restored.items().len(), 2);
+    // The line is not saved.
+    assert_eq!(restored.active_file().map(|f| f.line), Some(None));
+    assert_eq!(restored.active_file().unwrap().path, "src/a.rs");
 }

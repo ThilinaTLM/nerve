@@ -183,6 +183,15 @@ impl LaunchModel {
             .unwrap_or_default()
     }
 
+    /// Every definition in the loaded catalogs, across projects: mention
+    /// chips resolve a definition id without knowing the prompt's project.
+    pub fn all_definitions(&self) -> impl Iterator<Item = &LaunchDefinition> {
+        self.catalogs
+            .values()
+            .filter_map(|state| state.catalog.as_ref())
+            .flat_map(|catalog| catalog.definitions.iter())
+    }
+
     pub fn folders(&self, project: &str) -> Vec<LaunchFolder> {
         self.catalog(project)
             .map(|c| c.folders.clone())

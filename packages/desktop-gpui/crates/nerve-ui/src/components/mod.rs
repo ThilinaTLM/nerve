@@ -20,6 +20,7 @@ mod scrollbar;
 mod search_field;
 mod segmented_control;
 mod select;
+mod slider;
 mod split_button;
 mod switch;
 mod tab;
@@ -30,12 +31,12 @@ pub mod tree;
 pub use badge::{Badge, StatusDot};
 pub use button::{BUTTON_GROUP, Button, ButtonLike, ButtonStyle, Disclosure, Divider, IconButton};
 pub use code_block::{CodeBlock, SyntaxRole, SyntaxSpans, code_runs};
-pub use context_menu::{ContextMenu, MenuEntry};
+pub use context_menu::{ContextMenu, MenuCheck, MenuEntry};
 pub use copy_button::{COPIED_DURATION, CopyButton};
 pub use empty_state::EmptyState;
 pub use floating::{
-    FloatingLayer, FloatingNotice, FloatingPanel, FloatingPanelSize, FloatingToolbar,
-    FloatingToolbarButton, FloatingToolbarGroup, FloatingToolbarText, Orientation,
+    FLOATING_INSET, FloatingLayer, FloatingNotice, FloatingPanel, FloatingPanelSize,
+    FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, FloatingToolbarText, Orientation,
 };
 pub use group_label::GroupLabel;
 pub use modal::{
@@ -57,6 +58,7 @@ pub use scrollbar::{ScrollableHandle, Scrollbar, ScrollbarExt};
 pub use search_field::SearchField;
 pub use segmented_control::{SegmentOption, SegmentedControl};
 pub use select::Select;
+pub use slider::{Slider, slider_key_target};
 pub use split_button::SplitButton;
 pub use switch::Switch;
 pub use tab::Tab;

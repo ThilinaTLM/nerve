@@ -3,12 +3,10 @@
 //! prompts are transcript rows with their own actions, as on the web.
 
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Context, Entity, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, pulsating_between, px, rems,
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::motion::{CUBIC_OUT, TOOLBAR_REVEAL, Tween};
 use nerve_ui::prelude::*;
@@ -16,7 +14,7 @@ use nerve_ui::prelude::*;
 use super::island::{
     self, AgentEntry, HeaderActions, HeaderModel, Section, SuggestionEntry, render_header,
 };
-use super::{Composer, Panel, Voice};
+use super::{Composer, Panel};
 use crate::transcript::ContextTokens;
 use crate::views::transcript::LatestLink;
 
@@ -39,6 +37,120 @@ fn format_tokens(tokens: u64) -> String {
         t if t >= 1_000 => format!("{:.1}k", t as f64 / 1_000.0),
         t => t.to_string(),
     }
+}
+
+/// Recorded usage of one agent or of its sub-agents, as the web's
+/// `conversationUsageMetrics`.
+struct UsageMetrics {
+    prompt: u64,
+    cached: u64,
+    output: u64,
+    responses: u64,
+    warm_count: u64,
+    warm_cost: f64,
+}
+
+/// The usage parts of the generated contract share their fields, not a type.
+macro_rules! metrics {
+    ($u:expr) => {
+        UsageMetrics {
+            prompt: ($u.input + $u.cache_read + $u.cache_write) as u64,
+            cached: $u.cache_read as u64,
+            output: $u.output as u64,
+            responses: $u.response_count,
+            warm_count: $u.cache_warm_count,
+            warm_cost: $u.cache_warm_cost,
+        }
+    };
+}
+
+/// The cache rate expected after this many responses (web
+/// `CACHE_HEALTH_TIERS`).
+fn expected_cache_rate(responses: u64) -> Option<f64> {
+    [(50, 85.0), (30, 80.0), (20, 70.0), (10, 50.0)]
+        .into_iter()
+        .find(|(after, _)| responses > *after)
+        .map(|(_, rate)| rate)
+}
+
+impl UsageMetrics {
+    fn cache_rate(&self) -> Option<f64> {
+        (self.prompt > 0).then(|| self.cached as f64 / self.prompt as f64 * 100.0)
+    }
+
+    /// Low prompt cache for this many requests, as the web warns.
+    fn cache_warning(&self) -> Option<String> {
+        let expected = expected_cache_rate(self.responses)?;
+        let rate = self.cache_rate().filter(|r| *r < expected)?;
+        Some(format!(
+            "Low prompt cache: {}% of input was cached across {} requests (expected at least {}% by now). Uncached input costs more.",
+            rate.round() as u64,
+            self.responses,
+            expected as u64
+        ))
+    }
+
+    fn warm_note(&self) -> Option<String> {
+        if self.warm_count == 0 {
+            return None;
+        }
+        let refreshes = format!(
+            "{} prompt cache {}",
+            self.warm_count,
+            if self.warm_count == 1 {
+                "refresh"
+            } else {
+                "refreshes"
+            }
+        );
+        Some(if self.warm_cost > 0.0 {
+            let cost = if self.warm_cost < 0.01 {
+                "<$0.01".to_string()
+            } else {
+                format!("${:.2}", self.warm_cost)
+            };
+            format!("Includes {cost} for {refreshes}")
+        } else {
+            format!("Includes {refreshes}")
+        })
+    }
+
+    /// Input, cached input and output rows; `None` before any response.
+    fn rows(&self) -> Option<Vec<AnyElement>> {
+        if self.responses == 0 {
+            return None;
+        }
+        let row = |label: &'static str, value: String| {
+            h_flex()
+                .gap_2()
+                .child(Label::new(label).color(TextColor::Muted))
+                .child(div().flex_1())
+                .child(Label::new(value))
+                .into_any_element()
+        };
+        let tokens = |n: u64| format!("{} tokens", format_tokens(n));
+        let rate = self.cache_rate().map_or("Unavailable".to_string(), |r| {
+            format!("{}%", r.round() as u64)
+        });
+        let mut rows = vec![
+            row("Input", tokens(self.prompt)),
+            row("Cached input", format!("{} · {rate}", tokens(self.cached))),
+            row("Output", tokens(self.output)),
+        ];
+        if let Some(note) = self.warm_note() {
+            rows.push(
+                Label::new(note)
+                    .role(TextRole::Caption)
+                    .color(TextColor::Muted)
+                    .into_any_element(),
+            );
+        }
+        Some(rows)
+    }
+}
+
+fn cache_warning_shown(own: &Option<UsageMetrics>) -> bool {
+    own.as_ref().is_some_and(|m| m.cache_warning().is_some())
 }
 
 impl Composer {
@@ -162,6 +274,10 @@ impl Composer {
                 this.close_panel(window, cx);
                 this.store.update(cx, |s, cx| s.open_agent(id, cx));
             }),
+            open_command: with(|this, id, window, cx| {
+                this.close_panel(window, cx);
+                this.store.update(cx, |s, cx| s.open_task(&id, cx));
+            }),
             stop_command: with(|this, id, _, cx| {
                 this.store.update(cx, |s, cx| s.cancel_async_bash(id, cx));
             }),
@@ -175,18 +291,23 @@ impl Composer {
         }
     }
 
-    /// The share of the context window the last response used.
+    /// The share of the context window the last response used, and the
+    /// web's context popover (`ContextProgressBadge.svelte`). Drafts show it
+    /// too, with the model's window and no usage yet.
     pub(super) fn render_context_badge(
         &mut self,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let id = self.conversation_id()?.to_string();
+        let target = self.target.clone()?;
+        let id = self.conversation_id().map(str::to_string);
         let store = self.store.read(cx);
-        let thread = store.thread_for(&id, cx)?;
-        let context: Option<ContextTokens> = thread.read(cx).transcript.context_tokens();
+        let context: Option<ContextTokens> = id
+            .as_deref()
+            .and_then(|id| store.thread_for(id, cx))
+            .and_then(|t| t.read(cx).transcript.context_tokens());
         let state = self.state.read(cx);
-        let view = state.view(self.target.as_ref()?);
+        let view = state.view(&target);
         let model = context
             .as_ref()
             .map(|c| crate::composer::settings::ModelRef {
@@ -209,8 +330,10 @@ impl Composer {
                     .settings
                     .pointer("/compaction/thresholdPercent")
             })
-            .and_then(|v| v.as_f64());
-        let usage = state.usage(&id).cloned();
+            .and_then(|v| v.as_f64())
+            .zip(window_size)
+            .map(|(at, w)| (w as f64 * at / 100.0) as u64);
+        let usage = id.as_deref().and_then(|id| state.usage(id)).cloned();
         let compacting = self.compacting(cx);
         let busy = self.store.read(cx).is_busy(cx);
         let c = cx.theme().colors.clone();
@@ -219,17 +342,20 @@ impl Composer {
             Some(p) if p >= 75.0 => c.warning.fg,
             _ => c.text.muted,
         };
-        let label = percent.map_or("—".to_string(), |p| format!("{}%", p.round() as u64));
+        let meter_color = match percent {
+            Some(p) if p >= 75.0 => tone_color,
+            _ => cx.theme().status(Tone::Brand).fg,
+        };
         let title = match (tokens, window_size) {
-            (Some(t), Some(w)) => format!(
-                "Context: {} / {} tokens",
-                format_tokens(t),
-                format_tokens(w)
-            ),
-            (None, Some(w)) => format!("Context usage unknown / {} tokens", format_tokens(w)),
+            (Some(t), Some(w)) => format!("Context: {t} / {w} tokens"),
+            (None, Some(w)) => format!("Context usage unknown / {w} tokens"),
             _ => "Context window unknown".to_string(),
         };
         let open = self.panel == Some(Panel::Context);
+        let own = usage.as_ref().map(|u| metrics!(u.own));
+        let subagents = usage.as_ref().map(|u| metrics!(u.subagents));
+        let subagent_count = usage.as_ref().map_or(0, |u| u.subagent_count);
+        let cache_warning = own.as_ref().and_then(UsageMetrics::cache_warning);
 
         let fraction = percent.unwrap_or(0.0) / 100.0;
         // A thin bar with a tick where auto-compaction starts.
@@ -238,55 +364,95 @@ impl Composer {
             .w_full()
             .h(px(4.))
             .rounded_full()
-            .bg(c.element.background)
+            .bg(c.border.default)
             .child(
                 div()
                     .h_full()
                     .rounded_full()
-                    .bg(tone_color)
+                    .bg(meter_color)
                     .w(gpui::relative(fraction.clamp(0.0, 1.0) as f32)),
             )
-            .when_some(auto_compact, |el, at| {
+            .when_some(auto_compact.zip(window_size), |el, (at, w)| {
                 el.child(
                     div()
                         .absolute()
                         .top(px(-2.))
-                        .left(gpui::relative((at / 100.0).clamp(0.0, 1.0) as f32))
+                        .left(gpui::relative((at as f32 / w as f32).clamp(0.0, 1.0)))
                         .w(px(1.))
                         .h(px(8.))
                         .bg(c.text.muted),
                 )
             });
-        let row = |label: String, value: String| {
-            h_flex()
-                .gap_2()
-                .child(Label::new(label).color(TextColor::Muted))
-                .child(div().flex_1())
-                .child(Label::new(value))
-        };
-        let divider = || div().h(px(1.)).w_full().bg(c.border.default);
-        let summary = {
-            let mut parts = Vec::new();
-            if let Some(p) = percent {
-                parts.push(format!("{}% used", p.round() as u64));
+        let caption = match (percent, tokens) {
+            (Some(p), Some(t)) => {
+                let left = match auto_compact {
+                    Some(at) if t < at => format!(
+                        "auto-compacts at {} · {} left",
+                        format_tokens(at),
+                        format_tokens(at - t)
+                    ),
+                    _ => window_size.map_or("remaining unknown".to_string(), |w| {
+                        format!("{} remaining", format_tokens(w.saturating_sub(t)))
+                    }),
+                };
+                format!("{}% used · {left}", p.round() as u64)
             }
-            if let (Some(at), Some(w)) = (auto_compact, window_size) {
-                let at_tokens = (w as f64 * at / 100.0) as u64;
-                parts.push(format!("auto-compacts at {}", format_tokens(at_tokens)));
-                if let Some(t) = tokens {
-                    parts.push(format!(
-                        "{} left",
-                        format_tokens(at_tokens.saturating_sub(t))
-                    ));
-                }
-            }
-            parts.join(" · ")
+            _ => format!(
+                "Available after the next response · {} window",
+                window_size.map_or("—".to_string(), format_tokens)
+            ),
         };
         let used = match (tokens, window_size) {
             (Some(t), Some(w)) => format!("{} / {}", format_tokens(t), format_tokens(w)),
-            (None, Some(w)) => format!("— / {}", format_tokens(w)),
             _ => "—".to_string(),
         };
+        let divider = || div().h(px(1.)).w_full().bg(c.border.variant);
+        let note = |text: &str| Label::new(text.to_string()).color(TextColor::Muted);
+        let section = |label: String, body: Vec<AnyElement>| {
+            v_flex()
+                .px_2p5()
+                .py_2p5()
+                .gap_2()
+                .child(Label::new(label).color(TextColor::Muted))
+                .children(body)
+        };
+        let not_yet = |text: &str| vec![note(text).into_any_element()];
+        let sections: Vec<AnyElement> = match (&own, &subagents) {
+            (Some(own), Some(subs)) if subagent_count > 0 => vec![
+                section(
+                    "This agent".into(),
+                    own.rows()
+                        .unwrap_or_else(|| not_yet("Available after the first response.")),
+                )
+                .into_any_element(),
+                divider().into_any_element(),
+                section(
+                    format!("Sub-agents ({subagent_count})"),
+                    subs.rows().unwrap_or_else(|| not_yet("No responses yet.")),
+                )
+                .into_any_element(),
+            ],
+            (Some(own), _) => vec![
+                section(
+                    "Token usage".into(),
+                    own.rows()
+                        .unwrap_or_else(|| not_yet("Available after the first response.")),
+                )
+                .into_any_element(),
+            ],
+            _ => vec![
+                section(
+                    "Token usage".into(),
+                    not_yet(if id.is_some() {
+                        "Loading…"
+                    } else {
+                        "Available after the first response."
+                    }),
+                )
+                .into_any_element(),
+            ],
+        };
+        let compact_disabled = compacting || busy || id.is_none();
         let panel = v_flex()
             .w(rems(20.))
             .text_role(TextRole::Ui)
@@ -301,50 +467,36 @@ impl Composer {
                     .px_2p5()
                     .pb_2p5()
                     .gap_2()
-                    .child(row("Used".into(), used))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(Label::new("Used").color(TextColor::Muted))
+                            .child(div().flex_1())
+                            .child(Label::new(used)),
+                    )
                     .child(meter)
-                    .when(!summary.is_empty(), |el| {
-                        el.child(Label::new(summary).color(TextColor::Muted))
+                    .child(note(&caption))
+                    .when_some(cache_warning, |el, warning| {
+                        el.child(
+                            h_flex()
+                                .items_start()
+                                .gap_2()
+                                .child(
+                                    Icon::new(IconName::TriangleAlert)
+                                        .size(IconSize::Small)
+                                        .color(Tone::Warning),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(Label::new(warning).color(Tone::Warning)),
+                                ),
+                        )
                     }),
             )
-            .when_some(usage, |el, usage| {
-                let tokens = |n: u64| format!("{} tokens", format_tokens(n));
-                // Prompt tokens include cache reads and writes (web metrics).
-                let input = usage.total.input as u64
-                    + usage.total.cache_read as u64
-                    + usage.total.cache_write as u64;
-                let cached = usage.total.cache_read as u64;
-                let cached_share = if input > 0 {
-                    format!(
-                        " · {}%",
-                        (cached as f64 / input as f64 * 100.0).round() as u64
-                    )
-                } else {
-                    String::new()
-                };
-                el.child(divider()).child(
-                    v_flex()
-                        .px_2p5()
-                        .py_2p5()
-                        .gap_2()
-                        .child(Label::new("Token usage"))
-                        .child(row("Input".into(), tokens(input)))
-                        .child(row(
-                            "Cached input".into(),
-                            format!("{}{cached_share}", tokens(cached)),
-                        ))
-                        .child(row("Output".into(), tokens(usage.total.output as u64)))
-                        .when(usage.subagent_count > 0, |el| {
-                            el.child(row(
-                                format!("Sub-agents ({})", usage.subagent_count),
-                                tokens(usage.subagents.total_tokens as u64),
-                            ))
-                        })
-                        .when(usage.total.cost > 0.0, |el| {
-                            el.child(row("Cost".into(), format!("${:.2}", usage.total.cost)))
-                        }),
-                )
-            })
+            .child(divider())
+            .children(sections)
             .child(divider())
             .child(
                 h_flex().p_1().justify_center().child(
@@ -357,31 +509,39 @@ impl Composer {
                         },
                     )
                     .icon(IconName::FoldVertical)
-                    .disabled(compacting || busy)
+                    .disabled(compact_disabled)
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        let id = id.clone();
-                        this.store.update(cx, |s, cx| s.compact(id, cx));
+                        if let Some(id) = this.conversation_id().map(str::to_string) {
+                            this.store.update(cx, |s, cx| s.compact(id, cx));
+                        }
                         this.close_panel(window, cx);
                     })),
                 ),
             );
-        // As the web's context tab: a usage ring and the percentage.
+        // As the web's context tab: a usage ring and the percentage; a
+        // warning sign instead of the ring when the prompt cache is low.
         let trigger = ButtonLike::new("composer-context", SharedString::from(title))
             .size(ControlSize::Large)
             .muted()
             .expanded(open)
             .selected(open)
-            .child(
+            .child(if cache_warning_shown(&own) {
+                Icon::new(IconName::TriangleAlert)
+                    .size(IconSize::Small)
+                    .color(Tone::Warning)
+                    .into_any_element()
+            } else {
                 ProgressRing::new((percent.unwrap_or(0.0) / 100.0) as f32)
                     .color(tone_color)
-                    .hole(c.surface.card),
-            )
-            .when(percent.is_some(), |el| {
+                    .hole(c.surface.card)
+                    .into_any_element()
+            })
+            .when_some(percent, |el, p| {
                 el.child(
                     div()
                         .whitespace_nowrap()
                         .when(tone_color != c.text.muted, |el| el.text_color(tone_color))
-                        .child(label),
+                        .child(format!("{}%", p.round() as u64)),
                 )
             })
             .on_click(
@@ -397,114 +557,6 @@ impl Composer {
         )
     }
 
-    /// The dictation chip at the start of the editor while recording or
-    /// transcribing ("Listening 0:15"), as in the web composer.
-    pub(super) fn render_dictation_chip(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (label, elapsed) = match &self.voice {
-            Voice::Recording { recorder, .. } => ("Listening", Some(recorder.elapsed())),
-            Voice::Transcribing { .. } => ("Transcribing", None),
-            Voice::Idle => return None,
-        };
-        let c = cx.theme().colors.clone();
-        let dot = match elapsed {
-            Some(_) => div()
-                .flex_none()
-                .size(rems(0.625))
-                .rounded_full()
-                .bg(c.destructive.fg)
-                .with_animation(
-                    "dictation-pulse",
-                    Animation::new(Duration::from_millis(1200))
-                        .repeat()
-                        .with_easing(pulsating_between(0.35, 1.0)),
-                    |dot, delta| dot.opacity(delta),
-                )
-                .into_any_element(),
-            None => Spinner::new()
-                .size(IconSize::XSmall)
-                .color(TextColor::Muted)
-                .into_any_element(),
-        };
-        Some(
-            h_flex()
-                .id("composer-dictation")
-                .flex_none()
-                .w(rems(8.75))
-                .h(rems(1.25))
-                .mt(rems(0.0625))
-                .px_1p5()
-                .gap_1()
-                .rounded(rems(0.25))
-                .border_1()
-                .border_color(c.destructive.border)
-                .bg(c.element.background)
-                .text_role(TextRole::Ui)
-                .child(dot)
-                .child(div().flex_1().child(label))
-                .when_some(elapsed, |el, elapsed| {
-                    let secs = elapsed.as_secs();
-                    el.child(
-                        Label::new(format!("{}:{:02}", secs / 60, secs % 60))
-                            .color(TextColor::Muted),
-                    )
-                })
-                .into_any_element(),
-        )
-    }
-
-    /// Record a voice prompt; right-click cancels.
-    pub(super) fn render_mic(&mut self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
-        let (icon, name, style) = match &self.voice {
-            Voice::Idle => (IconName::Mic, "Record voice prompt", ButtonStyle::Filled),
-            Voice::Recording { .. } => (
-                IconName::Mic,
-                "Stop recording; right-click to cancel",
-                ButtonStyle::Tinted(Tone::Destructive),
-            ),
-            Voice::Transcribing { .. } => (IconName::X, "Cancel transcription", ButtonStyle::Ghost),
-        };
-        let level = match &self.voice {
-            Voice::Recording { recorder, .. } => Some(recorder.level()),
-            _ => None,
-        };
-        let c = cx.theme().colors.clone();
-        h_flex()
-            .id("composer-mic-wrap")
-            .relative()
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _, _, cx| match this.voice {
-                    Voice::Recording { .. } => this.cancel_recording(cx),
-                    Voice::Transcribing { .. } => {
-                        this.voice = Voice::Idle;
-                        cx.notify();
-                    }
-                    Voice::Idle => {}
-                }),
-            )
-            .child(
-                IconButton::new("composer-mic", icon, name)
-                    .style(style)
-                    .size(ControlSize::Large)
-                    .icon_size(IconSize::Large)
-                    .disabled(!enabled && matches!(self.voice, Voice::Idle))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_recording(cx))),
-            )
-            .when_some(level, |el, level| {
-                // A dot that grows with the input level.
-                let size = 4.0 + 6.0 * level.clamp(0.0, 1.0);
-                el.child(
-                    div()
-                        .absolute()
-                        .top(px(2.))
-                        .right(px(2.))
-                        .size(px(size))
-                        .rounded_full()
-                        .bg(c.destructive.fg),
-                )
-            })
-            .into_any_element()
-    }
     /// Stop in the send cluster while the conversation runs, and while it
     /// collapses out after the run (see [`stop_button`]).
     pub(super) fn render_stop(

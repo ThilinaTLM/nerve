@@ -120,7 +120,7 @@ impl FilesPanel {
             MenuAction::Paste => self.paste(directory, cx),
             MenuAction::Mention => self.mention(&paths, window, cx),
             MenuAction::OpenDefault => match paths.first() {
-                Some(path) => self.open_entry(path, cx),
+                Some(path) => self.open_default(path, cx),
                 None => self.open_project_root(cx),
             },
             MenuAction::Reveal => {
@@ -154,13 +154,27 @@ impl FilesPanel {
             .update(cx, |t, cx| t.update_model(cx, |m| m.toggle_expanded(&key)));
     }
 
-    /// Opens a file in the system's default app, until files open in tabs.
+    /// Opens a file in a tab.
     pub(super) fn open_entry(&mut self, path: &str, cx: &mut Context<Self>) {
         if self.entry_kind(path, cx) == (true, true) {
             return;
         }
-        if let Some(absolute) = self.absolute(path, cx) {
-            crate::files::local::open_with_default_app(&absolute, cx);
+        self.store
+            .update(cx, |store, cx| store.open_file(path, None, cx));
+    }
+
+    /// "Open in default app" (or, with a remote daemon, "Open a copy").
+    fn open_default(&mut self, path: &str, cx: &mut Context<Self>) {
+        if self.entry_kind(path, cx) == (true, true) {
+            return;
+        }
+        if crate::files::local::daemon_is_local() {
+            if let Some(absolute) = self.absolute(path, cx) {
+                crate::files::local::open_with_default_app(&absolute, cx);
+            }
+        } else if let Some(project) = self.files.read(cx).active_project().map(str::to_string) {
+            let target = self.store.read(cx).daemon.clone();
+            crate::files::open::open_copy(target, project, path.to_string(), cx);
         }
     }
 

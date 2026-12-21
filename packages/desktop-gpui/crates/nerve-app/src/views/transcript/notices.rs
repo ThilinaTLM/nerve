@@ -129,8 +129,7 @@ pub fn notice(id: &str, notice: &Notice, cx: &mut App) -> AnyElement {
         card = card.section(sheet_error(error.clone(), cx));
     }
     match notice.action.as_ref().map(|a| (&a.kind, a)) {
-        // The app has no task view yet, so "Open task" is not offered.
-        None | Some((NoticeActionKind::OpenTask(_), _)) => {}
+        None => {}
         // A transient control, not a footer link (`CompactionNoticeCard`).
         Some((NoticeActionKind::CancelCompaction, action)) => {
             card = card.extra_actions(
@@ -159,7 +158,10 @@ pub fn notice(id: &str, notice: &Notice, cx: &mut App) -> AnyElement {
                         send(MessageIntent::OpenConversation(id.clone()), window, cx)
                     }
                     NoticeActionKind::OpenFile(path) => cx.open_url(&format!("file://{path}")),
-                    NoticeActionKind::OpenTask(_) | NoticeActionKind::CancelCompaction => {}
+                    NoticeActionKind::OpenTask(id) => {
+                        send(MessageIntent::OpenTask(id.clone()), window, cx)
+                    }
+                    NoticeActionKind::CancelCompaction => {}
                 },
             ));
         }

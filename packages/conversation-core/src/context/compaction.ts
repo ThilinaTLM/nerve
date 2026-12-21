@@ -114,6 +114,7 @@ export interface RunCompactionInput extends ProjectionOptions {
   headers?: Record<string, string>;
   reasoningLevel?: ThinkingLevel;
   signal?: AbortSignal;
+  sessionId?: string;
   settings?: CompactionSettings;
   /** Resolved auto-compaction settings; derive the manual thresholds when `settings` is absent. */
   autoSettings?: AutoCompactionSettings;
@@ -140,6 +141,7 @@ export async function runCompaction(
     headers: input.headers,
     thinkingLevel: input.reasoningLevel,
     signal: input.signal,
+    sessionId: input.sessionId,
     onProgress: input.onProgress,
   });
   if (!summary.ok) throw summary.error;

@@ -1,5 +1,6 @@
 //! The completion popup at the caret: `/commands` at the start of the
-//! prompt (run at once, nothing is sent) and `@` mentions of files, folders,
+//! prompt (only when the owner enables them; run at once, nothing is sent)
+//! and `@` mentions of files, folders,
 //! pull requests, issues, skills, tools, agents and launches, searched on the
 //! workbench channel (`completion.search`) and inserted as plain `@…` text.
 
@@ -8,15 +9,16 @@ use std::time::Duration;
 
 use gpui::{
     Anchor, AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point,
-    prelude::FluentBuilder, px, rems,
+    StatefulInteractiveElement, Styled, anchored, deferred, div, point, prelude::FluentBuilder, px,
+    rems,
 };
 use nerve_client::contracts::CompletionSearchParams;
 use nerve_client::contracts::operations::CompletionSearch;
 use nerve_ui::prelude::*;
 
-use super::Composer;
-use crate::composer::completion::{Row, TokenKind, parse_slash, slash_rows, token_at};
+use super::{PromptEditor, PromptEditorEvent};
+use crate::composer::completion::{Row, TokenKind, arrange_mentions, parse_slash, token_at};
+use crate::composer::settings::{escape, skill_kind};
 
 const DEBOUNCE: Duration = Duration::from_millis(90);
 const LIMIT: u64 = 21;
@@ -47,27 +49,15 @@ fn kind_icon(kind: &str) -> IconName {
     }
 }
 
-fn kind_group(kind: &str) -> &'static str {
-    match kind {
-        "file" | "directory" => "Files",
-        "pull_request" => "Pull requests",
-        "issue" => "Issues",
-        "skill" => "Skills",
-        "tool" => "Tools",
-        "agent_profile" | "subagent" => "Agents",
-        "launch" | "launch_definition" => "Launches",
-        _ => "Results",
-    }
-}
-
-impl Composer {
+impl PromptEditor {
     /// Opens, updates or closes the popup for the token at the caret.
     pub(super) fn update_completion(&mut self, cx: &mut Context<Self>) {
         let (text, cursor) = {
             let input = self.input.read(cx);
             (input.text().to_string(), input.cursor_offset())
         };
-        let token = token_at(&text, cursor);
+        let token = token_at(&text, cursor)
+            .filter(|t| t.kind == TokenKind::Mention || self.slash.is_some());
         let Some(token) = token.filter(|t| self.completion_dismissed != Some(t.range.start)) else {
             if self.completion.take().is_some() {
                 self.input
@@ -122,29 +112,18 @@ impl Composer {
     }
 
     fn slash_rows(&self, query: &str, cx: &gpui::App) -> Vec<Row> {
-        let state = self.state.read(cx);
-        let commands: Vec<(String, Option<String>)> = state
-            .slash
-            .iter()
-            .map(|item| (item.label.clone(), item.detail.clone()))
-            .collect();
-        let project = self.project_id(cx).unwrap_or_default();
-        let profiles: Vec<(String, String)> = state
-            .profiles(&project)
-            .iter()
-            .filter(|p| p.usable_by_lead && p.applicable && p.error.is_none())
-            .map(|p| (p.name.clone(), p.label.clone()))
-            .collect();
-        let running = self.store.read(cx).is_busy(cx);
-        slash_rows(&commands, &profiles, running, query)
+        self.slash
+            .as_ref()
+            .map_or_else(Vec::new, |rows| rows(query, cx))
     }
 
     /// Searches after a short pause; a newer query replaces the pending one.
     fn search_mentions(&mut self, query: String, cx: &mut Context<Self>) {
-        let Some(project_id) = self.project_id(cx) else {
+        let context = self.context(cx);
+        let Some(project_id) = context.project_id else {
             return;
         };
-        let conversation_id = self.conversation_id().map(str::to_string);
+        let conversation_id = context.conversation_id;
         let workbench = self.store.read(cx).workbench.clone();
         self.completion_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(DEBOUNCE).await;
@@ -163,27 +142,24 @@ impl Composer {
                 popup.loading = false;
                 match result {
                     Ok(result) => {
-                        popup.rows = result
+                        let rows = result
                             .items
                             .into_iter()
-                            .map(|item| {
-                                let kind = item.kind.to_string();
-                                Row {
-                                    label: item
-                                        .display_label
-                                        .clone()
-                                        .unwrap_or_else(|| item.label.clone()),
-                                    detail: item.detail.clone(),
-                                    apply: item.apply.clone().unwrap_or_else(|| item.label.clone()),
-                                    group: Some(kind_group(&kind).to_string()),
-                                    available: item.available != Some(false),
-                                    reason: item.unavailable_reason.clone(),
-                                    kind,
-                                }
+                            .map(|item| Row {
+                                label: item
+                                    .display_label
+                                    .clone()
+                                    .unwrap_or_else(|| item.label.clone()),
+                                detail: item.detail.clone(),
+                                apply: item.apply.clone().unwrap_or_else(|| item.label.clone()),
+                                group: None,
+                                available: item.available != Some(false),
+                                off: item.enabled == Some(false),
+                                reason: item.unavailable_reason.clone(),
+                                kind: item.kind.to_string(),
                             })
                             .collect();
-                        // Usable rows first, as the web popup sorts them.
-                        popup.rows.sort_by_key(|r| !r.available);
+                        popup.rows = arrange_mentions(rows, query.is_empty());
                         popup.note = result
                             .sources
                             .iter()
@@ -198,15 +174,10 @@ impl Composer {
         }));
     }
 
-    pub(super) fn completion_navigate(
-        &mut self,
-        key: NavKey,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn completion_navigate(&mut self, key: NavKey, cx: &mut Context<Self>) {
         let Some(popup) = self.completion.as_mut() else {
             if key == NavKey::Enter {
-                self.send(window, cx);
+                self.request_submit(cx);
             }
             return;
         };
@@ -220,7 +191,7 @@ impl Composer {
                     let start = popup.range.start;
                     self.close_completion(Some(start), cx);
                     if key == NavKey::Enter {
-                        self.send(window, cx);
+                        self.request_submit(cx);
                     }
                     return;
                 }
@@ -235,7 +206,35 @@ impl Composer {
             }
             _ => {}
         }
+        self.scroll_completion_to_selected();
         cx.notify();
+    }
+
+    /// Scrolls the selected row (and its group label, for a group's first
+    /// row) into view; the list's children are labels and rows in order.
+    fn scroll_completion_to_selected(&self) {
+        let Some(popup) = self.completion.as_ref() else {
+            return;
+        };
+        let mut child = 0;
+        let mut last_group: Option<&String> = None;
+        for (ix, row) in popup.rows.iter().enumerate() {
+            if row.group.is_some() && row.group.as_ref() != last_group {
+                child += 1;
+                last_group = row.group.as_ref();
+            }
+            if ix == popup.selected {
+                let first_in_group = ix == 0 || popup.rows[ix - 1].group != row.group;
+                let target = if first_in_group && child > 0 {
+                    child - 1
+                } else {
+                    child
+                };
+                self.completion_scroll.scroll_to_item(target);
+                return;
+            }
+            child += 1;
+        }
     }
 
     fn close_completion(&mut self, dismissed_at: Option<usize>, cx: &mut Context<Self>) {
@@ -265,7 +264,7 @@ impl Composer {
                 // Slash commands run at once; nothing is sent to the agent.
                 self.input.update(cx, |i, cx| i.clear(cx));
                 if let Some(command) = parse_slash(&row.apply) {
-                    self.run_slash(command, cx);
+                    cx.emit(PromptEditorEvent::Slash(command));
                 }
             }
             TokenKind::Mention => {
@@ -289,16 +288,53 @@ impl Composer {
                 if keep_open {
                     self.update_completion(cx);
                 }
+                if row.kind == "skill" {
+                    self.enable_mentioned_skill(&row.apply, cx);
+                }
             }
         }
         cx.notify();
     }
 
-    pub(super) fn render_completion(
-        &mut self,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    /// A skill mentioned from the popup is turned on for this conversation
+    /// (or draft) when it is off, as the web's "Enable & insert".
+    fn enable_mentioned_skill(&mut self, apply: &str, cx: &mut Context<Self>) {
+        let context = self.context(cx);
+        let (Some(target), Some(state)) = (context.target, context.state) else {
+            return;
+        };
+        let name = apply.trim_start_matches('@').trim_start_matches("skill:");
+        let project = context.project_id.unwrap_or_default();
+        let state_entity = state;
+        let state = state_entity.read(cx);
+        let Some(skill) = state
+            .skills(&project)
+            .iter()
+            .find(|s| s.name == name)
+            .cloned()
+        else {
+            return;
+        };
+        let Some(view) = state.view(&target) else {
+            return;
+        };
+        let source = skill.source.to_string();
+        let kind = skill_kind(&source);
+        if view.resolution.skill_enabled(kind, &skill.name) {
+            return;
+        }
+        let pointer = format!("/skills/{}/{}", escape(kind), escape(&skill.name));
+        if let Some(profile) = view.resolution.locked_by(&pointer) {
+            cx.emit(PromptEditorEvent::Error(format!(
+                "{} stays off: the {profile} profile requires it.",
+                skill.name
+            )));
+            return;
+        }
+        state_entity.update(cx, |s, cx| s.set_skill(&target, &skill, true, cx));
+    }
+
+    pub(super) fn render_completion(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let popup = self.completion.as_ref()?;
         let caret = self.input.read(cx).caret_bounds()?;
         let c = cx.theme().colors.clone();
@@ -306,12 +342,21 @@ impl Composer {
             TokenKind::Slash => Some("Runs now — nothing is sent to the agent".to_string()),
             TokenKind::Mention => popup.note.clone(),
         };
-        let mut list = v_flex().gap_px();
+        let mut list = v_flex()
+            .id("completion-list")
+            .max_h(rems(18.))
+            .overflow_y_scroll()
+            .track_scroll(&self.completion_scroll);
         let mut last_group: Option<String> = None;
         for (ix, row) in popup.rows.iter().enumerate() {
             if row.group != last_group {
                 if let Some(group) = &row.group {
-                    list = list.child(GroupLabel::new(group.clone()));
+                    list = list.child(
+                        h_flex()
+                            .h(rems(1.5))
+                            .flex_none()
+                            .child(GroupLabel::new(group.clone()).dense()),
+                    );
                 }
                 last_group = row.group.clone();
             }
@@ -321,7 +366,8 @@ impl Composer {
                     .id(("completion-row", ix))
                     .gap_2()
                     .px_2()
-                    .h(ControlSize::Small.height())
+                    .h(ControlSize::Medium.height())
+                    .flex_none()
                     .rounded_md()
                     .when(selected, |el| el.bg(c.ghost.selected))
                     .hover(|el| el.bg(c.ghost.hover))
@@ -354,6 +400,10 @@ impl Composer {
                             row.reason
                                 .clone()
                                 .filter(|_| !row.available)
+                                .or_else(|| {
+                                    (row.off && row.kind == "skill")
+                                        .then(|| "Off · turns on when mentioned".to_string())
+                                })
                                 .or_else(|| row.detail.clone())
                                 .map(|d| {
                                     Label::new(d)
@@ -371,7 +421,6 @@ impl Composer {
         let panel = v_flex()
             .id("completion-popup")
             .w(rems(26.))
-            .max_h(rems(20.))
             .p_1()
             .rounded_lg()
             .border_1()
@@ -379,21 +428,10 @@ impl Composer {
             .bg(c.surface.elevated)
             .shadow_lg()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_completion(None, cx)))
-            .child(
-                div()
-                    .relative()
-                    .child(
-                        div()
-                            .id("completion-list")
-                            .overflow_y_scroll()
-                            .track_scroll(&self.completion_scroll)
-                            .child(list),
-                    )
-                    .child(Scrollbar::new(
-                        "completion-scrollbar",
-                        self.completion_scroll.clone(),
-                    )),
-            )
+            .child(div().relative().child(list).child(Scrollbar::new(
+                "completion-scrollbar",
+                self.completion_scroll.clone(),
+            )))
             .when(empty, |el| {
                 el.child(
                     div().px_2().py_1p5().child(

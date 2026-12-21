@@ -55,7 +55,7 @@ References are under `packages/workbench-app/src/lib/presentation/` unless state
 - Mermaid diagrams (rendered as a code block with a "Diagram" label), math, and the history/branch tree overlay.
 - Daemon, protocol or schema changes. Contract work is limited to exporting existing operations and types to the native client.
 - Read aloud: [Native read aloud](native-read-aloud.md).
-- The file viewer, and text selection in rendered text (so no "Copy selection" yet): [Native file viewer and text selection](native-file-viewer.md).
+- The file viewer, and text selection in rendered text (so no "Copy selection" yet): [Native file viewer and text selection](native-file-viewer/README.md).
 
 ## Decisions
 
@@ -73,7 +73,7 @@ References are under `packages/workbench-app/src/lib/presentation/` unless state
 | Animation containment | Anything that animates continuously (spinners, shimmer, caret) runs in its own small view, so a frame tick doesn't re-render the transcript. Zed does the same (`GeneratingSpinnerElement`).                                       |
 | Transcript actions    | Full parity in this milestone: the tool call details dialog, and Fork, Edit message and Rewind in the transcript menu                                                                                                              |
 | Read aloud            | A follow-up: [Native read aloud](native-read-aloud.md). The assistant message actions leave room for it.                                                                                                                           |
-| Local file links      | Open with the system's default app until the follow-up file viewer ([Native file viewer](native-file-viewer.md)) takes them over.                                                                                                  |
+| Local file links      | Open with the system's default app until the follow-up file viewer ([Native file viewer](native-file-viewer/README.md)) takes them over.                                                                                           |
 | Delivery              | All work packages on `feat/desktop-gpui-improvements`, one commit per finished package. PoCs come before uncertain designs.                                                                                                        |
 
 ## Design
@@ -244,7 +244,7 @@ pub enum RowChange { Splice { range: Range<usize>, count: usize }, Updated(usize
   - Updates: appending re-parses only from the split. The split moves forward when a blank line outside a fence arrives.
   - Changing the source in any way other than appending re-parses everything.
 - **Coverage:** GFM headings, paragraphs, nested ordered/unordered/task lists with hanging indents, nested quotes, rules, inline code, strong/emphasis/strikethrough, links and autolinks, hard breaks, images (alt text in a frame), and tables. Tables render as a real grid with a header row and zebra striping, and scroll horizontally when wide.
-- **Links:** URLs open in the browser (`cx.open_url`). Local paths and `file://` links (recognised as the web does with `parseLocalFileHref`) open with the system's default app for now. The [file viewer follow-up](native-file-viewer.md) routes them to an in-app tab at the linked line.
+- **Links:** URLs open in the browser (`cx.open_url`). Local paths and `file://` links (recognised as the web does with `parseLocalFileHref`) open with the system's default app for now. The [file viewer follow-up](native-file-viewer/README.md) routes them to an in-app tab at the linked line.
 - **`CodeBlock` (nerve-ui):**
   - A language label, and a Copy button that changes to a check and "Copied" for 1.5 s.
   - Long lines scroll horizontally.
@@ -256,7 +256,7 @@ pub enum RowChange { Splice { range: Range<usize>, count: usize }, Updated(usize
   - The last, still-open block of a streaming doc is not highlighted.
   - Theme: a `syntax` section in `nerve-ui` `theme.rs`, mirroring `ui-kit/src/lib/highlighting/syntax-theme.ts`.
   - Helpers: `highlight(code, lang)` and `language_for_path(path)` are public, so tool views reuse them.
-- **Selection:** text selection inside Markdown is part of the [file viewer follow-up](native-file-viewer.md). `MarkdownDoc` keeps source offsets on its blocks, so selection can be added later without a rewrite.
+- **Selection:** text selection inside Markdown is part of the [file viewer follow-up](native-file-viewer/README.md). `MarkdownDoc` keeps source offsets on its blocks, so selection can be added later without a rewrite.
 
 ### Tool views
 
@@ -354,7 +354,7 @@ flowchart LR
   WP6 --> WP7[WP7 Polish, a11y, QA]
 ```
 
-WP1–WP3 don't depend on the row model and start together with WP0. WP1's transcript part (`scroll.rs`) waits for WP0's module split. The [read aloud](native-read-aloud.md) and [file viewer](native-file-viewer.md) follow-ups build on WP1, WP3 and WP5.
+WP1–WP3 don't depend on the row model and start together with WP0. WP1's transcript part (`scroll.rs`) waits for WP0's module split. The [read aloud](native-read-aloud.md) and [file viewer](native-file-viewer/README.md) follow-ups build on WP1, WP3 and WP5.
 
 ### WP0: Foundation and measurement
 
@@ -533,4 +533,4 @@ While streaming, the transcript renders 20–31 times per second; that is the da
 ## Resolved questions
 
 - **Details dialog, Fork, Edit message and Rewind:** in this milestone (WP4, WP6).
-- **Read aloud, the file viewer and text selection:** moved to follow-up proposals ([Native read aloud](native-read-aloud.md), [Native file viewer and text selection](native-file-viewer.md)). They need audio and selection groundwork of their own, and transcript parity doesn't depend on them.
+- **Read aloud, the file viewer and text selection:** moved to follow-up proposals ([Native read aloud](native-read-aloud.md), [Native file viewer and text selection](native-file-viewer/README.md)). They need audio and selection groundwork of their own, and transcript parity doesn't depend on them.

@@ -46,6 +46,11 @@ import {
   githubPrSchema,
   githubPrSnapshotSchema,
 } from "../src/domains/git/git.js";
+import {
+  filesystemFileQuerySchema,
+  filesystemFileResponseSchema,
+  filesystemFileSaveRequestSchema,
+} from "../src/domains/filesystem/filesystem.js";
 import { filesystemProjectChangedEventSchema } from "../src/domains/filesystem/events.js";
 import { statusResponseSchema } from "../src/domains/status/status.js";
 import { toolCallSchema } from "../src/domains/core/tool-call.js";
@@ -121,6 +126,7 @@ const operations = [
   "conversation.retryResponse",
   "conversation.cancelCompaction",
   "asyncBash.cancel",
+  "asyncBash.logs",
   "completion.slash.list",
   // Tool cards and transcript actions
   "toolCall.getDetails",
@@ -277,6 +283,10 @@ const named: Record<string, z.ZodType> = {
   GithubPrFileDiff: githubPrFileDiffResponseSchema,
   GithubPrSnapshot: githubPrSnapshotSchema,
   Activity: activitySchema,
+  // `GET`/`PUT /api/filesystem/file` (the file tab)
+  FilesystemFileQuery: filesystemFileQuerySchema,
+  FilesystemFileResponse: filesystemFileResponseSchema,
+  FilesystemFileSaveRequest: filesystemFileSaveRequestSchema,
   // `GET /api/client-config`'s `status` (the status bar's daemon popover)
   StatusResponse: statusResponseSchema,
   // Tool results: `StoredToolResult` is the envelope of a stored result

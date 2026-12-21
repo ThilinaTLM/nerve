@@ -13,10 +13,28 @@ use crate::style::{ControlSize, Elevation, IconSize, StyledExt, TextRole};
 
 type MenuHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
+/// A menu item's selected state: a checkbox (independent toggles) or a radio
+/// option (one choice of a group). Both draw the design system's check glyph
+/// in the leading slot and tint the selected row, as pickers do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuCheck {
+    Checkbox(bool),
+    Radio(bool),
+}
+
+impl MenuCheck {
+    pub fn is_checked(self) -> bool {
+        match self {
+            MenuCheck::Checkbox(checked) | MenuCheck::Radio(checked) => checked,
+        }
+    }
+}
+
 pub enum MenuEntry {
     Item {
         label: SharedString,
         icon: Option<IconName>,
+        check: Option<MenuCheck>,
         disabled: bool,
         destructive: bool,
         /// A key hint shown at the end of the row (not bound by the menu).
@@ -35,6 +53,7 @@ impl MenuEntry {
         MenuEntry::Item {
             label: label.into(),
             icon: None,
+            check: None,
             disabled: false,
             destructive: false,
             shortcut: None,
@@ -45,6 +64,23 @@ impl MenuEntry {
     pub fn icon(mut self, name: IconName) -> Self {
         if let MenuEntry::Item { icon, .. } = &mut self {
             *icon = Some(name);
+        }
+        self
+    }
+
+    /// Marks the item as a checkbox, drawn with a check circle and the
+    /// selected row tint.
+    pub fn checked(mut self, checked: bool) -> Self {
+        if let MenuEntry::Item { check, .. } = &mut self {
+            *check = Some(MenuCheck::Checkbox(checked));
+        }
+        self
+    }
+
+    /// Marks the item as one option of a radio group.
+    pub fn radio(mut self, selected: bool) -> Self {
+        if let MenuEntry::Item { check, .. } = &mut self {
+            *check = Some(MenuCheck::Radio(selected));
         }
         self
     }
@@ -199,6 +235,7 @@ impl RenderOnce for ContextMenu {
                 MenuEntry::Item {
                     label,
                     icon,
+                    check,
                     disabled,
                     destructive,
                     shortcut,
@@ -213,14 +250,49 @@ impl RenderOnce for ContextMenu {
                         TextColor::Default
                     };
                     let handle = (!disabled).then(|| next_handle.next()).flatten();
+                    let role = match check {
+                        Some(MenuCheck::Checkbox(_)) => Role::MenuItemCheckBox,
+                        Some(MenuCheck::Radio(_)) => Role::MenuItemRadio,
+                        None => Role::MenuItem,
+                    };
+                    let is_checked = check.map(MenuCheck::is_checked);
+                    let glyph = match (check, icon) {
+                        (Some(check), _) => {
+                            let (icon, color) = match (check.is_checked(), disabled) {
+                                (true, false) => (IconName::CircleCheck, TextColor::Accent),
+                                (true, true) => (IconName::CircleCheck, TextColor::Disabled),
+                                (false, true) => (IconName::Circle, TextColor::Disabled),
+                                (false, false) => (IconName::Circle, TextColor::Muted),
+                            };
+                            Some(
+                                Icon::new(icon)
+                                    .size(IconSize::Medium)
+                                    .color(color)
+                                    .into_any_element(),
+                            )
+                        }
+                        (None, Some(icon)) => Some(
+                            Icon::new(icon)
+                                .size(IconSize::Small)
+                                .color(if destructive || disabled {
+                                    color
+                                } else {
+                                    TextColor::Muted
+                                })
+                                .into_any_element(),
+                        ),
+                        (None, None) => None,
+                    };
                     ButtonLike::new(
                         SharedString::from(format!("{}-{ix}", self.id)),
                         label.clone(),
                     )
                     .when_some(handle, |b, handle| b.track_focus(&handle))
-                    .role(Role::MenuItem)
+                    .role(role)
                     .size(ControlSize::Medium)
                     .when(destructive, |b| b.style(ButtonStyle::GhostDestructive))
+                    .selected(is_checked.unwrap_or(false) && !disabled)
+                    .when_some(is_checked, |b, checked| b.toggled(checked))
                     .full_width()
                     .disabled(disabled)
                     .on_click(move |_, window, cx| {
@@ -234,15 +306,7 @@ impl RenderOnce for ContextMenu {
                             .h_flex()
                             .w_full()
                             .gap_2()
-                            .when_some(icon, |el, icon| {
-                                el.child(Icon::new(icon).size(IconSize::Small).color(
-                                    if destructive || disabled {
-                                        color
-                                    } else {
-                                        TextColor::Muted
-                                    },
-                                ))
-                            })
+                            .children(glyph)
                             .child(Label::new(label).color(color))
                             .when_some(shortcut, |el, hint| {
                                 el.child(div().flex_1().min_w(rems(1.))).child(

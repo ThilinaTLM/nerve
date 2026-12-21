@@ -55,3 +55,23 @@ fn commands_list_running_first_then_five_latest_settled() {
         .collect();
     assert_eq!(ids, ["run", "done6", "done5", "done4", "done3", "done2"]);
 }
+
+#[test]
+fn background_commands_and_sub_agent_work_are_stoppable() {
+    use crate::store::has_stoppable_work;
+    let running = bash(
+        "run",
+        AsyncBashStatus::Running,
+        "2026-01-01T00:00:00Z",
+        None,
+    );
+    let done = bash(
+        "done",
+        AsyncBashStatus::Completed,
+        "2026-01-01T00:00:00Z",
+        Some("2026-01-01T00:00:01Z"),
+    );
+    assert!(!has_stoppable_work(&[], &[]));
+    assert!(!has_stoppable_work(std::slice::from_ref(&done), &[]));
+    assert!(has_stoppable_work(&[running], &[]));
+}

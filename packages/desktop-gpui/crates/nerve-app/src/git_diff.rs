@@ -38,6 +38,16 @@ impl GitDiffTab {
         )
     }
 
+    /// The file's path in the project: the repository's path, then the
+    /// file's.
+    pub fn project_path(&self) -> String {
+        if self.repo == "." || self.repo.is_empty() {
+            self.path.clone()
+        } else {
+            format!("{}/{}", self.repo.trim_end_matches('/'), self.path)
+        }
+    }
+
     pub fn file_name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or(&self.path)
     }
@@ -73,11 +83,14 @@ impl GitDiffPane {
         cx: &mut Context<Self>,
     ) -> Self {
         let view = cx.new(|cx| DiffView::new(format!("git-diff-{}", tab.id()), cx));
+        view.update(cx, |view, cx| view.set_can_open_file(true, cx));
         let git = store.read(cx).git.clone();
         let subscriptions = vec![
-            cx.subscribe(&view, |this, _, event: &DiffViewEvent, cx| {
-                let DiffViewEvent::Retry = event;
-                this.load(cx);
+            cx.subscribe(&view, |this, _, event: &DiffViewEvent, cx| match event {
+                DiffViewEvent::Retry => this.load(cx),
+                DiffViewEvent::OpenFile { line } => {
+                    crate::files::open::open_path(&this.tab.project_path(), Some(*line), cx)
+                }
             }),
             cx.subscribe(&git, |this, _, event: &GitEvent, cx| {
                 let GitEvent::Changed { project_id } = event;

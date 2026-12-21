@@ -294,17 +294,13 @@ impl PullRequestPane {
                 .iter()
                 .map(|&option| {
                     let pane = pane.clone();
-                    let entry = MenuEntry::item(option.label(), move |_, cx| {
+                    MenuEntry::item(option.label(), move |_, cx| {
                         let _ = pane.update(cx, |this, cx| {
                             this.method = Some(option);
                             cx.notify();
                         });
-                    });
-                    if Some(option) == method {
-                        entry.icon(IconName::Check)
-                    } else {
-                        entry
-                    }
+                    })
+                    .radio(Some(option) == method)
                 })
                 .collect();
             if can_bypass {

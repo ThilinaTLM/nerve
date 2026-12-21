@@ -291,6 +291,7 @@ impl Preview {
             dismiss: plain(|this, _| this.open = None),
             toggle_folded: plain(|this, _| this.show_folded = !this.show_folded),
             open_agent: log("open"),
+            open_command: log("open command"),
             stop_command: log("stop"),
             send: log("send"),
             draft: log("draft"),

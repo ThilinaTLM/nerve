@@ -25,8 +25,9 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, DragMoveEvent, ElementId, FocusHandle,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window, canvas, deferred, div, prelude::FluentBuilder, px,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder,
+    px,
 };
 
 use super::button::Disclosure;
@@ -376,6 +377,7 @@ impl RenderOnce for PanelSections {
             }
         });
 
+        let mut dividers = Vec::new();
         for (index, section) in self.sections.into_iter().enumerate() {
             let spec = &sizing[index];
             let open = is_open(spec, &layout);
@@ -398,23 +400,33 @@ impl RenderOnce for PanelSections {
                         section.id
                     )))
                 };
-                let toggle_header = toggle.clone();
-                let toggle_chevron = toggle;
+                let group = SharedString::from(format!("{scope}-{}-header", section.id));
+                let name = if section.title.is_empty() {
+                    section.id.clone()
+                } else {
+                    section.title.clone()
+                };
+                let focus = colors.border.focused;
+                // The header is the control, as the web's section button:
+                // the chevron is a bare icon that brightens on hover.
                 h_flex()
                     .id(key("header"))
                     .flex_none()
                     .h(px(spec.header_px))
                     .px_2()
-                    .gap_1()
+                    .gap_1p5()
                     .when(section.collapsible, |el| {
-                        el.cursor_pointer()
-                            .on_click(move |_, window, cx| toggle_header(window, cx))
-                            .child(Disclosure::new(key("chevron"), open).on_click(
-                                move |_, window, cx| {
-                                    cx.stop_propagation();
-                                    toggle_chevron(window, cx);
-                                },
-                            ))
+                        el.group(group.clone())
+                            .role(Role::Button)
+                            .aria_label(name)
+                            .aria_expanded(open)
+                            .tab_index(0)
+                            .border_1()
+                            .border_color(gpui::transparent_black())
+                            .focus_visible(move |st| st.border_color(focus))
+                            .cursor_pointer()
+                            .on_click(move |_, window, cx| toggle(window, cx))
+                            .child(Disclosure::new(open).group(group))
                     })
                     .child(Label::new(section.title.clone()).weight(gpui::FontWeight::MEDIUM))
                     .children(
@@ -449,8 +461,9 @@ impl RenderOnce for PanelSections {
                     .overflow_hidden()
                     .children(header)
                     .when(show_body, |el| {
+                        // A flex column, so a `flex_1()` body fills it.
                         el.child(
-                            div()
+                            v_flex()
                                 .flex_1()
                                 .min_h_0()
                                 .overflow_hidden()
@@ -460,9 +473,14 @@ impl RenderOnce for PanelSections {
             );
 
             if index + 1 < n {
-                root = root.child(divider(
+                // The line's slot in the flow; the line and its grab area
+                // are drawn over the sections after the loop.
+                root = root.child(div().flex_none().w_full().h(px(DIVIDER_PX)));
+                let top = shown[..=index].iter().sum::<f32>() + index as f32 * DIVIDER_PX;
+                dividers.push(divider(
                     &scope,
                     index,
+                    top,
                     &sizing,
                     &layout,
                     &state,
@@ -475,7 +493,10 @@ impl RenderOnce for PanelSections {
                 ));
             }
         }
-        root
+        // Painted after every section so a grab area overlaps the sections
+        // on both sides, yet in the normal paint order, so popovers (which
+        // are deferred) stay above the lines.
+        root.children(dividers)
     }
 }
 
@@ -487,6 +508,7 @@ fn dividers_px(n: usize) -> f32 {
 fn divider(
     scope: &SharedString,
     index: usize,
+    top: f32,
     sizing: &[SectionSizing],
     layout: &SectionsLayout,
     state: &gpui::Entity<State>,
@@ -496,7 +518,7 @@ fn divider(
     window: &mut Window,
     cx: &mut App,
     colors: &crate::theme::Colors,
-) -> impl IntoElement {
+) -> AnyElement {
     let active = is_divider_draggable(sizing, layout, index);
     let handle = state.read(cx).dividers.get(index).cloned();
     let dragged = state.read(cx).dragging == Some(index);
@@ -518,11 +540,11 @@ fn divider(
         }
     };
 
-    let grab = div()
+    div()
         .id(ElementId::from(group.clone()))
         .group(group.clone())
         .absolute()
-        .top(px(-(DIVIDER_GRAB_PX - DIVIDER_PX) / 2.))
+        .top(px(top - (DIVIDER_GRAB_PX - DIVIDER_PX) / 2.))
         .left_0()
         .w_full()
         .h(px(DIVIDER_GRAB_PX))
@@ -568,11 +590,6 @@ fn divider(
                 .h(px(DIVIDER_PX))
                 .bg(line)
                 .when(active, |el| el.group_hover(group, move |s| s.bg(hover))),
-        );
-    div()
-        .flex_none()
-        .relative()
-        .w_full()
-        .h(px(DIVIDER_PX))
-        .child(deferred(grab).with_priority(1))
+        )
+        .into_any_element()
 }

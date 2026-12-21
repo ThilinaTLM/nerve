@@ -135,19 +135,31 @@ impl PullRequestPane {
         let model = store.read(cx).prs.clone();
         let diff_view = cx.new(|cx| DiffView::new("pr-file-diff", cx));
         let subscriptions = vec![
-            cx.observe(&model, |_, _, cx| cx.notify()),
+            cx.observe(&model, |this, _, cx| {
+                this.sync_open_file(cx);
+                cx.notify()
+            }),
             cx.subscribe(&model, |this, _, event: &PrEvent, cx| {
                 let PrEvent::Changed { repo, numbers } = event;
                 if *repo == this.tab.repo && numbers.contains(&this.tab.number) {
                     this.reload(cx);
                 }
             }),
-            cx.subscribe(&diff_view, |this, _, event: &DiffViewEvent, cx| {
-                let DiffViewEvent::Retry = event;
-                if let Some(path) = this.selected_file.clone() {
-                    this.load_diff(&path, false, cx);
-                }
-            }),
+            cx.subscribe(
+                &diff_view,
+                |this, _, event: &DiffViewEvent, cx| match event {
+                    DiffViewEvent::Retry => {
+                        if let Some(path) = this.selected_file.clone() {
+                            this.load_diff(&path, false, cx);
+                        }
+                    }
+                    DiffViewEvent::OpenFile { line } => {
+                        if let Some(path) = this.checked_out_path(cx) {
+                            crate::files::open::open_path(&path, Some(*line), cx);
+                        }
+                    }
+                },
+            ),
         ];
         Self {
             tab,
@@ -339,6 +351,26 @@ impl PullRequestPane {
         });
     }
 
+    /// The selected file's path in the project when the PR's head branch is
+    /// checked out there (the diff is then what the working tree holds, give
+    /// or take local edits); `None` otherwise.
+    fn checked_out_path(&self, cx: &App) -> Option<String> {
+        let head = &self.core.data.as_ref()?.head_ref_name;
+        let (_, repo) = self.model.read(cx).checkout_of(&self.tab.repo, head, cx)?;
+        let file = self.selected_file.as_deref()?;
+        Some(match repo.relative_path.trim_end_matches('/') {
+            "." | "" => file.to_string(),
+            dir => format!("{dir}/{file}"),
+        })
+    }
+
+    /// Open file shows only for a PR whose head branch is checked out.
+    fn sync_open_file(&mut self, cx: &mut Context<Self>) {
+        let can_open = self.checked_out_path(cx).is_some();
+        self.diff_view
+            .update(cx, |view, cx| view.set_can_open_file(can_open, cx));
+    }
+
     /// One file's diff at the PR's current head.
     fn load_diff(&mut self, path: &str, silent: bool, cx: &mut Context<Self>) {
         let (Some(core), Some(file)) = (
@@ -392,6 +424,7 @@ impl PullRequestPane {
 
     /// Shows the selected file's diff state in the diff view.
     fn sync_diff(&mut self, cx: &mut Context<Self>) {
+        self.sync_open_file(cx);
         let Some(path) = self.selected_file.clone() else {
             return;
         };

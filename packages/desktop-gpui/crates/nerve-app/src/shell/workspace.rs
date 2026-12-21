@@ -18,6 +18,10 @@ use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
 use crate::actions::*;
 use crate::activity::Indicator;
+use crate::command_output::{self, CommandOutputPane};
+use crate::files::guard::{GuardChoice, GuardDialog};
+use crate::files::kind::{self, DisplayMode};
+use crate::files::pane::FilePane;
 use crate::git_diff::GitDiffPane;
 use crate::launch_output::{LaunchOutputPane, status::status_glyph};
 use crate::mermaid::{MermaidCanvas, OpenInTab};
@@ -29,13 +33,15 @@ use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
 use crate::shell::status_bar::StatusBar;
-use crate::store::{Connection, Store};
+use crate::store::{Connection, Store, StoreEvent};
 use crate::tabs::{DraftTab, Tab, TabKey};
 use crate::views::composer::Composer;
 use crate::views::launchpad::Launchpad;
 use crate::views::notifications::Notifications;
 use crate::views::pull_request::PullRequestPane;
 use crate::views::transcript::TranscriptView;
+
+mod links;
 
 /// A panel being dragged by its rail tab.
 #[derive(Clone)]
@@ -104,10 +110,17 @@ pub struct Workspace {
     thread_views: HashMap<String, Entity<TranscriptView>>,
     /// The output of the open launch tabs, by launch entry.
     launch_panes: HashMap<String, Entity<LaunchOutputPane>>,
+    /// The output of the open background command tabs, by command id.
+    command_panes: HashMap<String, Entity<CommandOutputPane>>,
     /// The open git diff tabs, by tab id.
     diff_panes: HashMap<String, Entity<GitDiffPane>>,
+    /// The open file tabs of every project, by tab id: a pane holds unsaved
+    /// text, so it outlives a switch to another project.
+    file_panes: HashMap<String, Entity<FilePane>>,
     /// The open pull request tabs, by tab id.
     pr_panes: HashMap<String, Entity<PullRequestPane>>,
+    /// Comparison tabs and file Changes (`links`).
+    links: links::Links,
     pub(super) composer: Entity<Composer>,
     /// The empty states: the launchpad, and a draft's hero.
     launchpad: Entity<Launchpad>,
@@ -156,6 +169,33 @@ impl Workspace {
         crate::views::transcript::install_menu_host(store.clone(), composer.downgrade(), cx);
         crate::views::composer::install_composer_host(composer.downgrade(), cx);
         crate::views::transcript::install_subagent_host(&store, cx);
+        crate::files::open::install_opener(&store, cx);
+        cx.subscribe_in(
+            &store,
+            window,
+            |this, _, event: &StoreEvent, window, cx| match event {
+                StoreEvent::FileOpened { key, line } => this.file_opened(key, *line, window, cx),
+                StoreEvent::CloseGuard(keys) => {
+                    this.ask_close(keys.clone(), Closing::Tabs, window, cx)
+                }
+                _ => {}
+            },
+        )
+        .detach();
+        {
+            let this = cx.weak_entity();
+            cx.set_global(QuitHook(this.clone()));
+            window.on_window_should_close(cx, move |window, cx| {
+                this.update(cx, |w, cx| w.allow_close(window, cx))
+                    .unwrap_or(true)
+            });
+            cx.observe_window_activation(window, |this, window, cx| {
+                if !window.is_window_active() {
+                    this.window_blurred(window, cx);
+                }
+            })
+            .detach();
+        }
         cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_thread_views(window, cx);
             if this.projects_open {
@@ -183,15 +223,18 @@ impl Workspace {
         };
         let focus_handle = cx.focus_handle();
         window.focus(&composer.focus_handle(cx), cx);
-        Self {
+        let mut this = Self {
             store,
             layout,
             panels,
             shown_panels: Vec::new(),
             thread_views: HashMap::new(),
             launch_panes: HashMap::new(),
+            command_panes: HashMap::new(),
             diff_panes: HashMap::new(),
+            file_panes: HashMap::new(),
             pr_panes: HashMap::new(),
+            links: links::Links::default(),
             composer,
             launchpad,
             menu: None,
@@ -204,7 +247,9 @@ impl Workspace {
             project_query: String::new(),
             notifications,
             status_bar,
-        }
+        };
+        this.watch_links(cx);
+        this
     }
 
     /// One `TranscriptView` per open tab, created lazily and dropped on close.
@@ -219,7 +264,10 @@ impl Workspace {
                 .or_insert_with(|| cx.new(|cx| TranscriptView::new(thread, window, cx)));
         }
         self.sync_launch_panes(cx);
+        self.sync_command_panes(cx);
         self.sync_diff_panes(cx);
+        self.sync_file_panes(window, cx);
+        self.sync_compare_panes(cx);
         self.sync_pr_panes(cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
@@ -265,6 +313,47 @@ impl Workspace {
         }
     }
 
+    /// One output pane per open command tab; only the active tab's keeps its
+    /// output live.
+    fn sync_command_panes(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let (open, active) = {
+            let tabs = &store.read(cx).tabs;
+            let open: Vec<_> = tabs
+                .items()
+                .iter()
+                .filter_map(|t| match t {
+                    Tab::Command(c) => Some(c.clone()),
+                    _ => None,
+                })
+                .collect();
+            let active = match tabs.active() {
+                Some(TabKey::Command(id)) => Some(id.clone()),
+                _ => None,
+            };
+            (open, active)
+        };
+        let ids: Vec<&str> = open.iter().map(|c| c.id.as_str()).collect();
+        self.command_panes
+            .retain(|id, _| ids.contains(&id.as_str()));
+        for tab in open {
+            if !self.command_panes.contains_key(&tab.id) {
+                let (conversation_id, command, bash_id) = (
+                    tab.conversation_id.clone(),
+                    tab.command.clone(),
+                    tab.id.clone(),
+                );
+                let store = store.clone();
+                let pane = cx
+                    .new(|cx| CommandOutputPane::new(conversation_id, bash_id, command, store, cx));
+                cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                self.command_panes.insert(tab.id.clone(), pane);
+            }
+            let is_active = active.as_deref() == Some(tab.id.as_str());
+            self.command_panes[&tab.id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
+    }
+
     /// One pane per open pull request tab; only the active tab's loads.
     fn sync_pr_panes(&mut self, cx: &mut Context<Self>) {
         let store = self.store.clone();
@@ -302,6 +391,191 @@ impl Workspace {
             }
             let is_active = active.as_ref() == Some(&(pr.repo.clone(), pr.number));
             self.pr_panes[&id].update(cx, |pane, cx| pane.set_active(is_active, cx));
+        }
+    }
+
+    /// One pane per open file tab. A pane outlives its project's selection
+    /// (it may hold unsaved text) and goes with its tab; only the active
+    /// tab's loads.
+    fn sync_file_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let (open, current, active) = {
+            let tabs = &store.read(cx).tabs;
+            let open: Vec<_> = tabs.all_files().cloned().collect();
+            let current: Vec<String> = tabs.files().map(|f| f.id()).collect();
+            let active = tabs.active_file().map(|f| f.id());
+            (open, current, active)
+        };
+        let ids: Vec<String> = open.iter().map(|f| f.id()).collect();
+        self.file_panes.retain(|id, _| ids.contains(id));
+        for file in open {
+            let id = file.id();
+            if !self.file_panes.contains_key(&id) && current.contains(&id) {
+                let store = store.clone();
+                let pane = cx.new(|cx| FilePane::new(file.clone(), store, window, cx));
+                cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                self.file_pane_added(&pane, &file, cx);
+                self.file_panes.insert(id.clone(), pane);
+            }
+        }
+        let was_empty = active.is_none();
+        for (id, pane) in &self.file_panes {
+            let is_active = active.as_deref() == Some(id.as_str());
+            pane.update(cx, |pane, cx| pane.set_active(is_active, window, cx));
+        }
+        if was_empty && store.read(cx).file_readout.is_some() {
+            store.update(cx, |s, cx| {
+                s.file_readout = None;
+                cx.notify();
+            });
+        }
+    }
+
+    /// A file tab was opened or re-opened: show the line, focus the editor.
+    fn file_opened(
+        &mut self,
+        key: &TabKey,
+        line: Option<u32>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sync_file_panes(window, cx);
+        let Some(pane) = self.file_panes.get(key.id()).cloned() else {
+            return;
+        };
+        pane.update(cx, |pane, cx| {
+            if let Some(line) = line {
+                pane.go_to_line(line, window, cx);
+            }
+            pane.focus(window, cx);
+        });
+    }
+
+    fn window_blurred(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for pane in self.file_panes.values() {
+            pane.update(cx, |pane, cx| pane.window_blurred(window, cx));
+        }
+    }
+
+    // ---------- closing with unsaved changes ----------
+
+    /// The window is closing: allowed when no file has unsaved changes;
+    /// otherwise the dialog asks first.
+    fn allow_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let keys = self.store.read(cx).dirty_file_keys();
+        if keys.is_empty() {
+            return true;
+        }
+        self.ask_close(keys, Closing::Quit, window, cx);
+        false
+    }
+
+    /// Closes `keys` (or quits) once the user has decided about each file
+    /// with unsaved changes: pending auto saves are flushed first, then a
+    /// dialog offers Save and close, Discard and Cancel.
+    fn ask_close(
+        &mut self,
+        keys: Vec<TabKey>,
+        closing: Closing,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panes = self.dirty_panes(&keys, cx);
+        let flushes: Vec<_> = panes
+            .iter()
+            .map(|p| p.update(cx, |p, cx| p.save_and_wait_if_auto(window, cx)))
+            .collect();
+        cx.spawn_in(window, async move |this, cx| {
+            for flush in flushes.into_iter().flatten() {
+                let _ = flush.await;
+            }
+            let _ = this.update_in(cx, |this, window, cx| {
+                let remaining: Vec<TabKey> = keys
+                    .iter()
+                    .filter(|k| this.store.read(cx).is_file_dirty(k))
+                    .cloned()
+                    .collect();
+                if remaining.is_empty() {
+                    this.finish_close(&keys, closing, cx);
+                } else {
+                    this.guard_dialog(keys, remaining, closing, window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn dirty_panes(&self, keys: &[TabKey], cx: &Context<Self>) -> Vec<Entity<FilePane>> {
+        keys.iter()
+            .filter_map(|k| self.file_panes.get(k.id()))
+            .filter(|p| p.read(cx).is_dirty(cx))
+            .cloned()
+            .collect()
+    }
+
+    fn guard_dialog(
+        &mut self,
+        keys: Vec<TabKey>,
+        dirty: Vec<TabKey>,
+        closing: Closing,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let names: Vec<SharedString> = dirty
+            .iter()
+            .filter_map(|k| self.file_panes.get(k.id()))
+            .map(|p| SharedString::from(p.read(cx).file_name().to_string()))
+            .collect();
+        let this = cx.weak_entity();
+        GuardDialog::open(
+            names,
+            closing == Closing::Quit,
+            move |choice, window, cx| {
+                let (keys, dirty) = (keys.clone(), dirty.clone());
+                let _ = this.update(cx, |this, cx| match choice {
+                    GuardChoice::Discard => this.finish_close(&keys, closing, cx),
+                    GuardChoice::Save => this.save_then_close(keys, dirty, closing, window, cx),
+                });
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Save and close: closes only when every save succeeded. A tab whose
+    /// save failed stays open, activated, with its notice.
+    fn save_then_close(
+        &mut self,
+        keys: Vec<TabKey>,
+        dirty: Vec<TabKey>,
+        closing: Closing,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let saves: Vec<_> = dirty
+            .iter()
+            .filter_map(|k| self.file_panes.get(k.id()).map(|p| (k.clone(), p.clone())))
+            .map(|(k, p)| (k, p.update(cx, |p, cx| p.save_and_wait(window, cx))))
+            .collect();
+        cx.spawn_in(window, async move |this, cx| {
+            let mut failed = None;
+            for (key, save) in saves {
+                if !save.await.unwrap_or(false) && failed.is_none() {
+                    failed = Some(key);
+                }
+            }
+            let _ = this.update(cx, |this, cx| match failed {
+                None => this.finish_close(&keys, closing, cx),
+                Some(key) => this.store.update(cx, |s, cx| s.activate_tab(&key, cx)),
+            });
+        })
+        .detach();
+    }
+
+    fn finish_close(&mut self, keys: &[TabKey], closing: Closing, cx: &mut Context<Self>) {
+        match closing {
+            Closing::Tabs => self.store.update(cx, |s, cx| s.close_tabs_now(keys, cx)),
+            Closing::Quit => cx.defer(|cx| cx.quit()),
         }
     }
 
@@ -729,6 +1003,7 @@ impl Workspace {
                         unsaved: false,
                         icon: None,
                         glyph: None,
+                        toggle: None,
                     }
                 }
                 Tab::Draft(draft) => CentreTab {
@@ -739,6 +1014,7 @@ impl Workspace {
                     unsaved: draft.has_text,
                     icon: None,
                     glyph: None,
+                    toggle: None,
                 },
                 Tab::Diagram(diagram) => CentreTab {
                     key: tab.key(),
@@ -748,6 +1024,7 @@ impl Workspace {
                     unsaved: false,
                     icon: Some(IconName::Network),
                     glyph: None,
+                    toggle: None,
                 },
                 Tab::GitDiff(diff) => CentreTab {
                     key: tab.key(),
@@ -757,7 +1034,60 @@ impl Workspace {
                     unsaved: false,
                     icon: Some(IconName::Diff),
                     glyph: None,
+                    toggle: None,
                 },
+                Tab::Compare(compare) => CentreTab {
+                    key: tab.key(),
+                    title: crate::files::compare::title(compare).into(),
+                    indicator: Indicator::Idle,
+                    tooltip: Some(compare.path.clone().into()),
+                    unsaved: false,
+                    icon: Some(IconName::Diff),
+                    glyph: None,
+                    toggle: None,
+                },
+                Tab::File(file) => {
+                    let pane = self.file_panes.get(&file.id());
+                    let mode = pane
+                        .and_then(|p| p.read(cx).display_mode())
+                        .or(file.display)
+                        .unwrap_or_else(|| kind::default_display_mode(&file.path, None, file.line));
+                    let has_rendered = pane.map_or_else(
+                        || kind::has_rendered_view(&file.path),
+                        |p| p.read(cx).supports_rendered(),
+                    );
+                    let toggle = has_rendered.then(|| TabToggle {
+                        icon: if mode == DisplayMode::Rendered {
+                            IconName::BookOpenText
+                        } else {
+                            IconName::Code2
+                        },
+                        label: if mode == DisplayMode::Rendered {
+                            "Show code"
+                        } else {
+                            "Show preview"
+                        }
+                        .into(),
+                    });
+                    let dirty = store.is_file_dirty(&tab.key());
+                    CentreTab {
+                        key: tab.key(),
+                        title: file.file_name().to_string().into(),
+                        indicator: Indicator::Idle,
+                        tooltip: Some(
+                            if dirty {
+                                format!("{} · Unsaved changes", file.path)
+                            } else {
+                                file.path.clone()
+                            }
+                            .into(),
+                        ),
+                        unsaved: dirty,
+                        icon: Some(IconName::FileText),
+                        glyph: None,
+                        toggle,
+                    }
+                }
                 Tab::PullRequest(pr) => {
                     let summary = store.prs.read(cx).pr(&pr.repo, pr.number);
                     CentreTab {
@@ -770,6 +1100,41 @@ impl Workspace {
                         unsaved: false,
                         icon: Some(IconName::GitPullRequest),
                         glyph: None,
+                        toggle: None,
+                    }
+                }
+                Tab::Command(command) => {
+                    let facts = self
+                        .command_panes
+                        .get(&command.id)
+                        .map(|p| p.read(cx).tab_facts());
+                    let title = facts.as_ref().map_or_else(
+                        || command_output::title(&command.command, &command.id).into(),
+                        |f| f.title.clone(),
+                    );
+                    let tooltip = facts.as_ref().map_or_else(
+                        || format!("Bash · {}", command.id).into(),
+                        |f| f.tooltip.clone(),
+                    );
+                    let status = facts.as_ref().and_then(|f| f.status);
+                    CentreTab {
+                        key: tab.key(),
+                        title,
+                        indicator: Indicator::Idle,
+                        tooltip: Some(tooltip),
+                        unsaved: false,
+                        icon: Some(IconName::Terminal),
+                        glyph: status
+                            .map(command_output::status::status_glyph)
+                            .or_else(|| {
+                                Some(
+                                    Icon::new(IconName::Terminal)
+                                        .size(IconSize::XSmall)
+                                        .color(TextColor::Muted)
+                                        .into_any_element(),
+                                )
+                            }),
+                        toggle: None,
                     }
                 }
                 Tab::LaunchOutput(launch) => {
@@ -792,6 +1157,7 @@ impl Workspace {
                                     .into_any_element(),
                             )
                         }),
+                        toggle: None,
                     }
                 }
             })
@@ -849,11 +1215,13 @@ impl Workspace {
             unsaved,
             icon,
             glyph,
+            toggle,
         } = tab;
         let slug = key.id().to_string();
         let close_key = key.clone();
         let open_key = key.clone();
         let middle_key = key.clone();
+        let toggle_key = key.clone();
         let drag = DraggedTab {
             key: key.clone(),
             title: title.clone(),
@@ -874,49 +1242,101 @@ impl Workspace {
             Some(glyph) => glyph,
             None => indicator.glyph(),
         };
-        TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
-            .selected(selected)
-            .glyph(glyph)
-            .marker(unsaved.then(|| {
-                // The web's `.draft-dot`: the draft holds unsent text.
+        let tab = TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
+            .selected(selected);
+        let tab = if unsaved {
+            // An unsaved file or draft shows an accent dot in the leading
+            // glyph slot, instead of the kind icon or the view toggle.
+            tab.glyph(
                 div()
                     .flex_none()
-                    .mr_1()
-                    .size(rems(0.32))
+                    .size(rems(0.5))
                     .rounded_full()
-                    .bg(c.text.accent)
-                    .into_any_element()
-            }))
-            .on_close(
-                SharedString::from(format!("tab-close-{slug}")),
-                format!("Close {title}"),
-                cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.store.update(cx, |s, cx| s.close_tab(&close_key, cx));
-                }),
+                    .bg(accent)
+                    .into_any_element(),
             )
-            .when_some(tooltip, |el, text| el.tooltip(Tooltip::text(text)))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.store.update(cx, |s, cx| s.activate_tab(&open_key, cx));
-                window.focus(&this.composer.focus_handle(cx), cx);
-            }))
-            .on_mouse_down(
-                MouseButton::Middle,
-                cx.listener(move |this, _, _, cx| {
-                    this.store.update(cx, |s, cx| s.close_tab(&middle_key, cx));
-                }),
-            )
-            .on_drag(drag, move |d, _, _, cx| {
-                cx.new(|_| DragPreview {
-                    icon: Some(drag_icon),
-                    title: d.title.clone(),
-                })
+        } else {
+            match toggle {
+                Some(toggle) => tab.glyph_button(
+                    SharedString::from(format!("tab-toggle-{slug}")),
+                    toggle.label.clone(),
+                    Icon::new(toggle.icon)
+                        .size(IconSize::XSmall)
+                        .color(TextColor::Muted),
+                    cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.toggle_file_display(&toggle_key, window, cx);
+                    }),
+                ),
+                None => tab.glyph(glyph),
+            }
+        };
+        tab.on_close(
+            SharedString::from(format!("tab-close-{slug}")),
+            format!("Close {title}"),
+            cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.store.update(cx, |s, cx| s.close_tab(&close_key, cx));
+            }),
+        )
+        .when_some(tooltip, |el, text| el.tooltip(Tooltip::text(text)))
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.store.update(cx, |s, cx| s.activate_tab(&open_key, cx));
+            match this.file_panes.get(open_key.id()) {
+                Some(pane) if matches!(open_key, TabKey::File(_)) => {
+                    pane.update(cx, |p, cx| p.focus(window, cx))
+                }
+                _ => window.focus(&this.composer.focus_handle(cx), cx),
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Middle,
+            cx.listener(move |this, _, _, cx| {
+                this.store.update(cx, |s, cx| s.close_tab(&middle_key, cx));
+            }),
+        )
+        .on_drag(drag, move |d, _, _, cx| {
+            cx.new(|_| DragPreview {
+                icon: Some(drag_icon),
+                title: d.title.clone(),
             })
-            .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
-            .on_drop(cx.listener(move |this, d: &DraggedTab, _, cx| {
-                this.store.update(cx, |s, cx| s.move_tab(&d.key, ix, cx));
-            }))
-            .into_any_element()
+        })
+        .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
+        .on_drop(cx.listener(move |this, d: &DraggedTab, _, cx| {
+            this.store.update(cx, |s, cx| s.move_tab(&d.key, ix, cx));
+        }))
+        .into_any_element()
+    }
+
+    /// Flips a file tab between its rendered and source views (the leading
+    /// icon of the tab). Runs in the pane when it has one, else saves the
+    /// choice for when the tab's project is next shown.
+    fn toggle_file_display(&mut self, key: &TabKey, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(pane) = self.file_panes.get(key.id()).cloned() {
+            pane.update(cx, |p, cx| p.toggle_display_mode(window, cx));
+            return;
+        }
+        let file = self
+            .store
+            .read(cx)
+            .tabs
+            .items()
+            .iter()
+            .find_map(|tab| match tab {
+                Tab::File(file) if TabKey::File(file.id()) == *key => Some(file.clone()),
+                _ => None,
+            });
+        let Some(file) = file else { return };
+        let mode = file
+            .display
+            .unwrap_or_else(|| kind::default_display_mode(&file.path, None, file.line));
+        let next = if mode == DisplayMode::Rendered {
+            DisplayMode::Source
+        } else {
+            DisplayMode::Rendered
+        };
+        self.store
+            .update(cx, |s, cx| s.set_file_display(key, next, cx));
     }
 
     /// Opens a new draft in the selected project, focused.
@@ -937,22 +1357,45 @@ impl Workspace {
             .active_launch_output()
             .and_then(|tab| self.launch_panes.get(&tab.id).cloned());
         let on_launch = store.tabs.active_launch_output().is_some();
+        let command = store
+            .tabs
+            .active_command()
+            .and_then(|tab| self.command_panes.get(&tab.id).cloned());
+        let on_command = store.tabs.active_command().is_some();
         let git_diff = store
             .tabs
             .active_git_diff()
             .and_then(|tab| self.diff_panes.get(&tab.id()).cloned());
         let on_git_diff = store.tabs.active_git_diff().is_some();
+        let file = store
+            .tabs
+            .active_file()
+            .and_then(|tab| self.file_panes.get(&tab.id()).cloned());
+        let on_file = store.tabs.active_file().is_some();
+        let on_compare = matches!(store.tabs.active(), Some(TabKey::Compare(_)));
+        let compare = match store.tabs.active() {
+            Some(key @ TabKey::Compare(_)) => self.links.compare_panes.get(key.id()).cloned(),
+            _ => None,
+        };
         let pull_request = store.tabs.active_pull_request().and_then(|(repo, number)| {
             self.pr_panes
                 .get(&crate::tabs::PullRequestTab { repo, number }.id())
                 .cloned()
         });
         let on_pull_request = store.tabs.active_pull_request().is_some();
-        let content = if let Some(pane) = pull_request {
+        let content = if let Some(pane) = file {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if on_file {
+            div().flex_1().into_any_element()
+        } else if let Some(pane) = compare {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(pane) = pull_request {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(pane) = git_diff {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(pane) = launch {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if let Some(pane) = command {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if let Some(diagram) = diagram {
             div()
@@ -983,8 +1426,14 @@ impl Workspace {
                 None => div().flex_1().into_any_element(),
             }
         };
-        let show_composer =
-            !no_tabs && !on_diagram && !on_launch && !on_git_diff && !on_pull_request;
+        let show_composer = !no_tabs
+            && !on_diagram
+            && !on_launch
+            && !on_command
+            && !on_git_diff
+            && !on_pull_request
+            && !on_file
+            && !on_compare;
         v_flex().flex_1().min_w_0().h_full().child(
             v_flex()
                 .flex_1()
@@ -1106,6 +1555,41 @@ impl Workspace {
     }
 }
 
+/// What a close guard ends in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Closing {
+    Tabs,
+    Quit,
+}
+
+/// How the Quit action reaches the workspace (and its close guard).
+pub struct QuitHook(gpui::WeakEntity<Workspace>);
+
+impl gpui::Global for QuitHook {}
+
+/// Quits, asking about unsaved files first. Deferred: the action runs while
+/// the window is being updated, so the window cannot be borrowed again yet.
+pub fn request_quit(cx: &mut App) {
+    cx.defer(|cx| {
+        let Some(workspace) = cx.try_global::<QuitHook>().map(|h| h.0.clone()) else {
+            return cx.quit();
+        };
+        let Some(window) = cx.windows().into_iter().next() else {
+            return cx.quit();
+        };
+        let allowed = window
+            .update(cx, |_, window, cx| {
+                workspace
+                    .update(cx, |w, cx| w.allow_close(window, cx))
+                    .unwrap_or(true)
+            })
+            .unwrap_or(true);
+        if allowed {
+            cx.quit();
+        }
+    });
+}
+
 /// Window width (rem) below which docks open as drawers: the web's compact
 /// tier (`max-width: 1023px`).
 const COMPACT_WIDTH_REM: f32 = 64.;
@@ -1125,6 +1609,15 @@ struct CentreTab {
     icon: Option<IconName>,
     /// Replaces the glyph (a launch's status).
     glyph: Option<AnyElement>,
+    /// A button in the glyph slot for a file tab with both a rendered and a
+    /// source view; the icon shows the current mode.
+    toggle: Option<TabToggle>,
+}
+
+struct TabToggle {
+    icon: IconName,
+    /// The action, for the tooltip and accessible name ("Show code").
+    label: SharedString,
 }
 
 fn draft_tooltip(store: &Store, draft: &DraftTab) -> String {

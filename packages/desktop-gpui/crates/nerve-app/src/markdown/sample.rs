@@ -119,7 +119,7 @@ pub fn run(mode: &str, theme: Option<ThemeId>, window_size: (f32, f32)) {
                     title: Some("Nerve".into()),
                     ..Default::default()
                 }),
-                app_id: Some("dev.nerve.gpui".into()),
+                app_id: Some(crate::desktop_identity::APP_ID.into()),
                 ..Default::default()
             },
             move |_, cx| cx.new(|cx| MarkdownSample::new(stream, cx)),

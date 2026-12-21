@@ -2,7 +2,7 @@
 //! per centre tab) and routing of live events. Views observe [`Store`] and
 //! [`Thread`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
 
 use futures::StreamExt;
@@ -48,7 +48,7 @@ use crate::git::GitWorkspace;
 use crate::github::PrModel;
 use crate::launches::LaunchModel;
 use crate::local_storage::LocalStorage;
-use crate::tabs::{DraftId, DraftTab, SavedTabs, TabKey, Tabs};
+use crate::tabs::{CommandTab, DraftId, DraftTab, SavedTabs, TabKey, Tabs};
 use crate::transcript::{RunContext, Transcript};
 
 /// The tab sessions' key in [`LocalStorage`].
@@ -120,6 +120,13 @@ pub struct Store {
     pub files: Entity<FilesModel>,
     /// The daemon's home, for HTTP (attachments, dictation).
     pub daemon: DaemonTarget,
+    /// Background commands seen in snapshots and notices, by id, for opening
+    /// their output tabs by id.
+    pub async_bash: HashMap<String, AsyncBash>,
+    /// File tabs with unsaved changes (see [`Store::close_tab`]).
+    dirty_files: HashSet<TabKey>,
+    /// The active file tab's cursor and format, for the status bar.
+    pub file_readout: Option<crate::files::pane::Readout>,
     _events: Task<()>,
     _workbench_events: Task<()>,
     _daemon: Option<Task<()>>,
@@ -142,6 +149,20 @@ pub enum StoreEvent {
     },
     AgentConfigurationChanged(AgentConfigurationChangedNotice),
     ConversationDefaultsChanged,
+    /// A file tab was opened or activated; `line` retargets it.
+    FileOpened {
+        key: TabKey,
+        line: Option<u32>,
+    },
+    /// Tabs with unsaved changes were asked to close; the workspace asks
+    /// the user, then calls [`Store::close_tabs_now`].
+    CloseGuard(Vec<TabKey>),
+    /// A conversation's background commands changed (a notice or a freshly
+    /// loaded snapshot).
+    AsyncBashChanged {
+        conversation_id: String,
+        async_bash: Vec<AsyncBash>,
+    },
     /// `completion.changed`, `agentProfiles.changed`, `transcription.changed`, …
     WorkbenchNotice {
         event_type: String,
@@ -292,6 +313,9 @@ impl Store {
             conversations: HashMap::new(),
             selected_project: None,
             tabs: Tabs::default(),
+            async_bash: HashMap::new(),
+            dirty_files: HashSet::new(),
+            file_readout: None,
             pending_tabs: LocalStorage::get(cx, TABS_KEY),
             threads: Vec::new(),
             agent_views: Default::default(),
@@ -609,10 +633,17 @@ impl Store {
                 let Some(notice) = parse::<ConversationAsyncBashNotice>(data) else {
                     return;
                 };
-                self.update_thread(&notice.conversation_id, cx, |t| {
-                    t.async_bash = notice.async_bash
+                let conversation_id = notice.conversation_id;
+                let async_bash = notice.async_bash;
+                for bash in &async_bash {
+                    self.async_bash.insert(bash.id.clone(), bash.clone());
+                }
+                self.update_thread(&conversation_id, cx, |t| t.async_bash = async_bash.clone());
+                self.sync_run(&conversation_id, cx);
+                cx.emit(StoreEvent::AsyncBashChanged {
+                    conversation_id,
+                    async_bash,
                 });
-                self.sync_run(&notice.conversation_id, cx);
             }
             t if t == ConversationCompactionNotice::TYPE => {
                 let Some(notice) = parse::<ConversationCompactionNotice>(data) else {
@@ -923,6 +954,86 @@ impl Store {
     /// Closes a tab; the neighbour to the right (else left) becomes active.
     /// A draft's text stays saved.
     pub fn close_tab(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        if self.dirty_files.contains(key) {
+            cx.emit(StoreEvent::CloseGuard(vec![key.clone()]));
+            return;
+        }
+        self.close_tab_now(key, cx);
+    }
+
+    #[allow(dead_code)] // Close others / Close all, once the tab menu has them
+    /// Closes several tabs, asking once for those with unsaved changes.
+    pub fn close_tabs(&mut self, keys: &[TabKey], cx: &mut Context<Self>) {
+        let (dirty, clean): (Vec<_>, Vec<_>) = keys
+            .iter()
+            .cloned()
+            .partition(|k| self.dirty_files.contains(k));
+        for key in &clean {
+            self.close_tab_now(key, cx);
+        }
+        if !dirty.is_empty() {
+            cx.emit(StoreEvent::CloseGuard(dirty));
+        }
+    }
+
+    /// Closes tabs without asking (the user decided, or they are clean).
+    pub fn close_tabs_now(&mut self, keys: &[TabKey], cx: &mut Context<Self>) {
+        for key in keys {
+            self.close_tab_now(key, cx);
+        }
+    }
+
+    pub fn is_file_dirty(&self, key: &TabKey) -> bool {
+        self.dirty_files.contains(key)
+    }
+
+    /// Records whether a file tab has unsaved changes.
+    pub fn set_file_dirty(&mut self, key: &TabKey, dirty: bool, cx: &mut Context<Self>) {
+        let changed = if dirty {
+            self.dirty_files.insert(key.clone())
+        } else {
+            self.dirty_files.remove(key)
+        };
+        if changed {
+            cx.notify();
+        }
+    }
+
+    /// File tabs with unsaved changes, in any project.
+    pub fn dirty_file_keys(&self) -> Vec<TabKey> {
+        self.dirty_files.iter().cloned().collect()
+    }
+
+    /// Opens a file of the selected project in a tab (at `line`), or
+    /// activates its tab.
+    pub fn open_file(&mut self, path: &str, line: Option<u32>, cx: &mut Context<Self>) {
+        let Some(project) = self.selected_project.clone() else {
+            return;
+        };
+        let file = crate::tabs::FileTab::new(project, path, line);
+        let key = TabKey::File(file.id());
+        self.tabs.open_file(file);
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.emit(StoreEvent::FileOpened { key, line });
+        cx.notify();
+    }
+
+    /// Stores the view a file tab was switched to.
+    pub fn set_file_display(
+        &mut self,
+        key: &TabKey,
+        display: crate::files::kind::DisplayMode,
+        cx: &mut Context<Self>,
+    ) {
+        if self.tabs.set_file_display(key, display) {
+            self.persist_tabs(cx);
+            cx.notify();
+        }
+    }
+
+    fn close_tab_now(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        self.dirty_files.remove(key);
         match key {
             TabKey::Conversation(id) => self.close_conversation(id, cx),
             TabKey::Draft(id) => {
@@ -935,7 +1046,10 @@ impl Store {
             }
             TabKey::Diagram(_)
             | TabKey::LaunchOutput(_)
+            | TabKey::Command(_)
             | TabKey::GitDiff(_)
+            | TabKey::File(_)
+            | TabKey::Compare(_)
             | TabKey::PullRequest(_) => {
                 if self.tabs.close(key).is_some() {
                     self.mark_active_seen();
@@ -1130,6 +1244,15 @@ impl Store {
         cx.notify();
     }
 
+    /// Opens the disk-against-draft comparison of an open file tab in a
+    /// centre tab, or activates it.
+    pub fn open_compare(&mut self, compare: crate::tabs::CompareTab, cx: &mut Context<Self>) {
+        self.tabs.open_compare(compare);
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.notify();
+    }
+
     /// Opens a launch run's output in a centre tab (one tab per launch
     /// entry: the saved launch, or the restart chain), showing that run, or
     /// activates the tab. A run the model does not know yet is read from the
@@ -1156,6 +1279,54 @@ impl Store {
             });
         })
         .detach();
+    }
+
+    /// Opens a background command's output tab, activating it, or falls back
+    /// to a launch of the same id (`openTaskFromNotice` on the web).
+    pub fn open_task(&mut self, id: &str, cx: &mut Context<Self>) {
+        let bash = self.async_bash.get(id).cloned().or_else(|| {
+            self.threads.iter().find_map(|thread| {
+                thread
+                    .read(cx)
+                    .async_bash
+                    .iter()
+                    .find(|b| b.id == id)
+                    .cloned()
+            })
+        });
+        let Some(bash) = bash else {
+            return self.open_launch_output(id, cx);
+        };
+        self.open_command(&bash, cx);
+    }
+
+    /// Opens a background command's output tab in its conversation's project
+    /// (unless already open) and activates it.
+    pub fn open_command(&mut self, bash: &AsyncBash, cx: &mut Context<Self>) {
+        self.async_bash.insert(bash.id.clone(), bash.clone());
+        if let Some(project_id) = self.project_of_conversation(&bash.conversation_id)
+            && self.selected_project.as_deref() != Some(project_id.as_str())
+        {
+            self.visit(&project_id, cx);
+            self.selected_project = Some(project_id.clone());
+            self.tabs.select_project(&project_id);
+            self.show_session(cx);
+        }
+        self.tabs.open_command(CommandTab {
+            id: bash.id.clone(),
+            conversation_id: bash.conversation_id.clone(),
+            command: bash.command.clone(),
+        });
+        self.mark_active_seen();
+        self.persist_tabs(cx);
+        cx.notify();
+    }
+
+    fn project_of_conversation(&self, conversation_id: &str) -> Option<String> {
+        self.conversations
+            .iter()
+            .find(|(_, list)| list.iter().any(|c| c.id == conversation_id))
+            .map(|(project, _)| project.clone())
     }
 
     /// [`Store::open_launch_output`] for a run already at hand.
@@ -1243,6 +1414,8 @@ impl Store {
             let _ = this.update(cx, |store, cx| {
                 let mut subscribe = false;
                 let status = store.summary(&id).map(|c| c.status);
+                let mut loaded_bash = None;
+                let thread_id = id.clone();
                 thread.update(cx, |t, cx| {
                     if t.generation != generation {
                         return;
@@ -1258,7 +1431,9 @@ impl Store {
                             t.load_timing = Some(timing);
                             t.transcript = transcript;
                             t.queue = snapshot.queue;
-                            t.async_bash = snapshot.async_bash;
+                            let async_bash = snapshot.async_bash;
+                            t.async_bash = async_bash.clone();
+                            loaded_bash = Some(async_bash);
                             t.children = snapshot.children;
                             t.working_directory = snapshot.config.working_directory;
                             t.compaction = snapshot.compaction;
@@ -1272,6 +1447,18 @@ impl Store {
                     }
                     cx.notify();
                 });
+                if let Some(async_bash) = loaded_bash {
+                    store
+                        .async_bash
+                        .retain(|_, b| b.conversation_id != thread_id);
+                    for bash in &async_bash {
+                        store.async_bash.insert(bash.id.clone(), bash.clone());
+                    }
+                    cx.emit(StoreEvent::AsyncBashChanged {
+                        conversation_id: thread_id.clone(),
+                        async_bash,
+                    });
+                }
                 if subscribe {
                     store.subscribe(cx);
                 }
@@ -1315,7 +1502,10 @@ impl Store {
             Some(
                 TabKey::Diagram(_)
                 | TabKey::LaunchOutput(_)
+                | TabKey::Command(_)
                 | TabKey::GitDiff(_)
+                | TabKey::File(_)
+                | TabKey::Compare(_)
                 | TabKey::PullRequest(_),
             )
             | None => return false,
@@ -1839,6 +2029,42 @@ impl Store {
                 )
             })
     }
+
+    /// Whether Stop has anything to stop on the conversation on screen: its
+    /// own turn, its running background commands, or a sub-agent's work. An
+    /// idle conversation waiting on those still wakes when they report back
+    /// (the web's `hasStoppableWork`).
+    pub fn has_stoppable_work(&self, cx: &gpui::App) -> bool {
+        if self.is_busy(cx) {
+            return true;
+        }
+        let Some(thread) = self
+            .viewed_conversation()
+            .and_then(|id| self.thread_for(id, cx))
+        else {
+            return false;
+        };
+        let thread = thread.read(cx);
+        has_stoppable_work(&thread.async_bash, &thread.children)
+    }
+}
+
+/// Running background commands or sub-agents still at work (running,
+/// waiting, or idle on their own background work).
+pub fn has_stoppable_work(
+    async_bash: &[nerve_client::contracts::AsyncBash],
+    children: &[ConversationSummary],
+) -> bool {
+    async_bash
+        .iter()
+        .any(|c| c.status == nerve_client::contracts::AsyncBashStatus::Running)
+        || children.iter().any(|c| {
+            c.pending_work
+                || matches!(
+                    c.status,
+                    ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting
+                )
+        })
 }
 
 /// An open conversation's transcript and stream cursor.

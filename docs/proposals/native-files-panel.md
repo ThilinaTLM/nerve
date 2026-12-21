@@ -70,7 +70,7 @@ The GPUI client has one working side panel, Conversations. Files (left dock) and
 - A commit flow. Neither the web panel nor the daemon can commit; commits stay with the agent and the terminal.
 - Branches, stashes, worktrees, sync and pull requests in the Git panel. They follow later, as in the web `GitPanel.svelte`.
 - Dragging files out to the OS file manager. gpui 0.3.0 has no API for it.
-- The file viewer and diff view. Opening files and diffs depends on [Native file viewer](native-file-viewer.md); until it lands, both open in the system's default app.
+- The file viewer and diff view. Opening files and diffs depends on [Native file viewer](native-file-viewer/README.md); until it lands, both open in the system's default app.
 - Database changes.
 
 ## Design
@@ -179,7 +179,7 @@ The model is pure Rust with no GPUI dependency and is unit-tested, like `nerve-a
   - Stage, unstage and discard on a file, a folder, a section or the selection. Discard asks for confirmation.
   - Dragging from Unstaged to Staged stages, and the reverse unstages.
   - The same mention, copy-path and reveal actions as Files.
-- **Open:** a file opens its diff once [Native file viewer](native-file-viewer.md) has a diff tab, and opens in the default app until then.
+- **Open:** a file opens its diff once [Native file viewer](native-file-viewer/README.md) has a diff tab, and opens in the default app until then.
 
 ### Icons
 
@@ -218,7 +218,7 @@ No daemon or database changes, except possibly Open question 1.
    - Global filter, folder folding, agent overlay, undo.
 8. **WP7 Launches:** move the launches list onto the tree, with launches as branches and their processes and logs as children.
 
-WP3 to WP5 build on WP1 and WP2. WP5 can run in parallel with WP4 once WP2 is done. Opening files and diffs in tabs comes with [Native file viewer](native-file-viewer.md).
+WP3 to WP5 build on WP1 and WP2. WP5 can run in parallel with WP4 once WP2 is done. Opening files and diffs in tabs comes with [Native file viewer](native-file-viewer/README.md).
 
 ## Acceptance
 

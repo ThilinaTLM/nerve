@@ -4,50 +4,38 @@
 //! above it, queued prompts, slash commands and `@` mention completion.
 
 mod chips;
-mod completions;
 mod edit;
 mod island;
 mod pickers;
 
 pub use self::edit::EditTarget;
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui::{
-    App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable, HighlightStyle,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render,
-    ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, div,
-    prelude::FluentBuilder, px, rems,
+    App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, PathPromptOptions, Render, StatefulInteractiveElement,
+    Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, px, rems,
 };
-use nerve_client::DaemonTarget;
-use nerve_ui::Atom;
-use nerve_ui::components::tree::DraggedTreeItems;
-
-use crate::git_ui::pr_card::DraggedPullRequest;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 
 pub(crate) use self::chips::{island_frame, latest_segment, stop_button};
-use self::completions::CompletionPopup;
 pub(crate) use self::island::{
     AgentEntry, AgentState, CommandEntry, HeaderActions, HeaderLayout, HeaderModel, Section,
     SuggestionEntry, render_header,
 };
 use self::pickers::Pickers;
 use crate::agent_view::ComposerControls;
-use crate::composer::completion::{
-    SlashCommand, highlight_ranges, parse_slash, path_reference, quote_ranges,
-};
+use crate::composer::completion::{SlashCommand, parse_slash, slash_rows};
 use crate::composer::drafts;
-use crate::composer::mentions::{MentionKind, recognize_mentions};
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
-use crate::files::FilePath;
 use crate::store::{Connection, Store, StoreEvent};
 use crate::tabs::TabKey;
+use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent};
 use crate::views::transcript::LatestLink;
-use crate::voice::VoiceRecorder;
 
 /// The floating panel that is open, if any.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,38 +50,18 @@ enum Panel {
     Activity(Section),
 }
 
-enum Voice {
-    Idle,
-    Recording {
-        recorder: VoiceRecorder,
-        /// Re-renders the level meter; also sends once the recording stops.
-        _tick: Task<()>,
-        send_after: bool,
-    },
-    Transcribing {
-        _task: Task<()>,
-    },
-}
-
 pub struct Composer {
     store: Entity<Store>,
     state: Entity<ComposerState>,
-    input: Entity<TextArea>,
+    /// The editor (`views/prompt_editor`) with its dictation, completion and drops.
+    editor: Entity<PromptEditor>,
+    /// What the editor's completion works from, kept current by `sync_target`.
+    context: Rc<RefCell<PromptContext>>,
     pickers: Pickers,
     panel: Option<Panel>,
-    completion: Option<CompletionPopup>,
-    /// Token start the user dismissed with Escape; stays closed until it changes.
-    completion_dismissed: Option<usize>,
-    completion_task: Option<Task<()>>,
-    completion_scroll: ScrollHandle,
-    input_scroll: ScrollHandle,
-    voice: Voice,
-    /// Attachments being uploaded.
-    uploading: usize,
     error: Option<String>,
     target: Option<Target>,
     was_busy: bool,
-    daemon: DaemonTarget,
     /// The active transcript's "Jump to latest" state, set by the workspace.
     latest: Option<(Entity<LatestLink>, Subscription)>,
     /// The "Jump to latest" segment is rendered (shown, or sliding out).
@@ -110,25 +78,57 @@ pub struct Composer {
 
 impl Composer {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let daemon = store.read(cx).daemon.clone();
         let state = cx.new(|cx| ComposerState::new(store.clone(), cx));
-        let input = cx.new(|cx| {
-            let mut input = TextArea::new(cx)
-                .placeholder("Ask the local Nerve agent")
-                .submit_on_enter(true);
-            input.set_atom_recognizer(Rc::new(mention_atoms), cx);
-            input
+        let context = Rc::new(RefCell::new(PromptContext {
+            state: Some(state.clone()),
+            ..Default::default()
+        }));
+        let editor = cx.new(|cx| {
+            let provider = context.clone();
+            let slash_state = state.clone();
+            let slash_store = store.clone();
+            let slash_context = context.clone();
+            PromptEditor::new(
+                store.clone(),
+                "Ask the local Nerve agent",
+                Rc::new(move |_| provider.borrow().clone()),
+                cx,
+            )
+            .with_slash_commands(Rc::new(move |query, cx| {
+                let state = slash_state.read(cx);
+                let commands: Vec<(String, Option<String>)> = state
+                    .slash
+                    .iter()
+                    .map(|item| (item.label.clone(), item.detail.clone()))
+                    .collect();
+                let project = slash_context
+                    .borrow()
+                    .project_id
+                    .clone()
+                    .unwrap_or_default();
+                let profiles: Vec<(String, String)> = state
+                    .profiles(&project)
+                    .iter()
+                    .filter(|p| p.usable_by_lead && p.applicable && p.error.is_none())
+                    .map(|p| (p.name.clone(), p.label.clone()))
+                    .collect();
+                // `/abort` whenever Stop would show.
+                let running = slash_store.read(cx).has_stoppable_work(cx);
+                slash_rows(&commands, &profiles, running, query)
+            }))
         });
         let pickers = Pickers::new(cx.entity().downgrade(), window, cx);
         let mut subscriptions = vec![
-            cx.subscribe_in(&input, window, Self::on_input_event),
+            cx.subscribe(&editor, Self::on_editor_event),
+            // Voice and upload state show in the toolbar.
+            cx.observe(&editor, |_, _, cx| cx.notify()),
             cx.observe(&store, |this, _, cx| this.sync_target(cx)),
             cx.subscribe(&store, |this, _, event, cx| {
                 // A draft's first message went out; its text is spent.
                 if let StoreEvent::DraftSent { conversation_id } = event
                     && this.target == Some(Target::Conversation(conversation_id.clone()))
                 {
-                    this.input.update(cx, |input, cx| input.clear(cx));
+                    this.editor.update(cx, |editor, cx| editor.clear(cx));
                 }
             }),
             cx.observe_in(&state, window, |this, _, window, cx| {
@@ -146,20 +146,13 @@ impl Composer {
         let mut this = Self {
             store,
             state,
-            input,
+            editor,
+            context,
             pickers,
             panel: None,
-            completion: None,
-            completion_dismissed: None,
-            completion_task: None,
-            completion_scroll: ScrollHandle::new(),
-            input_scroll: ScrollHandle::new(),
-            voice: Voice::Idle,
-            uploading: 0,
             error: None,
             target: None,
             was_busy: false,
-            daemon,
             latest: None,
             latest_mounted: false,
             stop_mounted: false,
@@ -231,7 +224,10 @@ impl Composer {
             Some(
                 TabKey::Diagram(_)
                 | TabKey::LaunchOutput(_)
+                | TabKey::Command(_)
                 | TabKey::GitDiff(_)
+                | TabKey::File(_)
+                | TabKey::Compare(_)
                 | TabKey::PullRequest(_),
             )
             | None => None,
@@ -239,20 +235,29 @@ impl Composer {
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
         let project = self.project_id(cx);
+        let conversation = match &target {
+            Some(Target::Conversation(id)) => Some(id.clone()),
+            _ => None,
+        };
+        *self.context.borrow_mut() = PromptContext {
+            project_id: project.clone(),
+            conversation_id: conversation,
+            target: target.clone(),
+            state: Some(self.state.clone()),
+        };
         if target != self.target {
             self.target = target.clone();
             // An edit belongs to its conversation's tab.
             self.edit = None;
             self.panel = None;
-            self.completion = None;
             self.error = None;
             // Each conversation and draft keeps its own unsent text.
             let text = target
                 .as_ref()
                 .and_then(|t| drafts::load(t, cx))
                 .unwrap_or_default();
-            self.input
-                .update(cx, |input, cx| input.load_document(text, cx));
+            self.editor
+                .update(cx, |editor, cx| editor.load_document(text, cx));
         }
         // A finished turn can change what is worth suggesting (git state).
         if self.was_busy && !busy {
@@ -274,20 +279,19 @@ impl Composer {
         cx.notify();
     }
 
-    fn on_input_event(
+    fn on_editor_event(
         &mut self,
-        _: &Entity<TextArea>,
-        event: &TextAreaEvent,
-        window: &mut Window,
+        _: Entity<PromptEditor>,
+        event: &PromptEditorEvent,
         cx: &mut Context<Self>,
     ) {
         match event {
-            TextAreaEvent::Submit => self.send(window, cx),
-            TextAreaEvent::Changed => {
+            PromptEditorEvent::Submit => self.submit(cx),
+            PromptEditorEvent::Changed => {
                 if let Some(target) = self.target.clone()
                     && self.edit.is_none()
                 {
-                    let text = self.input.read(cx).text().to_string();
+                    let text = self.editor.read(cx).text(cx).to_string();
                     drafts::save(&target, &text, cx);
                     if let Target::Draft { id, .. } = &target {
                         let has_text = !text.trim().is_empty();
@@ -295,38 +299,14 @@ impl Composer {
                             .update(cx, |s, cx| s.set_draft_has_text(id, has_text, cx));
                     }
                 }
-                self.update_highlights(cx);
-                self.update_completion(cx);
                 cx.notify();
             }
-            TextAreaEvent::CursorMoved => self.update_completion(cx),
-            TextAreaEvent::Navigate(key) => self.completion_navigate(*key, window, cx),
-            TextAreaEvent::PasteImage { bytes, format } => {
-                let mime = format!("image/{}", format!("{format:?}").to_lowercase());
-                self.upload(None, mime, bytes.clone(), cx);
+            PromptEditorEvent::Slash(command) => self.run_slash(command.clone(), cx),
+            PromptEditorEvent::Error(text) => {
+                self.error = Some(text.clone());
+                cx.notify();
             }
-            TextAreaEvent::DropPaths(paths) => self.insert_paths(paths, cx),
         }
-    }
-
-    fn update_highlights(&mut self, cx: &mut Context<Self>) {
-        let c = cx.theme().colors.clone();
-        let style = HighlightStyle {
-            color: Some(c.text.accent),
-            background_color: Some(c.info.background),
-            ..Default::default()
-        };
-        // Quotes as in the web editor: muted text on the hover tint.
-        let quote = HighlightStyle {
-            color: Some(c.text.muted),
-            background_color: Some(c.ghost.hover),
-            ..Default::default()
-        };
-        let text = self.input.read(cx).text();
-        let mut highlights: Vec<_> = quote_ranges(text).into_iter().map(|r| (r, quote)).collect();
-        highlights.extend(highlight_ranges(text).into_iter().map(|r| (r, style)));
-        self.input
-            .update(cx, |input, cx| input.set_highlights(highlights, cx));
     }
 
     // --- availability --------------------------------------------------------
@@ -391,18 +371,11 @@ impl Composer {
 
     // --- actions -------------------------------------------------------------
 
-    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Voice::Recording { send_after, .. } = &mut self.voice {
-            // Enter while dictating: transcribe, then send.
-            *send_after = true;
-            self.stop_recording(cx);
-            return;
-        }
-        let _ = window;
-        if self.completion.is_some() {
-            return self.completion_navigate(NavKey::Enter, window, cx);
-        }
-        self.submit(cx);
+    /// The Send button (and Enter): while dictating the editor transcribes
+    /// first, then reports `Submit`.
+    fn send(&mut self, cx: &mut Context<Self>) {
+        self.editor
+            .update(cx, |editor, cx| editor.request_submit(cx));
     }
 
     /// Sends the composer text, or runs it as a slash command.
@@ -410,13 +383,13 @@ impl Composer {
         if self.submit_edit(cx) {
             return;
         }
-        let text = self.input.read(cx).text().trim().to_string();
+        let text = self.editor.read(cx).text(cx).trim().to_string();
         if text.is_empty() || !self.controls(cx).send {
             return;
         }
         if let Some(command) = parse_slash(&text) {
             self.run_slash(command, cx);
-            self.input.update(cx, |input, cx| input.clear(cx));
+            self.editor.update(cx, |editor, cx| editor.clear(cx));
             return;
         }
         let (launch, from_draft) = match &self.target {
@@ -433,7 +406,7 @@ impl Composer {
             // A draft keeps its text until its conversation exists (the store
             // says so with `DraftSent`), so a failed create loses nothing.
             if !from_draft {
-                self.input.update(cx, |input, cx| input.clear(cx));
+                self.editor.update(cx, |editor, cx| editor.clear(cx));
             }
         }
     }
@@ -480,13 +453,14 @@ impl Composer {
 
     /// Replaces the composer text (e.g. "Edit" on a queued prompt).
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.input.update(cx, |input, cx| input.set_text(text, cx));
-        window.focus(&self.input.focus_handle(cx), cx);
+        self.editor
+            .update(cx, |editor, cx| editor.set_text(text, cx));
+        window.focus(&self.editor.focus_handle(cx), cx);
     }
 
     /// Appends `text` as a new paragraph (suggestion drafts, quotes).
     pub fn append_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let current = self.input.read(cx).text().trim_end().to_string();
+        let current = self.editor.read(cx).text(cx).trim_end().to_string();
         let next = if current.is_empty() {
             text.to_string()
         } else {
@@ -502,7 +476,7 @@ impl Composer {
         if quoted.is_empty() {
             return;
         }
-        let current = self.input.read(cx).text().trim_end().to_string();
+        let current = self.editor.read(cx).text(cx).trim_end().to_string();
         let prefix = if current.is_empty() {
             String::new()
         } else {
@@ -528,183 +502,15 @@ impl Composer {
         .detach();
     }
 
-    /// Inserts `@<path> ` at the cursor, a project-relative path or an
-    /// absolute one, which the mention recognizer turns into a chip. A
-    /// folder ends in `/`, as completion inserts it.
+    /// Inserts `@<path> ` at the cursor (see [`PromptEditor::insert_mention`]).
     pub fn insert_mention(&mut self, path: &str, is_dir: bool, cx: &mut Context<Self>) {
-        let path = if is_dir && !path.ends_with('/') {
-            format!("{path}/")
-        } else {
-            path.to_string()
-        };
-        self.insert_reference(&format!("{} ", path_reference(&path)), cx);
+        self.editor
+            .update(cx, |editor, cx| editor.insert_mention(path, is_dir, cx));
     }
 
-    /// Mentions the project files dragged here from the Files panel.
-    fn mention_dropped(&mut self, items: &DraggedTreeItems<FilePath>, cx: &mut Context<Self>) {
-        let files = self.store.read(cx).files.clone();
-        let mentions: Vec<(String, bool)> = items
-            .items
-            .iter()
-            .map(|key| {
-                let is_dir = files
-                    .read(cx)
-                    .cache()
-                    .and_then(|c| c.entry(key.as_str()))
-                    .is_some_and(|e| e.is_dir());
-                (key.as_str().to_string(), is_dir)
-            })
-            .collect();
-        for (path, is_dir) in mentions {
-            self.insert_mention(&path, is_dir, cx);
-        }
-    }
-
-    /// The daemon is local, so files are referenced where they are.
     fn insert_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
-        let text: String = paths
-            .iter()
-            .map(|p| format!("{} ", path_reference(&p.to_string_lossy())))
-            .collect();
-        self.insert_reference(&text, cx);
-    }
-
-    fn insert_reference(&mut self, text: &str, cx: &mut Context<Self>) {
-        self.input.update(cx, |input, cx| {
-            let before = &input.text()[..input.cursor_offset()];
-            let pad = if before.is_empty() || before.ends_with(char::is_whitespace) {
-                ""
-            } else {
-                " "
-            };
-            input.insert_at_cursor(&format!("{pad}{text}"), cx);
-        });
-    }
-
-    /// Pasted images have no file: save them through the daemon.
-    fn upload(
-        &mut self,
-        name: Option<String>,
-        mime: String,
-        bytes: Vec<u8>,
-        cx: &mut Context<Self>,
-    ) {
-        let daemon = self.daemon.clone();
-        self.uploading += 1;
-        cx.notify();
-        let task = cx.background_executor().spawn(async move {
-            nerve_client::upload_attachment(&daemon, name.as_deref(), &mime, &bytes)
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.uploading -= 1;
-                match result {
-                    Ok(path) => {
-                        let text = format!("{} ", path_reference(&path.to_string_lossy()));
-                        this.insert_reference(&text, cx);
-                    }
-                    Err(e) => this.error = Some(format!("Could not attach the image: {e:#}")),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    // --- voice ---------------------------------------------------------------
-
-    fn toggle_recording(&mut self, cx: &mut Context<Self>) {
-        match self.voice {
-            Voice::Idle => self.start_recording(cx),
-            Voice::Recording { .. } => self.stop_recording(cx),
-            Voice::Transcribing { .. } => self.voice = Voice::Idle,
-        }
-        cx.notify();
-    }
-
-    fn start_recording(&mut self, cx: &mut Context<Self>) {
-        match VoiceRecorder::start() {
-            Ok(recorder) => {
-                let tick = cx.spawn(async move |this, cx| {
-                    loop {
-                        cx.background_executor()
-                            .timer(Duration::from_millis(120))
-                            .await;
-                        let capped = this
-                            .update(cx, |this, cx| {
-                                cx.notify();
-                                matches!(&this.voice, Voice::Recording { recorder, .. } if recorder.is_capped())
-                            })
-                            .unwrap_or(true);
-                        if capped {
-                            let _ = this.update(cx, |this, cx| this.stop_recording(cx));
-                            break;
-                        }
-                    }
-                });
-                self.voice = Voice::Recording {
-                    recorder,
-                    _tick: tick,
-                    send_after: false,
-                };
-                self.error = None;
-            }
-            Err(e) => self.error = Some(format!("Could not start the microphone: {e:#}")),
-        }
-    }
-
-    fn cancel_recording(&mut self, cx: &mut Context<Self>) {
-        if let Voice::Recording { recorder, .. } = std::mem::replace(&mut self.voice, Voice::Idle) {
-            recorder.cancel();
-        }
-        self.voice = Voice::Idle;
-        cx.notify();
-    }
-
-    fn stop_recording(&mut self, cx: &mut Context<Self>) {
-        let Voice::Recording {
-            recorder,
-            send_after,
-            ..
-        } = std::mem::replace(&mut self.voice, Voice::Idle)
-        else {
-            return;
-        };
-        let recording = match recorder.stop() {
-            Ok(recording) => recording,
-            Err(e) => {
-                self.error = Some(format!("Recording failed: {e:#}"));
-                cx.notify();
-                return;
-            }
-        };
-        let daemon = self.daemon.clone();
-        let job = cx.background_executor().spawn(async move {
-            nerve_client::transcribe(&daemon, recording.wav, recording.duration)
-        });
-        let task = cx.spawn(async move |this, cx| {
-            let result = job.await;
-            let _ = this.update(cx, |this, cx| {
-                if !matches!(this.voice, Voice::Transcribing { .. }) {
-                    return; // cancelled
-                }
-                this.voice = Voice::Idle;
-                match result {
-                    Ok(text) if !text.trim().is_empty() => {
-                        this.insert_reference(&format!("{} ", text.trim()), cx);
-                        if send_after {
-                            this.submit(cx);
-                        }
-                    }
-                    Ok(_) => this.error = Some("Nothing was heard".into()),
-                    Err(e) => this.error = Some(format!("Dictation failed: {e}")),
-                }
-                cx.notify();
-            });
-        });
-        self.voice = Voice::Transcribing { _task: task };
-        cx.notify();
+        self.editor
+            .update(cx, |editor, cx| editor.insert_paths(paths, cx));
     }
 
     // --- panels --------------------------------------------------------------
@@ -716,7 +522,6 @@ impl Composer {
         }
         self.panel = Some(panel);
         self.show_folded = false;
-        self.completion = None;
         if panel == Panel::Context
             && let Some(id) = self.conversation_id().map(str::to_string)
         {
@@ -728,7 +533,7 @@ impl Composer {
 
     fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.panel = None;
-        window.focus(&self.input.focus_handle(cx), cx);
+        window.focus(&self.editor.focus_handle(cx), cx);
         cx.notify();
     }
 
@@ -743,7 +548,7 @@ impl Composer {
 
 impl Focusable for Composer {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.input.focus_handle(cx)
+        self.editor.focus_handle(cx)
     }
 }
 
@@ -753,7 +558,9 @@ impl Render for Composer {
         let store = self.store.read(cx);
         let busy = store.is_busy(cx);
         let connected = store.connection == Connection::Connected;
-        let stoppable = busy && self.conversation_id().is_some();
+        // Also while the conversation waits on sub-agents or background
+        // commands, as on the web.
+        let stoppable = self.conversation_id().is_some() && store.has_stoppable_work(cx);
         let stopping = self
             .conversation_id()
             .and_then(|id| store.thread_for(id, cx))
@@ -761,11 +568,12 @@ impl Render for Composer {
         let can_edit = self.can_edit(cx);
         let controls = self.controls(cx);
         let viewing_agent = self.store.read(cx).viewing_agent().is_some();
-        let input_empty = self.input.read(cx).is_empty();
-        let recording = matches!(self.voice, Voice::Recording { .. });
-        let transcribing = matches!(self.voice, Voice::Transcribing { .. });
-        let can_send =
-            controls.send && (!input_empty || recording) && !store.sending && !transcribing;
+        let recording = self.editor.read(cx).is_recording();
+        let transcribing = self.editor.read(cx).is_transcribing();
+        let uploading = self.editor.read(cx).uploading();
+        // As on the web, Send stays solid while the editor is empty; an
+        // empty prompt is simply not sent.
+        let can_send = controls.send && !store.sending && !transcribing;
         let store_error = store.error.clone();
         let pending_kind = self
             .conversation_id()
@@ -778,11 +586,10 @@ impl Render for Composer {
             .and_then(|t| self.state.read(cx).view(t))
             .and_then(|v| v.profile.as_deref())
             == Some("planning");
-        let focused = self.input.focus_handle(cx).contains_focused(window, cx);
         let placeholder = self.placeholder(cx);
-        self.input.update(cx, |input, cx| {
-            input.set_placeholder(placeholder, cx);
-            input.set_disabled(!controls.editor && connected, cx);
+        self.editor.update(cx, |editor, cx| {
+            editor.set_placeholder(placeholder, cx);
+            editor.set_disabled(!controls.editor && connected, cx);
         });
 
         // The card's edge says who the composer waits for.
@@ -791,12 +598,10 @@ impl Render for Composer {
             Some(_) => c.info.border,
             None if self.edit.is_some() => c.info.fg,
             None if planning => c.info.fg,
-            None if focused => c.text.accent,
+            // No focus ring: the caret shows where typing goes.
             None => c.border.default,
         };
         let error = self.error.clone().or(store_error);
-        let max_height =
-            (window.viewport_size().height * 0.4).min(rems(20.).to_pixels(window.rem_size()));
         let send_label = if self.edit.is_some() {
             "Send edited message"
         } else if recording {
@@ -821,7 +626,7 @@ impl Render for Composer {
             .px_1p5()
             .pb_1p5()
             .items_center()
-            .child(if self.uploading > 0 {
+            .child(if uploading > 0 {
                 // In place of the button, so the composer keeps its height.
                 div()
                     .id("composer-attaching")
@@ -862,7 +667,9 @@ impl Render for Composer {
             )
             .children(self.render_context_badge(window, cx))
             .child(divider())
-            .child(self.render_mic(controls.editor, cx))
+            .child(self.editor.update(cx, |editor, cx| {
+                editor.render_mic("composer-mic", ControlSize::Large, controls.editor, cx)
+            }))
             .children(self.render_stop(stoppable, stopping, cx))
             .child(
                 IconButton::new("composer-send", IconName::ArrowUp, send_label)
@@ -870,27 +677,11 @@ impl Render for Composer {
                     .size(ControlSize::Large)
                     .icon_size(IconSize::Large)
                     .disabled(!can_send)
-                    .on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| this.send(window, cx)),
-                    ),
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.send(cx))),
             );
 
         let header = self.render_header(controls.suggestions, window, cx);
-        let drop_target = c.drop_target;
-        let surface = v_flex()
-            .id("composer-surface")
-            // Rows dragged from the Files panel become mention chips.
-            .drag_over::<DraggedTreeItems<FilePath>>(move |style, _, _, _| style.bg(drop_target))
-            .on_drop(
-                cx.listener(|this, items: &DraggedTreeItems<FilePath>, _, cx| {
-                    this.mention_dropped(items, cx)
-                }),
-            )
-            // So are pull requests dragged from the Pull Requests panel.
-            .drag_over::<DraggedPullRequest>(move |style, _, _, _| style.bg(drop_target))
-            .on_drop(cx.listener(|this, pr: &DraggedPullRequest, _, cx| {
-                this.insert_reference(&format!("@{} ", pr.url), cx)
-            }))
+        let surface = PromptEditor::with_drops(v_flex().id("composer-surface"), &self.editor, cx)
             .w_full()
             .rounded_lg()
             .border_1()
@@ -901,40 +692,12 @@ impl Render for Composer {
             .child(
                 div()
                     .relative()
+                    // A sub-agent takes prompts only from its lead.
                     .child(
                         div()
-                            .id("composer-scroll")
-                            .px_3()
-                            .pt_2p5()
-                            .pb_1p5()
-                            // As in the web: about three lines tall when empty,
-                            // growing to 40% of the window (at most 20rem).
-                            .min_h(rems(5.75))
-                            .max_h(max_height)
-                            .cursor_text()
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                window.focus(&this.input.focus_handle(cx), cx)
-                            }))
-                            .overflow_y_scroll()
-                            .track_scroll(&self.input_scroll)
-                            .text_role(TextRole::Body)
-                            .text_color(c.text.default)
-                            // A sub-agent takes prompts only from its lead.
                             .when(viewing_agent, |el| el.opacity(0.5))
-                            .child(match self.render_dictation_chip(cx) {
-                                Some(chip) => h_flex()
-                                    .items_start()
-                                    .gap_1()
-                                    .child(chip)
-                                    .child(div().flex_1().min_w_0().child(self.input.clone()))
-                                    .into_any_element(),
-                                None => self.input.clone().into_any_element(),
-                            }),
+                            .child(self.editor.clone()),
                     )
-                    .child(Scrollbar::new(
-                        "composer-scrollbar",
-                        self.input_scroll.clone(),
-                    ))
                     .when(viewing_agent, |el| {
                         // The web's editor overlay: the way back, centred.
                         el.child(
@@ -1012,36 +775,7 @@ impl Render for Composer {
                             .child(surface),
                     ),
             )
-            .children(self.render_completion(window, cx))
     }
-}
-
-/// The composer's chips: recognised `@…` mentions, with the web's icons
-/// (files green, directories and images blue).
-fn mention_atoms(text: &str) -> Vec<Atom> {
-    recognize_mentions(text)
-        .into_iter()
-        .map(|m| {
-            let (icon, color) = match m.kind {
-                MentionKind::File => (IconName::File, TextColor::from(Tone::Success)),
-                MentionKind::Directory => (IconName::Folder, Tone::Info.into()),
-                MentionKind::Image => (IconName::Image, Tone::Info.into()),
-                MentionKind::PullRequest => (IconName::GitPullRequest, TextColor::Muted),
-                MentionKind::Issue => (IconName::CircleAlert, TextColor::Muted),
-                MentionKind::Skill => (IconName::Sparkles, TextColor::Muted),
-                MentionKind::Tool => (IconName::Wrench, TextColor::Muted),
-                MentionKind::AgentProfile => (IconName::Users, TextColor::Muted),
-                MentionKind::LaunchDefinition => (IconName::Terminal, TextColor::Muted),
-            };
-            Atom {
-                range: m.range,
-                label: m.label.into(),
-                icon,
-                icon_color: color,
-                title: Some(m.title.into()),
-            }
-        })
-        .collect()
 }
 
 /// Reaches the window's composer from other views (the Files panel's
@@ -1057,6 +791,13 @@ pub fn install_composer_host(composer: WeakEntity<Composer>, cx: &mut App) {
 }
 
 impl ComposerHost {
+    /// The composer's settings and catalogs, for other editors that enable
+    /// mentioned skills ([`PromptContext::state`]).
+    pub fn state(cx: &App) -> Option<Entity<ComposerState>> {
+        let host = cx.try_global::<ComposerHost>()?;
+        host.0.upgrade().map(|c| c.read(cx).state.clone())
+    }
+
     /// Mentions `path` in the active composer and focuses it. `false` when
     /// there is no composer.
     pub fn insert_mention(path: &str, is_dir: bool, window: &mut Window, cx: &mut App) -> bool {

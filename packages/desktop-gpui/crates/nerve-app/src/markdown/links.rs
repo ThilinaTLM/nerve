@@ -1,8 +1,5 @@
 //! Where a Markdown link goes: a URL opens in the browser, a local path or
-//! `file://` link in the system's default app (until the file viewer takes
-//! them over).
-
-use std::path::Path;
+//! `file://` link in a file tab.
 
 use gpui::App;
 
@@ -50,12 +47,12 @@ pub fn split_path_line_suffix(path: &str) -> (&str, Option<u32>) {
 
 /// Opens `href`: web URLs in the browser, local absolute paths with the
 /// system's default app. Anything else (anchors, scripts) does nothing.
-pub fn open(href: &str, cx: &App) {
+pub fn open(href: &str, cx: &mut App) {
     log::debug!("opening link {href}");
     if let Some(local) = parse_local_file_href(href) {
-        let (path, _line) = split_path_line_suffix(&local);
+        let (path, line) = split_path_line_suffix(&local);
         if path.starts_with('/') || is_windows_drive_root(path) {
-            cx.open_with_system(Path::new(path));
+            crate::files::open::open_path(path, line, cx);
         }
         return;
     }

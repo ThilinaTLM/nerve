@@ -50,3 +50,25 @@ fn http_errors_carry_status_and_code() {
     assert_eq!(plain.code, None);
     assert_eq!(plain.message, "upload failed (502)");
 }
+
+#[test]
+fn content_range_and_query_encoding() {
+    let (range, total) = parse_content_range("bytes 10-19/100").unwrap();
+    assert_eq!(
+        range,
+        ByteRange {
+            start: 10,
+            end: Some(19)
+        }
+    );
+    assert_eq!(total, Some(100));
+    assert_eq!(
+        ByteRange {
+            start: 5,
+            end: None
+        }
+        .header(),
+        "bytes=5-"
+    );
+    assert_eq!(encode_query("a b/é.rs"), "a%20b/%C3%A9.rs");
+}

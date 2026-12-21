@@ -607,3 +607,112 @@ fn approval_resolutions_carry_the_scope_only_when_approving() {
         json!({ "kind": "approval", "decision": "deny" })
     );
 }
+
+#[test]
+fn send_gate_sends_at_once_when_all_answered() {
+    let mut gate = SendGate::default();
+    assert_eq!(gate.press(2, 2, 0), SendDecision::Send);
+    assert!(!gate.confirming(0));
+}
+
+#[test]
+fn send_gate_needs_a_second_press_with_unanswered_questions() {
+    let mut gate = SendGate::default();
+    assert_eq!(gate.press(1, 3, 100), SendDecision::Confirm);
+    assert!(gate.confirming(100));
+    assert_eq!(gate.press(1, 3, 200), SendDecision::Send);
+    assert!(!gate.confirming(200));
+}
+
+#[test]
+fn send_gate_sends_nothing_when_nothing_is_answered() {
+    let mut gate = SendGate::default();
+    assert_eq!(gate.press(0, 3, 0), SendDecision::None);
+    assert!(!gate.confirming(0));
+}
+
+#[test]
+fn send_gate_confirm_ends_on_reset_and_after_the_timeout() {
+    let mut gate = SendGate::default();
+    gate.press(1, 2, 0);
+    gate.reset();
+    assert!(!gate.confirming(1));
+    assert_eq!(gate.press(1, 2, 2), SendDecision::Confirm);
+
+    let mut gate = SendGate::default();
+    gate.press(1, 2, 1000);
+    assert!(gate.confirming(1000 + CONFIRM_TIMEOUT_MS - 1));
+    assert!(!gate.confirming(1000 + CONFIRM_TIMEOUT_MS));
+    // A press after the timeout arms again instead of sending.
+    assert_eq!(
+        gate.press(1, 2, 1000 + CONFIRM_TIMEOUT_MS),
+        SendDecision::Confirm
+    );
+}
+
+#[test]
+fn enter_moves_to_the_next_question_and_sends_from_the_last() {
+    assert_eq!(enter_action(0, 3), EnterAction::FocusQuestion(1));
+    assert_eq!(enter_action(1, 3), EnterAction::FocusQuestion(2));
+    assert_eq!(enter_action(2, 3), EnterAction::Send);
+    assert_eq!(enter_action(0, 1), EnterAction::Send);
+}
+
+#[test]
+fn send_button_state_and_label() {
+    assert!(send_disabled(false, 0, false));
+    assert!(!send_disabled(false, 0, true));
+    assert!(send_disabled(true, 2, false));
+    assert!(!send_disabled(false, 1, false));
+    assert_eq!(send_label(1, 1, false, false, false), "Send");
+    assert_eq!(send_label(3, 2, false, false, false), "Send 2/3");
+    assert_eq!(send_label(3, 2, true, false, false), "Confirm send 2/3");
+    assert_eq!(send_label(3, 2, true, true, false), "Sending…");
+    assert_eq!(send_label(3, 2, false, true, true), "Transcribing…");
+}
+
+fn stored(option: Option<&str>, text: &str, detail: bool) -> StoredQuestion {
+    StoredQuestion {
+        option: option.map(str::to_string),
+        text: text.to_string(),
+        detail,
+    }
+}
+
+#[test]
+fn stored_drafts_drop_empty_questions_and_calls() {
+    let mut all = StoredDrafts::new();
+    let questions = HashMap::from([
+        ("a".to_string(), stored(Some("Yes"), "", false)),
+        ("b".to_string(), stored(None, "  ", false)),
+        ("c".to_string(), stored(None, "", true)),
+    ]);
+    put_stored_call(&mut all, "call", questions, 5);
+    assert_eq!(all["call"].questions.len(), 2);
+    assert_eq!(all["call"].updated_at, 5);
+
+    let cleared = HashMap::from([("a".to_string(), stored(None, "", false))]);
+    put_stored_call(&mut all, "call", cleared, 6);
+    assert!(all.is_empty());
+}
+
+#[test]
+fn stored_drafts_keep_the_most_recently_edited_calls() {
+    let mut all = StoredDrafts::new();
+    for i in 0..=MAX_STORED_CALLS {
+        let q = HashMap::from([("a".to_string(), stored(None, "x", false))]);
+        put_stored_call(&mut all, &format!("call{i}"), q, i as i64);
+    }
+    assert_eq!(all.len(), MAX_STORED_CALLS);
+    assert!(!all.contains_key("call0"));
+    assert!(all.contains_key(&format!("call{MAX_STORED_CALLS}")));
+}
+
+#[test]
+fn stored_drafts_round_trip_through_json() {
+    let mut all = StoredDrafts::new();
+    let q = HashMap::from([("a".to_string(), stored(Some("Yes"), "why", true))]);
+    put_stored_call(&mut all, "call", q, 1);
+    let back: StoredDrafts = serde_json::from_value(serde_json::to_value(&all).unwrap()).unwrap();
+    assert_eq!(back, all);
+}

@@ -115,6 +115,42 @@ describe("bounded checkpoint generation", () => {
       assert.equal(failure.prompts.length, 1);
     }
   });
+  it("forwards the conversation session id to summary provider requests", async () => {
+    const registration = registerManagedFauxProvider({
+      provider: `summary-test-${++sequence}`,
+      models: [{ id: "summary", name: "Summary" }],
+      tokensPerSecond: 100_000,
+    });
+    const sessions: Array<{
+      id?: string | undefined;
+      continuation?: boolean | undefined;
+    }> = [];
+    registration.setResponses([
+      async (_context, options) => {
+        sessions.push({
+          id: options?.sessionId,
+          continuation: options?.disableContinuation,
+        });
+        return fauxAssistantMessage(validSummary);
+      },
+    ]);
+    try {
+      const result = await generateSummary({
+        messages: [user("Summarize this conversation.")],
+        model: registration.getModel("summary"),
+        reserveTokens: 16_384,
+        apiKey: "",
+        sessionId: "conv_session_123",
+        onProgress: () => {},
+      });
+      assert.ok(result.ok);
+      assert.deepEqual(sessions, [
+        { id: "conv_session_123", continuation: true },
+      ]);
+    } finally {
+      registration.unregister();
+    }
+  });
   it("handles long heading whitespace and CRLF without consuming section content", () => {
     const whitespace = "\t".repeat(100_000);
     const padded = validSummary

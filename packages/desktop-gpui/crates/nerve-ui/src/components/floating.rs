@@ -8,19 +8,26 @@
 //! positioned bars. Presses and wheel input on floating items never reach
 //! the (often pannable) content underneath.
 
+use std::time::{Duration, Instant};
+
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, Rems,
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, rems,
 };
 
 use crate::components::{ButtonLike, ButtonStyle, IconButton};
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::TextColor;
+use crate::motion::{EASE_IN, ENTER, MotionProfile};
 use crate::style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, radius, v_flex};
 use crate::theme::{ActiveTheme, Tone};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
+/// Gap between a floating layer's items and the pane edge. Content that
+/// lines up with the bars (a media picture) insets itself by the same amount.
+pub const FLOATING_INSET: Rems = rems(0.75);
 
 /// The shared surface of bars, panels and notices.
 fn surface<E: Styled>(el: E, cx: &App) -> E {
@@ -43,11 +50,45 @@ fn surface<E: Styled>(el: E, cx: &App) -> E {
 #[derive(IntoElement, Default)]
 pub struct FloatingLayer {
     top_start: Vec<AnyElement>,
+    top_start_below: Vec<AnyElement>,
     top_end: Vec<AnyElement>,
+    top_end_below: Vec<AnyElement>,
     bottom_start: Vec<AnyElement>,
     bottom_end: Vec<AnyElement>,
     bottom: Vec<AnyElement>,
     idle: bool,
+    fade_id: Option<ElementId>,
+}
+
+/// How far an idle layer has faded, for the time since `idle` last changed.
+/// Fading out takes the exit duration, fading in the enter duration, with the
+/// motion tokens' easings; reduced motion snaps. Returns the opacity and
+/// whether the fade is still running.
+pub(crate) fn idle_opacity(
+    idle: bool,
+    since_change: Option<Duration>,
+    reduce_motion: bool,
+) -> (f32, bool) {
+    let rest = if idle { 0. } else { 1. };
+    let Some(elapsed) = since_change.filter(|_| !reduce_motion) else {
+        return (rest, false);
+    };
+    let (duration, easing) = if idle {
+        (MotionProfile::Standard.exit(), EASE_IN)
+    } else {
+        (MotionProfile::Compact.enter(), ENTER)
+    };
+    if elapsed >= duration {
+        return (rest, false);
+    }
+    let t = easing.ease(elapsed.as_secs_f32() / duration.as_secs_f32());
+    (if idle { 1. - t } else { t }, true)
+}
+
+/// Per-layer fade state.
+struct IdleFade {
+    idle: bool,
+    changed: Option<Instant>,
 }
 
 impl FloatingLayer {
@@ -55,13 +96,28 @@ impl FloatingLayer {
         Self::default()
     }
 
+    /// A bar at the top start. Bars of one top anchor sit side by side and
+    /// wrap when the pane is narrow.
     pub fn top_start(mut self, item: impl IntoElement) -> Self {
         self.top_start.push(item.into_any_element());
         self
     }
 
+    /// A panel (find, go to page) under the top-start bars.
+    pub fn top_start_below(mut self, item: impl IntoElement) -> Self {
+        self.top_start_below.push(item.into_any_element());
+        self
+    }
+
+    /// A bar at the top end; see [`Self::top_start`].
     pub fn top_end(mut self, item: impl IntoElement) -> Self {
         self.top_end.push(item.into_any_element());
+        self
+    }
+
+    /// A panel (find, go to line) under the top-end bars.
+    pub fn top_end_below(mut self, item: impl IntoElement) -> Self {
+        self.top_end_below.push(item.into_any_element());
         self
     }
 
@@ -85,21 +141,80 @@ impl FloatingLayer {
         self.idle = idle;
         self
     }
+
+    /// Fades the layer in and out when [`Self::idle`] changes. `id` keeps
+    /// the fade's state, so it must be stable and unique in its window;
+    /// without it the layer snaps.
+    pub fn fade_id(mut self, id: impl Into<ElementId>) -> Self {
+        self.fade_id = Some(id.into());
+        self
+    }
 }
 
 impl RenderOnce for FloatingLayer {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (opacity, hidden) = match &self.fade_id {
+            Some(id) => {
+                let state = window.use_keyed_state(id.clone(), cx, |_, _| IdleFade {
+                    idle: self.idle,
+                    changed: None,
+                });
+                state.update(cx, |fade, _| {
+                    if fade.idle != self.idle {
+                        fade.idle = self.idle;
+                        fade.changed = Some(Instant::now());
+                    }
+                });
+                let changed = state.read(cx).changed;
+                let (opacity, running) = idle_opacity(
+                    self.idle,
+                    changed.map(|at| at.elapsed()),
+                    cx.reduce_motion(),
+                );
+                if running {
+                    window.request_animation_frame();
+                }
+                // Inert once fully faded out.
+                (opacity, self.idle && !running)
+            }
+            None => (1., self.idle),
+        };
         let anchor = |items: Vec<AnyElement>| {
             (!items.is_empty()).then(|| v_flex().max_w_full().min_w_0().gap_2().children(items))
         };
-        let top = (!self.top_start.is_empty() || !self.top_end.is_empty()).then(|| {
+        // Top anchors: a wrapping row of bars, then panels stacked under it.
+        let top_anchor = |bars: Vec<AnyElement>, below: Vec<AnyElement>, end: bool| {
+            (!bars.is_empty() || !below.is_empty()).then(|| {
+                v_flex()
+                    .max_w_full()
+                    .min_w_0()
+                    .gap_2()
+                    .when(end, |a| a.ml_auto().items_end())
+                    .when(!end, |a| a.items_start())
+                    .children((!bars.is_empty()).then(|| {
+                        h_flex()
+                            .max_w_full()
+                            .flex_wrap()
+                            .items_start()
+                            .gap_2()
+                            .when(end, |r| r.justify_end())
+                            .children(bars)
+                    }))
+                    .children(below)
+            })
+        };
+        let top = (!self.top_start.is_empty()
+            || !self.top_start_below.is_empty()
+            || !self.top_end.is_empty()
+            || !self.top_end_below.is_empty())
+        .then(|| {
             h_flex()
                 .flex_wrap()
                 .items_start()
                 .justify_between()
                 .gap_2()
-                .children(anchor(self.top_start).map(|a| a.items_start()))
-                .children(anchor(self.top_end).map(|a| a.ml_auto().items_end()))
+                .children(top_anchor(self.top_start, self.top_start_below, false))
+                .children(top_anchor(self.top_end, self.top_end_below, true))
         });
         let corners = (!self.bottom_start.is_empty() || !self.bottom_end.is_empty()).then(|| {
             h_flex()
@@ -116,10 +231,11 @@ impl RenderOnce for FloatingLayer {
         v_flex()
             .absolute()
             .inset_0()
-            .p_3()
+            .p(FLOATING_INSET)
             .justify_between()
             .gap_2()
-            .when(self.idle, |el| el.invisible())
+            .when(hidden, |el| el.invisible())
+            .when(opacity < 1., |el| el.opacity(opacity))
             .child(div().children(top))
             .child(v_flex().gap_2().children(corners).children(bottom))
     }
@@ -222,6 +338,7 @@ impl RenderOnce for FloatingToolbar {
                 row.id(ix)
                     .items_center()
                     .gap_0p5()
+                    .when(group.grow, |el| el.flex_1().min_w_0())
                     .when_some(group.label, |el, label| {
                         el.role(Role::Group).aria_label(label)
                     })
@@ -236,12 +353,20 @@ impl RenderOnce for FloatingToolbar {
 #[derive(Default)]
 pub struct FloatingToolbarGroup {
     label: Option<SharedString>,
+    grow: bool,
     children: Vec<AnyElement>,
 }
 
 impl FloatingToolbarGroup {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Takes the free width of a `fill` bar (the timeline of a media
+    /// transport).
+    pub fn grow(mut self) -> Self {
+        self.grow = true;
+        self
     }
 
     /// Accessible name when the group is a meaningful set ("Zoom").
@@ -271,6 +396,7 @@ pub struct FloatingToolbarButton {
     disabled: bool,
     busy: bool,
     destructive: bool,
+    indicator: Option<(Tone, SharedString)>,
     on_click: Option<ClickHandler>,
 }
 
@@ -287,8 +413,18 @@ impl FloatingToolbarButton {
             disabled: false,
             busy: false,
             destructive: false,
+            indicator: None,
             on_click: None,
         }
+    }
+
+    /// A dot on the button's top-end corner for a state worth noticing
+    /// (unsaved changes, a failed save). `state` is the words for it
+    /// ("unsaved changes", the error): they join the accessible name and the
+    /// tooltip, because the dot alone says nothing to a screen reader.
+    pub fn indicator(mut self, tone: Tone, state: impl Into<SharedString>) -> Self {
+        self.indicator = Some((tone, state.into()));
+        self
     }
 
     pub fn icon(mut self, icon: IconName) -> Self {
@@ -340,12 +476,17 @@ impl FloatingToolbarButton {
 }
 
 impl RenderOnce for FloatingToolbarButton {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let pressed = self.pressed.unwrap_or(false);
-        let name = match &self.text {
+        let mut name: SharedString = match &self.text {
             Some(text) if text != &self.label => format!("{text}, {}", self.label).into(),
             _ => self.label.clone(),
         };
+        let mut tip = self.label.clone();
+        if let Some((_, state)) = &self.indicator {
+            name = format!("{name}, {state}").into();
+            tip = format!("{tip} ({state})").into();
+        }
         let color = if self.disabled || self.busy {
             TextColor::Disabled
         } else if pressed {
@@ -362,7 +503,7 @@ impl RenderOnce for FloatingToolbarButton {
             .size(ControlSize::Small)
             .selected(pressed)
             .disabled(self.disabled || self.busy)
-            .tooltip(self.label, self.shortcut);
+            .tooltip(tip, self.shortcut);
         if let Some(pressed) = self.pressed {
             button = button.toggled(pressed);
         }
@@ -381,7 +522,7 @@ impl RenderOnce for FloatingToolbarButton {
             div()
                 .min_w(rems(2.5))
                 .text_center()
-                .text_color(color.hsla(_cx))
+                .text_color(color.hsla(cx))
                 .child(text)
                 .into_any_element()
         } else if let Some(icon) = self.icon {
@@ -392,7 +533,23 @@ impl RenderOnce for FloatingToolbarButton {
         } else {
             div().into_any_element()
         };
-        button.child(content)
+        let dot = self.indicator.map(|(tone, _)| {
+            let c = cx.theme();
+            let color = match tone {
+                Tone::Brand | Tone::Neutral => c.colors.text.accent,
+                tone => c.status(tone).fg,
+            };
+            div()
+                .absolute()
+                .top(px(-3.))
+                .right(px(-4.))
+                .size(px(8.))
+                .rounded_full()
+                .bg(color)
+                .border_1()
+                .border_color(c.colors.surface.elevated)
+        });
+        button.child(div().relative().flex_none().child(content).children(dot))
     }
 }
 
@@ -580,3 +737,7 @@ impl RenderOnce for FloatingNotice {
             })
     }
 }
+
+#[cfg(test)]
+#[path = "tests/floating.rs"]
+mod tests;

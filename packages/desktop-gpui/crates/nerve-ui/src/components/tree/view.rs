@@ -1161,10 +1161,20 @@ impl<K: TreeKey> TreeView<K> {
             _ => (self.render_row.clone())(&row, state, window, cx),
         };
 
+        // Section headers (Git's Staged and Unstaged) sit flush with the
+        // panel: no leading pad, and a column only as wide as the chevron,
+        // so their chevron lines up with the panel section header's.
+        let flush = row.kind == RowKind::Section;
+        let lead = if flush {
+            rems(INDENT.0 * row.depth as f32)
+        } else {
+            rems(PAD.0 + INDENT.0 * row.depth as f32)
+        };
         let disclosure = (self.disclosure)(&row).then(|| {
             div()
                 .flex_none()
-                .w(INDENT)
+                .when(flush, |el| el.w(IconSize::XSmall.rems()))
+                .when(!flush, |el| el.w(INDENT))
                 .h_flex()
                 .justify_center()
                 .when(row.is_branch(), |el| {
@@ -1196,7 +1206,7 @@ impl<K: TreeKey> TreeView<K> {
             .w_full()
             .h(height)
             .flex_none()
-            .pl(rems(PAD.0 + INDENT.0 * row.depth as f32))
+            .pl(lead)
             .pr_1()
             .gap_1()
             .rounded(radius::MD)
@@ -1225,7 +1235,7 @@ impl<K: TreeKey> TreeView<K> {
                     el.child(
                         div()
                             .absolute()
-                            .left(rems(PAD.0 + INDENT.0 * row.depth as f32))
+                            .left(lead)
                             .right_1()
                             .h(px(2.))
                             .rounded_full()

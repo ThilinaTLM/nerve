@@ -34,7 +34,7 @@ Agents start background commands (`async_bash`). The web opens one in a centre t
 ## Non-goals
 
 - Launches (the web's launch tabs). They are a separate panel milestone.
-- Searching or filtering the output, and text selection; selection comes with [Native file viewer and text selection](native-file-viewer.md).
+- Searching or filtering the output, and text selection; selection comes with [Native file viewer and text selection](native-file-viewer/README.md).
 - Daemon, protocol or schema changes.
 
 ## Design

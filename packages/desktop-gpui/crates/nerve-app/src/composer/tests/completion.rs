@@ -65,3 +65,34 @@ fn quote_ranges_skip_fences_and_deep_indent() {
     let quoted: Vec<&str> = ranges.iter().map(|r| &text[r.clone()]).collect();
     assert_eq!(quoted, vec!["> a", "   > b"]);
 }
+
+fn mention(kind: &str, label: &str, available: bool) -> Row {
+    Row {
+        label: label.into(),
+        detail: None,
+        apply: label.into(),
+        kind: kind.into(),
+        group: None,
+        available,
+        off: false,
+        reason: None,
+    }
+}
+
+#[test]
+fn arranges_mentions_by_group_without_files() {
+    let rows = vec![
+        mention("skill", "s1", false),
+        mention("file", "f", true),
+        mention("tool", "t1", true),
+        mention("directory", "d", true),
+        mention("skill", "s2", true),
+        mention("issue", "i1", true),
+    ];
+    let out = arrange_mentions(rows.clone(), false);
+    let labels: Vec<_> = out.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(labels, ["i1", "s2", "s1", "t1"]);
+    let recent = arrange_mentions(rows, true);
+    assert!(recent.iter().all(|r| r.group.as_deref() == Some("Recent")));
+    assert_eq!(recent.len(), 4);
+}

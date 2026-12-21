@@ -15,6 +15,8 @@ cargo run -p nerve-app -- --attach          # only connect; never start a daemon
 cargo run -p nerve-app -- --theme graphite  # nerve-light, nerve-dark, melange-*, graphite, indigo
 ```
 
+Code editor proof of concept (no daemon; [`nerve_ui::code_editor`](crates/nerve-ui/src/code_editor/mod.rs) on gpui-base): `NERVE_GPUI_EDITOR_PREVIEW=<file> cargo run --release -p nerve-app -- --theme nerve-dark --size 1100x700`. Ctrl/Cmd+S writes the file directly.
+
 A started daemon needs a built `workbench-server` (`pnpm gpui:dev` builds it; `--server <main.js>` picks another) and `node` on `PATH` (`NERVE_NODE` overrides).
 
 Every staging release also publishes it as `npx @nervekit/desktop@next-gpui`: a Node launcher without Electron (`packages/desktop-shell/src/gpui/bin.ts`) runs the platform's `nerve-gpui` from `@nervekit/gpui-<triple>` with the bundled daemon (`--server dist/daemon.js`, `NERVE_NODE` set to the launcher's Node). See [the release runbook](../../docs/runbooks/release.md#packages). Linux needs the X11/Wayland, xkbcommon, fontconfig, Vulkan and ALSA runtime libraries.
@@ -57,11 +59,13 @@ UI state that is fine to lose lives in `crates/nerve-app/src/local_storage.rs`, 
 
 Tokens mirror [docs/ui/styling.md](../../docs/ui/styling.md): the surface ladder (`panel < background < card < popover`, `well` inset), `muted`/`border`/`input` as foreground mixes, tone colours with `subtle` (8%) and `strong` (40%) recipes, selection as a 12% brand tint, 13–16px type roles, and 28/24px controls. When a theme changes in `theme.css`, update `crates/nerve-ui/src/theme.rs`.
 
-Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucide icons (ISC). Outfit has no italic design, so `scripts/slant-outfit.py` (`uv run packages/desktop-gpui/scripts/slant-outfit.py`) generates the `*Italic.ttf` faces from the upright ones with the web's synthetic 14° oblique; the license declares no Reserved Font Name, so they keep the family name under the same OFL. Iosevka (OFL) is subset from `@fontsource/iosevka` by `scripts/bundle-iosevka.py`, which also writes "Iosevka Inline", the same glyphs at 0.9 of the font size for inline code (GPUI shapes a line at one size; the web uses `0.9em`).
+Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucide icons (ISC). Outfit has no italic design, so `scripts/slant-outfit.py` (`uv run packages/desktop-gpui/scripts/slant-outfit.py`) generates the `*Italic.ttf` faces from the upright ones with the web's synthetic 14° oblique; the license declares no Reserved Font Name, so they keep the family name under the same OFL. `Iosevka-Italic.ttf` is the same kind of slanted copy (same script) for italic code comments. Iosevka (OFL) is subset from `@fontsource/iosevka` by `scripts/bundle-iosevka.py`, which also writes "Iosevka Inline", the same glyphs at 0.9 of the font size for inline code (GPUI shapes a line at one size; the web uses `0.9em`).
+
+PDF rendering (`hayro`, in `crates/nerve-app/src/pdf/`) bundles third-party data whose licences live in `assets/licenses/`: the Foxit/PDFium substitute fonts (`hayro-foxit-fonts-LICENSE.txt`), the CGATS ICC profile (`hayro-cgats-icc-LICENSE.txt`) and Adobe's CMaps (`hayro-adobe-cmaps-LICENSE.txt`). Include them in the third-party notices of every release build.
 
 ## Known gaps
 
-- Transcript text selects across messages (assistant and user text, reasoning, code blocks; Ctrl/Cmd+C, and Copy/Quote selection in the context menu), but not yet in tool cards, notices or members of tool folds. There is no Read aloud: [Native read aloud](../../docs/proposals/native-read-aloud.md). The file viewer is a follow-up: [Native file viewer](../../docs/proposals/native-file-viewer.md). Tool paths open in the system's handler, not a file viewer.
+- Transcript text selects across messages (assistant and user text, reasoning, code blocks; Ctrl/Cmd+C, and Copy/Quote selection in the context menu), but not yet in tool cards, notices or members of tool folds. There is no Read aloud: [Native read aloud](../../docs/proposals/native-read-aloud.md). The file viewer is a follow-up: [Native file viewer](../../docs/proposals/native-file-viewer/README.md). Tool paths open in the system's handler, not a file viewer.
 - Tab reaches only the transcript rows on screen (the list is virtual) and does not scroll a partly hidden control into view; Page Up/Down from the transcript move to the rest. A file path in a tool header is a mouse target only (gpui text has no inline focusable ranges); the card's details dialog shows it.
 - The composer misses the web's "Updated profile available" notice and "Apply updated profile" action, and its toolbar overlaps itself when the centre is narrower than about 30rem (both docks open at 1024px).
 - The Conversations and Files panels are built; Search, Launches, Git Changes, Pull Requests and Scratch Notes hold their dock slots and show "Coming soon".

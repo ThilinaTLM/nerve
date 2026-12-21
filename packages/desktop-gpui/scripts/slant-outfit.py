@@ -2,7 +2,11 @@
 # requires-python = ">=3.10"
 # dependencies = ["fonttools==4.63.0"]
 # ///
-"""Generates the bundled Outfit italic faces from the upright ones.
+"""Generates the bundled Outfit and Iosevka italic faces from the upright ones.
+
+(Iosevka: the web serves only the upright 400/500 faces, so its comments are
+the browser's synthetic oblique too; only the 400 face is slanted, which is
+all the code editor's italic comments need.)
 
 Outfit has no italic design, so the web app gets the browser's synthetic
 oblique (Chromium skews by 1/4, about 14 degrees). GPUI's text systems do not
@@ -32,7 +36,10 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables
 
 FONTS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-WEIGHTS = ["Regular", "Medium", "SemiBold"]
+FAMILIES = {
+    "Outfit": ["Regular", "Medium", "SemiBold"],
+    "Iosevka": ["Regular"],
+}
 # Chromium's synthetic oblique (SkFont fake italic: skewX = 1/4, ~14.04°).
 SKEW = 0.25
 ANGLE = math.degrees(math.atan(SKEW))
@@ -102,10 +109,10 @@ def slant_anchors(font: TTFont) -> None:
         walk(font["GPOS"].table)
 
 
-def rename(font: TTFont, weight: str) -> None:
-    family = "Outfit" if weight == "Regular" else f"Outfit {weight}"
+def rename(font: TTFont, base: str, weight: str) -> None:
+    family = base if weight == "Regular" else f"{base} {weight}"
     style = "Italic" if weight == "Regular" else f"{weight} Italic"
-    postscript = "Outfit-Italic" if weight == "Regular" else f"Outfit-{weight}Italic"
+    postscript = f"{base}-Italic" if weight == "Regular" else f"{base}-{weight}Italic"
     name = font["name"]
     # STAT only describes the upright weight axis; a static italic needs none.
     if "STAT" in font:
@@ -115,14 +122,14 @@ def rename(font: TTFont, weight: str) -> None:
         1: family,
         2: "Italic",
         3: f"1.100;NERVE;{postscript}",
-        4: f"Outfit {style}",
+        4: f"{base} {style}",
         6: postscript,
         10: (
-            f"Outfit {weight} slanted by {ANGLE:.2f} degrees "
+            f"{base} {weight} slanted by {ANGLE:.2f} degrees "
             "(packages/desktop-gpui/scripts/slant-outfit.py); "
-            "Outfit has no italic design."
+            f"{base} has no italic design."
         ),
-        16: "Outfit",
+        16: base,
         17: style,
     }.items():
         name.setName(value, name_id, 3, 1, 0x409)
@@ -138,16 +145,17 @@ def set_italic_flags(font: TTFont) -> None:
 
 
 def main() -> None:
-    for weight in WEIGHTS:
-        font = TTFont(FONTS / f"Outfit-{weight}.ttf", recalcTimestamp=False)
-        slant_glyphs(font)
-        slant_anchors(font)
-        rename(font, weight)
-        set_italic_flags(font)
-        suffix = "Italic" if weight == "Regular" else f"{weight}Italic"
-        out = FONTS / f"Outfit-{suffix}.ttf"
-        font.save(out)
-        print(f"{out.name}: {out.stat().st_size} bytes")
+    for base, weights in FAMILIES.items():
+        for weight in weights:
+            font = TTFont(FONTS / f"{base}-{weight}.ttf", recalcTimestamp=False)
+            slant_glyphs(font)
+            slant_anchors(font)
+            rename(font, base, weight)
+            set_italic_flags(font)
+            suffix = "Italic" if weight == "Regular" else f"{weight}Italic"
+            out = FONTS / f"{base}-{suffix}.ttf"
+            font.save(out)
+            print(f"{out.name}: {out.stat().st_size} bytes")
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ enum Lang {
     Bash,
     Css,
     Diff,
+    Go,
     Html,
     Javascript,
     Json,
@@ -35,16 +36,18 @@ enum Lang {
     MarkdownInline,
     Python,
     Rust,
+    Toml,
     Typescript,
     Tsx,
     Xml,
     Yaml,
 }
 
-const LANGS: [Lang; 14] = [
+const LANGS: [Lang; 16] = [
     Lang::Bash,
     Lang::Css,
     Lang::Diff,
+    Lang::Go,
     Lang::Html,
     Lang::Javascript,
     Lang::Json,
@@ -52,6 +55,7 @@ const LANGS: [Lang; 14] = [
     Lang::MarkdownInline,
     Lang::Python,
     Lang::Rust,
+    Lang::Toml,
     Lang::Typescript,
     Lang::Tsx,
     Lang::Xml,
@@ -67,6 +71,7 @@ impl Lang {
             }
             "css" => Lang::Css,
             "diff" | "patch" | "udiff" => Lang::Diff,
+            "go" | "golang" => Lang::Go,
             "html" | "htm" | "xhtml" => Lang::Html,
             "javascript" | "js" | "jsx" | "mjs" | "cjs" | "node" => Lang::Javascript,
             "json" | "jsonc" | "json5" => Lang::Json,
@@ -74,6 +79,7 @@ impl Lang {
             "markdown_inline" => Lang::MarkdownInline,
             "python" | "py" | "python3" => Lang::Python,
             "rust" | "rs" => Lang::Rust,
+            "toml" => Lang::Toml,
             "typescript" | "ts" | "mts" | "cts" => Lang::Typescript,
             "tsx" => Lang::Tsx,
             "xml" | "svg" | "xsl" | "xslt" | "plist" => Lang::Xml,
@@ -87,6 +93,7 @@ impl Lang {
             Lang::Bash => "bash",
             Lang::Css => "css",
             Lang::Diff => "diff",
+            Lang::Go => "go",
             Lang::Html => "html",
             Lang::Javascript => "javascript",
             Lang::Json => "json",
@@ -94,6 +101,7 @@ impl Lang {
             Lang::MarkdownInline => "markdown_inline",
             Lang::Python => "python",
             Lang::Rust => "rust",
+            Lang::Toml => "toml",
             Lang::Typescript => "typescript",
             Lang::Tsx => "tsx",
             Lang::Xml => "xml",
@@ -118,12 +126,14 @@ pub fn language_for_path(path: &str) -> Option<&'static str> {
                 "sh" | "bash" | "zsh" => Lang::Bash,
                 "css" => Lang::Css,
                 "diff" | "patch" => Lang::Diff,
+                "go" => Lang::Go,
                 "html" | "htm" => Lang::Html,
                 "js" | "jsx" | "mjs" | "cjs" => Lang::Javascript,
                 "json" | "jsonc" | "json5" => Lang::Json,
                 "md" | "markdown" => Lang::Markdown,
                 "py" | "pyi" => Lang::Python,
                 "rs" => Lang::Rust,
+                "toml" => Lang::Toml,
                 "ts" | "mts" | "cts" => Lang::Typescript,
                 "tsx" => Lang::Tsx,
                 "xml" | "svg" | "xsl" | "xslt" | "plist" => Lang::Xml,
@@ -242,10 +252,36 @@ const JSON_QUERY: &str = "
 (comment) @comment
 ";
 
-fn build(lang: Lang) -> Option<HighlightConfiguration> {
+/// A grammar with its highlight query and injection query.
+type Sources = (Language, String, &'static str);
+
+/// The grammar and highlight query of a language name (the editor builds its
+/// own incremental highlighter from these; injections are not used there).
+pub fn grammar(lang: &str) -> Option<(Language, String)> {
+    let (language, highlights, _) = sources(Lang::from_name(lang)?);
+    Some((language, highlights))
+}
+
+/// The role a query capture paints in (longest listed prefix), or `None` for
+/// captures that keep the default colour.
+pub fn capture_role(capture: &str) -> Option<SyntaxRole> {
+    let mut best: Option<(usize, Option<SyntaxRole>)> = None;
+    for (name, role) in NAMES {
+        let matches = capture == *name
+            || capture
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.starts_with('.'));
+        if matches && best.is_none_or(|(len, _)| name.len() > len) {
+            best = Some((name.len(), *role));
+        }
+    }
+    best.and_then(|(_, role)| role)
+}
+
+fn sources(lang: Lang) -> Sources {
     use tree_sitter_javascript as js;
     use tree_sitter_typescript as ts;
-    let (language, highlights, injections): (Language, String, &str) = match lang {
+    match lang {
         Lang::Bash => (
             tree_sitter_bash::LANGUAGE.into(),
             tree_sitter_bash::HIGHLIGHT_QUERY.into(),
@@ -257,6 +293,11 @@ fn build(lang: Lang) -> Option<HighlightConfiguration> {
             "",
         ),
         Lang::Diff => (tree_sitter_diff::LANGUAGE.into(), DIFF_QUERY.into(), ""),
+        Lang::Go => (
+            tree_sitter_go::LANGUAGE.into(),
+            tree_sitter_go::HIGHLIGHTS_QUERY.into(),
+            "",
+        ),
         Lang::Html => (
             tree_sitter_html::LANGUAGE.into(),
             tree_sitter_html::HIGHLIGHTS_QUERY.into(),
@@ -288,6 +329,11 @@ fn build(lang: Lang) -> Option<HighlightConfiguration> {
             tree_sitter_rust::HIGHLIGHTS_QUERY.into(),
             "",
         ),
+        Lang::Toml => (
+            tree_sitter_toml_ng::LANGUAGE.into(),
+            tree_sitter_toml_ng::HIGHLIGHTS_QUERY.into(),
+            "",
+        ),
         Lang::Typescript => (
             ts::LANGUAGE_TYPESCRIPT.into(),
             format!("{}\n{}", js::HIGHLIGHT_QUERY, ts::HIGHLIGHTS_QUERY),
@@ -313,7 +359,11 @@ fn build(lang: Lang) -> Option<HighlightConfiguration> {
             tree_sitter_yaml::HIGHLIGHTS_QUERY.into(),
             "",
         ),
-    };
+    }
+}
+
+fn build(lang: Lang) -> Option<HighlightConfiguration> {
+    let (language, highlights, injections) = sources(lang);
     let mut config =
         match HighlightConfiguration::new(language, lang.name(), &highlights, injections, "") {
             Ok(config) => config,

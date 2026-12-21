@@ -8,10 +8,21 @@ import type {
   SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
+import { uuidv7 } from "../conversation/uuid.js";
 import { ensureProviderForModel, getModelRegistry } from "./model-registry.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function usesOpenCodeSession(model: Model<Api>): boolean {
+  if (model.provider === "opencode" || model.provider === "opencode-go")
+    return true;
+  try {
+    return new URL(model.baseUrl).hostname === "opencode.ai";
+  } catch {
+    return false;
+  }
 }
 
 function withDetailedOpenAICodexReasoningSummary(payload: unknown): unknown {
@@ -26,10 +37,16 @@ export function withNerveSimpleStreamDefaults(
   model: Model<Api>,
   options?: SimpleStreamOptions,
 ): SimpleStreamOptions | undefined {
-  if (model.api !== "openai-codex-responses") return options;
-  const onPayload = options?.onPayload;
+  // OpenCode endpoints require a routing session header. Requests that have
+  // a conversation identity pass it through; auxiliary calls get a fresh one.
+  const withSession =
+    usesOpenCodeSession(model) && !options?.sessionId
+      ? { ...options, sessionId: uuidv7() }
+      : options;
+  if (model.api !== "openai-codex-responses") return withSession;
+  const onPayload = withSession?.onPayload;
   return {
-    ...options,
+    ...withSession,
     onPayload: async (payload, payloadModel) => {
       const preferredPayload = withDetailedOpenAICodexReasoningSummary(payload);
       if (!onPayload) return preferredPayload;

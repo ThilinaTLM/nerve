@@ -7,6 +7,8 @@ mod diagrams;
 mod render;
 
 pub use canvas::{MermaidCanvas, OpenInTab};
+pub use diagrams::{Diagram, diagram};
+pub use render::diagram_svg_renderer;
 
 /// A fenced code block's language names a Mermaid diagram.
 pub fn is_mermaid(language: &str) -> bool {

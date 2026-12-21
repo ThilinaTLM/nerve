@@ -72,6 +72,8 @@ await test("selected model, credentials, endpoint, headers and request budgets a
       });
       assert.equal(options?.maxTokens, 64);
       assert.equal(options?.reasoning, "minimal");
+      assert.equal(options?.sessionId, "c");
+      assert.equal(options?.disableContinuation, true);
       assert.ok(options?.signal);
       assert.match(
         context.systemPrompt ?? "",

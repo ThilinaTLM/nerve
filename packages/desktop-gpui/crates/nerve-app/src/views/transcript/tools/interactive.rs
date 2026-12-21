@@ -35,7 +35,7 @@ pub(super) fn parts(
     let now = now_ms();
     match row.name.as_str() {
         "ask_user" => {
-            let ask = ask_user::render(row, id, view, window, cx);
+            let ask = ask_user::render(row, id, &ctx.conversation_id, view, window, cx);
             // ask_user always shows its footer: the lead chip reads
             // "dismissed" once the questions were dismissed.
             let mut chips = pres.footer_chips(now);

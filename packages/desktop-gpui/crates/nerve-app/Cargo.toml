@@ -10,6 +10,14 @@ publish.workspace = true
 name = "nerve-gpui"
 path = "src/main.rs"
 
+[features]
+default = ["video-ffmpeg"]
+# Video (and Opus audio) through an ffmpeg child process; see media/ffmpeg.rs.
+video-ffmpeg = []
+# Packaging ships pinned LGPL ffmpeg/ffprobe binaries next to the app and
+# detection checks there after the user setting.
+ffmpeg-bundled = ["video-ffmpeg"]
+
 [dependencies]
 nerve-client = { path = "../nerve-client" }
 nerve-ui = { path = "../nerve-ui" }
@@ -26,6 +34,9 @@ chrono = { version = "0.4", default-features = false, features = [
 ] }
 pulldown-cmark = { version = "0.13", default-features = false }
 env_logger = "0.11"
+# HTTP(S) links in log output (port of the web `ansiToHtml` linkifier).
+regex = "1"
+url = "2"
 cpal = "0.18.2"
 # Syntax highlighting (one `tree-sitter` for all grammars; they only share
 # `tree-sitter-language`).
@@ -36,13 +47,38 @@ tree-sitter-highlight = "0.27"
 tree-sitter-bash = "0.25"
 tree-sitter-css = "0.25"
 tree-sitter-diff = "0.1"
+tree-sitter-go = "0.23"
 tree-sitter-html = "0.23"
 tree-sitter-javascript = "0.25"
 tree-sitter-json = "0.24"
 tree-sitter-md = "0.5"
 tree-sitter-python = "0.25"
 tree-sitter-rust = "0.24"
+tree-sitter-toml-ng = "0.7"
 tree-sitter-typescript = "0.23"
 tree-sitter-xml = "0.7"
 tree-sitter-yaml = "0.7"
 similar = "2.7.0"
+# PDF rendering (pure Rust, CPU) and the system font lookup for the fonts a PDF
+# does not embed (CJK).
+hayro = "=0.10.0"
+fontdb = "0.23"
+# The window icon (decoded once; gpui already builds `image`).
+image = { version = "0.25", default-features = false, features = ["png"] }
+# Audio: symphonia (MPL-2.0, file-level copyleft; used unmodified) decodes
+# MP3/WAV/FLAC/Vorbis/AAC-M4A, rodio (MIT/Apache-2.0) plays through cpal.
+symphonia = { version = "=0.6.1", default-features = false, features = [
+  "mp3",
+  "flac",
+  "vorbis",
+  "ogg",
+  "wav",
+  "pcm",
+  "isomp4",
+  "aac",
+] }
+rodio = { version = "=0.23.0", default-features = false, features = [
+  "playback",
+] }
+# Random relay paths.
+getrandom = "0.3"

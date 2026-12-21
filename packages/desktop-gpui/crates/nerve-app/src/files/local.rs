@@ -19,3 +19,38 @@ pub fn open_with_default_app(path: &Path, cx: &App) {
 pub fn show_in_file_manager(path: &Path, cx: &App) {
     cx.reveal_path(path);
 }
+
+/// Whether the daemon runs on this machine, so project paths exist here.
+/// Until remote targets exist this is always true; `NERVE_GPUI_FORCE_REMOTE=1`
+/// says no, so the remote-daemon behaviour is exercised in development.
+pub fn daemon_is_local() -> bool {
+    std::env::var_os("NERVE_GPUI_FORCE_REMOTE").is_none()
+}
+
+/// The per-session directory of downloaded copies; removed on quit.
+fn copies_dir() -> &'static std::path::PathBuf {
+    static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| std::env::temp_dir().join(format!("nerve-copies-{}", std::process::id())))
+}
+
+/// Writes `bytes` as a copy named `name` in the session's temporary
+/// directory and opens it with the default app. Edits to a copy do not
+/// reach the project.
+pub fn open_copy(name: &str, bytes: &[u8], cx: &App) -> std::io::Result<()> {
+    static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = copies_dir().join(n.to_string());
+    std::fs::create_dir_all(&dir)?;
+    let name = Path::new(name)
+        .file_name()
+        .map_or_else(|| "file".into(), |n| n.to_os_string());
+    let path = dir.join(name);
+    std::fs::write(&path, bytes)?;
+    open_with_default_app(&path, cx);
+    Ok(())
+}
+
+/// Removes the downloaded copies (on quit).
+pub fn remove_copies() {
+    let _ = std::fs::remove_dir_all(copies_dir());
+}

@@ -75,6 +75,19 @@ pub fn recognize_mentions(text: &str) -> Vec<Mention> {
     found
 }
 
+/// A path inside the repository at `repo` (`.` for the project root) as the
+/// project-relative path the prompt mentions.
+pub fn project_relative(repo: &str, path: &str) -> String {
+    let repo = repo.trim_matches('/');
+    if repo.is_empty() || repo == "." {
+        path.to_string()
+    } else if path.is_empty() {
+        repo.to_string()
+    } else {
+        format!("{repo}/{path}")
+    }
+}
+
 fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }

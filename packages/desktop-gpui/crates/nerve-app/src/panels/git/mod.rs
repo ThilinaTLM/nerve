@@ -12,6 +12,7 @@ mod branch;
 mod dialogs;
 mod list;
 mod model;
+pub use self::model::GitKey;
 mod ops;
 mod remote;
 mod repos;
@@ -64,7 +65,7 @@ use crate::views::composer::ComposerHost;
 
 use self::list::{ROW_REMS, Target};
 use self::model::{
-    Area, Change, GitKey, MenuItem, MenuKind, Op, ViewMode, changes_meta, copy_text, counts,
+    Area, Change, MenuItem, MenuKind, Op, ViewMode, changes_meta, copy_text, counts,
     discard_message, drop_op, empty_label, expanded_keys, is_superseded, key_paths, layout,
     menu_items, not_a_repository, plan, resolve, status_letter, status_title, status_tone,
     sync_collapsed,

@@ -33,3 +33,23 @@ fn an_empty_log_shows_its_note_only() {
     assert_eq!(map.at(0), Row::Empty);
     assert_eq!(RowMap::default().count(), 0);
 }
+
+fn plain_run(len: usize) -> TextRun {
+    TextRun {
+        len,
+        font: gpui::Font::default(),
+        color: gpui::hsla(0., 0., 1., 1.),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    }
+}
+
+#[test]
+fn underlining_a_link_splits_runs_at_its_edges() {
+    let runs = underline_range(vec![plain_run(4), plain_run(6)], 2..7);
+    let lens: Vec<usize> = runs.iter().map(|run| run.len).collect();
+    let underlined: Vec<bool> = runs.iter().map(|run| run.underline.is_some()).collect();
+    assert_eq!(lens, vec![2, 2, 3, 3]);
+    assert_eq!(underlined, vec![false, true, true, false]);
+}

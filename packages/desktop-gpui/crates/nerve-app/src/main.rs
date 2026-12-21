@@ -13,8 +13,11 @@ mod actions;
 mod activity;
 mod agent_view;
 mod backend;
+mod code_syntax;
+mod command_output;
 mod composer;
 mod conversation_list;
+mod desktop_identity;
 mod dev;
 mod diff_view;
 mod files;
@@ -26,9 +29,11 @@ mod launch_output;
 mod launches;
 mod local_storage;
 mod markdown;
+mod media;
 mod mermaid;
 mod notifications;
 mod panels;
+mod pdf;
 mod projects;
 mod relative_time;
 mod sections_storage;
@@ -190,6 +195,40 @@ fn main() -> Result<()> {
     if std::env::var_os("NERVE_GPUI_MOTION_DEMO").is_some() {
         return dev::motion_demo::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
     }
+    if let Some(path) = std::env::var_os("NERVE_GPUI_EDITOR_PREVIEW") {
+        return dev::editor_preview::run(
+            PathBuf::from(path),
+            args.theme.unwrap_or(ThemeId::NerveDark),
+            args.size,
+        );
+    }
+    if let Some(path) = std::env::var_os("NERVE_GPUI_FILE_PREVIEW") {
+        return dev::file_preview::run(
+            PathBuf::from(path),
+            args.theme.unwrap_or(ThemeId::NerveDark),
+            args.size,
+        );
+    }
+    if let Some(path) = std::env::var_os("NERVE_GPUI_PDF_PREVIEW") {
+        return dev::pdf_preview::run(
+            PathBuf::from(path),
+            args.theme.unwrap_or(ThemeId::NerveDark),
+            args.size,
+        );
+    }
+    if let Some(path) = std::env::var_os("NERVE_GPUI_MEDIA_PREVIEW") {
+        return dev::media_preview::run(
+            PathBuf::from(path),
+            args.theme.unwrap_or(ThemeId::NerveDark),
+            args.size,
+        );
+    }
+    if let Some(lines) = std::env::var("NERVE_GPUI_LOG_PREVIEW")
+        .ok()
+        .and_then(|n| n.parse().ok())
+    {
+        return dev::log_preview::run(lines, args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
     if std::env::var_os("NERVE_GPUI_TREE_PREVIEW").is_some() {
         return dev::tree_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
     }
@@ -203,6 +242,7 @@ fn main() -> Result<()> {
         markdown::sample::run(&mode, args.theme, args.size);
         return Ok(());
     }
+    desktop_identity::register_desktop_entry();
     let target = DaemonTarget::new(args.home.clone());
     let fixture = dev::fixture::Fixture::from_env();
     let owned = match fixture {
@@ -232,11 +272,18 @@ fn main() -> Result<()> {
         nerve_ui::text_area::bind_keys(cx);
         nerve_ui::prelude::bind_modal_keys(cx);
         nerve_ui::components::tree::bind_keys(cx);
+        nerve_ui::code_editor::bind_keys(cx);
+        crate::pdf::bind_keys(cx);
         panels::files::bind_keys(cx);
         panels::git::bind_keys(cx);
         panels::launches::bind_keys(cx);
         actions::bind_keys(cx);
-        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &Quit, cx| shell::workspace::request_quit(cx));
+        cx.on_app_quit(|_| {
+            files::local::remove_copies();
+            async {}
+        })
+        .detach();
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -259,7 +306,8 @@ fn main() -> Result<()> {
                 // corners); macOS keeps its traffic lights over the
                 // transparent title bar, Windows its system frame.
                 window_decorations: Some(WindowDecorations::Client),
-                app_id: Some("dev.nerve.gpui".into()),
+                app_id: Some(desktop_identity::APP_ID.into()),
+                icon: desktop_identity::window_icon(),
                 window_min_size: Some(size(px(720.), px(480.))),
                 ..Default::default()
             },

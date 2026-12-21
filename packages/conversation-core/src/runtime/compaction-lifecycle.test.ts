@@ -86,6 +86,7 @@ async function fixture(
   const changes: CoreChange[] = [];
   core.subscribe((change) => changes.push(change));
   const gates: ReturnType<typeof deferred>[] = [];
+  const sessionIds: Array<string | undefined> = [];
   const registry = getModelRegistry();
   const original = registry.streamSimple;
   // Delay consumption after a real provider text_delta. generateSummary still owns
@@ -94,6 +95,7 @@ async function fixture(
     registry,
     "streamSimple",
     (...args: Parameters<typeof original>) => {
+      sessionIds.push(args[2]?.sessionId);
       const target = original.apply(registry, args);
       const gate = deferred();
       const request = gates.length;
@@ -128,6 +130,7 @@ async function fixture(
     changes,
     opts,
     gates,
+    sessionIds,
     cleanup: async () => {
       await core.close();
       for (const gate of gates) gate.resolve();
@@ -200,6 +203,8 @@ void test("manual compaction snapshots real streaming and repair replacement, co
     assert.equal(completed.status, "completed");
     assert.equal(completed.eventId, started.id);
     assert.equal(completed.summaryPreview, summary);
+    assert.ok(f.sessionIds.length > 0);
+    assert.ok(f.sessionIds.every((sessionId) => sessionId === "conversation"));
     const events = f.core.getEventsSince("conversation", 0);
     assert.equal(
       events.filter((event) => event.type === "compaction").length,

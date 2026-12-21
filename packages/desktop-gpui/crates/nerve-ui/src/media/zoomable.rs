@@ -64,6 +64,8 @@ pub struct ZoomableMedia {
     content: Option<ContentFn>,
     overlay: Option<AnyElement>,
     info: Option<SharedString>,
+    top_start: Vec<AnyElement>,
+    top_end: Vec<AnyElement>,
     notices: Vec<AnyElement>,
     fit_padding: f32,
     max_fit_scale: f32,
@@ -87,6 +89,8 @@ impl ZoomableMedia {
             content: None,
             overlay: None,
             info: None,
+            top_start: Vec::new(),
+            top_end: Vec::new(),
             notices: Vec::new(),
             fit_padding: FIT_PADDING,
             max_fit_scale: MAX_SCALE,
@@ -125,6 +129,21 @@ impl ZoomableMedia {
     /// Short readout in the top-start corner (pixel dimensions).
     pub fn info(mut self, info: impl Into<SharedString>) -> Self {
         self.info = Some(info.into());
+        self
+    }
+
+    /// The host's own item in the top-start corner (the Rendered/Source
+    /// switch of a file tab), before the readout. Shown while there is no
+    /// content too.
+    pub fn top_start(mut self, item: impl IntoElement) -> Self {
+        self.top_start.push(item.into_any_element());
+        self
+    }
+
+    /// The host's own item in the top-end corner, after the actions (Save,
+    /// More). Shown while there is no content too.
+    pub fn top_end(mut self, item: impl IntoElement) -> Self {
+        self.top_end.push(item.into_any_element());
         self
     }
 
@@ -402,7 +421,17 @@ impl RenderOnce for ZoomableMedia {
             .overflow_hidden()
             .bg(self.background.unwrap_or(c.surface.editor));
         let (Some(content_size), Some(content)) = (self.content_size, self.content) else {
-            return root.children(self.overlay).into_any_element();
+            let mut layer = FloatingLayer::new();
+            for item in self.top_start {
+                layer = layer.top_start(item);
+            }
+            for item in self.top_end {
+                layer = layer.top_end(item);
+            }
+            for notice in self.notices {
+                layer = layer.bottom_start(notice);
+            }
+            return root.children(self.overlay).child(layer).into_any_element();
         };
 
         let s = state.read(cx);
@@ -560,7 +589,11 @@ impl RenderOnce for ZoomableMedia {
             });
 
         let id = self.id.clone();
-        let mut layer = FloatingLayer::new()
+        let mut layer = FloatingLayer::new();
+        for item in self.top_start {
+            layer = layer.top_start(item);
+        }
+        layer = layer
             .top_end(actions(
                 &id,
                 &state,
@@ -572,6 +605,9 @@ impl RenderOnce for ZoomableMedia {
                 cx,
             ))
             .bottom_end(zoom_controls(&id, &state, cx));
+        for item in self.top_end {
+            layer = layer.top_end(item);
+        }
         if let Some(info) = self.info {
             layer = layer.top_start(
                 FloatingToolbar::new((id.clone(), "info"), "Details")

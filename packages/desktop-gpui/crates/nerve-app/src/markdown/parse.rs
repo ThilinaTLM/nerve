@@ -45,6 +45,14 @@ pub struct Segment {
     pub style: Style,
 }
 
+/// An image in the text: where its alt text sits in [`Inline::text`] and the
+/// address it was written with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InlineImage {
+    pub range: Range<usize>,
+    pub src: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
     /// Byte range in [`Inline::text`].
@@ -59,6 +67,7 @@ pub struct Inline {
     pub text: String,
     pub segments: Vec<Segment>,
     pub links: Vec<Link>,
+    pub images: Vec<InlineImage>,
     pub map: SourceMap,
 }
 
@@ -157,7 +166,7 @@ enum Pending {
 enum Open {
     Style(Style, usize),
     Link(String, usize),
-    Image(usize),
+    Image(usize, String),
 }
 
 #[derive(Default)]
@@ -165,6 +174,7 @@ struct InlineBuilder {
     text: String,
     spans: Vec<(Range<usize>, Style)>,
     links: Vec<Link>,
+    images: Vec<InlineImage>,
     open: Vec<Open>,
     map: SourceMapBuilder,
 }
@@ -210,6 +220,7 @@ impl InlineBuilder {
             text: self.text,
             segments,
             links: self.links,
+            images: self.images,
             map: self.map.finish(),
         }
     }
@@ -225,12 +236,14 @@ impl InlineBuilder {
                     href,
                 });
             }
-            Open::Image(start) => {
+            Open::Image(start, src) => {
                 if start == end {
                     self.text.push_str("image");
                     self.map.push_synthetic("image".len());
                 }
-                self.spans.push((start..self.text.len(), Style::IMAGE));
+                let range = start..self.text.len();
+                self.spans.push((range.clone(), Style::IMAGE));
+                self.images.push(InlineImage { range, src });
             }
         }
     }
@@ -503,7 +516,7 @@ impl Builder {
             Tag::Strong => self.open(|at| Open::Style(Style::STRONG, at)),
             Tag::Strikethrough => self.open(|at| Open::Style(Style::STRIKE, at)),
             Tag::Link { dest_url, .. } => self.open(|at| Open::Link(dest_url.to_string(), at)),
-            Tag::Image { .. } => self.open(Open::Image),
+            Tag::Image { dest_url, .. } => self.open(|at| Open::Image(at, dest_url.to_string())),
             _ => {}
         }
     }

@@ -10,7 +10,6 @@ use gpui::{
 
 use crate::components::Tooltip;
 use crate::icon::{Icon, IconName};
-use crate::label::TextColor;
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole, radius};
 use crate::theme::{ActiveTheme, Tone};
 
@@ -567,51 +566,47 @@ impl RenderOnce for IconButton {
     }
 }
 
-/// The chevron that opens or collapses a section.
+/// The chevron of a collapsible header: a bare icon, muted, brightening
+/// while its `group` is hovered. It draws no button chrome; the header it
+/// sits in is the control (clickable, focusable, `aria_expanded`).
 #[derive(IntoElement)]
 pub struct Disclosure {
-    id: ElementId,
     expanded: bool,
-    on_click: Option<ClickHandler>,
+    group: Option<SharedString>,
 }
 
 impl Disclosure {
-    pub fn new(id: impl Into<ElementId>, expanded: bool) -> Self {
+    pub fn new(expanded: bool) -> Self {
         Self {
-            id: id.into(),
             expanded,
-            on_click: None,
+            group: None,
         }
     }
 
-    pub fn on_click(
-        mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_click = Some(Box::new(handler));
+    /// The hover group of the header, which brightens the chevron.
+    pub fn group(mut self, group: impl Into<SharedString>) -> Self {
+        self.group = Some(group.into());
         self
     }
 }
 
 impl RenderOnce for Disclosure {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let (icon, name) = if self.expanded {
-            (IconName::ChevronDown, "Collapse")
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let icon = if self.expanded {
+            IconName::ChevronDown
         } else {
-            (IconName::ChevronRight, "Expand")
+            IconName::ChevronRight
         };
-        let mut base = ButtonLike::new(self.id, name)
-            .size(ControlSize::Compact)
-            .square()
-            .expanded(self.expanded);
-        if let Some(handler) = self.on_click {
-            base = base.on_click(handler);
-        }
-        base.child(
-            Icon::new(icon)
-                .size(IconSize::XSmall)
-                .color(TextColor::Muted),
-        )
+        let colors = &cx.theme().colors.text;
+        let hover = colors.default;
+        gpui::svg()
+            .path(icon.path())
+            .flex_none()
+            .size(IconSize::Medium.rems())
+            .text_color(colors.muted)
+            .when_some(self.group, |el, group| {
+                el.group_hover(group, move |st| st.text_color(hover))
+            })
     }
 }
 

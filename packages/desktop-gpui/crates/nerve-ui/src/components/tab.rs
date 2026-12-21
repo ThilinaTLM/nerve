@@ -1,8 +1,7 @@
 //! `Tab`: the editor tab of a strip (the Electron editor tab): status glyph,
-//! title, an optional marker and a close button. The selected tab is the
-//! editor surface filling the track under an accent rule; the others are
-//! muted until hovered. The caller adds interaction (click, drag, tooltip)
-//! through the element traits.
+//! title and a close button. The selected tab is the editor surface filling the
+//! track under an accent rule; the others are muted until hovered. The caller
+//! adds interaction (click, drag, tooltip) through the element traits.
 
 use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, InteractiveElement, Interactivity, IntoElement,
@@ -10,9 +9,10 @@ use gpui::{
     Window, div, prelude::FluentBuilder, px, rems,
 };
 
+use crate::components::Tooltip;
 use crate::icon::{Icon, IconName};
 use crate::label::TextColor;
-use crate::style::{IconSize, StyledExt, TextRole};
+use crate::style::{IconSize, StyledExt, TextRole, radius};
 use crate::theme::ActiveTheme;
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -26,7 +26,7 @@ pub struct Tab {
     title: SharedString,
     selected: bool,
     glyph: Option<AnyElement>,
-    marker: Option<AnyElement>,
+    glyph_button: Option<(ElementId, SharedString, AnyElement, ClickHandler)>,
     close: Option<(ElementId, SharedString, ClickHandler)>,
 }
 
@@ -37,7 +37,7 @@ impl Tab {
             title: title.into(),
             selected: false,
             glyph: None,
-            marker: None,
+            glyph_button: None,
             close: None,
         }
     }
@@ -53,9 +53,22 @@ impl Tab {
         self
     }
 
-    /// A small marker after the title (e.g. a draft's unsaved dot).
-    pub fn marker(mut self, marker: Option<AnyElement>) -> Self {
-        self.marker = marker;
+    /// A button in the leading glyph slot: `glyph` shows inside it, `label` is
+    /// its accessible name and tooltip, and a click runs `handler` (which calls
+    /// `cx.stop_propagation()` so the tab is not selected).
+    pub fn glyph_button(
+        mut self,
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        glyph: impl IntoElement,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.glyph_button = Some((
+            id.into(),
+            label.into(),
+            glyph.into_any_element(),
+            Box::new(handler),
+        ));
         self
     }
 
@@ -125,7 +138,26 @@ impl RenderOnce for Tab {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .children(self.glyph),
+                    .when_some(self.glyph_button, |el, (id, label, glyph, handler)| {
+                        el.child(
+                            div()
+                                .id(id)
+                                .role(Role::Button)
+                                .aria_label(label.clone())
+                                .tooltip(Tooltip::text(label))
+                                .size(rems(1.15))
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(radius::SM)
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(hover))
+                                .on_click(handler)
+                                .child(glyph),
+                        )
+                    })
+                    .when_some(self.glyph, |el, glyph| el.child(glyph)),
             )
             .child(
                 div()
@@ -137,7 +169,6 @@ impl RenderOnce for Tab {
                     .whitespace_nowrap()
                     .child(self.title),
             )
-            .children(self.marker)
             .when_some(self.close, |el, (id, label, handler)| {
                 // The full tab height, dimmed until hovered, red on hover.
                 el.child(

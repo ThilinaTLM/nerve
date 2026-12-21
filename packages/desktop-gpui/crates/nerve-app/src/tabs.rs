@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::files::kind::DisplayMode;
 use crate::git_diff::GitDiffTab;
 
 /// A locally generated id of a draft; the daemon never sees it.
@@ -63,6 +64,18 @@ pub struct LaunchOutputTab {
     pub run_id: Option<String>,
 }
 
+/// A background command's output (`async_bash`). One tab per command id, in
+/// the project of the conversation that started it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandTab {
+    /// The command id (`bash_…`).
+    pub id: String,
+    pub conversation_id: String,
+    /// The command text, for the tab title until a log response carries the
+    /// run's record (a restored tab).
+    pub command: String,
+}
+
 /// A pull request's tab: its conversation, commits, checks and files.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PullRequestTab {
@@ -77,6 +90,74 @@ impl PullRequestTab {
     }
 }
 
+/// A project file opened in a centre tab (`files::pane::FilePane`), one per
+/// project and path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileTab {
+    pub project_id: String,
+    /// As the daemon names it: project-relative, or absolute for a file
+    /// outside the project.
+    pub path: String,
+    /// A line to show; not saved.
+    pub line: Option<u32>,
+    /// The view the user picked for the kinds with a rendered and a source
+    /// view; `None` follows the kind's default.
+    pub display: Option<DisplayMode>,
+}
+
+impl FileTab {
+    pub fn new(project_id: impl Into<String>, path: impl Into<String>, line: Option<u32>) -> Self {
+        Self {
+            project_id: project_id.into(),
+            path: path.into(),
+            line,
+            display: None,
+        }
+    }
+
+    /// The tab key's id.
+    pub fn id(&self) -> String {
+        format!("file:{}:{}", self.project_id, self.path)
+    }
+
+    pub fn file_name(&self) -> &str {
+        self.path.rsplit(['/', '\\']).next().unwrap_or(&self.path)
+    }
+}
+
+/// The disk-against-draft comparison of a file tab, opened from its
+/// changed-on-disk notice (`files::compare::ComparePane`). Not saved: it
+/// needs the open file's unsaved text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompareTab {
+    pub project_id: String,
+    /// The compared file, named as its [`FileTab`] names it.
+    pub path: String,
+}
+
+impl CompareTab {
+    pub fn new(file: &FileTab) -> Self {
+        Self {
+            project_id: file.project_id.clone(),
+            path: file.path.clone(),
+        }
+    }
+
+    /// The tab key's id.
+    pub fn id(&self) -> String {
+        format!("compare:{}:{}", self.project_id, self.path)
+    }
+
+    /// The id of the file tab it compares.
+    pub fn file_id(&self) -> String {
+        FileTab::new(self.project_id.clone(), self.path.clone(), None).id()
+    }
+
+    pub fn file_name(&self) -> &str {
+        self.path.rsplit(['/', '\\']).next().unwrap_or(&self.path)
+    }
+}
+
 /// A centre tab. A kind of tab with its own output view (a background
 /// command's, `docs/proposals/native-command-tabs.md`) joins here as one more
 /// variant, with its [`TabKey`] and [`SavedTab`] twins; the strip
@@ -88,8 +169,11 @@ pub enum Tab {
     Draft(DraftTab),
     Diagram(DiagramTab),
     LaunchOutput(LaunchOutputTab),
+    Command(CommandTab),
     GitDiff(GitDiffTab),
     PullRequest(PullRequestTab),
+    File(FileTab),
+    Compare(CompareTab),
 }
 
 /// Identifies a tab.
@@ -100,10 +184,16 @@ pub enum TabKey {
     Diagram(String),
     /// A launch entry id.
     LaunchOutput(String),
+    /// A background command id.
+    Command(String),
     /// See [`GitDiffTab::id`].
     GitDiff(String),
     /// See [`PullRequestTab::id`].
     PullRequest(String),
+    /// See [`FileTab::id`].
+    File(String),
+    /// See [`CompareTab::id`].
+    Compare(String),
 }
 
 impl TabKey {
@@ -114,8 +204,11 @@ impl TabKey {
             | TabKey::Draft(id)
             | TabKey::Diagram(id)
             | TabKey::LaunchOutput(id)
+            | TabKey::Command(id)
             | TabKey::GitDiff(id)
-            | TabKey::PullRequest(id) => id,
+            | TabKey::PullRequest(id)
+            | TabKey::File(id)
+            | TabKey::Compare(id) => id,
         }
     }
 }
@@ -127,8 +220,11 @@ impl Tab {
             Tab::Draft(draft) => TabKey::Draft(draft.id.clone()),
             Tab::Diagram(diagram) => TabKey::Diagram(diagram.id.clone()),
             Tab::LaunchOutput(launch) => TabKey::LaunchOutput(launch.id.clone()),
+            Tab::Command(command) => TabKey::Command(command.id.clone()),
             Tab::GitDiff(diff) => TabKey::GitDiff(diff.id()),
             Tab::PullRequest(pr) => TabKey::PullRequest(pr.id()),
+            Tab::File(file) => TabKey::File(file.id()),
+            Tab::Compare(compare) => TabKey::Compare(compare.id()),
         }
     }
 }
@@ -205,6 +301,24 @@ impl Session {
         self.activate(key);
     }
 
+    /// Opens (or finds) the command's tab and activates it.
+    fn open_command(&mut self, tab: CommandTab) {
+        let key = TabKey::Command(tab.id.clone());
+        match self.items.iter_mut().find_map(|t| match t {
+            Tab::Command(c) if c.id == tab.id => Some(c),
+            _ => None,
+        }) {
+            Some(open) => {
+                open.conversation_id = tab.conversation_id;
+                if !tab.command.is_empty() {
+                    open.command = tab.command;
+                }
+            }
+            None => self.items.push(Tab::Command(tab)),
+        }
+        self.activate(key);
+    }
+
     fn open_pull_request(&mut self, pr: PullRequestTab) {
         let key = TabKey::PullRequest(pr.id());
         if self.position(&key).is_none() {
@@ -217,6 +331,32 @@ impl Session {
         let key = TabKey::GitDiff(diff.id());
         if self.position(&key).is_none() {
             self.items.push(Tab::GitDiff(diff));
+        }
+        self.activate(key);
+    }
+
+    fn open_compare(&mut self, compare: CompareTab) {
+        let key = TabKey::Compare(compare.id());
+        if self.position(&key).is_none() {
+            self.items.push(Tab::Compare(compare));
+        }
+        self.activate(key);
+    }
+
+    /// Opens (or finds) the file's tab and activates it; `line` retargets an
+    /// open tab.
+    fn open_file(&mut self, file: FileTab) {
+        let key = TabKey::File(file.id());
+        match self.items.iter_mut().find_map(|t| match t {
+            Tab::File(f) if f.id() == file.id() => Some(f),
+            _ => None,
+        }) {
+            Some(open) => {
+                if file.line.is_some() {
+                    open.line = file.line;
+                }
+            }
+            None => self.items.push(Tab::File(file)),
         }
         self.activate(key);
     }
@@ -292,6 +432,12 @@ pub enum SavedTab {
     LaunchOutput {
         id: String,
     },
+    Command {
+        id: String,
+        #[serde(rename = "conversationId")]
+        conversation_id: String,
+        command: String,
+    },
     GitDiff {
         repo: String,
         path: String,
@@ -300,6 +446,13 @@ pub enum SavedTab {
     PullRequest {
         repo: String,
         number: u64,
+    },
+    File {
+        #[serde(rename = "projectId")]
+        project_id: String,
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        display: Option<DisplayMode>,
     },
 }
 
@@ -310,6 +463,7 @@ impl SavedTab {
             SavedTab::Draft { id, .. } => TabKey::Draft(id.clone()),
             SavedTab::Diagram { id, .. } => TabKey::Diagram(id.clone()),
             SavedTab::LaunchOutput { id } => TabKey::LaunchOutput(id.clone()),
+            SavedTab::Command { id, .. } => TabKey::Command(id.clone()),
             SavedTab::PullRequest { repo, number } => TabKey::PullRequest(
                 PullRequestTab {
                     repo: repo.clone(),
@@ -317,6 +471,9 @@ impl SavedTab {
                 }
                 .id(),
             ),
+            SavedTab::File {
+                project_id, path, ..
+            } => TabKey::File(FileTab::new(project_id.clone(), path.clone(), None).id()),
             SavedTab::GitDiff { repo, path, staged } => TabKey::GitDiff(
                 GitDiffTab {
                     repo: repo.clone(),
@@ -412,8 +569,11 @@ impl Tabs {
                     Tab::Draft(_)
                     | Tab::Diagram(_)
                     | Tab::LaunchOutput(_)
+                    | Tab::Command(_)
                     | Tab::GitDiff(_)
-                    | Tab::PullRequest(_) => None,
+                    | Tab::PullRequest(_)
+                    | Tab::File(_)
+                    | Tab::Compare(_) => None,
                 })
                 .collect()
         })
@@ -441,10 +601,89 @@ impl Tabs {
         }
     }
 
+    /// Opens a file in the current project (unless already open) and
+    /// activates it.
+    pub fn open_file(&mut self, file: FileTab) {
+        self.session_mut().open_file(file);
+    }
+
+    /// The active tab's file, if it is one.
+    pub fn active_file(&self) -> Option<&FileTab> {
+        let TabKey::File(id) = self.active()? else {
+            return None;
+        };
+        self.session()?.items.iter().find_map(|t| match t {
+            Tab::File(f) if &f.id() == id => Some(f),
+            _ => None,
+        })
+    }
+
+    /// Stores the view of a file tab; `false` when nothing changed.
+    pub fn set_file_display(&mut self, key: &TabKey, display: DisplayMode) -> bool {
+        let Some(session) = self.sessions.get_mut(&self.current) else {
+            return false;
+        };
+        session.items.iter_mut().any(|t| match t {
+            Tab::File(f) if &TabKey::File(f.id()) == key && f.display != Some(display) => {
+                f.display = Some(display);
+                true
+            }
+            _ => false,
+        })
+    }
+
+    /// The file tabs of every project.
+    pub fn all_files(&self) -> impl Iterator<Item = &FileTab> {
+        self.sessions.values().flat_map(|s| {
+            s.items.iter().filter_map(|t| match t {
+                Tab::File(f) => Some(f),
+                _ => None,
+            })
+        })
+    }
+
+    /// The file tabs of the current project.
+    pub fn files(&self) -> impl Iterator<Item = &FileTab> {
+        self.items().iter().filter_map(|t| match t {
+            Tab::File(f) => Some(f),
+            _ => None,
+        })
+    }
+
     /// Opens a launch entry's output in the current project (unless already
     /// open) and activates it, showing `run_id` when given.
     pub fn open_launch_output(&mut self, id: &str, run_id: Option<String>) {
         self.session_mut().open_launch_output(id, run_id);
+    }
+
+    /// Opens a background command's output in the current project (unless
+    /// already open) and activates it.
+    pub fn open_command(&mut self, tab: CommandTab) {
+        self.session_mut().open_command(tab);
+    }
+
+    /// The command tab of `id`, in any project.
+    pub fn command(&self, id: &str) -> Option<&CommandTab> {
+        self.sessions.values().find_map(|s| {
+            s.items.iter().find_map(|t| match t {
+                Tab::Command(c) if c.id == id => Some(c),
+                _ => None,
+            })
+        })
+    }
+
+    /// The active tab's command, if it is one.
+    pub fn active_command(&self) -> Option<&CommandTab> {
+        match self.active()? {
+            TabKey::Command(id) => self.command(id),
+            _ => None,
+        }
+    }
+
+    /// Opens a file's comparison in the current project (unless already
+    /// open) and activates it.
+    pub fn open_compare(&mut self, compare: CompareTab) {
+        self.session_mut().open_compare(compare);
     }
 
     /// Opens a file's diff in the current project (unless already open) and
@@ -605,9 +844,14 @@ impl Tabs {
             .iter()
             .filter(|(project, s)| !project.is_empty() && !s.items.is_empty())
             .map(|(project, s)| {
-                let index = |key: &TabKey| s.position(key);
-                let tabs = s
+                // A comparison needs its open file's text: not restored.
+                let kept: Vec<&Tab> = s
                     .items
+                    .iter()
+                    .filter(|t| !matches!(t, Tab::Compare(_)))
+                    .collect();
+                let index = |key: &TabKey| kept.iter().position(|t| &t.key() == key);
+                let tabs = kept
                     .iter()
                     .map(|t| match t {
                         Tab::Conversation(id) => SavedTab::Conversation { id: id.clone() },
@@ -621,15 +865,26 @@ impl Tabs {
                             source: d.source.clone(),
                         },
                         Tab::LaunchOutput(l) => SavedTab::LaunchOutput { id: l.id.clone() },
+                        Tab::Command(c) => SavedTab::Command {
+                            id: c.id.clone(),
+                            conversation_id: c.conversation_id.clone(),
+                            command: c.command.clone(),
+                        },
                         Tab::PullRequest(pr) => SavedTab::PullRequest {
                             repo: pr.repo.clone(),
                             number: pr.number,
+                        },
+                        Tab::File(f) => SavedTab::File {
+                            project_id: f.project_id.clone(),
+                            path: f.path.clone(),
+                            display: f.display,
                         },
                         Tab::GitDiff(d) => SavedTab::GitDiff {
                             repo: d.repo.clone(),
                             path: d.path.clone(),
                             staged: d.staged,
                         },
+                        Tab::Compare(_) => unreachable!("filtered out above"),
                     })
                     .collect();
                 let saved = SavedSession {
@@ -666,7 +921,9 @@ impl Tabs {
                     // runs are known (`launch_output::LaunchOutputPane`).
                     SavedTab::Diagram { .. }
                     | SavedTab::LaunchOutput { .. }
+                    | SavedTab::Command { .. }
                     | SavedTab::GitDiff { .. }
+                    | SavedTab::File { .. }
                     | SavedTab::PullRequest { .. } => true,
                 })
                 .collect();
@@ -692,9 +949,28 @@ impl Tabs {
                         id: id.clone(),
                         run_id: None,
                     }),
+                    SavedTab::Command {
+                        id,
+                        conversation_id,
+                        command,
+                    } => Tab::Command(CommandTab {
+                        id: id.clone(),
+                        conversation_id: conversation_id.clone(),
+                        command: command.clone(),
+                    }),
                     SavedTab::PullRequest { repo, number } => Tab::PullRequest(PullRequestTab {
                         repo: repo.clone(),
                         number: *number,
+                    }),
+                    SavedTab::File {
+                        project_id,
+                        path,
+                        display,
+                    } => Tab::File(FileTab {
+                        project_id: project_id.clone(),
+                        path: path.clone(),
+                        line: None,
+                        display: *display,
                     }),
                     SavedTab::GitDiff { repo, path, staged } => Tab::GitDiff(GitDiffTab {
                         repo: repo.clone(),
