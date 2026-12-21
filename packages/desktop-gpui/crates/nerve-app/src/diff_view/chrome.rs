@@ -8,12 +8,10 @@ use gpui::{
     Styled, anchored, deferred, div,
 };
 use nerve_ui::components::{
-    ContextMenu, FloatingLayer, FloatingPanel, FloatingPanelSize, FloatingToolbar,
-    FloatingToolbarButton, FloatingToolbarGroup, FloatingToolbarText, MenuEntry, SegmentOption,
-    SegmentedControl, TextInput,
+    ContextMenu, FindPanel, FindToggle, FloatingLayer, FloatingToolbar, FloatingToolbarButton,
+    FloatingToolbarGroup, MenuEntry, SegmentOption, SegmentedControl,
 };
 use nerve_ui::icon::IconName;
-use nerve_ui::prelude::*;
 
 use super::{DiffView, Layout, Loaded, Menu, Shown};
 
@@ -114,58 +112,33 @@ impl DiffView {
         layer
     }
 
-    fn find_panel(&self, cx: &mut Context<Self>) -> FloatingPanel {
+    fn find_panel(&self, cx: &mut Context<Self>) -> FindPanel {
         let total = self.find.matches.len();
         let has_query = !self.find.input.read(cx).is_empty();
-        let readout = match (has_query, total, self.find.current) {
+        let count = match (has_query, total, self.find.current) {
             (false, ..) => String::new(),
             (true, 0, _) => "No results".to_string(),
-            (true, _, current) => format!("{}/{total}", current.map_or(0, |c| c + 1)),
+            (true, _, current) => format!("{} of {total}", current.map_or(0, |c| c + 1)),
         };
         let id = self.id.clone();
-        let item = |name: &str| SharedString::from(format!("{id}-find-{name}"));
-        FloatingPanel::new(item("panel"), "Find in diff")
-            .size(FloatingPanelSize::Medium)
-            .child(
-                h_flex()
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(TextInput::new(&self.find.input)),
-                    )
-                    .child(FloatingToolbarText::new(readout))
-                    .child(
-                        FloatingToolbarButton::new(item("both"), "Search the original side too")
-                            .text("Old")
-                            .pressed(self.find.both)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.find.both = !this.find.both;
-                                this.search(cx)
-                            })),
-                    )
-                    .child(
-                        FloatingToolbarButton::new(item("prev"), "Previous match")
-                            .icon(IconName::ArrowUp)
-                            .shortcut("Shift+Enter")
-                            .on_click(cx.listener(|this, _, _, cx| this.step_match(false, cx))),
-                    )
-                    .child(
-                        FloatingToolbarButton::new(item("next"), "Next match")
-                            .icon(IconName::ArrowDown)
-                            .shortcut("Enter")
-                            .on_click(cx.listener(|this, _, _, cx| this.step_match(true, cx))),
-                    )
-                    .child(
-                        FloatingToolbarButton::new(item("close"), "Close")
-                            .icon(IconName::X)
-                            .shortcut("Esc")
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.close_find(window, cx)),
-                            ),
-                    ),
+        FindPanel::new(format!("{id}-find"), "Find in diff", &self.find.input)
+            .count(count)
+            .can_step(total > 0)
+            .toggle(
+                FindToggle::new(
+                    SharedString::from(format!("{id}-find-both")),
+                    "Search the original side too",
+                    IconName::History,
+                )
+                .pressed(self.find.both)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.find.both = !this.find.both;
+                    this.search(cx)
+                })),
             )
+            .on_previous(cx.listener(|this, _, _, cx| this.step_match(false, cx)))
+            .on_next(cx.listener(|this, _, _, cx| this.step_match(true, cx)))
+            .on_close(cx.listener(|this, _, window, cx| this.close_find(window, cx)))
     }
 
     pub(super) fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

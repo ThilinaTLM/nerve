@@ -3,8 +3,8 @@
 //! `Input` and field composites). The caller owns the `TextArea` entity.
 
 use gpui::{
-    App, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, rems,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, px, rems,
 };
 
 use crate::focus::focus_on_mouse_down;
@@ -25,6 +25,8 @@ pub struct TextInput {
     max_lines: f32,
     /// Lines of height the field keeps when empty, as a textarea's `rows`.
     min_lines: f32,
+    /// Controls at the end of the box (find options), one line tall.
+    suffix: Option<AnyElement>,
 }
 
 impl TextInput {
@@ -37,7 +39,15 @@ impl TextInput {
             error: None,
             max_lines: 1.,
             min_lines: 1.,
+            suffix: None,
         }
+    }
+
+    /// Controls inside the box after the text, such as option toggles;
+    /// keep them one line tall (18 px compact buttons).
+    pub fn suffix(mut self, suffix: impl IntoElement) -> Self {
+        self.suffix = Some(suffix.into_any_element());
+        self
     }
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
@@ -140,7 +150,18 @@ impl RenderOnce for TextInput {
                             .max_h(rems(line.0 * self.max_lines.max(self.min_lines)))
                             .overflow_hidden()
                             .child(self.input),
-                    ),
+                    )
+                    .when_some(self.suffix, |el, suffix| {
+                        el.child(
+                            div()
+                                .h(line)
+                                .flex_none()
+                                .h_flex()
+                                .gap_px()
+                                .mr(px(-4.))
+                                .child(suffix),
+                        )
+                    }),
             )
             .when_some(self.hint.filter(|_| self.error.is_none()), |el, hint| {
                 el.child(

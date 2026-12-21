@@ -99,12 +99,12 @@ fn steps_wrap_and_start_from_the_current_page() {
 fn readout_states() {
     assert_eq!(readout(false, false, 0, None, 0, 10), "");
     assert_eq!(readout(true, true, 0, None, 0, 10), "Invalid");
-    assert_eq!(readout(true, false, 0, None, 4, 10), "Searching 5/10");
-    assert_eq!(readout(true, false, 3, Some(0), 4, 10), "1/3+");
+    assert_eq!(readout(true, false, 0, None, 4, 10), "Page 5/10");
+    assert_eq!(readout(true, false, 3, Some(0), 4, 10), "1 of 3+");
     assert_eq!(readout(true, false, 0, None, 10, 10), "No results");
-    assert_eq!(readout(true, false, 27, Some(2), 10, 10), "3/27");
+    assert_eq!(readout(true, false, 27, Some(2), 10, 10), "3 of 27");
     assert_eq!(
         readout(true, false, MAX_MATCHES, Some(0), 3, 10),
-        "1/20000+"
+        "1 of 20000+"
     );
 }

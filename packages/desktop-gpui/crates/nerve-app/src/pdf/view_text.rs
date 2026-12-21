@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, App, ClipboardItem, Context, Entity, Hsla, Pixels, Point, SharedString,
     Subscription, Task, Window, anchored, deferred, div, point, px,
 };
-use nerve_ui::components::{ContextMenu, MenuEntry};
+use nerve_ui::components::{ContextMenu, FindPanel, FindToggle, MenuEntry};
 use nerve_ui::prelude::*;
 use nerve_ui::search::{self, MAX_MATCHES, SearchOptions};
 use nerve_ui::selection::{Pointer, Unit};
@@ -439,81 +439,54 @@ impl PdfView {
 
     // ---- Chrome --------------------------------------------------------
 
-    pub(super) fn find_panel(&self, cx: &mut Context<Self>) -> FloatingPanel {
+    pub(super) fn find_panel(&self, cx: &mut Context<Self>) -> FindPanel {
         let has_query = !self.find.input.read(cx).is_empty();
-        let error = self.find.error.clone();
-        let readout = find::readout(
+        let count = find::readout(
             has_query,
-            error.is_some(),
+            self.find.error.is_some(),
             self.find.matches.len(),
             self.find.current,
             self.find.scanned,
             self.sizes().len(),
         );
         let options = self.find.options;
-        let readout = FloatingToolbarText::new(readout);
-        FloatingPanel::new("pdf-find-panel", "Find in PDF")
-            .size(FloatingPanelSize::Large)
-            .child(
-                div()
-                    .h_flex()
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(TextInput::new(&self.find.input).error(error.clone())),
-                    )
-                    .child(if error.is_some() {
-                        readout.destructive()
-                    } else {
-                        readout
-                    })
-                    .child(
-                        FloatingToolbarButton::new("pdf-find-case", "Match case")
-                            .text("Aa")
-                            .pressed(options.match_case)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_option(|o| o.match_case = !o.match_case, cx)
-                            })),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("pdf-find-word", "Whole word")
-                            .text("W")
-                            .pressed(options.whole_word)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_option(|o| o.whole_word = !o.whole_word, cx)
-                            })),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("pdf-find-regex", "Regular expression")
-                            .text(".*")
-                            .pressed(options.regex)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_option(|o| o.regex = !o.regex, cx)
-                            })),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("pdf-find-prev", "Previous match")
-                            .icon(IconName::ArrowUp)
-                            .shortcut("Shift+Enter")
-                            .on_click(cx.listener(|this, _, _, cx| this.step_match(false, cx))),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("pdf-find-next", "Next match")
-                            .icon(IconName::ArrowDown)
-                            .shortcut("Enter")
-                            .on_click(cx.listener(|this, _, _, cx| this.step_match(true, cx))),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("pdf-find-close", "Close")
-                            .icon(IconName::X)
-                            .shortcut("Esc")
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.close_find(window, cx)),
-                            ),
-                    ),
-            )
+        let option = |id: &'static str,
+                      label: &'static str,
+                      icon: IconName,
+                      pressed: bool,
+                      flip: fn(&mut SearchOptions)| {
+            FindToggle::new(id, label, icon)
+                .pressed(pressed)
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_option(flip, cx)))
+        };
+        FindPanel::new("pdf-find", "Find in PDF", &self.find.input)
+            .count(count)
+            .can_step(!self.find.matches.is_empty())
+            .error(self.find.error.clone())
+            .toggle(option(
+                "pdf-find-case",
+                "Match case",
+                IconName::CaseSensitive,
+                options.match_case,
+                |o| o.match_case = !o.match_case,
+            ))
+            .toggle(option(
+                "pdf-find-word",
+                "Whole word",
+                IconName::WholeWord,
+                options.whole_word,
+                |o| o.whole_word = !o.whole_word,
+            ))
+            .toggle(option(
+                "pdf-find-regex",
+                "Regular expression",
+                IconName::Regex,
+                options.regex,
+                |o| o.regex = !o.regex,
+            ))
+            .on_previous(cx.listener(|this, _, _, cx| this.step_match(false, cx)))
+            .on_next(cx.listener(|this, _, _, cx| this.step_match(true, cx)))
+            .on_close(cx.listener(|this, _, window, cx| this.close_find(window, cx)))
     }
 
     pub(super) fn context_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

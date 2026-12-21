@@ -16,9 +16,9 @@ use gpui::{
 
 use super::{CodeEditor, CodeEditorEvent, EditAction, SearchOptions, SyntaxFactory};
 use crate::components::{
-    Button, ButtonStyle, ContextMenu, FloatingLayer, FloatingNotice, FloatingPanel,
-    FloatingPanelSize, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup,
-    FloatingToolbarText, MenuCheck, MenuEntry, TextInput,
+    Button, ButtonStyle, ContextMenu, FindPanel, FindToggle, FloatingLayer, FloatingNotice,
+    FloatingPanel, FloatingPanelSize, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup,
+    FloatingToolbarText, MenuCheck, MenuEntry, ReplaceRow, TextInput,
 };
 use crate::icon::IconName;
 use crate::text_area::{TextArea, TextAreaEvent};
@@ -450,169 +450,87 @@ impl CodeEditorPane {
         FloatingToolbar::new("code-toolbar", "Editor actions").group(actions)
     }
 
-    fn find_panel(&self, cx: &mut Context<Self>) -> FloatingPanel {
+    fn find_panel(&self, cx: &mut Context<Self>) -> FindPanel {
         let (current, total) = self.editor.read(cx).search_counts(cx);
         let has_query = !self.find_input.read(cx).is_empty();
         let error = self.editor.read(cx).search_error().map(str::to_string);
-        let readout = if !has_query {
+        let count = if !has_query {
             String::new()
         } else if error.is_some() {
             "Invalid".to_string()
         } else if total == 0 {
             "No results".to_string()
         } else {
-            format!("{current}/{total}")
+            format!("{current} of {total}")
         };
         let this = cx.entity();
-        let (case, word, regex, prev, next, close, all, one, toggle) = (
-            this.clone(),
-            this.clone(),
-            this.clone(),
-            this.clone(),
-            this.clone(),
-            this.clone(),
-            this.clone(),
-            this.clone(),
-            this,
-        );
-        let mut panel = FloatingPanel::new("code-find-panel", "Find and replace")
-            .size(FloatingPanelSize::Large)
-            .child(
-                div()
-                    .h_flex()
-                    .gap_0p5()
-                    .child(
-                        FloatingToolbarButton::new("code-replace-toggle", "Toggle replace")
-                            .icon(if self.replace_open {
-                                IconName::ChevronDown
-                            } else {
-                                IconName::ChevronRight
-                            })
-                            .on_click(move |_, _, cx| {
-                                toggle.update(cx, |p, cx| {
-                                    p.replace_open = !p.replace_open;
-                                    cx.notify()
-                                })
-                            }),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(TextInput::new(&self.find_input).error(error.clone())),
-                    )
-                    .child({
-                        let text = FloatingToolbarText::new(readout);
-                        if error.is_some() {
-                            text.destructive()
-                        } else {
-                            text
+        let option = |id: &'static str,
+                      label: &'static str,
+                      icon: IconName,
+                      pressed: bool,
+                      flip: fn(&mut CodeEditorPane)| {
+            FindToggle::new(id, label, icon)
+                .pressed(pressed)
+                .on_click(on(&this, move |p, _, cx| {
+                    flip(p);
+                    p.update_search(false, cx);
+                    p.report_search_options(cx);
+                }))
+        };
+        FindPanel::new("code-find", "Find and replace", &self.find_input)
+            .count(count)
+            .can_step(total > 0)
+            .error(error)
+            .toggle(option(
+                "code-case",
+                "Match case",
+                IconName::CaseSensitive,
+                self.match_case,
+                |p| p.match_case = !p.match_case,
+            ))
+            .toggle(option(
+                "code-word",
+                "Whole word",
+                IconName::WholeWord,
+                self.whole_word,
+                |p| p.whole_word = !p.whole_word,
+            ))
+            .toggle(option(
+                "code-regex",
+                "Regular expression",
+                IconName::Regex,
+                self.regex,
+                |p| p.regex = !p.regex,
+            ))
+            .on_previous(on(&this, |p, _, cx| {
+                p.editor.update(cx, |e, cx| e.step_search(false, cx))
+            }))
+            .on_next(on(&this, |p, _, cx| {
+                p.editor.update(cx, |e, cx| e.step_search(true, cx))
+            }))
+            .on_close(on(&this, |p, window, cx| p.close_panels(window, cx)))
+            .replace(
+                ReplaceRow::new(&self.replace_input, self.replace_open)
+                    .disabled(total == 0)
+                    .on_toggle(on(&this, |p, window, cx| {
+                        p.replace_open = !p.replace_open;
+                        if p.replace_open {
+                            let focus = p.replace_input.read(cx).focus_handle_ref().clone();
+                            window.focus(&focus, cx);
                         }
-                    })
-                    .child(
-                        FloatingToolbarButton::new("code-case", "Match case")
-                            .text("Aa")
-                            .pressed(self.match_case)
-                            .on_click(move |_, _, cx| {
-                                case.update(cx, |p, cx| {
-                                    p.match_case = !p.match_case;
-                                    p.update_search(false, cx);
-                                    p.report_search_options(cx);
-                                })
-                            }),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("code-word", "Whole word")
-                            .text("W")
-                            .pressed(self.whole_word)
-                            .on_click(move |_, _, cx| {
-                                word.update(cx, |p, cx| {
-                                    p.whole_word = !p.whole_word;
-                                    p.update_search(false, cx);
-                                    p.report_search_options(cx);
-                                })
-                            }),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("code-regex", "Regular expression")
-                            .text(".*")
-                            .pressed(self.regex)
-                            .on_click(move |_, _, cx| {
-                                regex.update(cx, |p, cx| {
-                                    p.regex = !p.regex;
-                                    p.update_search(false, cx);
-                                    p.report_search_options(cx);
-                                })
-                            }),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("code-prev", "Previous match")
-                            .icon(IconName::ArrowUp)
-                            .shortcut("Shift+Enter")
-                            .on_click(move |_, _, cx| {
-                                prev.update(cx, |p, cx| {
-                                    p.editor.update(cx, |e, cx| e.step_search(false, cx))
-                                })
-                            }),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("code-next", "Next match")
-                            .icon(IconName::ArrowDown)
-                            .shortcut("Enter")
-                            .on_click(move |_, _, cx| {
-                                next.update(cx, |p, cx| {
-                                    p.editor.update(cx, |e, cx| e.step_search(true, cx))
-                                })
-                            }),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("code-find-close", "Close")
-                            .icon(IconName::X)
-                            .shortcut("Esc")
-                            .on_click(move |_, window, cx| {
-                                close.update(cx, |p, cx| p.close_panels(window, cx))
-                            }),
-                    ),
-            );
-        if self.replace_open {
-            panel = panel.child(
-                div()
-                    .h_flex()
-                    .gap_0p5()
-                    .pl(px(26.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(TextInput::new(&self.replace_input)),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("code-replace-one", "Replace")
-                            .text("Replace")
-                            .disabled(total == 0)
-                            .on_click(move |_, window, cx| {
-                                one.update(cx, |p, cx| {
-                                    let with = p.replace_input.read(cx).text().to_string();
-                                    p.editor
-                                        .update(cx, |e, cx| e.replace_current(&with, window, cx))
-                                })
-                            }),
-                    )
-                    .child(
-                        FloatingToolbarButton::new("code-replace-all", "Replace all")
-                            .text("All")
-                            .disabled(total == 0)
-                            .on_click(move |_, window, cx| {
-                                all.update(cx, |p, cx| {
-                                    let with = p.replace_input.read(cx).text().to_string();
-                                    p.editor
-                                        .update(cx, |e, cx| e.replace_all(&with, window, cx))
-                                })
-                            }),
-                    ),
-            );
-        }
-        panel
+                        cx.notify()
+                    }))
+                    .on_replace(on(&this, |p, window, cx| {
+                        let with = p.replace_input.read(cx).text().to_string();
+                        p.editor
+                            .update(cx, |e, cx| e.replace_current(&with, window, cx))
+                    }))
+                    .on_replace_all(on(&this, |p, window, cx| {
+                        let with = p.replace_input.read(cx).text().to_string();
+                        p.editor
+                            .update(cx, |e, cx| e.replace_all(&with, window, cx))
+                    })),
+            )
     }
 
     fn goto_panel(&self, cx: &mut Context<Self>) -> FloatingPanel {
@@ -999,4 +917,13 @@ impl Render for CodeEditorPane {
             .child(layer)
             .children(menu)
     }
+}
+
+/// A click handler that runs `run` on the pane.
+fn on(
+    this: &Entity<CodeEditorPane>,
+    run: impl Fn(&mut CodeEditorPane, &mut Window, &mut Context<CodeEditorPane>) + 'static,
+) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static {
+    let this = this.clone();
+    move |_, window, cx| this.update(cx, |p, cx| run(p, window, cx))
 }

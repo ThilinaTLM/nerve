@@ -5,6 +5,7 @@ mod code_block;
 mod context_menu;
 mod copy_button;
 mod empty_state;
+mod find_panel;
 mod floating;
 mod group_label;
 pub mod log_window;
@@ -36,6 +37,7 @@ pub use code_block::{CodeBlock, SyntaxRole, SyntaxSpans, code_runs};
 pub use context_menu::{ContextMenu, MenuCheck, MenuEntry};
 pub use copy_button::{COPIED_DURATION, CopyButton};
 pub use empty_state::EmptyState;
+pub use find_panel::{FindPanel, FindToggle, ReplaceRow};
 pub use floating::{
     FLOATING_INSET, FloatingLayer, FloatingNotice, FloatingPanel, FloatingPanelSize,
     FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, FloatingToolbarText, Orientation,

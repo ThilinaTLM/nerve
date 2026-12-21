@@ -116,7 +116,7 @@ pub fn step(
 }
 
 /// The find panel's count: empty without a query, the scan's progress
-/// while it runs, then "3/27", "No results" or a capped count.
+/// while it runs, then "3 of 27", "No results" or a capped count.
 pub fn readout(
     has_query: bool,
     invalid: bool,
@@ -131,17 +131,17 @@ pub fn readout(
     } else if invalid {
         "Invalid".into()
     } else if matches >= MAX_MATCHES {
-        format!("{current}/{}+", MAX_MATCHES)
+        format!("{current} of {}+", MAX_MATCHES)
     } else if scanned < pages {
         if matches == 0 {
-            format!("Searching {}/{pages}", scanned + 1)
+            format!("Page {}/{pages}", scanned + 1)
         } else {
-            format!("{current}/{matches}+")
+            format!("{current} of {matches}+")
         }
     } else if matches == 0 {
         "No results".into()
     } else {
-        format!("{current}/{matches}")
+        format!("{current} of {matches}")
     }
 }
 
