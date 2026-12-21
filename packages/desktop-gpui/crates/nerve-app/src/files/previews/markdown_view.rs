@@ -398,7 +398,7 @@ impl Render for MarkdownFileView {
                     .w_full()
                     .when_some(self.width.max_width(), |el, max| el.max_w(max).mx_auto())
                     .px(CONTENT_INSET)
-                    .pt(rems(3.5))
+                    .pt(rems(1.5))
                     .pb(rems(4.))
                     .when(!self.meta.is_empty(), |el| {
                         el.child(meta_card(&self.meta, cx))
