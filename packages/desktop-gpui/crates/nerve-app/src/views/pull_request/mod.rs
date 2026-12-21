@@ -457,13 +457,20 @@ impl PullRequestPane {
         }
     }
 
-    /// The refresh button: probe GitHub, then reload.
-    fn refresh(&mut self, cx: &mut Context<Self>) {
+    /// The refresh button (and the tab menu's Refresh): probe GitHub, then
+    /// reload.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.refreshing = true;
         let (repo, number) = (self.tab.repo.clone(), self.tab.number);
         self.model
             .update(cx, |model, cx| model.refresh(&repo, Some(number), cx));
-        self.reload(cx);
+        if self.started {
+            self.reload(cx);
+        } else {
+            // A background tab refreshes by loading for the first time.
+            self.started = true;
+            self.load_initial(false, cx);
+        }
         cx.notify();
     }
 

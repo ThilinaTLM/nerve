@@ -10,6 +10,8 @@ actions!(
         NewConversation,
         FocusComposer,
         CloseTab,
+        CloseOtherTabs,
+        RefreshTab,
         ToggleLeftDock,
         ToggleRightDock,
         ZoomIn,
@@ -27,6 +29,17 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(secondary!("n"), NewConversation, None),
         KeyBinding::new(secondary!("l"), FocusComposer, None),
         KeyBinding::new(secondary!("w"), CloseTab, Some("Workspace")),
+        // Like the web's Pane commands (not while typing).
+        KeyBinding::new(
+            secondary!("shift-w"),
+            CloseOtherTabs,
+            Some("Workspace && !TextArea && !CodeEditor"),
+        ),
+        KeyBinding::new(
+            secondary!("r"),
+            RefreshTab,
+            Some("Workspace && !TextArea && !CodeEditor"),
+        ),
         KeyBinding::new(secondary!("b"), ToggleLeftDock, Some("Workspace")),
         KeyBinding::new(secondary!("alt-b"), ToggleRightDock, Some("Workspace")),
         KeyBinding::new(secondary!("="), ZoomIn, Some("Workspace")),

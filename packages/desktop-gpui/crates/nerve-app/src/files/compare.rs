@@ -76,6 +76,14 @@ impl ComparePane {
         }
     }
 
+    /// Reloads the disk side of the comparison (`Refresh` on its tab).
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.disk = None;
+        self.view
+            .update(cx, |view, cx| view.set_state(DiffState::Loading, cx));
+        self.load_disk(cx);
+    }
+
     fn load_disk(&mut self, cx: &mut Context<Self>) {
         if self.disk.is_none() {
             self.view

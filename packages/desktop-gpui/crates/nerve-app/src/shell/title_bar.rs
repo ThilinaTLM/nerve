@@ -447,8 +447,8 @@ impl Workspace {
             }))
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
-                    this.open_menu(MenuKind::Project(menu_id.clone()), e.position, cx)
+                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    this.open_menu(MenuKind::Project(menu_id.clone()), e.position, window, cx)
                 }),
             )
             .into_any_element()

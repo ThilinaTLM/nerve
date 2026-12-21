@@ -42,6 +42,7 @@ use crate::views::pull_request::PullRequestPane;
 use crate::views::transcript::TranscriptView;
 
 mod links;
+mod tab_menu;
 
 /// A panel being dragged by its rail tab.
 #[derive(Clone)]
@@ -99,12 +100,16 @@ pub(super) enum MenuKind {
     HiddenPanels(DockSide),
     /// A project tab in the title bar.
     Project(String),
+    /// A centre tab in the strip.
+    CentreTab(TabKey),
 }
 
 pub struct Workspace {
     pub(super) store: Entity<Store>,
     layout: Layout,
     panels: Vec<Box<dyn PanelHandle>>,
+    /// The Files panel, also in `panels`: reached directly for Reveal in Files.
+    files_panel: Entity<FilesPanel>,
     /// The panels last reported as shown (see `Panel::on_visibility`).
     shown_panels: Vec<&'static str>,
     thread_views: HashMap<String, Entity<TranscriptView>>,
@@ -121,6 +126,8 @@ pub struct Workspace {
     pr_panes: HashMap<String, Entity<PullRequestPane>>,
     /// Comparison tabs and file Changes (`links`).
     links: links::Links,
+    /// The rename popover of a conversation tab, when open.
+    tab_rename: Option<tab_menu::TabRename>,
     pub(super) composer: Entity<Composer>,
     /// The empty states: the launchpad, and a draft's hero.
     launchpad: Entity<Launchpad>,
@@ -143,9 +150,10 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let files_panel = cx.new(|cx| FilesPanel::new(store.clone(), window, cx));
         let panels: Vec<Box<dyn PanelHandle>> = vec![
             Box::new(cx.new(|cx| ConversationsPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|cx| FilesPanel::new(store.clone(), window, cx))),
+            Box::new(files_panel.clone()),
             Box::new(cx.new(|_| SearchPanel)),
             Box::new(cx.new(|cx| LaunchesPanel::new(store.clone(), cx))),
             Box::new(cx.new(|cx| GitPanel::new(store.clone(), cx))),
@@ -227,6 +235,7 @@ impl Workspace {
             store,
             layout,
             panels,
+            files_panel,
             shown_panels: Vec::new(),
             thread_views: HashMap::new(),
             launch_panes: HashMap::new(),
@@ -235,6 +244,7 @@ impl Workspace {
             file_panes: HashMap::new(),
             pr_panes: HashMap::new(),
             links: links::Links::default(),
+            tab_rename: None,
             composer,
             launchpad,
             menu: None,
@@ -692,9 +702,13 @@ impl Workspace {
         &mut self,
         kind: MenuKind,
         position: Point<Pixels>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.menu = Some((kind, position));
+        // Focus the workspace while the menu is open so Escape reaches it
+        // through the `Dismiss` action.
+        window.focus(&self.focus_handle, cx);
         cx.notify();
     }
 
@@ -814,8 +828,13 @@ impl Workspace {
                             "Show hidden panel",
                         )
                         .on_click(cx.listener(
-                            move |this, e: &ClickEvent, _, cx| {
-                                this.open_menu(MenuKind::HiddenPanels(side), e.position(), cx)
+                            move |this, e: &ClickEvent, window, cx| {
+                                this.open_menu(
+                                    MenuKind::HiddenPanels(side),
+                                    e.position(),
+                                    window,
+                                    cx,
+                                )
                             },
                         )),
                     ),
@@ -952,8 +971,8 @@ impl Workspace {
             }))
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
-                    this.open_menu(MenuKind::PanelTab(id), e.position, cx)
+                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    this.open_menu(MenuKind::PanelTab(id), e.position, window, cx)
                 }),
             )
             .on_drag(dragged, {
@@ -1222,6 +1241,7 @@ impl Workspace {
         let open_key = key.clone();
         let middle_key = key.clone();
         let toggle_key = key.clone();
+        let right_key = key.clone();
         let drag = DraggedTab {
             key: key.clone(),
             title: title.clone(),
@@ -1289,6 +1309,18 @@ impl Workspace {
                 _ => window.focus(&this.composer.focus_handle(cx), cx),
             }
         }))
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                this.open_menu(
+                    MenuKind::CentreTab(right_key.clone()),
+                    e.position,
+                    window,
+                    cx,
+                );
+            }),
+        )
         .on_mouse_down(
             MouseButton::Middle,
             cx.listener(move |this, _, _, cx| {
@@ -1514,6 +1546,7 @@ impl Workspace {
                 }
                 entries
             }
+            MenuKind::CentreTab(key) => tab_menu::entries(self, &key, position, cx)?,
             MenuKind::Project(project_id) => {
                 let store = self.store.read(cx);
                 let directory = store.project(&project_id)?.directory.clone();
@@ -1683,6 +1716,12 @@ impl Render for Workspace {
                 this.store.update(cx, |s, cx| s.close_active_tab(cx));
             }))
             .on_action(
+                cx.listener(|this, _: &CloseOtherTabs, _, cx| this.close_other_active_tabs(cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &RefreshTab, window, cx| this.refresh_active_tab(window, cx)),
+            )
+            .on_action(
                 cx.listener(|this, _: &ToggleLeftDock, _, cx| this.toggle_dock(DockSide::Left, cx)),
             )
             .on_action(
@@ -1749,6 +1788,7 @@ impl Render for Workspace {
         };
         let root = root
             .children(menu)
+            .children(self.tab_rename_overlay(cx))
             .children(nerve_ui::prelude::ModalLayer::render(window, cx));
         window_frame(root.into_any_element(), window, cx)
     }

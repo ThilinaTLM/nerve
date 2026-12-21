@@ -396,3 +396,36 @@ fn file_tabs_dedupe_retarget_and_restore() {
     assert_eq!(restored.active_file().map(|f| f.line), Some(None));
     assert_eq!(restored.active_file().unwrap().path, "src/a.rs");
 }
+
+#[test]
+fn shifting_moves_a_tab_one_slot_and_stops_at_the_edges() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_draft(draft("a"));
+    tabs.open_conversation("c2");
+    assert!(tabs.shift_tab(&dr("a"), -1));
+    assert_eq!(keys(&tabs), [dr("a"), conv("c1"), conv("c2")]);
+    assert!(!tabs.shift_tab(&dr("a"), -1));
+    assert!(tabs.shift_tab(&dr("a"), 1));
+    assert!(tabs.shift_tab(&dr("a"), 1));
+    assert_eq!(keys(&tabs), [conv("c1"), conv("c2"), dr("a")]);
+    assert!(!tabs.shift_tab(&dr("a"), 1));
+    assert!(!tabs.shift_tab(&conv("missing"), 1));
+}
+
+#[test]
+fn close_groups_slice_the_held_tabs() {
+    let mut tabs = new();
+    tabs.open_conversation("c1");
+    tabs.open_draft(draft("a"));
+    tabs.open_conversation("c2");
+    assert_eq!(tabs.keys_left_of(&dr("a")), [conv("c1")]);
+    assert_eq!(tabs.keys_right_of(&dr("a")), [conv("c2")]);
+    assert_eq!(tabs.keys_except(&dr("a")), [conv("c1"), conv("c2")]);
+    assert!(tabs.keys_left_of(&conv("c1")).is_empty());
+    assert!(tabs.keys_right_of(&conv("c2")).is_empty());
+    assert_eq!(tabs.keys_except(&conv("c1")), [dr("a"), conv("c2")]);
+    assert!(tabs.keys_except(&conv("missing")).is_empty());
+    assert!(tabs.keys_left_of(&conv("missing")).is_empty());
+    assert!(tabs.keys_right_of(&conv("missing")).is_empty());
+}

@@ -340,6 +340,33 @@ impl FilesPanel {
         cx.notify();
     }
 
+    /// Shows a project-relative file: clears the name filter, expands its
+    /// ancestors, selects it and scrolls it into view (the tab menu's
+    /// "Reveal in Files"). The selection waits for the folders to load.
+    pub fn reveal(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.filter.read(cx).text().trim().is_empty() {
+            self.filter.update(cx, |filter, cx| filter.clear(cx));
+            self.options.filter.clear();
+        }
+        let mut ancestors: Vec<String> = Vec::new();
+        let mut dir = parent_path(path);
+        while !dir.is_empty() {
+            ancestors.push(dir.to_string());
+            dir = parent_path(dir);
+        }
+        ancestors.reverse();
+        if !ancestors.is_empty() {
+            self.files.update(cx, |files, cx| {
+                for dir in &ancestors {
+                    files.expand(dir, cx);
+                }
+            });
+        }
+        self.pending_select = Some((path.to_string(), Instant::now()));
+        self.sync_tree(cx);
+        self.focus_tree(window, cx);
+    }
+
     /// Rebuilds what the row closures read: dimmed and symlinked entries and
     /// the entries that ask for a folder's next page.
     fn refresh_shared(&mut self, cx: &App) {
