@@ -552,7 +552,7 @@ impl PdfView {
             })
             .shortcut(shortcut("A")),
             MenuEntry::Separator,
-            MenuEntry::item("Find…", {
+            MenuEntry::item("Find", {
                 let view = view.clone();
                 move |window, cx| view.update(cx, |this, cx| this.open_find(window, cx))
             })
