@@ -2,11 +2,11 @@
 //! Lines split on `\n`; the first is the title.
 
 use gpui::{
-    AnyView, App, AppContext, Context, FontWeight, IntoElement, ParentElement, Render,
-    SharedString, Styled, Window, div, rems,
+    AnyView, App, AppContext, Context, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
+    Render, SharedString, Styled, TextRun, Window, div, px, rems,
 };
 
-use crate::style::{Elevation, StyledExt, TextRole, h_flex, radius};
+use crate::style::{Elevation, FONT_SANS, StyledExt, TextRole, h_flex, radius};
 use crate::theme::ActiveTheme;
 
 pub struct Tooltip {
@@ -36,18 +36,73 @@ impl Tooltip {
     }
 }
 
+/// Horizontal padding (`px_2`) and border of the box, in px.
+const PAD: f32 = 8.;
+const BORDER: f32 = 1.;
+const MAX_REMS: f32 = 24.;
+/// Gap between the title and its shortcut (`gap_2`).
+const GAP: f32 = 8.;
+/// Slack for kerning and subpixel differences between measuring and laying
+/// out: a line even 1px too wide wraps its last word or clips.
+const SLACK: f32 = 4.;
+
+impl Tooltip {
+    /// The text width of the box: the widest line, capped at the maximum.
+    /// An explicit width makes the text wrap and the box height agree; a
+    /// `max_w` alone lets the box be measured wider than it is laid out,
+    /// so wrapped lines overflow into the next.
+    fn content_width(&self, window: &Window) -> Pixels {
+        let size = TextRole::Caption.size().to_pixels(window.rem_size());
+        let system = window.text_system();
+        let measure = |text: &SharedString, weight: FontWeight| {
+            let mut font = gpui::font(FONT_SANS);
+            font.weight = weight;
+            let run = TextRun {
+                len: text.len(),
+                font,
+                color: Hsla::default(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            system.shape_line(text.clone(), size, &[run], None).width
+        };
+        let mut widest = px(0.);
+        for (i, line) in self.lines.iter().enumerate() {
+            let weight = if i == 0 {
+                FontWeight::MEDIUM
+            } else {
+                FontWeight::NORMAL
+            };
+            let mut w = measure(line, weight);
+            if i == 0
+                && let Some(keys) = &self.shortcut
+            {
+                // Keys box: the text, `px_1` and a border.
+                w += px(GAP + 8.) + measure(keys, FontWeight::NORMAL);
+            }
+            widest = widest.max(w);
+        }
+        let max = rems(MAX_REMS).to_pixels(window.rem_size()) - px(2. * (PAD + BORDER));
+        (widest + px(SLACK)).ceil().min(max)
+    }
+}
+
 impl Render for Tooltip {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::perf_rendered!();
         let c = cx.theme().colors.clone();
+        let width = self.content_width(window);
         let mut lines = self.lines.iter().cloned();
         div()
             .elevation(Elevation::Elevated, cx)
             .v_flex()
-            .max_w(rems(24.))
+            .w(width + px(2. * (PAD + BORDER)))
             .px_2()
             .py_1()
             .gap_0p5()
+            // The tooltip is drawn in its own layer, outside the root's font.
+            .font_family(FONT_SANS)
             .text_role(TextRole::Caption)
             .children(lines.next().map(|title| {
                 h_flex()

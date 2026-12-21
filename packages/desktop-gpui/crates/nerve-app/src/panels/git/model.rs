@@ -626,6 +626,8 @@ pub fn discard_message(keys: &[GitKey], count: usize) -> (String, String) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuKind {
+    OpenDiff,
+    OpenFile,
     Stage,
     Unstage,
     Discard,
@@ -675,6 +677,20 @@ pub fn menu_items(keys: &[GitKey], entries: &[Entry]) -> Vec<MenuItem> {
         label: format!("{verb}{suffix}"),
     };
     let mut items = Vec::new();
+    // One file row: its diff, and the file itself unless it was deleted.
+    if let [GitKey::File(..)] = keys {
+        items.push(MenuItem::Action {
+            kind: MenuKind::OpenDiff,
+            label: "Open diff".to_string(),
+        });
+        if entries.iter().any(|e| !e.deleted) {
+            items.push(MenuItem::Action {
+                kind: MenuKind::OpenFile,
+                label: "Open file".to_string(),
+            });
+        }
+        items.push(MenuItem::Separator);
+    }
     if !plan(Op::Stage, entries).is_empty() {
         items.push(action(MenuKind::Stage, "Stage"));
     }

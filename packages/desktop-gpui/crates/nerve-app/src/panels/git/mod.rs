@@ -1144,7 +1144,23 @@ impl GitPanel {
             let panel = panel.clone();
             let entries = entries.clone();
             let first = paths.first().map(|(p, _)| format!("{directory}/{p}"));
+            let store = self.store.clone();
             let handler = move |window: &mut Window, cx: &mut App| match kind {
+                MenuKind::OpenDiff => {
+                    if let Some(GitKey::File(repo, area, path)) = keys.first() {
+                        let diff = crate::git_diff::GitDiffTab {
+                            repo: repo.clone(),
+                            path: path.clone(),
+                            staged: *area == Area::Staged,
+                        };
+                        store.update(cx, |store, cx| store.open_git_diff(diff, cx));
+                    }
+                }
+                MenuKind::OpenFile => {
+                    if let Some(path) = &first {
+                        crate::files::open::open_path(path, None, cx);
+                    }
+                }
                 MenuKind::Stage | MenuKind::Unstage | MenuKind::Discard => {
                     let op = match kind {
                         MenuKind::Stage => Op::Stage,
@@ -1192,6 +1208,8 @@ impl GitPanel {
                 }
             };
             let icon = match kind {
+                MenuKind::OpenDiff => IconName::Diff,
+                MenuKind::OpenFile => IconName::FileText,
                 MenuKind::Stage => IconName::Plus,
                 MenuKind::Unstage => IconName::Minus,
                 MenuKind::Discard => IconName::Undo2,
