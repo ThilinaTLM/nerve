@@ -18,23 +18,20 @@ use std::time::Duration;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, AppContext as _, ClipboardItem, Context, ElementId, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Rems, Render, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Task, Window, div, point, px,
-    rems,
+    FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Rems, Render,
+    Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Task, Window, div, point,
+    px, rems,
 };
-use nerve_ui::components::{
-    ContextMenu, FloatingLayer, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup,
-    MenuEntry, Popover, PopoverPlacement, Scrollbar,
-};
+use nerve_ui::ActiveTheme;
+use nerve_ui::components::Scrollbar;
 use nerve_ui::selection::{Pointer, PointerHandler, PointerLayer, RowScope, set_current_row};
-use nerve_ui::style::CONTENT_INSET;
-use nerve_ui::{ActiveTheme, IconName};
+use nerve_ui::style::{CONTENT_INSET, StyledExt as _, TextRole, h_flex, radius, v_flex};
 use serde::{Deserialize, Serialize};
 
-use super::chrome::Chrome;
 use super::common;
 use super::decode::decode;
 use super::doc_select::DocSelect;
+use super::front_matter::{Field, fields};
 use super::loader::SharedLoader;
 use super::paths::{file_link, resolve_relative, without_front_matter};
 use crate::local_storage::LocalStorage;
@@ -102,6 +99,8 @@ pub struct MarkdownFileView {
     draft: String,
     /// What the document shows: the draft without front matter.
     body: String,
+    /// The front matter's fields, shown as a card above the document.
+    meta: Vec<Field>,
     doc: MarkdownDoc,
     images: Images,
     image_tasks: Vec<Task<()>>,
@@ -110,8 +109,6 @@ pub struct MarkdownFileView {
     scroll: ScrollHandle,
     focus: FocusHandle,
     width: ReadingWidth,
-    width_menu_open: bool,
-    chrome: Chrome,
     pending: Option<Task<()>>,
     copied: Option<Task<()>>,
 }
@@ -169,6 +166,7 @@ impl MarkdownFileView {
             path,
             loader,
             draft: text.to_string(),
+            meta: fields(text),
             doc: MarkdownDoc::new(&body, false),
             body,
             images,
@@ -178,18 +176,11 @@ impl MarkdownFileView {
             scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
             width: ReadingWidth::load(cx),
-            width_menu_open: false,
-            chrome: Chrome::default(),
             pending: None,
             copied: None,
         };
         this.load_images(cx);
         this
-    }
-
-    pub fn set_chrome(&mut self, chrome: Chrome, cx: &mut Context<Self>) {
-        self.chrome = chrome;
-        cx.notify();
     }
 
     pub fn reading_width(&self) -> ReadingWidth {
@@ -201,7 +192,6 @@ impl MarkdownFileView {
             self.width = width;
             width.store(cx);
         }
-        self.width_menu_open = false;
         cx.notify();
     }
 
@@ -224,6 +214,7 @@ impl MarkdownFileView {
 
     fn apply(&mut self, text: String, cx: &mut Context<Self>) {
         self.body = without_front_matter(&text).to_string();
+        self.meta = fields(&text);
         self.draft = text;
         self.doc.update(&self.body, false);
         // The offsets the selection pointed at may be gone.
@@ -293,7 +284,8 @@ impl MarkdownFileView {
     }
 
     /// The selection, else the whole draft.
-    fn copy(&mut self, cx: &mut Context<Self>) {
+    /// Copies the selection, else the whole text.
+    pub fn copy(&mut self, cx: &mut Context<Self>) {
         let text = self
             .select
             .selected_text(&self.body, &self.doc)
@@ -408,62 +400,12 @@ impl Render for MarkdownFileView {
                     .px(CONTENT_INSET)
                     .pt(rems(3.5))
                     .pb(rems(4.))
+                    .when(!self.meta.is_empty(), |el| {
+                        el.child(meta_card(&self.meta, cx))
+                    })
                     .when(!empty, |el| el.child(document)),
             );
 
-        let width_entries: Vec<MenuEntry> = ReadingWidth::ALL
-            .iter()
-            .map(|&option| {
-                let view = cx.weak_entity();
-                MenuEntry::item(option.label(), move |_, cx| {
-                    let _ = view.update(cx, |view, cx| view.set_reading_width(option, cx));
-                })
-                .radio(option == self.width)
-            })
-            .collect();
-        let width_button = FloatingToolbarButton::new((self.id.clone(), "width"), "Reading width")
-            .text(self.width.label())
-            .pressed(self.width_menu_open)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.width_menu_open = !this.width_menu_open;
-                cx.notify();
-            }));
-        let width_dismiss = cx.weak_entity();
-        let width_control = Popover::new((self.id.clone(), "width-popover"), width_button)
-            .placement(PopoverPlacement::BelowEnd)
-            .when(self.width_menu_open, |popover| {
-                popover.content(
-                    ContextMenu::new("markdown-width-menu", width_entries)
-                        .aria_label("Reading width")
-                        .focus_first(),
-                )
-            })
-            .on_dismiss(move |_, cx| {
-                let _ = width_dismiss.update(cx, |view, cx| {
-                    view.width_menu_open = false;
-                    cx.notify();
-                });
-            });
-
-        let mut layer = FloatingLayer::new();
-        layer = layer.top_end(
-            FloatingToolbar::new((self.id.clone(), "actions"), "Actions").group(
-                FloatingToolbarGroup::new()
-                    .child(
-                        FloatingToolbarButton::new((self.id.clone(), "copy"), "Copy")
-                            .icon(if self.copied.is_some() {
-                                IconName::Check
-                            } else {
-                                IconName::Copy
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
-                    )
-                    .child(width_control),
-            ),
-        );
-        if let Some(item) = common::slot(&self.chrome.top_end, window, cx) {
-            layer = layer.top_end(item);
-        }
         div()
             .id(self.id.clone())
             .role(Role::Document)
@@ -491,8 +433,51 @@ impl Render for MarkdownFileView {
                     cx,
                 ))
             })
-            .child(layer)
     }
+}
+
+/// The front matter as a card: field names down the first column, values
+/// beside them.
+fn meta_card(meta: &[Field], cx: &App) -> impl IntoElement {
+    let c = &cx.theme().colors;
+    let last = meta.len() - 1;
+    v_flex()
+        .mb(rems(1.25))
+        .rounded(radius::MD)
+        .border_1()
+        .border_color(c.border.default)
+        .overflow_hidden()
+        .text_role(TextRole::Ui)
+        .children(meta.iter().enumerate().map(|(ix, field)| {
+            h_flex()
+                .items_start()
+                .when(ix < last, |row| {
+                    row.border_b_1().border_color(c.border.default)
+                })
+                .child(
+                    div()
+                        .w(rems(8.))
+                        .flex_none()
+                        .self_stretch()
+                        .px_3()
+                        .py_1p5()
+                        .bg(c.surface.card)
+                        .border_r_1()
+                        .border_color(c.border.default)
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(c.text.muted)
+                        .child(field.key.clone()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .px_3()
+                        .py_1p5()
+                        .text_color(c.text.default)
+                        .child(field.value.clone()),
+                )
+        }))
 }
 
 #[cfg(test)]

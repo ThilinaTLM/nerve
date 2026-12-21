@@ -17,6 +17,7 @@ mod chrome;
 mod common;
 mod decode;
 mod doc_select;
+mod front_matter;
 mod image_view;
 mod loader;
 mod markdown_view;
@@ -28,7 +29,7 @@ pub use chrome::{Chrome, ChromeSlot};
 pub use decode::{Decoded, MAX_TEXTURE_SIDE, decode, format_size};
 pub use image_view::{ImageView, ImageViewEvent};
 pub use loader::{ResourceLoader, SharedLoader};
-pub use markdown_view::{MarkdownFileEvent, MarkdownFileView};
+pub use markdown_view::{MarkdownFileEvent, MarkdownFileView, ReadingWidth};
 pub use mermaid_view::MermaidFileView;
 pub use paths::{
     FileLink, file_link, front_matter_len, renders_empty, resolve_relative, without_front_matter,
