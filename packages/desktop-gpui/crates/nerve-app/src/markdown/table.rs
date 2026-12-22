@@ -11,8 +11,11 @@
 //! short columns stay on one line while long text wraps down to its longest
 //! word. Beyond that the table scrolls.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use gpui::{
-    AnyElement, App, Font, Hsla, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, Font, FontId, Hsla, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::style::{FONT_SANS, radius};
@@ -35,6 +38,13 @@ fn faded(mut color: Hsla, alpha: f32) -> Hsla {
 /// rems, so a different UI size scales them with the text.
 const MEASURE_REM: f32 = 16.;
 
+thread_local! {
+    /// Glyph advances in rems. Asking the text system for each character of a
+    /// large table takes tens of milliseconds, and a streaming table is
+    /// measured again whenever it grows.
+    static ADVANCES: RefCell<HashMap<(FontId, char), f32>> = RefCell::default();
+}
+
 /// Natural (one line) and minimum (longest word) width of a column, in rems,
 /// without the cell padding. Sums glyph advances (no kerning), which is close
 /// enough to size a flex basis.
@@ -43,14 +53,17 @@ fn measure(cells: &[&Inline], base: &InlineBase, cx: &App) -> (f32, f32) {
     let system = cx.text_system();
     let width = |text: &str, font: &Font| -> f32 {
         let id = system.resolve_font(font);
-        text.chars()
-            .map(|ch| {
-                system
-                    .advance(id, font_size, ch)
-                    .map_or(0., |a| a.width.as_f32())
-            })
-            .sum::<f32>()
-            / MEASURE_REM
+        ADVANCES.with_borrow_mut(|advances| {
+            text.chars()
+                .map(|ch| {
+                    *advances.entry((id, ch)).or_insert_with(|| {
+                        system
+                            .advance(id, font_size, ch)
+                            .map_or(0., |a| a.width.as_f32() / MEASURE_REM)
+                    })
+                })
+                .sum()
+        })
     };
     let sans = Font {
         family: FONT_SANS.into(),
@@ -91,15 +104,17 @@ pub fn render(table: &Table, at: usize, walk: Walk) -> AnyElement {
         italic: false,
     };
     let padding = CELL_PADDING_X * 2.;
-    let widths: Vec<(f32, f32)> = (0..columns)
-        .map(|column| {
-            let mut cells: Vec<&Inline> = table.header.get(column).into_iter().collect();
-            cells.extend(table.rows.iter().filter_map(|row| row.get(column)));
-            let (natural, minimum) = measure(&cells, &base_body, walk.cx);
-            // A rem sixteenth for the cell's 1px left border.
-            (natural + padding + BORDER, minimum + padding + BORDER)
-        })
-        .collect();
+    let widths = table.widths.0.get_or_init(|| {
+        (0..columns)
+            .map(|column| {
+                let mut cells: Vec<&Inline> = table.header.get(column).into_iter().collect();
+                cells.extend(table.rows.iter().filter_map(|row| row.get(column)));
+                let (natural, minimum) = measure(&cells, &base_body, walk.cx);
+                // A rem sixteenth for the cell's 1px left border.
+                (natural + padding + BORDER, minimum + padding + BORDER)
+            })
+            .collect()
+    });
 
     let cell = |content: Option<&Inline>, body_row: Option<usize>, column: usize| {
         let header = body_row.is_none();
