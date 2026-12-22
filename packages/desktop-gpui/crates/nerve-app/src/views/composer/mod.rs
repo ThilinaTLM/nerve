@@ -261,6 +261,13 @@ impl Composer {
         }
     }
 
+    /// The conversation or draft whose failed commands the composer shows.
+    fn error_key(&self) -> Option<&str> {
+        match self.target.as_ref()? {
+            Target::Conversation(id) | Target::Draft { id, .. } => Some(id),
+        }
+    }
+
     /// Follows the active tab: loads its settings and suggestions, closes panels.
     fn sync_target(&mut self, cx: &mut Context<Self>) {
         let hub = self.hub.read(cx);
@@ -732,7 +739,10 @@ impl Render for Composer {
         let connected = hub.is_connected(cx);
         let controls = self.controls(cx);
         let viewing_agent = hub.viewing_agent(cx).is_some();
-        let send_error = hub.send_state.read(cx).error().map(str::to_string);
+        let send_error = self
+            .error_key()
+            .and_then(|id| hub.send_state.read(cx).error(id))
+            .map(str::to_string);
         let pending_kind = self
             .conversation_id()
             .and_then(|id| hub.summary(id, cx))
@@ -838,8 +848,12 @@ impl Render for Composer {
                                         .size(ControlSize::Small)
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.error = None;
-                                            let send_state = this.hub.read(cx).send_state.clone();
-                                            send_state.update(cx, |s, cx| s.clear_error(cx));
+                                            if let Some(id) = this.error_key() {
+                                                let send_state =
+                                                    this.hub.read(cx).send_state.clone();
+                                                send_state
+                                                    .update(cx, |s, cx| s.clear_error(id, cx));
+                                            }
                                             cx.notify();
                                         })),
                                 ),

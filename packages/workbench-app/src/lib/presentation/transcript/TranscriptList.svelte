@@ -26,7 +26,7 @@ import type { MermaidMarkdownBlock } from "@nervekit/ui-kit/renderers/mermaid/me
 import ConversationSignal from "../conversations/ConversationSignal.svelte";
 import TranscriptRow from "./TranscriptRow.svelte";
 import RunActivitySlot from "./activity/RunActivitySlot.svelte";
-import type { PendingWorkItem } from "./activity/run-activity";
+import { activityTail, type PendingWorkItem } from "./activity/run-activity";
 import { createRunActivityTracker } from "./activity/run-activity-tracker.svelte";
 import type { ConversationRunActivityModel } from "../conversations/conversation-view-contracts.js";
 import {
@@ -288,6 +288,7 @@ const compactionActivity = $derived.by(() => {
   }
   return undefined;
 });
+const activityItem = $derived(activityTail(timelinePrefix, timelineTail));
 const runActivityTracker = createRunActivityTracker(() => ({
   sending,
   activeRun: runActivity.activeRun,
@@ -296,7 +297,7 @@ const runActivityTracker = createRunActivityTracker(() => ({
   pending: runActivity.pending,
   responseRevision: runActivity.responseRevision,
   compaction: compactionActivity,
-  tail: timelineTail.at(-1) ?? timelinePrefix.at(-1),
+  tail: activityItem,
 }));
 const activityMounted = $derived(runActivityTracker.view.mounted);
 

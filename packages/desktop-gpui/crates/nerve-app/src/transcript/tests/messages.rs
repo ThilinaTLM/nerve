@@ -743,3 +743,114 @@ fn an_open_execution_in_history_does_not_count_as_running_when_idle() {
             .any(|row| matches!(row.kind, RowKind::Activity(_)))
     );
 }
+
+#[test]
+fn compacting_a_rewound_conversation_leaves_no_activity_row() {
+    // The head was rewound into a run, so its end event is not on the path.
+    let rewound = || {
+        history(
+            vec![
+                user("evt_1", None, None, "go", 0),
+                started("evt_2", "evt_1", 1),
+            ],
+            Some("evt_2".into()),
+        )
+    };
+    let compacting = |status: &str| -> RunContext {
+        RunContext {
+            running: status == "running",
+            compaction: Some(
+                serde_json::from_value(json!({
+                    "id": "evt_3", "attempt": 1, "headEventId": "evt_2", "reason": "manual",
+                    "revision": 1, "startedAt": at(9), "status": status, "summaryPreview": "",
+                }))
+                .expect("valid operation"),
+            ),
+            ..RunContext::default()
+        }
+    };
+    // Idle before the compaction, and loaded in the middle of it.
+    for idle_first in [true, false] {
+        let mut transcript = rewound();
+        if idle_first {
+            transcript.sync(RunContext::default(), T0 + 5_000);
+            // The running status arrives before the compaction starts.
+            transcript.sync(running(), T0 + 8_000);
+        }
+        transcript.sync(compacting("running"), T0 + 9_000);
+        let row = activity(&transcript).expect("the compaction row");
+        assert_eq!(row.label.as_deref(), Some("Compacting context…"));
+        assert_eq!(row.elapsed_label(T0 + 30_000), None);
+        transcript.sync(compacting("completed"), T0 + 40_000);
+        transcript.tick(T0 + 70_000);
+        assert!(activity(&transcript).is_none(), "idle first: {idle_first}");
+    }
+}
+
+#[test]
+fn a_running_call_above_a_finished_one_keeps_the_row_quiet() {
+    let call = |id: &str| -> nerve_client::contracts::ToolCall {
+        serde_json::from_value(json!({
+            "arguments": {}, "assistantEventId": null, "contentIndex": null,
+            "conversationId": "conv_1", "executionClaim": null, "id": id, "interaction": null,
+            "origin": "model", "providerCallId": id, "state": "running", "supervision": null,
+            "interactionResolution": null, "toolName": "bash", "turnId": "turn_1",
+            "updatedAt": at(2),
+        }))
+        .expect("valid call")
+    };
+    let response = |event_id: &str, previous: &str, id: &str| -> ConversationEvent {
+        serde_json::from_value(json!({
+            "id": event_id, "conversationId": "conv_1", "sequence": 1, "previousEventId": previous,
+            "turnId": "turn_1", "inputId": null, "createdAt": at(3), "type": "tool_call_response",
+            "llmRepresentation": "tool_result",
+            "payload": {
+                "arguments": {}, "assetIds": [], "assistantEventId": null, "contentIndex": null,
+                "origin": "model", "outcome": "completed", "providerCallId": id,
+                "resolutionRequestId": null, "supervision": null, "interactionResolution": null,
+                "toolCallId": id, "toolName": "bash",
+                "userProjection": { "argsPreview": "", "resultPreview": { "text": "done" } },
+            },
+        }))
+        .expect("valid response")
+    };
+    let tool = |id: &str| json!({ "type": "toolCall", "id": id, "name": "bash", "arguments": {} });
+    let calls = event(
+        "evt_3",
+        Some("evt_2"),
+        Some("turn_1"),
+        None,
+        "assistant_message",
+        json!({
+            "content": [tool("slow"), tool("quick")], "api": "x", "provider": "p", "model": "m",
+            "usage": { "input": 1, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
+                       "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } },
+            "stopReason": "toolUse",
+        }),
+        2,
+    );
+    let mut transcript = history(
+        vec![
+            user("evt_1", None, None, "go", 0),
+            started("evt_2", "evt_1", 1),
+        ],
+        Some("evt_2".into()),
+    );
+    transcript.append(calls);
+    transcript.set_tool_state(call("slow"));
+    transcript.set_tool_state(call("quick"));
+    transcript.sync(running(), T0 + 2_000);
+    transcript.append(response("evt_4", "evt_3", "quick"));
+    transcript.sync(running(), T0 + 3_000);
+    transcript.tick(T0 + 60_000);
+    let view = activity(&transcript).expect("a row");
+    assert_eq!((view.label.as_deref(), view.retry_eligible), (None, false));
+
+    // The long wait counts from when the last call finished.
+    transcript.append(response("evt_5", "evt_4", "slow"));
+    transcript.sync(running(), T0 + 60_000);
+    transcript.tick(T0 + 61_000);
+    let view = activity(&transcript).expect("a row");
+    assert_eq!(view.label.as_deref(), Some("Reading results…"));
+    assert!(!view.retry_eligible);
+}

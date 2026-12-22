@@ -241,7 +241,7 @@ impl Workspace {
                 Ok(Ok(Some(paths))) => paths.into_iter().next(),
                 Ok(Err(e)) => {
                     hub.update(cx, |s, cx| {
-                        s.fail(format!("Could not open the folder dialog: {e}"), cx);
+                        s.fail("Could not open the folder dialog", e, cx);
                     });
                     None
                 }

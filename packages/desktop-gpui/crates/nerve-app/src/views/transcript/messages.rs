@@ -63,9 +63,9 @@ impl MessageHost {
 fn active(
     hub: &gpui::Entity<Hub>,
     cx: &mut App,
-    op: fn(&mut Hub, String, &mut gpui::Context<Hub>),
+    op: impl FnOnce(&mut Hub, String, &mut gpui::Context<Hub>),
 ) {
-    if let Some(id) = hub.read(cx).active_conversation(cx).map(str::to_string) {
+    if let Some(id) = hub.read(cx).viewed_conversation(cx).map(str::to_string) {
         hub.update(cx, |hub, cx| op(hub, id, cx));
     }
 }
@@ -96,7 +96,9 @@ pub fn install_message_host(
             }
         }
         MessageIntent::DiscardQueued { input_id } => {
-            hub.update(cx, |hub, cx| hub.cancel_input(input_id, cx));
+            active(&hub, cx, |hub, conversation, cx| {
+                hub.cancel_input(&conversation, input_id, cx)
+            });
         }
         MessageIntent::OpenConversation(id) => {
             hub.update(cx, |hub, cx| hub.open_agent(id, cx));

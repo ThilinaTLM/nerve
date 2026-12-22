@@ -109,10 +109,7 @@ for (const stop of [false, true]) {
       try {
         await core.start();
         await createConversation(core, "conv");
-        assert.throws(
-          () => core.retryResponse("conv"),
-          /No active provider request/,
-        );
+        core.retryResponse("conv"); // Nothing in flight: a no-op.
         core.submitInput({
           conversationId: "conv",
           inputId: "input",
@@ -147,10 +144,7 @@ for (const stop of [false, true]) {
           assert.equal(requests[1]![1], first[1]);
           assert.equal(requests[1]![0], first[0]);
           assert.equal(requests[1]![2]!.reasoning, first[2]!.reasoning);
-          assert.throws(
-            () => core.retryResponse("conv"),
-            /No active provider request/,
-          );
+          core.retryResponse("conv"); // Nothing in flight: a no-op.
           late.resolve();
           await new Promise<void>((resolve) => setImmediate(resolve));
           tool.resolve();
@@ -182,10 +176,7 @@ for (const stop of [false, true]) {
           ),
           false,
         );
-        assert.throws(
-          () => core.retryResponse("conv"),
-          /No active provider request/,
-        );
+        core.retryResponse("conv"); // Nothing in flight: a no-op.
       } finally {
         late.resolve();
         tool.resolve();

@@ -1,6 +1,7 @@
-//! Sends and forks in flight, and the last command that failed.
+//! Sends and forks in flight, and the last failed command of each
+//! conversation.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use gpui::{Context, Task};
@@ -18,7 +19,8 @@ pub struct SendState {
     /// A fork that finished while its source was not in view (id, title).
     forked: Option<(String, String)>,
     forked_clear: Option<Task<()>>,
-    error: Option<String>,
+    /// The last failed command by conversation or draft id.
+    errors: HashMap<String, String>,
 }
 
 impl SendState {
@@ -39,14 +41,16 @@ impl SendState {
         self.forked.as_ref().map(|(_, title)| title.as_str())
     }
 
-    /// The last failed command, until dismissed or the next send.
-    pub fn error(&self) -> Option<&str> {
-        self.error.as_deref()
+    /// The last failed command of a conversation or draft, until dismissed or
+    /// its next send.
+    pub fn error(&self, id: &str) -> Option<&str> {
+        self.errors.get(id).map(String::as_str)
     }
 
-    pub fn start_sending(&mut self, cx: &mut Context<Self>) {
+    /// Starts a send from the conversation or draft `id`.
+    pub fn start_sending(&mut self, id: &str, cx: &mut Context<Self>) {
         self.sending = true;
-        self.error = None;
+        self.errors.remove(id);
         cx.notify();
     }
 
@@ -56,14 +60,15 @@ impl SendState {
         }
     }
 
-    pub fn set_error(&mut self, error: impl Into<String>, cx: &mut Context<Self>) {
-        if assign(&mut self.error, Some(error.into())) {
+    pub fn set_error(&mut self, id: &str, error: String, cx: &mut Context<Self>) {
+        if self.errors.get(id) != Some(&error) {
+            self.errors.insert(id.to_string(), error);
             cx.notify();
         }
     }
 
-    pub fn clear_error(&mut self, cx: &mut Context<Self>) {
-        if self.error.take().is_some() {
+    pub fn clear_error(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.errors.remove(id).is_some() {
             cx.notify();
         }
     }
@@ -104,3 +109,7 @@ impl SendState {
         Some(id)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/send_state.rs"]
+mod tests;

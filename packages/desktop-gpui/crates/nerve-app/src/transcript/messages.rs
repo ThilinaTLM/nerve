@@ -43,6 +43,19 @@ pub struct RunContext {
     pub children: Vec<ConversationSummary>,
 }
 
+impl RunContext {
+    /// A compaction in flight that no run started.
+    fn compacting_alone(&self) -> bool {
+        self.compaction.as_ref().is_some_and(|op| {
+            op.execution_id.is_none()
+                && matches!(
+                    op.status,
+                    CompactionOperationStatus::Running | CompactionOperationStatus::Stopping
+                )
+        })
+    }
+}
+
 /// Longest background command text kept in a chip (`COMMAND_LABEL_CHARS`).
 const COMMAND_LABEL_CHARS: usize = 48;
 
@@ -124,6 +137,9 @@ pub(super) struct MessageState {
     /// The status went idle while the last execution seen here was still
     /// open: its end event is on its way (see `run_open`).
     awaiting_end: bool,
+    /// An execution that was open here while the daemon ran nothing: the head
+    /// was rewound or forked to before its end event, so none will come.
+    abandoned_run: Option<String>,
     /// (created at, terminal) of every execution state, in order.
     executions: Vec<(String, bool)>,
     /// The backoff of a `retrying` state nothing has followed yet.
@@ -509,7 +525,12 @@ impl Transcript {
     }
 
     /// How the last row the user can see stands, for the activity label.
+    /// Open calls speak first, wherever they are: the daemon asks the model
+    /// again only once every call of the turn has settled.
     fn tail_phase(&self) -> (TailPhase, String) {
+        if let Some(phase) = self.open_tools_phase() {
+            return (phase, "open-tools".to_string());
+        }
         let last = self.rows.iter().rev().find(|row| {
             !matches!(
                 &row.kind,
@@ -540,6 +561,29 @@ impl Transcript {
         (phase, format!("{}:{}", row.key.id_string(), row.version))
     }
 
+    fn open_tools_phase(&self) -> Option<TailPhase> {
+        let mut phase = None;
+        for (key, _) in self.tools.iter().filter(|(_, data)| data.state.is_some()) {
+            let row = self
+                .index
+                .get(&RowKey::Tool(key.clone()))
+                .map(|&ix| &self.rows[ix].kind);
+            match row {
+                Some(RowKind::Tool(tool)) if tool.status.is_settled() => {}
+                Some(RowKind::Tool(tool))
+                    if matches!(
+                        tool.status,
+                        ToolStatus::AwaitingApproval | ToolStatus::AwaitingInput
+                    ) =>
+                {
+                    return Some(TailPhase::AwaitingUser);
+                }
+                _ => phase = Some(TailPhase::Tool),
+            }
+        }
+        phase
+    }
+
     /// Whether the run is still going as far as the activity row is
     /// concerned. The daemon publishes a finished run's status before the
     /// event that ends it, so an idle status can arrive while the last
@@ -558,11 +602,19 @@ impl Transcript {
             .is_some_and(|last| !terminal(&last.transition))
     }
 
+    fn execution_abandoned(&self) -> bool {
+        self.msg
+            .last_execution
+            .as_ref()
+            .is_some_and(|last| self.msg.abandoned_run.as_ref() == Some(&last.run_id))
+    }
+
     fn activity_source(&self) -> ActivitySource {
         let ctx = &self.msg.ctx;
         let running = self.run_open();
         let (tail, tail_key) = self.tail_phase();
-        let active_run = running.then(|| {
+        // A compaction outside a run has no run clock to show.
+        let active_run = (running && !ctx.compacting_alone()).then(|| {
             let retry = self.msg.retry;
             ActiveRun {
                 status: match (retry, ctx.waiting) {
@@ -616,9 +668,16 @@ impl Transcript {
     /// Takes the conversation's queue and run state and re-derives the tail
     /// rows (queued prompts, compaction in flight, activity) at `now_ms`.
     pub fn sync(&mut self, ctx: RunContext, now_ms: i64) -> Vec<RowChange> {
+        // A compaction outside a run makes the status running without any
+        // execution events, so it must not revive an execution left open.
+        let compacting_alone = ctx.compacting_alone();
+        let idle = !ctx.running && !self.msg.ctx.running && !self.msg.awaiting_end;
+        if (idle || compacting_alone) && self.execution_open() {
+            self.msg.abandoned_run = self.msg.last_execution.as_ref().map(|e| e.run_id.clone());
+        }
         if ctx.running {
             self.msg.awaiting_end = false;
-        } else if self.msg.ctx.running && self.execution_open() {
+        } else if self.msg.ctx.running && self.execution_open() && !self.execution_abandoned() {
             self.msg.awaiting_end = true;
         }
         self.msg.ctx = ctx;
