@@ -1,6 +1,6 @@
 # Native notifications (GPUI client)
 
-**Status:** Built on Linux (macOS and Windows post through GPUI, not tested, and have no app-icon count) · **Labels:** feature, notifications, native, desktop-gpui
+**Status:** Built on Linux (macOS and Windows: notifications cannot post as shipped and there is no app-icon count, see [native-platforms.md](native-platforms.md)) · **Labels:** feature, notifications, native, desktop-gpui
 
 > Tell the user when an agent needs them or finishes while they are not looking: system notifications, sounds, a count on the app icon, and profile updates in the bell. Ports the web's delivery policy. No daemon or database change.
 
@@ -28,7 +28,7 @@ As before this work, unless noted. Built: delivery, system notifications, sounds
   - Settings › Notifications (`settings/notifications_page.rs`) saves the real settings but says this app does not act on them. It has no test button or preview. Appearance leaves out close to tray.
   - `rodio` and `symphonia` play media already. `main.rs` quits when the last window closes and creates the `Hub` inside the window.
   - `desktop_identity.rs` registers the app id `dev.nerve.gpui` and a desktop entry.
-- **Platform support:** GPUI 0.3 posts system notifications and reports clicks on Linux (`notify-rust`), macOS (`UNUserNotificationCenter`, only inside an app bundle) and Windows. Its Linux code cannot replace or withdraw a notification. It has no tray or badge API, cannot hide a window on Linux, and ignores app activation there.
+- **Platform support:** GPUI 0.3 posts system notifications and reports clicks on Linux (`notify-rust`), macOS (`UNUserNotificationCenter`, only inside an app bundle) and Windows (only with an app identity, which the client does not set). Its Linux code cannot replace or withdraw a notification. It has no tray or badge API, cannot hide a window on Linux, and ignores app activation there.
 
 ## Goals
 

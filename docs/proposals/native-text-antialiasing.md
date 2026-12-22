@@ -2,7 +2,7 @@
 
 **Status:** Proposed · **Labels:** native, desktop-gpui, typography, settings
 
-> Make the GPUI client's text antialiasing follow the operating system, with a client setting to override it once the native client has a settings screen. Today the client always draws grayscale text at gamma 1.0. Nothing here changes the daemon, the protocol or the database.
+> Make the GPUI client's text antialiasing follow the operating system, with a client setting in Settings › Appearance to override it. Today the client always draws grayscale text at gamma 1.0. Nothing here changes the daemon, the protocol or the database.
 
 ## Problem
 
@@ -36,12 +36,12 @@ Gamma decides how heavy text looks. The antialiasing mode decides whether it has
   - `PlatformWindow::is_subpixel_rendering_supported()`. On Linux it checks GPU dual-source blending, and Wayland reads the output's `wl_output` subpixel layout to pick RGB or BGR.
   - The renderer reads `GPUI_FONTS_GAMMA` (1.0–2.2) and `GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST` once, when it is created.
 - **The client** sets `Grayscale` in `nerve_ui::load_fonts` and defaults `GPUI_FONTS_GAMMA` to 1.0 at the top of `main` (`nerve_ui::init_text_rendering_env`).
-- **The client has no settings screen yet.** Client-local preferences such as theme and dock layout live in `LocalStorage` (`$NERVE_HOME/gpui/local-storage.json`).
+- **Settings screen:** Settings › Appearance (`nerve-app/src/settings/appearance.rs`) has the theme and UI size, and no text rendering option. Client-local preferences such as theme and dock layout live in `LocalStorage` (`$NERVE_HOME/gpui/local-storage.json`).
 
 ## Goals
 
 1. By default, the client draws text the way the OS asks, so it matches the Electron client and other apps on the same machine.
-2. A client setting overrides that choice, shown in the native settings screen once one exists.
+2. A client setting in Settings › Appearance overrides that choice.
 3. Gamma stays where the measurements put it (1.0) unless the user or an environment variable changes it.
 
 ## Non-goals
@@ -75,13 +75,13 @@ Read once at startup, then again when the OS reports a change, where it does:
 ### Code
 
 - `nerve-ui`: a small `text_rendering` module that owns the setting type, the system probe and `apply(cx)`. `load_fonts` calls `apply` instead of hardcoding `Grayscale`.
-- `nerve-app`: reads the setting from `LocalStorage` at startup, before the renderer exists, so `text.gamma` can set `GPUI_FONTS_GAMMA`. It writes the setting from the future settings screen, then calls `apply` and refreshes windows. Gamma changes ask for a restart.
+- `nerve-app`: reads the setting from `LocalStorage` at startup, before the renderer exists, so `text.gamma` can set `GPUI_FONTS_GAMMA`. It writes the setting from the Appearance page, then calls `apply` and refreshes windows. Gamma changes ask for a restart.
 
 ## Work packages
 
-1. **System probe and default:** the `system` mode on Linux (portal, then fontconfig), Windows and macOS, with unit tests for the value mapping. Until the settings screen exists, an environment variable `NERVE_GPUI_TEXT_AA=system|grayscale|subpixel` overrides it, for QA.
+1. **System probe and default:** the `system` mode on Linux (portal, then fontconfig), Windows and macOS, with unit tests for the value mapping. An environment variable `NERVE_GPUI_TEXT_AA=system|grayscale|subpixel` overrides it, for QA.
 2. **Setting storage:** `text.antialiasing` and `text.gamma` in `LocalStorage`, read at startup.
-3. **Settings screen:** add both to the native settings screen under Appearance, with a live preview line. Depends on the settings screen existing.
+3. **Settings screen:** add both to Settings › Appearance, with a live preview line.
 
 ## Verification
 

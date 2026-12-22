@@ -14,7 +14,7 @@ Switching tabs, models or messages and stopping a run need the mouse. On a narro
 - **Native shortcuts:** `nerve-app/src/actions.rs` holds every binding (tested in `src/tests/actions.rs`), `shell/workspace/keys.rs` handles them, and `nerve-ui/src/platform.rs` picks the platform. About › Shortcuts (`settings/system/shortcuts.rs`) reads the live keymap.
 - **Narrow toolbar:** web `presentation/composer/ComposerToolbar.svelte` hides attach, profile, permissions and capabilities below 480 px and puts them behind one settings button with a dot for non-default permissions. Native `views/composer/mod.rs` clips the pickers.
 - **Selection:** `nerve_ui::selection` and `views/transcript/select/` cover message text, reasoning and code blocks. Tool cards draw plain `StyledText` (`views/transcript/tools/`) and do not join it.
-- **Already built, although `desktop-gpui/README.md` lists them as gaps:** `@` mention chips (`views/prompt_editor/mod.rs`, `mention_atoms`), the caret scrolling into view (`reveal_caret` there) and the dictation chip at the caret (`TextArea` inline chip).
+- **Already built:** `@` mention chips (`views/prompt_editor/mod.rs`, `mention_atoms`), the caret scrolling into view (`reveal_caret` there) and the dictation chip at the caret (`TextArea` inline chip).
 
 ## Goals
 
