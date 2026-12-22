@@ -16,6 +16,7 @@
 use std::ops::Range;
 use std::path::PathBuf;
 
+use crate::platform::Platform;
 use gpui::{
     App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, Context, CursorStyle, ElementId,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, ExternalPaths, FocusHandle,
@@ -73,46 +74,50 @@ actions!(
 const KEY_CONTEXT: &str = "TextArea";
 
 /// Word-movement keys: Option on macOS, Ctrl elsewhere.
-#[cfg(target_os = "macos")]
-const WORD: [&str; 6] = [
-    "alt-backspace",
-    "alt-delete",
-    "alt-left",
-    "alt-right",
-    "alt-shift-left",
-    "alt-shift-right",
-];
-#[cfg(not(target_os = "macos"))]
-const WORD: [&str; 6] = [
-    "ctrl-backspace",
-    "ctrl-delete",
-    "ctrl-left",
-    "ctrl-right",
-    "ctrl-shift-left",
-    "ctrl-shift-right",
-];
+fn word_keys() -> [&'static str; 6] {
+    if Platform::current().is_mac() {
+        [
+            "alt-backspace",
+            "alt-delete",
+            "alt-left",
+            "alt-right",
+            "alt-shift-left",
+            "alt-shift-right",
+        ]
+    } else {
+        [
+            "ctrl-backspace",
+            "ctrl-delete",
+            "ctrl-left",
+            "ctrl-right",
+            "ctrl-shift-left",
+            "ctrl-shift-right",
+        ]
+    }
+}
 
 /// Registers the default key bindings. Call once at startup.
 pub fn bind_keys(cx: &mut App) {
+    let word = word_keys();
     let ctx = Some(KEY_CONTEXT);
     cx.bind_keys([
         KeyBinding::new("backspace", Backspace, ctx),
         KeyBinding::new("shift-backspace", Backspace, ctx),
         KeyBinding::new("delete", Delete, ctx),
-        KeyBinding::new(WORD[0], DeleteWordLeft, ctx),
-        KeyBinding::new(WORD[1], DeleteWordRight, ctx),
+        KeyBinding::new(word[0], DeleteWordLeft, ctx),
+        KeyBinding::new(word[1], DeleteWordRight, ctx),
         KeyBinding::new("left", Left, ctx),
         KeyBinding::new("right", Right, ctx),
         KeyBinding::new("up", Up, ctx),
         KeyBinding::new("down", Down, ctx),
-        KeyBinding::new(WORD[2], WordLeft, ctx),
-        KeyBinding::new(WORD[3], WordRight, ctx),
+        KeyBinding::new(word[2], WordLeft, ctx),
+        KeyBinding::new(word[3], WordRight, ctx),
         KeyBinding::new("shift-left", SelectLeft, ctx),
         KeyBinding::new("shift-right", SelectRight, ctx),
         KeyBinding::new("shift-up", SelectUp, ctx),
         KeyBinding::new("shift-down", SelectDown, ctx),
-        KeyBinding::new(WORD[4], SelectWordLeft, ctx),
-        KeyBinding::new(WORD[5], SelectWordRight, ctx),
+        KeyBinding::new(word[4], SelectWordLeft, ctx),
+        KeyBinding::new(word[5], SelectWordRight, ctx),
         KeyBinding::new(crate::secondary!("a"), SelectAll, ctx),
         KeyBinding::new("home", Home, ctx),
         KeyBinding::new("end", End, ctx),
@@ -132,7 +137,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(crate::secondary!("shift-z"), Redo, ctx),
         KeyBinding::new("ctrl-y", Redo, ctx),
     ]);
-    if cfg!(target_os = "macos") {
+    if Platform::current().is_mac() {
         cx.bind_keys([
             KeyBinding::new("cmd-left", Home, ctx),
             KeyBinding::new("cmd-right", End, ctx),

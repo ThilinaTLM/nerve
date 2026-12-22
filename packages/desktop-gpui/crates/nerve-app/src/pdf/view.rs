@@ -660,7 +660,7 @@ impl PdfView {
             }
             b
         };
-        let (primary, mod_key) = if cfg!(target_os = "macos") {
+        let (primary, mod_key) = if nerve_ui::platform::Platform::current().is_mac() {
             ("⌘", "⌘")
         } else {
             ("Ctrl+", "Ctrl+")

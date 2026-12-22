@@ -310,7 +310,7 @@ impl DiffView {
 }
 
 fn shortcut(key: &str) -> SharedString {
-    if cfg!(target_os = "macos") {
+    if nerve_ui::platform::Platform::current().is_mac() {
         format!("⌘{key}").into()
     } else {
         format!("Ctrl+{key}").into()

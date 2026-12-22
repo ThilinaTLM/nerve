@@ -90,9 +90,11 @@ actions!(
 /// Binds the panel's keys. Call once at startup, next to the tree's.
 pub fn bind_keys(cx: &mut App) {
     let ctx = Some("GitPanel && !editing");
+    let letters = Some("GitPanel && !editing && !TextArea");
     cx.bind_keys([
-        KeyBinding::new("alt-s", StageSelection, ctx),
-        KeyBinding::new("alt-u", UnstageSelection, ctx),
+        // Not in the filter field, where Option+letter types on macOS.
+        KeyBinding::new("alt-s", StageSelection, letters),
+        KeyBinding::new("alt-u", UnstageSelection, letters),
         KeyBinding::new("delete", DiscardSelection, ctx),
     ]);
 }

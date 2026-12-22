@@ -23,6 +23,8 @@ use nerve_ui::style::TITLE_BAR_HEIGHT;
 use nerve_ui::window_frame::FrameGeometry;
 
 use super::workspace::{MenuKind, Workspace};
+use crate::actions::hint;
+use crate::actions::{NewConversationFromProject, OpenFolder};
 use crate::activity::Indicator;
 use crate::projects::{ProjectItem, project_key, quick_items, tilde_path};
 use crate::settings_target::SettingsTarget;
@@ -106,13 +108,15 @@ impl Workspace {
                 .width(rems(22.))
                 .max_list_height(rems(24.))
                 .empty_text("No projects match your search.")
-                .footer(move |_, _| {
+                .footer(move |_, cx| {
                     let this = this.clone();
+                    let open_key = hint(&OpenFolder, cx);
                     h_flex()
                         .child(
                             Button::new("projects-open-folder", "Open folder")
                                 .icon(IconName::FolderOpen)
                                 .size(ControlSize::Small)
+                                .tooltip("Open folder", open_key.clone())
                                 .on_click(move |_, _, cx| {
                                     let _ = this.update(cx, |w, cx| w.prompt_open_folder(cx));
                                 }),
@@ -293,6 +297,7 @@ impl Workspace {
             Popover::new(
                 "projects-popover",
                 IconButton::new("projects-button", IconName::LayoutGrid, "Switch project")
+                    .tooltip(hint(&NewConversationFromProject, cx))
                     .selected(self.projects_open)
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.toggle_projects(window, cx)

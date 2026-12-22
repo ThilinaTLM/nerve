@@ -9,6 +9,7 @@ use gpui::{
 use nerve_ui::prelude::*;
 
 use super::{Composer, Panel};
+use crate::actions::{CycleModel, CyclePermissions, CycleProfile};
 use crate::composer::settings::{ModelRef, ThinkingLevel, escape, skill_kind};
 use crate::composer::state::{AgentView, ComposerState, Target};
 use crate::views::model_picker::{model_name, model_of, model_sections, reasoning_footer};
@@ -262,6 +263,25 @@ fn sections(items: Vec<(&'static str, PickerItem)>) -> Vec<PickerSection> {
         .collect()
 }
 
+/// A composer setting a shortcut steps through.
+#[derive(Clone, Copy, Debug)]
+pub enum CycleValue {
+    Profile,
+    Model,
+    Permissions,
+    Reasoning,
+}
+
+/// The value after the current one, wrapping (the first when none is
+/// current); `None` when there is no other to go to.
+fn next_after<T: Clone>(values: &[T], current: impl Fn(&T) -> bool) -> Option<T> {
+    let next = values
+        .iter()
+        .position(&current)
+        .map_or(0, |at| (at + 1) % values.len());
+    values.get(next).filter(|v| !current(v)).cloned()
+}
+
 impl Composer {
     fn agent_view(&self, cx: &gpui::App) -> Option<AgentView> {
         self.state.read(cx).view(self.target.as_ref()?).cloned()
@@ -292,6 +312,19 @@ impl Composer {
         let Some(picker) = self.pickers.get(panel).cloned() else {
             return;
         };
+        let (list, switch) = self.picker_rows(panel, cx);
+        picker.update(cx, |p, cx| {
+            p.set_sections(list, cx);
+            p.set_switch(switch, cx);
+        });
+    }
+
+    /// What a picker lists, and its switch.
+    fn picker_rows(
+        &self,
+        panel: Panel,
+        cx: &gpui::App,
+    ) -> (Vec<PickerSection>, Option<PickerSwitch>) {
         let project = self.project_id(cx).unwrap_or_default();
         let view = self.agent_view(cx).unwrap_or_default();
         let state = self.state.read(cx);
@@ -418,10 +451,51 @@ impl Composer {
             }
             _ => Vec::new(),
         };
-        picker.update(cx, |p, cx| {
-            p.set_sections(list, cx);
-            p.set_switch(switch, cx);
-        });
+        (list, switch)
+    }
+
+    /// Selects the next value after the current one, as picking it would.
+    /// False when there is nothing to change: the pickers are off, the value
+    /// is locked by the profile or there is one choice.
+    pub fn cycle(&mut self, value: CycleValue, cx: &mut Context<Self>) -> bool {
+        let (Some(target), Some(view)) = (self.target.clone(), self.agent_view(cx)) else {
+            return false;
+        };
+        if !self.can_edit(cx) {
+            return false;
+        }
+        let panel = match value {
+            CycleValue::Profile => Panel::Profile,
+            CycleValue::Model => Panel::Model,
+            CycleValue::Permissions => Panel::Permission,
+            CycleValue::Reasoning => {
+                let r = &view.resolution;
+                let levels = r
+                    .model()
+                    .map(|m| self.state.read(cx).supported_levels(&m))
+                    .unwrap_or_default();
+                if r.locked_by("/reasoningLevel").is_some() {
+                    return false;
+                }
+                let Some(level) = next_after(&levels, |l| *l == r.reasoning()) else {
+                    return false;
+                };
+                self.state
+                    .update(cx, |s, cx| s.set_reasoning(&target, level, cx));
+                return true;
+            }
+        };
+        let mut choices: Vec<(SharedString, bool)> = Vec::new();
+        for item in self.picker_rows(panel, cx).0.iter().flat_map(|s| &s.items) {
+            if !item.disabled && !choices.iter().any(|(id, _)| *id == item.id) {
+                choices.push((item.id.clone(), item.checked));
+            }
+        }
+        let Some((id, _)) = next_after(&choices, |(_, checked)| *checked) else {
+            return false;
+        };
+        self.confirm(panel, &target, &id, cx);
+        true
     }
 
     fn on_picker_event(
@@ -583,13 +657,18 @@ impl Composer {
             .on_dismiss(this.dismiss_handler(cx))
             .into_any_element()
         };
+        let hint = |action: &dyn gpui::Action, cx: &gpui::App| crate::actions::hint(action, cx);
+        let profile_key = hint(&CycleProfile, cx);
+        let model_key = hint(&CycleModel, cx);
+        let permission_key = hint(&CyclePermissions, cx);
         if !profile_name.is_empty() {
             out.push(popover(
                 self,
                 Panel::Profile,
                 PickerTrigger::new("composer-profile", "Agent profile")
                     .icon(profile_icon(&profile_name))
-                    .label(profile_label),
+                    .label(profile_label)
+                    .tooltip("Agent profile", profile_key),
                 cx,
             ));
         }
@@ -599,7 +678,8 @@ impl Composer {
             .unwrap_or(IconName::Boxes);
         let mut model_trigger = PickerTrigger::new("composer-model", "Model")
             .icon(model_icon)
-            .label(model_label);
+            .label(model_label)
+            .tooltip("Model", model_key);
         if let Some(suffix) = suffix {
             model_trigger = model_trigger.suffix(suffix);
         }
@@ -616,7 +696,8 @@ impl Composer {
             Panel::Permission,
             PickerTrigger::new("composer-permission", "Permissions")
                 .icon(permission_icon(&permission))
-                .label(permission_label),
+                .label(permission_label)
+                .tooltip("Permissions", permission_key),
             cx,
         ));
         out.push(popover(

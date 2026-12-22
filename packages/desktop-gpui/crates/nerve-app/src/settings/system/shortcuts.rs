@@ -3,13 +3,14 @@
 //! list arrows are left out.
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, InteractiveElement, IntoElement, Keystroke,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
-    div, rems,
+    AnyElement, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, rems,
 };
 use nerve_ui::TextArea;
 use nerve_ui::components::{EmptyState, SearchField, SettingsSection};
 use nerve_ui::prelude::*;
+
+use crate::actions::bound_keys;
 
 /// (group, [(action, what it does)])
 type Group = (&'static str, &'static [(&'static str, &'static str)]);
@@ -19,10 +20,14 @@ const GROUPS: &[Group] = &[
         "General",
         &[
             ("nerve::NewConversation", "New conversation"),
+            (
+                "nerve::NewConversationFromProject",
+                "New conversation in another project",
+            ),
+            ("nerve::OpenFolder", "Open a folder"),
+            ("nerve::SearchConversations", "Search conversations"),
             ("nerve::FocusComposer", "Focus the composer"),
-            ("nerve::CloseTab", "Close the tab"),
-            ("nerve::CloseOtherTabs", "Close the other tabs"),
-            ("nerve::RefreshTab", "Refresh the tab"),
+            ("nerve::Dismiss", "Dismiss, or else focus the composer"),
             ("nerve::ToggleLeftDock", "Show or hide the left dock"),
             ("nerve::ToggleRightDock", "Show or hide the right dock"),
             ("nerve::ZoomIn", "Zoom in"),
@@ -30,8 +35,36 @@ const GROUPS: &[Group] = &[
             ("nerve::ZoomReset", "Reset zoom"),
             ("nerve::FocusNext", "Focus the next control"),
             ("nerve::FocusPrevious", "Focus the previous control"),
-            ("nerve::Dismiss", "Dismiss"),
             ("nerve::Quit", "Quit"),
+        ],
+    ),
+    (
+        "Tabs",
+        &[
+            ("nerve::PreviousTab", "Previous tab"),
+            ("nerve::NextTab", "Next tab"),
+            ("nerve::SelectTab", "Go to tab 1 to 9"),
+            ("nerve::CloseTab", "Close the tab"),
+            ("nerve::CloseOtherTabs", "Close the other tabs"),
+            ("nerve::RefreshTab", "Refresh the tab"),
+        ],
+    ),
+    (
+        "Conversation",
+        &[
+            ("nerve::PreviousMessage", "Your previous message"),
+            ("nerve::NextMessage", "Your next message"),
+            ("nerve::StopRun", "Stop the run"),
+            (
+                "nerve::CycleProfile",
+                "Next agent profile (in the composer)",
+            ),
+            ("nerve::CycleModel", "Next model (in the composer)"),
+            (
+                "nerve::CycleReasoning",
+                "Next reasoning level (in the composer)",
+            ),
+            ("nerve::CyclePermissions", "Next permission rule set"),
         ],
     ),
     (
@@ -144,61 +177,6 @@ const GROUPS: &[Group] = &[
         ],
     ),
 ];
-
-/// `Ctrl+Shift+W`, or `⇧⌘W` on a Mac.
-fn key_label(key: &Keystroke, mac: bool) -> String {
-    let m = key.modifiers;
-    let name = match key.key.as_str() {
-        "escape" => "Esc".into(),
-        "pageup" => "Page Up".into(),
-        "pagedown" => "Page Down".into(),
-        other if other.chars().count() == 1 => other.to_uppercase(),
-        other => {
-            let mut chars = other.chars();
-            chars.next().map_or_else(String::new, |first| {
-                first.to_uppercase().chain(chars).collect()
-            })
-        }
-    };
-    let held = if mac {
-        [
-            (m.control, "⌃"),
-            (m.alt, "⌥"),
-            (m.shift, "⇧"),
-            (m.platform, "⌘"),
-        ]
-    } else {
-        [
-            (m.control, "Ctrl+"),
-            (m.alt, "Alt+"),
-            (m.shift, "Shift+"),
-            (m.platform, "Super+"),
-        ]
-    };
-    held.into_iter()
-        .filter_map(|(on, label)| on.then_some(label))
-        .chain([name.as_str()])
-        .collect()
-}
-
-/// The keys bound to each action name, each combination once.
-fn bound_keys(action: &str, cx: &App) -> Vec<String> {
-    let keymap = cx.key_bindings();
-    let keymap = keymap.borrow();
-    let mut keys: Vec<String> = Vec::new();
-    for binding in keymap.bindings().filter(|b| b.action().name() == action) {
-        let label = binding
-            .keystrokes()
-            .iter()
-            .map(|k| key_label(k.inner(), cfg!(target_os = "macos")))
-            .collect::<Vec<_>>()
-            .join(" ");
-        if !keys.contains(&label) {
-            keys.push(label);
-        }
-    }
-    keys
-}
 
 pub struct Shortcuts {
     search: Entity<TextArea>,

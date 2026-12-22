@@ -10,6 +10,7 @@ mod island;
 mod pickers;
 
 pub use self::edit::EditTarget;
+pub use self::pickers::CycleValue;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -530,6 +531,18 @@ impl Composer {
     }
 
     /// Replaces the composer text (e.g. "Edit" on a queued prompt).
+    /// The stop shortcut: the Stop button, when that is enabled.
+    pub fn stop_shortcut(&mut self, cx: &mut Context<Self>) {
+        let stopping = self
+            .conversation_id()
+            .and_then(|id| self.hub.read(cx).conversation(id, cx))
+            .is_some_and(|c| c.read(cx).stopping);
+        if self.conversation_id().is_some() && self.hub.read(cx).has_stoppable_work(cx) && !stopping
+        {
+            self.stop(cx);
+        }
+    }
+
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.editor
             .update(cx, |editor, cx| editor.set_text(text, cx));
@@ -814,6 +827,7 @@ impl Render for Composer {
         // transcript's end padding this is the space below the last row.
         v_flex()
             .id("composer")
+            .key_context("Composer")
             .w_full()
             .flex_none()
             .px(CONTENT_INSET)

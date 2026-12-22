@@ -23,6 +23,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::platform::Platform;
 use gpui::prelude::*;
 use gpui::{
     App, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding,
@@ -75,7 +76,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(crate::secondary!("s"), Save, ctx),
         KeyBinding::new(crate::secondary!("f"), Find, ctx),
         KeyBinding::new(
-            if cfg!(target_os = "macos") {
+            if Platform::current().is_mac() {
                 "cmd-alt-f"
             } else {
                 "ctrl-h"
@@ -84,7 +85,7 @@ pub fn bind_keys(cx: &mut App) {
             ctx,
         ),
         KeyBinding::new(
-            if cfg!(target_os = "macos") {
+            if Platform::current().is_mac() {
                 "cmd-g"
             } else {
                 "ctrl-g"
@@ -101,7 +102,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(crate::secondary!("{"), Fold, ctx),
         KeyBinding::new(crate::secondary!("}"), Unfold, ctx),
         KeyBinding::new(
-            if cfg!(target_os = "macos") {
+            if Platform::current().is_mac() {
                 "cmd-alt-["
             } else {
                 "ctrl-alt-["
@@ -110,7 +111,7 @@ pub fn bind_keys(cx: &mut App) {
             ctx,
         ),
         KeyBinding::new(
-            if cfg!(target_os = "macos") {
+            if Platform::current().is_mac() {
                 "cmd-alt-]"
             } else {
                 "ctrl-alt-]"

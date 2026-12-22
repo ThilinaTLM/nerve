@@ -592,7 +592,7 @@ impl FilesPanel {
 
     fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let state = self.menu.as_ref()?;
-        let shortcuts = Shortcuts::for_platform(cfg!(target_os = "macos"));
+        let shortcuts = Shortcuts::for_platform(nerve_ui::platform::Platform::current().is_mac());
         let items = menu::build_menu(state.target, state.can_paste, &shortcuts);
         let snapshot = Rc::new((state.paths.clone(), state.directory.clone()));
         let panel = cx.entity().downgrade();

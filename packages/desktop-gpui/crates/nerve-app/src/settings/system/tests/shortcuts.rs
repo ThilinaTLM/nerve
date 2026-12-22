@@ -1,6 +1,10 @@
 use gpui::TestAppContext;
 
+use gpui::Keystroke;
+use nerve_ui::platform::Platform;
+
 use super::*;
+use crate::actions::key_label;
 
 #[gpui::test]
 fn every_listed_action_has_a_key(cx: &mut TestAppContext) {
@@ -32,7 +36,10 @@ fn keys_read_as_the_platform_writes_them() {
     fn key(text: &'static str) -> Keystroke {
         Keystroke::parse(text).expect("a keystroke")
     }
-    assert_eq!(key_label(&key("ctrl-shift-w"), false), "Ctrl+Shift+W");
-    assert_eq!(key_label(&key("cmd-shift-w"), true), "⇧⌘W");
-    assert_eq!(key_label(&key("shift-escape"), false), "Shift+Esc");
+    let label = |text, platform| key_label(&key(text), platform);
+    assert_eq!(label("ctrl-shift-w", Platform::Linux), "Ctrl+Shift+W");
+    assert_eq!(label("cmd-shift-w", Platform::Mac), "⇧⌘W");
+    assert_eq!(label("ctrl-alt-m", Platform::Mac), "⌃⌥M");
+    assert_eq!(label("ctrl-pageup", Platform::Windows), "Ctrl+Page Up");
+    assert_eq!(label("cmd-e", Platform::Windows), "Win+E");
 }

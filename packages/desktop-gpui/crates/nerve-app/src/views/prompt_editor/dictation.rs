@@ -9,6 +9,7 @@ use gpui::{
     ParentElement, SharedString, Styled, Task, div, prelude::FluentBuilder, px,
 };
 use nerve_ui::Atom;
+use nerve_ui::platform::Platform;
 use nerve_ui::prelude::*;
 
 use super::readiness::{MicStart, mic_start, setup_title};
@@ -48,13 +49,19 @@ struct KeysBound;
 
 impl gpui::Global for KeysBound {}
 
-/// Binds Alt+V once per app, on first use.
+/// Binds the dictation key once per app, on first use: Alt+V, and
+/// Ctrl+Option+V on macOS, where Option+V types a character.
 pub(crate) fn bind_keys(cx: &mut App) {
     if cx.has_global::<KeysBound>() {
         return;
     }
     cx.set_global(KeysBound);
-    cx.bind_keys([KeyBinding::new("alt-v", ToggleDictation, Some("TextArea"))]);
+    let keys = if Platform::current().is_mac() {
+        "ctrl-alt-v"
+    } else {
+        "alt-v"
+    };
+    cx.bind_keys([KeyBinding::new(keys, ToggleDictation, Some("TextArea"))]);
 }
 
 impl PromptEditor {
@@ -379,6 +386,13 @@ impl PromptEditor {
             )
             .child(
                 IconButton::new(id, icon, name)
+                    .tooltip(
+                        // The key starts and stops; it does not reach a
+                        // transcription.
+                        (!matches!(self.voice, Voice::Transcribing { .. }))
+                            .then(|| crate::actions::hint(&ToggleDictation, cx))
+                            .flatten(),
+                    )
                     .style(style)
                     .size(size)
                     .icon_size(icon_size)

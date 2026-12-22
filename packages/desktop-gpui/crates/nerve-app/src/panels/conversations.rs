@@ -27,6 +27,7 @@ use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 use nerve_ui::text_area::{NavKey, TextArea, TextAreaEvent};
 
+use crate::actions::hint;
 use crate::actions::{Dismiss, NewConversation};
 use crate::activity::{Indicator, pending_input_title};
 use crate::conversation_list::{self as model, Row, SectionKey};
@@ -111,11 +112,9 @@ pub struct ConversationsPanel {
 impl ConversationsPanel {
     pub fn new(hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| {
-            let mut area = TextArea::new(cx)
+            TextArea::new(cx)
                 .placeholder("Search conversations")
-                .single_line(true);
-            area.set_intercept_navigation(true);
-            area
+                .single_line(true)
         });
         let index = hub.read(cx).index.clone();
         let subscriptions = vec![
@@ -128,7 +127,12 @@ impl ConversationsPanel {
             // The active and open conversations are marked.
             cx.observe(&hub.read(cx).open.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&search, |this, search, e: &TextAreaEvent, cx| match e {
-                TextAreaEvent::Changed => this.rebuild(cx),
+                TextAreaEvent::Changed => {
+                    // Escape clears a search; on an empty field it goes on.
+                    let typed = !search.read(cx).text().is_empty();
+                    search.update(cx, |s, _| s.set_intercept_navigation(typed));
+                    this.rebuild(cx)
+                }
                 TextAreaEvent::Navigate(NavKey::Escape) => {
                     search.update(cx, |s, cx| s.clear(cx));
                 }
@@ -388,6 +392,11 @@ impl ConversationsPanel {
             });
         })
         .into_any_element()
+    }
+
+    /// The search field's focus, for its shortcut.
+    pub fn search_focus(&self, cx: &App) -> gpui::FocusHandle {
+        gpui::Focusable::focus_handle(&self.search, cx)
     }
 
     fn search_field(&self) -> impl IntoElement {
@@ -725,6 +734,7 @@ impl Render for ConversationsPanel {
                     .actions([
                         self.settings_button(cx),
                         IconButton::new("new-conversation", IconName::Plus, "New chat")
+                            .tooltip(hint(&NewConversation, cx))
                             .size(ControlSize::Medium)
                             .disabled(!has_project)
                             .on_click(|_, window, cx| {

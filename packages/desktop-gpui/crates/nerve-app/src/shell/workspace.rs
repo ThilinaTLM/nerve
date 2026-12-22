@@ -22,6 +22,7 @@ use nerve_ui::style::{
 };
 use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
+use crate::actions::hint;
 use crate::actions::*;
 use crate::activity::Indicator;
 use crate::command_output::{self, CommandOutputPane};
@@ -54,6 +55,7 @@ use crate::views::review::ReviewDialog;
 use crate::views::transcript::TranscriptView;
 
 mod alerts;
+mod keys;
 mod links;
 mod tab_menu;
 
@@ -125,6 +127,8 @@ pub struct Workspace {
     panels: Vec<Box<dyn PanelHandle>>,
     /// The Files panel, also in `panels`: reached directly for Reveal in Files.
     files_panel: Entity<FilesPanel>,
+    /// The Conversations panel, also in `panels`: for its search shortcut.
+    conversations_panel: Entity<ConversationsPanel>,
     /// The panels last reported as shown (see `Panel::on_visibility`).
     shown_panels: Vec<&'static str>,
     thread_views: HashMap<String, Entity<TranscriptView>>,
@@ -181,8 +185,9 @@ pub struct Workspace {
 impl Workspace {
     pub fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let files_panel = cx.new(|cx| FilesPanel::new(hub.clone(), window, cx));
+        let conversations_panel = cx.new(|cx| ConversationsPanel::new(hub.clone(), cx));
         let panels: Vec<Box<dyn PanelHandle>> = vec![
-            Box::new(cx.new(|cx| ConversationsPanel::new(hub.clone(), cx))),
+            Box::new(conversations_panel.clone()),
             Box::new(files_panel.clone()),
             Box::new(cx.new(|_| SearchPanel)),
             Box::new(cx.new(|cx| LaunchesPanel::new(hub.clone(), cx))),
@@ -300,6 +305,7 @@ impl Workspace {
             layout,
             panels,
             files_panel,
+            conversations_panel,
             shown_panels: Vec::new(),
             thread_views: HashMap::new(),
             launch_panes: HashMap::new(),
@@ -1491,11 +1497,15 @@ impl Workspace {
                     offset > -max,
                 ))
             })
-            .child(h_flex().px_1().border_b_1().border_color(line).child(
-                IconButton::new("tab-new", IconName::Plus, "New chat").on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(NewConversation), cx)
-                }),
-            ))
+            .child(
+                h_flex().px_1().border_b_1().border_color(line).child(
+                    IconButton::new("tab-new", IconName::Plus, "New chat")
+                        .tooltip(hint(&NewConversation, cx))
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(NewConversation), cx)
+                        }),
+                ),
+            )
             .into_any_element()
     }
 
@@ -1591,30 +1601,10 @@ impl Workspace {
         )
         .when_some(tooltip, |el, text| el.tooltip(Tooltip::text(text)))
         .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
-            this.hub.update(cx, |s, cx| {
-                s.activate_tab(&open_key, cx);
-                // A double click keeps a preview tab.
-                if e.click_count() >= 2 {
-                    s.keep_file(&open_key, cx);
-                }
-            });
-            match &open_key {
-                key @ TabKey::File(_) => match this.file_panes.get(key.id()) {
-                    Some(pane) => pane.update(cx, |p, cx| p.focus(window, cx)),
-                    None => window.focus(&this.composer.focus_handle(cx), cx),
-                },
-                key @ TabKey::Settings(_) => match this.settings_views.get(key.id()) {
-                    Some(view) => window.focus(&view.focus_handle(cx), cx),
-                    None => window.focus(&this.composer.focus_handle(cx), cx),
-                },
-                key @ TabKey::RequestPreview(_) => match this.preview_panes.get(key.id()) {
-                    Some(pane) => {
-                        let handle = pane.read(cx).focus_handle(cx);
-                        window.focus(&handle, cx);
-                    }
-                    None => window.focus(&this.composer.focus_handle(cx), cx),
-                },
-                _ => window.focus(&this.composer.focus_handle(cx), cx),
+            this.select_tab(&open_key, window, cx);
+            // A double click keeps a preview tab.
+            if e.click_count() >= 2 {
+                this.hub.update(cx, |s, cx| s.keep_file(&open_key, cx));
             }
         }))
         .on_mouse_down(
@@ -2075,6 +2065,7 @@ impl Render for Workspace {
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle, cx);
         }
+        self.reclaim_focus(window, cx);
         self.sync_panel_visibility(cx);
         let dragging_panel = self.dragging_panel;
         let menu = self.menu_overlay(cx);
@@ -2134,10 +2125,16 @@ impl Render for Workspace {
                         cx.notify();
                     } else if let Some(view) = this.active_settings(cx) {
                         view.update(cx, |view, cx| view.back(cx));
+                    } else {
+                        // Nothing here to dismiss: the key goes on to the
+                        // views' own handlers and `escape_unused`.
+                        cx.propagate();
                     }
                 }
                 this.close_menu(cx)
             }))
+            .on_key_down(cx.listener(Self::escape_unused))
+            .map(|root| self.key_handlers(root, cx))
             .on_drag_move(
                 cx.listener(move |this, e: &DragMoveEvent<DraggedHandle>, window, cx| {
                     let side = e.drag(cx).0;

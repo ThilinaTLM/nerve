@@ -429,6 +429,16 @@ impl Button {
         }
     }
 
+    /// A tooltip with the button's keyboard shortcut.
+    pub fn tooltip(
+        mut self,
+        text: impl Into<SharedString>,
+        shortcut: Option<SharedString>,
+    ) -> Self {
+        self.base = self.base.tooltip(text, shortcut);
+        self
+    }
+
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
         self

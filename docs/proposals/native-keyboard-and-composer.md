@@ -1,6 +1,6 @@
 # Native keyboard shortcuts and composer gaps (GPUI client)
 
-**Status:** Steps 1–2 approved, the rest proposed · **Labels:** feature, keyboard, composer, native, desktop-gpui
+**Status:** Steps 1–2 built, the rest proposed · **Labels:** feature, keyboard, composer, native, desktop-gpui
 
 > The keyboard shortcuts the GPUI client (`packages/desktop-gpui`) lacks, a compact composer toolbar, and text selection in tool cards, notices and folded tool calls. No daemon or database change.
 
@@ -11,7 +11,7 @@ Switching tabs, models or messages and stopping a run need the mouse. On a narro
 ## Current state
 
 - **Web shortcuts:** `workbench-app/src/lib/application/commands/command-registry.ts` (defaults, and which work while typing), `app-shortcuts.svelte.ts` (cycling), `keyboard.ts`; tests beside them.
-- **Native shortcuts:** `nerve-app/src/actions.rs` binds quit, new conversation, focus composer (Ctrl/Cmd+L), close tab, close others, refresh, docks, zoom, focus next/previous and Escape. About › Shortcuts (`settings/system/shortcuts.rs`) reads the live keymap. The composer already has setters for model, reasoning, permissions and profile (`composer/state.rs`); `Hub` has `stop`, `open_folder` and `activate_tab`.
+- **Native shortcuts:** `nerve-app/src/actions.rs` holds every binding (tested in `src/tests/actions.rs`), `shell/workspace/keys.rs` handles them, and `nerve-ui/src/platform.rs` picks the platform. About › Shortcuts (`settings/system/shortcuts.rs`) reads the live keymap.
 - **Narrow toolbar:** web `presentation/composer/ComposerToolbar.svelte` hides attach, profile, permissions and capabilities below 480 px and puts them behind one settings button with a dot for non-default permissions. Native `views/composer/mod.rs` clips the pickers.
 - **Selection:** `nerve_ui::selection` and `views/transcript/select/` cover message text, reasoning and code blocks. Tool cards draw plain `StyledText` (`views/transcript/tools/`) and do not join it.
 - **Already built, although `desktop-gpui/README.md` lists them as gaps:** `@` mention chips (`views/prompt_editor/mod.rs`, `mention_atoms`), the caret scrolling into view (`reveal_caret` there) and the dictation chip at the caret (`TextArea` inline chip).
@@ -49,7 +49,7 @@ Mod is Ctrl on Linux and Windows, Cmd on macOS.
 | Focus composer                      | Escape, plus the existing Mod+L        | Only when there is nothing to dismiss                             |
 
 - Dictation's Alt+V also types a character on macOS; add Ctrl+Option+V there.
-- Commands the web app blocks while typing stay blocked, except tab switching, which the composer has no use for.
+- Commands the web app blocks while typing stay blocked, except tab switching, Search conversations and New conversation from project: they change no text, and the composer has the focus most of the time.
 - Cycling does nothing when the value is locked by the profile or there is one choice.
 - Every binding is added to About › Shortcuts.
 
