@@ -1,6 +1,6 @@
 # Native notifications and tray (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, notifications, native, desktop-gpui
+**Status:** Steps 1–2 built, on Linux (macOS and Windows post through GPUI, not tested); steps 3–5 proposed · **Labels:** feature, notifications, native, desktop-gpui
 
 > Tell the user when an agent needs them or finishes while they are not looking: system notifications, sounds, a count on the app icon, and a tray icon so a closed window keeps doing this. Ports the web's delivery policy. No daemon or database change.
 
@@ -9,6 +9,8 @@
 The GPUI client (`packages/desktop-gpui`) shows waiting work only inside its window, in the bell and its island. With the window behind another one, or closed, an agent can wait for an approval for hours unnoticed. Closing the window quits the app and stops the daemon it started, with whatever was running.
 
 ## Current state
+
+As before steps 1–2. Delivery now lives in `packages/desktop-gpui/crates/nerve-app/src/attention/` (`policy`, `delivery`, `system`, `sounds`); it is owned by the `Hub`, which step 4 moves out of the window. A daemon drops a client's presence report with its connection, at the latest about 100 s after a suspended client goes silent (protocol heartbeat), as for the web.
 
 - **Policy, web** (`packages/workbench-app/src/lib/application/`), with tests to port:
   - `packages/contracts/src/domains/core/attention.ts`: which conversation changes deserve attention (input needed, finished, failed, interrupted), shared with the daemon.
@@ -61,7 +63,7 @@ A Rust port of the edge tracker, presence classification and delivery decision, 
 
 - Title and body as on the web: what happened, then project and conversation.
 - Tag per conversation. Answering a request or opening the conversation withdraws its notification where the platform can.
-- **Linux:** a small notifier on `notify-rust` (already in the build through GPUI) instead of GPUI's call, to replace and withdraw by conversation, set urgency and name the desktop entry so the right icon shows. macOS and Windows use GPUI's API.
+- **Linux:** a small notifier that talks to the notification service over D-Bus (`zbus`, already in the build through GPUI) instead of GPUI's call, to replace and withdraw by conversation, set urgency and name the desktop entry so the right icon shows. macOS and Windows use GPUI's API.
 - A click opens the target through `Hub::open_agent`, switching project, and raises or recreates the window. On Wayland the compositor may only mark the window as wanting attention, because GPUI cannot pass the notification's activation token. Not verified.
 
 ### Sounds

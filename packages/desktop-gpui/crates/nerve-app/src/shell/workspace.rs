@@ -53,6 +53,7 @@ use crate::views::request_preview::RequestPreviewPane;
 use crate::views::review::ReviewDialog;
 use crate::views::transcript::TranscriptView;
 
+mod alerts;
 mod links;
 mod tab_menu;
 
@@ -331,6 +332,7 @@ impl Workspace {
             tab_strip: Region::new("TabStrip", Self::tab_bar, cx),
         };
         this.watch_links(cx);
+        this.watch_user(window, cx);
         this
     }
 
@@ -2095,6 +2097,7 @@ impl Render for Workspace {
             .bg(c.surface.chrome)
             .text_color(c.text.default)
             .text_role(TextRole::Ui)
+            .child(self.input_probe(cx))
             .on_action(cx.listener(|this, _: &NewConversation, window, cx| {
                 this.new_conversation(window, cx);
             }))

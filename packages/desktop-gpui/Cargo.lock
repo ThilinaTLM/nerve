@@ -4870,6 +4870,7 @@ dependencies = [
  "tree-sitter-xml",
  "tree-sitter-yaml",
  "url",
+ "zbus 6.6.0",
 ]
 
 [[package]]

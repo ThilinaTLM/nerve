@@ -46,7 +46,7 @@ use nerve_client::{
 
 use crate::backend::Retry;
 
-use crate::attention::{Attention, Inbox, IslandModel};
+use crate::attention::{Attention, Delivery, Inbox, IslandModel};
 use crate::background_commands::BackgroundCommands;
 use crate::composer::state::Target;
 use crate::connection::{Connection, ConnectionState, OwnedDaemon};
@@ -87,6 +87,8 @@ pub struct Hub {
     pub attention: Entity<Attention>,
     /// Activities and notices, shown by the bell and the island.
     pub inbox: Entity<Inbox>,
+    /// Sounds, system notifications, mute and presence.
+    pub delivery: Entity<Delivery>,
     pub island: Entity<IslandModel>,
     /// The persisted sessions, kept until the project and conversation lists
     /// are known and stale tabs can be dropped; tabs are not saved before.
@@ -304,6 +306,7 @@ impl Hub {
             )
         });
         let inbox = cx.new(|cx| Inbox::new(hub.clone(), workbench.clone(), cx));
+        let delivery = cx.new(|cx| Delivery::new(hub.clone(), workbench.clone(), cx));
         let island = cx.new(|cx| {
             IslandModel::new(
                 hub.clone(),
@@ -333,6 +336,7 @@ impl Hub {
             files,
             attention,
             inbox,
+            delivery,
             island,
             daemon: target,
             _events: pump,
@@ -480,6 +484,16 @@ impl Hub {
         if let Some(list) = list {
             list.update(cx, |list, cx| list.mark_seen(conversation_id, cx));
         }
+        self.delivery
+            .update(cx, |d, cx| d.seen(conversation_id, cx));
+    }
+
+    /// Whether the active tab shows `root`: itself or one of its sub-agents.
+    fn viewing(&self, root: &str, cx: &gpui::App) -> bool {
+        [self.active_conversation(cx), self.viewed_conversation(cx)]
+            .into_iter()
+            .flatten()
+            .any(|id| crate::agent_view::root_of(id, |c| self.parent_of(c, cx)) == root)
     }
 
     pub fn is_connected(&self, cx: &gpui::App) -> bool {
@@ -511,6 +525,7 @@ impl Hub {
             ClientEvent::Disconnected { reason, .. } => {
                 self.push_log("client", format!("disconnected: {reason}"));
                 self.set_connection(Connection::Disconnected(reason), cx);
+                self.delivery.update(cx, |d, _| d.reset());
                 for conversation in &self.conversations {
                     let transcript = conversation.read(cx).transcript.clone();
                     transcript.update(cx, |t, cx| t.change(cx, |t| t.clear_live()));
@@ -574,10 +589,14 @@ impl Hub {
                     });
                     return;
                 }
-                let viewing = self.active_conversation(cx) == Some(notice.summary.id.as_str());
                 let id = notice.summary.id.clone();
+                let viewing = self.viewing(&id, cx);
+                let project = self.project(&notice.project_id, cx).map(|p| p.name.clone());
+                let seen = self.delivery.update(cx, |d, cx| {
+                    d.observe(&notice.summary, viewing, project.as_deref(), cx)
+                });
                 self.conversation_list(&notice.project_id, cx)
-                    .update(cx, |list, cx| list.upsert(notice.summary, viewing, cx));
+                    .update(cx, |list, cx| list.upsert(notice.summary, seen, cx));
                 // Its status is part of what the transcript's tail shows.
                 self.sync_run(&id, cx);
             }
@@ -585,6 +604,8 @@ impl Hub {
                 let Some(notice) = parse::<ConversationDeletedNotice>(data) else {
                     return;
                 };
+                self.delivery
+                    .update(cx, |d, cx| d.forget(&notice.conversation_id, cx));
                 self.conversation_list(&notice.project_id, cx)
                     .update(cx, |list, cx| list.remove(&notice.conversation_id, cx));
                 self.close_conversation(&notice.conversation_id, cx);
@@ -745,9 +766,11 @@ impl Hub {
                     })
                     .await;
                 let _ = this.update(cx, |s, cx| match result {
-                    Ok(items) => s
-                        .conversation_list(&project.id, cx)
-                        .update(cx, |list, cx| list.set(items.0, cx)),
+                    Ok(items) => {
+                        s.delivery.update(cx, |d, cx| d.seed(&items.0, cx));
+                        s.conversation_list(&project.id, cx)
+                            .update(cx, |list, cx| list.set(items.0, cx))
+                    }
                     Err(e) => {
                         s.fail("Could not load the conversations", e, cx);
                     }
@@ -1145,7 +1168,8 @@ impl Hub {
         self.persist_tabs(cx);
     }
 
-    fn mark_active_seen(&self, cx: &mut Context<Self>) {
+    /// Also when the user returns to the window.
+    pub fn mark_active_seen(&self, cx: &mut Context<Self>) {
         if let Some(id) = self.tabs(cx).active_conversation().map(str::to_string) {
             self.mark_seen(&id, cx);
         }
@@ -1214,12 +1238,26 @@ impl Hub {
     /// opening that tab if needed. A sub-agent that is itself an open tab
     /// activates that tab. The lead's own id returns to the lead.
     pub fn open_agent(&mut self, id: String, cx: &mut Context<Self>) {
+        let lead = crate::agent_view::root_of(&id, |c| self.parent_of(c, cx));
+        self.open_in_lead(id, lead, cx);
+    }
+
+    /// Opens what a system notification is about. Its conversation `root` is
+    /// known even while the sub-agent `target` is not loaded.
+    pub fn open_notification(&mut self, root: String, target: String, cx: &mut Context<Self>) {
+        // Deleted since it was posted.
+        if self.summary(&root, cx).is_none() {
+            return;
+        }
+        self.open_in_lead(target, root, cx);
+    }
+
+    fn open_in_lead(&mut self, id: String, lead: String, cx: &mut Context<Self>) {
         let tab_open = self
             .tabs(cx)
             .items()
             .iter()
             .any(|t| matches!(t, crate::tabs::Tab::Conversation(c) if *c == id));
-        let lead = crate::agent_view::root_of(&id, |c| self.parent_of(c, cx));
         if tab_open || lead == id {
             self.open_conversation(id.clone(), cx);
             // Opening a lead (Back in the agents list) shows its own transcript.
@@ -1964,6 +2002,8 @@ impl Hub {
         let client = self.client.clone();
         // The activity row says "Stopping…" until the status leaves running.
         self.change_conversation(&conversation_id, cx, |c| assign(&mut c.stopping, true));
+        self.delivery
+            .update(cx, |d, cx| d.note_stop(&conversation_id, cx));
         let stopped = conversation_id.clone();
         cx.spawn(async move |this, cx| {
             if let Err(e) = client

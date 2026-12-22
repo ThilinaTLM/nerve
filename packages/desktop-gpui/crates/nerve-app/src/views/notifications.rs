@@ -50,6 +50,7 @@ pub struct Notifications {
 
 impl Notifications {
     pub fn new(hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
+        let delivery = hub.read(cx).delivery.clone();
         let (index, inbox, attention, island_model, launches) = {
             let hub = hub.read(cx);
             (
@@ -69,6 +70,7 @@ impl Notifications {
             cx.observe(&index, |_, _, cx| cx.notify()),
             cx.subscribe(&index, |_, _, _: &ConversationsChanged, cx| cx.notify()),
             cx.observe(&inbox, |_, _, cx| cx.notify()),
+            cx.observe(&delivery, |_, _, cx| cx.notify()),
             cx.observe(&attention, |_, _, cx| cx.notify()),
             cx.observe(&island_model, |_, _, cx| cx.notify()),
             // The launches model also changes with every run; only its
@@ -671,6 +673,7 @@ impl Render for Notifications {
             .collect();
         let health = settings.shown() || !issues.is_empty();
         let entries = hub.attention.read(cx).entries_excluding(&shown_paths);
+        let muted = hub.delivery.read(cx).muted();
         let needs = items.iter().filter(|i| i.kind == Kind::Attention).count();
         let running = items.iter().filter(|i| i.is_running()).count();
         let failure = items.iter().any(|i| i.unread && i.kind == Kind::Failed);
@@ -788,6 +791,27 @@ impl Render for Notifications {
                                     .color(TextColor::Muted),
                             )
                         }))
+                        .child(
+                            IconButton::new(
+                                "notifications-mute",
+                                if muted {
+                                    IconName::BellOff
+                                } else {
+                                    IconName::Bell
+                                },
+                                if muted {
+                                    "Unmute notifications"
+                                } else {
+                                    "Mute notifications for one hour"
+                                },
+                            )
+                            .size(ControlSize::Small)
+                            .selected(muted)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let delivery = this.hub.read(cx).delivery.clone();
+                                delivery.update(cx, |d, cx| d.set_muted(!d.muted(), cx));
+                            })),
+                        )
                         .child(
                             Button::new("notifications-clear", "Clear finished")
                                 .style(ButtonStyle::Ghost)

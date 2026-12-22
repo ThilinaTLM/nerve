@@ -1,14 +1,20 @@
 //! What waits for the user or does not work: configuration to review,
-//! conversations waiting, running work and notifications. Models the Hub
+//! conversations waiting, running work and notifications, and the alerts
+//! about them. Models the Hub
 //! owns; the bell, the island, the marker and Settings observe them.
 
 pub mod config;
+pub mod delivery;
 pub mod entries;
 pub mod health;
 pub mod inbox;
 pub mod island;
 pub mod island_model;
+pub mod policy;
+mod sounds;
+mod system;
 
 pub use config::Attention;
+pub use delivery::{Clicked, Delivery};
 pub use inbox::Inbox;
 pub use island_model::IslandModel;

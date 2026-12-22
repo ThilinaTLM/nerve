@@ -249,7 +249,7 @@ Providers, Accounts and Scoped models:
 
 App and System pages:
 
-- **Notifications and Read aloud** govern only the browser and Electron apps: this client has no system notifications, sounds or speech playback. Each page says so, and has no test button, sound preview or voice preview.
+- **Read aloud** governs only the browser and Electron apps: this client has no speech playback. The page says so and has no voice preview. Notifications acts in this client since [native-notifications.md](native-notifications.md) steps 1–2.
 - **Dictation** is real natively, and the mic opens Settings › Dictation while it cannot record, as the web's does. Until the daemon has answered, a click asks it first instead of recording.
 - **Storage cleanup:** the confirmation is a step inside the dialog that lists what will be deleted; the result shows on the page and in recent activity, not as a toast.
 - **Remote access:** passkeys can be listed and removed but not registered (needs browser WebAuthn), and there is no push setup. The tunnel port is saved without switching the tunnel on.

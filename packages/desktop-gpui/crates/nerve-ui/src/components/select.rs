@@ -9,7 +9,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
 };
 
-use crate::components::{Button, ButtonLike, ButtonStyle, Popover, PopoverPlacement};
+use crate::components::{Button, ButtonLike, ButtonStyle, IconButton, Popover, PopoverPlacement};
 use crate::icon::{Icon, IconName};
 use crate::label::{Label, TextColor};
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
@@ -30,6 +30,18 @@ pub struct Select {
     full_width: bool,
     disabled: bool,
     on_change: Option<ChangeHandler>,
+    action: Option<OptionAction>,
+}
+
+/// A button beside each option that acts on it without choosing it.
+#[derive(Clone)]
+struct OptionAction {
+    icon: IconName,
+    /// Names the button: "{verb} {option label}".
+    verb: SharedString,
+    /// Option values the action does not apply to.
+    except: SharedString,
+    run: ChangeHandler,
 }
 
 impl Select {
@@ -50,6 +62,7 @@ impl Select {
             full_width: false,
             disabled: false,
             on_change: None,
+            action: None,
         }
     }
 
@@ -71,6 +84,24 @@ impl Select {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Adds a button beside every option but `except` (the web's Play on a
+    /// tone); it runs on the option's value and keeps the list open.
+    pub fn option_action(
+        mut self,
+        icon: IconName,
+        verb: impl Into<SharedString>,
+        except: impl Into<SharedString>,
+        run: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.action = Some(OptionAction {
+            icon,
+            verb: verb.into(),
+            except: except.into(),
+            run: Rc::new(run),
+        });
         self
     }
 
@@ -115,6 +146,7 @@ impl RenderOnce for Select {
         let details = self.details.clone();
         let handler = self.on_change.clone();
         let id = self.id.clone();
+        let action = self.action.clone();
         Popover::new(SharedString::from(format!("{}-popover", self.id)), trigger)
             .placement(PopoverPlacement::BelowStart)
             .when(is_open, |p| {
@@ -126,6 +158,9 @@ impl RenderOnce for Select {
                         .v_flex()
                         .min_w(rems(12.))
                         .max_w(rems(24.))
+                        // A long list scrolls in a short window.
+                        .max_h(window.viewport_size().height * 0.75)
+                        .overflow_y_scroll()
                         .p_1()
                         .children(options.into_iter().enumerate().map(|(ix, (value, label))| {
                             let on = value == selected;
@@ -135,46 +170,69 @@ impl RenderOnce for Select {
                                 .iter()
                                 .find(|(v, _)| *v == value)
                                 .map(|(_, d)| d.clone());
-                            ButtonLike::new(SharedString::from(format!("{id}-{ix}")), label.clone())
-                                .role(Role::ListBoxOption)
-                                .size(ControlSize::Medium)
-                                .when(detail.is_some(), ButtonLike::auto_height)
-                                .selected(on)
-                                .full_width()
-                                .on_click(move |_, window, cx| {
-                                    if let Some(h) = &handler {
-                                        h(&value, window, cx);
-                                    }
-                                    close.update(cx, |o, cx| {
-                                        *o = false;
-                                        cx.notify();
-                                    });
-                                })
-                                .child(
-                                    div()
-                                        .h_flex()
-                                        .w_full()
-                                        .gap_2()
-                                        .child(
-                                            div()
-                                                .v_flex()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .child(Label::new(label))
-                                                .children(detail.map(|d| {
-                                                    Label::new(d)
-                                                        .role(TextRole::Caption)
-                                                        .color(TextColor::Muted)
-                                                })),
-                                        )
-                                        .when(on, |el| {
-                                            el.child(
-                                                Icon::new(IconName::Check)
-                                                    .size(IconSize::Small)
-                                                    .color(TextColor::Accent),
-                                            )
-                                        }),
+                            let action = action.as_ref().map(|action| {
+                                let run = action.run.clone();
+                                let value = value.clone();
+                                IconButton::new(
+                                    SharedString::from(format!("{id}-action-{ix}")),
+                                    action.icon,
+                                    format!("{} {label}", action.verb),
                                 )
+                                .disabled(value == action.except)
+                                .on_click(move |_, window, cx| run(&value, window, cx))
+                            });
+                            let option = ButtonLike::new(
+                                SharedString::from(format!("{id}-{ix}")),
+                                label.clone(),
+                            )
+                            .role(Role::ListBoxOption)
+                            .size(ControlSize::Medium)
+                            .when(detail.is_some(), ButtonLike::auto_height)
+                            .selected(on)
+                            .full_width()
+                            .on_click(move |_, window, cx| {
+                                if let Some(h) = &handler {
+                                    h(&value, window, cx);
+                                }
+                                close.update(cx, |o, cx| {
+                                    *o = false;
+                                    cx.notify();
+                                });
+                            })
+                            .child(
+                                div()
+                                    .h_flex()
+                                    .w_full()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .v_flex()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .child(Label::new(label))
+                                            .children(detail.map(|d| {
+                                                Label::new(d)
+                                                    .role(TextRole::Caption)
+                                                    .color(TextColor::Muted)
+                                            })),
+                                    )
+                                    .when(on, |el| {
+                                        el.child(
+                                            Icon::new(IconName::Check)
+                                                .size(IconSize::Small)
+                                                .color(TextColor::Accent),
+                                        )
+                                    }),
+                            );
+                            match action {
+                                Some(action) => div()
+                                    .h_flex()
+                                    .gap_1()
+                                    .child(div().flex_1().min_w_0().child(option))
+                                    .child(action)
+                                    .into_any_element(),
+                                None => option.into_any_element(),
+                            }
                         })),
                 )
             })

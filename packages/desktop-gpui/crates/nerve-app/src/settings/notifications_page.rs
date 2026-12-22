@@ -1,20 +1,22 @@
-//! Settings › Notifications (the web's `NotificationsSettingsPage`). This
-//! client has no system notifications or sounds, so the page says whom the
-//! settings govern and has no test button or sound preview.
+//! Settings › Notifications (the web's `NotificationsSettingsPage`).
+//! [`Delivery`] acts on the settings, and plays the previews and the test.
 
 use gpui::{
     AnyElement, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString, Styled,
     Subscription, Window, div, rems,
 };
 use nerve_ui::components::{
-    Callout, EmptyState, FieldRow, RowText, Select, SettingsSection, Switch, ToggleRow,
+    Button, ButtonStyle, Callout, EmptyState, FieldRow, RowText, Select, SettingsSection, Switch,
+    ToggleRow,
 };
 use nerve_ui::prelude::*;
+use nerve_ui::style::ControlSize;
 use nerve_ui::theme::Tone;
 use serde_json::{Value, json};
 
 use super::page::{PageContext, PageEvent, PageLayout, SettingsPage};
 use super::store::{SettingsStore, settings_store};
+use crate::attention::Delivery;
 
 /// (value, label, what it sounds like)
 const TONES: [(&str, &str, &str); 13] = [
@@ -64,7 +66,8 @@ const EVENTS: [(&str, &str, &str); 5] = [
 
 pub struct NotificationsPage {
     store: Entity<SettingsStore>,
-    _subscription: Subscription,
+    delivery: Entity<Delivery>,
+    _subscriptions: [Subscription; 2],
 }
 
 impl EventEmitter<PageEvent> for NotificationsPage {}
@@ -73,10 +76,15 @@ impl NotificationsPage {
     pub fn new(ctx: PageContext, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let hub = ctx.documents.read(cx).hub().clone();
         let store = settings_store(&hub, cx);
-        let subscription = cx.observe(&store, |_, _, cx| cx.notify());
+        let delivery = hub.read(cx).delivery.clone();
+        let subscriptions = [
+            cx.observe(&store, |_, _, cx| cx.notify()),
+            cx.observe(&delivery, |_, _, cx| cx.notify()),
+        ];
         Self {
             store,
-            _subscription: subscription,
+            delivery,
+            _subscriptions: subscriptions,
         }
     }
 
@@ -122,17 +130,25 @@ impl SettingsPage for NotificationsPage {
             return vec![("", EmptyState::new("Loading…", "").into_any_element())];
         };
         let sounds = settings["soundsEnabled"] == true;
-        let note = Callout::new(
-            "notifications-note",
-            Tone::Info,
-            "This app doesn't show system notifications or play sounds yet. These settings apply to Nerve in a browser and in the desktop app.",
+        let muted_until = self.delivery.read(cx).muted_until();
+        let delivery = self.delivery.clone();
+        let test = FieldRow::new(
+            RowText::new("Test")
+                .description("Plays your sound and shows a notification as if you were away."),
+        )
+        .control(
+            Button::new("notification-test", "Send test notification")
+                .style(ButtonStyle::Outlined)
+                .size(ControlSize::Medium)
+                .disabled(muted_until.is_some())
+                .on_click(move |_, _, cx| delivery.update(cx, |d, cx| d.send_test(cx))),
         );
         let general = SettingsSection::new("notifications-general", "General")
             .divided()
             .row(self.switch(
                 "systemEnabled",
                 "System notifications",
-                "Show a desktop or browser notification when you're away from Nerve. While you're using Nerve, a toast appears in the app instead.",
+                "Show a system notification when you're away from Nerve. While you're using Nerve, what needs you appears on the island and in the bell.",
                 settings["systemEnabled"] == true,
                 cx,
             ))
@@ -143,8 +159,31 @@ impl SettingsPage for NotificationsPage {
                 sounds,
                 cx,
             ));
+        let general = match muted_until {
+            Some(until) => {
+                let delivery = self.delivery.clone();
+                general.row(
+                    Callout::new(
+                        "notifications-muted",
+                        Tone::Info,
+                        format!("Notifications are muted in this app until {until}."),
+                    )
+                    .action(
+                        Button::new("notifications-unmute", "Unmute")
+                            .style(ButtonStyle::Outlined)
+                            .size(ControlSize::Small)
+                            .on_click(move |_, _, cx| {
+                                delivery.update(cx, |d, cx| d.set_muted(false, cx))
+                            }),
+                    ),
+                )
+            }
+            None => general,
+        }
+        .row(test);
         let rows = EVENTS.map(|(key, label, description)| {
             let page = cx.weak_entity();
+            let delivery = self.delivery.clone();
             let mut select = Select::new(
                 format!("notification-{key}"),
                 format!("{label} sound"),
@@ -158,6 +197,9 @@ impl SettingsPage for NotificationsPage {
             )
             .full_width()
             .disabled(!sounds)
+            .option_action(IconName::Play, "Preview", "none", move |tone, _, cx| {
+                delivery.update(cx, |d, _| d.preview(tone))
+            })
             .on_change(move |next, _, cx| {
                 let next = next.to_string();
                 let _ = page.update(cx, |this, cx| {
@@ -179,7 +221,6 @@ impl SettingsPage for NotificationsPage {
         }
         let muted = cx.theme().colors.text.muted;
         vec![
-            ("", note.into_any_element()),
             ("general", general.into_any_element()),
             ("sounds", section.rows(rows).into_any_element()),
             (

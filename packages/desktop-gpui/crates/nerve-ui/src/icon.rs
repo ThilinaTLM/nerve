@@ -52,6 +52,7 @@ icons! {
     ArrowUpToLine => "arrow-up-to-line",
     AtSign => "at-sign",
     Bell => "bell",
+    BellOff => "bell-off",
     BellDot => "bell-dot",
     BellRing => "bell-ring",
     Book => "book",

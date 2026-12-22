@@ -273,6 +273,8 @@ const operations = [
   // Settings
   "settings.get",
   "settings.update",
+  // Whether someone is using this client, so paired phones are not pushed
+  "access.presence.report",
   "agentConfiguration.reload",
   // Settings › MCP servers; `mcp.changed` arrives on the workbench channel
   "mcp.servers.list",
