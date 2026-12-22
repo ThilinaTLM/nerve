@@ -1977,3 +1977,7 @@ impl Render for Workspace {
         window_frame(root.into_any_element(), window, cx)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/render_counts.rs"]
+mod render_counts;

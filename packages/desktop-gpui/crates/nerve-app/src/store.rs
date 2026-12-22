@@ -68,6 +68,12 @@ pub enum Connection {
     Disconnected(String),
 }
 
+/// A daemon channel's client and its events.
+pub(crate) type EventChannel = (
+    Client,
+    futures::channel::mpsc::UnboundedReceiver<ClientEvent>,
+);
+
 pub struct Store {
     client: Client,
     pub connection: Connection,
@@ -280,13 +286,28 @@ impl Store {
         )>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let conversations = Client::connect(target.clone(), Channel::Conversations);
+        let workbench = Client::connect(target.clone(), Channel::Workbench);
+        Self::with_channels(target, daemon, conversations, workbench, cx)
+    }
+
+    /// A store over already created channels; tests pass offline clients and
+    /// feed the events.
+    pub(crate) fn with_channels(
+        target: DaemonTarget,
+        daemon: Option<(
+            Supervisor,
+            futures::channel::mpsc::UnboundedReceiver<DaemonState>,
+        )>,
+        (client, mut events): EventChannel,
+        (workbench, mut workbench_events): EventChannel,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let (supervisor, daemon_states) = daemon.unzip();
-        let (client, mut events) = Client::connect(target.clone(), Channel::Conversations);
         cx.set_global(DaemonAccess {
             client: client.clone(),
             target: target.clone(),
         });
-        let (workbench, mut workbench_events) = Client::connect(target.clone(), Channel::Workbench);
         let workbench_pump = cx.spawn(async move |this, cx| {
             while let Some(event) = workbench_events.next().await {
                 let event = match event {
@@ -554,7 +575,9 @@ impl Store {
                         .to_string();
                     self.push_log("notice", format!("{event_type} {id}"));
                 }
-                self.handle_notice(&event_type, data, cx)
+                // Notifies by itself, for the notices that change the store.
+                self.handle_notice(&event_type, data, cx);
+                return;
             }
             ClientEvent::StreamEvents { stream, events } => {
                 self.push_log("stream", format!("{stream} +{}", events.len()));
@@ -573,7 +596,7 @@ impl Store {
                     }
                 }
             }
-            ClientEvent::SubscriptionUpdated(_) => {}
+            ClientEvent::SubscriptionUpdated(_) => return,
         }
         cx.notify();
     }
@@ -596,6 +619,8 @@ impl Store {
                         t.children.push(notice.summary);
                     });
                     self.sync_run(&parent, cx);
+                    // The composer's agent list reads the parent's thread.
+                    cx.notify();
                     return;
                 }
                 let viewing = self.active_conversation() == Some(notice.summary.id.as_str());
@@ -641,6 +666,8 @@ impl Store {
                         cx.notify();
                     });
                 }
+                // Only the thread changed, and its transcript observes it.
+                return;
             }
             t if t == ConversationToolCallNotice::TYPE => {
                 let Some(notice) = parse::<ConversationToolCallNotice>(data) else {
@@ -697,11 +724,13 @@ impl Store {
                 if let Some(notice) = parse::<AgentConfigurationChangedNotice>(data) {
                     cx.emit(StoreEvent::AgentConfigurationChanged(notice));
                 }
+                return;
             }
             t if t == ConversationDefaultsChangedNotice::TYPE => {
                 if parse::<ConversationDefaultsChangedNotice>(data).is_some() {
                     cx.emit(StoreEvent::ConversationDefaultsChanged);
                 }
+                return;
             }
             t if t == ConversationHeadNotice::TYPE => {
                 let Some(notice) = parse::<ConversationHeadNotice>(data) else {
@@ -715,7 +744,7 @@ impl Store {
                     }
                 }
             }
-            _ => {}
+            _ => return,
         }
         cx.notify();
     }
