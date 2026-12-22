@@ -104,6 +104,11 @@ impl Element for Selectable {
             text: self.text.clone(),
             map: self.map.clone(),
         });
+        // Most of a long message, and rows in the list's overdraw, are
+        // scrolled out of view.
+        if visible.is_empty() {
+            return;
+        }
         if let Some(range) = host.range()
             && let Some(local) = local_range(&range, row, slot)
         {

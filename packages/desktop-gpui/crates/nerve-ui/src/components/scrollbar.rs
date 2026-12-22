@@ -419,6 +419,8 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
         let Some(ScrollbarPrepaint { state, hitbox }) = prepaint.take() else {
             return;
         };
+        // Only the view that holds the scrolled content shows a change.
+        let view = window.current_view();
         let handle = &self.handle;
         let axis = self.axis;
         let lane = axis.lane(bounds);
@@ -469,7 +471,7 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
                 s.wake_for = Some(intent);
                 s.wake = Some(window.spawn(cx, async move |cx| {
                     cx.background_executor().timer(left).await;
-                    cx.update(|window, _| window.refresh()).ok();
+                    cx.update(|_, cx| cx.notify(view)).ok();
                 }));
             }
             s.opacity
@@ -515,13 +517,13 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
         window.on_mouse_event({
             let state = state.clone();
             let hitbox = hitbox.clone();
-            move |event: &ScrollEvent, phase, window, _| {
+            move |event: &ScrollEvent, phase, window, cx| {
                 if phase.bubble()
                     && hitbox.should_handle_scroll(window)
                     && axis.of(event.delta.pixel_delta(px(1.))) != px(0.)
                 {
                     state.borrow_mut().last_intent = Some(Instant::now());
-                    window.refresh();
+                    cx.notify(view);
                 }
             }
         });
@@ -530,7 +532,7 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
             let state = state.clone();
             let handle = handle.clone();
             let hitbox = hitbox.clone();
-            move |event: &MouseMoveEvent, phase, window, _| {
+            move |event: &MouseMoveEvent, phase, window, cx| {
                 if !phase.capture() {
                     return;
                 }
@@ -539,7 +541,7 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
                     let at = f32::from(axis.of(event.position) - start) - grab;
                     let new = offset_for_thumb_start(at, thumb.len, track, max);
                     handle.set_offset(axis.with(handle.offset(), px(-new)));
-                    window.refresh();
+                    cx.notify(view);
                     return;
                 }
                 let before = (s.reach, s.thumb_hovered);
@@ -555,7 +557,7 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
                     s.last_intent = Some(Instant::now());
                 }
                 if before != (s.reach, s.thumb_hovered) {
-                    window.refresh();
+                    cx.notify(view);
                 }
             }
         });
@@ -585,7 +587,7 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
                     handle.set_offset(axis.with(handle.offset(), px(-target)));
                     s.last_intent = Some(Instant::now());
                 }
-                window.refresh();
+                cx.notify(view);
                 cx.stop_propagation();
             }
         });
@@ -593,7 +595,7 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
         window.on_mouse_event({
             let state = state.clone();
             let handle = handle.clone();
-            move |_: &MouseUpEvent, phase, window, _| {
+            move |_: &MouseUpEvent, phase, _, cx| {
                 if !phase.capture() {
                     return;
                 }
@@ -601,7 +603,7 @@ impl<H: ScrollableHandle> Element for Scrollbar<H> {
                 if s.drag_grab.take().is_some() {
                     handle.drag_ended();
                     s.last_intent = Some(Instant::now());
-                    window.refresh();
+                    cx.notify(view);
                 }
             }
         });
