@@ -1,6 +1,6 @@
 # Native state and rendering (GPUI client)
 
-**Status:** Proposed · **Labels:** native, desktop-gpui, architecture, performance
+**Status:** In progress (WP0) · **Labels:** native, desktop-gpui, architecture, performance
 
 > Restructures how the GPUI client (`packages/desktop-gpui`) holds state and decides what to re-render, so cost follows what changed on screen instead of everything that happened. It splits the one `Store` entity into models that change independently, gives each screen region a cached view that observes only its own models, turns transcript rows into cached views, and moves layout work out of `render()`. It also sets the rules new code follows and the tests that keep them. Nothing here changes the daemon, the protocol or the database.
 
@@ -30,6 +30,11 @@ These are the mechanics the design relies on, read from the `gpui` 0.3.0 source 
 4. **A cached view is laid out from its style, not measured from its contents.** It needs a definite size from the style it is given.
 5. **A cached view does not see globals change.** Only its own notify, its bounds, content mask, text style or opacity invalidate it. A change to a global that affects appearance (theme, reduced motion, icon caches) must call `cx.refresh_windows()`, which bypasses every cache. `nerve_ui::theme::set_theme` already does.
 6. **`window.request_animation_frame()` notifies the view that is rendering** (`window.rs`), so an animation re-renders that view and, by rule 2, every uncached view under it.
+7. **Cached views do not isolate each other when nested.** Notifying a view marks its ancestors dirty too (`window.rs`, `mark_view_dirty`), and a cached view that misses renders its whole subtree with `refreshing` set, which bypasses every cache inside it. Only cached views whose ancestors are all uncached are isolated from each other.
+8. **A replayed view loses its accessibility nodes and actions.** Each frame rebuilds the accessibility tree from the elements it prepaints, and a replay prepaints none. Focus, hitboxes, tooltips and mouse listeners are carried over.
+9. **`list` calls its item closure for every visible row on every draw.** For a cached row that costs only a layout from its style; the row renders when it is notified or its bounds change, so a row that moves (scrolling, or a row above it growing) renders again.
+
+`crates/nerve-ui/src/tests/gpui_caching.rs` pins rules 7–9 (the accessibility nodes, not the carried-over input state), so a `gpui` upgrade that changes them fails a test.
 
 So the granularity of entities decides what gets invalidated, and cached views decide where a re-render stops. The client today has one large `Store` entity and an uncached view tree (2 `.cached` uses in the app), which makes every event a full-window re-render.
 
@@ -63,10 +68,11 @@ So the granularity of entities decides what gets invalidated, and cached views d
 1. **Split state into entities instead of adding typed events to one Store.** GPUI invalidates per entity, so entity granularity is invalidation granularity. With one Store, every view that reads it is woken by every change and must filter events by hand; correctness depends on each handler. With separate models, a view that observes only what it shows is correct by construction, and GPUI's access tracking does the rest.
 2. **`Store` becomes `Hub`, a router and command facade.** `Hub` owns the daemon clients, routes incoming events to the model they belong to, holds the handles to those models, and keeps the command methods (`send`, `fork`, `open_tab`, …). It holds no state that views read and never calls `cx.notify()`. The rename makes that role visible: a type called `Store` invites new state. `Session` was not chosen because the protocol layer already uses it (`ProtocolClientSession`). `StoreEvent` becomes `HubEvent`, and `store.rs` becomes `hub.rs` with the models in their own modules.
 3. **`notify` means "my state changed"; events mean "something happened once".** A model notifies only after a real change and compares before notifying. `StoreEvent`s that describe a state change (`AsyncBashChanged`, `ConversationDefaultsChanged`) are replaced by observing the model that holds that state. Events remain for one-off happenings (`DraftSent`, `FileOpened`, `CloseGuard`, local notices).
-4. **Every screen region is a cached view, and Workspace only lays them out.** Regions are given a definite size by the layout (panels, status bar, title bar, tab bar, transcript area). Workspace's render reads layout state only.
-5. **Transcript rows become cached row views with measured heights.** A row is rendered uncached once per (row version, width, theme) to measure its height, then embedded cached at that height. This gives per-row invalidation inside GPUI's `list`, which needs heights anyway. WP0 proves this before WP3 depends on it.
-6. **Derived layout lives next to the data, keyed by what it depends on.** Parsed Markdown, table column widths, shaped text and highlights are computed when the data or width changes and stored with their key; `render()` reads them.
-7. **Animations use scene animations where GPUI has them** (`TimedTransformation`, as the streaming caret does) and otherwise run in the smallest view that shows them.
+4. **Every screen region is cached once, at the lowest useful level, and Workspace only lays them out.** A region with one natural unit (status bar, a side panel) is a cached view with a definite size from the layout. A region whose parts change independently (transcript, composer) is an uncached container that only lays out, with cached parts. Cached views are never nested, because nesting isolates nothing. Workspace's render reads layout state only.
+5. **Caching is off while accessibility is active.** One `nerve-ui` helper embeds every cached view: cached when `window.is_a11y_active()` is false, otherwise uncached in a `div` with the same style. Screen readers and the gpui-qa driver then see the full tree without a `gpui` patch, at today's rendering cost. Performance must be measured with accessibility inactive.
+6. **Transcript rows become cached row views with measured heights.** A row is rendered uncached once per (row version, width, theme) to measure its height, then embedded cached at that height. This gives per-row invalidation inside GPUI's `list`, which needs heights anyway. WP0 proves this before WP3 depends on it.
+7. **Derived layout lives next to the data, keyed by what it depends on.** Parsed Markdown, table column widths, shaped text and highlights are computed when the data or width changes and stored with their key; `render()` reads them.
+8. **Animations use scene animations where GPUI has them** (`TimedTransformation`, as the streaming caret does) and otherwise run in the smallest view that shows them.
 
 ## Design
 
@@ -127,17 +133,17 @@ Each view holds the handles of the models it shows, observes exactly those, and 
 | `GitPanel`, `FilesPanel`, `LaunchesPanel`, `PullRequestsPanel`           | their existing models, `ProjectIndex` (current project)                       |
 | `Notifications`                                                          | its own list, fed by `HubEvent` local notices                                 |
 | `Composer`                                                               | `SendState`, its draft state (`composer/state.rs`), the target `Conversation` |
-| `PromptEditor` (cached inside `Composer`)                                | its own text buffer; publishes its content height to the composer layout      |
+| `PromptEditor` (cached part of `Composer`)                               | its own text buffer; publishes its content height to the composer layout      |
 | `TranscriptView`                                                         | `TranscriptModel`, `Conversation` (status for the tail)                       |
 | row views                                                                | their row in `TranscriptModel` (by version)                                   |
 
-Embedding: a region is embedded with `.cached(style)` where the layout gives it a definite size. A region sized by its content (the composer as it grows, a toast) gets its height from its model (measured once per content change, as rows are) or stays uncached if its render is trivially cheap and it has no expensive children. The composer and its prompt editor are separate cached views: typing is the most frequent event in the app, so a keystroke re-renders only the editor, and the editor publishes its content height so the composer can size itself without re-rendering. Other text areas inside a cached region are covered by that region; a `TextArea` only re-renders when it or an ancestor up to the nearest cached view is notified.
+Embedding: a region is embedded through the caching helper where the layout gives it a definite size. `Composer` and `TranscriptView` are uncached containers, so they render on every draw and must stay layout-only. A region sized by its content (the composer as it grows, a toast) gets its height from its model (measured once per content change, as rows are) or stays uncached if its render is trivially cheap and it has no expensive children. Inside the uncached `Composer`, the prompt editor and the rest (chips, controls) are cached siblings: typing is the most frequent event in the app, so a keystroke re-renders only the editor and the composer's layout. The editor publishes its content height for that layout. Other text areas inside a cached region are covered by that region; a `TextArea` only re-renders when it or an ancestor up to the nearest cached view is notified.
 
 ### Transcript
 
 - `TranscriptModel` produces a list of rows, each with a stable key and a version that increases when its content changes. Live deltas and ticks change only the affected row's version and notify only if a version changed. The empty-changes notify in `TranscriptView::sync` goes away.
-- `TranscriptView` keeps a row view entity per realized row (the visible rows plus overdraw), created on demand and dropped when the row leaves the realized range or the conversation closes. The `list` item closure embeds `row.cached(style)` with the height measured for (version, width, theme).
-- Measuring: when a row's key is new or its version, width or theme changed, the row renders uncached once and its height is stored; the next draw uses the cached path. Heights live with `ListState`'s item sizes where it allows; if `ListState` re-measures items every frame, a thin wrapper in `nerve-ui` (`components/cached_list.rs`) feeds it the stored heights, and every row stays cached. A custom virtual list and a `gpui` patch were rejected: the first is the most code to maintain, the second ties us to `gpui` releases.
+- `TranscriptView` keeps a row view entity per realized row (the visible rows plus overdraw), created on demand and dropped when the row leaves the realized range or the conversation closes. `TranscriptView` itself is uncached. The `list` item closure embeds the row through the caching helper with the height measured for (version, width, theme).
+- Measuring: when a row's key is new or its version, width or theme changed, the row renders uncached once and its height is stored; the next draw uses the cached path. The transcript stores the heights and passes each one as the row's cached style, so `ListState` needs no wrapper. A custom virtual list and a `gpui` patch were rejected: the first is the most code to maintain, the second ties us to `gpui` releases.
 - A row animates uncached while its animation runs, and returns to cached when it settles, as the activity row does now.
 - Streaming text uses the existing per-frame coalescing (`notify_once_per_frame`) and re-renders only the streaming row.
 
@@ -160,7 +166,7 @@ These become `packages/desktop-gpui/AGENTS.md` in WP5, so agents and people foll
 1. **State that changes independently lives in its own entity.** If two things change at different rates or are shown by different views, they are separate models.
 2. **Notify only after a real change.** Use the compare-and-assign helper; a method notifies at most once.
 3. **A view observes exactly the models it reads in `render`.** It does not read a model it does not observe; under caching that shows stale data.
-4. **Embed a region view with `.cached(style)`.** Use an uncached `.child(entity)` only for a leaf whose render is cheap and whose parent rarely re-renders, and say why in a comment.
+4. **Embed a view through the caching helper, and never inside another cached view.** Do not call `.cached` directly: it drops accessibility nodes. Use an uncached `.child(entity)` only for a leaf whose render is cheap and whose parent rarely re-renders, and say why in a comment.
 5. **`render()` builds elements from ready data.** Parsing, measuring, sorting and filtering happen when the data changes.
 6. **Use events for one-off happenings, not for state.** If a view needs to show it, it is state in a model.
 7. **A global that changes appearance calls `cx.refresh_windows()` when it changes.** Cached views do not observe globals.
@@ -192,9 +198,9 @@ flowchart LR
 ### WP0: Spikes, harness, baseline
 
 - Render-count test harness ([Guardrails](#guardrails)); the first tests are written against the current code and fail where the [Problem](#problem) says they should.
-- Spike: a cached view keeps its accessibility nodes, focus, hit testing and tooltips when replayed (the gpui-qa driver reads the accessibility tree). Test on the activity row and on one panel.
-- Spike: cached row views with measured heights inside `list`: whether `ListState` reuses a stored height or needs the `nerve-ui` wrapper, correctness while scrolling, resizing and streaming, and the cost of the extra measure render.
-- Find what notifies at 1.2/s in an idle window with the composer focused (add `perf_count!` at the candidate notify sites) and why `TextArea` renders about twice per draw.
+- Done: a replayed view loses its accessibility nodes, and nested cached views are not isolated (rules 7 and 8, `gpui_caching.rs`). Still to check in the app: focus, hit testing and tooltips on a replayed panel.
+- Done: cached rows with a known height work inside `list` without a wrapper (rule 9). Still to check: correctness while scrolling, resizing and streaming with real rows, and the cost of the extra measure render.
+- Find what notifies in an idle window. The baseline trace shows about 0.2 draws/s after the load, at regular 10 s and 20 s intervals (polls), and does not reproduce the 1.2/s measured earlier. `TextArea` at about 2 renders per draw fits two instances on screen (the composer and the commit message), so it is probably not a defect.
 - Record the baseline with the perf scenario.
 
 ### WP1: Models and routing
@@ -209,7 +215,7 @@ flowchart LR
 
 - Each region view takes the handles it needs, observes them, and drops its whole-Store observer.
 - Workspace becomes layout only; regions are embedded cached; `sync_thread_views` runs on `Tabs` changes.
-- Composer and prompt editor as separate cached views; the editor publishes its content height.
+- Composer as an uncached container with the prompt editor and its other parts as cached siblings; the editor publishes its content height.
 
 ### WP3: Transcript rows
 
@@ -237,23 +243,30 @@ Measured with the perf scenario on the `profiling` build, on the development mac
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | 3 sub-agents and 2 background commands, parent open and idle | Workspace, StatusBar and side panels render ≤ 1/s; rows built only for rows whose content changed |
 | Live notices for conversations that are not open             | no draws                                                                                          |
-| Streaming into the shown conversation                        | ≤ 1 row view rendered per draw, plus the activity row                                             |
+| Streaming into the shown conversation                        | 1 row view rendered per draw, plus the activity row and rows that moved                           |
 | Assistant message with a 20-row Markdown table arrives       | no frame over 16.7 ms                                                                             |
 | Idle window, composer focused                                | `perf idle 3` passes, or only the caret's own view renders                                        |
 | Git status change                                            | only `GitPanel` and `StatusBar` render                                                            |
 | All render-count tests                                       | pass                                                                                              |
 | gpui-qa sweep                                                | same screenshots and accessibility tree as before                                                 |
 
+## Measuring
+
+- **Tooling:** `.nerve/skills/gpui-qa/performance.md`. Build with `cargo build --profile profiling -p nerve-app --features perf` (in `packages/desktop-gpui`), or run `pnpm gpui:dev --slot 3 --perf`, which prints the trace path. Summarize with `python3 .nerve/skills/gpui-qa/scripts/uidriver.py perf report --file <trace> [--from S --to S] [--timeline S]`. For render-count checks without a window, use the WP0 tests.
+- **Baseline trace:** `packages/desktop-gpui/target/ui-driver/perf/slot-3-20261221T072813.jsonl`. The busy window is seconds 45–395 (`--from 45 --to 395`), and the table frame is at about 390 s. Copy it to `.nerve/tmp/` before running `cargo clean`.
+- **Load scenario:** `.nerve/tmp/perf-load/` (gitignored, local to this machine). `run.sh` creates a conversation in the TestApp project on slot 3 and submits `prompt.md` (3 sub-agents and 2 background commands), and `conv.mts` makes conversations-channel calls to a slot's daemon. Remove `~/Projects/TestApp/perf-load` before each run, keep the slot's default model (Hy4 Flash), and open the new conversation in the window. WP5 moves the scenario into the gpui-qa skill.
+- **Slots:** use slot 3 for runs. Slot 1 hosts the agent session, so never restart its daemon.
+
 ## Risks
 
 - **Stale UI.** A cached view that reads a model it does not observe shows old data. Mitigation: rule 3, render-count tests per view, and the gpui-qa sweep before and after each WP.
-- **Accessibility and input on replayed views.** If `gpui` does not carry accessibility nodes or focus through a cached replay, the driver and screen readers break. WP0 checks this first; a blocker becomes a `gpui` issue or proposal before WP2.
+- **Accessibility and input on replayed views.** `gpui` does not carry accessibility nodes through a replay, so caching is off while accessibility is active and those users keep today's rendering cost. A `gpui` fix would lift that. Uncached and cached layouts must match; the gpui-qa sweep sees only the uncached path, so also compare screenshots taken without accessibility.
 - **Row measuring cost.** Measuring every changed row twice (uncached, then cached) could cost more than it saves for short rows. WP0 measures it. All rows stay cached by decision; if measuring short rows is costly, make their measure render cheaper rather than exempting them.
 - **Conflicts with work in flight.** WP1 and WP2 touch `store.rs`, `shell/workspace.rs` and every panel constructor. Land WP1 in small steps, one model at a time, each leaving the app working.
 
 ## Resolved questions
 
-- **Row heights for cached rows:** if `ListState` cannot reuse a stored height, wrap it in `nerve-ui` and keep every row cached (not: cache only expensive rows, a custom virtual list, or a `gpui` patch).
+- **Row heights for cached rows:** every row stays cached. The agreed `ListState` wrapper turned out not to be needed (rule 9) (not: cache only expensive rows, a custom virtual list, or a `gpui` patch).
 - **Conversation summaries:** one `ConversationList` entity per project, matching the sidebar's per-project sections (not: one shared entity, or one entity per summary).
 - **Prompt editor:** its own cached view inside the composer.
 - **Daemon-side coalescing of `conversation.live`:** out of scope; revisit after WP3.

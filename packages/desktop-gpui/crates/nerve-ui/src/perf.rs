@@ -21,8 +21,9 @@
 //! nothing and none of this is compiled.
 
 /// Counts one render of the enclosing view (`Self`); call it first in
-/// `Render::render`. Expands to nothing without the `perf` feature.
-#[cfg(feature = "perf")]
+/// `Render::render`. Expands to nothing without the `render-count` feature,
+/// which `perf` includes.
+#[cfg(feature = "render-count")]
 #[macro_export]
 macro_rules! perf_rendered {
     () => {
@@ -31,8 +32,9 @@ macro_rules! perf_rendered {
 }
 
 /// Counts one render of the enclosing view (`Self`); call it first in
-/// `Render::render`. Expands to nothing without the `perf` feature.
-#[cfg(not(feature = "perf"))]
+/// `Render::render`. Expands to nothing without the `render-count` feature,
+/// which `perf` includes.
+#[cfg(not(feature = "render-count"))]
 #[macro_export]
 macro_rules! perf_rendered {
     () => {};
@@ -56,8 +58,30 @@ macro_rules! perf_count {
     ($name:expr) => {};
 }
 
+#[cfg(feature = "render-count")]
+pub use counts::*;
 #[cfg(feature = "perf")]
 pub use imp::*;
+
+#[cfg(feature = "render-count")]
+mod counts {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    thread_local! {
+        static RENDERS: RefCell<HashMap<&'static str, u32>> = RefCell::default();
+    }
+
+    /// Counts one render of the view type `name`; use [`perf_rendered!`].
+    pub fn rendered(name: &'static str) {
+        RENDERS.with(|r| *r.borrow_mut().entry(name).or_default() += 1);
+    }
+
+    /// The renders per view type name on this thread since the last call.
+    pub fn take_render_counts() -> HashMap<&'static str, u32> {
+        RENDERS.with(RefCell::take)
+    }
+}
 
 #[cfg(feature = "perf")]
 mod imp {
@@ -79,7 +103,6 @@ mod imp {
     struct Trace {
         out: BufWriter<File>,
         origin: Instant,
-        renders: HashMap<&'static str, u32>,
         counts: HashMap<String, u32>,
         names: HashMap<&'static str, String>,
     }
@@ -92,17 +115,6 @@ mod imp {
     /// Whether tracing is on (on the main thread).
     pub fn enabled() -> bool {
         ON.with(Cell::get)
-    }
-
-    /// Counts one render of the view type `name`; use [`perf_rendered!`].
-    pub fn rendered(name: &'static str) {
-        if enabled() {
-            TRACE.with(|t| {
-                if let Some(t) = t.borrow_mut().as_mut() {
-                    *t.renders.entry(name).or_default() += 1;
-                }
-            });
-        }
     }
 
     /// Counts one named event; use [`perf_count!`].
@@ -156,7 +168,6 @@ mod imp {
         let mut trace = Trace {
             out: BufWriter::new(file),
             origin,
-            renders: HashMap::new(),
             counts: HashMap::new(),
             names: HashMap::new(),
         };
@@ -279,7 +290,7 @@ mod imp {
             if lost > 0 {
                 self.line(&json!({"k": "lost", "t": self.t(Instant::now()), "n": lost}));
             }
-            let renders = std::mem::take(&mut self.renders);
+            let renders = super::take_render_counts();
             let counts = std::mem::take(&mut self.counts);
             if polls > 0 || !renders.is_empty() || !counts.is_empty() {
                 let mut r = Map::new();
