@@ -7,3 +7,9 @@ fn svg_size_reads_the_root_dimensions() {
     assert_eq!(svg_size(r#"<svg width="0" height="4"></svg>"#), None);
     assert_eq!(svg_size("<g/>"), None);
 }
+
+#[test]
+fn svg_size_of_a_responsive_root_is_its_view_box() {
+    let svg = r#"<svg width="100%" viewBox="-8 -8 426.5 79"><rect/></svg>"#;
+    assert_eq!(svg_size(svg), Some((426.5, 79.)));
+}

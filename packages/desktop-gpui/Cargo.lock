@@ -281,6 +281,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "approx"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cab112f0a86d568ea0e627cc1d6be74a1e9cd55214684db5561995f6dad897c6"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "arbitrary"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -815,6 +824,12 @@ name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
+
+[[package]]
+name = "by_address"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64fa3c856b712db6612c019f14756e64e4bcea13337a6b33b696333a9eaa2d06"
 
 [[package]]
 name = "bytecount"
@@ -1835,6 +1850,12 @@ dependencies = [
  "regex-automata",
  "regex-syntax",
 ]
+
+[[package]]
+name = "fast-srgb8"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd2e7510819d6fbf51a5545c8f922716ecfb14df168a3242f7d33e0239efe6a1"
 
 [[package]]
 name = "fastrand"
@@ -3978,6 +3999,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
 
 [[package]]
+name = "manatee"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "378089674076cf425429ef7f5a092cce6afe24db9bcdb63e6ff5a0232b2fc908"
+dependencies = [
+ "indexmap",
+ "libm",
+ "rustc-hash 2.1.5",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "markdown"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4315,8 +4348,10 @@ version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "241b4697bacf7faf909fc426451b3abbcce0ea02200ed8dfd08f1d27c885725c"
 dependencies = [
+ "dugong",
  "indexmap",
  "kurbo",
+ "manatee",
  "merman-layout-shoal",
  "merman-model",
  "merman-render-charts",
@@ -4326,6 +4361,7 @@ dependencies = [
  "merman-render-sequence",
  "merman-render-structured",
  "merman-theme-contract",
+ "roughr-merman",
  "rustc-hash 2.1.5",
  "serde",
  "serde_json",
@@ -4346,6 +4382,7 @@ dependencies = [
  "merman-model",
  "merman-render-core",
  "merman-theme-contract",
+ "roughr-merman",
  "rustc-hash 2.1.5",
  "ryu-js",
  "serde",
@@ -4362,10 +4399,12 @@ checksum = "c28e5e360db2d5f25f61fe2b8d31bdad7889719eab4ebf9ca9586960b409b8f6"
 dependencies = [
  "cssparser",
  "data-url",
+ "dugong",
  "euclid",
  "imagesize",
  "indexmap",
  "kurbo",
+ "manatee",
  "memchr",
  "merman-layout-shoal",
  "merman-markup",
@@ -4374,6 +4413,7 @@ dependencies = [
  "merman-unicode-linebreak",
  "pulldown-cmark",
  "quick-xml 0.42.0",
+ "roughr-merman",
  "ryu-js",
  "serde",
  "serde_json",
@@ -4392,6 +4432,7 @@ checksum = "62b1cc5de0867675cb4252e5dd040c45913f46acaead2b4362b01f8bfbd9fc8c"
 dependencies = [
  "base64 0.23.1",
  "cssparser",
+ "dugong",
  "indexmap",
  "kurbo",
  "memchr",
@@ -4401,6 +4442,7 @@ dependencies = [
  "merman-render-core",
  "merman-theme-contract",
  "quick-xml 0.42.0",
+ "roughr-merman",
  "rustc-hash 2.1.5",
  "ryu-js",
  "serde",
@@ -4417,14 +4459,17 @@ checksum = "b0d7d09aa476538914fb7018adec647238738a68b2126800711d9e0cd559faa6"
 dependencies = [
  "base64 0.23.1",
  "cssparser",
+ "dugong",
  "euclid",
  "indexmap",
  "kurbo",
+ "manatee",
  "merman-markup",
  "merman-model",
  "merman-render-core",
  "merman-theme-contract",
  "pulldown-cmark",
+ "roughr-merman",
  "rustc-hash 2.1.5",
  "ryu-js",
  "serde",
@@ -4465,6 +4510,7 @@ dependencies = [
  "merman-model",
  "merman-render-core",
  "merman-theme-contract",
+ "roughr-merman",
  "ryu-js",
  "serde",
  "serde_json",
@@ -5399,6 +5445,29 @@ checksum = "30d5b2194ed13191c1999ae0704b7839fb18384fa22e49b57eeaa97d79ce40da"
 dependencies = [
  "libc",
  "winapi",
+]
+
+[[package]]
+name = "palette"
+version = "0.7.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4cbf71184cc5ecc2e4e1baccdb21026c20e5fc3dcf63028a086131b3ab00b6e6"
+dependencies = [
+ "approx",
+ "fast-srgb8",
+ "palette_derive",
+]
+
+[[package]]
+name = "palette_derive"
+version = "0.7.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5030daf005bface118c096f510ffb781fc28f9ab6a32ab224d8631be6851d30"
+dependencies = [
+ "by_address",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -6412,6 +6481,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4045a00dc327d084a2bbf126976e14125b54f23bd30511d45b842eba76c52d74"
 dependencies = [
  "str_indices",
+]
+
+[[package]]
+name = "roughr-merman"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6f104bf8aaab1c8d80ed1d3375f97dc6b41b8e8813317b72f6d5dbfd7315f8f1"
+dependencies = [
+ "euclid",
+ "num-traits",
+ "palette",
+ "ryu-js",
+ "svgtypes",
 ]
 
 [[package]]

@@ -43,7 +43,16 @@ cpal = "0.18.2"
 # Syntax highlighting (one `tree-sitter` for all grammars; they only share
 # `tree-sitter-language`).
 # Mermaid diagrams: source → SVG in Rust (Zed's backend too); gpui rasterizes it.
-merman = "=0.13.1"
+# The default compact emitter rejects common syntax (entities, `&`, Markdown
+# labels, actors, generics); `parity-svg` is its fallback. The rest cover the
+# `look` and `layout` options. Left out: `math` (formulas are not yet checked
+# with gpui's rasterizer) and `layout-elk` (EPL-2.0).
+merman = { version = "=0.13.1", features = [
+  "parity-svg",
+  "rough-svg",
+  "layout-dagre",
+  "layout-cytoscape",
+] }
 tree-sitter = "0.27"
 tree-sitter-highlight = "0.27"
 tree-sitter-bash = "0.25"
