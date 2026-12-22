@@ -10,7 +10,7 @@
 //! The data the bar needs and nothing else does (usage, release) lives here,
 //! refreshed like the web: usage every 10s and on `usage.subscription.updated`,
 //! the release check hourly. The daemon status is read by the store on each
-//! (re)connect (`store.daemon_status`); the git summaries and the launches
+//! (re)connect (`ConnectionState::status`); the git summaries and the launches
 //! are the store's shared models (`store.git`, `store.launches`).
 
 mod usage;
@@ -81,6 +81,7 @@ impl StatusBar {
     ) -> Self {
         let subscriptions = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
+            cx.observe(&store.read(cx).connection.clone(), |_, _, cx| cx.notify()),
             // The snapshot belongs to the store's git model.
             cx.observe(&store.read(cx).git.clone(), |_, _, cx| cx.notify()),
             // The running launches belong to the store's launches model.
@@ -241,8 +242,9 @@ impl StatusBar {
                 // The daemon's home, as the web: the daemon may run as
                 // another user or on another machine.
                 let home = store
-                    .daemon_status
-                    .as_ref()
+                    .connection
+                    .read(cx)
+                    .status()
                     .map(|d| d.storage.user_home.as_str())
                     .or(store.home.as_deref());
                 (tilde_path(&p.directory, home), p.directory.clone())
@@ -669,12 +671,13 @@ impl StatusBar {
 
     fn daemon_popover(&self, phone: bool, cx: &mut Context<Self>) -> AnyElement {
         let store = self.store.read(cx);
-        let health = store.health();
+        let connection = store.connection.read(cx);
+        let health = connection.health();
         let (tone, summary) = (health.tone(), health.summary());
-        let owned = store.owns_daemon();
+        let owned = connection.owns_daemon();
         let daemon_home = store.daemon.home.clone();
         let open = self.open == Some(Pop::Daemon);
-        let daemon_status = open.then(|| store.daemon_status.clone()).flatten();
+        let daemon_status = open.then(|| connection.status().cloned()).flatten();
         let trigger = div()
             .id("status-daemon-tip")
             .flex_none()
@@ -778,7 +781,7 @@ impl StatusBar {
                         .style(ButtonStyle::Outlined)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.open = None;
-                            this.store.update(cx, |s, _| s.restart_daemon());
+                            this.store.read(cx).connection.read(cx).restart_daemon();
                             cx.notify();
                         })),
                 )

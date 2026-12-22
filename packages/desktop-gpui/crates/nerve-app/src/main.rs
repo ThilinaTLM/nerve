@@ -16,6 +16,7 @@ mod backend;
 mod code_syntax;
 mod command_output;
 mod composer;
+mod connection;
 mod conversation_list;
 mod desktop_identity;
 mod dev;
@@ -31,6 +32,7 @@ mod local_storage;
 mod markdown;
 mod media;
 mod mermaid;
+mod model;
 mod notifications;
 mod panels;
 mod pdf;
@@ -54,12 +56,12 @@ use gpui::{
 };
 use gpui_platform::application;
 use nerve_client::{
-    Daemon, DaemonLaunch, DaemonState, DaemonTarget, Supervisor, checkout_server_main,
-    default_home, ensure_daemon,
+    Daemon, DaemonLaunch, DaemonTarget, checkout_server_main, default_home, ensure_daemon,
 };
 use nerve_ui::{Assets, Theme, ThemeId};
 
 use crate::actions::Quit;
+use crate::connection::OwnedDaemon;
 use crate::local_storage::LocalStorage;
 
 /// The theme's key in [`LocalStorage`].
@@ -78,12 +80,6 @@ struct Args {
     /// Environment for a daemon this app starts (a dev slot's ports).
     daemon_env: Vec<(String, String)>,
 }
-
-/// The supervisor of the daemon this app started, and its state changes.
-type OwnedDaemon = (
-    Supervisor,
-    futures::channel::mpsc::UnboundedReceiver<DaemonState>,
-);
 
 fn parse_args() -> Result<Args> {
     let mut home = None;

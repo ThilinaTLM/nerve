@@ -33,17 +33,18 @@ use nerve_client::contracts::{
     ConversationLiveNotice, ConversationStopParams, ConversationSummary, ConversationSummaryStatus,
     ConversationToolCallNotice, ConversationToolCallNoticeToolCall, InputSubmitParams,
     InputSubmitParamsSource, Notice, Project, ProjectCreateParams, ProjectDeleteParams,
-    ProjectListParams, StatusResponse,
+    ProjectListParams,
 };
 use nerve_client::contracts::{ConversationForkParams, ConversationSelectHeadParams};
 use nerve_client::{
-    Channel, Client, ClientEvent, DaemonState, DaemonTarget, Lifecycle, StreamCursor, StreamEvent,
-    Supervisor, conversation_stream, create_id,
+    Channel, Client, ClientEvent, DaemonTarget, StreamCursor, StreamEvent, conversation_stream,
+    create_id,
 };
 
-use crate::backend::{Health, Inputs, Retry};
+use crate::backend::Retry;
 
 use crate::composer::state::Target;
+use crate::connection::{Connection, ConnectionState, OwnedDaemon};
 use crate::dev::load_timing::LoadTiming;
 use crate::files::FilesModel;
 use crate::git::GitWorkspace;
@@ -61,13 +62,6 @@ const TABS_KEY: &str = "tabs";
 /// How long the status bar offers a fork that finished out of view.
 const FORKED_OFFER: std::time::Duration = std::time::Duration::from_secs(8);
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Connection {
-    Connecting,
-    Connected,
-    Disconnected(String),
-}
-
 /// A daemon channel's client and its events.
 pub(crate) type EventChannel = (
     Client,
@@ -76,7 +70,8 @@ pub(crate) type EventChannel = (
 
 pub struct Store {
     client: Client,
-    pub connection: Connection,
+    /// The daemon connection and its health.
+    pub connection: Entity<ConnectionState>,
     pub projects: Vec<Project>,
     /// Top-level conversations per project, in display order.
     pub conversations: HashMap<String, Vec<ConversationSummary>>,
@@ -107,15 +102,6 @@ pub struct Store {
     pub forked: Option<(String, String)>,
     forked_clear: Option<Task<()>>,
     pub error: Option<String>,
-    /// The daemon this app started, and what it is doing; `None` when
-    /// another process owns the daemon.
-    supervisor: Option<(Supervisor, DaemonState)>,
-    /// The server lifecycle, polled while disconnected (startup and upgrade
-    /// progress, a failed startup).
-    lifecycle: Option<Lifecycle>,
-    /// Whether this session has connected once: before, the window shows a
-    /// startup screen; after, an overlay over the stale workspace.
-    pub ever_connected: bool,
     /// The workbench channel: mention search, profiles, providers, prompt
     /// suggestions, dictation status.
     pub workbench: Client,
@@ -130,9 +116,6 @@ pub struct Store {
     pub files: Entity<FilesModel>,
     /// The daemon's home, for HTTP (attachments, dictation).
     pub daemon: DaemonTarget,
-    /// The daemon's status (id, data directory, version), read on connect.
-    /// Shared by the status bar and the composer's session details.
-    pub daemon_status: Option<StatusResponse>,
     /// Background commands seen in snapshots and notices, by id, for opening
     /// their output tabs by id.
     pub async_bash: HashMap<String, AsyncBash>,
@@ -145,12 +128,7 @@ pub struct Store {
     pub file_readout: Option<crate::files::pane::Readout>,
     _events: Task<()>,
     _workbench_events: Task<()>,
-    _daemon: Option<Task<()>>,
-    _lifecycle_poll: Task<()>,
 }
-
-/// The lifecycle poll's interval while disconnected.
-const LIFECYCLE_POLL: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// What the composer and catalogs react to.
 pub enum StoreEvent {
@@ -278,14 +256,7 @@ pub enum InteractionOutcome {
 impl Store {
     /// `daemon` is the supervisor of the daemon this app started and its
     /// state changes.
-    pub fn new(
-        target: DaemonTarget,
-        daemon: Option<(
-            Supervisor,
-            futures::channel::mpsc::UnboundedReceiver<DaemonState>,
-        )>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(target: DaemonTarget, daemon: Option<OwnedDaemon>, cx: &mut Context<Self>) -> Self {
         let conversations = Client::connect(target.clone(), Channel::Conversations);
         let workbench = Client::connect(target.clone(), Channel::Workbench);
         Self::with_channels(target, daemon, conversations, workbench, cx)
@@ -295,15 +266,12 @@ impl Store {
     /// feed the events.
     pub(crate) fn with_channels(
         target: DaemonTarget,
-        daemon: Option<(
-            Supervisor,
-            futures::channel::mpsc::UnboundedReceiver<DaemonState>,
-        )>,
+        daemon: Option<OwnedDaemon>,
         (client, mut events): EventChannel,
         (workbench, mut workbench_events): EventChannel,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (supervisor, daemon_states) = daemon.unzip();
+        let connection = cx.new(|cx| ConnectionState::new(target.clone(), daemon, cx));
         cx.set_global(DaemonAccess {
             client: client.clone(),
             target: target.clone(),
@@ -337,9 +305,9 @@ impl Store {
         let files = cx.new(|cx| FilesModel::new(&store, &git, workbench.clone(), cx));
         let prs = cx.new(|cx| PrModel::new(&store, &git, workbench.clone(), cx));
         let launches = cx.new(|cx| LaunchModel::new(&store, workbench.clone(), cx));
-        let mut this = Self {
+        Self {
             client,
-            connection: Connection::Connecting,
+            connection,
             projects: Vec::new(),
             conversations: HashMap::new(),
             selected_project: None,
@@ -359,124 +327,21 @@ impl Store {
             forked: None,
             forked_clear: None,
             error: None,
-            supervisor: supervisor.map(|s| (s, DaemonState::Starting)),
-            lifecycle: None,
-            ever_connected: false,
             workbench,
             git,
             prs,
             launches,
             files,
-            _lifecycle_poll: Self::poll_lifecycle(target.clone(), cx),
             daemon: target,
-            daemon_status: None,
             _events: pump,
             _workbench_events: workbench_pump,
-            _daemon: daemon_states.map(|mut states| {
-                cx.spawn(async move |this, cx| {
-                    while let Some(state) = states.next().await {
-                        if this
-                            .update(cx, |store, cx| store.daemon_state(state, cx))
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                })
-            }),
-        };
-        this.load_status(cx);
-        this
-    }
-
-    /// Reads the daemon's status over HTTP; the status bar and the session
-    /// details in the context popover share it.
-    fn load_status(&mut self, cx: &mut Context<Self>) {
-        let target = self.daemon.clone();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_spawn(async move { nerve_client::get_status(&target) })
-                .await;
-            let _ = this.update(cx, |store, cx| match result {
-                Ok(status) => {
-                    store.daemon_status = Some(status);
-                    cx.notify();
-                }
-                Err(e) => log::warn!("client-config: {e:#}"),
-            });
-        })
-        .detach();
-    }
-
-    fn daemon_state(&mut self, state: DaemonState, cx: &mut Context<Self>) {
-        self.push_log("daemon", format!("{state:?}"));
-        if state == DaemonState::Adopted {
-            // Another process owns the home now; just connect to it.
-            self.supervisor = None;
-        } else if let Some((_, current)) = &mut self.supervisor {
-            *current = state;
-        }
-        cx.notify();
-    }
-
-    /// Reads `/api/lifecycle` while the conversation channel is down, so the
-    /// window can show startup and upgrade progress or a failed startup.
-    fn poll_lifecycle(target: DaemonTarget, cx: &mut Context<Self>) -> Task<()> {
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(LIFECYCLE_POLL).await;
-                let Ok(connected) =
-                    this.read_with(cx, |s, _| s.connection == Connection::Connected)
-                else {
-                    break;
-                };
-                if connected {
-                    continue;
-                }
-                let target = target.clone();
-                let lifecycle = cx
-                    .background_spawn(async move { nerve_client::get_lifecycle(&target).ok() })
-                    .await;
-                let updated = this.update(cx, |s, cx| {
-                    // A late answer must not outlive the connection.
-                    if s.connection != Connection::Connected && s.lifecycle != lifecycle {
-                        s.lifecycle = lifecycle;
-                        cx.notify();
-                    }
-                });
-                if updated.is_err() {
-                    break;
-                }
-            }
-        })
-    }
-
-    /// What the window shows about the daemon.
-    pub fn health(&self) -> Health {
-        Health::of(Inputs {
-            owned: self.supervisor.as_ref().map(|(_, state)| state),
-            connection: &self.connection,
-            lifecycle: self.lifecycle.as_ref(),
-            ever_connected: self.ever_connected,
-        })
-    }
-
-    /// Whether this app started the daemon (and can restart it).
-    pub fn owns_daemon(&self) -> bool {
-        self.supervisor.is_some()
-    }
-
-    /// Restarts the daemon this app started.
-    pub fn restart_daemon(&mut self) {
-        if let Some((supervisor, _)) = &self.supervisor {
-            supervisor.restart();
         }
     }
 
     /// The Retry of a failed startup.
     pub fn retry(&mut self, retry: Retry, cx: &mut Context<Self>) {
         match retry {
-            Retry::RestartDaemon => self.restart_daemon(),
+            Retry::RestartDaemon => self.connection.read(cx).restart_daemon(),
             Retry::RetryStartup => {
                 let target = self.daemon.clone();
                 cx.spawn(async move |this, cx| {
@@ -535,6 +400,15 @@ impl Store {
             .find(|c| c.id == conversation_id)
     }
 
+    pub fn is_connected(&self, cx: &gpui::App) -> bool {
+        self.connection.read(cx).is_connected()
+    }
+
+    fn set_connection(&self, connection: Connection, cx: &mut Context<Self>) {
+        self.connection
+            .update(cx, |c, cx| c.set_connection(connection, cx));
+    }
+
     fn handle(&mut self, event: ClientEvent, cx: &mut Context<Self>) {
         nerve_ui::perf_count!(&match &event {
             ClientEvent::StreamEvents { .. } => "client.stream".to_string(),
@@ -543,21 +417,20 @@ impl Store {
         });
         match event {
             ClientEvent::Connecting => {
-                self.connection = Connection::Connecting;
                 self.push_log("client", "connecting");
+                self.set_connection(Connection::Connecting, cx);
+                return;
             }
             ClientEvent::Connected { .. } => {
-                self.connection = Connection::Connected;
-                self.ever_connected = true;
-                self.lifecycle = None;
+                self.set_connection(Connection::Connected, cx);
                 self.push_log("client", "connected");
                 self.reload(cx);
-                self.load_status(cx);
                 cx.emit(StoreEvent::Connected);
+                return;
             }
             ClientEvent::Disconnected { reason, .. } => {
                 self.push_log("client", format!("disconnected: {reason}"));
-                self.connection = Connection::Disconnected(reason);
+                self.set_connection(Connection::Disconnected(reason), cx);
                 for thread in &self.threads {
                     thread.update(cx, |t, cx| {
                         t.transcript.clear_live();
@@ -1681,7 +1554,7 @@ impl Store {
         cx: &mut Context<Self>,
     ) -> bool {
         let text = text.trim().to_string();
-        if text.is_empty() || self.sending || self.connection != Connection::Connected {
+        if text.is_empty() || self.sending || !self.is_connected(cx) {
             return false;
         }
         let (existing, draft) = match self.tabs.active() {
@@ -2133,7 +2006,7 @@ impl Store {
         cx: &mut Context<Self>,
     ) -> bool {
         let text = text.trim().to_string();
-        if text.is_empty() || self.sending || self.connection != Connection::Connected {
+        if text.is_empty() || self.sending || !self.is_connected(cx) {
             return false;
         }
         self.sending = true;

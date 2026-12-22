@@ -35,7 +35,7 @@ use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
 use crate::shell::status_bar::StatusBar;
-use crate::store::{Connection, Store, StoreEvent};
+use crate::store::{Store, StoreEvent};
 use crate::tabs::{DraftTab, RequestPreviewTab, Tab, TabKey};
 use crate::views::composer::Composer;
 use crate::views::launchpad::Launchpad;
@@ -214,6 +214,8 @@ impl Workspace {
             })
             .detach();
         }
+        cx.observe(&store.read(cx).connection.clone(), |_, _, cx| cx.notify())
+            .detach();
         cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_thread_views(window, cx);
             if this.projects_open {
@@ -1522,7 +1524,7 @@ impl Workspace {
     fn centre(&self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
-        let connected = store.connection == Connection::Connected;
+        let connected = store.is_connected(cx);
         let no_tabs = store.tabs.active().is_none();
         let diagram = store.tabs.active_diagram();
         let on_diagram = diagram.is_some();
@@ -1872,8 +1874,8 @@ impl Render for Workspace {
         let dragging_panel = self.dragging_panel;
         let menu = self.menu_overlay(cx);
         let (health, ever_connected) = {
-            let store = self.store.read(cx);
-            (store.health(), store.ever_connected)
+            let connection = self.store.read(cx).connection.read(cx);
+            (connection.health(), connection.ever_connected())
         };
         // Until the first connection the workspace has nothing to show.
         let startup = !ever_connected && !health.is_ready();

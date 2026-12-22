@@ -19,7 +19,6 @@ use serde_json::json;
 use super::Panel;
 use crate::composer::settings::auto_compaction_threshold;
 use crate::composer::state::Target;
-use crate::store::Connection;
 use crate::tabs::PreviewSection;
 use crate::transcript::ContextTokens;
 use crate::views::composer::Composer;
@@ -272,7 +271,7 @@ impl Composer {
         let target = self.target.clone()?;
         let id = self.conversation_id().map(str::to_string);
         let store = self.store.read(cx);
-        let connected = store.connection == Connection::Connected;
+        let connected = store.is_connected(cx);
         let context: Option<ContextTokens> = id
             .as_deref()
             .and_then(|id| store.thread_for(id, cx))
@@ -304,8 +303,9 @@ impl Composer {
         let project_id = self.project_id(cx);
         let project = project_id.as_deref().and_then(|pid| store.project(pid));
         let status = store
-            .daemon_status
-            .as_ref()
+            .connection
+            .read(cx)
+            .status()
             .map(|s| (s.daemon_id.as_str(), s.data_dir.as_str()));
         let fields = session_fields(project, id.as_deref(), status);
         let fields_text = session_fields_text(&fields);

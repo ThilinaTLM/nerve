@@ -33,7 +33,7 @@ use crate::agent_view::ComposerControls;
 use crate::composer::completion::{SlashCommand, parse_slash, slash_rows};
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
-use crate::store::{Connection, Store, StoreEvent};
+use crate::store::{Store, StoreEvent};
 use crate::tabs::{PreviewSection, TabKey};
 use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent};
 use crate::views::transcript::LatestLink;
@@ -131,6 +131,7 @@ impl Composer {
             // Voice and upload state show in the toolbar.
             cx.observe(&editor, |_, _, cx| cx.notify()),
             cx.observe(&store, |this, _, cx| this.sync_target(cx)),
+            cx.observe(&store.read(cx).connection.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&store, |this, _, event, cx| {
                 // A draft's first message went out; its text is spent.
                 if let StoreEvent::DraftSent { conversation_id } = event
@@ -246,7 +247,7 @@ impl Composer {
             | None => None,
         };
         let busy = store.is_busy(cx);
-        let connected = store.connection == Connection::Connected;
+        let connected = store.is_connected(cx);
         let project = self.project_id(cx);
         let conversation = match &target {
             Some(Target::Conversation(id)) => Some(id.clone()),
@@ -372,7 +373,7 @@ impl Composer {
 
     fn can_edit(&self, cx: &App) -> bool {
         let store = self.store.read(cx);
-        store.connection == Connection::Connected
+        store.is_connected(cx)
             && self.target.is_some()
             && self.project_id(cx).is_some()
             && !self.blocked_for_review(cx)
@@ -574,7 +575,7 @@ impl Render for Composer {
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
         let busy = store.is_busy(cx);
-        let connected = store.connection == Connection::Connected;
+        let connected = store.is_connected(cx);
         // Also while the conversation waits on sub-agents or background
         // commands, as on the web.
         let stoppable = self.conversation_id().is_some() && store.has_stoppable_work(cx);

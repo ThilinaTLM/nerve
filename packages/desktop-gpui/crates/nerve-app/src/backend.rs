@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use nerve_client::{DaemonState, Lifecycle, LifecycleState, MAX_RESTART_ATTEMPTS};
 use nerve_ui::Tone;
 
-use crate::store::Connection;
+use crate::connection::Connection;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Health {

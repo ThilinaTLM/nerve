@@ -50,13 +50,17 @@ impl<'a> Harness<'a> {
         Self { events, cx }
     }
 
-    /// Delivers a notice and returns the renders per view it caused.
     fn notice(&mut self, event_type: &str, data: serde_json::Value) -> BTreeMap<&'static str, u32> {
+        self.event(ClientEvent::Notice {
+            event_type: event_type.into(),
+            data,
+        })
+    }
+
+    /// Delivers an event and returns the renders per view it caused.
+    fn event(&mut self, event: ClientEvent) -> BTreeMap<&'static str, u32> {
         self.events
-            .unbounded_send(ClientEvent::Notice {
-                event_type: event_type.into(),
-                data,
-            })
+            .unbounded_send(event)
             .expect("the store reads events");
         self.cx.run_until_parked();
         nerve_ui::perf::take_render_counts()
@@ -91,5 +95,14 @@ fn a_live_notice_for_a_closed_conversation_renders_nothing(cx: &mut TestAppConte
     }});
     serde_json::from_value::<ConversationLiveNotice>(notice.clone()).expect("a valid notice");
     let renders = harness.notice("conversation.live", notice);
+    assert!(renders.is_empty(), "{renders:?}");
+}
+
+#[gpui::test]
+fn only_a_connection_change_renders(cx: &mut TestAppContext) {
+    let mut harness = Harness::open(cx);
+    let renders = harness.event(ClientEvent::Connecting);
+    assert!(renders.contains_key("StatusBar"), "{renders:?}");
+    let renders = harness.event(ClientEvent::Connecting);
     assert!(renders.is_empty(), "{renders:?}");
 }
