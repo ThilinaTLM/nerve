@@ -40,6 +40,7 @@ use crate::actions::{FocusComposer, ToggleLeftDock, ToggleRightDock, ZoomIn, Zoo
 use crate::activity::Indicator;
 use crate::composer::state::Target;
 use crate::git::GitRepo;
+use crate::model::assign;
 use crate::projects::tilde_path;
 use crate::store::{Store, StoreEvent};
 use crate::tabs::TabKey;
@@ -144,8 +145,9 @@ impl StatusBar {
                 .await;
             let _ = this.update(cx, |this, cx| match result {
                 Ok(result) => {
-                    this.usage = result.usage;
-                    cx.notify();
+                    if assign(&mut this.usage, result.usage) {
+                        cx.notify();
+                    }
                 }
                 Err(e) => log::debug!("usage.subscription.get: {e}"),
             });
@@ -163,8 +165,9 @@ impl StatusBar {
                 .await;
             let _ = this.update(cx, |this, cx| match result {
                 Ok(release) => {
-                    this.latest_release = Some(release.version);
-                    cx.notify();
+                    if assign(&mut this.latest_release, Some(release.version)) {
+                        cx.notify();
+                    }
                 }
                 Err(e) => log::debug!("status.latestRelease.get: {e}"),
             });
