@@ -106,13 +106,14 @@ void test("a file created through Nerve is trusted unless the binding changed", 
   await create(path, output);
   assert.equal(record?.status, "trusted");
   assert.equal(record?.contentDigest, digest(output));
-  // A decision about the path that already exists is never replaced by creating the file.
+  // A declined path stays declined when the file is created again.
+  const existing = record;
+  record = { ...existing, status: "rejected" };
   assert.equal(
     await trust.capture({ ...input, type: "extensions" }),
     undefined,
   );
   // A decision recorded while the write was in flight wins.
-  const existing = record;
   record = undefined;
   const stale = (await trust.capture({ ...input, type: "extensions" }))!;
   record = { ...existing, status: "rejected" };
