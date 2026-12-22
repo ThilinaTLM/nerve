@@ -70,13 +70,13 @@ impl Composer {
         let team = lead.clone().or(conversation.clone());
         let (agents, commands) = conversation
             .as_deref()
-            .and_then(|id| store.thread_for(id, cx).map(|t| (id, t)))
+            .and_then(|id| store.conversation(id, cx).map(|t| (id, t)))
             .map(|(_, thread)| {
                 let own = thread.read(cx);
                 let children = team
                     .as_deref()
                     .filter(|t| Some(*t) != conversation.as_deref())
-                    .and_then(|t| store.thread_for(t, cx))
+                    .and_then(|t| store.conversation(t, cx))
                     .map(|t| t.read(cx).children.clone())
                     .unwrap_or_else(|| own.children.clone());
                 (

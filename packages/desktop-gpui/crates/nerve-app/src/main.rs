@@ -18,6 +18,7 @@ mod code_syntax;
 mod command_output;
 mod composer;
 mod connection;
+mod conversation;
 mod conversation_list;
 mod desktop_identity;
 mod dev;

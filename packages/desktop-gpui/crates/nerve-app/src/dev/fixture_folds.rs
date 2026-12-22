@@ -13,7 +13,7 @@ use gpui::{App, Entity};
 use nerve_client::contracts::{ConversationEvent, ConversationSummaryStatus, ToolCall};
 use serde_json::{Value, json};
 
-use crate::store::Thread;
+use crate::conversation::Conversation;
 
 const CONVERSATION: &str = "conv_fixture";
 
@@ -51,7 +51,7 @@ enum Mode {
     Slow,
 }
 
-pub fn apply(thread: &Entity<Thread>, cx: &mut App) {
+pub fn apply(thread: &Entity<Conversation>, cx: &mut App) {
     let Ok(mode) = std::env::var("NERVE_GPUI_FIXTURE_FOLDS") else {
         return;
     };
@@ -68,7 +68,12 @@ pub fn apply(thread: &Entity<Thread>, cx: &mut App) {
         loop {
             run += 1;
             let alive = thread.update(cx, |thread, cx| {
-                head = thread.transcript.head().map(str::to_string);
+                head = thread
+                    .transcript
+                    .read(cx)
+                    .transcript()
+                    .head()
+                    .map(str::to_string);
                 thread.sync_run(Some(ConversationSummaryStatus::Running), cx);
             });
             if alive.is_err() {
@@ -83,15 +88,10 @@ pub fn apply(thread: &Entity<Thread>, cx: &mut App) {
             for (delay, step) in steps.drain(..) {
                 cx.background_executor().timer(delay).await;
                 let applied = thread.update(cx, |thread, cx| {
-                    match step {
-                        Step::Event(event) => {
-                            thread.transcript.append(*event);
-                        }
-                        Step::State(call) => {
-                            thread.transcript.set_tool_state(*call);
-                        }
-                    }
-                    cx.notify();
+                    thread.change_transcript(cx, |t| match step {
+                        Step::Event(event) => t.append(*event),
+                        Step::State(call) => t.set_tool_state(*call),
+                    });
                 });
                 if applied.is_err() {
                     return;

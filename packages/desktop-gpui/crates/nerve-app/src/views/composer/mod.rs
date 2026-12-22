@@ -354,7 +354,7 @@ impl Composer {
             return false;
         };
         let store = self.store.read(cx);
-        store.thread_for(id, cx).is_some_and(|t| {
+        store.conversation(id, cx).is_some_and(|t| {
             t.read(cx).compaction.as_ref().is_some_and(|c| {
                 matches!(
                     c.status.to_string().as_str(),
@@ -581,7 +581,7 @@ impl Render for Composer {
         let stoppable = self.conversation_id().is_some() && store.has_stoppable_work(cx);
         let stopping = self
             .conversation_id()
-            .and_then(|id| store.thread_for(id, cx))
+            .and_then(|id| store.conversation(id, cx))
             .is_some_and(|t| t.read(cx).stopping);
         let can_edit = self.can_edit(cx);
         let controls = self.controls(cx);

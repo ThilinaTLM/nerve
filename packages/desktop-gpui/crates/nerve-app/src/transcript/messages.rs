@@ -637,7 +637,6 @@ impl Transcript {
     }
 
     fn refresh(&mut self, now_ms: i64) -> Vec<RowChange> {
-        self.pending_live_only = false;
         let start = self.pending.len();
         let source = self.activity_source();
         self.msg.tracker.update(&source, now_ms);

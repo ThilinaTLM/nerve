@@ -274,8 +274,8 @@ impl Composer {
         let connected = store.is_connected(cx);
         let context: Option<ContextTokens> = id
             .as_deref()
-            .and_then(|id| store.thread_for(id, cx))
-            .and_then(|t| t.read(cx).transcript.context_tokens());
+            .and_then(|id| store.conversation(id, cx))
+            .and_then(|t| t.read(cx).context.clone());
         let state = self.state.read(cx);
         let view = state.view(&target);
         let model = context

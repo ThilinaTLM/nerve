@@ -90,8 +90,6 @@ pub struct Transcript {
     pending_live: HashMap<String, LiveOutput>,
     /// Changes the view has not taken yet.
     pending: Vec<RowChange>,
-    /// Every pending change came from a live delta.
-    pending_live_only: bool,
     pub activity: Option<String>,
     /// Notices, queued prompts and the activity row's state.
     msg: messages::MessageState,
@@ -125,7 +123,6 @@ impl Default for Transcript {
             record_ids: HashMap::new(),
             pending_live: HashMap::new(),
             pending: Vec::new(),
-            pending_live_only: true,
             activity: None,
             msg: messages::MessageState::default(),
             anchors: HashMap::new(),
@@ -217,7 +214,6 @@ impl Transcript {
         if previous.as_deref() != self.head.as_deref() {
             return Vec::new();
         }
-        self.pending_live_only = false;
         let start = self.pending.len();
         self.ingest(event, true);
         self.head = Some(id);
@@ -238,14 +234,12 @@ impl Transcript {
 
     /// Records a call's state and interaction from the snapshot or a notice.
     pub fn set_tool_state(&mut self, call: ToolCall) -> Vec<RowChange> {
-        self.pending_live_only = false;
         let start = self.pending.len();
         self.tool_state(call);
         self.pending[start..].to_vec()
     }
 
     pub fn remove_tool_state(&mut self, tool_call_id: &str) -> Vec<RowChange> {
-        self.pending_live_only = false;
         let start = self.pending.len();
         self.clear_tool_state(tool_call_id);
         self.pending[start..].to_vec()
@@ -253,7 +247,6 @@ impl Transcript {
 
     /// Clears live state (on a terminal execution state or a reconnect).
     pub fn clear_live(&mut self) -> Vec<RowChange> {
-        self.pending_live_only = false;
         let start = self.pending.len();
         self.drafts.clear();
         self.activity = None;
@@ -262,11 +255,14 @@ impl Transcript {
         self.pending[start..].to_vec()
     }
 
-    /// Takes the changes the view has not applied yet, and whether all of
-    /// them came from live deltas (which the view may batch per frame).
-    pub fn take_changes(&mut self) -> (Vec<RowChange>, bool) {
-        let live_only = std::mem::replace(&mut self.pending_live_only, true);
-        (std::mem::take(&mut self.pending), live_only)
+    /// Whether there are changes the view has not applied yet.
+    pub fn has_changes(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
+    /// Takes the changes the view has not applied yet.
+    pub fn take_changes(&mut self) -> Vec<RowChange> {
+        std::mem::take(&mut self.pending)
     }
 }
 

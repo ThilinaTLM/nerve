@@ -58,7 +58,7 @@ fn commands_list_running_first_then_five_latest_settled() {
 
 #[test]
 fn background_commands_and_sub_agent_work_are_stoppable() {
-    use crate::store::has_stoppable_work;
+    use crate::conversation::has_stoppable_work;
     let running = bash(
         "run",
         AsyncBashStatus::Running,

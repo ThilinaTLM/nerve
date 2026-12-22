@@ -603,16 +603,14 @@ impl TranscriptView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let thread = self.thread.read(cx);
-        let conversation_id = thread.id.clone();
-        let anchor = |key: &RowKey| thread.transcript.anchor(key).cloned();
+        let conversation_id = self.conversation.read(cx).id.clone();
+        let transcript = self.transcript.read(cx).transcript();
+        let anchor = |key: &RowKey| transcript.anchor(key).cloned();
         let Some(mut target) = target_for(row, &anchor, self.group_open(&row.key, cx)) else {
             return;
         };
         // Copy ID on a run-status row copies the run, not the event.
-        if let (Target::Notice { id, .. }, Some(run)) =
-            (&mut target, thread.transcript.run_id(&row.key))
-        {
+        if let (Target::Notice { id, .. }, Some(run)) = (&mut target, transcript.run_id(&row.key)) {
             *id = Some(run.to_string());
         }
         let host = cx.try_global::<MenuHost>();
@@ -664,7 +662,7 @@ impl TranscriptView {
     /// The open menu, anchored at the pointer.
     pub(super) fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let open = self.menu.open.as_ref()?;
-        let conversation_id = self.thread.read(cx).id.clone();
+        let conversation_id = self.conversation.read(cx).id.clone();
         let view = cx.weak_entity();
         let entries = open
             .lines

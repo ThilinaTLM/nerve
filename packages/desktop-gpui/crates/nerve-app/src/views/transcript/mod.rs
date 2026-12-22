@@ -33,7 +33,7 @@ use gpui::{
 };
 use nerve_ui::prelude::*;
 
-use crate::store::Thread;
+use crate::conversation::{Conversation, TranscriptModel};
 use crate::transcript::RowChange;
 use crate::transcript::fold::FoldedRows;
 use crate::transcript::rows::RowKey;
@@ -89,7 +89,8 @@ impl SavedLists {
 }
 
 pub struct TranscriptView {
-    thread: Entity<Thread>,
+    conversation: Entity<Conversation>,
+    transcript: Entity<TranscriptModel>,
     list_state: ListState,
     /// The transcript the list was last synced with.
     epoch: u64,
@@ -114,11 +115,7 @@ pub struct TranscriptView {
     weak: gpui::WeakEntity<Self>,
     /// Where the reader left this conversation, applied once rows arrive.
     pending_restore: Option<scroll::Remembered>,
-    /// A frame is pending since a live change notified the view.
-    frame_pending: bool,
-    /// A live change arrived while a frame was pending.
-    dirty_in_frame: bool,
-    _observe: Subscription,
+    _observe: [Subscription; 2],
     _release: Subscription,
     _jump: Subscription,
     /// The transcript menu (`menu.rs`) and the handler rows open it with.
@@ -129,8 +126,9 @@ pub struct TranscriptView {
 }
 
 impl TranscriptView {
-    pub fn new(thread: Entity<Thread>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let id = thread.read(cx).id.clone();
+    pub fn new(conversation: Entity<Conversation>, cx: &mut Context<Self>) -> Self {
+        let id = conversation.read(cx).id.clone();
+        let transcript = conversation.read(cx).transcript.clone();
         let saved = cx.default_global::<SavedLists>().take(&id);
         let restored = saved.is_none();
         let (list_state, keys, len) = match saved {
@@ -158,14 +156,17 @@ impl TranscriptView {
                 .ok();
             });
         });
-        let observe = cx.observe_in(&thread, window, |this, _, window, cx| this.sync(window, cx));
+        let observe = [
+            cx.observe(&transcript, |this, _, cx| this.sync(cx)),
+            // Whether it is loaded, and what cards say about its sub-agents.
+            cx.observe(&conversation, |_, _, cx| cx.notify()),
+        ];
         let release = cx.on_release(|this, cx| {
-            let id = this.thread.read(cx).id.clone();
+            let id = this.conversation.read(cx).id.clone();
             cx.default_global::<RememberedScroll>()
                 .put(&id, this.scroll.remember());
-            let thread = this.thread.read(cx);
             let saved = SavedList {
-                conversation_id: thread.id.clone(),
+                conversation_id: id,
                 state: this.list_state.clone(),
                 keys: this.folded.keys(),
                 len: this.len,
@@ -179,7 +180,8 @@ impl TranscriptView {
             cx.notify();
         });
         let mut view = Self {
-            thread,
+            conversation,
+            transcript,
             scroll: ScrollController::new(list_state.clone()),
             // A tab stop, so the keyboard reaches the scroll keys.
             focus: cx.focus_handle().tab_stop(true),
@@ -195,8 +197,6 @@ impl TranscriptView {
             folded: FoldedRows::default(),
             clock: Instant::now(),
             absorb_task: None,
-            frame_pending: false,
-            dirty_in_frame: false,
             _observe: observe,
             _release: release,
             _jump: jump,
@@ -204,7 +204,7 @@ impl TranscriptView {
             open_menu: menu::opener(cx.weak_entity()),
             select: select::SelectState::new(),
         };
-        view.sync(window, cx);
+        view.sync(cx);
         view
     }
 
@@ -224,11 +224,10 @@ impl TranscriptView {
     }
 
     /// Applies what changed in the model to the list.
-    fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (epoch, changes, live_only) = self.thread.update(cx, |thread, _| {
-            let (changes, live_only) = thread.transcript.take_changes();
-            (thread.transcript.epoch(), changes, live_only)
-        });
+    fn sync(&mut self, cx: &mut Context<Self>) {
+        let (epoch, changes) = self
+            .transcript
+            .update(cx, |t, _| (t.transcript().epoch(), t.take_changes()));
         if epoch != self.epoch {
             self.reload(epoch, cx);
             self.schedule_absorb(cx);
@@ -237,16 +236,14 @@ impl TranscriptView {
         }
         let now = self.fold_now();
         let changes = {
-            let transcript = &self.thread.read(cx).transcript;
+            let transcript = self.transcript.read(cx).transcript();
             self.folded
                 .apply(transcript.rows(), &changes, transcript.running(), now)
         };
         self.apply_shown_changes(&changes, cx);
         self.schedule_absorb(cx);
-        if changes.is_empty() || !live_only {
+        if !changes.is_empty() {
             cx.notify();
-        } else {
-            self.notify_once_per_frame(window, cx);
         }
     }
 
@@ -271,7 +268,7 @@ impl TranscriptView {
             }
         }
         if removed {
-            let transcript = &self.thread.read(cx).transcript;
+            let transcript = self.transcript.read(cx).transcript();
             self.cache.retain_rows(transcript, &self.folded);
         }
         if spliced {
@@ -311,7 +308,7 @@ impl TranscriptView {
         self.absorb_task = None;
         let now = self.fold_now();
         let changes = {
-            let transcript = &self.thread.read(cx).transcript;
+            let transcript = self.transcript.read(cx).transcript();
             self.folded
                 .admit(key, transcript.rows(), transcript.running(), now)
         };
@@ -320,28 +317,11 @@ impl TranscriptView {
         cx.notify();
     }
 
-    /// The first live change of a frame notifies at once; the rest wait for
-    /// the next frame and notify together.
-    fn notify_once_per_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.frame_pending {
-            self.dirty_in_frame = true;
-            return;
-        }
-        self.frame_pending = true;
-        cx.notify();
-        cx.on_next_frame(window, |this, _, cx| {
-            this.frame_pending = false;
-            if std::mem::take(&mut this.dirty_in_frame) {
-                cx.notify();
-            }
-        });
-    }
-
     /// A different transcript was loaded: keep the heights of the leading
     /// rows that are still there, replace the rest.
     fn reload(&mut self, epoch: u64, cx: &mut Context<Self>) {
         let now = self.fold_now();
-        let transcript = &self.thread.read(cx).transcript;
+        let transcript = self.transcript.read(cx).transcript();
         self.folded
             .refold(transcript.rows(), transcript.running(), now);
         let keys = self.folded.keys();
@@ -372,19 +352,23 @@ impl TranscriptView {
 
     fn render_row(&mut self, ix: usize, window: &mut Window, cx: &mut App) -> AnyElement {
         nerve_ui::perf_count!("transcript.row_built");
-        let Some(row) = self.folded.row(ix, self.thread.read(cx).transcript.rows()) else {
+        let Some(row) = self
+            .folded
+            .row(ix, self.transcript.read(cx).transcript().rows())
+        else {
             return div().into_any_element();
         };
-        let prev = ix
-            .checked_sub(1)
-            .and_then(|p| self.folded.row(p, self.thread.read(cx).transcript.rows()));
+        let prev = ix.checked_sub(1).and_then(|p| {
+            self.folded
+                .row(p, self.transcript.read(cx).transcript().rows())
+        });
         let now = self.fold_now();
         let ctx = rows::RowContext {
             absorbing: self.folded.absorbing(now).cloned(),
             list: self.list_state.clone(),
             settled: self.settled_handler(&row.key),
-            cwd: self.thread.read(cx).working_directory.clone().into(),
-            conversation_id: self.thread.read(cx).id.clone().into(),
+            cwd: self.conversation.read(cx).working_directory.clone().into(),
+            conversation_id: self.conversation.read(cx).id.clone().into(),
         };
         let state = self.cache.state(&row);
         // Texts built while the row renders join the selection as this row.
@@ -422,15 +406,12 @@ impl Render for TranscriptView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         // Set together with `loaded`, so this is the first render of the load.
-        if let Some(timing) = self
-            .thread
-            .update(cx, |thread, _| thread.load_timing.take())
-        {
+        if let Some(timing) = self.transcript.update(cx, |t, _| t.load_timing.take()) {
             window.on_next_frame(move |_, _| timing.first_paint());
         }
         let (error, loaded) = {
-            let thread = self.thread.read(cx);
-            (thread.error.clone(), thread.loaded)
+            let conversation = self.conversation.read(cx);
+            (conversation.error.clone(), conversation.loaded)
         };
         if error.is_some() || !loaded {
             self.publish_latest(false, cx);

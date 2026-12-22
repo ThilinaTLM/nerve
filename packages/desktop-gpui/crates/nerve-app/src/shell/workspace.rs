@@ -290,14 +290,17 @@ impl Workspace {
     /// One `TranscriptView` per open tab, created lazily and dropped on close.
     fn sync_thread_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         nerve_ui::perf_count!("workspace.sync_thread_views");
-        let threads = self.store.read(cx).threads.clone();
-        let open: Vec<String> = threads.iter().map(|t| t.read(cx).id.clone()).collect();
+        let conversations = self.store.read(cx).conversations.clone();
+        let open: Vec<String> = conversations
+            .iter()
+            .map(|c| c.read(cx).id.clone())
+            .collect();
         self.thread_views.retain(|id, _| open.contains(id));
-        for thread in threads {
-            let id = thread.read(cx).id.clone();
+        for conversation in conversations {
+            let id = conversation.read(cx).id.clone();
             self.thread_views
                 .entry(id)
-                .or_insert_with(|| cx.new(|cx| TranscriptView::new(thread, window, cx)));
+                .or_insert_with(|| cx.new(|cx| TranscriptView::new(conversation, cx)));
         }
         self.sync_launch_panes(cx);
         self.sync_command_panes(cx);

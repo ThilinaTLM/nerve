@@ -1,6 +1,6 @@
-//! App state: connection, projects, conversation lists, the open threads (one
+//! App state: connection, projects, conversation lists, the open conversations (one
 //! per centre tab) and routing of live events. Views observe [`Store`] and
-//! [`Thread`].
+//! [`Conversation`].
 
 use std::collections::HashSet;
 use std::num::NonZeroU64;
@@ -18,9 +18,8 @@ use nerve_client::contracts::operations::{
 };
 use nerve_client::contracts::operations::{ConversationFork, ConversationSelectHead};
 use nerve_client::contracts::{
-    AgentConfigurationChangedNotice, AsyncBash, CompactionOperation, ConversationAsyncBashNotice,
+    AgentConfigurationChangedNotice, AsyncBash, ConversationAsyncBashNotice,
     ConversationCompactionNotice, ConversationDefaultsChangedNotice, ConversationQueueNotice,
-    QueuedInput,
 };
 use nerve_client::contracts::{
     AsyncBashCancelParams, ConversationCreateParamsAgentProfile, ConversationUpdateParams,
@@ -37,8 +36,7 @@ use nerve_client::contracts::{
 };
 use nerve_client::contracts::{ConversationForkParams, ConversationSelectHeadParams};
 use nerve_client::{
-    Channel, Client, ClientEvent, DaemonTarget, StreamCursor, StreamEvent, conversation_stream,
-    create_id,
+    Channel, Client, ClientEvent, DaemonTarget, StreamCursor, conversation_stream, create_id,
 };
 
 use crate::backend::Retry;
@@ -46,19 +44,20 @@ use crate::backend::Retry;
 use crate::background_commands::BackgroundCommands;
 use crate::composer::state::Target;
 use crate::connection::{Connection, ConnectionState, OwnedDaemon};
+use crate::conversation::Conversation;
 use crate::dev::load_timing::LoadTiming;
 use crate::files::FilesModel;
 use crate::git::GitWorkspace;
 use crate::github::PrModel;
 use crate::launches::LaunchModel;
 use crate::local_storage::LocalStorage;
+use crate::model::assign;
 use crate::open_tabs::OpenTabs;
 use crate::project_index::{ConversationList, ProjectIndex};
 use crate::send_state::SendState;
 use crate::tabs::{
     CommandTab, DraftId, DraftTab, PreviewSection, RequestPreviewTab, SavedTabs, TabKey, Tabs,
 };
-use crate::transcript::{RunContext, Transcript};
 
 /// The tab sessions' key in [`LocalStorage`].
 const TABS_KEY: &str = "tabs";
@@ -81,7 +80,7 @@ pub struct Store {
     /// are known and stale tabs can be dropped; tabs are not saved before.
     pending_tabs: Option<SavedTabs>,
     /// The loaded state of the open conversation tabs.
-    pub threads: Vec<Entity<Thread>>,
+    pub conversations: Vec<Entity<Conversation>>,
     /// Sends and forks in flight, and the last failed command.
     pub send_state: Entity<SendState>,
     /// The workbench channel: mention search, profiles, providers, prompt
@@ -296,7 +295,7 @@ impl Store {
             pending_close_focus: None,
             file_readout: cx.new(|_| None),
             pending_tabs: LocalStorage::get(cx, TABS_KEY),
-            threads: Vec::new(),
+            conversations: Vec::new(),
             send_state,
             workbench,
             git,
@@ -456,11 +455,9 @@ impl Store {
             ClientEvent::Disconnected { reason, .. } => {
                 self.push_log("client", format!("disconnected: {reason}"));
                 self.set_connection(Connection::Disconnected(reason), cx);
-                for thread in &self.threads {
-                    thread.update(cx, |t, cx| {
-                        t.transcript.clear_live();
-                        cx.notify();
-                    });
+                for conversation in &self.conversations {
+                    let transcript = conversation.read(cx).transcript.clone();
+                    transcript.update(cx, |t, cx| t.change(cx, |t| t.clear_live()));
                 }
             }
             ClientEvent::Notice { event_type, data } => {
@@ -479,16 +476,16 @@ impl Store {
             }
             ClientEvent::StreamEvents { stream, events } => {
                 self.push_log("stream", format!("{stream} +{}", events.len()));
-                let thread = self
-                    .threads
+                let conversation = self
+                    .conversations
                     .iter()
                     .find(|t| conversation_stream(&t.read(cx).id) == stream)
                     .cloned();
-                if let Some(thread) = thread {
-                    let id = thread.read(cx).id.clone();
-                    let gap = thread.update(cx, |t, cx| t.apply_stream(&stream, events, cx));
+                if let Some(conversation) = conversation {
+                    let id = conversation.read(cx).id.clone();
+                    let gap = conversation.update(cx, |t, cx| t.apply_stream(&stream, events, cx));
                     if gap {
-                        self.load_thread(thread, cx);
+                        self.load_conversation(conversation, cx);
                     } else {
                         self.sync_run(&id, cx);
                     }
@@ -512,13 +509,12 @@ impl Store {
                 };
                 if let Some(parent) = notice.summary.parent_conversation_id.clone() {
                     // A sub-agent: keep its parent's agent list current.
-                    self.update_thread(&parent, cx, |t| {
-                        t.children.retain(|c| c.id != notice.summary.id);
-                        t.children.push(notice.summary);
+                    self.change_conversation(&parent, cx, |c| {
+                        let mut children = c.children.clone();
+                        children.retain(|c| c.id != notice.summary.id);
+                        children.push(notice.summary);
+                        assign(&mut c.children, children)
                     });
-                    self.sync_run(&parent, cx);
-                    // The composer's agent list reads the parent's thread.
-                    cx.notify();
                     return;
                 }
                 let viewing = self.active_conversation(cx) == Some(notice.summary.id.as_str());
@@ -542,33 +538,26 @@ impl Store {
                 let Some(notice) = parse::<ConversationLiveNotice>(data) else {
                     return;
                 };
-                if let Some(thread) = self.thread_for(&notice.conversation_id, cx) {
-                    thread.update(cx, |t, cx| {
-                        t.transcript.apply_live(notice.delta);
-                        // Output is a visible change for the activity row.
-                        t.transcript.tick(now_ms());
-                        t.schedule_tick(cx);
-                        cx.notify();
-                    });
+                if let Some(conversation) = self.conversation(&notice.conversation_id, cx) {
+                    let transcript = conversation.read(cx).transcript.clone();
+                    transcript.update(cx, |t, cx| t.apply_live(notice.delta, cx));
                 }
-                // Only the thread changed, and its transcript observes it.
                 return;
             }
             t if t == ConversationToolCallNotice::TYPE => {
                 let Some(notice) = parse::<ConversationToolCallNotice>(data) else {
                     return;
                 };
-                if let Some(thread) = self.thread_for(&notice.conversation_id, cx) {
-                    thread.update(cx, |t, cx| {
-                        match notice.tool_call {
+                if let Some(conversation) = self.conversation(&notice.conversation_id, cx) {
+                    conversation.update(cx, |c, cx| {
+                        c.change_transcript(cx, |t| match notice.tool_call {
                             ConversationToolCallNoticeToolCall::ToolCall(call) => {
-                                t.transcript.set_tool_state(call);
+                                t.set_tool_state(call)
                             }
                             ConversationToolCallNoticeToolCall::Object { id, .. } => {
-                                t.transcript.remove_tool_state(&id);
+                                t.remove_tool_state(&id)
                             }
-                        }
-                        cx.notify();
+                        })
                     });
                     self.sync_run(&notice.conversation_id, cx);
                 }
@@ -577,8 +566,9 @@ impl Store {
                 let Some(notice) = parse::<ConversationQueueNotice>(data) else {
                     return;
                 };
-                self.update_thread(&notice.conversation_id, cx, |t| t.queue = notice.queue);
-                self.sync_run(&notice.conversation_id, cx);
+                self.change_conversation(&notice.conversation_id, cx, |c| {
+                    assign(&mut c.queue, notice.queue)
+                });
             }
             t if t == ConversationAsyncBashNotice::TYPE => {
                 let Some(notice) = parse::<ConversationAsyncBashNotice>(data) else {
@@ -587,17 +577,17 @@ impl Store {
                 let conversation_id = notice.conversation_id;
                 let async_bash = notice.async_bash;
                 self.commands.update(cx, |c, cx| c.merge(&async_bash, cx));
-                self.update_thread(&conversation_id, cx, |t| t.async_bash = async_bash);
-                self.sync_run(&conversation_id, cx);
+                self.change_conversation(&conversation_id, cx, |c| {
+                    assign(&mut c.async_bash, async_bash)
+                });
             }
             t if t == ConversationCompactionNotice::TYPE => {
                 let Some(notice) = parse::<ConversationCompactionNotice>(data) else {
                     return;
                 };
-                self.update_thread(&notice.conversation_id, cx, |t| {
-                    t.compaction = Some(notice.compaction)
+                self.change_conversation(&notice.conversation_id, cx, |c| {
+                    assign(&mut c.compaction, Some(notice.compaction))
                 });
-                self.sync_run(&notice.conversation_id, cx);
             }
             t if t == AgentConfigurationChangedNotice::TYPE => {
                 if let Some(notice) = parse::<AgentConfigurationChangedNotice>(data) {
@@ -615,11 +605,12 @@ impl Store {
                 let Some(notice) = parse::<ConversationHeadNotice>(data) else {
                     return;
                 };
-                if let Some(thread) = self.thread_for(&notice.conversation_id, cx) {
+                if let Some(conversation) = self.conversation(&notice.conversation_id, cx) {
                     // A head that is not ours means a branch switch: reload.
-                    let ours = thread.read(cx).transcript.head().map(str::to_string);
-                    if notice.head_event_id != ours && thread.read(cx).loaded {
-                        self.load_thread(thread, cx);
+                    let open = conversation.read(cx);
+                    let ours = open.transcript.read(cx).transcript().head();
+                    if notice.head_event_id.as_deref() != ours && open.loaded {
+                        self.load_conversation(conversation, cx);
                     }
                 }
             }
@@ -628,35 +619,33 @@ impl Store {
         cx.notify();
     }
 
-    /// Re-derives a conversation's queued prompts and activity row from its
-    /// status and queue.
+    /// Re-derives an open conversation's queued prompts and activity row from
+    /// its status and queue.
     fn sync_run(&self, conversation_id: &str, cx: &mut Context<Self>) {
-        let status = self.summary(conversation_id, cx).map(|c| c.status);
-        if let Some(thread) = self.thread_for(conversation_id, cx) {
-            thread.update(cx, |t, cx| {
-                if t.loaded {
-                    t.sync_run(status, cx);
-                }
-            });
-        }
+        self.change_conversation(conversation_id, cx, |_| false);
     }
 
-    fn update_thread(
+    /// Changes an open conversation; `change` returns whether it changed
+    /// anything.
+    fn change_conversation(
         &self,
         conversation_id: &str,
         cx: &mut Context<Self>,
-        update: impl FnOnce(&mut Thread),
+        change: impl FnOnce(&mut Conversation) -> bool,
     ) {
-        if let Some(thread) = self.thread_for(conversation_id, cx) {
-            thread.update(cx, |t, cx| {
-                update(t);
-                cx.notify();
-            });
+        let status = self.summary(conversation_id, cx).map(|c| c.status);
+        if let Some(conversation) = self.conversation(conversation_id, cx) {
+            conversation.update(cx, |c, cx| c.change(status, change, cx));
         }
     }
 
-    pub fn thread_for(&self, conversation_id: &str, cx: &gpui::App) -> Option<Entity<Thread>> {
-        self.threads
+    /// The conversation's state, if it is open.
+    pub fn conversation(
+        &self,
+        conversation_id: &str,
+        cx: &gpui::App,
+    ) -> Option<Entity<Conversation>> {
+        self.conversations
             .iter()
             .find(|t| t.read(cx).id == conversation_id)
             .cloned()
@@ -664,8 +653,8 @@ impl Store {
 
     /// Reloads a conversation's snapshot and history (`Refresh` on its tab).
     pub fn refresh_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
-        if let Some(thread) = self.thread_for(conversation_id, cx) {
-            self.load_thread(thread, cx);
+        if let Some(conversation) = self.conversation(conversation_id, cx) {
+            self.load_conversation(conversation, cx);
         }
     }
 
@@ -716,8 +705,8 @@ impl Store {
             }
             let _ = this.update(cx, |s, cx| {
                 s.restore_tabs(cx);
-                for thread in s.threads.clone() {
-                    s.load_thread(thread, cx);
+                for conversation in s.conversations.clone() {
+                    s.load_conversation(conversation, cx);
                 }
             });
         })
@@ -743,7 +732,7 @@ impl Store {
     fn show_session(&mut self, cx: &mut Context<Self>) {
         let project = self.selected_project(cx).unwrap_or_default().to_string();
         for id in self.tabs(cx).conversations_of(&project) {
-            self.ensure_thread(&id, cx);
+            self.ensure_conversation(&id, cx);
         }
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
@@ -1112,7 +1101,7 @@ impl Store {
         }
         self.mark_seen(&conversation_id, cx);
         self.update_tabs(cx, |tabs| tabs.open_conversation(&conversation_id));
-        self.ensure_thread(&conversation_id, cx);
+        self.ensure_conversation(&conversation_id, cx);
         self.persist_tabs(cx);
         cx.notify();
     }
@@ -1132,13 +1121,13 @@ impl Store {
         self.open.update(cx, |open, cx| open.show_lead(lead, cx))
     }
 
-    /// The conversation `id` was spawned by, from its summary or the thread
+    /// The conversation `id` was spawned by, from its summary or the one
     /// that lists it as a child.
     fn parent_of(&self, id: &str, cx: &gpui::App) -> Option<String> {
         self.summary(id, cx)
             .and_then(|s| s.parent_conversation_id.clone())
             .or_else(|| {
-                self.threads
+                self.conversations
                     .iter()
                     .map(|t| t.read(cx))
                     .find(|t| t.children.iter().any(|c| c.id == id))
@@ -1160,7 +1149,7 @@ impl Store {
             self.open_conversation(id.clone(), cx);
             // Opening a lead (Back in the agents list) shows its own transcript.
             if let Some(agent) = self.show_lead(&id, cx) {
-                self.drop_agent_thread(&agent, cx);
+                self.drop_agent(&agent, cx);
             }
             return;
         }
@@ -1169,9 +1158,9 @@ impl Store {
             .open
             .update(cx, |open, cx| open.show_agent(&lead, &id, cx));
         if let Some(previous) = previous {
-            self.drop_agent_thread(&previous, cx);
+            self.drop_agent(&previous, cx);
         }
-        self.ensure_thread(&id, cx);
+        self.ensure_conversation(&id, cx);
         cx.notify();
     }
 
@@ -1181,13 +1170,13 @@ impl Store {
             return;
         };
         if let Some(agent) = self.show_lead(&lead, cx) {
-            self.drop_agent_thread(&agent, cx);
+            self.drop_agent(&agent, cx);
             cx.notify();
         }
     }
 
-    /// Releases a sub-agent's thread once no tab shows or holds it.
-    fn drop_agent_thread(&mut self, agent: &str, cx: &mut Context<Self>) {
+    /// Releases a sub-agent's conversation once no tab shows or holds it.
+    fn drop_agent(&mut self, agent: &str, cx: &mut Context<Self>) {
         let held = self.open.read(cx).is_viewed(agent)
             || self
                 .tabs(cx)
@@ -1195,16 +1184,18 @@ impl Store {
                 .iter()
                 .any(|t| matches!(t, crate::tabs::Tab::Conversation(c) if c == agent));
         if !held {
-            self.threads.retain(|t| t.read(cx).id != agent);
+            self.conversations.retain(|t| t.read(cx).id != agent);
             self.subscribe(cx);
         }
     }
 
-    fn ensure_thread(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
-        if self.thread_for(conversation_id, cx).is_none() {
-            let thread = cx.new(|_| Thread::new(conversation_id.to_string()));
-            self.threads.push(thread.clone());
-            self.load_thread(thread, cx);
+    fn ensure_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
+        if self.conversation(conversation_id, cx).is_none() {
+            let conversation = cx.new(|cx| Conversation::new(conversation_id.to_string(), cx));
+            // Views still observe the store for what it holds.
+            cx.observe(&conversation, |_, _, cx| cx.notify()).detach();
+            self.conversations.push(conversation.clone());
+            self.load_conversation(conversation, cx);
         }
     }
 
@@ -1224,7 +1215,7 @@ impl Store {
         );
         self.update_tabs(cx, |tabs| tabs.promote(draft_id, conversation_id));
         self.persist_tabs(cx);
-        self.ensure_thread(conversation_id, cx);
+        self.ensure_conversation(conversation_id, cx);
         self.mark_seen(conversation_id, cx);
         cx.emit(StoreEvent::DraftClosed(draft_id.to_string()));
         cx.notify();
@@ -1237,9 +1228,10 @@ impl Store {
             tabs.close_conversation_everywhere(conversation_id)
         });
         if let Some(agent) = self.show_lead(conversation_id, cx) {
-            self.drop_agent_thread(&agent, cx);
+            self.drop_agent(&agent, cx);
         }
-        self.threads.retain(|t| t.read(cx).id != conversation_id);
+        self.conversations
+            .retain(|t| t.read(cx).id != conversation_id);
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
         self.subscribe(cx);
@@ -1310,8 +1302,8 @@ impl Store {
     /// to a launch of the same id (`openTaskFromNotice` on the web).
     pub fn open_task(&mut self, id: &str, cx: &mut Context<Self>) {
         let bash = self.commands.read(cx).get(id).cloned().or_else(|| {
-            self.threads.iter().find_map(|thread| {
-                thread
+            self.conversations.iter().find_map(|conversation| {
+                conversation
                     .read(cx)
                     .async_bash
                     .iter()
@@ -1397,13 +1389,10 @@ impl Store {
     }
 
     /// Fetches snapshot and full history, then subscribes from the snapshot's sequence.
-    fn load_thread(&mut self, thread: Entity<Thread>, cx: &mut Context<Self>) {
+    fn load_conversation(&mut self, conversation: Entity<Conversation>, cx: &mut Context<Self>) {
         let client = self.client.clone();
-        let id = thread.read(cx).id.clone();
-        let generation = thread.update(cx, |t, _| {
-            t.generation += 1;
-            t.generation
-        });
+        let id = conversation.read(cx).id.clone();
+        let generation = conversation.update(cx, |c, _| c.start_load());
         let timing = LoadTiming::start();
         cx.spawn(async move |this, cx| {
             let mut timing = timing;
@@ -1437,47 +1426,21 @@ impl Store {
             }
             .await;
             let _ = this.update(cx, |store, cx| {
-                let mut subscribe = false;
                 let status = store.summary(&id, cx).map(|c| c.status);
-                let mut loaded_bash = None;
-                let thread_id = id.clone();
-                thread.update(cx, |t, cx| {
-                    if t.generation != generation {
-                        return;
+                let loaded = match loaded {
+                    Ok(loaded) => loaded,
+                    Err(e) => {
+                        return conversation
+                            .update(cx, |c, cx| c.load_failed(generation, e.to_string(), cx));
                     }
-                    match loaded {
-                        Ok((snapshot, history)) => {
-                            let transcript = Transcript::loaded(
-                                history,
-                                snapshot.conversation.head_event_id.clone(),
-                                snapshot.tool_calls,
-                            );
-                            timing.reduced(transcript.len());
-                            t.load_timing = Some(timing);
-                            t.transcript = transcript;
-                            t.queue = snapshot.queue;
-                            let async_bash = snapshot.async_bash;
-                            t.async_bash = async_bash.clone();
-                            loaded_bash = Some(async_bash);
-                            t.children = snapshot.children;
-                            t.working_directory = snapshot.config.working_directory;
-                            t.compaction = snapshot.compaction;
-                            t.processed_seq = snapshot.last_sequence;
-                            t.loaded = true;
-                            t.error = None;
-                            t.sync_run(status, cx);
-                            subscribe = true;
-                        }
-                        Err(e) => t.error = Some(e.to_string()),
-                    }
-                    cx.notify();
-                });
-                if let Some(async_bash) = loaded_bash {
+                };
+                let async_bash = loaded.0.async_bash.clone();
+                let applied =
+                    conversation.update(cx, |c, cx| c.load(generation, loaded, timing, status, cx));
+                if applied {
                     store
                         .commands
-                        .update(cx, |c, cx| c.replace(&thread_id, &async_bash, cx));
-                }
-                if subscribe {
+                        .update(cx, |c, cx| c.replace(&id, &async_bash, cx));
                     store.subscribe(cx);
                 }
             });
@@ -1485,16 +1448,16 @@ impl Store {
         .detach();
     }
 
-    /// The server's subscription model is a full set: every open thread.
+    /// The server's subscription model is a full set: every open conversation.
     fn subscribe(&self, cx: &gpui::App) {
         let cursors = self
-            .threads
+            .conversations
             .iter()
-            .map(|t| t.read(cx))
-            .filter(|t| t.loaded)
-            .map(|t| StreamCursor {
-                stream: conversation_stream(&t.id),
-                processed_seq: t.processed_seq,
+            .map(|c| c.read(cx))
+            .filter(|c| c.loaded)
+            .map(|c| StreamCursor {
+                stream: conversation_stream(&c.id),
+                processed_seq: c.transcript.read(cx).processed_seq,
             })
             .collect();
         self.client.subscribe(cursors);
@@ -1800,8 +1763,8 @@ impl Store {
         input_id: &str,
         cx: &mut Context<Self>,
     ) -> Option<String> {
-        let thread = self.thread_for(conversation_id, cx)?;
-        let text = thread
+        let conversation = self.conversation(conversation_id, cx)?;
+        let text = conversation
             .read(cx)
             .queue
             .iter()
@@ -1903,8 +1866,7 @@ impl Store {
         };
         let client = self.client.clone();
         // The activity row says "Stopping…" until the status leaves running.
-        self.update_thread(&conversation_id, cx, |t| t.stopping = true);
-        self.sync_run(&conversation_id, cx);
+        self.change_conversation(&conversation_id, cx, |c| assign(&mut c.stopping, true));
         let stopped = conversation_id.clone();
         cx.spawn(async move |this, cx| {
             if let Err(e) = client
@@ -1913,9 +1875,7 @@ impl Store {
             {
                 let _ = this.update(cx, |s, cx| {
                     s.fail(e.to_string(), cx);
-                    s.update_thread(&stopped, cx, |t| t.stopping = false);
-                    s.sync_run(&stopped, cx);
-                    cx.notify();
+                    s.change_conversation(&stopped, cx, |c| assign(&mut c.stopping, false));
                 });
             }
         })
@@ -2066,17 +2026,8 @@ impl Store {
         {
             return true;
         }
-        self.thread_for(conversation_id, cx).is_some_and(|thread| {
-            let thread = thread.read(cx);
-            thread
-                .async_bash
-                .iter()
-                .any(|b| b.status == nerve_client::contracts::AsyncBashStatus::Running)
-                || thread
-                    .children
-                    .iter()
-                    .any(|child| active(child.status) || child.pending_work)
-        })
+        self.conversation(conversation_id, cx)
+            .is_some_and(|c| c.read(cx).has_stoppable_work())
     }
 
     /// Whether the open conversation is running (or waiting on a tool/sub-agent).
@@ -2100,169 +2051,14 @@ impl Store {
         if self.is_busy(cx) {
             return true;
         }
-        let Some(thread) = self
+        let Some(conversation) = self
             .viewed_conversation(cx)
-            .and_then(|id| self.thread_for(id, cx))
+            .and_then(|id| self.conversation(id, cx))
         else {
             return false;
         };
-        let thread = thread.read(cx);
-        has_stoppable_work(&thread.async_bash, &thread.children)
+        conversation.read(cx).has_stoppable_work()
     }
-}
-
-/// Running background commands or sub-agents still at work (running,
-/// waiting, or idle on their own background work).
-pub fn has_stoppable_work(
-    async_bash: &[nerve_client::contracts::AsyncBash],
-    children: &[ConversationSummary],
-) -> bool {
-    async_bash
-        .iter()
-        .any(|c| c.status == nerve_client::contracts::AsyncBashStatus::Running)
-        || children.iter().any(|c| {
-            c.pending_work
-                || matches!(
-                    c.status,
-                    ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting
-                )
-        })
-}
-
-/// An open conversation's transcript and stream cursor.
-pub struct Thread {
-    pub id: String,
-    pub transcript: Transcript,
-    pub processed_seq: u64,
-    pub loaded: bool,
-    pub error: Option<String>,
-    /// Prompts waiting for the next turn, in order.
-    pub queue: Vec<QueuedInput>,
-    /// Background commands the conversation started.
-    pub async_bash: Vec<AsyncBash>,
-    /// Sub-agent conversations.
-    pub children: Vec<ConversationSummary>,
-    /// The conversation's working directory; tool cards show paths relative
-    /// to it.
-    pub working_directory: String,
-    pub compaction: Option<CompactionOperation>,
-    /// A stop request is in flight.
-    pub stopping: bool,
-    /// Wakes the transcript's activity row when its timers are due.
-    tick_task: Option<Task<()>>,
-    /// Load measurements until the first paint reports them (`NERVE_GPUI_FRAME_STATS`).
-    pub load_timing: Option<LoadTiming>,
-    generation: u64,
-}
-
-impl Thread {
-    fn new(id: String) -> Self {
-        Self {
-            id,
-            transcript: Transcript::default(),
-            processed_seq: 0,
-            loaded: false,
-            error: None,
-            queue: Vec::new(),
-            async_bash: Vec::new(),
-            children: Vec::new(),
-            working_directory: String::new(),
-            compaction: None,
-            stopping: false,
-            tick_task: None,
-            load_timing: None,
-            generation: 0,
-        }
-    }
-
-    /// A loaded thread with a ready transcript, for the perf fixture.
-    pub fn loaded(id: String, transcript: Transcript) -> Self {
-        Self {
-            transcript,
-            loaded: true,
-            ..Self::new(id)
-        }
-    }
-
-    /// Hands the transcript the conversation's run and queue state: its queued
-    /// prompts, compaction in flight and activity row follow from it.
-    pub fn sync_run(&mut self, status: Option<ConversationSummaryStatus>, cx: &mut Context<Self>) {
-        let waiting = status == Some(ConversationSummaryStatus::Waiting);
-        let running = waiting || status == Some(ConversationSummaryStatus::Running);
-        if !running {
-            self.stopping = false;
-        }
-        let ctx = RunContext {
-            running,
-            waiting,
-            stopping: self.stopping,
-            queue: self.queue.clone(),
-            compaction: self.compaction.clone(),
-            async_bash: self.async_bash.clone(),
-            children: self.children.clone(),
-        };
-        self.transcript.sync(ctx, now_ms());
-        self.schedule_tick(cx);
-        cx.notify();
-    }
-
-    /// Arms the timer for the activity row's next time-driven change.
-    fn schedule_tick(&mut self, cx: &mut Context<Self>) {
-        let now = now_ms();
-        self.tick_task = self.transcript.activity_wake(now).map(|wake| {
-            let delay = std::time::Duration::from_millis((wake - now).max(1) as u64);
-            cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(delay).await;
-                let _ = this.update(cx, |t, cx| {
-                    t.transcript.tick(now_ms());
-                    t.schedule_tick(cx);
-                    cx.notify();
-                });
-            })
-        });
-    }
-
-    /// Applies sequenced stream events. Returns true on a sequence gap, when
-    /// the caller must reload.
-    fn apply_stream(
-        &mut self,
-        stream: &str,
-        events: Vec<StreamEvent>,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if stream != conversation_stream(&self.id) || !self.loaded {
-            return false;
-        }
-        for event in events {
-            if event.seq <= self.processed_seq {
-                continue;
-            }
-            if event.seq != self.processed_seq + 1 {
-                log::warn!(
-                    "stream gap in {stream}: {} after {}",
-                    event.seq,
-                    self.processed_seq
-                );
-                return true;
-            }
-            self.processed_seq = event.seq;
-            if event.event_type == "conversation.event" {
-                match serde_json::from_value::<ConversationEvent>(event.data) {
-                    Ok(stored) => {
-                        self.transcript.append(stored);
-                    }
-                    Err(e) => log::error!("undecodable conversation event: {e}"),
-                }
-            }
-        }
-        cx.notify();
-        false
-    }
-}
-
-/// Milliseconds since the epoch, for the activity row's timers.
-fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
 }
 
 fn event_id(event: &ConversationEvent) -> String {

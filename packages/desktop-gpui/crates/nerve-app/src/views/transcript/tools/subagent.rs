@@ -39,10 +39,10 @@ fn live_agents(conversation_id: &str, cx: &App) -> Vec<SubagentRef> {
     let Some(store) = cx.try_global::<SubagentHost>().and_then(|h| h.0.upgrade()) else {
         return Vec::new();
     };
-    let Some(thread) = store.read(cx).thread_for(conversation_id, cx) else {
+    let Some(conversation) = store.read(cx).conversation(conversation_id, cx) else {
         return Vec::new();
     };
-    thread
+    conversation
         .read(cx)
         .children
         .iter()

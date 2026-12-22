@@ -655,7 +655,7 @@ impl Render for ConversationsPanel {
         let active = store.active_conversation(cx).map(str::to_string);
         let open: Rc<Vec<String>> = Rc::new(
             store
-                .threads
+                .conversations
                 .iter()
                 .map(|t| t.read(cx).id.clone())
                 .collect(),

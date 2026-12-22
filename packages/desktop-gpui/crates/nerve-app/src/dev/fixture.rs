@@ -17,7 +17,7 @@ use nerve_ui::style::CONTENT_INSET;
 use nerve_ui::{Theme, ThemeId};
 use serde_json::{Value, json};
 
-use crate::store::Thread;
+use crate::conversation::Conversation;
 use crate::transcript::Transcript;
 use crate::views::composer::{island_frame, latest_segment};
 use crate::views::transcript::{LatestLink, TranscriptView};
@@ -66,7 +66,7 @@ pub fn open(fixture: Fixture, theme: Option<ThemeId>, window_size: (f32, f32), c
             app_id: Some(crate::desktop_identity::APP_ID.into()),
             ..Default::default()
         },
-        move |window, cx| {
+        move |_, cx| {
             let started = std::time::Instant::now();
             let history = generate(fixture.rows);
             let head = history.last().map(event_id);
@@ -93,10 +93,11 @@ pub fn open(fixture: Fixture, theme: Option<ThemeId>, window_size: (f32, f32), c
                 history.len(),
                 started.elapsed().as_secs_f64() * 1000.
             );
-            let thread = cx.new(|_| Thread::loaded(CONVERSATION.into(), transcript));
+            let thread =
+                cx.new(|cx| Conversation::with_transcript(CONVERSATION.into(), transcript, cx));
             super::fixture_messages::apply(&thread, cx);
             super::fixture_folds::apply(&thread, cx);
-            let view = cx.new(|cx| TranscriptView::new(thread.clone(), window, cx));
+            let view = cx.new(|cx| TranscriptView::new(thread.clone(), cx));
             if fixture.stream {
                 let simulation = Simulation::new(history.len() as u64 + 1, head);
                 spawn_simulation(thread, simulation, cx);
@@ -164,25 +165,18 @@ impl Render for FixtureRoot {
     }
 }
 
-fn spawn_simulation(thread: Entity<Thread>, mut simulation: Simulation, cx: &mut App) {
+fn spawn_simulation(thread: Entity<Conversation>, mut simulation: Simulation, cx: &mut App) {
     let thread = thread.downgrade();
     cx.spawn(async move |cx| {
         loop {
             let step = simulation.next();
             cx.background_executor().timer(step.delay).await;
             let applied = thread.update(cx, |thread, cx| {
-                match step.action {
-                    Action::Live(delta) => {
-                        thread.transcript.apply_live(delta);
-                    }
-                    Action::Event(event) => {
-                        thread.transcript.append(*event);
-                    }
-                    Action::ToolState(call) => {
-                        thread.transcript.set_tool_state(*call);
-                    }
-                }
-                cx.notify();
+                thread.change_transcript(cx, |t| match step.action {
+                    Action::Live(delta) => t.apply_live(delta),
+                    Action::Event(event) => t.append(*event),
+                    Action::ToolState(call) => t.set_tool_state(*call),
+                });
             });
             if applied.is_err() {
                 break;
