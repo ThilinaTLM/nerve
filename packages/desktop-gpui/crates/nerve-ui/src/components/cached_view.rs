@@ -16,7 +16,8 @@ pub fn cached_fill(view: impl Into<AnyView>, window: &Window) -> AnyElement {
 /// Embeds `view` so it renders only when it is notified or its bounds change.
 ///
 /// `style` must give it a definite size: a cached view is not measured from
-/// its contents. Do not nest cached views; an outer one that renders also
+/// its contents. The view's root element must fill that size itself
+/// (`size_full`), since the parent does not stretch it. Do not nest cached views; an outer one that renders also
 /// renders every cached view inside it.
 ///
 /// GPUI drops the accessibility nodes of a view it replays, so while

@@ -285,9 +285,7 @@ impl Render for Launchpad {
         div()
             .id("launchpad")
             .relative()
-            .flex_1()
-            .min_h_0()
-            .w_full()
+            .size_full()
             .overflow_hidden()
             .child(
                 // Measures the pane and paints the dot field; it has no

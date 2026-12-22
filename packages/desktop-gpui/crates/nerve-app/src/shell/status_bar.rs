@@ -899,7 +899,8 @@ impl Render for StatusBar {
             .id("status-bar")
             .role(Role::Status)
             .aria_label("Status bar")
-            .flex_none()
+            // Drawn as a cached view, which does not stretch its root.
+            .w_full()
             .h(STATUS_BAR_HEIGHT)
             .rounded_bl(corners.bottom_left)
             .rounded_br(corners.bottom_right)
