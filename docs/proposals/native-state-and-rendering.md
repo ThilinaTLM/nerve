@@ -1,6 +1,6 @@
 # Native state and rendering (GPUI client)
 
-**Status:** In progress (WP0) · **Labels:** native, desktop-gpui, architecture, performance
+**Status:** In progress (WP1: `ConnectionState` done; WP0 still needs the in-app checks and the baseline run) · **Labels:** native, desktop-gpui, architecture, performance
 
 > Restructures how the GPUI client (`packages/desktop-gpui`) holds state and decides what to re-render, so cost follows what changed on screen instead of everything that happened. It splits the one `Store` entity into models that change independently, gives each screen region a cached view that observes only its own models, turns transcript rows into cached views, and moves layout work out of `render()`. It also sets the rules new code follows and the tests that keep them. Nothing here changes the daemon, the protocol or the database.
 
@@ -255,7 +255,7 @@ Measured with the perf scenario on the `profiling` build, on the development mac
 - **Tooling:** `.nerve/skills/gpui-qa/performance.md`. Build with `cargo build --profile profiling -p nerve-app --features perf` (in `packages/desktop-gpui`), or run `pnpm gpui:dev --slot 3 --perf`, which prints the trace path. Summarize with `python3 .nerve/skills/gpui-qa/scripts/uidriver.py perf report --file <trace> [--from S --to S] [--timeline S]`. For render-count checks without a window, use the WP0 tests.
 - **Baseline trace:** `packages/desktop-gpui/target/ui-driver/perf/slot-3-20261221T072813.jsonl`. The busy window is seconds 45–395 (`--from 45 --to 395`), and the table frame is at about 390 s. Copy it to `.nerve/tmp/` before running `cargo clean`.
 - **Load scenario:** `.nerve/tmp/perf-load/` (gitignored, local to this machine). `run.sh` creates a conversation in the TestApp project on slot 3 and submits `prompt.md` (3 sub-agents and 2 background commands), and `conv.mts` makes conversations-channel calls to a slot's daemon. Remove `~/Projects/TestApp/perf-load` before each run, keep the slot's default model (Hy4 Flash), and open the new conversation in the window. WP5 moves the scenario into the gpui-qa skill.
-- **Slots:** use slot 3 for runs. Slot 1 hosts the agent session, so never restart its daemon.
+- **Slots:** use slot 3 for runs. Slot 1 hosts the agent session, so never restart its daemon. Start a slot's daemon with `pnpm dev --slot 3` or `pnpm gpui:dev --slot 3`. Running `workbench-server/dist/main.js` directly from an agent session inherits `NERVE_LINUX_DELEGATED_CGROUP` and sets up inside the live daemon's scope; if you must, unset it and `NERVE_CGROUP_ROOT` first.
 
 ## Risks
 
