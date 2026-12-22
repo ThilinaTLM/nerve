@@ -815,6 +815,17 @@ impl Tabs {
     }
 
     /// The Settings tabs of every project.
+    /// The conversations with a tab, in any project (in project order, so
+    /// the list is stable).
+    pub fn all_conversations(&self) -> Vec<String> {
+        let mut projects: Vec<&String> = self.sessions.keys().collect();
+        projects.sort();
+        projects
+            .into_iter()
+            .flat_map(|project| self.conversations_of(project))
+            .collect()
+    }
+
     pub fn all_settings(&self) -> impl Iterator<Item = &SettingsTab> {
         self.sessions.values().flat_map(|s| {
             s.items.iter().filter_map(|t| match t {

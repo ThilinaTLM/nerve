@@ -1,9 +1,11 @@
-//! System notifications, one per tag: a newer one replaces the older, and it
-//! can be withdrawn. Titles and bodies can hold private content, so they are
-//! never logged.
+//! What the desktop shows outside the window. System notifications, one per
+//! tag: a newer one replaces the older, and it can be withdrawn. Titles and
+//! bodies can hold private content, so they are never logged. And the count on
+//! the app icon.
 //!
-//! Linux talks to the notification service over D-Bus (GPUI's call can neither
-//! replace nor withdraw); elsewhere GPUI's API is used.
+//! Linux talks D-Bus (GPUI's call can neither replace nor withdraw a
+//! notification, and it has no count); elsewhere GPUI's API is used and there
+//! is no count yet.
 
 use futures::channel::mpsc;
 
@@ -54,6 +56,10 @@ mod linux {
     enum Command {
         Show(Notification),
         Withdraw(String),
+        /// The count on the app icon.
+        Count(u32),
+        /// Clears the count and ends the thread; the answer says it is sent.
+        Close(std::sync::mpsc::Sender<()>),
     }
 
     pub struct Notifier {
@@ -81,6 +87,25 @@ mod linux {
             let _ = self
                 .commands
                 .unbounded_send(Command::Withdraw(tag.to_string()));
+        }
+
+        pub fn count(&mut self, count: u32, _: &mut gpui::App) {
+            let _ = self.commands.unbounded_send(Command::Count(count));
+        }
+
+        /// Takes the count off the app icon before the process ends, waiting
+        /// briefly for the bus.
+        pub fn close(&mut self) {
+            let (sent, done) = std::sync::mpsc::channel();
+            if self.commands.unbounded_send(Command::Close(sent)).is_ok() {
+                let _ = done.recv_timeout(Duration::from_millis(500));
+            }
+        }
+    }
+
+    impl Drop for Notifier {
+        fn drop(&mut self) {
+            self.close();
         }
     }
 
@@ -131,6 +156,23 @@ mod linux {
                 connection,
                 ids: Ids::default(),
             })
+        }
+
+        /// The `Unity.LauncherEntry` signal docks and task bars read.
+        async fn count(&self, count: u32) -> zbus::Result<()> {
+            let properties = HashMap::from([
+                ("count", Variant::from(i64::from(count))),
+                ("count-visible", Variant::from(count > 0)),
+            ]);
+            self.connection
+                .emit_signal(
+                    None::<&str>,
+                    "/dev/nerve/gpui/LauncherEntry",
+                    "com.canonical.Unity.LauncherEntry",
+                    "Update",
+                    &(format!("application://{APP_ID}.desktop"), properties),
+                )
+                .await
         }
 
         async fn call<B>(&self, to: &str, method: &str, body: &B) -> zbus::Result<Message>
@@ -239,6 +281,8 @@ mod linux {
         responses: mpsc::UnboundedSender<Response>,
     ) {
         let mut session: Option<Session> = None;
+        // What the app icon should show.
+        let mut count = 0;
         loop {
             let command = match &mut session {
                 // Signals first: they are about what was shown before.
@@ -247,7 +291,8 @@ mod linux {
                         open.signal(&signal, &responses);
                         continue;
                     }
-                    // The connection dropped; the next one to show reconnects.
+                    // The connection dropped; the next thing to send
+                    // reconnects.
                     Either::Left(_) => {
                         session = None;
                         continue;
@@ -259,13 +304,8 @@ mod linux {
             match command {
                 Some(Command::Show(notification)) => {
                     let shown = async {
-                        if session.is_none() {
-                            session = Some(Session::connect().await?);
-                        }
-                        match &mut session {
-                            Some(open) => open.show(&notification).await,
-                            None => Ok(()),
-                        }
+                        let open = connected(&mut session, count).await?;
+                        open.show(&notification).await
                     };
                     if let Err(e) = shown.await {
                         log::warn!("showing a system notification: {e}");
@@ -277,9 +317,48 @@ mod linux {
                         open.withdraw(&tag).await;
                     }
                 }
+                Some(Command::Count(next)) => {
+                    count = next;
+                    let sent = async {
+                        match &session {
+                            Some(open) => open.count(count).await,
+                            // Connecting sends it.
+                            None => connected(&mut session, count).await.map(|_| ()),
+                        }
+                    };
+                    if let Err(e) = sent.await {
+                        log::warn!("setting the app icon count: {e}");
+                    }
+                }
+                Some(Command::Close(done)) => {
+                    if count > 0
+                        && let Some(open) = &session
+                        && let Err(e) = open.count(0).await
+                    {
+                        log::warn!("clearing the app icon count: {e}");
+                    }
+                    let _ = done.send(());
+                    return;
+                }
                 None => return,
             }
         }
+    }
+
+    /// The open session, connecting first if there is none. A new connection
+    /// sends the current `count`: docks drop it with the old one.
+    async fn connected(session: &mut Option<Session>, count: u32) -> zbus::Result<&mut Session> {
+        let open = match session.take() {
+            Some(open) => open,
+            None => {
+                let open = Session::connect().await?;
+                if count > 0 {
+                    open.count(count).await?;
+                }
+                open
+            }
+        };
+        Ok(session.insert(open))
     }
 }
 
@@ -312,6 +391,11 @@ mod portable {
         pub fn withdraw(&mut self, tag: &str, cx: &mut App) {
             cx.dismiss_system_notification(tag).detach();
         }
+
+        /// No count on these platforms yet.
+        pub fn count(&mut self, _: u32, _: &mut App) {}
+
+        pub fn close(&mut self) {}
     }
 }
 

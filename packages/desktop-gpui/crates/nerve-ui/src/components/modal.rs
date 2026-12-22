@@ -408,7 +408,9 @@ impl RenderOnce for DialogShell {
                                 .overflow_y_scroll()
                                 .track_scroll(&body_scroll)
                                 .gap_3()
-                                .px(rems(0.875))
+                                // The header's and footer's padding, so the
+                                // body lines up with the title.
+                                .px_3()
                                 .py_3()
                                 .when(confirm, |el| el.pt_0().pb_1())
                                 .text_role(TextRole::Ui)

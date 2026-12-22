@@ -16,6 +16,8 @@ impl Alerts for Silent {
     fn show(&mut self, _: Notification, _: &mut App) {}
     fn withdraw(&mut self, _: &str, _: &mut App) {}
     fn play(&mut self, _: &str) {}
+    fn count(&mut self, _: u32, _: &mut App) {}
+    fn close(&mut self) {}
 }
 
 type Log = Rc<RefCell<Vec<String>>>;
@@ -36,6 +38,12 @@ impl Alerts for Recorder {
     fn play(&mut self, tone: &str) {
         self.0.borrow_mut().push(format!("play {tone}"));
     }
+
+    fn count(&mut self, count: u32, _: &mut App) {
+        self.0.borrow_mut().push(format!("count {count}"));
+    }
+
+    fn close(&mut self) {}
 }
 
 fn delivery(cx: &mut TestAppContext) -> (Entity<Delivery>, Log) {
@@ -162,7 +170,7 @@ fn mute_stop_and_a_new_baseline_alert_nothing(cx: &mut TestAppContext) {
     assert!(take(&log).is_empty());
 
     observe(&delivery, summary("root", "running", None), false, cx);
-    delivery.update(cx, |d, _| d.reset());
+    delivery.update(cx, |d, cx| d.reset(cx));
     observe(&delivery, summary("root", "interrupted", None), false, cx);
     assert!(take(&log).is_empty());
 }
@@ -187,4 +195,43 @@ fn a_click_opens_the_sub_agent_that_asked(cx: &mut TestAppContext) {
         [Some(("root".to_string(), "child".to_string()))]
     );
     take(&log);
+}
+
+#[gpui::test]
+fn a_failed_stop_does_not_silence_the_result(cx: &mut TestAppContext) {
+    let (delivery, log) = delivery(cx);
+    observe(&delivery, summary("root", "running", None), false, cx);
+    delivery.update(cx, |d, cx| {
+        d.note_stop("root", cx);
+        d.stop_failed("root");
+    });
+    observe(&delivery, summary("root", "idle", None), false, cx);
+    assert_eq!(take(&log), ["show root Agent finished", "play success"]);
+}
+
+#[gpui::test]
+fn the_app_icon_counts_waiting_conversations_while_they_are_known(cx: &mut TestAppContext) {
+    let (delivery, log) = delivery(cx);
+    let index = delivery.read_with(cx, |d, _| d.index.clone());
+    let project = serde_json::from_value(json!({
+        "id": "p1", "name": "Atlas", "directory": "/atlas",
+        "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z",
+    }))
+    .expect("project");
+    index.update(cx, |index, cx| index.insert_project(project, cx));
+    let list = index.update(cx, |index, cx| index.list_or_insert("p1", cx));
+    let rows = vec![
+        summary("a", "waiting", APPROVAL),
+        summary("b", "waiting", APPROVAL),
+        summary("c", "idle", None),
+    ];
+    list.update(cx, |list, cx| list.set(rows, cx));
+    // Not every project is listed yet.
+    assert!(take(&log).is_empty());
+    delivery.update(cx, |d, cx| d.listed(cx));
+    assert_eq!(take(&log), ["count 2"]);
+    list.update(cx, |list, cx| list.remove("a", cx));
+    assert_eq!(take(&log), ["count 1"]);
+    delivery.update(cx, |d, cx| d.reset(cx));
+    assert_eq!(take(&log), ["count 0"]);
 }

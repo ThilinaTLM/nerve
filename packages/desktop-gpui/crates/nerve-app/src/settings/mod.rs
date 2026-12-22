@@ -34,6 +34,7 @@ mod suggestions;
 mod system;
 mod titles;
 mod tools;
+pub(crate) use tools::model::ROWS as TOOL_ROWS;
 mod ui;
 pub mod view;
 mod writes;

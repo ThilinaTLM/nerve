@@ -117,6 +117,11 @@ impl Tracker {
             .insert(conversation_id.to_string(), now + STOP_SUPPRESSION);
     }
 
+    /// That Stop never happened.
+    pub fn stop_failed(&mut self, conversation_id: &str) {
+        self.stops.remove(conversation_id);
+    }
+
     pub fn observe(&mut self, summary: &ConversationSummary, now: Instant) -> Observed {
         // Sub-agents surface through their root's pending input, never directly.
         if summary.parent_conversation_id.is_some() {

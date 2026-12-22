@@ -11,6 +11,8 @@ pub mod inbox;
 pub mod island;
 pub mod island_model;
 pub mod policy;
+pub mod profile_diff;
+pub mod profiles;
 mod sounds;
 mod system;
 
@@ -18,3 +20,4 @@ pub use config::Attention;
 pub use delivery::{Clicked, Delivery};
 pub use inbox::Inbox;
 pub use island_model::IslandModel;
+pub use profiles::ProfileUpdates;

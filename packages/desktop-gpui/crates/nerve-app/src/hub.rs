@@ -46,7 +46,7 @@ use nerve_client::{
 
 use crate::backend::Retry;
 
-use crate::attention::{Attention, Delivery, Inbox, IslandModel};
+use crate::attention::{Attention, Delivery, Inbox, IslandModel, ProfileUpdates};
 use crate::background_commands::BackgroundCommands;
 use crate::composer::state::Target;
 use crate::connection::{Connection, ConnectionState, OwnedDaemon};
@@ -89,6 +89,7 @@ pub struct Hub {
     pub inbox: Entity<Inbox>,
     /// Sounds, system notifications, mute and presence.
     pub delivery: Entity<Delivery>,
+    pub profile_updates: Entity<ProfileUpdates>,
     pub island: Entity<IslandModel>,
     /// The persisted sessions, kept until the project and conversation lists
     /// are known and stale tabs can be dropped; tabs are not saved before.
@@ -306,7 +307,10 @@ impl Hub {
             )
         });
         let inbox = cx.new(|cx| Inbox::new(hub.clone(), workbench.clone(), cx));
-        let delivery = cx.new(|cx| Delivery::new(hub.clone(), workbench.clone(), cx));
+        let delivery =
+            cx.new(|cx| Delivery::new(hub.clone(), workbench.clone(), index.clone(), cx));
+        let profile_updates =
+            cx.new(|cx| ProfileUpdates::new(hub.clone(), open.clone(), client.clone(), cx));
         let island = cx.new(|cx| {
             IslandModel::new(
                 hub.clone(),
@@ -337,6 +341,7 @@ impl Hub {
             attention,
             inbox,
             delivery,
+            profile_updates,
             island,
             daemon: target,
             _events: pump,
@@ -525,7 +530,7 @@ impl Hub {
             ClientEvent::Disconnected { reason, .. } => {
                 self.push_log("client", format!("disconnected: {reason}"));
                 self.set_connection(Connection::Disconnected(reason), cx);
-                self.delivery.update(cx, |d, _| d.reset());
+                self.delivery.update(cx, |d, cx| d.reset(cx));
                 for conversation in &self.conversations {
                     let transcript = conversation.read(cx).transcript.clone();
                     transcript.update(cx, |t, cx| t.change(cx, |t| t.clear_live()));
@@ -758,6 +763,7 @@ impl Hub {
                     s.update_tabs(cx, |tabs| tabs.select_project(id));
                 }
             });
+            let mut listed = true;
             for project in projects {
                 let result = client
                     .request::<ConversationListOperation>(&ConversationListParams {
@@ -772,11 +778,16 @@ impl Hub {
                             .update(cx, |list, cx| list.set(items.0, cx))
                     }
                     Err(e) => {
+                        listed = false;
                         s.fail("Could not load the conversations", e, cx);
                     }
                 });
             }
             let _ = this.update(cx, |s, cx| {
+                // Lists kept from before a reconnect are all replaced now.
+                if listed && s.is_connected(cx) {
+                    s.delivery.update(cx, |d, cx| d.listed(cx));
+                }
                 s.restore_tabs(cx);
                 for conversation in s.conversations.clone() {
                     s.load_conversation(conversation, cx);
@@ -2012,6 +2023,7 @@ impl Hub {
             {
                 let _ = this.update(cx, |s, cx| {
                     s.fail_in(&stopped, "Could not stop", e, cx);
+                    s.delivery.update(cx, |d, _| d.stop_failed(&stopped));
                     s.change_conversation(&stopped, cx, |c| assign(&mut c.stopping, false));
                 });
             }

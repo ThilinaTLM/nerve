@@ -21,6 +21,7 @@ use super::policy::{
 };
 use super::system::{Notification, Notifier, Response, Responses};
 use crate::hub::{Hub, HubEvent};
+use crate::project_index::{ConversationsChanged, ProjectIndex};
 
 /// Input idle detection needs a tick; becoming active is reported at once.
 const IDLE_CHECK: Duration = Duration::from_secs(5);
@@ -38,6 +39,10 @@ pub(crate) trait Alerts {
     fn show(&mut self, notification: Notification, cx: &mut App);
     fn withdraw(&mut self, tag: &str, cx: &mut App);
     fn play(&mut self, tone: &str);
+    /// Sets the count on the app icon.
+    fn count(&mut self, count: u32, cx: &mut App);
+    /// The app quits: takes the count off.
+    fn close(&mut self);
 }
 
 /// The real desktop. The notifier starts with the first notification.
@@ -46,12 +51,17 @@ struct Desktop {
     responses: futures::channel::mpsc::UnboundedSender<Response>,
 }
 
-impl Alerts for Desktop {
-    fn show(&mut self, notification: Notification, cx: &mut App) {
+impl Desktop {
+    fn notifier(&mut self, cx: &mut App) -> &mut Notifier {
         let responses = self.responses.clone();
         self.notifier
             .get_or_insert_with(|| Notifier::new(responses, cx))
-            .show(notification, cx);
+    }
+}
+
+impl Alerts for Desktop {
+    fn show(&mut self, notification: Notification, cx: &mut App) {
+        self.notifier(cx).show(notification, cx);
     }
 
     fn withdraw(&mut self, tag: &str, cx: &mut App) {
@@ -62,6 +72,16 @@ impl Alerts for Desktop {
 
     fn play(&mut self, tone: &str) {
         super::sounds::play(tone);
+    }
+
+    fn count(&mut self, count: u32, cx: &mut App) {
+        self.notifier(cx).count(count, cx);
+    }
+
+    fn close(&mut self) {
+        if let Some(notifier) = &mut self.notifier {
+            notifier.close();
+        }
     }
 }
 
@@ -80,6 +100,12 @@ pub struct Delivery {
     tracker: Tracker,
     /// By tag: the root conversation's id, or [`TEST_TAG`].
     posted: HashMap<String, Posted>,
+    index: Entity<ProjectIndex>,
+    /// Every project's conversations were listed since the daemon connected;
+    /// until then, and while it is gone, how many wait is unknown.
+    listed: bool,
+    /// The count on the app icon.
+    badge: u32,
     /// The app's window has the focus.
     focused: bool,
     last_input: Instant,
@@ -95,6 +121,7 @@ pub struct Delivery {
     _tick: Task<()>,
     _responses: Task<()>,
     _subscription: Subscription,
+    _counted: [Subscription; 3],
 }
 
 impl EventEmitter<Clicked> for Delivery {}
@@ -127,7 +154,12 @@ fn truncate(text: &str, max: usize) -> String {
 }
 
 impl Delivery {
-    pub fn new(hub: Entity<Hub>, workbench: Client, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        hub: Entity<Hub>,
+        workbench: Client,
+        index: Entity<ProjectIndex>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let subscription = cx.subscribe(&hub, |this, _, event, cx| match event {
             HubEvent::WorkbenchConnected => {
                 this.load_settings(cx);
@@ -138,6 +170,17 @@ impl Delivery {
             }
             _ => {}
         });
+        let counted = [
+            cx.subscribe(&index, |this, _, _: &ConversationsChanged, cx| {
+                this.update_badge(cx)
+            }),
+            // A removed project takes its conversations along.
+            cx.observe(&index, |this, _, cx| this.update_badge(cx)),
+            cx.on_app_quit(|this, _| {
+                this.alerts.close();
+                async {}
+            }),
+        ];
         let tick = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(IDLE_CHECK).await;
@@ -180,6 +223,9 @@ impl Delivery {
             alerts,
             tracker: Tracker::default(),
             posted: HashMap::new(),
+            index,
+            listed: false,
+            badge: 0,
             focused: false,
             last_input: cx.background_executor().now(),
             muted_until: None,
@@ -192,6 +238,7 @@ impl Delivery {
             _tick: tick,
             _responses: responses,
             _subscription: subscription,
+            _counted: counted,
         };
         // The workbench channel may already be connected.
         this.load_settings(cx);
@@ -228,8 +275,44 @@ impl Delivery {
     }
 
     /// The connection dropped: what is loaded next is a new baseline.
-    pub fn reset(&mut self) {
+    pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.tracker.reset();
+        self.listed = false;
+        self.update_badge(cx);
+    }
+
+    /// Every project's conversations are listed.
+    pub fn listed(&mut self, cx: &mut Context<Self>) {
+        self.listed = true;
+        self.update_badge(cx);
+    }
+
+    /// The app icon counts the conversations waiting for input, in every
+    /// project; muting does not change it.
+    fn update_badge(&mut self, cx: &mut Context<Self>) {
+        let waiting = if self.listed {
+            // Only known projects: one removed while the daemon was away
+            // keeps its list.
+            let index = self.index.read(cx);
+            index
+                .projects()
+                .iter()
+                .flat_map(|p| index.conversations(&p.id, cx))
+                .filter(|c| c.pending_input.is_some())
+                .count()
+        } else {
+            0
+        };
+        let waiting = u32::try_from(waiting).unwrap_or(u32::MAX);
+        if waiting != self.badge {
+            self.badge = waiting;
+            self.alerts.count(waiting, cx);
+        }
+    }
+
+    /// The Stop request did not reach the daemon: the run's end is news.
+    pub fn stop_failed(&mut self, conversation_id: &str) {
+        self.tracker.stop_failed(conversation_id);
     }
 
     pub fn forget(&mut self, conversation_id: &str, cx: &mut Context<Self>) {

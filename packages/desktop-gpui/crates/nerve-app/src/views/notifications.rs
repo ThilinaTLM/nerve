@@ -51,6 +51,7 @@ pub struct Notifications {
 impl Notifications {
     pub fn new(hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
         let delivery = hub.read(cx).delivery.clone();
+        let profiles = hub.read(cx).profile_updates.clone();
         let (index, inbox, attention, island_model, launches) = {
             let hub = hub.read(cx);
             (
@@ -71,6 +72,7 @@ impl Notifications {
             cx.subscribe(&index, |_, _, _: &ConversationsChanged, cx| cx.notify()),
             cx.observe(&inbox, |_, _, cx| cx.notify()),
             cx.observe(&delivery, |_, _, cx| cx.notify()),
+            cx.observe(&profiles, |_, _, cx| cx.notify()),
             cx.observe(&attention, |_, _, cx| cx.notify()),
             cx.observe(&island_model, |_, _, cx| cx.notify()),
             // The launches model also changes with every run; only its
@@ -558,6 +560,66 @@ impl Notifications {
         )
     }
 
+    /// (conversation, title, project and conversation, detail) of each
+    /// changed profile that matches `query`.
+    fn profile_entries(&self, query: &str, cx: &App) -> Vec<(String, String, String, String)> {
+        let hub = self.hub.read(cx);
+        hub.profile_updates
+            .read(cx)
+            .list()
+            .map(|(id, update)| {
+                let conversation = hub.summary(id, cx).map(|s| {
+                    let project = hub.project(&s.project_id, cx).map(|p| p.name.clone());
+                    let title = crate::conversation_list::plain_title(&s.title);
+                    match project {
+                        Some(project) => format!("{project} · {title}"),
+                        None => title,
+                    }
+                });
+                (
+                    id.to_string(),
+                    "Updated profile available".to_string(),
+                    conversation.unwrap_or_default(),
+                    format!(
+                        "{} has changed. The conversation keeps its copy until you apply.",
+                        update.label()
+                    ),
+                )
+            })
+            .filter(|(_, title, context, detail)| {
+                query.is_empty()
+                    || [title, context, detail]
+                        .iter()
+                        .any(|s| s.to_lowercase().contains(query))
+            })
+            .collect()
+    }
+
+    fn profile_entry(
+        &self,
+        id: &str,
+        title: &str,
+        context: &str,
+        detail: &str,
+        cx: &mut Context<Self>,
+    ) -> NotificationEntry {
+        let view = cx.weak_entity();
+        let conversation = id.to_string();
+        NotificationEntry::new(
+            SharedString::from(format!("profile-update-{id}")),
+            EntryTone::Info,
+            title.to_string(),
+        )
+        .context(context.to_string())
+        .detail(Some(detail.to_string()))
+        .action(EntryAction::new("Review", move |window, cx| {
+            let _ = view.update(cx, |this, cx| {
+                this.set_open(false, cx);
+                crate::views::profile_review::open(&this.hub, &conversation, window, cx);
+            });
+        }))
+    }
+
     fn list(
         &mut self,
         items: &[NotificationItem],
@@ -605,7 +667,16 @@ impl Notifications {
                     .children(project);
             }
         }
+        let profiles = self.profile_entries(&query, cx);
         for (label, rank) in [("Needs attention", 0u8), ("Running", 1), ("Finished", 2)] {
+            // Nothing waits for these: below what needs the user.
+            if rank == 1 && !profiles.is_empty() {
+                empty = false;
+                body = body.child(heading("Profile updates"));
+                body = body.children(profiles.iter().map(|(id, title, context, detail)| {
+                    self.profile_entry(id, title, context, detail, cx)
+                }));
+            }
             let section: Vec<&NotificationItem> = items
                 .iter()
                 .filter(|i| i.rank() == rank)

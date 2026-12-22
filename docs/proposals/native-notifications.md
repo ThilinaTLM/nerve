@@ -1,6 +1,6 @@
 # Native notifications (GPUI client)
 
-**Status:** Steps 1–2 built, on Linux (macOS and Windows post through GPUI, not tested); steps 3–4 approved · **Labels:** feature, notifications, native, desktop-gpui
+**Status:** Built on Linux (macOS and Windows post through GPUI, not tested, and have no app-icon count) · **Labels:** feature, notifications, native, desktop-gpui
 
 > Tell the user when an agent needs them or finishes while they are not looking: system notifications, sounds, a count on the app icon, and profile updates in the bell. Ports the web's delivery policy. No daemon or database change.
 
@@ -10,7 +10,7 @@ The GPUI client (`packages/desktop-gpui`) shows waiting work only inside its win
 
 ## Current state
 
-As before steps 1–2. Delivery now lives in `packages/desktop-gpui/crates/nerve-app/src/attention/` (`policy`, `delivery`, `system`, `sounds`); it is owned by the `Hub`. A daemon drops a client's presence report with its connection, at the latest about 100 s after a suspended client goes silent (protocol heartbeat), as for the web.
+As before this work, unless noted. Built: delivery, system notifications, sounds, the Linux app-icon count and profile updates in the bell. Delivery lives in `packages/desktop-gpui/crates/nerve-app/src/attention/` (`policy`, `delivery`, `system`, `sounds`; `profiles` and `profile_diff` for the bell), with the review dialog in `views/profile_review.rs`; its models are owned by the `Hub`. A daemon drops a client's presence report with its connection, at the latest about 100 s after a suspended client goes silent (protocol heartbeat), as for the web.
 
 - **Policy, web** (`packages/workbench-app/src/lib/application/`), with tests to port:
   - `packages/contracts/src/domains/core/attention.ts`: which conversation changes deserve attention (input needed, finished, failed, interrupted), shared with the daemon.
@@ -79,13 +79,15 @@ The web's twelve files are compiled into the binary and played with `rodio` on t
 | macOS    | dock tile badge (`objc2-app-kit`)                       | —                                    |
 | Windows  | taskbar overlay icon (`windows` crate, `ITaskbarList3`) | —                                    |
 
+The count is the top-level conversations of every project that wait for input, muted or not. It is cleared when the app quits, and while the daemon is away or the lists are not all loaded.
+
 ### Profile updates in the bell
 
 A conversation keeps the copy of the agent profile that was applied to it. When the profile has changed since, the bell lists it; there is no notice in the conversation or the composer (decided December 2026, unlike the web's `ProfileUpdateNotice.svelte`).
 
-- **When:** a conversation with an applied profile opens, and on `agentConfiguration.changed` for the open conversations, the client requests a preview (`conversation.previewAgentProfile`). A different digest adds one entry per conversation; an equal one removes it. No sound, system notification or island announcement: nothing is waiting for the user.
+- **When:** a conversation with an applied profile opens, and on `agentConfiguration.changed` for the open conversations, the client requests a preview (`conversation.previewAgentProfile`). A different digest adds one entry per conversation; an equal one removes it, and so does a profile that cannot be applied now (such as one waiting for review). The daemon does not watch files: a hand-edited profile counts once it is saved in Settings, reloaded or the daemon restarts, as in the web. Requests go one conversation at a time. No sound, system notification or island announcement: nothing is waiting for the user.
 - **Entry:** which profile changed and in which conversation, with **Review**. It is not counted as needing the user.
-- **Review** opens a dialog with the changed fields, unchanged requirements and the target definition. **Apply** sends `conversation.setAgentProfile` with `reapply` and keeps the conversation's own choices. If the daemon asks for a refresh, the dialog shows the new preview and applies nothing. A configuration change while the dialog is open disables Apply until reviewed again.
+- **Review** opens a dialog with the changed fields, unchanged requirements and the target definition. **Apply** sends `conversation.setAgentProfile` with `reapply` and keeps the conversation's own choices. If the daemon asks for a refresh, the dialog shows the new preview and applies nothing. A configuration change while the dialog is open disables Apply until reviewed again. A running conversation can be applied too, as in the web: the daemon accepts it and later model requests use it.
 - Sub-agents have no entry. The web's `profile-transition-diff.ts` and `profile-review-requests.ts` are ported with their tests.
 
 ## Contract additions
@@ -106,7 +108,7 @@ Steps 1–3 are Linux first; macOS and Windows parts follow where the native cli
 - With the window unfocused, an approval raises one notification and one sound; clicking it opens that conversation. With the conversation in view, neither happens.
 - A sub-agent's question notifies; its completion does not. Stop raises nothing. Restarting the daemon raises nothing.
 - The count matches the conversations waiting for input and clears at zero.
-- Editing a profile file adds one bell entry for each open conversation that uses it; applying the update, or undoing the edit, removes it.
+- Editing a profile file adds one bell entry for each open conversation that uses it, once the daemon has read the file; applying the update, or undoing the edit, removes it.
 
 ## Open questions
 
