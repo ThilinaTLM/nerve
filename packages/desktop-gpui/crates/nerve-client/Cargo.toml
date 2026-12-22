@@ -30,5 +30,10 @@ chrono = { version = "0.4", default-features = false, features = [
 uuid = { version = "1", features = ["v4"] }
 dirs = "7"
 base64 = "0.22"
+# Account secrets are sent only as RSA-OAEP + AES-256-GCM envelopes
+# (`/api/auth/credential-key`). Public-key operations only.
+rsa = "0.9"
+sha2 = "0.10"
+aes-gcm = "0.10"
 # Loopback health checks only: no TLS.
 ureq = { version = "3", default-features = false }

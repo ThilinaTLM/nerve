@@ -143,6 +143,7 @@ icons! {
     LoaderCircle => "loader-circle",
     Locate => "locate",
     Lock => "lock",
+    LockOpen => "lock-open",
     Maximize2 => "maximize-2",
     Menu => "menu",
     MessageCircleQuestion => "message-circle-question-mark",

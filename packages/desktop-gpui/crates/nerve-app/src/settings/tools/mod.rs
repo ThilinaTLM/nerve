@@ -3,6 +3,7 @@
 //! layer. The rules are in `model` and `links`.
 
 mod dialog;
+pub(in crate::settings) mod form;
 mod links;
 pub(in crate::settings) mod model;
 mod view;

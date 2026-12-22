@@ -2,15 +2,19 @@
 //! what puts a User and a Project value side by side.
 
 mod agent_notice;
+mod entity_row;
 mod item_review;
 mod layer_row;
 mod layers;
+mod level_menu;
 mod marks;
 
 pub use agent_notice::{AgentNotices, agent_notices};
-pub use item_review::{item_review_callout, item_review_sections};
+pub use entity_row::EntityRow;
+pub use item_review::{file_review_callout, item_review_callout, item_review_sections};
 pub use layer_row::{LayerRow, SplitColumns};
-pub use layers::{LayerSwitches, Origin, OriginGroup, layer_enabled_table};
+pub use layers::{ColumnLabels, LayerSwitches, Origin, OriginGroup, layer_enabled_table};
+pub use level_menu::LevelMenu;
 pub use marks::{ChangeIndicator, ProjectColumnsToggle, ProjectOverrideMark};
 
 use gpui::{

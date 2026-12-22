@@ -84,7 +84,6 @@ impl SettingsStore {
     }
 
     /// The settings as last read, with the edits made since.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no ported page reads them yet"))]
     pub fn draft(&self) -> Option<&Value> {
         self.draft.as_ref()
     }

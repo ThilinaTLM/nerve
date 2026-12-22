@@ -359,6 +359,7 @@ pub struct OriginGroup {
     origin: Origin,
     project: Option<SharedString>,
     rows: Vec<PageItem>,
+    layers: bool,
     locked: bool,
     icon: Option<IconName>,
     note: Option<SharedString>,
@@ -374,6 +375,7 @@ impl OriginGroup {
             origin,
             project,
             rows: Vec::new(),
+            layers: true,
             locked: false,
             icon: None,
             note: None,
@@ -384,6 +386,12 @@ impl OriginGroup {
 
     pub fn rows(mut self, rows: impl IntoIterator<Item = PageItem>) -> Self {
         self.rows.extend(rows);
+        self
+    }
+
+    /// Off for lists without [`LayerSwitches`]: no column labels.
+    pub fn layers(mut self, layers: bool) -> Self {
+        self.layers = layers;
         self
     }
 
@@ -433,7 +441,7 @@ impl RenderOnce for OriginGroup {
                 .tip(self.project.as_ref().map(SharedString::as_ref))
                 .into()
         });
-        let show_labels = self.origin != Origin::Project && count > 0;
+        let show_labels = self.layers && self.origin != Origin::Project && count > 0;
         let name = |part: &str| SharedString::from(format!("origin-{label}-{part}"));
         let caption = h_flex()
             .w_full()

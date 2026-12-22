@@ -23,6 +23,7 @@ use super::pages::{self, Page, Subpage};
 use super::project_columns::{self, ColumnPage, ProjectColumns};
 use super::state::GeneralState;
 use super::store::{SettingsStore, settings_store};
+use super::suggestions::FileWatch;
 use super::ui::ProjectColumnsToggle;
 use crate::hub::Hub;
 use crate::local_storage::LocalStorage;
@@ -58,6 +59,7 @@ pub struct SettingsView {
     documents: Entity<AgentDocuments>,
     pub(super) state: Entity<GeneralState>,
     store: Entity<SettingsStore>,
+    suggestion_file: Entity<FileWatch>,
     pub(super) general: GeneralControls,
     /// The open page's entity, for pages that have one.
     open_page: Option<OpenPage>,
@@ -99,6 +101,8 @@ impl SettingsView {
             .unwrap_or_default();
         let api = daemon_api(&hub, cx);
         let project_id = tab.project_id.clone();
+        let suggestion_file =
+            cx.new(|cx| FileWatch::new(&hub, api.clone(), project_id.clone(), cx));
         let documents = cx.new(|cx| AgentDocuments::new(hub.clone(), api, project_id, cx));
         let state = cx.new(|cx| GeneralState::new(documents.clone(), cx));
         let store = settings_store(&hub, cx);
@@ -119,6 +123,7 @@ impl SettingsView {
             cx.observe(&open, |this, _, cx| this.sync_tab(cx)),
             // The nav's badges count what waits for review.
             cx.observe(&hub.read(cx).attention.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&suggestion_file, |_, _, cx| cx.notify()),
         ];
         let page = pages::get(&tab.page).id;
         let pending_scroll = LocalStorage::get::<BTreeMap<String, (String, f32)>>(cx, SCROLL_KEY)
@@ -136,6 +141,7 @@ impl SettingsView {
             documents,
             state,
             store,
+            suggestion_file,
             general,
             open_page: None,
             width: Pixels::ZERO,
@@ -211,6 +217,10 @@ impl SettingsView {
             PageEvent::Open(item) => self.open_item(item, cx),
             PageEvent::Back => {
                 self.back(cx);
+            }
+            PageEvent::Show(page) => self.show_page(page, cx),
+            PageEvent::SuggestionFileDecided => {
+                self.suggestion_file.update(cx, |watch, cx| watch.read(cx))
             }
         }
     }
@@ -357,7 +367,10 @@ impl SettingsView {
     fn nav(&self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
         let project = self.documents.read(cx).project_id().map(str::to_string);
-        let counts = nav_badge_counts(&self.hub, project.as_deref(), cx);
+        let mut counts = nav_badge_counts(&self.hub, project.as_deref(), cx);
+        if self.suggestion_file.read(cx).waits() {
+            *counts.entry("suggestions".to_string()).or_default() += 1;
+        }
         // The narrow row holds the items themselves, so it can scroll to one.
         let groups: Vec<AnyElement> = pages::NAV
             .iter()

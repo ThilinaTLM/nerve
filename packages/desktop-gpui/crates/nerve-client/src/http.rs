@@ -174,6 +174,76 @@ pub fn upload_project_files(
         .collect())
 }
 
+const AUTH_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// One authenticated JSON request to an `/api/auth` route.
+fn auth_json(
+    target: &DaemonTarget,
+    path: &str,
+    body: Option<&serde_json::Value>,
+) -> Result<String> {
+    let token = target.read_token()?;
+    let (url, bearer) = (url(target, path)?, format!("Bearer {token}"));
+    let agent = agent(AUTH_TIMEOUT);
+    let mut response = match body {
+        Some(body) => agent
+            .post(url)
+            .header("authorization", bearer)
+            .header("content-type", "application/json")
+            .send(body.to_string()),
+        None => agent.get(url).header("authorization", bearer).call(),
+    }
+    .context("contacting the daemon")?;
+    let status = response.status();
+    let text = response.body_mut().read_to_string()?;
+    if !status.is_success() {
+        return Err(HttpError::from_response(status.as_u16(), &text, "request failed").into());
+    }
+    Ok(text)
+}
+
+/// The key account secrets are encrypted with; new for each daemon process.
+pub fn get_credential_key(target: &DaemonTarget) -> Result<nerve_contracts::CredentialKey> {
+    let text = auth_json(target, "/auth/credential-key", None)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn flow(text: &str) -> Result<serde_json::Value> {
+    let mut reply: serde_json::Value = serde_json::from_str(text)?;
+    Ok(reply["flow"].take())
+}
+
+/// The state of one sign-in flow, as `OAuthFlowInfo`.
+pub fn get_sign_in_flow(target: &DaemonTarget, flow_id: &str) -> Result<serde_json::Value> {
+    flow(&auth_json(
+        target,
+        &format!("/auth/oauth/flows/{flow_id}"),
+        None,
+    )?)
+}
+
+/// Answers what a sign-in flow asks. The answer may be a secret: it is sent
+/// and not kept.
+pub fn respond_sign_in_flow(
+    target: &DaemonTarget,
+    flow_id: &str,
+    response: &serde_json::Value,
+) -> Result<serde_json::Value> {
+    flow(&auth_json(
+        target,
+        &format!("/auth/oauth/flows/{flow_id}/respond"),
+        Some(response),
+    )?)
+}
+
+pub fn cancel_sign_in_flow(target: &DaemonTarget, flow_id: &str) -> Result<serde_json::Value> {
+    flow(&auth_json(
+        target,
+        &format!("/auth/oauth/flows/{flow_id}/cancel"),
+        Some(&json!({})),
+    )?)
+}
+
 const ASSET_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Fetches a stored asset (`GET /api/assets/{id}`, as the web app does for

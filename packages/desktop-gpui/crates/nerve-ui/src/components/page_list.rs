@@ -162,7 +162,7 @@ impl PageItem {
         self
     }
 
-    /// A single-line row without a status line.
+    /// A row that is only its title, which wraps when it is long.
     pub fn compact(mut self) -> Self {
         self.compact = true;
         self
@@ -337,7 +337,9 @@ impl RenderOnce for PageItem {
                     .child(
                         div()
                             .min_w_0()
-                            .truncate()
+                            // A compact row is only its title, such as what an
+                            // extension may reach, so it is never cut off.
+                            .when(!self.compact, |el| el.truncate())
                             .text_color(title_color)
                             .child(self.title.clone()),
                     )

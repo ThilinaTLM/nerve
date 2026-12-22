@@ -1,6 +1,6 @@
 # Native settings (GPUI client)
 
-**Status:** In progress (milestone 1 done; milestone 2 built, see its notes) · **Labels:** feature, settings, native, desktop-gpui
+**Status:** In progress (milestone 1 done; milestones 2 and 3 built, see their notes) · **Labels:** feature, settings, native, desktop-gpui
 
 > A Settings tab for the GPUI client (`packages/desktop-gpui`) with the web app's settings experience: the same pages, the same User and Project layers, the same trust and review flow. The primitives are rebuilt for GPUI; the rules are not changed. Nothing here changes the daemon or the database.
 
@@ -216,11 +216,30 @@ Each milestone checks its pages against the web on the same dev slot, with and w
 
 Tools, Skills and Sub-agents:
 
-- **Sub-agents profile pages are read-only** until the milestone 3 editors: no New, Duplicate, Delete, Revert, Customize or Repair, and the page says editing isn't available yet. Launch switches, review, decline and Open file work. Change values are shown in full (instructions included), because there is no editor to open them in.
+- **Sub-agents profile pages** were read-only until milestone 3 added the editors.
 - **Profiles added by hand** appear only after the daemon reloads them; this is daemon behavior, the same for the web app.
 - **Tools** omits the Python "In use" label: the native client has no source for that status.
 - **Skills:** an edit made outside the app does not invalidate the composer's cached skill list (unchanged behavior).
 - **Extensions** links (such as Add account) open the not-yet-available page until milestone 3.
+
+## Milestone 3 notes
+
+Agent profiles, Sub-agents and Suggestions:
+
+- **One module for both profile pages** (`settings/profiles`), as on the web.
+- **Change editor** is a dialog, where the web uses a popover. A tool's Configure replaces that dialog's content, because only one modal can be open.
+- **`EntityCard` is not built:** no web settings page uses it, only the conversation. `LevelMenu` and `EntityRow` are in `settings/ui`.
+- **Suggestion settings file:** the daemon reports no registry item and no notice for it, so the tab reads it for the nav badge.
+- **No success notice** after creating a suggestion (the web shows one).
+- **User suggestion path:** the dialog names `~/.nerve/agent/suggestions/…`, where the daemon writes; the web's dialog still says `~/.nerve/suggestions/…`.
+- **Not checked in the client:** choosing a model (the dev slot had no provider), a conflicting edit, and the light theme.
+
+Permissions and Extensions:
+
+- **Permission rules stay raw JSON** from the daemon to the editor and back, and an unknown condition is refused: a rule that loses a condition matches more calls.
+- **What an extension adds** wraps in full; the web cuts long lines off.
+- **Extensions waiting for review or broken** say so in their row; the web hides the reason because the row is muted.
+- **An extension's own settings page** says it is available in the web app.
 
 ## Open questions
 

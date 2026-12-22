@@ -115,6 +115,11 @@ impl Attention {
         self.reads
     }
 
+    /// What was read, declined items included (the entries leave them out).
+    pub fn resources(&self) -> &[ConfigurationResource] {
+        &self.resources
+    }
+
     /// Which of the two profile pages lists a profile; `None` means Agents.
     pub fn profile_page(&self, scope: Scope, name: &str) -> Option<&'static str> {
         self.sub_agents

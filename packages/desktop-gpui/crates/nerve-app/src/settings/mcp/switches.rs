@@ -10,6 +10,7 @@ use super::row::{Scope, ServerRow};
 use crate::settings::documents::AgentDocuments;
 use crate::settings::layered::{Layer, apply_layer_change};
 use crate::settings::ui::LayerSwitches;
+use crate::settings::writes::{Write, in_order};
 
 fn overrides(documents: &AgentDocuments, layer: Layer) -> Value {
     documents.overrides(layer).cloned().unwrap_or(Value::Null)
@@ -59,37 +60,6 @@ pub fn switches(
         switches = switches.project(project, state.project, state.value.project.is_some());
     }
     switches
-}
-
-/// One save of one layer's agent settings.
-struct Write {
-    layer: Layer,
-    changes: Value,
-    resets: Vec<String>,
-}
-
-/// Saves one after the other, User first, as the web does. A write that is
-/// refused is sent again `retries` times, against the document read since.
-fn in_order(
-    writes: Vec<Write>,
-    retries: usize,
-    documents: &Entity<AgentDocuments>,
-    cx: &mut App,
-) -> Task<()> {
-    let documents = documents.clone();
-    cx.spawn(async move |cx| {
-        for write in writes {
-            for _ in 0..=retries {
-                let (changes, resets) = (write.changes.clone(), write.resets.clone());
-                let save = documents.update(cx, |documents, cx| {
-                    documents.save(write.layer, changes, resets, cx)
-                });
-                if save.await {
-                    break;
-                }
-            }
-        }
-    })
 }
 
 /// Writes a switch: only the layers whose choice changes.

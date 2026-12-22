@@ -11,6 +11,12 @@ import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { z } from "zod";
 import {
+  credentialKeyResponseSchema,
+  encryptedSecretEnvelopeSchema,
+  oauthFlowInfoSchema,
+} from "../src/domains/auth/auth.js";
+import { extensionTargetSchema } from "../src/domains/extensions/extension-operations.js";
+import {
   operationParamsSchema,
   operationResultSchema,
   type OperationName,
@@ -250,6 +256,32 @@ const operations = [
   // Settings Tools page: what extensions add to tools
   "extensions.get",
   "accounts.list",
+  // Settings › Extensions and the accounts on an extension's page
+  "extensions.save",
+  "extensions.reset",
+  "extensions.trustProject",
+  "extensions.reload",
+  "extensions.ui.contributions",
+  "accounts.save",
+  "accounts.delete",
+  "accounts.signIn",
+  "accounts.test",
+  "accounts.health.list",
+  // Settings › Permissions
+  "permission.configuration.get",
+  "permission.rule.save",
+  "permission.rule.delete",
+  // Settings › Agent profiles and Sub-agents
+  "agentProfiles.read",
+  "agentProfiles.save",
+  "agentProfiles.reset",
+  "agentConfiguration.repairPreview",
+  "agentConfiguration.repairApply",
+  // Settings › Suggestions
+  "promptSuggestion.statuses.list",
+  "promptSuggestion.projectFile.trust",
+  "promptSuggestion.enabled.update",
+  "promptSuggestion.create",
 ] as const satisfies readonly OperationName[];
 
 /** Notifications the native client handles, by event type. */
@@ -268,6 +300,10 @@ const notifications = [
 
 const settingsUpdatedSchema = z.object({ settings: settingsSchema });
 const mcpChangedSchema = z.object({ scope: mcpTargetSchema });
+const accountChangedSchema = z.object({
+  kind: z.string(),
+  accountId: z.string(),
+});
 
 /** Workbench-channel (`/ws/workbench`) notifications: event type to payload. */
 const workbenchNotifications: Record<string, z.ZodType> = {
@@ -279,6 +315,8 @@ const workbenchNotifications: Record<string, z.ZodType> = {
   "configuration.decided": configurationDecidedEventSchema,
   "settings.updated": settingsUpdatedSchema,
   "mcp.changed": mcpChangedSchema,
+  "extensions.changed": z.object({ scope: extensionTargetSchema }),
+  "accounts.changed": accountChangedSchema,
 };
 
 const named: Record<string, z.ZodType> = {
@@ -326,6 +364,10 @@ const named: Record<string, z.ZodType> = {
   ConfigurationReviewTarget: configurationReviewTargetSchema,
   ConfigurationReviewDetail: configurationReviewSchema,
   Settings: settingsSchema,
+  // Account secrets and sign-in (`/api/auth/…`)
+  CredentialKey: credentialKeyResponseSchema,
+  EncryptedSecretEnvelope: encryptedSecretEnvelopeSchema,
+  OAuthFlowInfo: oauthFlowInfoSchema,
   // `GET /api/settings/health` (the bell's settings notices)
   SettingsHealth: settingsHealthSchema,
   // `GET`/`PUT /api/filesystem/file` (the file tab)

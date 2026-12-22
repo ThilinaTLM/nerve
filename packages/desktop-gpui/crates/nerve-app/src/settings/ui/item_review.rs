@@ -74,6 +74,66 @@ pub fn item_review_callout(
     Some(callout.action(actions).into_any_element())
 }
 
+/// The decision notice of a whole file or item on a list (the web's
+/// `ConfigurationReviewCallout` with a `subject`): "This project's permission
+/// rules file is waiting for your review". `error` replaces the explanation.
+/// The caller adds the actions; `None` when a trusted file is not shown.
+#[expect(clippy::too_many_arguments, reason = "each is one part of the notice")]
+pub fn file_review_callout(
+    id: &'static str,
+    state: TrustState,
+    subject: &str,
+    effect: &str,
+    changed: bool,
+    error: Option<String>,
+    show_trusted: bool,
+    actions: TrustDecisionActions,
+) -> Option<AnyElement> {
+    let (tone, title, text) = match state {
+        TrustState::NeedsReview => {
+            let changed = if changed {
+                "Changed outside Nerve's settings. "
+            } else {
+                ""
+            };
+            (
+                Tone::Warning,
+                format!("{subject} is waiting for your review"),
+                Some(error.unwrap_or_else(|| format!("{changed}Until you trust it, {effect}."))),
+            )
+        }
+        TrustState::Declined => {
+            let changed = if changed { "It changed since. " } else { "" };
+            (
+                Tone::Neutral,
+                format!("You declined {}", lowercase_first(subject)),
+                Some(error.unwrap_or_else(|| format!("{changed}{}.", sentence(effect)))),
+            )
+        }
+        TrustState::Trusted if show_trusted => (
+            Tone::Neutral,
+            error.unwrap_or_else(|| {
+                format!("{subject} is trusted. Edits you make in Nerve keep it trusted.")
+            }),
+            None,
+        ),
+        TrustState::Trusted => return None,
+    };
+    let mut callout = Callout::new(id, tone, title).icon(IconName::ShieldCheck);
+    if let Some(text) = text {
+        callout = callout.text(text);
+    }
+    Some(callout.action(actions).into_any_element())
+}
+
+fn lowercase_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|c| c.to_lowercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 /// "What it can do" and "Source", each a section; empty until read.
 pub fn item_review_sections(
     review: &Entity<ItemReview>,

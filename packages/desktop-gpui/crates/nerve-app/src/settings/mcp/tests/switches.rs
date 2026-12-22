@@ -16,6 +16,8 @@ struct Daemon {
     saves: RefCell<Vec<Value>>,
     /// How many saves are refused first.
     refuse: std::cell::Cell<usize>,
+    /// Refuses them as a conflict instead of `invalid`.
+    conflict: bool,
 }
 
 impl SettingsApi for Daemon {
@@ -32,7 +34,8 @@ impl SettingsApi for Daemon {
                 self.saves.borrow_mut().push(params);
                 let refused = self.refuse.get();
                 self.refuse.set(refused.saturating_sub(1));
-                Ok(json!({ "status": if refused > 0 { "invalid" } else { "saved" } }))
+                let refusal = if self.conflict { "conflict" } else { "invalid" };
+                Ok(json!({ "status": if refused > 0 { refusal } else { "saved" } }))
             }
             _ => Err("not faked".to_string()),
         };
@@ -171,4 +174,23 @@ fn a_rename_sends_a_refused_write_again(cx: &mut TestAppContext) {
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[0], sent[1]);
     documents.read_with(cx, |d, _| assert_eq!(d.error(Layer::User), None));
+}
+
+#[gpui::test]
+fn a_rename_never_sends_a_conflicting_write_again(cx: &mut TestAppContext) {
+    let hub = hub(cx);
+    let daemon = Rc::new(Daemon {
+        user: choice("a", false),
+        project: json!({}),
+        conflict: true,
+        ..Daemon::default()
+    });
+    daemon.refuse.set(1);
+    let api = daemon.clone();
+    let documents =
+        cx.update(|cx| cx.new(|cx| AgentDocuments::new(hub, api, Some("proj_a".into()), cx)));
+    cx.run_until_parked();
+    cx.update(|cx| rename("a", &row("b", "user"), &documents, cx).detach());
+    cx.run_until_parked();
+    assert_eq!(saved(&daemon).len(), 1);
 }

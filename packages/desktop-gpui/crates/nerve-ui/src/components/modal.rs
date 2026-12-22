@@ -169,6 +169,9 @@ impl ModalLayer {
                                 div()
                                     .key_context(KEY_CONTEXT)
                                     .max_h_full()
+                                    // Bounds the shell's own `max_w_full`.
+                                    .max_w_full()
+                                    .min_w_0()
                                     .flex()
                                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                         cx.stop_propagation()

@@ -8,9 +8,12 @@ use gpui::{
 };
 
 use super::documents::AgentDocuments;
+use super::extensions::page::ExtensionsPage;
 use super::mcp::page::McpPage;
+use super::permissions::page::PermissionsPage;
+use super::profiles::{Kind, ProfilesPage};
 use super::skills::SkillsPage;
-use super::subagents::SubagentsPage;
+use super::suggestions::SuggestionsPage;
 use super::tools::ToolsPage;
 use super::view::SettingsView;
 
@@ -19,6 +22,11 @@ pub enum PageEvent {
     Open(String),
     /// Returns from the item to the list.
     Back,
+    /// Shows another page's list.
+    Show(&'static str),
+    /// The project's suggestion settings file was decided; the daemon sends no
+    /// notice for it.
+    SuggestionFileDecided,
 }
 
 /// What a page is built with.
@@ -157,13 +165,37 @@ pub fn build(
             cx,
         ),
         "tools" => open(id, |window, cx| ToolsPage::new(ctx, window, cx), window, cx),
+        "suggestions" => open(
+            id,
+            |window, cx| SuggestionsPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "agents" => open(
+            id,
+            |window, cx| ProfilesPage::new(Kind::Lead, ctx, window, cx),
+            window,
+            cx,
+        ),
         "sub-agents" => open(
             id,
-            |window, cx| SubagentsPage::new(ctx, window, cx),
+            |window, cx| ProfilesPage::new(Kind::Subagent, ctx, window, cx),
             window,
             cx,
         ),
         "mcp-servers" => open(id, |window, cx| McpPage::new(ctx, window, cx), window, cx),
+        "extensions" => open(
+            id,
+            |window, cx| ExtensionsPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "permission-rules" => open(
+            id,
+            |window, cx| PermissionsPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
         _ => return None,
     })
 }
