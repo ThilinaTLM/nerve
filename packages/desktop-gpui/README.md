@@ -7,6 +7,7 @@ Scope so far: a workspace like the Electron app's (left and right docks of movab
 ```sh
 pnpm gpui:dev --slot 3                      # build, prepare data/storage-3, run (like `pnpm desktop:dev`)
 pnpm gpui:dev --slot 3 --theme graphite     # other arguments go to nerve-gpui
+pnpm gpui:dev --slot 3 --release            # release build instead of the debug one
 pnpm gpui:dev --slot 3 --perf               # performance build + trace (.nerve/skills/gpui-qa/performance.md)
 
 cd packages/desktop-gpui
