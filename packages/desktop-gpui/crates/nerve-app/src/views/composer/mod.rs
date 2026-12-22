@@ -288,7 +288,8 @@ impl Composer {
                 | TabKey::File(_)
                 | TabKey::Compare(_)
                 | TabKey::PullRequest(_)
-                | TabKey::RequestPreview(_),
+                | TabKey::RequestPreview(_)
+                | TabKey::Settings(_),
             )
             | None => None,
         };
@@ -888,6 +889,21 @@ impl ComposerHost {
     pub fn state(cx: &App) -> Option<Entity<ComposerState>> {
         let host = cx.try_global::<ComposerHost>()?;
         host.0.upgrade().map(|c| c.read(cx).state.clone())
+    }
+
+    /// Adds `text` to the active composer unless it already holds it.
+    pub fn append_once(text: &str, window: &mut Window, cx: &mut App) {
+        let Some(composer) = cx
+            .try_global::<ComposerHost>()
+            .and_then(|host| host.0.upgrade())
+        else {
+            return;
+        };
+        composer.update(cx, |composer, cx| {
+            if !composer.editor.read(cx).text(cx).contains(text) {
+                composer.append_text(text, window, cx);
+            }
+        });
     }
 
     /// Mentions `path` in the active composer and focuses it. `false` when

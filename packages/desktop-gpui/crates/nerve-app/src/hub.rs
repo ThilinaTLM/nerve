@@ -29,6 +29,9 @@ use nerve_client::contracts::{
     ConversationUpdateParamsPatch, InputCancelParams,
 };
 use nerve_client::contracts::{
+    ConfigurationReviewTarget, ConversationForkParams, ConversationSelectHeadParams,
+};
+use nerve_client::contracts::{
     ConversationChangedNotice, ConversationCreateParams, ConversationCreateParamsConfig,
     ConversationDeletedNotice, ConversationEvent, ConversationGetHistoryParams,
     ConversationGetSnapshotParams, ConversationHeadNotice, ConversationListParams,
@@ -37,13 +40,13 @@ use nerve_client::contracts::{
     InputSubmitParamsSource, Notice, Project, ProjectCreateParams, ProjectDeleteParams,
     ProjectListParams,
 };
-use nerve_client::contracts::{ConversationForkParams, ConversationSelectHeadParams};
 use nerve_client::{
     Channel, Client, ClientEvent, DaemonTarget, StreamCursor, conversation_stream, create_id,
 };
 
 use crate::backend::Retry;
 
+use crate::attention::{Attention, Inbox, IslandModel};
 use crate::background_commands::BackgroundCommands;
 use crate::composer::state::Target;
 use crate::connection::{Connection, ConnectionState, OwnedDaemon};
@@ -58,6 +61,7 @@ use crate::model::assign;
 use crate::open_tabs::OpenTabs;
 use crate::project_index::{ConversationList, ProjectIndex};
 use crate::send_state::SendState;
+use crate::settings_target::SettingsTarget;
 use crate::tabs::{
     CommandTab, DraftId, DraftTab, PreviewSection, RequestPreviewTab, SavedTabs, TabKey, Tabs,
 };
@@ -79,6 +83,11 @@ pub struct Hub {
     pub index: Entity<ProjectIndex>,
     /// The open tabs, the sub-agents they show and their unsaved files.
     pub open: Entity<OpenTabs>,
+    /// Configuration waiting for review or not working.
+    pub attention: Entity<Attention>,
+    /// Activities and notices, shown by the bell and the island.
+    pub inbox: Entity<Inbox>,
+    pub island: Entity<IslandModel>,
     /// The persisted sessions, kept until the project and conversation lists
     /// are known and stale tabs can be dropped; tabs are not saved before.
     pending_tabs: Option<SavedTabs>,
@@ -132,6 +141,11 @@ pub enum HubEvent {
     /// Tabs with unsaved changes were asked to close; the workspace asks
     /// the user, then calls [`Hub::close_tabs_now`].
     CloseGuard(Vec<TabKey>),
+    /// Open the review dialog on these items, starting at `start`.
+    OpenReview {
+        targets: Vec<ConfigurationReviewTarget>,
+        start: usize,
+    },
     /// `completion.changed`, `agentProfiles.changed`, `transcription.changed`, …
     WorkbenchNotice {
         event_type: String,
@@ -280,6 +294,27 @@ impl Hub {
         let files = cx.new(|cx| FilesModel::new(&hub, &index, &git, workbench.clone(), cx));
         let prs = cx.new(|cx| PrModel::new(&hub, (&index, &open), &git, workbench.clone(), cx));
         let launches = cx.new(|cx| LaunchModel::new(&hub, &index, workbench.clone(), cx));
+        let attention = cx.new(|cx| {
+            Attention::new(
+                hub.clone(),
+                client.clone(),
+                workbench.clone(),
+                index.clone(),
+                cx,
+            )
+        });
+        let inbox = cx.new(|cx| Inbox::new(hub.clone(), workbench.clone(), cx));
+        let island = cx.new(|cx| {
+            IslandModel::new(
+                hub.clone(),
+                client.clone(),
+                attention.clone(),
+                inbox.clone(),
+                index.clone(),
+                open.clone(),
+                cx,
+            )
+        });
         Self {
             client,
             connection,
@@ -296,6 +331,9 @@ impl Hub {
             prs,
             launches,
             files,
+            attention,
+            inbox,
+            island,
             daemon: target,
             _events: pump,
             _workbench_events: workbench_pump,
@@ -1021,7 +1059,8 @@ impl Hub {
             | TabKey::File(_)
             | TabKey::Compare(_)
             | TabKey::PullRequest(_)
-            | TabKey::RequestPreview(_) => {
+            | TabKey::RequestPreview(_)
+            | TabKey::Settings(_) => {
                 if self.update_tabs(cx, |tabs| tabs.close(key)).is_some() {
                     self.mark_active_seen(cx);
                     self.persist_tabs(cx);
@@ -1051,6 +1090,49 @@ impl Hub {
         cx: &mut Context<Self>,
     ) -> bool {
         self.update_tabs(cx, |tabs| tabs.set_request_preview_section(id, section))
+    }
+
+    /// Opens or focuses the settings tab at `target`.
+    pub fn open_settings(&mut self, target: SettingsTarget, cx: &mut Context<Self>) {
+        // A link into another project selects it: a tab never changes its
+        // project.
+        if let Some(project) = &target.project_id
+            && self.index.read(cx).project(project).is_some()
+            && self.selected_project(cx) != Some(project)
+        {
+            self.select_project(project.clone(), cx);
+        }
+        // An empty page (the gear) leaves the tab where it is.
+        let location = (!target.page.is_empty()).then(|| {
+            let location = crate::settings::pages::resolve(&target);
+            (location.page.to_string(), location.item, location.section)
+        });
+        self.update_tabs(cx, |tabs| tabs.open_settings(location));
+        self.persist_tabs(cx);
+    }
+
+    /// Records the page a Settings tab shows.
+    pub fn set_settings_location(
+        &mut self,
+        id: &str,
+        page: &str,
+        item: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.update_tabs(cx, |tabs| tabs.set_settings_location(id, page, item));
+        self.persist_tabs(cx);
+    }
+
+    /// Opens the review dialog: the one place an item is trusted.
+    pub fn open_review(
+        &mut self,
+        targets: Vec<ConfigurationReviewTarget>,
+        start: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if !targets.is_empty() {
+            cx.emit(HubEvent::OpenReview { targets, start });
+        }
     }
 
     /// Opens a Mermaid diagram in a tab of the current project, or activates
@@ -1468,7 +1550,8 @@ impl Hub {
                 | TabKey::File(_)
                 | TabKey::Compare(_)
                 | TabKey::PullRequest(_)
-                | TabKey::RequestPreview(_),
+                | TabKey::RequestPreview(_)
+                | TabKey::Settings(_),
             )
             | None => return false,
         };

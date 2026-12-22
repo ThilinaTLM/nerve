@@ -1,0 +1,49 @@
+//! The layer-aware settings primitives (the web's `presentation/settings`):
+//! what puts a User and a Project value side by side.
+
+mod layer_row;
+mod marks;
+
+pub use layer_row::{LayerRow, SplitColumns};
+pub use marks::{ChangeIndicator, ProjectColumnsToggle, ProjectOverrideMark};
+
+use gpui::{
+    App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+};
+use nerve_ui::prelude::*;
+
+pub const USER_COLUMN_TIP: &str =
+    "Your setting. Applies in every project unless the project sets its own.";
+
+pub fn project_column_tip(project: &str) -> String {
+    format!("Project: settings for {project} only. Follows User until set.")
+}
+
+/// Why a project column is disabled: its settings file is not trusted yet.
+pub fn locked_column_tip(project: &str) -> String {
+    format!("Not applied until you review {project}'s settings file")
+}
+
+/// One quiet column label with its explanation; the locked project column
+/// carries the one lock.
+#[derive(IntoElement)]
+struct ColumnLabel {
+    text: &'static str,
+    tip: SharedString,
+    locked: bool,
+}
+
+impl RenderOnce for ColumnLabel {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        div()
+            .id(self.text)
+            .h_flex()
+            .gap_1()
+            .when(self.locked, |el| {
+                el.child(Icon::new(IconName::Lock).size(IconSize::XSmall))
+            })
+            .child(self.text)
+            .tooltip(Tooltip::text(self.tip))
+    }
+}

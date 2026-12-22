@@ -12,6 +12,7 @@
 mod actions;
 mod activity;
 mod agent_view;
+mod attention;
 mod backend;
 mod background_commands;
 mod code_syntax;
@@ -43,11 +44,15 @@ mod pdf;
 mod project_index;
 mod projects;
 mod relative_time;
+mod review;
 mod sections_storage;
 mod send_state;
+mod settings;
+mod settings_target;
 mod shell;
 mod tabs;
 mod transcript;
+mod trust;
 mod views;
 mod voice;
 
@@ -240,6 +245,13 @@ fn main() -> Result<()> {
     }
     if std::env::var_os("NERVE_GPUI_SECTIONS_PREVIEW").is_some() {
         return dev::sections_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
+    }
+    if let Ok(scenario) = std::env::var("NERVE_GPUI_ATTENTION_PREVIEW") {
+        return dev::attention_preview::run(
+            scenario,
+            args.theme.unwrap_or(ThemeId::NerveDark),
+            args.size,
+        );
     }
     if std::env::var_os("NERVE_GPUI_ISLAND_PREVIEW").is_some() {
         return dev::island_preview::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);

@@ -1,0 +1,17 @@
+//! The Settings tab: the web's settings surface (`features/settings`,
+//! `presentation/settings`; rules in `docs/ui/settings.md`). A tab belongs
+//! to the project it was opened in for its whole life.
+
+pub(crate) mod api;
+mod appearance;
+mod badges;
+mod general;
+mod general_view;
+mod layered;
+pub mod pages;
+mod project_columns;
+mod project_page_diffs;
+mod state;
+mod store;
+mod ui;
+pub mod view;

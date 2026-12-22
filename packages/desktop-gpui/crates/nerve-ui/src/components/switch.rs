@@ -23,6 +23,7 @@ pub struct Switch {
     on: bool,
     disabled: bool,
     full_width: bool,
+    hide_label: bool,
     on_toggle: Option<ToggleHandler>,
 }
 
@@ -35,6 +36,7 @@ impl Switch {
             on,
             disabled: false,
             full_width: false,
+            hide_label: false,
             on_toggle: None,
         }
     }
@@ -53,6 +55,13 @@ impl Switch {
     /// Label on the left edge, track on the right edge.
     pub fn full_width(mut self) -> Self {
         self.full_width = true;
+        self
+    }
+
+    /// Draws only the track; the label stays the accessible name (a row
+    /// that already shows it).
+    pub fn hide_label(mut self) -> Self {
+        self.hide_label = true;
         self
     }
 
@@ -92,27 +101,30 @@ impl RenderOnce for Switch {
         } else {
             TextColor::Default
         };
+        let hide_label = self.hide_label;
         base.child(
             div()
                 .h_flex()
                 .flex_1()
                 .min_w_0()
                 .gap_3()
-                .child(
-                    div()
-                        .v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(Label::new(self.label).color(text_color).truncate())
-                        .when_some(self.description, |el, description| {
-                            el.child(
-                                Label::new(description)
-                                    .role(TextRole::Caption)
-                                    .color(TextColor::Muted)
-                                    .truncate(),
-                            )
-                        }),
-                )
+                .when(!hide_label, |el| {
+                    el.child(
+                        div()
+                            .v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Label::new(self.label).color(text_color).truncate())
+                            .when_some(self.description, |el, description| {
+                                el.child(
+                                    Label::new(description)
+                                        .role(TextRole::Caption)
+                                        .color(TextColor::Muted)
+                                        .truncate(),
+                                )
+                            }),
+                    )
+                })
                 .child(
                     div()
                         .h_flex()

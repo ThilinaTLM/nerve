@@ -3,6 +3,7 @@ use gpui::{
     Window, div, prelude::FluentBuilder, rems,
 };
 
+use crate::Tone;
 use crate::icon::{Icon, IconName};
 use crate::label::TextColor;
 use crate::style::{IconSize, StyledExt, TextRole};
@@ -18,6 +19,7 @@ pub struct GroupLabel {
     trailing: Option<AnyElement>,
     dense: bool,
     flush: bool,
+    tone: Option<Tone>,
 }
 
 impl GroupLabel {
@@ -29,11 +31,18 @@ impl GroupLabel {
             trailing: None,
             dense: false,
             flush: false,
+            tone: None,
         }
     }
 
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Colours the whole label, for a group that asks for action.
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = Some(tone);
         self
     }
 
@@ -67,6 +76,8 @@ impl GroupLabel {
 impl RenderOnce for GroupLabel {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let muted = cx.theme().colors.text.muted;
+        let color = self.tone.map_or(muted, |tone| cx.theme().status(tone).fg);
+        let icon_color = self.tone.map_or(TextColor::Muted, TextColor::from);
         div()
             .h_flex()
             .gap_1p5()
@@ -83,7 +94,7 @@ impl RenderOnce for GroupLabel {
             } else {
                 TextRole::Ui
             })
-            .text_color(muted)
+            .text_color(color)
             .when_some(self.icon, |el, icon| {
                 // In a box as wide as a row's icon, so the icons share a centre.
                 el.child(
@@ -92,11 +103,7 @@ impl RenderOnce for GroupLabel {
                         .flex_none()
                         .justify_center()
                         .w(IconSize::Medium.rems())
-                        .child(
-                            Icon::new(icon)
-                                .size(IconSize::XSmall)
-                                .color(TextColor::Muted),
-                        ),
+                        .child(Icon::new(icon).size(IconSize::XSmall).color(icon_color)),
                 )
             })
             .child(

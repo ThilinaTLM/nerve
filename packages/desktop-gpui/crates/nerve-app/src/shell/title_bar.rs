@@ -25,6 +25,8 @@ use nerve_ui::window_frame::FrameGeometry;
 use super::workspace::{MenuKind, Workspace};
 use crate::activity::Indicator;
 use crate::projects::{ProjectItem, project_key, quick_items, tilde_path};
+use crate::settings_target::SettingsTarget;
+use crate::tabs::TabKey;
 use crate::views::launchpad::ProjectAvatar;
 
 /// The prefix of the picker row that opens a typed path.
@@ -386,6 +388,18 @@ impl Workspace {
                 )
             })
             .child(self.notifications.clone())
+            .child(
+                IconButton::new("settings-button", IconName::Settings, "Settings")
+                    .selected(matches!(
+                        self.hub.read(cx).tabs(cx).active(),
+                        Some(TabKey::Settings(_))
+                    ))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.hub.update(cx, |hub, cx| {
+                            hub.open_settings(SettingsTarget::page(""), cx)
+                        })
+                    })),
+            )
             .when_some(trailing, |el, controls| el.child(divider()).child(controls))
             .into_any_element()
     }

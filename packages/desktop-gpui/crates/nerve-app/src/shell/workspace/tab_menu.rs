@@ -376,7 +376,7 @@ pub(super) fn entries(
                     }),
                 )
             }
-            Tab::Draft(_) | Tab::Diagram(_) | Tab::RequestPreview(_) => {
+            Tab::Draft(_) | Tab::Diagram(_) | Tab::RequestPreview(_) | Tab::Settings(_) => {
                 (TabMenuKind::Static, index, count, None, None)
             }
             Tab::LaunchOutput(_)
@@ -634,7 +634,10 @@ impl Workspace {
                     pane.update(cx, |pane, cx| pane.refresh(cx));
                 }
             }
-            TabKey::Draft(_) | TabKey::Diagram(_) | TabKey::RequestPreview(_) => {}
+            TabKey::Draft(_)
+            | TabKey::Diagram(_)
+            | TabKey::RequestPreview(_)
+            | TabKey::Settings(_) => {}
         }
     }
 

@@ -17,8 +17,10 @@ use gpui::{
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
+use crate::attention::entries::{project_review, review_reminder};
 use crate::composer::state::ComposerState;
 use crate::hub::{DaemonAccess, Hub};
+use crate::settings_target::SettingsTarget;
 
 /// The starters offered on the launchpad: profile, label, icon and the line
 /// shown under the buttons (the web's `conversation-starters.ts`).
@@ -92,6 +94,7 @@ impl Launchpad {
         let mut subscriptions = vec![
             cx.observe(&hub.read(cx).index.clone(), |_, _, cx| cx.notify()),
             cx.observe(&hub.read(cx).open.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&hub.read(cx).attention.clone(), |_, _, cx| cx.notify()),
         ];
         subscriptions.push(cx.observe(&state, |_, _, cx| cx.notify()));
         for handle in &handles {
@@ -282,6 +285,13 @@ impl Render for Launchpad {
         };
         let has_starters = !starters.is_empty();
         let c = cx.theme().colors.clone();
+        let reminder = (!launchpad)
+            .then(|| {
+                project_id
+                    .as_deref()
+                    .and_then(|id| self.review_reminder(id, cx))
+            })
+            .flatten();
         let this = cx.entity().downgrade();
         let dots = c.border.default;
 
@@ -329,10 +339,24 @@ impl Render for Launchpad {
                             .text_center()
                             .child(
                                 v_flex()
+                                    .relative()
                                     .w_full()
                                     .max_w(rems(42.))
                                     .items_center()
                                     .child(hero(project, launchpad, headline, message, &c))
+                                    // Hangs below, outside the flow: it loads
+                                    // late and must not move the content.
+                                    .children(reminder.map(|reminder| {
+                                        div()
+                                            .absolute()
+                                            .top_full()
+                                            .left_0()
+                                            .right_0()
+                                            .pt_6()
+                                            .flex()
+                                            .justify_center()
+                                            .child(reminder)
+                                    }))
                                     .when(has_starters, |el| {
                                         el.child(
                                             v_flex()
@@ -354,6 +378,70 @@ impl Render for Launchpad {
                             ),
                     ),
             )
+    }
+}
+
+impl Launchpad {
+    /// "N project files need your review · Review": one line while items of
+    /// the draft's project wait, opening the first one's settings page.
+    fn review_reminder(&self, project_id: &str, cx: &App) -> Option<AnyElement> {
+        let attention = self.hub.read(cx).attention.read(cx);
+        if attention.project_id() != Some(project_id) {
+            return None;
+        }
+        let entries = attention.entries();
+        let waiting: Vec<_> = project_review(&entries).collect();
+        let first = waiting.first()?.target.clone()?;
+        let text = review_reminder(waiting.len());
+        let target = SettingsTarget {
+            project_id: Some(project_id.to_string()),
+            item: first.item,
+            ..SettingsTarget::page(first.page)
+        };
+        let hub = self.hub.clone();
+        let c = cx.theme().colors.clone();
+        let warning = cx.theme().status(Tone::Warning);
+        Some(
+            h_flex()
+                .id("review-reminder")
+                .role(Role::Button)
+                .aria_label(SharedString::from(format!("{text} Review")))
+                .tab_index(0)
+                .cursor_pointer()
+                .h(rems(1.75))
+                .gap_1p5()
+                .pl_2p5()
+                .pr_2()
+                .rounded_full()
+                .border_1()
+                .border_color(warning.border)
+                .bg(warning.background)
+                .text_role(TextRole::Caption)
+                .text_color(c.text.default)
+                .focus_visible(|s| s.border_color(c.border.focused))
+                .child(
+                    Icon::new(IconName::ShieldCheck)
+                        .size(IconSize::Small)
+                        .color(Tone::Warning),
+                )
+                .child(text)
+                .child(
+                    h_flex()
+                        .ml_1()
+                        .text_color(c.text.accent)
+                        .child("Review")
+                        .child(
+                            Icon::new(IconName::ChevronRight)
+                                .size(IconSize::Small)
+                                .color(TextColor::Accent),
+                        ),
+                )
+                .on_click(move |_, _, cx| {
+                    let target = target.clone();
+                    hub.update(cx, |hub, cx| hub.open_settings(target, cx));
+                })
+                .into_any_element(),
+        )
     }
 }
 

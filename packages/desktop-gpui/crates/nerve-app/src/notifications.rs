@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::DateTime;
 use nerve_client::contracts::{
-    Activity, ActivityStatus, ConversationSummary,
-    ConversationSummaryPendingInputVariant0Kind as PendingKind,
+    Activity, ActivityStatus, ActivityUnreadableConversationsItem as Unreadable,
+    ConversationSummary, ConversationSummaryPendingInputVariant0Kind as PendingKind,
 };
 
 use crate::activity::{Indicator, pending_input_title};
@@ -29,6 +29,8 @@ pub enum Source {
     Plan,
     Configuration,
     Conversation,
+    /// Stored conversations that could not be read.
+    Conversations,
     Git,
     Download,
     Maintenance,
@@ -57,6 +59,7 @@ pub enum Action {
     Open,
     Stop,
     Retry,
+    Settings,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -80,6 +83,9 @@ pub struct NotificationItem {
     pub conversation_id: Option<String>,
     /// Lists under "Needs attention" without being a request for input.
     pub needs_attention: bool,
+    /// The settings page the item is about.
+    pub settings_page: Option<String>,
+    pub unreadable: Vec<Unreadable>,
 }
 
 impl NotificationItem {
@@ -98,9 +104,13 @@ impl NotificationItem {
         self.kind == Kind::Running
     }
 
-    /// An activity the daemon tracks (as opposed to a conversation entry).
-    pub fn is_activity(&self) -> bool {
-        self.conversation_id.is_none()
+    /// Settled work with nothing to say or do folds to one line.
+    pub fn is_compact(&self) -> bool {
+        self.rank() == 2
+            && self.detail.is_none()
+            && self.unreadable.is_empty()
+            && self.children.is_empty()
+            && matches!(self.action, None | Some(Action::Open))
     }
 }
 
@@ -153,6 +163,8 @@ impl LocalNotice {
             unread,
             conversation_id: None,
             needs_attention: false,
+            settings_page: None,
+            unreadable: Vec::new(),
         }
     }
 }
@@ -163,6 +175,8 @@ pub struct Input<'a> {
     pub conversations: &'a [&'a ConversationSummary],
     pub project_names: &'a HashMap<String, String>,
     pub active_project_id: Option<&'a str>,
+    /// Conversations whose finished result the user has not opened.
+    pub unseen: &'a HashSet<String>,
     pub read_ids: &'a HashSet<String>,
 }
 
@@ -235,20 +249,25 @@ fn activity_item(activity: &Activity, children: &[&Activity], input: &Input) -> 
         .iter()
         .filter(|c| c.status == ActivityStatus::Succeeded)
         .count();
-    let context = [
-        project_name,
-        repository_name(scope.and_then(|s| s.repository_path.as_deref())),
-        running
-            .then(|| activity.phase.clone().or_else(|| activity.message.clone()))
-            .flatten(),
-        (running && !children.is_empty())
-            .then(|| format!("{finished_children} of {}", children.len())),
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|s| !s.is_empty() && !in_title(&activity.title, s))
-    .collect::<Vec<_>>()
-    .join(" · ");
+    let unreadable = activity.unreadable_conversations.clone();
+    let context = if unreadable.is_empty() {
+        [
+            project_name,
+            repository_name(scope.and_then(|s| s.repository_path.as_deref())),
+            running
+                .then(|| activity.phase.clone().or_else(|| activity.message.clone()))
+                .flatten(),
+            (running && !children.is_empty())
+                .then(|| format!("{finished_children} of {}", children.len())),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.is_empty() && !in_title(&activity.title, s))
+        .collect::<Vec<_>>()
+        .join(" · ")
+    } else {
+        unreadable_context(&unreadable)
+    };
     let progress = activity
         .progress
         .map(|p| (p.completed, p.total))
@@ -259,13 +278,21 @@ fn activity_item(activity: &Activity, children: &[&Activity], input: &Input) -> 
         Some(Action::Stop)
     } else if activity.actions.retry {
         Some(Action::Retry)
+    } else if activity.settings_page.is_some() {
+        Some(Action::Settings)
     } else {
         None
     };
     NotificationItem {
         id: activity.id.clone(),
-        source: source_of(&activity.kind),
+        source: if unreadable.is_empty() {
+            source_of(&activity.kind)
+        } else {
+            Source::Conversations
+        },
         needs_attention: activity.notice == Some(true)
+            || !unreadable.is_empty()
+            // A settings link means "fix it there" only when the work failed.
             || (activity.settings_page.is_some() && is_failure(activity)),
         kind: if running {
             Kind::Running
@@ -278,15 +305,19 @@ fn activity_item(activity: &Activity, children: &[&Activity], input: &Input) -> 
         },
         title: activity.title.clone(),
         context,
-        detail: is_failure(activity)
-            .then(|| {
-                activity
-                    .error
-                    .as_ref()
-                    .map(|e| e.message.clone())
-                    .or_else(|| activity.message.clone())
-            })
-            .flatten(),
+        detail: if unreadable.is_empty() {
+            is_failure(activity)
+                .then(|| {
+                    activity
+                        .error
+                        .as_ref()
+                        .map(|e| e.message.clone())
+                        .or_else(|| activity.message.clone())
+                })
+                .flatten()
+        } else {
+            shared_error(&unreadable).map(str::to_string)
+        },
         at_ms: millis(if running {
             &activity.started_at
         } else {
@@ -307,6 +338,84 @@ fn activity_item(activity: &Activity, children: &[&Activity], input: &Input) -> 
         action,
         unread: !running && !input.read_ids.contains(&activity.id),
         conversation_id: None,
+        settings_page: activity.settings_page.clone(),
+        unreadable,
+    }
+}
+
+/// Unreadable conversations by project, in first-seen order: the project's
+/// name and its entries.
+pub fn unreadable_groups(entries: &[Unreadable]) -> Vec<(&str, Vec<&Unreadable>)> {
+    let mut groups: Vec<(&str, &str, Vec<&Unreadable>)> = Vec::new();
+    for entry in entries {
+        let key = if entry.project_id.is_empty() {
+            entry.project_name.as_str()
+        } else {
+            entry.project_id.as_str()
+        };
+        match groups.iter_mut().find(|g| g.0 == key) {
+            Some(group) => group.2.push(entry),
+            None => {
+                let name = [entry.project_name.as_str(), entry.project_id.as_str()]
+                    .into_iter()
+                    .find(|s| !s.is_empty())
+                    .unwrap_or("Unknown project");
+                groups.push((key, name, vec![entry]));
+            }
+        }
+    }
+    groups.into_iter().map(|(_, name, e)| (name, e)).collect()
+}
+
+/// The error every entry shares, so it shows once.
+pub fn shared_error(entries: &[Unreadable]) -> Option<&str> {
+    let first = entries.first()?;
+    (entries.len() > 1 && entries.iter().all(|e| e.error == first.error))
+        .then_some(first.error.as_str())
+}
+
+/// The delete confirmation's title, description and confirm label.
+pub fn delete_copy(entries: &[Unreadable]) -> (String, String, String) {
+    match entries {
+        [entry] => {
+            let name = if entry.title.is_empty() {
+                &entry.id
+            } else {
+                &entry.title
+            };
+            (
+                "Delete unreadable conversation?".into(),
+                format!(
+                    "Delete “{name}” and all its descendants? Stored messages and files will be permanently removed."
+                ),
+                "Delete".into(),
+            )
+        }
+        _ => {
+            let count = entries.len();
+            (
+                "Delete unreadable conversations?".into(),
+                format!(
+                    "Delete {count} unreadable conversations and all their descendants? Stored messages and files will be permanently removed."
+                ),
+                format!("Delete {count}"),
+            )
+        }
+    }
+}
+
+/// "PPlied, aegira +1 more".
+fn unreadable_context(entries: &[Unreadable]) -> String {
+    let groups = unreadable_groups(entries);
+    let shown = groups
+        .iter()
+        .take(2)
+        .map(|g| g.0)
+        .collect::<Vec<_>>()
+        .join(", ");
+    match groups.len() {
+        0..=2 => shown,
+        n => format!("{shown} +{} more", n - 2),
     }
 }
 
@@ -345,6 +454,12 @@ fn needs_you(input: &Input) -> Vec<NotificationItem> {
                     Source::Conversation,
                     "Agent interrupted".to_string(),
                 ),
+                _ if input.unseen.contains(&conversation.id) => (
+                    "finished",
+                    Kind::Succeeded,
+                    Source::Conversation,
+                    "Agent finished".to_string(),
+                ),
                 _ => return None,
             };
             let id = format!("{prefix}:{}", conversation.id);
@@ -370,7 +485,9 @@ fn needs_you(input: &Input) -> Vec<NotificationItem> {
                 children: Vec::new(),
                 action: Some(Action::Open),
                 conversation_id: Some(conversation.id.clone()),
-                needs_attention: true,
+                needs_attention: kind != Kind::Succeeded,
+                settings_page: None,
+                unreadable: Vec::new(),
             })
         })
         .collect()

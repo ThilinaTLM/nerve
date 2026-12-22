@@ -23,13 +23,18 @@ use nerve_client::contracts::operations::{
 };
 use nerve_client::contracts::{
     AgentConfigurationChangedNoticeScope, AuthProvidersListParams, CompletionSlashListParams,
-    CompletionSlashListResultItemsItem, ConversationGetSnapshotParams, ConversationGetUsageResult,
+    CompletionSlashListResultItemsItem, ConfigurationReviewTarget, ConfigurationReviewTargetKind,
+    ConfigurationReviewTargetScope, ConversationGetSnapshotParams, ConversationGetUsageResult,
     ModelInfo, ModelListParams, PermissionRuleSetListParams,
     PermissionRuleSetListResultRuleSetsItem, PromptSuggestionListForProjectParams,
-    PromptSuggestionListForProjectResultSuggestionsItem, SkillListParams,
+    PromptSuggestionListForProjectResultSuggestionsItem,
+    PromptSuggestionListForProjectResultTrustRequestsItem as TrustRequest,
+    PromptSuggestionListForProjectResultTrustRequestsItemSourceKind as SourceKind, SkillListParams,
     SkillListResultSkillsItem,
 };
 use serde_json::{Value, json};
+
+use nerve_ui::components::ModalLayer;
 
 use super::settings::{
     ModelRef, Resolution, ThinkingLevel, escape, override_paths, remove_pointer, set_pointer,
@@ -190,6 +195,8 @@ pub struct ComposerState {
     drafts: HashMap<DraftId, Draft>,
     usage: HashMap<String, Usage>,
     loading: HashSet<String>,
+    /// Suggestion trust requests already offered for review.
+    offered_reviews: HashSet<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -214,7 +221,10 @@ impl ComposerState {
             }
             HubEvent::WorkbenchConnected => this.load_workbench(cx),
             HubEvent::DraftClosed(id) => this.forget_draft(id, cx),
-            HubEvent::DraftSent { .. } | HubEvent::FileOpened { .. } | HubEvent::CloseGuard(_) => {}
+            HubEvent::DraftSent { .. }
+            | HubEvent::FileOpened { .. }
+            | HubEvent::CloseGuard(_)
+            | HubEvent::OpenReview { .. } => {}
             HubEvent::AgentConfigurationChanged(notice) => {
                 match &notice.scope {
                     AgentConfigurationChangedNoticeScope::Conversation { conversation_id } => {
@@ -262,6 +272,7 @@ impl ComposerState {
             conversations: HashMap::new(),
             drafts: HashMap::new(),
             usage: HashMap::new(),
+            offered_reviews: HashSet::new(),
             loading: HashSet::new(),
             _subscriptions: subscriptions,
         };
@@ -583,6 +594,28 @@ impl ComposerState {
         .detach();
     }
 
+    /// A suggestion that waits for review opens the review dialog once,
+    /// unless a dialog is already open.
+    fn offer_reviews(
+        &mut self,
+        requests: &[TrustRequest],
+        project_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if ModalLayer::is_open(cx) {
+            return;
+        }
+        let targets: Vec<ConfigurationReviewTarget> = requests
+            .iter()
+            .filter(|request| self.offered_reviews.insert(request.trust_id.clone()))
+            .filter_map(|request| suggestion_target(request, project_id))
+            .collect();
+        if !targets.is_empty() {
+            self.hub
+                .update(cx, |hub, cx| hub.open_review(targets, 0, cx));
+        }
+    }
+
     /// Fetches prompt suggestions for a project (and conversation), unless
     /// they are up to date or on their way.
     pub fn load_suggestions(
@@ -606,6 +639,7 @@ impl ComposerState {
                 .await;
             let _ = this.update(cx, |this, cx| match result {
                 Ok(result) => {
+                    this.offer_reviews(&result.trust_requests, &params.project_id, cx);
                     let mut list = result.suggestions;
                     list.sort_by(|a, b| a.order.total_cmp(&b.order));
                     this.suggestions.insert(key, list);
@@ -1040,6 +1074,32 @@ fn apply_locally(view: &mut AgentView, changes: &[(String, Value)], resets: &[St
         set_pointer(&mut view.overrides, pointer, value.clone());
         view.resolution.set_setting(pointer, value.clone());
     }
+}
+
+/// The review target of a suggestion's trust request.
+fn suggestion_target(
+    request: &TrustRequest,
+    project_id: &str,
+) -> Option<ConfigurationReviewTarget> {
+    let (scope, project_id) = match request.source_kind {
+        SourceKind::User => (ConfigurationReviewTargetScope::User, None),
+        SourceKind::Project => (
+            ConfigurationReviewTargetScope::Project,
+            Some(
+                request
+                    .project_id
+                    .clone()
+                    .unwrap_or_else(|| project_id.to_string()),
+            ),
+        ),
+        _ => return None,
+    };
+    Some(ConfigurationReviewTarget {
+        id: request.name.clone(),
+        kind: ConfigurationReviewTargetKind::PromptSuggestion,
+        project_id,
+        scope,
+    })
 }
 
 #[cfg(test)]

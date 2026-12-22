@@ -1,8 +1,13 @@
+pub mod attention;
 pub mod composer;
 pub mod launchpad;
 pub mod log_view;
+pub mod model_picker;
+pub mod notification_entry;
 pub mod notifications;
 pub mod prompt_editor;
 pub mod pull_request;
 pub mod request_preview;
+pub mod review;
+pub mod system_notices;
 pub mod transcript;

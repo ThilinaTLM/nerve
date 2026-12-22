@@ -1,6 +1,6 @@
 # Native settings (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, settings, native, desktop-gpui
+**Status:** In progress (milestone 1 done) · **Labels:** feature, settings, native, desktop-gpui
 
 > A Settings tab for the GPUI client (`packages/desktop-gpui`) with the web app's settings experience: the same pages, the same User and Project layers, the same trust and review flow. The primitives are rebuilt for GPUI; the rules are not changed. Nothing here changes the daemon or the database.
 
@@ -54,7 +54,7 @@ The GPUI client has no settings. Users must open the web app to change a default
 
 ### Tab and binding
 
-- `Tab::Settings`: at most one per project workspace, like other per-project tabs. The gear and the shortcut open or focus it.
+- `Tab::Settings`: at most one per project workspace, like other per-project tabs. The title bar gear opens or focuses it (the web has no shortcut).
 - **The tab belongs to its project.** It is created with the workspace's project id and keeps it for its whole life. Switching projects shows the other workspace and its own tab. Settings never move to another project, so each save is routed by the tab's own scope. This is stricter than the web, where the tab follows the active project.
 - Without a project, the tab is User only: no column labels, no overrides switch, no markers.
 - Restored tabs keep their page, inner item and scroll position.
@@ -128,7 +128,7 @@ Layer-aware pieces go in `nerve-app/src/settings/ui/`:
   - Edits merge into one pending patch and are sent with `settings.update` after a short debounce; `immediate` sends at once.
   - The server's reply replaces the draft. On error the patch stays and a notification shows.
   - `settings.updated` refreshes the draft.
-  - The nav footer shows the save state (Saving…, Saved, Error).
+  - The nav footer shows a line only when a save failed or needs a restart; saving is automatic, so it is otherwise silent (unlike the web).
 - **Agent configuration:**
   - Each scope's document comes from `agentConfiguration.get`.
   - Saves send `changes` and `resets` with the document's revision and digest.
@@ -202,8 +202,16 @@ Each milestone checks its pages against the web on the same dev slot, with and w
 - A project value set back to the user's value clears the override, and the override count updates.
 - Ported `layered.ts` and `layer-change.ts` tests pass.
 
+## Milestone 1 notes
+
+- **Width thresholds** (of the page body, in rem, so they follow the UI size): a row stacks its control below the title under 28 rem, the User and Project halves stack under 30 rem. The nav becomes a row above the page when the tab is narrower than 46 rem (the web's container query).
+- **Appearance** keeps the theme and UI size client-local. The native shell supports neither of the web's desktop options (header style, close to tray), so they are omitted.
+- **`LayerCells` and `ColumnLabels`** are not built yet; `LayerRow` draws its own column labels. They arrive with the on/off tables of milestone 2.
+- **Titles** shows the not-yet-available state until `conversationTitles.*` is exported.
+- **User settings autosave** is in place and tested, but no ported page writes `settings.update` yet.
+- **A failed write** stops the writes queued after it (the web continues).
+- **User `agent.json` trust:** General shows its waiting and declined states, as [Settings UI patterns](../ui/settings.md) requires; the web page shows only the project file's. The state comes from the attention model and `configuration.review`, because `agentConfiguration.get` reports trust for project files only.
+
 ## Open questions
 
-- **Width thresholds:** where `FieldRow` and `LayerRow` stack in a docked or narrow tab. To be decided on screen in milestone 1.
 - **Native-only Appearance choices:** whether the theme and UI size stay client-local, as now, or become daemon settings shared with the web.
-- **Desktop options:** which of the web's desktop options (tray, header style) the native shell can support.

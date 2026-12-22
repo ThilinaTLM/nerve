@@ -33,6 +33,15 @@ import { asyncBashSchema } from "../src/domains/core/async-bash.js";
 import { compactionOperationSchema } from "../src/domains/core/compaction-operation.js";
 import { modelInfoSchema } from "../src/domains/models/models.js";
 import { subscriptionUsageSchema } from "../src/domains/usage/usage.js";
+import { configurationDecidedEventSchema } from "../src/domains/configuration/events.js";
+import { configurationResourceSchema } from "../src/domains/configuration/resource.js";
+import {
+  configurationReviewSchema,
+  configurationReviewTargetSchema,
+} from "../src/domains/configuration/review.js";
+import { trustStateSchema } from "../src/domains/core/trust-state.js";
+import { settingsSchema } from "../src/domains/settings/settings.js";
+import { settingsHealthSchema } from "../src/domains/settings/settings-health.js";
 import { gitWorkspaceChangedEventSchema } from "../src/domains/git/git-workspace.js";
 import { githubPrChangedEventSchema } from "../src/domains/git/events.js";
 import {
@@ -118,6 +127,7 @@ const operations = [
   "agentConfiguration.getEffective",
   "agentConfiguration.resolveProject",
   "conversationDefaults.get",
+  "conversationDefaults.save",
   "conversation.previewAgentProfile",
   "conversation.setAgentProfile",
   "conversation.compact",
@@ -149,6 +159,7 @@ const operations = [
   "activity.retry",
   "activity.dismiss",
   "activity.clear",
+  "activity.deleteConversation",
   // Status bar: subscription usage, git branch, launches, release check
   "usage.subscription.get",
   "git.workspace.watch.sync",
@@ -221,6 +232,14 @@ const operations = [
   "launchCatalog.move",
   "project.configuration.health",
   "project.configuration.resolve",
+  // Reviews: what waits for the user, the review dialog
+  "configuration.attention",
+  "configuration.review",
+  "configuration.decide",
+  // Settings
+  "settings.get",
+  "settings.update",
+  "agentConfiguration.reload",
 ] as const satisfies readonly OperationName[];
 
 /** Notifications the native client handles, by event type. */
@@ -237,6 +256,8 @@ const notifications = [
   "conversationDefaults.changed",
 ] as const satisfies readonly (keyof typeof conversationChannelEventSchemas)[];
 
+const settingsUpdatedSchema = z.object({ settings: settingsSchema });
+
 /** Workbench-channel (`/ws/workbench`) notifications: event type to payload. */
 const workbenchNotifications: Record<string, z.ZodType> = {
   "activity.updated": activityUpdatedEventSchema,
@@ -244,6 +265,8 @@ const workbenchNotifications: Record<string, z.ZodType> = {
   "git.workspace.changed": gitWorkspaceChangedEventSchema,
   "filesystem.project.changed": filesystemProjectChangedEventSchema,
   "github.pr.changed": githubPrChangedEventSchema,
+  "configuration.decided": configurationDecidedEventSchema,
+  "settings.updated": settingsUpdatedSchema,
 };
 
 const named: Record<string, z.ZodType> = {
@@ -285,6 +308,14 @@ const named: Record<string, z.ZodType> = {
   GithubPrFileDiff: githubPrFileDiffResponseSchema,
   GithubPrSnapshot: githubPrSnapshotSchema,
   Activity: activitySchema,
+  // Trust decisions and settings
+  TrustState: trustStateSchema,
+  ConfigurationResource: configurationResourceSchema,
+  ConfigurationReviewTarget: configurationReviewTargetSchema,
+  ConfigurationReviewDetail: configurationReviewSchema,
+  Settings: settingsSchema,
+  // `GET /api/settings/health` (the bell's settings notices)
+  SettingsHealth: settingsHealthSchema,
   // `GET`/`PUT /api/filesystem/file` (the file tab)
   FilesystemFileQuery: filesystemFileQuerySchema,
   FilesystemFileResponse: filesystemFileResponseSchema,

@@ -38,16 +38,19 @@ use crate::panels::{
     SearchPanel,
 };
 use crate::project_index::ConversationsChanged;
+use crate::settings::view::{SettingsView, SettingsViewEvent};
 use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
 use crate::shell::status_bar::StatusBar;
-use crate::tabs::{DraftTab, RequestPreviewTab, Tab, TabKey};
+use crate::tabs::{DraftTab, RequestPreviewTab, SettingsTab, Tab, TabKey};
+use crate::views::attention::ReviewMarker;
 use crate::views::composer::Composer;
 use crate::views::launchpad::Launchpad;
 use crate::views::notifications::Notifications;
 use crate::views::pull_request::PullRequestPane;
 use crate::views::request_preview::RequestPreviewPane;
+use crate::views::review::ReviewDialog;
 use crate::views::transcript::TranscriptView;
 
 mod links;
@@ -139,6 +142,11 @@ pub struct Workspace {
     preview_panes: HashMap<String, Entity<RequestPreviewPane>>,
     /// Comparison tabs and file Changes (`links`).
     links: links::Links,
+    /// The open Settings tabs of every project, by tab id: a view keeps its
+    /// drafts and pending saves while another project is shown.
+    settings_views: HashMap<String, Entity<SettingsView>>,
+    /// The Settings tab last given the focus.
+    settings_focused: Option<String>,
     /// The rename popover of a conversation tab, when open.
     tab_rename: Option<tab_menu::TabRename>,
     /// Scroll of the tab strip, and the tab last scrolled into view.
@@ -161,6 +169,9 @@ pub struct Workspace {
     /// The projects picker's search text (for the "Open <path>" row).
     pub(super) project_query: String,
     pub(super) notifications: Entity<Notifications>,
+    /// The one review dialog, opened by `HubEvent::OpenReview`.
+    review: Entity<ReviewDialog>,
+    review_marker: Entity<ReviewMarker>,
     status_bar: Entity<StatusBar>,
     title_bar: Entity<Region<Self>>,
     tab_strip: Entity<Region<Self>>,
@@ -204,6 +215,11 @@ impl Workspace {
                 HubEvent::CloseGuard(keys) => {
                     this.ask_close(keys.clone(), Closing::Tabs, window, cx)
                 }
+                HubEvent::OpenReview { targets, start } => {
+                    let (targets, start) = (targets.clone(), *start);
+                    this.review
+                        .update(cx, |review, cx| review.open(targets, start, window, cx))
+                }
                 _ => {}
             },
         )
@@ -218,6 +234,10 @@ impl Workspace {
             cx.observe_window_activation(window, |this, window, cx| {
                 if !window.is_window_active() {
                     this.window_blurred(window, cx);
+                } else {
+                    // Files change without an event (an editor, a pull).
+                    let attention = this.hub.read(cx).attention.clone();
+                    attention.update(cx, |attention, cx| attention.refresh_soon(cx));
                 }
             })
             .detach();
@@ -253,6 +273,8 @@ impl Workspace {
         };
         let projects_picker = Self::new_projects_picker(window, cx);
         let notifications = cx.new(|cx| Notifications::new(hub.clone(), cx));
+        let review = cx.new(|cx| ReviewDialog::new(hub.clone(), cx));
+        let review_marker = cx.new(|cx| ReviewMarker::new(hub.clone(), cx));
         let status_bar = {
             let (hub, workspace) = (hub.clone(), cx.weak_entity());
             cx.new(|cx| StatusBar::new(hub, workspace, cx))
@@ -286,6 +308,8 @@ impl Workspace {
             pr_panes: HashMap::new(),
             preview_panes: HashMap::new(),
             links: links::Links::default(),
+            settings_views: HashMap::new(),
+            settings_focused: None,
             tab_rename: None,
             tab_scroll: ScrollHandle::new(),
             revealed_tab: Default::default(),
@@ -300,6 +324,8 @@ impl Workspace {
             projects_open: false,
             project_query: String::new(),
             notifications,
+            review,
+            review_marker,
             status_bar,
             title_bar: Region::new("TitleBar", Self::title_bar, cx),
             tab_strip: Region::new("TabStrip", Self::tab_bar, cx),
@@ -339,6 +365,7 @@ impl Workspace {
         self.sync_compare_panes(cx);
         self.sync_pr_panes(cx);
         self.sync_preview_panes(window, cx);
+        self.sync_settings_views(window, cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
             .hub
@@ -348,6 +375,45 @@ impl Workspace {
             .map(|view| view.read(cx).latest());
         self.composer
             .update(cx, |composer, cx| composer.set_latest(latest, cx));
+    }
+
+    /// One view per Settings tab, created when first shown and dropped with
+    /// its tab. A tab gets the focus when it is shown, so Escape reaches it.
+    fn sync_settings_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hub = self.hub.clone();
+        let (open, active) = {
+            let tabs = hub.read(cx).tabs(cx);
+            let open: Vec<String> = tabs.all_settings().map(SettingsTab::id).collect();
+            let active = match tabs.active() {
+                Some(TabKey::Settings(id)) => Some(id.clone()),
+                _ => None,
+            };
+            (open, active)
+        };
+        self.settings_views.retain(|id, _| open.contains(id));
+        if let Some(id) = &active
+            && !self.settings_views.contains_key(id)
+        {
+            let view = cx.new(|cx| SettingsView::new(hub, id.clone(), window, cx));
+            cx.subscribe_in(&view, window, |this, _, event, window, cx| match event {
+                SettingsViewEvent::SetRemSize(size) => this.set_rem_size(*size, window, cx),
+            })
+            .detach();
+            self.settings_views.insert(id.clone(), view);
+        }
+        if active != self.settings_focused {
+            if let Some(view) = active.as_ref().and_then(|id| self.settings_views.get(id)) {
+                window.focus(&view.focus_handle(cx), cx);
+            }
+            self.settings_focused = active;
+        }
+    }
+
+    fn active_settings(&self, cx: &App) -> Option<Entity<SettingsView>> {
+        match self.hub.read(cx).tabs(cx).active()? {
+            TabKey::Settings(id) => self.settings_views.get(id).cloned(),
+            _ => None,
+        }
     }
 
     /// One output pane per open launch tab; only the active tab's keeps its
@@ -783,6 +849,12 @@ impl Workspace {
             Some(d) => (current + d).clamp(MIN_REM_SIZE, MAX_REM_SIZE),
             None => DEFAULT_REM_SIZE,
         };
+        self.set_rem_size(next, window, cx);
+    }
+
+    /// The UI size, from zooming or the Appearance page.
+    fn set_rem_size(&mut self, size: f32, window: &mut Window, cx: &mut Context<Self>) {
+        let next = size.clamp(MIN_REM_SIZE, MAX_REM_SIZE);
         window.set_rem_size(px(next));
         // Cached views do not see the size change.
         window.refresh();
@@ -1202,6 +1274,16 @@ impl Workspace {
                         toggle,
                     }
                 }
+                Tab::Settings(_) => CentreTab {
+                    key: tab.key(),
+                    title: "Settings".into(),
+                    indicator: Indicator::Idle,
+                    tooltip: None,
+                    unsaved: false,
+                    icon: Some(IconName::Settings),
+                    glyph: None,
+                    toggle: None,
+                },
                 Tab::RequestPreview(_) => CentreTab {
                     key: tab.key(),
                     title: "Next request".into(),
@@ -1519,6 +1601,10 @@ impl Workspace {
                     Some(pane) => pane.update(cx, |p, cx| p.focus(window, cx)),
                     None => window.focus(&this.composer.focus_handle(cx), cx),
                 },
+                key @ TabKey::Settings(_) => match this.settings_views.get(key.id()) {
+                    Some(view) => window.focus(&view.focus_handle(cx), cx),
+                    None => window.focus(&this.composer.focus_handle(cx), cx),
+                },
                 key @ TabKey::RequestPreview(_) => match this.preview_panes.get(key.id()) {
                     Some(pane) => {
                         let handle = pane.read(cx).focus_handle(cx);
@@ -1643,7 +1729,17 @@ impl Workspace {
             .active_request_preview()
             .and_then(|tab| self.preview_panes.get(&tab.id()).cloned());
         let on_preview = hub.tabs(cx).active_request_preview().is_some();
-        let content = if let Some(pane) = file {
+        let settings = self.active_settings(cx);
+        let on_settings = matches!(hub.tabs(cx).active(), Some(TabKey::Settings(_)));
+        let content = if let Some(view) = settings {
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(cached_fill(view, window))
+                .into_any_element()
+        } else if on_settings {
+            div().flex_1().into_any_element()
+        } else if let Some(pane) = file {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if on_file {
             div().flex_1().into_any_element()
@@ -1702,7 +1798,8 @@ impl Workspace {
             && !on_pull_request
             && !on_file
             && !on_compare
-            && !on_preview;
+            && !on_preview
+            && !on_settings;
         v_flex().flex_1().min_w_0().h_full().child(
             v_flex()
                 .flex_1()
@@ -1716,7 +1813,23 @@ impl Workspace {
                         .flex_none(),
                     window,
                 ))
-                .child(content)
+                .child(
+                    v_flex()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .child(content)
+                        // Over the top of a conversation or a draft.
+                        .when(show_composer, |el| {
+                            el.child(div().absolute().top_0().left_0().right_0().child(
+                                cached_view(
+                                    self.review_marker.clone(),
+                                    StyleRefinement::default().w_full().h(rems(3.5)),
+                                    window,
+                                ),
+                            ))
+                        }),
+                )
                 .when(show_composer, |el| el.child(self.composer.clone())),
         )
     }
@@ -2013,8 +2126,12 @@ impl Render for Workspace {
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
             .on_action(cx.listener(|this, _: &Dismiss, _, cx| {
-                if this.menu.is_none() && this.drawer.take().is_some() {
-                    cx.notify();
+                if this.menu.is_none() {
+                    if this.drawer.take().is_some() {
+                        cx.notify();
+                    } else if let Some(view) = this.active_settings(cx) {
+                        view.update(cx, |view, cx| view.back(cx));
+                    }
                 }
                 this.close_menu(cx)
             }))

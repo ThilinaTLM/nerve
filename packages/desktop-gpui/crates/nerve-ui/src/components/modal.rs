@@ -236,6 +236,7 @@ pub struct DialogShell {
     /// Header buttons before Close.
     actions: Vec<AnyElement>,
     size: DialogSize,
+    close_label: SharedString,
     body: Vec<AnyElement>,
     footer: Vec<AnyElement>,
 }
@@ -255,6 +256,7 @@ impl DialogShell {
             adornment: None,
             actions: Vec::new(),
             size: DialogSize::default(),
+            close_label: "Close dialog".into(),
             body: Vec::new(),
             footer: Vec::new(),
         }
@@ -280,6 +282,13 @@ impl DialogShell {
     /// A header button, placed before Close (in reading order).
     pub fn header_action(mut self, element: impl IntoElement) -> Self {
         self.actions.push(element.into_any_element());
+        self
+    }
+
+    /// The name of the header's close button, when "Close dialog" is too
+    /// general.
+    pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.close_label = label.into();
         self
     }
 
@@ -375,7 +384,7 @@ impl RenderOnce for DialogShell {
                     )
                     .children(self.actions)
                     .child(
-                        IconButton::new("dialog-close", IconName::X, "Close dialog")
+                        IconButton::new("dialog-close", IconName::X, self.close_label)
                             .size(ControlSize::Small)
                             .on_click(|_, window, cx| ModalLayer::close(window, cx)),
                     ),

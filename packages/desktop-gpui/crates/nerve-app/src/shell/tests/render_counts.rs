@@ -6,6 +6,7 @@ use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext};
 use nerve_client::contracts::ConversationLiveNotice;
 use nerve_client::{Client, ClientEvent, DaemonTarget};
+use nerve_ui::components::ModalLayer;
 use nerve_ui::{Theme, ThemeId};
 use serde_json::json;
 
@@ -197,4 +198,70 @@ fn a_redraw_elsewhere_leaves_the_panels_alone(cx: &mut TestAppContext) {
         renders,
         BTreeMap::from([("Notifications", 1), ("TitleBar", 1), ("Workspace", 1)])
     );
+}
+
+/// The Settings tab is cached: what happens in conversations leaves it alone.
+#[gpui::test]
+fn an_open_settings_tab_ignores_conversation_changes(cx: &mut TestAppContext) {
+    let mut harness = Harness::open(cx);
+    let hub = harness
+        .workspace
+        .read_with(harness.cx, |w, _| w.hub.clone());
+    hub.update(harness.cx, |s, cx| {
+        s.select_project("proj_1".into(), cx);
+        s.open_settings(crate::settings_target::SettingsTarget::page("general"), cx);
+    });
+    let renders = harness.settle();
+    assert!(renders.contains_key("SettingsView"), "{renders:?}");
+    let renders = harness.notice("conversation.changed", changed("One"));
+    assert!(!renders.contains_key("SettingsView"), "{renders:?}");
+    let renders = harness.notice("conversation.changed", changed("One"));
+    assert!(renders.is_empty(), "{renders:?}");
+}
+
+/// What waits shows in the title bar without drawing the panels beside it.
+#[gpui::test]
+fn a_waiting_conversation_renders_the_island_and_not_the_panels(cx: &mut TestAppContext) {
+    let mut harness = Harness::open(cx);
+    let hub = harness
+        .workspace
+        .read_with(harness.cx, |w, _| w.hub.clone());
+    hub.update(harness.cx, |s, cx| s.select_project("proj_1".into(), cx));
+    harness.notice("conversation.changed", changed("One"));
+    let mut waiting = changed("One");
+    waiting["summary"]["status"] = json!("waiting");
+    waiting["summary"]["pendingInput"] = json!({
+        "kind": "user_input", "conversationId": "conv_1", "conversationTitle": "One",
+        "toolCallId": "tool_1",
+    });
+    let renders = harness.notice("conversation.changed", waiting.clone());
+    assert!(renders.contains_key("AttentionIsland"), "{renders:?}");
+    for view in ["GitPanel", "Launchpad", "ReviewMarker"] {
+        assert!(!renders.contains_key(view), "{view}: {renders:?}");
+    }
+    let renders = harness.notice("conversation.changed", waiting.clone());
+    assert!(renders.is_empty(), "{renders:?}");
+    // A change elsewhere leaves the marker alone.
+    let mut other = changed("Other");
+    other["summary"]["id"] = json!("conv_2");
+    let renders = harness.notice("conversation.changed", other);
+    assert!(!renders.contains_key("ReviewMarker"), "{renders:?}");
+}
+
+/// Opening goes through the workspace and the modal layer, which both reach
+/// back into the dialog.
+#[gpui::test]
+fn a_review_dialog_opens_and_closes(cx: &mut TestAppContext) {
+    let mut harness = Harness::open(cx);
+    let hub = harness
+        .workspace
+        .read_with(harness.cx, |w, _| w.hub.clone());
+    let target = serde_json::from_value(json!({"kind": "skill", "scope": "user", "id": "a"}))
+        .expect("a valid target");
+    hub.update(harness.cx, |s, cx| s.open_review(vec![target], 0, cx));
+    let renders = harness.settle();
+    assert!(renders.contains_key("ReviewDialog"), "{renders:?}");
+    harness.cx.update(ModalLayer::close);
+    let renders = harness.settle();
+    assert!(!renders.contains_key("ReviewDialog"), "{renders:?}");
 }

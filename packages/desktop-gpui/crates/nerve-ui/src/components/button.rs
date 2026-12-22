@@ -414,6 +414,7 @@ pub struct Button {
     label: SharedString,
     icon: Option<IconName>,
     trailing_icon: Option<IconName>,
+    spread: bool,
 }
 
 impl Button {
@@ -424,6 +425,7 @@ impl Button {
             label,
             icon: None,
             trailing_icon: None,
+            spread: false,
         }
     }
 
@@ -463,6 +465,14 @@ impl Button {
         self
     }
 
+    /// Full width with the label at the start and the trailing icon at the
+    /// end, as a select trigger.
+    pub fn spread(mut self) -> Self {
+        self.base = self.base.full_width();
+        self.spread = true;
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -485,6 +495,7 @@ impl RenderOnce for Button {
             .when_some(self.icon, |el, icon| el.child(icon_color(icon)))
             .child(
                 div()
+                    .when(self.spread, |el| el.flex_1().min_w_0().truncate())
                     .when(solid, |el| el.font_weight(FontWeight::MEDIUM))
                     .child(self.label),
             )

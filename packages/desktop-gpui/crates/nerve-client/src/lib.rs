@@ -19,9 +19,9 @@ pub use http::{
     ATTACHMENT_MAX_BYTES, ByteRange, HttpError, Lifecycle, LifecycleFailure, LifecycleProgress,
     LifecycleState, MediaRequest, MediaResponse, PROJECT_UPLOAD_MAX_FILE_BYTES,
     PROJECT_UPLOAD_MAX_FILES, PROJECT_UPLOAD_MAX_TOTAL_BYTES, ProjectUploadFile, SaveError,
-    TranscriptionError, file_content, get_asset, get_lifecycle, get_project_icon, get_status,
-    media, media_range, retry_lifecycle, save_file, transcribe, upload_attachment,
-    upload_project_files,
+    TranscriptionError, file_content, get_asset, get_lifecycle, get_project_icon,
+    get_settings_health, get_status, media, media_range, resolve_settings_health, retry_lifecycle,
+    save_file, transcribe, upload_attachment, upload_project_files,
 };
 pub use nerve_contracts as contracts;
 pub use supervisor::{DaemonState, MAX_RESTART_ATTEMPTS, Supervisor};

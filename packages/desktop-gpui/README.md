@@ -67,6 +67,11 @@ Each change re-renders only the views that show it. The rules for new code are i
 | `Conversation` (per open tab)    | Status, queue, sub-agents, commands, compaction                          |
 | `TranscriptModel` (per open tab) | Transcript, streaming drafts, activity time; changes many times a second |
 | `SendState`                      | Sends and forks in flight, the last failed command                       |
+| `Attention`                      | Configuration that waits for review or does not work                     |
+| `Inbox`                          | Daemon activities and local notices                                      |
+| `IslandModel`                    | The attention island's phase and rows                                    |
+| `GeneralState` (per tab)         | General's values and pending saves, in its own scope                     |
+| `SettingsStore`                  | User settings draft and autosave                                         |
 | `BackgroundCommands`             | Commands by id, for their output tabs                                    |
 
 **Views.** `Workspace` only lays out regions: title bar, tab strip, side panels, transcript, status bar, and the composer's header, editor and toolbar. Each is a cached view that observes the models it shows. The file, diff, pull request and log panes in the centre are not cached: they animate, and caching them gains little.

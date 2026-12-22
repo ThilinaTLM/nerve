@@ -323,6 +323,48 @@ pub fn retry_lifecycle(target: &DaemonTarget) -> Result<()> {
     Ok(())
 }
 
+/// The settings files that are invalid (`GET /api/settings/health`).
+pub fn get_settings_health(target: &DaemonTarget) -> Result<nerve_contracts::SettingsHealth> {
+    let token = target.read_token()?;
+    let response = agent(STATUS_TIMEOUT)
+        .get(url(target, "/settings/health")?)
+        .header("authorization", format!("Bearer {token}"))
+        .call()
+        .context("fetching settings health")?;
+    settings_health(response)
+}
+
+/// Reloads an invalid settings file, or resets it to defaults
+/// (`POST /api/settings/health/resolve`); returns what is still invalid.
+pub fn resolve_settings_health(
+    target: &DaemonTarget,
+    id: &str,
+    reset: bool,
+) -> Result<nerve_contracts::SettingsHealth> {
+    let token = target.read_token()?;
+    let body = serde_json::json!({ "id": id, "action": if reset { "reset" } else { "reload" } });
+    let response = agent(STATUS_TIMEOUT)
+        .post(url(target, "/settings/health/resolve")?)
+        .header("authorization", format!("Bearer {token}"))
+        .content_type("application/json")
+        .send(body.to_string().as_bytes())
+        .context("repairing settings")?;
+    settings_health(response)
+}
+
+fn settings_health(
+    mut response: ureq::http::Response<ureq::Body>,
+) -> Result<nerve_contracts::SettingsHealth> {
+    let status = response.status();
+    let text = response.body_mut().read_to_string()?;
+    if !status.is_success() {
+        return Err(
+            HttpError::from_response(status.as_u16(), &text, "settings health failed").into(),
+        );
+    }
+    Ok(serde_json::from_str(&text)?)
+}
+
 // ---------- project files ----------
 
 const FILE_TIMEOUT: Duration = Duration::from_secs(30);

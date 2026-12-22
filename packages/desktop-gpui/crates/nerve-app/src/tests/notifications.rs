@@ -42,6 +42,7 @@ fn items(
         project_names: &names,
         active_project_id: Some("proj_1"),
         read_ids: &read,
+        unseen: &HashSet::new(),
     })
 }
 
@@ -192,4 +193,35 @@ fn a_repeated_local_notice_is_found_not_stacked() {
     let held = vec![(1, notice("a"), 10), (2, notice("b"), 20)];
     assert_eq!(duplicate_of(&held, &notice("b")), Some(1));
     assert_eq!(duplicate_of(&held, &notice("c")), None);
+}
+
+#[test]
+fn settled_work_folds_to_one_line_and_settings_links_offer_them() {
+    let activities = [
+        activity("done", "succeeded", json!({})),
+        activity("off", "failed", json!({"settingsPage": "providers"})),
+    ];
+    let items = items(&activities, &[], &[]);
+    let done = items.iter().find(|i| i.id == "done").unwrap();
+    assert!(done.is_compact());
+    let off = items.iter().find(|i| i.id == "off").unwrap();
+    assert_eq!(off.action, Some(Action::Settings));
+    assert_eq!(off.rank(), 0);
+}
+
+#[test]
+fn unreadable_conversations_group_by_project_and_share_their_error() {
+    let entry = |id: &str, project: &str, error: &str| json!({"id": id, "projectId": project, "projectName": project, "title": id, "error": error});
+    let activities = [activity(
+        "u",
+        "failed",
+        json!({"unreadableConversations": [
+            entry("a", "one", "bad"), entry("b", "two", "bad"), entry("c", "three", "bad"),
+        ]}),
+    )];
+    let items = items(&activities, &[], &[]);
+    assert_eq!(items[0].source, Source::Conversations);
+    assert_eq!(items[0].context, "one, two +1 more");
+    assert_eq!(items[0].detail.as_deref(), Some("bad"));
+    assert_eq!(items[0].rank(), 0);
 }

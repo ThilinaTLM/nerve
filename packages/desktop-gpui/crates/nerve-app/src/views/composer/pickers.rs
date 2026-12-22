@@ -3,16 +3,15 @@
 //! [`ComposerState`] for the current target; changes go back through it.
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
-    Subscription, WeakEntity, Window, div, prelude::FluentBuilder, rems,
+    AnyElement, AppContext, Context, Entity, IntoElement, SharedString, Subscription, WeakEntity,
+    Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_ui::prelude::*;
 
 use super::{Composer, Panel};
-use crate::composer::settings::{
-    ModelRef, ThinkingLevel, escape, provider_display_name, skill_kind,
-};
+use crate::composer::settings::{ModelRef, ThinkingLevel, escape, skill_kind};
 use crate::composer::state::{AgentView, ComposerState, Target};
+use crate::views::model_picker::{model_name, model_of, model_sections, reasoning_footer};
 
 pub(super) struct Pickers {
     profile: Entity<Picker>,
@@ -47,7 +46,7 @@ impl Pickers {
                     .width(rems(20.))
                     .max_list_height(rems(20.))
                     .empty_text("No models are configured")
-                    .footer(move |_, cx| reasoning_footer(&footer_composer, cx))
+                    .footer(move |_, cx| composer_reasoning(&footer_composer, cx))
             }),
             permission: cx.new(|cx| {
                 let composer = composer.clone();
@@ -158,7 +157,7 @@ fn reset_action(
 }
 
 /// The reasoning-level control under the model list, for the selected model.
-fn reasoning_footer(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyElement {
+fn composer_reasoning(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyElement {
     let Some(this) = composer.upgrade() else {
         return div().into_any_element();
     };
@@ -190,49 +189,21 @@ fn reasoning_footer(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyE
     if levels.len() <= 1 {
         return div().into_any_element();
     }
-    let locked = view.resolution.locked_by("/reasoningLevel");
-    let current = view.resolution.reasoning();
     let weak = composer.clone();
-    v_flex()
-        .gap_1()
-        .px_0p5()
-        .pb_0p5()
-        .child(
-            h_flex()
-                .gap_1()
-                .px_1p5()
-                .when(locked.is_some(), |el| {
-                    el.child(Icon::new(IconName::Lock).size(IconSize::XSmall))
-                })
-                .child(
-                    Label::new(match &locked {
-                        Some(profile) => format!("Reasoning · {model_label} · locked by {profile}"),
-                        None => format!("Reasoning · {model_label}"),
-                    })
-                    .color(TextColor::Muted)
-                    .truncate(),
-                ),
-        )
-        .child(
-            SegmentedControl::new("reasoning-level", "Reasoning level")
-                .chips()
-                .size(ControlSize::Small)
-                .options(levels.iter().map(|level| {
-                    SegmentOption::new(level.key(), level.label()).disabled(locked.is_some())
-                }))
-                .selected(Some(current.key()))
-                .on_select(move |id, _, cx| {
-                    let Some(level) = ThinkingLevel::from_key(id) else {
-                        return;
-                    };
-                    let target = target.clone();
-                    let _ = weak.update(cx, |this, cx| {
-                        this.state
-                            .update(cx, |s, cx| s.set_reasoning(&target, level, cx))
-                    });
-                }),
-        )
-        .into_any_element()
+    reasoning_footer(
+        &levels,
+        view.resolution.reasoning(),
+        &model_label,
+        view.resolution.locked_by("/reasoningLevel").as_deref(),
+        move |level, _, cx| {
+            let target = target.clone();
+            let _ = weak.update(cx, |this, cx| {
+                this.state
+                    .update(cx, |s, cx| s.set_reasoning(&target, level, cx))
+            });
+        },
+    )
+    .into_any_element()
 }
 
 /// The web composer's glyphs (`composer-icons.ts`).
@@ -253,27 +224,6 @@ pub(super) fn permission_icon(id: &str) -> IconName {
         "planning" => IconName::ShieldEllipsis,
         _ => IconName::ShieldCog,
     }
-}
-
-/// A model's display name: the provider is the section title, so `label`
-/// (which repeats it) is the fallback.
-fn model_name(m: &nerve_client::contracts::ModelInfo) -> String {
-    if m.name.is_empty() {
-        m.label.clone()
-    } else {
-        m.name.clone()
-    }
-}
-
-/// A context window as the web shows it: `1M`, `200K`.
-pub(super) fn compact_tokens(tokens: u64) -> String {
-    let (value, unit) = match tokens {
-        t if t >= 1_000_000 => (t as f64 / 1_000_000.0, "M"),
-        t if t >= 1_000 => (t as f64 / 1_000.0, "K"),
-        t => return t.to_string(),
-    };
-    let text = format!("{value:.1}");
-    format!("{}{unit}", text.trim_end_matches(".0"))
 }
 
 /// Profile groups (`composer-profile-items.ts`).
@@ -371,41 +321,11 @@ impl Composer {
                     .collect();
                 sections(items)
             }
-            Panel::Model => {
-                let current = view.resolution.model();
-                let locked = view.resolution.locked_by("/model");
-                let mut providers: Vec<(String, Vec<PickerItem>)> = Vec::new();
-                for m in state.models(Some(&project)) {
-                    let key = format!("{}/{}", m.provider, m.model_id);
-                    let checked = current
-                        .as_ref()
-                        .is_some_and(|c| c.provider == m.provider && c.model_id == m.model_id);
-                    let images = m.input.iter().any(|i| i.to_string() == "image");
-                    let item = PickerItem::new(key, model_name(m))
-                        .icon(provider_icon(&m.provider, &m.model_id))
-                        .keyword(m.model_id.clone())
-                        .trailing(compact_tokens(m.context_window))
-                        .badges(vec![
-                            images.then_some((IconName::Image, TextColor::Status(Tone::Info))),
-                            m.reasoning.then_some((IconName::Brain, TextColor::Accent)),
-                        ])
-                        .checked(checked)
-                        .disabled(locked.as_ref().map(|p| format!("Locked by {p}")));
-                    match providers.iter_mut().find(|(p, _)| *p == m.provider) {
-                        Some((_, list)) => list.push(item),
-                        None => providers.push((m.provider.clone(), vec![item])),
-                    }
-                }
-                let mut providers: Vec<_> = providers
-                    .into_iter()
-                    .map(|(provider, items)| (provider_display_name(&provider), items))
-                    .collect();
-                providers.sort_by(|a, b| a.0.cmp(&b.0));
-                providers
-                    .into_iter()
-                    .map(|(provider, items)| PickerSection::new(Some(provider), items))
-                    .collect()
-            }
+            Panel::Model => model_sections(
+                &state.models(Some(&project)),
+                view.resolution.model().as_ref(),
+                view.resolution.locked_by("/model").as_deref(),
+            ),
             Panel::Permission => {
                 let current = view.resolution.permission();
                 let locked = view.resolution.locked_by("/permissionRuleSetId");
@@ -552,15 +472,11 @@ impl Composer {
         self.state.update(cx, |s, cx| match panel {
             Panel::Profile => s.set_profile(target, id, cx),
             Panel::Model => {
-                if let Some((provider, model_id)) = id.split_once('/') {
+                if let Some(model) = model_of(id) {
                     let level = s
                         .view(target)
                         .map(|v| v.resolution.reasoning())
                         .unwrap_or(ThinkingLevel::Off);
-                    let model = ModelRef {
-                        provider: provider.to_string(),
-                        model_id: model_id.to_string(),
-                    };
                     s.set_model(target, model, level, cx);
                 }
             }
