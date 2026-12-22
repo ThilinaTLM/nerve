@@ -84,3 +84,7 @@ rodio = { version = "=0.23.0", default-features = false, features = [
 ] }
 # Random relay paths.
 getrandom = "0.3"
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+nerve-ui = { path = "../nerve-ui", features = ["render-count"] }

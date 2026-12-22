@@ -134,6 +134,13 @@ impl Client {
         (Client { commands }, event_rx)
     }
 
+    /// A client without a connection: every call fails with
+    /// [`ClientError::NotConnected`]. For tests that feed events themselves.
+    pub fn offline() -> Client {
+        let (commands, _) = mpsc::unbounded_channel();
+        Client { commands }
+    }
+
     /// Calls an operation and decodes its typed result.
     pub async fn request<O: Operation>(
         &self,

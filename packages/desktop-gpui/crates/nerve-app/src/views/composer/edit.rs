@@ -68,8 +68,8 @@ impl Composer {
         if text.is_empty() || !self.controls(cx).send {
             return true;
         }
-        let sent = self.store.update(cx, |store, cx| {
-            store.submit_edit(
+        let sent = self.hub.update(cx, |hub, cx| {
+            hub.submit_edit(
                 edit.conversation_id.clone(),
                 edit.previous_event_id.clone(),
                 text,

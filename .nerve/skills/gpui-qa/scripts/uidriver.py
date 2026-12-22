@@ -429,7 +429,7 @@ class Session:
     @classmethod
     def start(cls, home: str | Path, size=(1280, 800), theme: str = "nerve-dark", scale: float = 1.0,
               name: str = "default", binary: Path = DEFAULT_BINARY, extra_args=(),
-              perf: bool = False) -> "Session":
+              perf: bool = False, a11y: bool = True) -> "Session":
         """`home` is the Nerve home of a running daemon (`data/storage-N` for
         `pnpm dev --slot N`); the app connects to it over loopback."""
         if sys.platform != "linux":
@@ -475,7 +475,7 @@ class Session:
         args = [str(binary), "--home", str(daemon_home), "--attach", "--size", f"{size[0]}x{size[1]}", "--theme", theme]
         args += list(extra_args)
         info = {"home": str(tmp), "daemon_home": str(daemon_home), "theme": theme, "env": env, "pids": pids,
-                "scale": scale, "binary": str(binary), "args": args,
+                "scale": scale, "binary": str(binary), "args": args, "a11y": a11y,
                 **({"perf": {"file": str(perf_file), "offset": 0, "at": time.time()}} if perf_file else {})}
         session = cls(name, info)
         try:
@@ -502,7 +502,8 @@ class Session:
         # an inactive window at 30 fps, which halves animation frame rates.
         self.focus_window()
         try:
-            _wait(lambda: self._atspi_app() is not None, 15, "the accessibility tree")
+            if self.a11y:
+                _wait(lambda: self._atspi_app() is not None, 15, "the accessibility tree")
         except DriverError as error:
             log = home / "app.log"
             tail = log.read_text(errors="replace")[-1500:] if log.exists() else ""
@@ -560,6 +561,8 @@ class Session:
 
         env["AT_SPI_BUS_ADDRESS"] = _wait(a11y_address, 10, "the accessibility bus")
         spawn("atspi_registry", [_find_atspi("at-spi2-registryd"), "--use-gnome-session=false"])
+        if not self.a11y:
+            return
         # AccessKit activates when the bus reports accessibility as enabled.
         subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
                         "--method", "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled",
@@ -655,6 +658,10 @@ class Session:
         vals = dict(line.split("=", 1) for line in out.split() if "=" in line)
         return int(vals["WIDTH"]), int(vals["HEIGHT"])
 
+    @property
+    def a11y(self) -> bool:
+        return self.info.get("a11y", True)
+
     def _atspi_mod(self):
         if self._atspi is None:
             # Atspi binds to the buses named in the environment at first use.
@@ -695,6 +702,9 @@ class Session:
         return None
 
     def _raw_tree(self) -> dict:
+        if not self.a11y:
+            raise DriverError("this session runs with --no-a11y: it has no accessibility tree; "
+                              "act on X,Y targets and check with `shot`")
         Atspi = self._atspi_mod()
         app = self._atspi_app()
         if app is None:
@@ -815,7 +825,7 @@ class Session:
             return False
 
         start = time.monotonic()
-        if not stable(lambda: self.snapshot().signature(), start + timeout):
+        if self.a11y and not stable(lambda: self.snapshot().signature(), start + timeout):
             return "unsettled"
         if not pixels:
             return "settled"
@@ -1213,6 +1223,8 @@ def main(argv=None) -> int:
     p.add_argument("--binary", type=Path, help=f"app binary (default {DEFAULT_BINARY.relative_to(ROOT)}, "
                    f"or {PERF_BINARY.relative_to(ROOT)} with --perf)")
     p.add_argument("--perf", action="store_true", help="record the app's performance trace (needs the perf build)")
+    p.add_argument("--no-a11y", action="store_true", help="leave accessibility off, as for most users: views are "
+                   "cached, but only X,Y targets and `shot` work")
     sub.add_parser("stop", help="stop the session and delete its temporary home")
     sub.add_parser("status", help="show the session")
     sub.add_parser("windows", help="list the app's windows; * marks the active one")
@@ -1300,7 +1312,8 @@ def main(argv=None) -> int:
             home = args.home if args.home else ROOT / "data" / f"storage-{args.slot}"
             theme = "nerve-light" if args.light else args.theme
             binary = args.binary or (PERF_BINARY if args.perf else DEFAULT_BINARY)
-            s = Session.start(home, size, theme, args.scale, args.session, binary, perf=args.perf)
+            s = Session.start(home, size, theme, args.scale, args.session, binary, perf=args.perf,
+                              a11y=not args.no_a11y)
             w, h = s.geometry()
             _emit(args, {"session": args.session, "display": s.env["DISPLAY"], "window": s.window, "size": [w, h]},
                   f"session {args.session}: {s.info['daemon_home']} {theme} {w}x{h} on private display {s.env['DISPLAY']}"

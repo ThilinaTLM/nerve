@@ -25,8 +25,8 @@ use super::presentation::interactive::{
     plan_summary,
 };
 use super::presentation::paths::basename;
+use crate::hub::InteractionOutcome;
 use crate::markdown::MarkdownDoc;
-use crate::store::InteractionOutcome;
 use crate::transcript::rows::{ToolRow, ToolStatus};
 
 /// What the card shows for a plan_present call.

@@ -82,7 +82,7 @@ impl PromptEditor {
 
     /// Mentions the project files dragged here from the Files panel.
     fn mention_dropped(&mut self, items: &DraggedTreeItems<FilePath>, cx: &mut Context<Self>) {
-        let files = self.store.read(cx).files.clone();
+        let files = self.hub.read(cx).files.clone();
         let mentions: Vec<(String, bool)> = items
             .items
             .iter()
@@ -137,7 +137,7 @@ impl PromptEditor {
         bytes: Vec<u8>,
         cx: &mut Context<Self>,
     ) {
-        let daemon = self.store.read(cx).daemon.clone();
+        let daemon = self.hub.read(cx).daemon.clone();
         self.uploading += 1;
         cx.notify();
         let task = cx.background_executor().spawn(async move {

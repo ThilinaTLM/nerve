@@ -432,12 +432,8 @@ fn deltas_touch_only_the_tail() {
     let after: Vec<u64> = transcript.rows()[..21].iter().map(|r| r.version).collect();
     assert_eq!(after, versions);
 
-    let (changes, live_only) = transcript.take_changes();
-    assert_eq!(changes.len(), 51);
-    assert!(live_only);
-    // A stored event is not a live change.
-    transcript.append(user("evt_22", 22, Some(&previous), "next"));
-    assert!(!transcript.take_changes().1);
+    assert_eq!(transcript.take_changes().len(), 51);
+    assert!(!transcript.has_changes());
 }
 
 #[test]

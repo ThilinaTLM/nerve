@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 use super::settings::{
     ModelRef, Resolution, ThinkingLevel, escape, override_paths, remove_pointer, set_pointer,
 };
-use crate::store::{Store, StoreEvent};
+use crate::hub::{Hub, HubEvent};
 use crate::tabs::DraftId;
 
 pub type Suggestion = PromptSuggestionListForProjectResultSuggestionsItem;
@@ -177,7 +177,7 @@ pub enum ComposerStateEvent {
 }
 
 pub struct ComposerState {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     models: Vec<ModelInfo>,
     configured_providers: Option<HashSet<String>>,
     pub rule_sets: Vec<RuleSet>,
@@ -196,9 +196,9 @@ pub struct ComposerState {
 impl EventEmitter<ComposerStateEvent> for ComposerState {}
 
 impl ComposerState {
-    pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        let subscriptions = vec![cx.subscribe(&store, |this, _, event, cx| match event {
-            StoreEvent::Connected => {
+    pub fn new(hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
+        let subscriptions = vec![cx.subscribe(&hub, |this, _, event, cx| match event {
+            HubEvent::Connected => {
                 this.conversations.clear();
                 for draft in this.drafts.values_mut() {
                     draft.view = None;
@@ -212,13 +212,10 @@ impl ComposerState {
                 }
                 cx.notify();
             }
-            StoreEvent::WorkbenchConnected => this.load_workbench(cx),
-            StoreEvent::DraftClosed(id) => this.forget_draft(id, cx),
-            StoreEvent::DraftSent { .. }
-            | StoreEvent::FileOpened { .. }
-            | StoreEvent::AsyncBashChanged { .. }
-            | StoreEvent::CloseGuard(_) => {}
-            StoreEvent::AgentConfigurationChanged(notice) => {
+            HubEvent::WorkbenchConnected => this.load_workbench(cx),
+            HubEvent::DraftClosed(id) => this.forget_draft(id, cx),
+            HubEvent::DraftSent { .. } | HubEvent::FileOpened { .. } | HubEvent::CloseGuard(_) => {}
+            HubEvent::AgentConfigurationChanged(notice) => {
                 match &notice.scope {
                     AgentConfigurationChangedNoticeScope::Conversation { conversation_id } => {
                         this.refresh_conversation(conversation_id, cx);
@@ -234,12 +231,12 @@ impl ComposerState {
                 }
                 cx.notify();
             }
-            StoreEvent::ConversationDefaultsChanged => {
+            HubEvent::ConversationDefaultsChanged => {
                 this.defaults.clear();
                 this.loading.retain(|key| !key.starts_with("defaults:"));
                 cx.notify();
             }
-            StoreEvent::WorkbenchNotice { event_type, .. } => {
+            HubEvent::WorkbenchNotice { event_type, .. } => {
                 if event_type.starts_with("agentProfiles.") || event_type == "configuration.decided"
                 {
                     this.profiles.clear();
@@ -253,7 +250,7 @@ impl ComposerState {
             }
         })];
         let mut this = Self {
-            store,
+            hub,
             models: Vec::new(),
             configured_providers: None,
             rule_sets: Vec::new(),
@@ -274,11 +271,11 @@ impl ComposerState {
     }
 
     fn client(&self, cx: &gpui::App) -> Client {
-        self.store.read(cx).client()
+        self.hub.read(cx).client()
     }
 
     fn workbench(&self, cx: &gpui::App) -> Client {
-        self.store.read(cx).workbench.clone()
+        self.hub.read(cx).workbench.clone()
     }
 
     fn fail(&mut self, what: &str, error: impl std::fmt::Display, cx: &mut Context<Self>) {
@@ -373,10 +370,10 @@ impl ComposerState {
                     match result {
                         Ok(result) => {
                             this.skills.insert(pid, result.skills);
+                            cx.notify();
                         }
                         Err(e) => log::warn!("skill.list: {e}"),
                     }
-                    cx.notify();
                 });
             })
             .detach();
@@ -401,10 +398,10 @@ impl ComposerState {
                                 .filter_map(Profile::from_json)
                                 .collect();
                             this.profiles.insert(pid, profiles);
+                            cx.notify();
                         }
                         Err(e) => log::warn!("agentProfiles.list: {e}"),
                     }
-                    cx.notify();
                 });
             })
             .detach();
@@ -443,10 +440,10 @@ impl ComposerState {
                                     default_profile,
                                 },
                             );
+                            cx.notify();
                         }
                         Err(e) => log::warn!("conversationDefaults.get: {e}"),
                     }
-                    cx.notify();
                 });
             })
             .detach();
@@ -466,9 +463,9 @@ impl ComposerState {
             Target::Draft { id, project_id } => {
                 // A draft started from a launchpad starter begins with its profile.
                 let starter = self
-                    .store
+                    .hub
                     .read(cx)
-                    .tabs
+                    .tabs(cx)
                     .draft(id)
                     .and_then(|d| d.profile.clone());
                 let draft = self.drafts.entry(id.clone()).or_insert_with(|| Draft {
@@ -576,11 +573,11 @@ impl ComposerState {
                             overrides: draft.overrides.clone(),
                             child: false,
                         });
+                        cx.notify();
                     }
                     Ok(value) => log::warn!("resolveProject unavailable: {value}"),
                     Err(e) => this.fail("Could not resolve the agent settings", e, cx),
                 }
-                cx.notify();
             });
         })
         .detach();
@@ -606,19 +603,17 @@ impl ComposerState {
             let result = workbench
                 .request::<PromptSuggestionListForProject>(&params)
                 .await;
-            let _ = this.update(cx, |this, cx| {
-                match result {
-                    Ok(result) => {
-                        let mut list = result.suggestions;
-                        list.sort_by(|a, b| a.order.total_cmp(&b.order));
-                        this.suggestions.insert(key, list);
-                    }
-                    Err(e) => {
-                        log::warn!("promptSuggestion.listForProject: {e}");
-                        this.loading.remove(&format!("suggestions:{key}"));
-                    }
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(result) => {
+                    let mut list = result.suggestions;
+                    list.sort_by(|a, b| a.order.total_cmp(&b.order));
+                    this.suggestions.insert(key, list);
+                    cx.notify();
                 }
-                cx.notify();
+                Err(e) => {
+                    log::warn!("promptSuggestion.listForProject: {e}");
+                    this.loading.remove(&format!("suggestions:{key}"));
+                }
             });
         })
         .detach();

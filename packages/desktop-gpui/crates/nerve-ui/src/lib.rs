@@ -55,3 +55,8 @@ pub mod prelude {
         v_flex,
     };
 }
+
+/// Pins the GPUI caching behaviour the app's view structure relies on.
+#[cfg(test)]
+#[path = "tests/gpui_caching.rs"]
+mod gpui_caching;

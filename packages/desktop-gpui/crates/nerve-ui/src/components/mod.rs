@@ -1,5 +1,6 @@
 mod badge;
 mod button;
+mod cached_view;
 mod checkbox;
 mod code_block;
 mod context_menu;
@@ -18,6 +19,7 @@ mod picker;
 mod popover;
 mod progress_ring;
 mod radio_group;
+mod region;
 mod scrollbar;
 mod search_field;
 mod segmented_control;
@@ -32,6 +34,7 @@ pub mod tree;
 
 pub use badge::{Badge, StatusDot};
 pub use button::{BUTTON_GROUP, Button, ButtonLike, ButtonStyle, Disclosure, Divider, IconButton};
+pub use cached_view::{cached_fill, cached_view};
 pub use checkbox::{Checkbox, Radio};
 pub use code_block::{CodeBlock, SyntaxRole, SyntaxSpans, code_runs};
 pub use context_menu::{ContextMenu, MenuCheck, MenuEntry};
@@ -58,6 +61,7 @@ pub use picker::{
 pub use popover::{Popover, PopoverPlacement};
 pub use progress_ring::ProgressRing;
 pub use radio_group::{RadioGroup, RadioOption};
+pub use region::{FitHeight, Region};
 pub use scrollbar::{ScrollAxis, ScrollableHandle, Scrollbar, ScrollbarExt};
 pub use search_field::SearchField;
 pub use segmented_control::{SegmentOption, SegmentedControl};

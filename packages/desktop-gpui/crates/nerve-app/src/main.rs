@@ -13,9 +13,12 @@ mod actions;
 mod activity;
 mod agent_view;
 mod backend;
+mod background_commands;
 mod code_syntax;
 mod command_output;
 mod composer;
+mod connection;
+mod conversation;
 mod conversation_list;
 mod desktop_identity;
 mod dev;
@@ -25,20 +28,24 @@ mod git;
 mod git_diff;
 mod git_ui;
 mod github;
+mod hub;
 mod launch_output;
 mod launches;
 mod local_storage;
 mod markdown;
 mod media;
 mod mermaid;
+mod model;
 mod notifications;
+mod open_tabs;
 mod panels;
 mod pdf;
+mod project_index;
 mod projects;
 mod relative_time;
 mod sections_storage;
+mod send_state;
 mod shell;
-mod store;
 mod tabs;
 mod transcript;
 mod views;
@@ -54,18 +61,18 @@ use gpui::{
 };
 use gpui_platform::application;
 use nerve_client::{
-    Daemon, DaemonLaunch, DaemonState, DaemonTarget, Supervisor, checkout_server_main,
-    default_home, ensure_daemon,
+    Daemon, DaemonLaunch, DaemonTarget, checkout_server_main, default_home, ensure_daemon,
 };
 use nerve_ui::{Assets, Theme, ThemeId};
 
 use crate::actions::Quit;
+use crate::connection::OwnedDaemon;
 use crate::local_storage::LocalStorage;
 
 /// The theme's key in [`LocalStorage`].
 const THEME_KEY: &str = "theme";
+use crate::hub::Hub;
 use crate::shell::workspace::Workspace;
-use crate::store::Store;
 
 struct Args {
     home: PathBuf,
@@ -78,12 +85,6 @@ struct Args {
     /// Environment for a daemon this app starts (a dev slot's ports).
     daemon_env: Vec<(String, String)>,
 }
-
-/// The supervisor of the daemon this app started, and its state changes.
-type OwnedDaemon = (
-    Supervisor,
-    futures::channel::mpsc::UnboundedReceiver<DaemonState>,
-);
 
 fn parse_args() -> Result<Args> {
     let mut home = None;
@@ -316,8 +317,8 @@ fn main() -> Result<()> {
                 ..Default::default()
             },
             move |window, cx| {
-                let store = cx.new(|cx| Store::new(target, owned, cx));
-                cx.new(|cx| Workspace::new(store, window, cx))
+                let hub = cx.new(|cx| Hub::new(target, owned, cx));
+                cx.new(|cx| Workspace::new(hub, window, cx))
             },
         )
         .detach_and_log_err(cx);

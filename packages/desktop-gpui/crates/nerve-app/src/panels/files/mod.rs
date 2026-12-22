@@ -1,5 +1,5 @@
 //! The Files panel: the project's tree, as in the web app's panel. The shared
-//! [`FilesModel`] (in `Store`) loads and watches the folders; this view maps
+//! [`FilesModel`] (in `Hub`) loads and watches the folders; this view maps
 //! its cache onto a [`TreeView`], draws rows and toolbar, and turns menus,
 //! keys and drops into file operations.
 //!
@@ -49,10 +49,10 @@ use crate::actions::Dismiss;
 use crate::files::git_status::is_entry_dimmed;
 use crate::files::paths::{base_name, parent_path};
 use crate::files::{FilePath, FilesModel};
+use crate::hub::Hub;
 use crate::notifications::Level;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
-use crate::store::Store;
 
 actions!(
     files_panel,
@@ -98,7 +98,7 @@ struct MenuState {
 }
 
 pub struct FilesPanel {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     files: Entity<FilesModel>,
     tree: Entity<TreeView<FilePath>>,
     filter: Entity<TextArea>,
@@ -127,8 +127,8 @@ pub struct FilesPanel {
 }
 
 impl FilesPanel {
-    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let files = store.read(cx).files.clone();
+    pub fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let files = hub.read(cx).files.clone();
         let prefs = Preferences::load(cx);
         let shared: SharedRef = Rc::default();
         let tree = cx.new(|cx| {
@@ -177,7 +177,8 @@ impl FilesPanel {
         let subscriptions = vec![
             cx.observe(&files, |this, _, cx| {
                 this.report_issues(cx);
-                this.sync_tree(cx)
+                this.sync_tree(cx);
+                cx.notify();
             }),
             cx.subscribe_in(&tree, window, Self::on_tree_event),
             cx.subscribe_in(
@@ -194,7 +195,7 @@ impl FilesPanel {
             ),
         ];
         let mut panel = Self {
-            store,
+            hub,
             files,
             tree,
             filter,
@@ -532,8 +533,8 @@ impl FilesPanel {
     fn say(&mut self, text: impl Into<SharedString>, error: bool, cx: &mut Context<Self>) {
         let level = if error { Level::Error } else { Level::Info };
         let text: SharedString = text.into();
-        self.store.update(cx, |store, cx| {
-            store.notify(level, "Files", text.to_string(), cx)
+        self.hub.update(cx, |hub, cx| {
+            hub.notify(level, "Files", text.to_string(), cx)
         });
     }
 
@@ -675,9 +676,8 @@ impl FilesPanel {
                 .reported_issues
                 .insert((project.clone(), issue.clone()))
             {
-                self.store.update(cx, |store, cx| {
-                    store.notify(Level::Warning, "Files", issue, cx)
-                });
+                self.hub
+                    .update(cx, |hub, cx| hub.notify(Level::Warning, "Files", issue, cx));
             }
         }
     }

@@ -70,7 +70,7 @@ impl SelectState {
 impl TranscriptView {
     fn row_at(&self, rank: usize, cx: &App) -> Option<Rc<Row>> {
         self.folded
-            .row(rank, self.thread.read(cx).transcript.rows())
+            .row(rank, self.transcript.read(cx).transcript().rows())
     }
 
     fn anchor_at(&self, pos: Pos, cx: &App) -> Option<Anchor<RowKey>> {

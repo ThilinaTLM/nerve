@@ -31,6 +31,16 @@ pub(super) enum Voice {
     },
 }
 
+/// The editor's state that its owner's toolbar shows.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ToolbarState {
+    /// The input level while recording.
+    recording: Option<f32>,
+    transcribing: bool,
+    busy_elsewhere: bool,
+    uploading: usize,
+}
+
 struct KeysBound;
 
 impl gpui::Global for KeysBound {}
@@ -69,6 +79,18 @@ impl PromptEditor {
 
     pub fn is_transcribing(&self) -> bool {
         matches!(self.voice, Voice::Transcribing { .. })
+    }
+
+    pub fn toolbar_state(&self, cx: &App) -> ToolbarState {
+        ToolbarState {
+            recording: match &self.voice {
+                Voice::Recording { recorder, .. } => Some(recorder.level()),
+                _ => None,
+            },
+            transcribing: self.is_transcribing(),
+            busy_elsewhere: VoiceLock::busy(cx),
+            uploading: self.uploading,
+        }
     }
 
     /// Recording or transcribing.
@@ -188,7 +210,7 @@ impl PromptEditor {
                 return;
             }
         };
-        let daemon = self.store.read(cx).daemon.clone();
+        let daemon = self.hub.read(cx).daemon.clone();
         let job = cx.background_executor().spawn(async move {
             nerve_client::transcribe(&daemon, recording.wav, recording.duration)
         });

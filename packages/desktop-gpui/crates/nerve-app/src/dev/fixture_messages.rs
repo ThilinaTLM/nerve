@@ -18,14 +18,14 @@ use nerve_client::contracts::{
 };
 use serde_json::{Value, json};
 
-use crate::store::Thread;
+use crate::conversation::Conversation;
 
 const CONVERSATION: &str = "conv_fixture";
 /// How long each phase of the `cycle` mode (running, then idle) lasts.
 const CYCLE_PHASE: std::time::Duration = std::time::Duration::from_millis(3500);
 
 /// Appends the message rows to the thread when the mode is set.
-pub fn apply(thread: &Entity<Thread>, cx: &mut App) {
+pub fn apply(thread: &Entity<Conversation>, cx: &mut App) {
     let Ok(mode) = std::env::var("NERVE_GPUI_FIXTURE_MESSAGES") else {
         return;
     };
@@ -36,8 +36,14 @@ pub fn apply(thread: &Entity<Thread>, cx: &mut App) {
     };
     let now = Utc::now();
     thread.update(cx, |thread, cx| {
-        let mut head = thread.transcript.head().map(str::to_string);
+        let mut head = thread
+            .transcript
+            .read(cx)
+            .transcript()
+            .head()
+            .map(str::to_string);
         let mut run = String::new();
+        let mut events = Vec::new();
         for (n, (seconds_ago, make)) in notice_events(&mode).into_iter().enumerate() {
             let id = format!("evt_msg_{n}");
             let mut value = make(&id, head.as_deref());
@@ -53,9 +59,13 @@ pub fn apply(thread: &Entity<Thread>, cx: &mut App) {
             let event: ConversationEvent =
                 serde_json::from_value(value).expect("fixture events match the contract");
             head = Some(event_id(&event));
-            thread.transcript.append(event);
+            events.push(event);
         }
-        thread.transcript.take_changes();
+        thread.change_transcript(cx, |t| {
+            for event in events {
+                t.append(event);
+            }
+        });
         let mut status = None;
         match mode.as_str() {
             "activity" | "retry" => {
@@ -102,13 +112,12 @@ pub fn apply(thread: &Entity<Thread>, cx: &mut App) {
         // Not in `retry`: output after the retry state ends its countdown.
         if mode == "activity" {
             // A thinking draft, so the activity label has a block to follow.
-            thread.transcript.apply_live(
-                serde_json::from_value(json!({
-                    "type": "assistant_thinking", "turnId": "turn_live",
-                    "contentIndex": 0, "delta": "Comparing the two migration plans before editing.",
-                }))
-                .expect("a live delta"),
-            );
+            let delta = serde_json::from_value(json!({
+                "type": "assistant_thinking", "turnId": "turn_live",
+                "contentIndex": 0, "delta": "Comparing the two migration plans before editing.",
+            }))
+            .expect("a live delta");
+            thread.change_transcript(cx, |t| t.apply_live(delta));
             thread.sync_run(status, cx);
         }
     });

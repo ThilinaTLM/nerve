@@ -14,7 +14,7 @@ use nerve_client::contracts::FilesystemFileQuery;
 
 use super::pane::FilePane;
 use crate::diff_view::{DiffContent, DiffInput, DiffState, DiffView, DiffViewEvent};
-use crate::store::Store;
+use crate::hub::Hub;
 use crate::tabs::CompareTab;
 
 /// Pause after a keystroke before the diff is recomputed.
@@ -27,7 +27,7 @@ pub fn title(tab: &CompareTab) -> String {
 
 pub struct ComparePane {
     tab: CompareTab,
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     file: Entity<FilePane>,
     view: Entity<DiffView>,
     /// The file on disk, once read.
@@ -42,7 +42,7 @@ impl ComparePane {
     pub fn new(
         tab: CompareTab,
         file: Entity<FilePane>,
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         cx: &mut Context<Self>,
     ) -> Self {
         let view = cx.new(|cx| DiffView::new(format!("compare-{}", tab.id()), cx));
@@ -56,7 +56,7 @@ impl ComparePane {
         ];
         Self {
             tab,
-            store,
+            hub,
             file,
             view,
             disk: None,
@@ -89,7 +89,7 @@ impl ComparePane {
             self.view
                 .update(cx, |view, cx| view.set_state(DiffState::Loading, cx));
         }
-        let target = self.store.read(cx).daemon.clone();
+        let target = self.hub.read(cx).daemon.clone();
         let query = FilesystemFileQuery {
             line: None,
             path: self.tab.path.clone(),

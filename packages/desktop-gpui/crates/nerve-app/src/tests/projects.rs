@@ -34,7 +34,7 @@ fn labels_shorten_paths_and_disambiguate_folders() {
         project("b", "/home/me/play/api", "2026-01-01T00:00:00.000Z"),
         project("c", "/home/me/web", "2026-01-01T00:00:00.000Z"),
     ];
-    let items = build_items(&projects, &HashMap::new(), home, &HashMap::new());
+    let items = build_items(&projects, |_| &[], home, &HashMap::new());
     let mut l = labels(&items);
     l.sort();
     assert_eq!(l, ["web", "~/p/api", "~/w/api"]);
@@ -58,7 +58,12 @@ fn orders_by_visit_then_activity_and_quick_tabs_are_alphabetical() {
         vec![conversation("d", "failed", "2025-01-01T00:00:00.000Z")],
     );
     let recency = HashMap::from([("/p/beta".to_string(), 5)]);
-    let items = build_items(&projects, &conversations, None, &recency);
+    let items = build_items(
+        &projects,
+        |id| conversations.get(id).map_or(&[], Vec::as_slice),
+        None,
+        &recency,
+    );
     // Visited first, then by latest prompt or update.
     assert_eq!(labels(&items), ["beta", "alpha", "gamma", "delta"]);
 

@@ -43,8 +43,8 @@ impl Composer {
     fn header_model(&mut self, can_edit: bool, cx: &mut Context<Self>) -> HeaderModel {
         let project = self.project_id(cx);
         let conversation = self.conversation_id().map(str::to_string);
-        let store = self.store.read(cx);
-        let busy = store.is_busy(cx);
+        let hub = self.hub.read(cx);
+        let busy = hub.is_busy(cx);
         let suggestions: Vec<SuggestionEntry> = project
             .as_deref()
             .and_then(|p| self.state.read(cx).suggestions(p, conversation.as_deref()))
@@ -66,17 +66,17 @@ impl Composer {
         let viewed = conversation.clone().unwrap_or_default();
         // In a sub-agent, the island shows the lead's team and a way back.
         // Sub-agent summaries live in their parent thread's `children`.
-        let lead = store.viewing_agent().map(str::to_string);
+        let lead = hub.viewing_agent(cx).map(str::to_string);
         let team = lead.clone().or(conversation.clone());
         let (agents, commands) = conversation
             .as_deref()
-            .and_then(|id| store.thread_for(id, cx).map(|t| (id, t)))
+            .and_then(|id| hub.conversation(id, cx).map(|t| (id, t)))
             .map(|(_, thread)| {
                 let own = thread.read(cx);
                 let children = team
                     .as_deref()
                     .filter(|t| Some(*t) != conversation.as_deref())
-                    .and_then(|t| store.thread_for(t, cx))
+                    .and_then(|t| hub.conversation(t, cx))
                     .map(|t| t.read(cx).children.clone())
                     .unwrap_or_else(|| own.children.clone());
                 (
@@ -146,14 +146,14 @@ impl Composer {
             }),
             open_agent: with(|this, id, window, cx| {
                 this.close_panel(window, cx);
-                this.store.update(cx, |s, cx| s.open_agent(id, cx));
+                this.hub.update(cx, |s, cx| s.open_agent(id, cx));
             }),
             open_command: with(|this, id, window, cx| {
                 this.close_panel(window, cx);
-                this.store.update(cx, |s, cx| s.open_task(&id, cx));
+                this.hub.update(cx, |s, cx| s.open_task(&id, cx));
             }),
             stop_command: with(|this, id, _, cx| {
-                this.store.update(cx, |s, cx| s.cancel_async_bash(id, cx));
+                this.hub.update(cx, |s, cx| s.cancel_async_bash(id, cx));
             }),
             send: with(|this, prompt, _, cx| this.send_text(prompt, cx)),
             draft: with(|this, prompt, window, cx| this.append_text(&prompt, window, cx)),

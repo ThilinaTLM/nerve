@@ -40,8 +40,10 @@ use self::merge::{CheckoutKind, FollowUp, Method, pr_checkout};
 use self::overview::{Overview, RepoInput, overview};
 use self::watch::{Interest, accepts, merge_interests, plan};
 use crate::git::GitWorkspace;
+use crate::hub::{Hub, HubEvent};
 use crate::local_storage::LocalStorage;
-use crate::store::{Store, StoreEvent};
+use crate::open_tabs::OpenTabs;
+use crate::project_index::ProjectIndex;
 
 /// What dependants (the PR tabs) react to.
 pub enum PrEvent {
@@ -109,33 +111,34 @@ fn message(error: &nerve_client::ClientError) -> String {
 }
 
 impl PrModel {
-    /// Follows `store`: its selected project and PR tabs, workbench
+    /// Follows `hub`: its selected project and PR tabs, workbench
     /// (re)connects and notices; and the git workspace's repositories.
     pub fn new(
-        store: &Entity<Store>,
+        hub: &Entity<Hub>,
+        (index, open): (&Entity<ProjectIndex>, &Entity<OpenTabs>),
         git: &Entity<GitWorkspace>,
         workbench: Client,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(store, |this, store, cx| {
-            let (project, tabs, active) = {
-                let store = store.read(cx);
-                (
-                    store.selected_project.clone(),
-                    store.tabs.pull_requests(),
-                    store.tabs.active_pull_request(),
-                )
-            };
-            this.follow(project, tabs, active, cx);
-        })
-        .detach();
+        let follow = {
+            let (index, open) = (index.clone(), open.clone());
+            move |this: &mut Self, cx: &mut Context<Self>| {
+                let project = index.read(cx).selected().map(str::to_string);
+                let tabs = open.read(cx).tabs();
+                let (open, active) = (tabs.pull_requests(), tabs.active_pull_request());
+                this.follow(project, open, active, cx);
+            }
+        };
+        let on_tabs = follow.clone();
+        cx.observe(index, move |this, _, cx| follow(this, cx))
+            .detach();
+        cx.observe(open, move |this, _, cx| on_tabs(this, cx))
+            .detach();
         cx.observe(git, |this, _, cx| this.groups_changed(cx))
             .detach();
-        cx.subscribe(store, |this, _, event, cx| match event {
-            StoreEvent::WorkbenchConnected => this.reconnected(cx),
-            StoreEvent::WorkbenchNotice { event_type, data }
-                if event_type == "github.pr.changed" =>
-            {
+        cx.subscribe(hub, |this, _, event, cx| match event {
+            HubEvent::WorkbenchConnected => this.reconnected(cx),
+            HubEvent::WorkbenchNotice { event_type, data } if event_type == "github.pr.changed" => {
                 this.changed(data, cx)
             }
             _ => {}
@@ -159,7 +162,7 @@ impl PrModel {
             merging: HashSet::new(),
             preferences: HashMap::new(),
         }
-        // The store is still being built: its first notification brings the
+        // The hub is still being built: its first notification brings the
         // project and tabs.
     }
 

@@ -44,8 +44,9 @@ use super::editor_prefs::EditorPrefs;
 use super::kind::{DisplayMode, FileKind, has_rendered_view as path_has_rendered_view};
 use super::local;
 use crate::code_syntax;
+use crate::hub::{Hub, HubEvent};
 use crate::markdown::highlight::language_for_path;
-use crate::store::{Store, StoreEvent};
+use crate::model::assign;
 
 mod preview;
 use crate::tabs::{FileTab, TabKey};
@@ -141,7 +142,7 @@ impl Readout {
 pub struct FilePane {
     tab: FileTab,
     key: TabKey,
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     editor_pane: Entity<CodeEditorPane>,
     doc: Option<FileDocument>,
     load: Load,
@@ -193,7 +194,7 @@ impl Focusable for FilePane {
 impl FilePane {
     pub fn new(
         tab: FileTab,
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -210,15 +211,15 @@ impl FilePane {
             // the outside, so its notifications must reach this pane too.
             cx.observe(&editor_pane, |_, _, cx| cx.notify()),
             cx.subscribe_in(
-                &store,
+                &hub,
                 window,
-                |this, _, event: &StoreEvent, window, cx| match event {
-                    StoreEvent::WorkbenchNotice { event_type, data }
+                |this, _, event: &HubEvent, window, cx| match event {
+                    HubEvent::WorkbenchNotice { event_type, data }
                         if event_type == "filesystem.project.changed" =>
                     {
                         this.on_project_changed(data, window, cx)
                     }
-                    StoreEvent::WorkbenchConnected if this.active => this.check_disk(window, cx),
+                    HubEvent::WorkbenchConnected if this.active => this.check_disk(window, cx),
                     _ => {}
                 },
             ),
@@ -228,7 +229,7 @@ impl FilePane {
             key: TabKey::File(tab.id()),
             pending_line: tab.line,
             tab,
-            store,
+            hub,
             editor_pane,
             doc: None,
             load: Load::Loading,
@@ -275,8 +276,8 @@ impl FilePane {
     /// never dropped: the user is told to save or discard it first.
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_dirty(cx) {
-            self.store.update(cx, |store, cx| {
-                store.notify(
+            self.hub.update(cx, |hub, cx| {
+                hub.notify(
                     crate::notifications::Level::Warning,
                     "File has unsaved changes",
                     "Save or discard your changes before refreshing.",
@@ -368,7 +369,7 @@ impl FilePane {
 
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.stale = false;
-        let target = self.store.read(cx).daemon.clone();
+        let target = self.hub.read(cx).daemon.clone();
         let query = self.query();
         self.load_task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = cx
@@ -503,7 +504,7 @@ impl FilePane {
             self.recheck = true;
             return;
         }
-        let target = self.store.read(cx).daemon.clone();
+        let target = self.hub.read(cx).daemon.clone();
         let query = FilesystemFileQuery {
             line: None,
             ..self.query()
@@ -540,7 +541,7 @@ impl FilePane {
 
     /// Reload: drops the draft and the notice, then reads the file.
     fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let target = self.store.read(cx).daemon.clone();
+        let target = self.hub.read(cx).daemon.clone();
         let query = FilesystemFileQuery {
             line: None,
             ..self.query()
@@ -627,12 +628,12 @@ impl FilePane {
             .update(cx, |p, cx| p.set_more_groups(groups, cx));
     }
 
-    /// Mirrors the editor's dirty state to the store (tab indicator, close
+    /// Mirrors the editor's dirty state to the hub (tab indicator, close
     /// guard), the draft store and the auto save timer.
     fn sync_dirty(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dirty = self.is_dirty(cx);
         let key = self.key.clone();
-        self.store
+        self.hub
             .update(cx, |s, cx| s.set_file_dirty(&key, dirty, cx));
         self.publish_readout(cx);
         self.push_save_status(cx);
@@ -745,7 +746,7 @@ impl FilePane {
                 .update(cx, |p, cx| p.set_external_change(false, cx));
         }
         self.push_save_status(cx);
-        let target = self.store.read(cx).daemon.clone();
+        let target = self.hub.read(cx).daemon.clone();
         let (project_id, path) = (self.tab.project_id.clone(), self.tab.path.clone());
         self.save_task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = cx
@@ -858,9 +859,9 @@ impl FilePane {
             return;
         }
         let readout = self.readout(cx);
-        self.store.update(cx, |s, cx| {
-            if s.file_readout != readout {
-                s.file_readout = readout;
+        let shown = self.hub.read(cx).file_readout.clone();
+        shown.update(cx, |shown, cx| {
+            if assign(shown, readout) {
                 cx.notify();
             }
         });
@@ -882,7 +883,7 @@ impl FilePane {
         if local::daemon_is_local() {
             return local::open_with_default_app(std::path::Path::new(&path), cx);
         }
-        let target = self.store.read(cx).daemon.clone();
+        let target = self.hub.read(cx).daemon.clone();
         super::open::open_copy(
             target,
             self.tab.project_id.clone(),

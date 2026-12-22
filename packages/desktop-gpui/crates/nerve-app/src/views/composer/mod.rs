@@ -16,9 +16,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, PathPromptOptions, Render, StatefulInteractiveElement,
-    Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, px, rems,
+    AnyElement, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div,
+    prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
@@ -33,9 +34,11 @@ use crate::agent_view::ComposerControls;
 use crate::composer::completion::{SlashCommand, parse_slash, slash_rows};
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
-use crate::store::{Connection, Store, StoreEvent};
+use crate::hub::{Hub, HubEvent};
+use crate::model::assign;
+use crate::project_index::ConversationsChanged;
 use crate::tabs::{PreviewSection, TabKey};
-use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent};
+use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent, ToolbarState};
 use crate::views::transcript::LatestLink;
 
 /// The floating panel that is open, if any.
@@ -52,7 +55,7 @@ enum Panel {
 }
 
 pub struct Composer {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     state: Entity<ComposerState>,
     /// The editor (`views/prompt_editor`) with its dictation, completion and drops.
     editor: Entity<PromptEditor>,
@@ -81,12 +84,18 @@ pub struct Composer {
     preview_busy: Option<PreviewSection>,
     /// Bumped when the target changes, so a late preview result is ignored.
     preview_generation: u64,
+    editor_state: ToolbarState,
+    header_fit: FitHeight,
+    editor_fit: FitHeight,
+    toolbar_fit: FitHeight,
+    /// Observes the conversation on screen and its lead.
+    observed: Vec<Subscription>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl Composer {
-    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let state = cx.new(|cx| ComposerState::new(store.clone(), cx));
+    pub fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let state = cx.new(|cx| ComposerState::new(hub.clone(), cx));
         let context = Rc::new(RefCell::new(PromptContext {
             state: Some(state.clone()),
             ..Default::default()
@@ -94,10 +103,10 @@ impl Composer {
         let editor = cx.new(|cx| {
             let provider = context.clone();
             let slash_state = state.clone();
-            let slash_store = store.clone();
+            let slash_hub = hub.clone();
             let slash_context = context.clone();
             PromptEditor::new(
-                store.clone(),
+                hub.clone(),
                 "Ask the local Nerve agent",
                 Rc::new(move |_| provider.borrow().clone()),
                 cx,
@@ -121,25 +130,45 @@ impl Composer {
                     .map(|p| (p.name.clone(), p.label.clone()))
                     .collect();
                 // `/abort` whenever Stop would show.
-                let running = slash_store.read(cx).has_stoppable_work(cx);
+                let running = slash_hub.read(cx).has_stoppable_work(cx);
                 slash_rows(&commands, &profiles, running, query)
             }))
         });
         let pickers = Pickers::new(cx.entity().downgrade(), window, cx);
+        let index = hub.read(cx).index.clone();
         let mut subscriptions = vec![
             cx.subscribe(&editor, Self::on_editor_event),
             // Voice and upload state show in the toolbar.
-            cx.observe(&editor, |_, _, cx| cx.notify()),
-            cx.observe(&store, |this, _, cx| this.sync_target(cx)),
-            cx.subscribe(&store, |this, _, event, cx| {
+            cx.observe(&editor, |this, editor, cx| {
+                let toolbar = editor.read(cx).toolbar_state(cx);
+                if assign(&mut this.editor_state, toolbar) {
+                    cx.notify();
+                }
+            }),
+            cx.observe(&hub.read(cx).open.clone(), |this, _, cx| {
+                this.sync_target(cx)
+            }),
+            cx.observe(&index, |this, _, cx| this.sync_target(cx)),
+            cx.subscribe(&index, |this, _, changed: &ConversationsChanged, cx| {
+                if this.project_id(cx).as_ref() == Some(&changed.project_id) {
+                    this.sync_target(cx);
+                }
+            }),
+            cx.observe(&hub.read(cx).connection.clone(), |this, _, cx| {
+                this.sync_target(cx)
+            }),
+            cx.observe(&hub.read(cx).send_state.clone(), |_, _, cx| cx.notify()),
+            cx.subscribe(&hub, |this, _, event, cx| {
                 // A draft's first message went out; its text is spent.
-                if let StoreEvent::DraftSent { conversation_id } = event
+                if let HubEvent::DraftSent { conversation_id } = event
                     && this.target == Some(Target::Conversation(conversation_id.clone()))
                 {
                     this.editor.update(cx, |editor, cx| editor.clear(cx));
                 }
             }),
             cx.observe_in(&state, window, |this, _, window, cx| {
+                // It may have dropped what the target needs.
+                this.load_target(cx);
                 this.refresh_open_picker(window, cx);
                 cx.notify();
             }),
@@ -151,8 +180,11 @@ impl Composer {
             }),
         ];
         subscriptions.extend(pickers.subscribe(window, cx));
+        let header = Region::new("ComposerHeader", Self::header_region, cx);
+        let toolbar = Region::new("ComposerToolbar", Self::render_toolbar, cx);
+        let editor_fit = FitHeight::new(&editor, cx);
         let mut this = Self {
-            store,
+            hub,
             state,
             editor,
             context,
@@ -171,6 +203,11 @@ impl Composer {
             session_copied_generation: 0,
             preview_busy: None,
             preview_generation: 0,
+            editor_state: ToolbarState::default(),
+            header_fit: FitHeight::new(&header, cx),
+            editor_fit,
+            toolbar_fit: FitHeight::new(&toolbar, cx),
+            observed: Vec::new(),
             _subscriptions: subscriptions,
         };
         this.sync_target(cx);
@@ -189,13 +226,12 @@ impl Composer {
     /// The project the composer works in: the active tab's, else the
     /// selected one.
     fn project_id(&self, cx: &App) -> Option<String> {
-        let store = self.store.read(cx);
-        store
-            .active_conversation()
-            .and_then(|id| store.summary(id))
+        let hub = self.hub.read(cx);
+        hub.active_conversation(cx)
+            .and_then(|id| hub.summary(id, cx))
             .map(|s| s.project_id.clone())
-            .or_else(|| store.tabs.active_draft().map(|d| d.project_id.clone()))
-            .or_else(|| store.selected_project.clone())
+            .or_else(|| hub.tabs(cx).active_draft().map(|d| d.project_id.clone()))
+            .or_else(|| hub.selected_project(cx).map(str::to_string))
     }
 
     /// Follows the active transcript's "Jump to latest" (the workspace calls
@@ -223,13 +259,13 @@ impl Composer {
 
     /// Follows the active tab: loads its settings and suggestions, closes panels.
     fn sync_target(&mut self, cx: &mut Context<Self>) {
-        let store = self.store.read(cx);
-        let target = match store.tabs.active() {
+        let hub = self.hub.read(cx);
+        let target = match hub.tabs(cx).active() {
             // The sub-agent on screen, when the tab shows one.
             Some(TabKey::Conversation(id)) => Some(Target::Conversation(
-                store.viewed_conversation().unwrap_or(id).to_string(),
+                hub.viewed_conversation(cx).unwrap_or(id).to_string(),
             )),
-            Some(TabKey::Draft(id)) => store.tabs.draft(id).map(|d| Target::Draft {
+            Some(TabKey::Draft(id)) => hub.tabs(cx).draft(id).map(|d| Target::Draft {
                 id: d.id.clone(),
                 project_id: d.project_id.clone(),
             }),
@@ -245,15 +281,24 @@ impl Composer {
             )
             | None => None,
         };
-        let busy = store.is_busy(cx);
-        let connected = store.connection == Connection::Connected;
+        let busy = hub.is_busy(cx);
         let project = self.project_id(cx);
+        // The conversation on screen, and the lead whose team it belongs to.
+        let shown: Vec<_> = [hub.viewed_conversation(cx), hub.viewing_agent(cx)]
+            .into_iter()
+            .flatten()
+            .filter_map(|id| hub.conversation(id, cx))
+            .collect();
+        self.observed = shown
+            .iter()
+            .map(|c| cx.observe(c, |_, _, cx| cx.notify()))
+            .collect();
         let conversation = match &target {
             Some(Target::Conversation(id)) => Some(id.clone()),
             _ => None,
         };
         *self.context.borrow_mut() = PromptContext {
-            project_id: project.clone(),
+            project_id: project,
             conversation_id: conversation,
             target: target.clone(),
             state: Some(self.state.clone()),
@@ -280,19 +325,30 @@ impl Composer {
             self.state.update(cx, |s, cx| s.invalidate_suggestions(cx));
         }
         self.was_busy = busy;
-        if connected && let Some(target) = target {
-            let conversation = self.conversation_id().map(str::to_string);
-            self.state.update(cx, |s, cx| {
-                s.ensure_target(&target, cx);
-                if let Some(project) = &project {
-                    s.ensure_project(project, cx);
-                    if s.suggestions(project, conversation.as_deref()).is_none() {
-                        s.load_suggestions(project, conversation.as_deref(), cx);
-                    }
-                }
-            });
-        }
+        self.load_target(cx);
         cx.notify();
+    }
+
+    /// Loads the target's settings, project catalogs and suggestions that
+    /// are not loaded yet.
+    fn load_target(&mut self, cx: &mut Context<Self>) {
+        let Some(target) = self.target.clone() else {
+            return;
+        };
+        if !self.hub.read(cx).is_connected(cx) {
+            return;
+        }
+        let project = self.project_id(cx);
+        let conversation = self.conversation_id().map(str::to_string);
+        self.state.update(cx, |s, cx| {
+            s.ensure_target(&target, cx);
+            if let Some(project) = &project {
+                s.ensure_project(project, cx);
+                if s.suggestions(project, conversation.as_deref()).is_none() {
+                    s.load_suggestions(project, conversation.as_deref(), cx);
+                }
+            }
+        });
     }
 
     fn on_editor_event(
@@ -311,11 +367,10 @@ impl Composer {
                     drafts::save(&target, &text, cx);
                     if let Target::Draft { id, .. } = &target {
                         let has_text = !text.trim().is_empty();
-                        self.store
+                        self.hub
                             .update(cx, |s, cx| s.set_draft_has_text(id, has_text, cx));
                     }
                 }
-                cx.notify();
             }
             PromptEditorEvent::Slash(command) => self.run_slash(command.clone(), cx),
             PromptEditorEvent::Error(text) => {
@@ -329,8 +384,8 @@ impl Composer {
 
     /// Why the composer cannot take a prompt right now, as its placeholder.
     fn placeholder(&self, cx: &App) -> &'static str {
-        let store = self.store.read(cx);
-        let summary = self.conversation_id().and_then(|id| store.summary(id));
+        let hub = self.hub.read(cx);
+        let summary = self.conversation_id().and_then(|id| hub.summary(id, cx));
         let compacting = self.compacting(cx);
         if let Some(pending) = summary.and_then(|s| s.pending_input.as_ref()) {
             return match pending.kind.to_string().as_str() {
@@ -342,7 +397,7 @@ impl Composer {
         if compacting {
             return "Compacting context…";
         }
-        if store.is_busy(cx) {
+        if hub.is_busy(cx) {
             return "Queue a prompt for the next agent turn";
         }
         "Ask the local Nerve agent"
@@ -352,8 +407,8 @@ impl Composer {
         let Some(id) = self.conversation_id() else {
             return false;
         };
-        let store = self.store.read(cx);
-        store.thread_for(id, cx).is_some_and(|t| {
+        let hub = self.hub.read(cx);
+        hub.conversation(id, cx).is_some_and(|t| {
             t.read(cx).compaction.as_ref().is_some_and(|c| {
                 matches!(
                     c.status.to_string().as_str(),
@@ -364,15 +419,15 @@ impl Composer {
     }
 
     fn blocked_for_review(&self, cx: &App) -> bool {
-        let store = self.store.read(cx);
+        let hub = self.hub.read(cx);
         self.conversation_id()
-            .and_then(|id| store.summary(id))
+            .and_then(|id| hub.summary(id, cx))
             .is_some_and(|s| s.pending_input.is_some())
     }
 
     fn can_edit(&self, cx: &App) -> bool {
-        let store = self.store.read(cx);
-        store.connection == Connection::Connected
+        let hub = self.hub.read(cx);
+        hub.is_connected(cx)
             && self.target.is_some()
             && self.project_id(cx).is_some()
             && !self.blocked_for_review(cx)
@@ -381,7 +436,7 @@ impl Composer {
 
     /// What the composer allows on the conversation on screen.
     fn controls(&self, cx: &App) -> ComposerControls {
-        let viewing_agent = self.store.read(cx).viewing_agent().is_some();
+        let viewing_agent = self.hub.read(cx).viewing_agent(cx).is_some();
         ComposerControls::of(viewing_agent, self.can_edit(cx))
     }
 
@@ -414,12 +469,10 @@ impl Composer {
             }
             _ => (None, false),
         };
-        let sent = self
-            .store
-            .update(cx, |store, cx| store.submit(text, launch, cx));
+        let sent = self.hub.update(cx, |hub, cx| hub.submit(text, launch, cx));
         if sent {
             self.error = None;
-            // A draft keeps its text until its conversation exists (the store
+            // A draft keeps its text until its conversation exists (the hub
             // says so with `DraftSent`), so a failed create loses nothing.
             if !from_draft {
                 self.editor.update(cx, |editor, cx| editor.clear(cx));
@@ -438,8 +491,7 @@ impl Composer {
             }
             _ => None,
         };
-        self.store
-            .update(cx, |store, cx| store.submit(text, launch, cx));
+        self.hub.update(cx, |hub, cx| hub.submit(text, launch, cx));
     }
 
     fn run_slash(&mut self, command: SlashCommand, cx: &mut Context<Self>) {
@@ -455,16 +507,16 @@ impl Composer {
                 .update(cx, |s, cx| s.set_profile(&target, &name, cx)),
             SlashCommand::Compact => {
                 if let Some(id) = self.conversation_id().map(str::to_string) {
-                    self.store.update(cx, |s, cx| s.compact(id, cx));
+                    self.hub.update(cx, |s, cx| s.compact(id, cx));
                 }
             }
-            SlashCommand::Abort => self.store.update(cx, |s, cx| s.stop(cx)),
-            SlashCommand::New => self.store.update(cx, |s, cx| s.new_draft(None, cx)),
+            SlashCommand::Abort => self.hub.update(cx, |s, cx| s.stop(cx)),
+            SlashCommand::New => self.hub.update(cx, |s, cx| s.new_draft(None, cx)),
         }
     }
 
     fn stop(&mut self, cx: &mut Context<Self>) {
-        self.store.update(cx, |store, cx| store.stop(cx));
+        self.hub.update(cx, |hub, cx| hub.stop(cx));
     }
 
     /// Replaces the composer text (e.g. "Edit" on a queued prompt).
@@ -568,57 +620,26 @@ impl Focusable for Composer {
     }
 }
 
-impl Render for Composer {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        nerve_ui::perf_rendered!();
-        let c = cx.theme().colors.clone();
-        let store = self.store.read(cx);
-        let busy = store.is_busy(cx);
-        let connected = store.connection == Connection::Connected;
+impl Composer {
+    /// The attach button, the pickers, the context badge and the send cluster.
+    fn render_toolbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let hub = self.hub.read(cx);
+        let busy = hub.is_busy(cx);
         // Also while the conversation waits on sub-agents or background
         // commands, as on the web.
-        let stoppable = self.conversation_id().is_some() && store.has_stoppable_work(cx);
+        let stoppable = self.conversation_id().is_some() && hub.has_stoppable_work(cx);
         let stopping = self
             .conversation_id()
-            .and_then(|id| store.thread_for(id, cx))
+            .and_then(|id| hub.conversation(id, cx))
             .is_some_and(|t| t.read(cx).stopping);
         let can_edit = self.can_edit(cx);
         let controls = self.controls(cx);
-        let viewing_agent = self.store.read(cx).viewing_agent().is_some();
         let recording = self.editor.read(cx).is_recording();
         let transcribing = self.editor.read(cx).is_transcribing();
         let uploading = self.editor.read(cx).uploading();
         // As on the web, Send stays solid while the editor is empty; an
         // empty prompt is simply not sent.
-        let can_send = controls.send && !store.sending && !transcribing;
-        let store_error = store.error.clone();
-        let pending_kind = self
-            .conversation_id()
-            .and_then(|id| store.summary(id))
-            .and_then(|s| s.pending_input.as_ref())
-            .map(|p| p.kind.to_string());
-        let planning = self
-            .target
-            .as_ref()
-            .and_then(|t| self.state.read(cx).view(t))
-            .and_then(|v| v.profile.as_deref())
-            == Some("planning");
-        let placeholder = self.placeholder(cx);
-        self.editor.update(cx, |editor, cx| {
-            editor.set_placeholder(placeholder, cx);
-            editor.set_disabled(!controls.editor && connected, cx);
-        });
-
-        // The card's edge says who the composer waits for.
-        let edge = match pending_kind.as_deref() {
-            Some("approval") | Some("plan_review") => c.warning.border,
-            Some(_) => c.info.border,
-            None if self.edit.is_some() => c.info.fg,
-            None if planning => c.info.fg,
-            // No focus ring: the caret shows where typing goes.
-            None => c.border.default,
-        };
-        let error = self.error.clone().or(store_error);
+        let can_send = controls.send && !hub.send_state.read(cx).sending() && !transcribing;
         let send_label = if self.edit.is_some() {
             "Send edited message"
         } else if recording {
@@ -629,15 +650,9 @@ impl Render for Composer {
             "Send prompt"
         };
 
-        let divider = || {
-            div()
-                .flex_none()
-                .mx_0p5()
-                .h(rems(1.))
-                .w(px(1.))
-                .bg(c.border.default)
-        };
-        let toolbar = h_flex()
+        let line = cx.theme().colors.border.default;
+        let divider = || div().flex_none().mx_0p5().h(rems(1.)).w(px(1.)).bg(line);
+        h_flex()
             .w_full()
             .gap_0p5()
             .px_1p5()
@@ -695,9 +710,54 @@ impl Render for Composer {
                     .icon_size(IconSize::Large)
                     .disabled(!can_send)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.send(cx))),
-            );
+            )
+            .into_any_element()
+    }
 
-        let header = self.render_header(controls.suggestions, window, cx);
+    fn header_region(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let suggestions = self.controls(cx).suggestions;
+        self.render_header(suggestions, window, cx)
+    }
+}
+
+/// Lays out its parts, which are cached: it renders on every draw of the
+/// window, for each streamed line and keystroke.
+impl Render for Composer {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
+        let c = cx.theme().colors.clone();
+        let hub = self.hub.read(cx);
+        let connected = hub.is_connected(cx);
+        let controls = self.controls(cx);
+        let viewing_agent = hub.viewing_agent(cx).is_some();
+        let send_error = hub.send_state.read(cx).error().map(str::to_string);
+        let pending_kind = self
+            .conversation_id()
+            .and_then(|id| hub.summary(id, cx))
+            .and_then(|s| s.pending_input.as_ref())
+            .map(|p| p.kind.to_string());
+        let planning = self
+            .target
+            .as_ref()
+            .and_then(|t| self.state.read(cx).view(t))
+            .and_then(|v| v.profile.as_deref())
+            == Some("planning");
+        let placeholder = self.placeholder(cx);
+        self.editor.update(cx, |editor, cx| {
+            editor.set_placeholder(placeholder, cx);
+            editor.set_disabled(!controls.editor && connected, cx);
+        });
+
+        // The card's edge says who the composer waits for.
+        let edge = match pending_kind.as_deref() {
+            Some("approval") | Some("plan_review") => c.warning.border,
+            Some(_) => c.info.border,
+            None if self.edit.is_some() => c.info.fg,
+            None if planning => c.info.fg,
+            // No focus ring: the caret shows where typing goes.
+            None => c.border.default,
+        };
+        let error = self.error.clone().or(send_error);
         let surface = PromptEditor::with_drops(v_flex().id("composer-surface"), &self.editor, cx)
             .w_full()
             .rounded_lg()
@@ -713,7 +773,7 @@ impl Render for Composer {
                     .child(
                         div()
                             .when(viewing_agent, |el| el.opacity(0.5))
-                            .child(self.editor.clone()),
+                            .child(self.editor_fit.element(window)),
                     )
                     .when(viewing_agent, |el| {
                         // The web's editor overlay: the way back, centred.
@@ -728,13 +788,13 @@ impl Render for Composer {
                                     Button::new("composer-back-to-lead", "Back to lead")
                                         .icon(IconName::ArrowLeft)
                                         .on_click(cx.listener(|this, _, _, cx| {
-                                            this.store.update(cx, |s, cx| s.leave_agent(cx));
+                                            this.hub.update(cx, |s, cx| s.leave_agent(cx));
                                         })),
                                 ),
                         )
                     }),
             )
-            .child(toolbar);
+            .child(self.toolbar_fit.element(window));
 
         // The web's composer: `padding-block: 0.65rem` and a 0.55rem gap
         // between the header row (empty or not) and the card. With the
@@ -776,10 +836,9 @@ impl Render for Composer {
                                         .size(ControlSize::Small)
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.error = None;
-                                            this.store.update(cx, |s, cx| {
-                                                s.error = None;
-                                                cx.notify();
-                                            });
+                                            let send_state = this.hub.read(cx).send_state.clone();
+                                            send_state.update(cx, |s, cx| s.clear_error(cx));
+                                            cx.notify();
                                         })),
                                 ),
                         )
@@ -788,7 +847,7 @@ impl Render for Composer {
                         v_flex()
                             .w_full()
                             .gap(rems(0.55))
-                            .child(header)
+                            .child(self.header_fit.element(window))
                             .child(surface),
                     ),
             )

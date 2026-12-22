@@ -8,7 +8,7 @@
 //! ```ignore
 //! let editor = cx.new(|cx| {
 //!     PromptEditor::new(
-//!         store.clone(),
+//!         hub.clone(),
 //!         "Type your answer",
 //!         // Per instance: the editor may belong to a sub-agent's conversation,
 //!         // not the active tab. Called whenever the editor needs it.
@@ -74,8 +74,9 @@ use self::dictation::Voice;
 use crate::composer::completion::{Row, SlashCommand, highlight_ranges, quote_ranges};
 use crate::composer::mentions::{MentionKind, recognize_mentions};
 use crate::composer::state::{ComposerState, Target};
+use crate::hub::Hub;
 use crate::launches::projection::definition_label;
-use crate::store::Store;
+pub use dictation::ToolbarState;
 
 actions!(prompt_editor, [ToggleDictation]);
 
@@ -138,7 +139,7 @@ pub enum PromptEditorEvent {
 }
 
 pub struct PromptEditor {
-    pub(crate) store: Entity<Store>,
+    pub(crate) hub: Entity<Hub>,
     input: Entity<TextArea>,
     context: ContextProvider,
     slash: Option<SlashSource>,
@@ -174,7 +175,7 @@ impl EventEmitter<PromptEditorEvent> for PromptEditor {}
 
 impl PromptEditor {
     pub fn new(
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         placeholder: impl Into<gpui::SharedString>,
         context: ContextProvider,
         cx: &mut Context<Self>,
@@ -193,7 +194,7 @@ impl PromptEditor {
             input.set_atom_recognizer(recognizer, cx);
             input
         });
-        let launches = store.read(cx).launches.clone();
+        let launches = hub.read(cx).launches.clone();
         let subscriptions = vec![
             cx.subscribe(&input, Self::on_input_event),
             // Renames and catalog loads relabel launch chips already in the text.
@@ -202,7 +203,7 @@ impl PromptEditor {
             cx.observe_global::<crate::voice::VoiceLock>(|_, cx| cx.notify()),
         ];
         let mut this = Self {
-            store,
+            hub,
             input,
             context,
             slash: None,
@@ -227,8 +228,8 @@ impl PromptEditor {
     /// the `@launch:<id>` text, only the chip changes.
     fn refresh_launch_chips(&mut self, cx: &mut Context<Self>) {
         let next: HashMap<String, LaunchChip> = {
-            let store = self.store.read(cx);
-            let model = store.launches.read(cx);
+            let hub = self.hub.read(cx);
+            let model = hub.launches.read(cx);
             model
                 .all_definitions()
                 .map(|definition| {

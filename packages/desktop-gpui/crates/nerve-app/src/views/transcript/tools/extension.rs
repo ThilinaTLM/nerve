@@ -26,8 +26,8 @@ use super::presentation::extension::{
     display_table, extension_body, hostname, section_artifacts,
 };
 use super::presentation::view::{ExtensionSection, ExtensionView};
+use crate::hub::DaemonAccess;
 use crate::markdown::MarkdownDoc;
-use crate::store::DaemonAccess;
 
 /// A failed `tool.list` is tried again after this long.
 const RETRY_AFTER: Duration = Duration::from_secs(30);

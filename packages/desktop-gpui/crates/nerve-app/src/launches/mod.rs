@@ -37,7 +37,8 @@ use self::tree::MovePlan;
 use self::types::{
     Catalog, ConfigIssue, LaunchDefinition, LaunchFolder, LaunchRecord, PortConflict, PortListener,
 };
-use crate::store::{Store, StoreEvent};
+use crate::hub::{Hub, HubEvent};
+use crate::project_index::ProjectIndex;
 
 /// What dependants (the launch output tabs) react to.
 #[allow(dead_code)] // read by the launch output tabs
@@ -67,7 +68,7 @@ struct CatalogState {
 
 pub struct LaunchModel {
     workbench: Client,
-    /// The project the panel shows: the store's selected one.
+    /// The project the panel shows: the hub's selected one.
     project: Option<String>,
     launches: Vec<LaunchRecord>,
     catalogs: HashMap<String, CatalogState>,
@@ -90,21 +91,26 @@ fn message(error: &ClientError) -> String {
 }
 
 impl LaunchModel {
-    /// Follows `store`: its selected project, workbench (re)connects and
+    /// Follows `hub`: its selected project, workbench (re)connects and
     /// notices.
-    pub fn new(store: &Entity<Store>, workbench: Client, cx: &mut Context<Self>) -> Self {
-        cx.observe(store, |this, store, cx| {
-            let project = store.read(cx).selected_project.clone();
+    pub fn new(
+        hub: &Entity<Hub>,
+        index: &Entity<ProjectIndex>,
+        workbench: Client,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe(index, |this, index, cx| {
+            let project = index.read(cx).selected().map(str::to_string);
             this.follow(project, false, cx);
         })
         .detach();
-        cx.subscribe(store, |this, store, event, cx| match event {
-            StoreEvent::WorkbenchConnected => {
-                let project = store.read(cx).selected_project.clone();
+        cx.subscribe(hub, |this, hub, event, cx| match event {
+            HubEvent::WorkbenchConnected => {
+                let project = hub.read(cx).selected_project(cx).map(str::to_string);
                 this.refresh_launches(cx);
                 this.follow(project, true, cx);
             }
-            StoreEvent::WorkbenchNotice { event_type, data } => {
+            HubEvent::WorkbenchNotice { event_type, data } => {
                 this.notice_arrived(event_type, data, cx)
             }
             _ => {}

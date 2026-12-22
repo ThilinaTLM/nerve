@@ -15,8 +15,8 @@ use gpui::{
     AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity, FocusHandle, HighlightStyle,
     InteractiveElement, IntoElement, ListAlignment, ListOffset, ListState, MouseButton,
     MouseDownEvent, ParentElement, Pixels, Point, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, Subscription, Window, anchored, deferred, div,
-    list, prelude::FluentBuilder, px, rems,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, Task, Window, anchored, deferred,
+    div, list, prelude::FluentBuilder, px, rems,
 };
 use nerve_client::contracts::{
     ConversationSummary, ConversationSummaryReferencesItem as Reference,
@@ -30,11 +30,12 @@ use nerve_ui::text_area::{NavKey, TextArea, TextAreaEvent};
 use crate::actions::{Dismiss, NewConversation};
 use crate::activity::{Indicator, pending_input_title};
 use crate::conversation_list::{self as model, Row, SectionKey};
+use crate::hub::Hub;
 use crate::local_storage::LocalStorage;
 use crate::panels::conversation_dialogs::{CleanUpDialog, RenameEvent, RenameForm};
+use crate::project_index::ConversationsChanged;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
-use crate::store::Store;
 
 /// The "Hide completed" preference's key in [`LocalStorage`].
 const HIDE_COMPLETED_KEY: &str = "conversations.hideCompleted";
@@ -68,15 +69,18 @@ struct ProjectView {
     scroll: ListOffset,
 }
 
+/// How often the relative times ("2m") are drawn again.
+const CLOCK: std::time::Duration = std::time::Duration::from_secs(60);
+
 pub struct ConversationsPanel {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     search: Entity<TextArea>,
     list: ListState,
     entries: Rc<Vec<Entry>>,
     /// Conversations listed (not counting headers).
     count: usize,
     /// What the entries were built from, to skip rebuilding on unrelated
-    /// store changes (e.g. streaming).
+    /// hub changes (e.g. streaming).
     fingerprint: u64,
     query: String,
     hide_completed: bool,
@@ -100,10 +104,12 @@ pub struct ConversationsPanel {
     /// Each project folder's GitHub `origin` (`host/owner/repo`), read once.
     remotes: HashMap<String, Option<String>>,
     _subscriptions: Vec<Subscription>,
+    /// Keeps the rows' relative times current.
+    _clock: Task<()>,
 }
 
 impl ConversationsPanel {
-    pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
+    pub fn new(hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| {
             let mut area = TextArea::new(cx)
                 .placeholder("Search conversations")
@@ -111,8 +117,16 @@ impl ConversationsPanel {
             area.set_intercept_navigation(true);
             area
         });
+        let index = hub.read(cx).index.clone();
         let subscriptions = vec![
-            cx.observe(&store, |this, _, cx| this.rebuild(cx)),
+            cx.observe(&index, |this, _, cx| this.rebuild(cx)),
+            cx.subscribe(&index, |this, _, changed: &ConversationsChanged, cx| {
+                if this.project.as_ref() == Some(&changed.project_id) {
+                    this.rebuild(cx);
+                }
+            }),
+            // The active and open conversations are marked.
+            cx.observe(&hub.read(cx).open.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&search, |this, search, e: &TextAreaEvent, cx| match e {
                 TextAreaEvent::Changed => this.rebuild(cx),
                 TextAreaEvent::Navigate(NavKey::Escape) => {
@@ -122,7 +136,7 @@ impl ConversationsPanel {
             }),
         ];
         let mut panel = Self {
-            store,
+            hub,
             search,
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             entries: Rc::new(Vec::new()),
@@ -140,26 +154,38 @@ impl ConversationsPanel {
             repo_labels: Rc::new(HashMap::new()),
             remotes: HashMap::new(),
             _subscriptions: subscriptions,
+            _clock: cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(CLOCK).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            }),
         };
         panel.rebuild(cx);
         panel
     }
 
     fn conversations<'a>(&self, cx: &'a App) -> &'a [ConversationSummary] {
-        let store = self.store.read(cx);
-        store
-            .selected_project
-            .as_deref()
-            .and_then(|id| store.conversations.get(id))
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+        let hub = self.hub.read(cx);
+        hub.selected_project(cx)
+            .map_or(&[], |id| hub.conversations(id, cx))
+    }
+
+    fn unseen(&self, cx: &App) -> std::collections::HashSet<String> {
+        let hub = self.hub.read(cx);
+        hub.selected_project(cx)
+            .and_then(|id| hub.index.read(cx).list(id))
+            .map(|list| list.read(cx).unseen().clone())
+            .unwrap_or_default()
     }
 
     /// The selected project's GitHub repository, from its `origin` remote.
     fn current_repository(&mut self, cx: &App) -> Option<String> {
-        let store = self.store.read(cx);
-        let id = store.selected_project.as_deref()?;
-        let directory = store.project(id)?.directory.clone();
+        let hub = self.hub.read(cx);
+        let id = hub.selected_project(cx)?;
+        let directory = hub.project(id, cx)?.directory.clone();
         self.remotes
             .entry(directory)
             .or_insert_with_key(|d| model::github_repository(d))
@@ -169,16 +195,16 @@ impl ConversationsPanel {
     /// Rebuilds the entries when the conversations, the query or the
     /// preference changed, keeping the scroll position unless the query did.
     fn rebuild(&mut self, cx: &mut Context<Self>) {
-        let selected = self.store.read(cx).selected_project.clone();
+        let selected = self.hub.read(cx).selected_project(cx).map(str::to_string);
         if selected != self.project {
             self.switch_project(selected, cx);
         }
         let query = self.search.read(cx).text().trim().to_string();
         let conversations = self.conversations(cx);
         let mut hasher = DefaultHasher::new();
-        self.store.read(cx).selected_project.hash(&mut hasher);
+        self.hub.read(cx).selected_project(cx).hash(&mut hasher);
         (&query, self.hide_completed).hash(&mut hasher);
-        let unseen = self.store.read(cx).unseen.clone();
+        let unseen = self.unseen(cx);
         let mut unseen_ids: Vec<_> = unseen.iter().collect();
         unseen_ids.sort();
         unseen_ids.hash(&mut hasher);
@@ -344,9 +370,10 @@ impl ConversationsPanel {
                             .on_click(move |_, window, cx| {
                                 let _ = clean_up.update(cx, |p, cx| {
                                     p.settings_open = false;
-                                    let project = p.store.read(cx).selected_project.clone();
+                                    let project =
+                                        p.hub.read(cx).selected_project(cx).map(str::to_string);
                                     if let Some(project) = project {
-                                        CleanUpDialog::open(p.store.clone(), project, window, cx);
+                                        CleanUpDialog::open(p.hub.clone(), project, window, cx);
                                     }
                                     cx.notify();
                                 });
@@ -368,8 +395,8 @@ impl ConversationsPanel {
     }
 
     fn empty_state(&self, cx: &App) -> AnyElement {
-        let store = self.store.read(cx);
-        let Some(_) = store.selected_project.as_deref() else {
+        let hub = self.hub.read(cx);
+        let Some(_) = hub.selected_project(cx) else {
             return EmptyState::new(
                 "No project selected.",
                 "Use the projects button in the title bar to get started.",
@@ -416,7 +443,7 @@ impl ConversationsPanel {
                     ..Default::default()
                 };
                 let id = id.clone();
-                this.store
+                this.hub
                     .update(cx, |s, cx| s.update_conversation(id, patch, cx));
             }
             this.rename = None;
@@ -459,22 +486,22 @@ impl ConversationsPanel {
 
     fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (conv, position) = self.menu.clone()?;
-        let store = self.store.clone();
+        let hub = self.hub.clone();
         let id = conv.id.clone();
         let update = |patch: ConversationUpdateParamsPatch| {
-            let store = store.clone();
+            let hub = hub.clone();
             let id = id.clone();
             move |_: &mut Window, cx: &mut App| {
-                store.update(cx, |s, cx| {
+                hub.update(cx, |s, cx| {
                     s.update_conversation(id.clone(), patch.clone(), cx)
                 });
             }
         };
         let open = {
-            let store = store.clone();
+            let hub = hub.clone();
             let id = id.clone();
             move |_: &mut Window, cx: &mut App| {
-                store.update(cx, |s, cx| s.open_conversation(id.clone(), cx));
+                hub.update(cx, |s, cx| s.open_conversation(id.clone(), cx));
             }
         };
         let pinned = conv.pinned_at.is_some();
@@ -487,11 +514,11 @@ impl ConversationsPanel {
             }
         };
         let delete = {
-            let store = store.clone();
+            let hub = hub.clone();
             let id = id.clone();
             let title = model::plain_title(&conv.title);
             move |window: &mut Window, cx: &mut App| {
-                let store = store.clone();
+                let hub = hub.clone();
                 let id = id.clone();
                 ConfirmDialog::open(
                     Confirm {
@@ -500,7 +527,7 @@ impl ConversationsPanel {
                         confirm_label: "Delete".into(),
                         destructive: true,
                     },
-                    move |_, cx| store.update(cx, |s, cx| s.delete_conversation(id.clone(), cx)),
+                    move |_, cx| hub.update(cx, |s, cx| s.delete_conversation(id.clone(), cx)),
                     window,
                     cx,
                 );
@@ -631,17 +658,16 @@ impl Panel for ConversationsPanel {
 impl Render for ConversationsPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
-        let store = self.store.read(cx);
-        let active = store.active_conversation().map(str::to_string);
+        let hub = self.hub.read(cx);
+        let active = hub.active_conversation(cx).map(str::to_string);
         let open: Rc<Vec<String>> = Rc::new(
-            store
-                .threads
+            hub.conversations
                 .iter()
                 .map(|t| t.read(cx).id.clone())
                 .collect(),
         );
-        let has_project = store.selected_project.is_some();
-        let unseen = Rc::new(store.unseen.clone());
+        let has_project = hub.selected_project(cx).is_some();
+        let unseen = Rc::new(self.unseen(cx));
         let current_repo: Rc<Option<String>> = Rc::new(self.current_repository(cx));
         let labels = self.repo_labels.clone();
         let renaming = self
@@ -821,7 +847,7 @@ impl RowView {
         });
 
         let id = conv.id.clone();
-        let store_panel = self.panel.clone();
+        let weak_panel = self.panel.clone();
         let menu_panel = self.panel.clone();
         let menu_conv = conv.clone();
         let hover = c.ghost.hover;
@@ -842,8 +868,8 @@ impl RowView {
                 el.tooltip(Tooltip::text(tooltip.join("\n")))
             })
             .on_click(move |_: &ClickEvent, _, cx| {
-                let _ = store_panel.update(cx, |p, cx| {
-                    p.store
+                let _ = weak_panel.update(cx, |p, cx| {
+                    p.hub
                         .update(cx, |s, cx| s.open_conversation(id.clone(), cx))
                 });
             })

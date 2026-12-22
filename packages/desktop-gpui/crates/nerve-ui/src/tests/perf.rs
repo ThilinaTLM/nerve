@@ -12,8 +12,8 @@ fn short_type_name_drops_module_paths_inside_generics() {
 #[test]
 fn short_path_keeps_the_crate() {
     assert_eq!(
-        short_path("crates/nerve-app/src/store.rs"),
-        "nerve-app/src/store.rs"
+        short_path("crates/nerve-app/src/hub.rs"),
+        "nerve-app/src/hub.rs"
     );
     assert_eq!(
         short_path(

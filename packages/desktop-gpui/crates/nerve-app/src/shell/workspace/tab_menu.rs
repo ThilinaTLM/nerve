@@ -1,7 +1,7 @@
 //! The centre tabs' context menu: the items per kind, grouped as the web's
 //! `EditorTabStripHost` `tabMenu` (content, close, arrange, utilities). The
 //! pure model below is unit-tested; [`entries`] turns it into menu entries
-//! wired to the workspace, store and panes.
+//! wired to the workspace, hub and panes.
 
 use std::path::Path;
 
@@ -315,15 +315,15 @@ pub(super) fn entries(
     anchor: Point<Pixels>,
     cx: &mut Context<Workspace>,
 ) -> Option<Vec<MenuEntry>> {
-    let store = workspace.store.clone();
+    let hub = workspace.hub.clone();
     let (kind, index, count, conversation, file) = {
-        let s = store.read(cx);
-        let items = s.tabs.items();
+        let s = hub.read(cx);
+        let items = s.tabs(cx).items();
         let index = items.iter().position(|tab| &tab.key() == key)?;
         let count = items.len();
         match &items[index] {
             Tab::Conversation(id) => {
-                let summary = s.summary(id);
+                let summary = s.summary(id, cx);
                 let pinned = summary.is_some_and(|c| c.pinned_at.is_some());
                 let done = summary.is_some_and(|c| c.completed_at.is_some());
                 (
@@ -342,7 +342,7 @@ pub(super) fn entries(
             Tab::File(file) => {
                 let relative = !Path::new(&file.path).is_absolute();
                 let absolute = if relative {
-                    s.project(&file.project_id).map(|project| {
+                    s.project(&file.project_id, cx).map(|project| {
                         Path::new(&project.directory)
                             .join(&file.path)
                             .to_string_lossy()
@@ -405,7 +405,7 @@ pub(super) fn entries(
             continue;
         };
         let this = this.clone();
-        let store = store.clone();
+        let hub = hub.clone();
         let key = key.clone();
         let conversation = conversation.clone();
         let file = file.clone();
@@ -429,8 +429,8 @@ pub(super) fn entries(
                 if let Some(conv) = &conversation {
                     let id = conv.id.clone();
                     let pinned = !conv.pinned;
-                    store.update(cx, |store, cx| {
-                        store.update_conversation(
+                    hub.update(cx, |hub, cx| {
+                        hub.update_conversation(
                             id,
                             ConversationUpdateParamsPatch {
                                 pinned: Some(pinned),
@@ -445,8 +445,8 @@ pub(super) fn entries(
                 if let Some(conv) = &conversation {
                     let id = conv.id.clone();
                     let completed = !conv.done;
-                    store.update(cx, |store, cx| {
-                        store.update_conversation(
+                    hub.update(cx, |hub, cx| {
+                        hub.update_conversation(
                             id,
                             ConversationUpdateParamsPatch {
                                 completed: Some(completed),
@@ -478,7 +478,7 @@ pub(super) fn entries(
             }
             TabMenuAction::KeepOpen => {
                 let key = key.clone();
-                let _ = store.update(cx, |s, cx| s.keep_file(&key, cx));
+                let _ = hub.update(cx, |s, cx| s.keep_file(&key, cx));
             }
             TabMenuAction::ToggleWrap => {
                 let key = key.clone();
@@ -494,27 +494,27 @@ pub(super) fn entries(
             }
             TabMenuAction::ClosePane => {
                 let key = key.clone();
-                store.update(cx, |store, cx| store.close_tab(&key, cx));
+                hub.update(cx, |hub, cx| hub.close_tab(&key, cx));
             }
             TabMenuAction::CloseOthers => {
                 let key = key.clone();
-                store.update(cx, |store, cx| store.close_other_tabs(&key, cx));
+                hub.update(cx, |hub, cx| hub.close_other_tabs(&key, cx));
             }
             TabMenuAction::CloseRight => {
                 let key = key.clone();
-                store.update(cx, |store, cx| store.close_tabs_right_of(&key, cx));
+                hub.update(cx, |hub, cx| hub.close_tabs_right_of(&key, cx));
             }
             TabMenuAction::CloseLeft => {
                 let key = key.clone();
-                store.update(cx, |store, cx| store.close_tabs_left_of(&key, cx));
+                hub.update(cx, |hub, cx| hub.close_tabs_left_of(&key, cx));
             }
             TabMenuAction::MoveLeft => {
                 let key = key.clone();
-                store.update(cx, |store, cx| store.shift_tab(&key, -1, cx));
+                hub.update(cx, |hub, cx| hub.shift_tab(&key, -1, cx));
             }
             TabMenuAction::MoveRight => {
                 let key = key.clone();
-                store.update(cx, |store, cx| store.shift_tab(&key, 1, cx));
+                hub.update(cx, |hub, cx| hub.shift_tab(&key, 1, cx));
             }
         };
         let mut entry = MenuEntry::item(label, handler);
@@ -552,8 +552,8 @@ impl Workspace {
                     ..Default::default()
                 };
                 workspace
-                    .store
-                    .update(cx, |store, cx| store.update_conversation(id, patch, cx));
+                    .hub
+                    .update(cx, |hub, cx| hub.update_conversation(id, patch, cx));
             }
             workspace.tab_rename = None;
             cx.notify();
@@ -601,8 +601,8 @@ impl Workspace {
         match key {
             TabKey::Conversation(id) => {
                 let id = id.clone();
-                self.store
-                    .update(cx, |store, cx| store.refresh_conversation(&id, cx));
+                self.hub
+                    .update(cx, |hub, cx| hub.refresh_conversation(&id, cx));
             }
             TabKey::File(_) => {
                 if let Some(pane) = self.file_panes.get(key.id()).cloned() {
@@ -662,7 +662,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.store.read(cx).selected_project.as_deref() != Some(project_id) {
+        if self.hub.read(cx).selected_project(cx) != Some(project_id) {
             return;
         }
         let side = self.layout.side_of("files").unwrap_or(DockSide::Left);
@@ -685,16 +685,16 @@ impl Workspace {
 
     /// ⌘R: reloads the active tab.
     pub(super) fn refresh_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(key) = self.store.read(cx).tabs.active().cloned() {
+        if let Some(key) = self.hub.read(cx).tabs(cx).active().cloned() {
             self.refresh_tab(&key, window, cx);
         }
     }
 
     /// ⇧⌘W: closes every tab except the active one.
     pub(super) fn close_other_active_tabs(&mut self, cx: &mut Context<Self>) {
-        if let Some(key) = self.store.read(cx).tabs.active().cloned() {
-            self.store
-                .update(cx, |store, cx| store.close_other_tabs(&key, cx));
+        if let Some(key) = self.hub.read(cx).tabs(cx).active().cloned() {
+            self.hub
+                .update(cx, |hub, cx| hub.close_other_tabs(&key, cx));
         }
     }
 }

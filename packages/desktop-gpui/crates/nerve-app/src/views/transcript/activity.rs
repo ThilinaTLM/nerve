@@ -211,7 +211,7 @@ pub fn render(
         let mut style = StyleRefinement::default();
         style.size.width = Some(gpui::relative(1.).into());
         style.size.height = Some(ROW_HEIGHT.into());
-        content.cached(style).into_any_element()
+        cached_view(content, style, window)
     };
     div()
         .w_full()

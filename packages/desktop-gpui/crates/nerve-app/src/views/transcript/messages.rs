@@ -3,7 +3,7 @@
 //! fresh chunks fade in (`ChunkFade`) and a caret follows the last character,
 //! as the web's `Markdown.svelte` with `reveal` and `caret`.
 
-use crate::store::Store;
+use crate::hub::Hub;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -20,7 +20,7 @@ use super::cache::RowState;
 use crate::markdown::{MarkdownDoc, RenderOptions, StreamDecor};
 use crate::transcript::rows::{QueuedState, RowKey};
 
-/// What a row asks of the workspace: the composer and the store live there.
+/// What a row asks of the workspace: the composer and the hub live there.
 #[derive(Clone, Debug)]
 pub enum MessageIntent {
     /// Quote a message in the composer (Markdown blockquote).
@@ -47,7 +47,7 @@ pub enum MessageIntent {
 type IntentHandler = Rc<dyn Fn(MessageIntent, &mut Window, &mut App)>;
 
 /// Installed by the workspace to carry row actions to the composer and the
-/// store. Without it the actions that need them do nothing.
+/// hub. Without it the actions that need them do nothing.
 #[derive(Clone)]
 pub struct MessageHost(pub IntentHandler);
 
@@ -59,20 +59,20 @@ impl MessageHost {
     }
 }
 
-/// Runs a store operation on the open conversation.
+/// Runs a hub operation on the open conversation.
 fn active(
-    store: &gpui::Entity<Store>,
+    hub: &gpui::Entity<Hub>,
     cx: &mut App,
-    op: fn(&mut Store, String, &mut gpui::Context<Store>),
+    op: fn(&mut Hub, String, &mut gpui::Context<Hub>),
 ) {
-    if let Some(id) = store.read(cx).active_conversation().map(str::to_string) {
-        store.update(cx, |store, cx| op(store, id, cx));
+    if let Some(id) = hub.read(cx).active_conversation(cx).map(str::to_string) {
+        hub.update(cx, |hub, cx| op(hub, id, cx));
     }
 }
 
-/// Carries row actions to `composer` and `store`.
+/// Carries row actions to `composer` and `hub`.
 pub fn install_message_host(
-    store: gpui::Entity<Store>,
+    hub: gpui::Entity<Hub>,
     composer: gpui::WeakEntity<crate::views::composer::Composer>,
     cx: &mut App,
 ) {
@@ -82,15 +82,13 @@ pub fn install_message_host(
                 .update(cx, |composer, cx| composer.quote(&text, window, cx))
                 .ok();
         }
-        MessageIntent::ForcePushQueued => active(&store, cx, Store::force_push),
+        MessageIntent::ForcePushQueued => active(&hub, cx, Hub::force_push),
         MessageIntent::EditQueued { input_id } => {
-            let Some(conversation) = store.read(cx).active_conversation().map(str::to_string)
+            let Some(conversation) = hub.read(cx).active_conversation(cx).map(str::to_string)
             else {
                 return;
             };
-            let text = store.update(cx, |store, cx| {
-                store.edit_queued(&conversation, &input_id, cx)
-            });
+            let text = hub.update(cx, |hub, cx| hub.edit_queued(&conversation, &input_id, cx));
             if let Some(text) = text {
                 composer
                     .update(cx, |composer, cx| composer.set_text(text, window, cx))
@@ -98,17 +96,17 @@ pub fn install_message_host(
             }
         }
         MessageIntent::DiscardQueued { input_id } => {
-            store.update(cx, |store, cx| store.cancel_input(input_id, cx));
+            hub.update(cx, |hub, cx| hub.cancel_input(input_id, cx));
         }
         MessageIntent::OpenConversation(id) => {
-            store.update(cx, |store, cx| store.open_agent(id, cx));
+            hub.update(cx, |hub, cx| hub.open_agent(id, cx));
         }
         MessageIntent::OpenTask(id) => {
-            store.update(cx, |store, cx| store.open_task(&id, cx));
+            hub.update(cx, |hub, cx| hub.open_task(&id, cx));
         }
-        MessageIntent::CancelCompaction => active(&store, cx, Store::cancel_compaction),
-        MessageIntent::Continue => active(&store, cx, Store::continue_run),
-        MessageIntent::RetryResponse => active(&store, cx, Store::retry_response),
+        MessageIntent::CancelCompaction => active(&hub, cx, Hub::cancel_compaction),
+        MessageIntent::Continue => active(&hub, cx, Hub::continue_run),
+        MessageIntent::RetryResponse => active(&hub, cx, Hub::retry_response),
     }));
 }
 

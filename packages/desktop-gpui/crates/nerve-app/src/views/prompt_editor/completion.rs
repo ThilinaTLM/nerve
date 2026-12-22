@@ -124,7 +124,7 @@ impl PromptEditor {
             return;
         };
         let conversation_id = context.conversation_id;
-        let workbench = self.store.read(cx).workbench.clone();
+        let workbench = self.hub.read(cx).workbench.clone();
         self.completion_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(DEBOUNCE).await;
             let result = workbench

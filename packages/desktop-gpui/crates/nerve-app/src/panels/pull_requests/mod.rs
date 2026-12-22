@@ -2,7 +2,7 @@
 //! GitHub repository, with search, quick filters (All, Mine, Review), the
 //! filter menu (drafts, labels, sort), a row menu and a card per PR. A port
 //! of the web's `PullRequestsPanel.svelte` and `GitPullRequestsContent.svelte`.
-//! The list rules live in [`crate::github`]; the data in the store's PR model;
+//! The list rules live in [`crate::github`]; the data in the hub's PR model;
 //! the card in [`crate::git_ui::pr_card`].
 //!
 //! Not ported: the repository headers do not stay at the top while scrolling.
@@ -25,10 +25,10 @@ use crate::git_ui::pr_card::PrCard;
 use crate::github::filters::{ListOptions, Preferences, Quick, group_by_repository, quick_counts};
 use crate::github::overview::Status;
 use crate::github::{PrEvent, PrModel};
+use crate::hub::Hub;
 use crate::notifications::Level;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
-use crate::store::Store;
 
 use self::menu::Menu;
 
@@ -55,7 +55,7 @@ struct View {
 }
 
 pub struct PullRequestsPanel {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     model: Entity<PrModel>,
     search: Entity<TextArea>,
     query: String,
@@ -74,8 +74,8 @@ pub struct PullRequestsPanel {
 }
 
 impl PullRequestsPanel {
-    pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        let model = store.read(cx).prs.clone();
+    pub fn new(hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
+        let model = hub.read(cx).prs.clone();
         let search = cx.new(|cx| {
             let mut area = TextArea::new(cx)
                 .placeholder("Search repo, title, #number, author")
@@ -88,7 +88,7 @@ impl PullRequestsPanel {
                 this.report_notice(cx);
                 cx.notify()
             }),
-            cx.observe(&store, |_, _, cx| cx.notify()),
+            cx.observe(&hub.read(cx).index.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&model, |this, _, event: &PrEvent, cx| {
                 let PrEvent::Changed { .. } = event;
                 this.menu_data_changed(cx);
@@ -105,7 +105,7 @@ impl PullRequestsPanel {
             }),
         ];
         Self {
-            store,
+            hub,
             model,
             search,
             query: String::new(),
@@ -126,7 +126,7 @@ impl PullRequestsPanel {
         let notice = self.model.read(cx).overview().notice.clone();
         if notice != self.reported {
             if let Some(text) = &notice {
-                self.store.update(cx, |s, cx| {
+                self.hub.update(cx, |s, cx| {
                     s.notify(Level::Error, "Pull requests", text.clone(), cx)
                 });
             }
@@ -135,7 +135,7 @@ impl PullRequestsPanel {
     }
 
     fn project(&self, cx: &App) -> Option<String> {
-        self.store.read(cx).selected_project.clone()
+        self.hub.read(cx).selected_project(cx).map(str::to_string)
     }
 
     fn preferences(&self, cx: &mut Context<Self>) -> Preferences {
@@ -157,7 +157,7 @@ impl PullRequestsPanel {
 
     fn open(&self, repo: &str, number: u64, cx: &mut App) {
         let repo = repo.to_string();
-        self.store
+        self.hub
             .update(cx, |s, cx| s.open_pull_request(&repo, number, cx));
     }
 

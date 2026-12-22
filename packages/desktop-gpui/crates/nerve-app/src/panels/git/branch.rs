@@ -120,7 +120,7 @@ impl GitPanel {
             .repo(path, cx)
             .and_then(|r| self.pr_of(&r, cx))
             .map_or_else(|| path.to_string(), |(key, _)| key);
-        self.store
+        self.hub
             .update(cx, |s, cx| s.open_pull_request(&key, number, cx));
     }
 
@@ -157,8 +157,8 @@ impl GitPanel {
         if self.picker.is_some() {
             return;
         }
-        let store = self.store.clone();
-        let picker = cx.new(|cx| BranchPicker::new(store, path, window, cx));
+        let hub = self.hub.clone();
+        let picker = cx.new(|cx| BranchPicker::new(hub, path, window, cx));
         self._picker_subscription = Some(cx.subscribe(&picker, |this, _, event, cx| match event {
             BranchPickerEvent::Failed { title, detail } => {
                 this.fail(title.clone(), detail.clone(), cx)
@@ -509,7 +509,7 @@ impl GitPanel {
             Act::RemoveWorktree => {
                 if let Some(project) = self.project.clone() {
                     super::dialogs::WorktreeRemoveDialog::open(
-                        self.store.clone(),
+                        self.hub.clone(),
                         project,
                         repo,
                         window,
@@ -553,8 +553,8 @@ impl GitPanel {
         let Some(project) = self.project.clone() else {
             return;
         };
-        let client = self.store.read(cx).workbench.clone();
-        let store = self.store.clone();
+        let client = self.hub.read(cx).workbench.clone();
+        let hub = self.hub.clone();
         let repo = repo.clone();
         cx.spawn_in(window, async move |this, cx| {
             let result = client
@@ -565,7 +565,7 @@ impl GitPanel {
                 .await;
             let _ = this.update_in(cx, |this, window, cx| match result {
                 Ok(detail) => super::dialogs::StashDialog::open(
-                    store,
+                    hub,
                     project,
                     &repo,
                     detail.stashes,
@@ -589,7 +589,7 @@ impl GitPanel {
         };
         let multi = self.groups(cx).len() > 1;
         super::dialogs::WorktreeCreateDialog::open(
-            self.store.clone(),
+            self.hub.clone(),
             project,
             group,
             multi,

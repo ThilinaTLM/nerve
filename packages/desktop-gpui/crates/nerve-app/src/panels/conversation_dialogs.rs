@@ -11,7 +11,7 @@ use nerve_ui::prelude::*;
 use nerve_ui::text_area::{NavKey, TextArea, TextAreaEvent};
 
 use crate::conversation_list::{self as model, Prune};
-use crate::store::Store;
+use crate::hub::Hub;
 
 /// `CONVERSATION_TITLE_MAX_LENGTH` in the contracts.
 const TITLE_MAX_CHARS: usize = 200;
@@ -115,7 +115,7 @@ impl Render for RenameForm {
 /// Deletes many of a project's conversations at once.
 pub struct CleanUpDialog {
     focus: FocusHandle,
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     project_id: String,
     project_label: String,
     strategy: SharedString,
@@ -144,15 +144,15 @@ const AGES: [u32; 7] = [1, 2, 3, 7, 14, 30, 90];
 const KEEPS: [u32; 5] = [5, 10, 20, 50, 100];
 
 impl CleanUpDialog {
-    pub fn open(store: Entity<Store>, project_id: String, window: &mut Window, cx: &mut App) {
-        let project_label = store
+    pub fn open(hub: Entity<Hub>, project_id: String, window: &mut Window, cx: &mut App) {
+        let project_label = hub
             .read(cx)
-            .project(&project_id)
+            .project(&project_id, cx)
             .map(|p| p.name.clone())
             .unwrap_or_default();
         let view = cx.new(|cx| CleanUpDialog {
             focus: cx.focus_handle(),
-            store,
+            hub,
             project_id,
             project_label,
             strategy: "olderThanDays".into(),
@@ -171,12 +171,7 @@ impl CleanUpDialog {
     }
 
     fn conversations<'a>(&self, cx: &'a App) -> &'a [nerve_client::contracts::ConversationSummary] {
-        self.store
-            .read(cx)
-            .conversations
-            .get(&self.project_id)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+        self.hub.read(cx).conversations(&self.project_id, cx)
     }
 }
 
@@ -240,7 +235,7 @@ impl Render for CleanUpDialog {
             _ => None,
         };
         let c = cx.theme().colors.clone();
-        let store = self.store.clone();
+        let hub = self.hub.clone();
         DialogShell::new("cleanup-dialog", &self.focus, "Clean up conversations")
             .size(DialogSize::Small)
             .description(if self.project_label.is_empty() {
@@ -283,7 +278,7 @@ impl Render for CleanUpDialog {
                     .disabled(remove == 0)
                     .on_click(move |_, window, cx| {
                         let ids = ids.clone();
-                        store.update(cx, |s, cx| s.delete_conversations(ids, cx));
+                        hub.update(cx, |s, cx| s.delete_conversations(ids, cx));
                         ModalLayer::close(window, cx);
                     }),
             )

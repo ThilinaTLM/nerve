@@ -83,7 +83,21 @@ pub struct Table {
     pub aligns: Vec<Align>,
     pub header: Vec<Inline>,
     pub rows: Vec<Vec<Inline>>,
+    pub widths: ColumnWidths,
 }
+
+/// Each column's natural and narrowest width, measured by the first render
+/// of the table. Derived from the cells, so it takes no part in comparisons.
+#[derive(Clone, Debug, Default)]
+pub struct ColumnWidths(pub std::cell::OnceCell<Vec<(f32, f32)>>);
+
+impl PartialEq for ColumnWidths {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for ColumnWidths {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
@@ -580,6 +594,7 @@ impl Builder {
                             aligns: table.aligns,
                             header: table.header,
                             rows: table.rows,
+                            widths: Default::default(),
                         }),
                     });
                 }

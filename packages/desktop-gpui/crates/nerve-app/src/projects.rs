@@ -75,9 +75,9 @@ pub fn short_label(directory: &str, home: Option<&str>) -> String {
 
 /// Every project (merged by directory), most recently visited first; never
 /// visited ones by their last activity, then by name.
-pub fn build_items(
+pub fn build_items<'a>(
     projects: &[Project],
-    conversations: &HashMap<String, Vec<ConversationSummary>>,
+    conversations: impl Fn(&str) -> &'a [ConversationSummary],
     home: Option<&str>,
     recency: &HashMap<String, i64>,
 ) -> Vec<ProjectItem> {
@@ -104,7 +104,7 @@ pub fn build_items(
                 .expect("non-empty");
             let roots: Vec<&ConversationSummary> = list
                 .iter()
-                .flat_map(|p| conversations.get(&p.id).into_iter().flatten())
+                .flat_map(|p| conversations(&p.id))
                 .filter(|c| c.parent_conversation_id.is_none())
                 .collect();
             let latest = roots

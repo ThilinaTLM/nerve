@@ -9,9 +9,9 @@
 //!
 //! The data the bar needs and nothing else does (usage, release) lives here,
 //! refreshed like the web: usage every 10s and on `usage.subscription.updated`,
-//! the release check hourly. The daemon status is read by the store on each
-//! (re)connect (`store.daemon_status`); the git summaries and the launches
-//! are the store's shared models (`store.git`, `store.launches`).
+//! the release check hourly. The daemon status is read by the hub on each
+//! (re)connect (`ConnectionState::status`); the git summaries and the launches
+//! are the hub's shared models (`hub.git`, `hub.launches`).
 
 mod usage;
 
@@ -40,8 +40,10 @@ use crate::actions::{FocusComposer, ToggleLeftDock, ToggleRightDock, ZoomIn, Zoo
 use crate::activity::Indicator;
 use crate::composer::state::Target;
 use crate::git::GitRepo;
+use crate::hub::{Hub, HubEvent};
+use crate::model::assign;
+use crate::project_index::ConversationsChanged;
 use crate::projects::tilde_path;
-use crate::store::{Store, StoreEvent};
 use crate::tabs::TabKey;
 
 /// The web polls subscription usage this often.
@@ -61,7 +63,7 @@ enum Pop {
 }
 
 pub struct StatusBar {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     workspace: WeakEntity<Workspace>,
     /// The newest snapshot per provider.
     usage: Vec<Usage>,
@@ -74,22 +76,27 @@ pub struct StatusBar {
 }
 
 impl StatusBar {
-    pub fn new(
-        store: Entity<Store>,
-        workspace: WeakEntity<Workspace>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(hub: Entity<Hub>, workspace: WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
+        let index = hub.read(cx).index.clone();
         let subscriptions = vec![
-            cx.observe(&store, |_, _, cx| cx.notify()),
-            // The snapshot belongs to the store's git model.
-            cx.observe(&store.read(cx).git.clone(), |_, _, cx| cx.notify()),
-            // The running launches belong to the store's launches model.
-            cx.observe(&store.read(cx).launches.clone(), |_, _, cx| cx.notify()),
-            cx.subscribe(&store, |this, _, event, cx| match event {
-                StoreEvent::WorkbenchConnected => this.load_workbench(cx),
-                StoreEvent::WorkbenchNotice { event_type, data } => {
-                    this.notice(event_type, data, cx)
+            cx.observe(&index, |_, _, cx| cx.notify()),
+            // The conversations that wait for the user.
+            cx.subscribe(&index, |_, index, changed: &ConversationsChanged, cx| {
+                if index.read(cx).selected() == Some(changed.project_id.as_str()) {
+                    cx.notify();
                 }
+            }),
+            cx.observe(&hub.read(cx).open.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&hub.read(cx).send_state.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&hub.read(cx).connection.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&hub.read(cx).file_readout.clone(), |_, _, cx| cx.notify()),
+            // The snapshot belongs to the hub's git model.
+            cx.observe(&hub.read(cx).git.clone(), |_, _, cx| cx.notify()),
+            // The running launches belong to the hub's launches model.
+            cx.observe(&hub.read(cx).launches.clone(), |_, _, cx| cx.notify()),
+            cx.subscribe(&hub, |this, _, event, cx| match event {
+                HubEvent::WorkbenchConnected => this.load_workbench(cx),
+                HubEvent::WorkbenchNotice { event_type, data } => this.notice(event_type, data, cx),
                 _ => {}
             }),
         ];
@@ -109,7 +116,7 @@ impl StatusBar {
             poll(RELEASE_POLL, Self::load_release, cx),
         ];
         let mut this = Self {
-            store,
+            hub,
             workspace,
             usage: Vec::new(),
             usage_task: None,
@@ -136,15 +143,16 @@ impl StatusBar {
         if self.usage_task.as_ref().is_some_and(|t| !t.is_ready()) {
             return;
         }
-        let workbench = self.store.read(cx).workbench.clone();
+        let workbench = self.hub.read(cx).workbench.clone();
         self.usage_task = Some(cx.spawn(async move |this, cx| {
             let result = workbench
                 .request::<UsageSubscriptionGet>(&UsageSubscriptionGetParams(Default::default()))
                 .await;
             let _ = this.update(cx, |this, cx| match result {
                 Ok(result) => {
-                    this.usage = result.usage;
-                    cx.notify();
+                    if assign(&mut this.usage, result.usage) {
+                        cx.notify();
+                    }
                 }
                 Err(e) => log::debug!("usage.subscription.get: {e}"),
             });
@@ -152,7 +160,7 @@ impl StatusBar {
     }
 
     fn load_release(&mut self, cx: &mut Context<Self>) {
-        let workbench = self.store.read(cx).workbench.clone();
+        let workbench = self.hub.read(cx).workbench.clone();
         self.tasks.retain(|t| !t.is_ready());
         self.tasks.push(cx.spawn(async move |this, cx| {
             let result = workbench
@@ -162,8 +170,9 @@ impl StatusBar {
                 .await;
             let _ = this.update(cx, |this, cx| match result {
                 Ok(release) => {
-                    this.latest_release = Some(release.version);
-                    cx.notify();
+                    if assign(&mut this.latest_release, Some(release.version)) {
+                        cx.notify();
+                    }
                 }
                 Err(e) => log::debug!("status.latestRelease.get: {e}"),
             });
@@ -203,11 +212,11 @@ impl StatusBar {
     /// follows (the web's `selectedProvider`).
     fn selected_provider(&self, cx: &App) -> Option<String> {
         let workspace = self.workspace.upgrade()?;
-        let store = self.store.read(cx);
-        let target = match store.tabs.active()? {
+        let hub = self.hub.read(cx);
+        let target = match hub.tabs(cx).active()? {
             TabKey::Conversation(id) => Target::Conversation(id.clone()),
             TabKey::Draft(id) => {
-                let draft = store.tabs.draft(id)?;
+                let draft = hub.tabs(cx).draft(id)?;
                 Target::Draft {
                     id: draft.id.clone(),
                     project_id: draft.project_id.clone(),
@@ -230,21 +239,19 @@ impl StatusBar {
     // ---------- left ----------
 
     fn project_chip(&self, phone: bool, cx: &App) -> Option<AnyElement> {
-        let store = self.store.read(cx);
-        let project = store
-            .selected_project
-            .as_ref()
-            .and_then(|id| store.project(id));
+        let hub = self.hub.read(cx);
+        let project = hub.selected_project(cx).and_then(|id| hub.project(id, cx));
         let (label, title) = match project {
             Some(p) if phone => (p.name.clone(), p.directory.clone()),
             Some(p) => {
                 // The daemon's home, as the web: the daemon may run as
                 // another user or on another machine.
-                let home = store
-                    .daemon_status
-                    .as_ref()
+                let home = hub
+                    .connection
+                    .read(cx)
+                    .status()
                     .map(|d| d.storage.user_home.as_str())
-                    .or(store.home.as_deref());
+                    .or(hub.index.read(cx).home());
                 (tilde_path(&p.directory, home), p.directory.clone())
             }
             None => ("No project".to_string(), String::new()),
@@ -260,7 +267,7 @@ impl StatusBar {
     }
 
     fn git_chip(&self, cx: &App) -> Option<AnyElement> {
-        let git = self.store.read(cx).git.read(cx);
+        let git = self.hub.read(cx).git.read(cx);
         let snapshot = git.snapshot()?;
         let repo = snapshot.summaries.first()?;
         let branch = repo
@@ -324,9 +331,9 @@ impl StatusBar {
     }
 
     fn launches_chip(&self, cx: &App) -> Option<AnyElement> {
-        let store = self.store.read(cx);
-        let project = store.selected_project.as_deref()?;
-        let active = store.launches.read(cx).running_count(project);
+        let hub = self.hub.read(cx);
+        let project = hub.selected_project(cx)?;
+        let active = hub.launches.read(cx).running_count(project);
         (active > 0).then(|| {
             let noun = if active == 1 { "launch" } else { "launches" };
             chip("status-launches")
@@ -343,11 +350,10 @@ impl StatusBar {
 
     /// Conversations of this project waiting for the user; opens the first.
     fn approvals_chip(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let store = self.store.read(cx);
-        let project = store.selected_project.as_ref()?;
-        let waiting: Vec<&str> = store
-            .conversations
-            .get(project)?
+        let hub = self.hub.read(cx);
+        let project = hub.selected_project(cx)?;
+        let waiting: Vec<&str> = hub
+            .conversations(project, cx)
             .iter()
             .filter(|c| Indicator::of(c) == Indicator::NeedsUser)
             .map(|c| c.id.as_str())
@@ -381,7 +387,7 @@ impl StatusBar {
                         )
                         .on_click(cx.listener(move |this, _, window, cx| {
                             let id = first.clone();
-                            this.store.update(cx, |s, cx| s.open_conversation(id, cx));
+                            this.hub.update(cx, |s, cx| s.open_conversation(id, cx));
                             window.dispatch_action(FocusComposer.boxed_clone(), cx);
                         })),
                 )
@@ -392,8 +398,9 @@ impl StatusBar {
     /// Forks in flight, then a fork that finished while its source was out
     /// of view, offered to open.
     fn fork_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let store = self.store.read(cx);
-        if !store.forking.is_empty() {
+        let hub = self.hub.read(cx);
+        let send_state = hub.send_state.read(cx);
+        if send_state.any_forking() {
             return Some(
                 h_flex()
                     .id("status-forking")
@@ -410,7 +417,7 @@ impl StatusBar {
                     .into_any_element(),
             );
         }
-        let (_, title) = store.forked.as_ref()?;
+        let title = send_state.forked_title()?;
         let label = format!("Forked to «{title}»");
         Some(
             Button::new("status-forked", label)
@@ -418,7 +425,7 @@ impl StatusBar {
                 .size(ControlSize::Compact)
                 .style(ButtonStyle::Tinted(Tone::Success))
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.store.update(cx, |s, cx| s.open_forked(cx));
+                    this.hub.update(cx, |s, cx| s.open_forked(cx));
                     window.dispatch_action(FocusComposer.boxed_clone(), cx);
                 }))
                 .into_any_element(),
@@ -668,13 +675,14 @@ impl StatusBar {
     }
 
     fn daemon_popover(&self, phone: bool, cx: &mut Context<Self>) -> AnyElement {
-        let store = self.store.read(cx);
-        let health = store.health();
+        let hub = self.hub.read(cx);
+        let connection = hub.connection.read(cx);
+        let health = connection.health();
         let (tone, summary) = (health.tone(), health.summary());
-        let owned = store.owns_daemon();
-        let daemon_home = store.daemon.home.clone();
+        let owned = connection.owns_daemon();
+        let daemon_home = hub.daemon.home.clone();
         let open = self.open == Some(Pop::Daemon);
-        let daemon_status = open.then(|| store.daemon_status.clone()).flatten();
+        let daemon_status = open.then(|| connection.status().cloned()).flatten();
         let trigger = div()
             .id("status-daemon-tip")
             .flex_none()
@@ -778,7 +786,7 @@ impl StatusBar {
                         .style(ButtonStyle::Outlined)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.open = None;
-                            this.store.update(cx, |s, _| s.restart_daemon());
+                            this.hub.read(cx).connection.read(cx).restart_daemon();
                             cx.notify();
                         })),
                 )
@@ -802,7 +810,7 @@ impl StatusBar {
     /// The active file tab's cursor and format (Zed's status bar items):
     /// position and selection, indentation, line ending, encoding, language.
     fn file_readout(&self, cx: &App) -> Option<AnyElement> {
-        let readout = self.store.read(cx).file_readout.clone()?;
+        let readout = self.hub.read(cx).file_readout.read(cx).clone()?;
         let item = |id: &'static str, text: String| chip(id).child(text);
         Some(
             h_flex()
@@ -898,7 +906,8 @@ impl Render for StatusBar {
             .id("status-bar")
             .role(Role::Status)
             .aria_label("Status bar")
-            .flex_none()
+            // Drawn as a cached view, which does not stretch its root.
+            .w_full()
             .h(STATUS_BAR_HEIGHT)
             .rounded_bl(corners.bottom_left)
             .rounded_br(corners.bottom_right)

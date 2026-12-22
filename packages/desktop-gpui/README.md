@@ -52,6 +52,35 @@ Codegen relaxes the schema on purpose: it drops patterns, lengths and `additiona
 cargo run --release -p nerve-client --example smoke -- <nerve-home> --all
 ```
 
+## State and rendering
+
+Each change re-renders only the views that show it. The rules for new code are in [AGENTS.md](AGENTS.md); this section explains them.
+
+**Models.** `Hub` (`crates/nerve-app/src/hub.rs`) owns the daemon clients, routes each event to one model and holds the commands views call. It never notifies. The state is in these entities, plus one each for git, pull requests, launches and files:
+
+| Model                            | State                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------ |
+| `ConnectionState`                | Connection and daemon health                                             |
+| `ProjectIndex`                   | Projects and the selected one                                            |
+| `ConversationList` (per project) | Conversation summaries and unseen results                                |
+| `OpenTabs`                       | Tabs, the sub-agents they show, unsaved files                            |
+| `Conversation` (per open tab)    | Status, queue, sub-agents, commands, compaction                          |
+| `TranscriptModel` (per open tab) | Transcript, streaming drafts, activity time; changes many times a second |
+| `SendState`                      | Sends and forks in flight, the last failed command                       |
+| `BackgroundCommands`             | Commands by id, for their output tabs                                    |
+
+**Views.** `Workspace` only lays out regions: title bar, tab strip, side panels, transcript, status bar, and the composer's header, editor and toolbar. Each is a cached view that observes the models it shows. The file, diff, pull request and log panes in the centre are not cached: they animate, and caching them gains little.
+
+**What GPUI does** (0.3; `crates/nerve-ui/src/tests/gpui_caching.rs` pins the last three, so an upgrade that changes them fails a test):
+
+- Notifying an entity redraws every window that read it. Each draw renders the root view and every uncached view below it. A cached view is replayed unless it was notified or its bounds, content mask, text style or opacity changed.
+- A cached view is sized by the style it is given, not by its content.
+- Notifying a view marks its ancestors dirty, and a cached ancestor then renders its whole subtree. Nested cached views therefore isolate nothing.
+- A replayed view loses its accessibility nodes, so `cached_view` does not cache while accessibility is active.
+- `list` calls its item closure for every visible row on each draw, and a cached row that moved renders again.
+
+**Why transcript rows are not cached.** A growing answer is one row and carries the cost, and it moves the rows above it with every new line, so caching them would save little. Text selection also needs each text to paint in every frame. In a long streaming answer a draw took 5.3 ms at the median and 6.6 ms at p95, with about two rows built per draw (profiling build, Xvfb). If very long answers become slow, cut work inside the row, for example per Markdown block.
+
 ## Local storage
 
 UI state that is fine to lose lives in `crates/nerve-app/src/local_storage.rs`, the client's `localStorage`: one JSON object per Nerve home in `$NERVE_HOME/gpui/local-storage.json` (`NERVE_GPUI_STORAGE` overrides the path). It holds the dock layout and UI size (`layout`), project visit times (`projects`), the theme (`theme`, set by `--theme`) and unsent composer text per conversation or project (`composer.drafts`, the newest 50). Values are typed with serde; a missing file, a file that is not JSON or a value that no longer deserialises reads as empty, and the next write replaces it. Writes are batched, atomic and flushed on quit. Keep anything critical in the daemon instead.

@@ -87,14 +87,14 @@ fn shortcut(key: &str) -> SharedString {
 
 impl Resolve for PdfView {
     fn hit(&self, at: Point<Pixels>) -> Option<(TextPos, bool)> {
-        let store = self.texts.as_ref()?;
+        let hub = self.texts.as_ref()?;
         let (x, y) = self.content_point(at);
         let page = self.nearest_page(y)?;
         let (left, top, scale) = self.page_origin(page);
         let local = ((x - left) / scale, (y - top) / scale);
         let (width, height) = self.page_px(page);
         let on_page = x >= left && x <= left + width && y >= top && y <= top + height;
-        let (index, on_text) = select::hit_page(&*store.cached(page)?, local)?;
+        let (index, on_text) = select::hit_page(&*hub.cached(page)?, local)?;
         Some((TextPos::new(page, index), on_text && on_page))
     }
 
@@ -144,20 +144,20 @@ impl PdfView {
 
     /// Loads the text of `pages` that isn't cached yet, a few at a time.
     pub(super) fn load_text(&mut self, pages: Range<usize>, cx: &mut Context<Self>) {
-        let Some(store) = self.texts.clone() else {
+        let Some(hub) = self.texts.clone() else {
             return;
         };
         for page in pages {
             if self.text_in_flight.len() >= MAX_TEXT_IN_FLIGHT {
                 break;
             }
-            if self.text_in_flight.contains(&page) || store.cached(page).is_some() {
+            if self.text_in_flight.contains(&page) || hub.cached(page).is_some() {
                 continue;
             }
             self.text_in_flight.insert(page);
-            let store = store.clone();
+            let hub = hub.clone();
             cx.spawn(async move |this, cx| {
-                cx.background_spawn(async move { store.load(page) }).await;
+                cx.background_spawn(async move { hub.load(page) }).await;
                 this.update(cx, |this, cx| {
                     this.text_in_flight.remove(&page);
                     cx.notify();
@@ -225,12 +225,12 @@ impl PdfView {
     /// Copies the selection as plain text; pages off screen load their text
     /// in the background first.
     pub(super) fn copy(&mut self, cx: &mut Context<Self>) {
-        let (Some(range), Some(store)) = (self.select.range(), self.texts.clone()) else {
+        let (Some(range), Some(hub)) = (self.select.range(), self.texts.clone()) else {
             return;
         };
         cx.spawn(async move |_, cx| {
             let text = cx
-                .background_spawn(async move { select::selected_text(&range, |p| store.load(p)) })
+                .background_spawn(async move { select::selected_text(&range, |p| hub.load(p)) })
                 .await;
             if !text.is_empty() {
                 cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(text)));
@@ -300,7 +300,7 @@ impl PdfView {
         self.find.reset();
         cx.notify();
         let query = self.find.input.read(cx).text().to_string();
-        let Some(store) = self.texts.clone() else {
+        let Some(hub) = self.texts.clone() else {
             return;
         };
         if query.is_empty() || !self.find.open {
@@ -314,11 +314,11 @@ impl PdfView {
             }
         };
         self.find.from_page = self.current;
-        let count = store.page_count();
+        let count = hub.page_count();
         self.find.task = cx.spawn(async move |this, cx| {
             let (mut page, mut total) = (0, 0);
             while page < count && total < MAX_MATCHES {
-                let (store, re) = (store.clone(), re.clone());
+                let (hub, re) = (hub.clone(), re.clone());
                 let limit = MAX_MATCHES - total;
                 let (next, found) = cx
                     .background_spawn(async move {
@@ -326,7 +326,7 @@ impl PdfView {
                         let (mut next, mut found) = (page, Vec::new());
                         while next < count && found.len() < limit && started.elapsed() < SCAN_SLICE
                         {
-                            let text = store.load(next);
+                            let text = hub.load(next);
                             found.extend(find::page_matches(next, &text, &re, limit - found.len()));
                             next += 1;
                         }

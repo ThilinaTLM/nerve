@@ -25,7 +25,7 @@ use nerve_ui::components::{
 };
 use nerve_ui::prelude::*;
 
-use crate::store::{Store, StoreEvent};
+use crate::hub::{Hub, HubEvent};
 use crate::views::log_view::{LogSource, LogView, LogWindow};
 
 use self::source::{AsyncBashLogSource, conversation_fetch};
@@ -50,7 +50,6 @@ pub fn title(command: &str, id: &str) -> String {
 }
 
 pub struct CommandOutputPane {
-    conversation_id: String,
     bash_id: String,
     client: Client,
     /// The command text when the run's record is not known yet (a restored
@@ -77,16 +76,16 @@ impl CommandOutputPane {
         conversation_id: String,
         bash_id: String,
         command: String,
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         cx: &mut Context<Self>,
     ) -> Self {
         let (client, initial) = {
-            let s = store.read(cx);
-            (s.client(), s.async_bash.get(&bash_id).cloned())
+            let s = hub.read(cx);
+            (s.client(), s.commands.read(cx).get(&bash_id).cloned())
         };
         let shared_bash = Rc::new(RefCell::new(initial.clone()));
         let source: Rc<dyn LogSource> = Rc::new(AsyncBashLogSource::new(
-            conversation_id.clone(),
+            conversation_id,
             bash_id.clone(),
             conversation_fetch(client.clone()),
             shared_bash.clone(),
@@ -101,13 +100,16 @@ impl CommandOutputPane {
             })
         };
         let subscriptions = vec![
-            cx.subscribe(&store, |this, _, event: &StoreEvent, cx| {
-                this.on_store_event(event, cx)
+            cx.subscribe(&hub, |this, _, event: &HubEvent, cx| {
+                this.on_hub_event(event, cx)
             }),
             cx.observe(&logs, |this, _, cx| this.sync_from_source(cx)),
+            cx.observe(&hub.read(cx).commands.clone(), |this, commands, cx| {
+                let bash = commands.read(cx).get(&this.bash_id).cloned();
+                this.command_changed(bash, cx);
+            }),
         ];
         let mut pane = Self {
-            conversation_id,
             bash_id,
             client,
             command: command.into(),
@@ -170,25 +172,24 @@ impl CommandOutputPane {
         }
     }
 
-    fn on_store_event(&mut self, event: &StoreEvent, cx: &mut Context<Self>) {
+    fn on_hub_event(&mut self, event: &HubEvent, cx: &mut Context<Self>) {
         match event {
-            StoreEvent::AsyncBashChanged {
-                conversation_id,
-                async_bash,
-            } if *conversation_id == self.conversation_id => {
-                if let Some(bash) = async_bash.iter().find(|bash| bash.id == self.bash_id) {
-                    *self.shared_bash.borrow_mut() = Some(bash.clone());
-                    self.apply_bash(Some(bash.clone()), cx);
-                    self.logs.update(cx, |logs, cx| logs.refresh(cx));
-                    self.update_ticker(cx);
-                    cx.notify();
-                }
-            }
-            StoreEvent::Connected if self.active => {
+            HubEvent::Connected if self.active => {
                 self.logs.update(cx, |logs, cx| logs.jump_to_latest(cx));
             }
             _ => {}
         }
+    }
+
+    fn command_changed(&mut self, bash: Option<AsyncBash>, cx: &mut Context<Self>) {
+        let Some(bash) = bash.filter(|bash| self.bash.as_ref() != Some(bash)) else {
+            return;
+        };
+        *self.shared_bash.borrow_mut() = Some(bash.clone());
+        self.apply_bash(Some(bash), cx);
+        self.logs.update(cx, |logs, cx| logs.refresh(cx));
+        self.update_ticker(cx);
+        cx.notify();
     }
 
     /// Picks up the state the log source last received with a response.

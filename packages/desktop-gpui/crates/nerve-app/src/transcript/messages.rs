@@ -27,7 +27,7 @@ use super::reducer::{NewRow, event_key, meta};
 use super::rows::{QueuedState, RowChange, RowKey, RowKind, ToolStatus};
 
 /// What the conversation says about itself besides its events: the queue, the
-/// run and the work that outlives it. The store builds this from the
+/// run and the work that outlives it. The hub builds this from the
 /// snapshot and its notices.
 #[derive(Clone, Debug, Default)]
 pub struct RunContext {
@@ -637,7 +637,6 @@ impl Transcript {
     }
 
     fn refresh(&mut self, now_ms: i64) -> Vec<RowChange> {
-        self.pending_live_only = false;
         let start = self.pending.len();
         let source = self.activity_source();
         self.msg.tracker.update(&source, now_ms);
