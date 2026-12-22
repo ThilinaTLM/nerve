@@ -259,10 +259,12 @@ impl Control<'_> {
                 .into_any_element()
             }
             FieldType::Model => {
+                let vision = field.capability.as_deref() == Some("vision");
                 let options = page
                     .catalogs
                     .models
                     .iter()
+                    .filter(|m| !vision || m.input.iter().any(|i| i.to_string() == "image"))
                     .map(|m| {
                         pair(
                             &format!("{}/{}", m.provider, m.model_id),
@@ -274,20 +276,22 @@ impl Control<'_> {
                 // The chosen level is kept only once the user chose one.
                 let level = value.and_then(|v| v["reasoningLevel"].as_str().map(str::to_string));
                 let kept = level.clone();
-                let model = self.select(
-                    "",
-                    options,
-                    selected.clone(),
-                    Vec::new(),
-                    move |key| {
-                        let mut next = model_value(key)?;
-                        if let Some(level) = &kept {
-                            next["reasoningLevel"] = level.clone().into();
-                        }
-                        Some(next)
-                    },
-                    cx,
-                );
+                let model = self
+                    .select(
+                        "",
+                        options,
+                        selected.clone(),
+                        Vec::new(),
+                        move |key| {
+                            let mut next = model_value(key)?;
+                            if let Some(level) = &kept {
+                                next["reasoningLevel"] = level.clone().into();
+                            }
+                            Some(next)
+                        },
+                        cx,
+                    )
+                    .placeholder("Choose model");
                 let levels: Vec<String> = page
                     .catalogs
                     .models

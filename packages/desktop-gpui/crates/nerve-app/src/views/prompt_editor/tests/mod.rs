@@ -34,3 +34,24 @@ fn unresolved_launch_mentions_keep_the_id_and_token_title() {
     );
     assert_eq!(atoms[1].label.as_ref(), "main.rs");
 }
+
+/// The web's `dictation-readiness.test.ts`, and what a click does with it.
+#[test]
+fn the_mic_records_only_what_can_be_transcribed() {
+    use super::readiness::{MicStart, mic_start, setup_title};
+    let not_ready = |reason: &str| serde_json::json!({ "ready": false, "reason": reason });
+    let ready = serde_json::json!({ "ready": true });
+    assert_eq!(mic_start(Some(&ready)), MicStart::Record);
+    assert_eq!(mic_start(None), MicStart::Ask);
+    for (reason, title) in [
+        ("off", "Set up dictation"),
+        ("model_not_installed", "Set up dictation"),
+        ("unsupported_platform", "Set up dictation"),
+        ("chatgpt_not_connected", "Connect ChatGPT for dictation"),
+        ("model_downloading", "Dictation model is downloading"),
+    ] {
+        let state = not_ready(reason);
+        assert_eq!(setup_title(&state), Some(title));
+        assert_eq!(mic_start(Some(&state)), MicStart::OpenSettings);
+    }
+}

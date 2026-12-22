@@ -405,23 +405,6 @@ impl Extensions {
         })
     }
 
-    pub fn delete_account(
-        &mut self,
-        kind: &str,
-        id: &str,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<(), String>> {
-        let reply = self
-            .api
-            .call(Method::AccountsDelete, json!({ "kind": kind, "id": id }));
-        cx.spawn(async move |this, cx| {
-            reply.await?;
-            let _ = this.update(cx, |this, cx| this.load(cx));
-            Ok(())
-        })
-    }
-
-    /// Tests the account's connection; the result is stored with it.
     pub fn test_account(
         &mut self,
         kind: &str,

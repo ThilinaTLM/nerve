@@ -11,7 +11,7 @@ use gpui::{
     Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
     canvas, div, px, rems,
 };
-use nerve_ui::components::SettingsSection;
+use nerve_ui::components::{PageItem, PageList, SettingsSection};
 use nerve_ui::prelude::*;
 
 use super::api::daemon_api;
@@ -219,6 +219,10 @@ impl SettingsView {
                 self.back(cx);
             }
             PageEvent::Show(page) => self.show_page(page, cx),
+            PageEvent::ShowItem(page, item) => {
+                self.show_page(page, cx);
+                self.open_item(item, cx);
+            }
             PageEvent::SuggestionFileDecided => {
                 self.suggestion_file.update(cx, |watch, cx| watch.read(cx))
             }
@@ -527,42 +531,26 @@ impl SettingsView {
     }
 
     fn more_section(&self, page: &'static Page, cx: &mut Context<Self>) -> AnyElement {
-        let c = cx.theme().colors.clone();
+        let muted = cx.theme().colors.text.muted;
         let rows = page.subpages.iter().map(|sub| {
-            ButtonLike::new(sub.id, sub.label)
-                .auto_height()
-                .full_width()
-                .on_click(
-                    cx.listener(move |this, _: &ClickEvent, _, cx| this.open_item(sub.id, cx)),
+            let view = cx.weak_entity();
+            PageItem::new(sub.id, sub.label)
+                .icon(sub.icon)
+                // Under the title, where it wraps instead of being cut off.
+                .below(
+                    div()
+                        .text_role(TextRole::Caption)
+                        .text_color(muted)
+                        .child(sub.description),
                 )
-                .child(
-                    h_flex()
-                        .w_full()
-                        .gap_3()
-                        .py_1()
-                        .child(
-                            h_flex()
-                                .flex_none()
-                                .size(rems(2.))
-                                .justify_center()
-                                .rounded(nerve_ui::style::radius::MD)
-                                .bg(c.element.hover)
-                                .child(Icon::new(sub.icon)),
-                        )
-                        .child(
-                            v_flex().flex_1().min_w_0().child(sub.label).child(
-                                div()
-                                    .text_role(TextRole::Caption)
-                                    .text_color(c.text.muted)
-                                    .child(sub.description),
-                            ),
-                        )
-                        .child(Icon::new(IconName::ChevronRight).size(IconSize::Small)),
-                )
+                .on_open(sub.label, move |_, cx| {
+                    let _ = view.update(cx, |this, cx| this.open_item(sub.id, cx));
+                })
         });
+        let list = PageList::new("settings-more-list", "More").rows(rows.collect::<Vec<_>>());
         SettingsSection::new("settings-more", "More")
-            .divided()
-            .rows(rows.map(IntoElement::into_any_element))
+            .bare()
+            .row(list)
             .into_any_element()
     }
 
@@ -583,9 +571,9 @@ impl SettingsView {
         let layout = PageLayout {
             narrow: self.stack_halves(window),
         };
-        // Sub-pages are not ported; other items belong to the page.
+        // A page draws its sub-pages and items itself.
         let (header, body) = match &self.open_page {
-            Some(open) if sub.is_none() => (
+            Some(open) => (
                 open.page.header(item, window, cx),
                 Some(open.page.blocks(item, layout, window, cx)),
             ),
@@ -602,7 +590,12 @@ impl SettingsView {
                 .into_any_element()
         };
         match (page.id, sub, body) {
-            (_, _, Some(body)) => blocks.extend(body),
+            (_, _, Some(body)) => {
+                blocks.extend(body);
+                if item.is_none() && !page.subpages.is_empty() {
+                    blocks.push(("more", self.more_section(page, cx)));
+                }
+            }
             (_, Some(_), None) => blocks.push(("", unported())),
             ("general", None, None) => {
                 blocks.extend(self.general_blocks(window, cx));

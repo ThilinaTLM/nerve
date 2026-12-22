@@ -55,6 +55,7 @@
 mod completion;
 mod dictation;
 mod drops;
+mod readiness;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -77,6 +78,7 @@ use crate::composer::state::{ComposerState, Target};
 use crate::hub::Hub;
 use crate::launches::projection::definition_label;
 pub use dictation::ToolbarState;
+pub(crate) use dictation::bind_keys;
 
 actions!(prompt_editor, [ToggleDictation]);
 
@@ -151,6 +153,7 @@ pub struct PromptEditor {
     completion_scroll: ScrollHandle,
     input_scroll: ScrollHandle,
     voice: Voice,
+    dictation: Entity<readiness::DictationStatus>,
     disabled: bool,
     /// Attachments being uploaded.
     uploading: usize,
@@ -195,7 +198,10 @@ impl PromptEditor {
             input
         });
         let launches = hub.read(cx).launches.clone();
+        let dictation = readiness::dictation_status(&hub, cx);
         let subscriptions = vec![
+            // The mic's title and action follow whether dictation can record.
+            cx.observe(&dictation, |_, _, cx| cx.notify()),
             cx.subscribe(&input, Self::on_input_event),
             // Renames and catalog loads relabel launch chips already in the text.
             cx.observe(&launches, |this, _, cx| this.refresh_launch_chips(cx)),
@@ -214,6 +220,7 @@ impl PromptEditor {
             completion_scroll: ScrollHandle::new(),
             input_scroll: ScrollHandle::new(),
             voice: Voice::Idle,
+            dictation,
             disabled: false,
             uploading: 0,
             launch_chips,

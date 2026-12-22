@@ -1,0 +1,200 @@
+//! Settings › Notifications (the web's `NotificationsSettingsPage`). This
+//! client has no system notifications or sounds, so the page says whom the
+//! settings govern and has no test button or sound preview.
+
+use gpui::{
+    AnyElement, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString, Styled,
+    Subscription, Window, div, rems,
+};
+use nerve_ui::components::{
+    Callout, EmptyState, FieldRow, RowText, Select, SettingsSection, Switch, ToggleRow,
+};
+use nerve_ui::prelude::*;
+use nerve_ui::theme::Tone;
+use serde_json::{Value, json};
+
+use super::page::{PageContext, PageEvent, PageLayout, SettingsPage};
+use super::store::{SettingsStore, settings_store};
+
+/// (value, label, what it sounds like)
+const TONES: [(&str, &str, &str); 13] = [
+    ("none", "None", "Do not play a sound"),
+    ("bell", "Bell", "Soft two-note bell"),
+    ("chime", "Chime", "Gentle three-note chime"),
+    ("click", "Click", "Short and understated"),
+    ("pop", "Pop", "Soft rounded pop"),
+    ("success", "Success", "Warm ascending notes"),
+    ("alert", "Alert", "Restrained descending notes"),
+    ("ping", "Ping", "Clear crystalline cue"),
+    ("pulse", "Pulse", "Rounded two-part pulse"),
+    ("ripple", "Ripple", "Soft cascading notes"),
+    ("sparkle", "Sparkle", "Bright ascending shimmer"),
+    ("knock", "Knock", "Short woody tap"),
+    ("signal", "Signal", "Clean neutral double cue"),
+];
+
+/// (settings key, label, when it plays)
+const EVENTS: [(&str, &str, &str); 5] = [
+    (
+        "question",
+        "Question for you",
+        "When an agent asks you a question and waits for your answer.",
+    ),
+    (
+        "planReview",
+        "Plan ready for review",
+        "When an agent presents a plan for your approval.",
+    ),
+    (
+        "approval",
+        "Approval needed",
+        "When a tool call needs your approval.",
+    ),
+    (
+        "completed",
+        "Agent finished",
+        "When an agent finishes, including its sub-agents and background commands.",
+    ),
+    (
+        "failed",
+        "Agent failed or interrupted",
+        "When an agent fails or stops unexpectedly.",
+    ),
+];
+
+pub struct NotificationsPage {
+    store: Entity<SettingsStore>,
+    _subscription: Subscription,
+}
+
+impl EventEmitter<PageEvent> for NotificationsPage {}
+
+impl NotificationsPage {
+    pub fn new(ctx: PageContext, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let hub = ctx.documents.read(cx).hub().clone();
+        let store = settings_store(&hub, cx);
+        let subscription = cx.observe(&store, |_, _, cx| cx.notify());
+        Self {
+            store,
+            _subscription: subscription,
+        }
+    }
+
+    /// Changes one notification setting at once.
+    fn save(&self, patch: Value, cx: &mut Context<Self>) {
+        self.store.update(cx, |store, cx| {
+            store.update(json!({ "notifications": patch }), true, cx)
+        });
+    }
+
+    fn switch(
+        &self,
+        key: &'static str,
+        title: &'static str,
+        description: &'static str,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) -> ToggleRow {
+        let page = cx.weak_entity();
+        ToggleRow::new(
+            RowText::new(title).description(description),
+            Switch::new(key, title, on).on_toggle(move |next, _, cx| {
+                let _ = page.update(cx, |this, cx| this.save(json!({ key: next }), cx));
+            }),
+        )
+    }
+}
+
+impl SettingsPage for NotificationsPage {
+    fn blocks(
+        &mut self,
+        _item: Option<&str>,
+        _layout: PageLayout,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<(&'static str, AnyElement)> {
+        let Some(settings) = self
+            .store
+            .read(cx)
+            .draft()
+            .map(|d| d["notifications"].clone())
+        else {
+            return vec![("", EmptyState::new("Loading…", "").into_any_element())];
+        };
+        let sounds = settings["soundsEnabled"] == true;
+        let note = Callout::new(
+            "notifications-note",
+            Tone::Info,
+            "This app doesn't show system notifications or play sounds yet. These settings apply to Nerve in a browser and in the desktop app.",
+        );
+        let general = SettingsSection::new("notifications-general", "General")
+            .divided()
+            .row(self.switch(
+                "systemEnabled",
+                "System notifications",
+                "Show a desktop or browser notification when you're away from Nerve. While you're using Nerve, a toast appears in the app instead.",
+                settings["systemEnabled"] == true,
+                cx,
+            ))
+            .row(self.switch(
+                "soundsEnabled",
+                "Notification sounds",
+                "Play a sound for the events below, unless you're already looking at that conversation.",
+                sounds,
+                cx,
+            ));
+        let rows = EVENTS.map(|(key, label, description)| {
+            let page = cx.weak_entity();
+            let mut select = Select::new(
+                format!("notification-{key}"),
+                format!("{label} sound"),
+                TONES
+                    .map(|(value, label, _)| (SharedString::from(value), SharedString::from(label)))
+                    .to_vec(),
+                settings["events"][key]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+            )
+            .full_width()
+            .disabled(!sounds)
+            .on_change(move |next, _, cx| {
+                let next = next.to_string();
+                let _ = page.update(cx, |this, cx| {
+                    this.save(json!({ "events": { key: next } }), cx)
+                });
+            });
+            for (value, _, detail) in TONES {
+                select = select.detail(value, detail);
+            }
+            FieldRow::new(RowText::new(label).description(description))
+                .control(div().w(rems(12.)).child(select))
+                .into_any_element()
+        });
+        let mut section = SettingsSection::new("notifications-sounds", "Sounds").divided();
+        if !sounds {
+            section = section.description(
+                "Notification sounds are turned off. Enable them in the General section to use these sounds.",
+            );
+        }
+        let muted = cx.theme().colors.text.muted;
+        vec![
+            ("", note.into_any_element()),
+            ("general", general.into_any_element()),
+            ("sounds", section.rows(rows).into_any_element()),
+            (
+                "",
+                div()
+                    .text_color(muted)
+                    .child(
+                        "Sub-agents only notify you when they need your input. Their results and errors go to the lead agent.",
+                    )
+                    .into_any_element(),
+            ),
+        ]
+    }
+
+    fn ready(&self, cx: &gpui::App) -> bool {
+        self.store.read(cx).draft().is_some()
+    }
+}

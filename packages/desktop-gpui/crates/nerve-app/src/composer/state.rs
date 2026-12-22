@@ -252,6 +252,12 @@ impl ComposerState {
                     this.profiles.clear();
                     this.loading.retain(|key| !key.starts_with("profiles:"));
                     cx.notify();
+                } else if matches!(
+                    event_type.as_str(),
+                    "providers.catalog_changed" | "auth.providers_changed"
+                ) {
+                    this.load_global(cx);
+                    this.load_workbench(cx);
                 } else if event_type.starts_with("promptSuggestion") {
                     this.suggestions.clear();
                     this.loading.retain(|key| !key.starts_with("suggestions:"));

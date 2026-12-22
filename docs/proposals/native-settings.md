@@ -1,6 +1,6 @@
 # Native settings (GPUI client)
 
-**Status:** In progress (milestone 1 done; milestones 2 and 3 built, see their notes) · **Labels:** feature, settings, native, desktop-gpui
+**Status:** Built (all four milestones; see their notes) · **Labels:** feature, settings, native, desktop-gpui
 
 > A Settings tab for the GPUI client (`packages/desktop-gpui`) with the web app's settings experience: the same pages, the same User and Project layers, the same trust and review flow. The primitives are rebuilt for GPUI; the rules are not changed. Nothing here changes the daemon or the database.
 
@@ -240,6 +240,27 @@ Permissions and Extensions:
 - **What an extension adds** wraps in full; the web cuts long lines off.
 - **Extensions waiting for review or broken** say so in their row; the web hides the reason because the row is muted.
 - **An extension's own settings page** says it is available in the web app.
+
+## Milestone 4 notes
+
+Providers, Accounts and Scoped models:
+
+- **One sign-in module** (`settings/sign_in`) serves accounts, subscriptions and extension pages.
+- **Test and Delete for accounts** are on the Accounts page, as on the web; the milestone 3 stand-ins in the extension's account dialog are gone.
+- **Custom provider and model sub-pages** put Add above the list, not in an untitled section header.
+- **Model JSON:** the validator uses the web's messages; a syntax error has the Rust parser's wording.
+- **A failed API key removal** shows a callout; the web swallows the error.
+- **Adding a custom provider** refuses an id another provider uses. The web, like the daemon, replaces that provider, which keeps its stored key.
+
+App and System pages:
+
+- **Notifications and Read aloud** govern only the browser and Electron apps: this client has no system notifications, sounds or speech playback. Each page says so, and has no test button, sound preview or voice preview.
+- **Dictation** is real natively, and the mic opens Settings › Dictation while it cannot record, as the web's does. Until the daemon has answered, a click asks it first instead of recording.
+- **Storage cleanup:** the confirmation is a step inside the dialog that lists what will be deleted; the result shows on the page and in recent activity, not as a toast.
+- **Remote access:** passkeys can be listed and removed but not registered (needs browser WebAuthn), and there is no push setup. The tunnel port is saved without switching the tunnel on.
+- **Application configuration** has no revision on the daemon, so a save reads it again first and writes nothing when a setting being saved changed since the page showed it.
+- **Advanced:** startup timeout, heap limit and rendering options are labelled as the Electron app's; this client does not read them. Restart daemon shows only when this app started the daemon.
+- **Shortcuts** lists this client's own bindings, read from the live keymap.
 
 ## Open questions
 

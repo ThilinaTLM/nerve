@@ -7,21 +7,28 @@ use futures::future::{FutureExt as _, LocalBoxFuture};
 use gpui::{App, BackgroundExecutor, Entity, Global};
 use nerve_client::contracts::Operation;
 use nerve_client::contracts::operations::{
-    AccountsDelete, AccountsList, AccountsSave, AccountsSignIn, AccountsTest,
-    AgentConfigurationGet, AgentConfigurationReload, AgentConfigurationRepairApply,
-    AgentConfigurationRepairPreview, AgentConfigurationSave, AgentProfilesList, AgentProfilesRead,
-    AgentProfilesReset, AgentProfilesSave, AuthProvidersList, ConfigurationDecide,
+    AccountsClearCredentials, AccountsDelete, AccountsDuplicate, AccountsHealthList, AccountsList,
+    AccountsMove, AccountsSave, AccountsSignIn, AccountsTest, AgentConfigurationGet,
+    AgentConfigurationReload, AgentConfigurationRepairApply, AgentConfigurationRepairPreview,
+    AgentConfigurationSave, AgentProfilesList, AgentProfilesRead, AgentProfilesReset,
+    AgentProfilesSave, ApplicationConfigurationGet, ApplicationConfigurationUpdate,
+    AuthProvidersList, BackgroundJobsList, BackgroundJobsRunNow, ConfigurationDecide,
     ConfigurationReview, ConversationDefaultsGet, ConversationDefaultsSave, ExtensionsGet,
     ExtensionsReload, ExtensionsReset, ExtensionsSave, ExtensionsTrustProject,
-    ExtensionsUiContributions, McpServersDisconnect, McpServersList, McpServersRemove,
-    McpServersSave, McpServersTest, ModelList, PermissionConfigurationGet, PermissionRuleDelete,
+    ExtensionsUiContributions, MaintenanceCancel, MaintenanceGet, McpServersDisconnect,
+    McpServersList, McpServersRemove, McpServersSave, McpServersTest, ModelList, PacksCancel,
+    PacksInstall, PacksList, PacksRemove, PermissionConfigurationGet, PermissionRuleDelete,
     PermissionRuleSave, PermissionRuleSetList, PromptSuggestionCreate,
     PromptSuggestionEnabledUpdate, PromptSuggestionProjectFileTrust, PromptSuggestionStatusesList,
-    SettingsGet, SettingsUpdate, SkillList, ToolList,
+    ProviderCatalogCustomDelete, ProviderCatalogCustomUpsert, ProviderCatalogGet,
+    ProviderCatalogModelDelete, ProviderCatalogModelUpsert, SettingsGet, SettingsUpdate, SkillList,
+    SpeechStatus, SpeechUnload, StatusLatestReleaseGet, StorageCleanup, StorageUsageGet, ToolList,
+    TranscriptionStatus, TranscriptionUnload,
 };
 use nerve_client::{Client, DaemonTarget};
 use serde_json::Value;
 
+use super::remote::model::describe_error;
 use crate::hub::{DaemonAccess, Hub};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,12 +75,47 @@ pub enum Method {
     AccountsDelete,
     AccountsSignIn,
     AccountsTest,
+    AccountsHealth,
+    AccountsMove,
+    AccountsDuplicate,
+    AccountsClear,
+    CatalogGet,
+    CustomProviderSave,
+    CustomProviderDelete,
+    ModelSave,
+    ModelDelete,
+    /// A provider's subscription sign-in, API key and removal (HTTP routes).
+    ProviderSignIn,
+    ProviderKeySet,
+    ProviderForget,
     /// The sign-in routes are HTTP, not protocol operations: the key secrets
     /// are encrypted with, and one flow by `flowId`.
     CredentialKey,
     FlowGet,
     FlowRespond,
     FlowCancel,
+    StorageUsage,
+    StorageCleanup,
+    MaintenanceGet,
+    MaintenanceCancel,
+    ApplicationConfigurationGet,
+    ApplicationConfigurationUpdate,
+    /// The daemon's status (its tunnel state), over HTTP.
+    Status,
+    /// An `/api/access` route: `{ verb, path, body }`.
+    Access,
+    /// Dictation and Read aloud: local models and their engines.
+    JobsList,
+    JobsRun,
+    LatestRelease,
+    PacksList,
+    PacksInstall,
+    PacksCancel,
+    PacksRemove,
+    TranscriptionStatus,
+    TranscriptionUnload,
+    SpeechStatus,
+    SpeechUnload,
     /// The pages enabled extensions add to a project.
     ExtensionPages,
 }
@@ -105,8 +147,19 @@ impl DaemonApi {
     }
 }
 
-fn flow_id(params: &Value) -> String {
-    params["flowId"].as_str().unwrap_or_default().to_string()
+/// An access route's refusal reads as the page's own words for its code.
+fn access(daemon: &DaemonTarget, params: &Value) -> anyhow::Result<Value> {
+    let (verb, path) = (text(params, "verb"), text(params, "path"));
+    nerve_client::access_request(daemon, &verb, &path, &params["body"]).map_err(|error| {
+        match error.downcast_ref::<nerve_client::HttpError>() {
+            Some(http) => anyhow::anyhow!(describe_error(http.code.as_deref(), &http.message)),
+            None => error,
+        }
+    })
+}
+
+fn text(params: &Value, key: &str) -> String {
+    params[key].as_str().unwrap_or_default().to_string()
 }
 
 fn send<O: Operation>(client: &Client, params: Value) -> Reply {
@@ -169,18 +222,67 @@ impl SettingsApi for DaemonApi {
             Method::AccountsSignIn => send::<AccountsSignIn>(workbench, params),
             Method::AccountsTest => send::<AccountsTest>(workbench, params),
             Method::ExtensionPages => send::<ExtensionsUiContributions>(workbench, params),
+            Method::AccountsHealth => send::<AccountsHealthList>(workbench, params),
+            Method::AccountsMove => send::<AccountsMove>(workbench, params),
+            Method::AccountsDuplicate => send::<AccountsDuplicate>(workbench, params),
+            Method::AccountsClear => send::<AccountsClearCredentials>(workbench, params),
+            Method::CatalogGet => send::<ProviderCatalogGet>(workbench, params),
+            Method::CustomProviderSave => send::<ProviderCatalogCustomUpsert>(workbench, params),
+            Method::CustomProviderDelete => send::<ProviderCatalogCustomDelete>(workbench, params),
+            Method::ModelSave => send::<ProviderCatalogModelUpsert>(workbench, params),
+            Method::ModelDelete => send::<ProviderCatalogModelDelete>(workbench, params),
+            Method::ProviderSignIn => self.http(move |d| {
+                let flow = nerve_client::start_provider_sign_in(d, &text(&params, "provider"))?;
+                Ok(serde_json::json!({ "flow": flow }))
+            }),
+            Method::ProviderKeySet => self.http(move |d| {
+                let provider = text(&params, "provider");
+                nerve_client::set_provider_api_key(d, &provider, &params["encryptedApiKey"])?;
+                Ok(Value::Null)
+            }),
+            Method::ProviderForget => self.http(move |d| {
+                nerve_client::delete_provider_credential(d, &text(&params, "provider"))?;
+                Ok(Value::Null)
+            }),
+            Method::StorageUsage => send::<StorageUsageGet>(workbench, params),
+            Method::StorageCleanup => send::<StorageCleanup>(workbench, params),
+            Method::MaintenanceGet => send::<MaintenanceGet>(workbench, params),
+            Method::MaintenanceCancel => send::<MaintenanceCancel>(workbench, params),
+            Method::ApplicationConfigurationGet => {
+                send::<ApplicationConfigurationGet>(workbench, params)
+            }
+            Method::ApplicationConfigurationUpdate => {
+                send::<ApplicationConfigurationUpdate>(workbench, params)
+            }
+            Method::Status => self.http(|daemon| {
+                let mut status = serde_json::to_value(nerve_client::get_status(daemon)?)?;
+                status["origin"] = nerve_client::daemon_origin(daemon)?.into();
+                Ok(status)
+            }),
+            Method::Access => self.http(move |daemon| access(daemon, &params)),
+            Method::JobsList => send::<BackgroundJobsList>(workbench, params),
+            Method::JobsRun => send::<BackgroundJobsRunNow>(workbench, params),
+            Method::LatestRelease => send::<StatusLatestReleaseGet>(workbench, params),
+            Method::PacksList => send::<PacksList>(workbench, params),
+            Method::PacksInstall => send::<PacksInstall>(workbench, params),
+            Method::PacksCancel => send::<PacksCancel>(workbench, params),
+            Method::PacksRemove => send::<PacksRemove>(workbench, params),
+            Method::TranscriptionStatus => send::<TranscriptionStatus>(workbench, params),
+            Method::TranscriptionUnload => send::<TranscriptionUnload>(workbench, params),
+            Method::SpeechStatus => send::<SpeechStatus>(workbench, params),
+            Method::SpeechUnload => send::<SpeechUnload>(workbench, params),
             Method::CredentialKey => self.http(|daemon| {
                 let key = nerve_client::get_credential_key(daemon)?;
                 Ok(serde_json::to_value(key)?)
             }),
             Method::FlowGet => {
-                self.http(move |d| nerve_client::get_sign_in_flow(d, &flow_id(&params)))
+                self.http(move |d| nerve_client::get_sign_in_flow(d, &text(&params, "flowId")))
             }
             Method::FlowRespond => self.http(move |d| {
-                nerve_client::respond_sign_in_flow(d, &flow_id(&params), &params["response"])
+                nerve_client::respond_sign_in_flow(d, &text(&params, "flowId"), &params["response"])
             }),
             Method::FlowCancel => {
-                self.http(move |d| nerve_client::cancel_sign_in_flow(d, &flow_id(&params)))
+                self.http(move |d| nerve_client::cancel_sign_in_flow(d, &text(&params, "flowId")))
             }
         }
     }

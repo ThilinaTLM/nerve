@@ -1,5 +1,5 @@
-//! One account sign-in (the web's `AccountSignInFlow` over
-//! `OAuthFlowSession`): the daemon runs the flow; this follows it by polling,
+//! One sign-in flow, of an account or a model provider (the web's
+//! `OAuthFlowSession`): the daemon runs it; this follows it by polling,
 //! answers what it asks and cancels it. Answers are sent and not kept.
 
 use std::rc::Rc;
@@ -12,7 +12,8 @@ use crate::settings::api::{Method, SettingsApi};
 
 pub struct SignIn {
     api: Rc<dyn SettingsApi>,
-    account: Value,
+    /// The call that starts the flow, run again by Try again.
+    start: (Method, Value),
     /// `OAuthFlowInfo`, as the daemon sent it.
     flow: Option<Value>,
     busy: bool,
@@ -28,10 +29,20 @@ pub fn active(flow: &Value) -> bool {
 }
 
 impl SignIn {
-    pub fn new(api: Rc<dyn SettingsApi>, kind: &str, id: &str, cx: &mut Context<Self>) -> Self {
+    pub fn account(api: Rc<dyn SettingsApi>, kind: &str, id: &str, cx: &mut Context<Self>) -> Self {
+        let start = (Method::AccountsSignIn, json!({ "kind": kind, "id": id }));
+        Self::new(api, start, cx)
+    }
+
+    pub fn provider(api: Rc<dyn SettingsApi>, provider: &str, cx: &mut Context<Self>) -> Self {
+        let start = (Method::ProviderSignIn, json!({ "provider": provider }));
+        Self::new(api, start, cx)
+    }
+
+    fn new(api: Rc<dyn SettingsApi>, start: (Method, Value), cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             api,
-            account: json!({ "kind": kind, "id": id }),
+            start,
             flow: None,
             busy: false,
             error: None,
@@ -99,7 +110,8 @@ impl SignIn {
         self.busy = true;
         self.error = None;
         self.failures = 0;
-        let reply = self.api.call(Method::AccountsSignIn, self.account.clone());
+        let (method, params) = self.start.clone();
+        let reply = self.api.call(method, params);
         cx.spawn(async move |this, cx| {
             let result = reply.await;
             let _ = this.update(cx, |this, cx| {
@@ -189,3 +201,7 @@ impl SignIn {
         .detach();
     }
 }
+
+#[cfg(test)]
+#[path = "tests/flow.rs"]
+mod tests;

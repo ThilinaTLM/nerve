@@ -21,10 +21,12 @@ pub use http::{
     ATTACHMENT_MAX_BYTES, ByteRange, HttpError, Lifecycle, LifecycleFailure, LifecycleProgress,
     LifecycleState, MediaRequest, MediaResponse, PROJECT_UPLOAD_MAX_FILE_BYTES,
     PROJECT_UPLOAD_MAX_FILES, PROJECT_UPLOAD_MAX_TOTAL_BYTES, ProjectUploadFile, SaveError,
-    TranscriptionError, cancel_sign_in_flow, file_content, get_asset, get_credential_key,
-    get_lifecycle, get_project_icon, get_settings_health, get_sign_in_flow, get_status, media,
-    media_range, resolve_settings_health, respond_sign_in_flow, retry_lifecycle, save_file,
-    transcribe, upload_attachment, upload_project_files,
+    TranscriptionError, access_request, cancel_sign_in_flow, daemon_origin,
+    delete_provider_credential, file_content, get_asset, get_credential_key, get_lifecycle,
+    get_project_icon, get_settings_health, get_sign_in_flow, get_status, media, media_range,
+    resolve_settings_health, respond_sign_in_flow, retry_lifecycle, save_file,
+    set_provider_api_key, start_provider_sign_in, transcribe, upload_attachment,
+    upload_project_files,
 };
 pub use nerve_contracts as contracts;
 pub use supervisor::{DaemonState, MAX_RESTART_ATTEMPTS, Supervisor};

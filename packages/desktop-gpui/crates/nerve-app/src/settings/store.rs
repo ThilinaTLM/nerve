@@ -59,7 +59,7 @@ pub fn settings_store(hub: &Entity<Hub>, cx: &mut App) -> Entity<SettingsStore> 
 }
 
 impl SettingsStore {
-    fn new(hub: Entity<Hub>, api: Rc<dyn SettingsApi>, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(hub: Entity<Hub>, api: Rc<dyn SettingsApi>, cx: &mut Context<Self>) -> Self {
         let subscription = cx.subscribe(&hub, |this, _, event, cx| match event {
             HubEvent::WorkbenchConnected => this.refresh(cx),
             HubEvent::WorkbenchNotice { event_type, data } if event_type == "settings.updated" => {
@@ -138,7 +138,6 @@ impl SettingsStore {
     }
 
     /// Changes settings; `immediate` sends at once instead of after a pause.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no ported page edits them yet"))]
     pub fn update(&mut self, patch: Value, immediate: bool, cx: &mut Context<Self>) {
         if let Some(draft) = &mut self.draft {
             deep_merge(draft, &patch);
@@ -215,7 +214,7 @@ fn deep_merge(base: &mut Value, patch: &Value) {
 
 /// The groups whose edits merge field by field instead of replacing each
 /// other (the web's `mergeSettingsPatch`).
-const NESTED: [&str; 10] = [
+const NESTED: [&str; 11] = [
     "application",
     "application/network",
     "application/diagnostics",
@@ -226,6 +225,9 @@ const NESTED: [&str; 10] = [
     "desktop",
     "notifications",
     "notifications/events",
+    // Dictation's fields are saved one by one; the web lacks this and can
+    // drop one of two quick edits.
+    "transcription",
 ];
 
 fn merge_patch(base: Option<Value>, patch: Value) -> Value {

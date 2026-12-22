@@ -1,27 +1,25 @@
-//! Add or edit one account (the web's `AccountDialog` and
-//! `AccountSignInPanel`). Secrets are masked, go out encrypted and are dropped
-//! with the dialog. Deleting is here too: the web keeps it on the Accounts
-//! page, which has no native version.
+//! Add or edit one account (the web's `AccountDialog`). Secrets are masked,
+//! go out encrypted and are dropped with the dialog.
 
 use std::collections::BTreeMap;
 
 use gpui::{
-    AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
+    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_ui::components::{
     DialogShell, DialogSize, ModalLayer, ModalOptions, RadioGroup, RadioOption, Select, Switch,
     TextInput,
 };
 use nerve_ui::prelude::*;
-use nerve_ui::text_area::{TextArea, TextAreaEvent};
-use serde_json::{Value, json};
+use nerve_ui::text_area::TextArea;
+use serde_json::json;
 
 use super::account_form::{self, Input};
 use super::model::{Account, AccountKind, Field, FieldType};
-use super::signin::{SignIn, active};
 use super::state::Extensions;
+use crate::settings::sign_in::{ACCOUNT_DESCRIPTION, SignIn, SignInPanel};
 
 type Saved = Box<dyn Fn(&Account, &mut App)>;
 
@@ -44,16 +42,10 @@ pub struct AccountDialog {
     secrets: Vec<(String, super::model::SecretField, Entity<TextArea>)>,
     busy: bool,
     error: Option<String>,
-    confirm_delete: bool,
-    /// What the last connection test found: its line, and whether it needs
-    /// attention.
-    health: Option<(String, bool)>,
     /// After saving, the dialog shows the account's sign-in instead.
-    signing_in: Option<(String, Entity<SignIn>, Subscription)>,
-    answer: Entity<TextArea>,
+    signing_in: Option<(String, Entity<SignInPanel>, [Subscription; 2])>,
     focus: FocusHandle,
     on_saved: Saved,
-    _subscriptions: Vec<Subscription>,
 }
 
 fn input(
@@ -148,18 +140,11 @@ impl AccountDialog {
                 (name, secret, area)
             })
             .collect();
-        let answer = input("Response", "", "Enter a response", cx);
         let level = if project_only && project.is_some() {
             "project"
         } else {
             "user"
         };
-        let subscriptions = vec![cx.subscribe(&answer, |this: &mut Self, _, event, cx| {
-            if matches!(event, TextAreaEvent::Submit) {
-                this.answer_text(cx);
-            }
-            cx.notify();
-        })];
         Self {
             state,
             kind,
@@ -172,13 +157,9 @@ impl AccountDialog {
             secrets,
             busy: false,
             error: None,
-            confirm_delete: false,
-            health: None,
             signing_in: None,
-            answer,
             focus: cx.focus_handle(),
             on_saved,
-            _subscriptions: subscriptions,
         }
     }
 
@@ -265,7 +246,7 @@ impl AccountDialog {
     fn sign_in(&mut self, id: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let api = self.state.read(cx).api();
         let kind = self.kind.kind.clone();
-        let flow = cx.new(|cx| SignIn::new(api, &kind, &id, cx));
+        let flow = cx.new(|cx| SignIn::account(api, &kind, &id, cx));
         // A finished sign-in closes the dialog, as the web does.
         let observe = cx.observe_in(&flow, window, |this: &mut Self, flow, window, cx| {
             if flow.read(cx).succeeded() {
@@ -274,7 +255,9 @@ impl AccountDialog {
             }
             cx.notify();
         });
-        self.signing_in = Some((name, flow, observe));
+        let panel = cx.new(|cx| SignInPanel::new(flow, cx));
+        let typed = cx.observe(&panel, |_, _, cx| cx.notify());
+        self.signing_in = Some((name, panel, [observe, typed]));
         cx.notify();
     }
 
@@ -298,106 +281,6 @@ impl AccountDialog {
             cx,
         );
         window.focus(&view.read(cx).focus.clone(), cx);
-    }
-
-    fn answer_text(&mut self, cx: &mut Context<Self>) {
-        let Some((_, flow, _)) = &self.signing_in else {
-            return;
-        };
-        let Some((kind, id)) = flow.read(cx).asks_text() else {
-            return;
-        };
-        let value = self.answer.read(cx).text().to_string();
-        let allow_empty = flow
-            .read(cx)
-            .flow()
-            .is_some_and(|f| f["interaction"]["allowEmpty"] == true);
-        if value.trim().is_empty() && !allow_empty {
-            return;
-        }
-        let value = if kind == "manual_redirect" {
-            value.trim().to_string()
-        } else {
-            value
-        };
-        // The answer is not kept: a new field replaces the typed one.
-        let answer = input("Response", "", "Enter a response", cx);
-        self._subscriptions
-            .push(cx.subscribe(&answer, |this, _, event, cx| {
-                if matches!(event, TextAreaEvent::Submit) {
-                    this.answer_text(cx);
-                }
-                cx.notify();
-            }));
-        self.answer = answer;
-        flow.update(cx, |flow, cx| {
-            flow.respond(
-                json!({ "type": kind, "interactionId": id, "value": value }),
-                cx,
-            )
-        });
-    }
-
-    /// Tests the account as it is saved.
-    fn test(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = &self.account else {
-            return;
-        };
-        let (kind, id) = (account.kind.clone(), account.id.clone());
-        let task = self
-            .state
-            .update(cx, |state, cx| state.test_account(&kind, &id, cx));
-        self.busy = true;
-        self.error = None;
-        self.health = None;
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.busy = false;
-                match result {
-                    Ok(health) => {
-                        let status = health["status"].as_str().unwrap_or_default();
-                        let (label, attention) = account_form::health_label(status);
-                        let line = match health["message"].as_str() {
-                            Some(message) => format!("{label}: {message}"),
-                            None => label.to_string(),
-                        };
-                        this.health = Some((line, attention));
-                    }
-                    Err(error) => this.error = Some(error),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(account) = &self.account else {
-            return;
-        };
-        let (kind, id) = (account.kind.clone(), account.id.clone());
-        let task = self
-            .state
-            .update(cx, |state, cx| state.delete_account(&kind, &id, cx));
-        self.busy = true;
-        cx.notify();
-        cx.spawn_in(window, async move |this, cx| {
-            let result = task.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.busy = false;
-                match result {
-                    Ok(()) => ModalLayer::close(window, cx),
-                    Err(error) => {
-                        this.error = Some(error);
-                        this.confirm_delete = false;
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     fn labelled(
@@ -560,179 +443,6 @@ impl AccountDialog {
         }
         cx.notify();
     }
-
-    /// What the sign-in asks for.
-    fn panel(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let Some((_, flow, _)) = &self.signing_in else {
-            return Vec::new();
-        };
-        let flow_entity = flow.clone();
-        let flow = flow.read(cx);
-        let muted = cx.theme().colors.text.muted;
-        let danger = cx.theme().status(Tone::Destructive).fg;
-        let line = |text: &str| {
-            div()
-                .text_color(muted)
-                .child(text.to_string())
-                .into_any_element()
-        };
-        let open = |id: String, label: String, url: String| {
-            Button::new(SharedString::from(id), label)
-                .style(ButtonStyle::Outlined)
-                .icon(IconName::ExternalLink)
-                .on_click(move |_, _, cx| cx.open_url(&url))
-                .into_any_element()
-        };
-        let copy = |id: &str, label: &str, text: String| {
-            Button::new(SharedString::from(id.to_string()), label.to_string())
-                .style(ButtonStyle::Outlined)
-                .icon(IconName::Copy)
-                .on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
-                })
-                .into_any_element()
-        };
-        let again = {
-            let flow = flow_entity.clone();
-            Button::new("sign-in-again", "Try again")
-                .style(ButtonStyle::Outlined)
-                .disabled(flow_entity.read(cx).busy())
-                .on_click(move |_, _, cx| flow.update(cx, |flow, cx| flow.start(cx)))
-                .into_any_element()
-        };
-        let mut body = Vec::new();
-        let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
-        match flow.flow() {
-            Some(info) if active(info) => {
-                let interaction = &info["interaction"];
-                match interaction["type"].as_str().unwrap_or_default() {
-                    "choice" => {
-                        body.push(line(&text(&interaction["message"])));
-                        for option in interaction["options"].as_array().into_iter().flatten() {
-                            let id = text(&option["id"]);
-                            let response = json!({
-                                "type": "select",
-                                "interactionId": interaction["interactionId"],
-                                "selectedId": id,
-                            });
-                            let flow = flow_entity.clone();
-                            let description = option["description"].as_str();
-                            body.push(
-                                Button::new(
-                                    SharedString::from(format!("sign-in-option-{id}")),
-                                    text(&option["label"]),
-                                )
-                                .style(ButtonStyle::Outlined)
-                                .disabled(flow_entity.read(cx).busy())
-                                .on_click(move |_, _, cx| {
-                                    flow.update(cx, |flow, cx| flow.respond(response.clone(), cx))
-                                })
-                                .into_any_element(),
-                            );
-                            body.extend(description.map(|d| {
-                                div()
-                                    .mt(rems(-0.5))
-                                    .text_role(TextRole::Caption)
-                                    .text_color(muted)
-                                    .child(d.to_string())
-                                    .into_any_element()
-                            }));
-                        }
-                    }
-                    "browser" => {
-                        let url = text(&interaction["authorizationUrl"]);
-                        body.push(open(
-                            "sign-in-open".into(),
-                            "Open login page".into(),
-                            url.clone(),
-                        ));
-                        body.push(copy("sign-in-copy-url", "Copy login URL", url));
-                        body.push(line(&text(&interaction["instructions"])));
-                        if !interaction["manualEntry"].is_null() {
-                            body.push(Self::labelled(
-                                &text(&interaction["manualEntry"]["label"]),
-                                TextInput::new(&self.answer),
-                                None,
-                                cx,
-                            ));
-                        }
-                    }
-                    "device_code" => {
-                        let url = text(&interaction["verificationUrl"]);
-                        body.push(open(
-                            "sign-in-verify".into(),
-                            "Open verification page".into(),
-                            url,
-                        ));
-                        let code = text(&interaction["userCode"]);
-                        body.push(line("Enter this code:"));
-                        body.push(
-                            div()
-                                .font_mono()
-                                .text_role(TextRole::Heading)
-                                .child(code.clone())
-                                .into_any_element(),
-                        );
-                        body.push(copy("sign-in-copy-code", "Copy device code", code));
-                    }
-                    "text_input" => {
-                        body.push(line(&text(&interaction["message"])));
-                        let secret = interaction["inputKind"] == "secret";
-                        self.answer
-                            .update(cx, |area, cx| area.set_masked(secret, cx));
-                        body.push(TextInput::new(&self.answer).into_any_element());
-                    }
-                    "progress" => {
-                        body.push(line(&text(&interaction["message"])));
-                        for (index, link) in interaction["links"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .enumerate()
-                        {
-                            let label = link["label"].as_str().unwrap_or("Open link");
-                            body.push(open(
-                                format!("sign-in-link-{index}"),
-                                label.to_string(),
-                                text(&link["url"]),
-                            ));
-                        }
-                    }
-                    _ => body.push(line("Starting login…")),
-                }
-            }
-            Some(info) if info["state"] == "succeeded" => {
-                body.push(line(&text(&info["successMessage"])));
-            }
-            Some(info) if info["state"] == "failed" => {
-                body.push(
-                    div()
-                        .text_color(danger)
-                        .child(text(&info["failure"]["message"]))
-                        .into_any_element(),
-                );
-                if let Some(detail) = info["failure"]["detail"].as_str() {
-                    body.push(line(detail));
-                }
-                body.push(again);
-            }
-            Some(_) => {
-                body.push(line("Login was cancelled."));
-                body.push(again);
-            }
-            None if flow_entity.read(cx).busy() => body.push(line("Starting login…")),
-            None => body.push(again),
-        }
-        if let Some(error) = flow_entity.read(cx).error() {
-            body.push(
-                div()
-                    .text_color(danger)
-                    .child(error.to_string())
-                    .into_any_element(),
-            );
-        }
-        body
-    }
 }
 
 impl Focusable for AccountDialog {
@@ -754,54 +464,23 @@ impl Render for AccountDialog {
         });
         let title: SharedString;
         let mut description = None;
-        let mut body;
+        let body;
         let mut footer: Vec<AnyElement> = Vec::new();
-        if let Some((name, flow, _)) = &self.signing_in {
+        if let Some((name, panel, _)) = &self.signing_in {
             title = format!("Sign in to {name}").into();
-            description = Some(
-                "Complete the sign-in in your browser. Your credentials stay on this computer.",
-            );
-            let flow = flow.read(cx);
-            let asks = flow.asks_text().is_some();
-            let weak = weak.clone();
-            footer.push(
-                Button::new("account-close", "Cancel")
-                    .style(ButtonStyle::Outlined)
-                    .on_click(|_, window, cx| ModalLayer::close(window, cx))
-                    .into_any_element(),
-            );
-            if asks {
+            description = Some(ACCOUNT_DESCRIPTION);
+            footer.push(cancel.into_any_element());
+            if panel.read(cx).asks_text(cx) {
+                let submit = panel.clone();
                 footer.push(
                     Button::new("account-answer", "Submit")
                         .style(ButtonStyle::Solid)
-                        .on_click(move |_, _, cx| {
-                            weak.update(cx, |this, cx| this.answer_text(cx)).ok();
-                        })
+                        .disabled(!panel.read(cx).can_submit(false, cx))
+                        .on_click(move |_, _, cx| submit.update(cx, |p, cx| p.submit(cx)))
                         .into_any_element(),
                 );
             }
-            body = self.panel(cx);
-        } else if let Some(account) = self.account.clone().filter(|_| self.confirm_delete) {
-            title = "Delete account?".into();
-            body = vec![
-                div()
-                    .child(format!(
-                        "Delete “{}” and its stored credentials? Extensions that use it need \
-                         another account.",
-                        account.name
-                    ))
-                    .into_any_element(),
-            ];
-            footer.push(cancel.into_any_element());
-            footer.push(
-                Button::new("account-delete-confirm", "Delete")
-                    .style(ButtonStyle::Destructive)
-                    .disabled(self.busy)
-                    .on_click(move |_, window, cx| {
-                        weak.update(cx, |this, cx| this.delete(window, cx)).ok();
-                    })
-                    .into_any_element(),
-            );
+            body = vec![panel.clone().into_any_element()];
         } else {
             let editing = self.account.is_some();
             title = format!(
@@ -811,51 +490,6 @@ impl Render for AccountDialog {
             )
             .into();
             body = self.form(cx);
-            if let Some((line, attention)) = &self.health {
-                let colors = &cx.theme().colors;
-                let color = if *attention {
-                    cx.theme().status(Tone::Warning).fg
-                } else {
-                    colors.text.muted
-                };
-                body.push(
-                    div()
-                        .text_color(color)
-                        .child(line.clone())
-                        .into_any_element(),
-                );
-            }
-            let testable = self
-                .account
-                .as_ref()
-                .is_some_and(|a| account_form::can_test(&self.kind, a));
-            if testable {
-                let weak = weak.clone();
-                footer.push(
-                    Button::new("account-test", "Test connection")
-                        .style(ButtonStyle::Outlined)
-                        .disabled(self.busy)
-                        .on_click(move |_, _, cx| {
-                            weak.update(cx, |this, cx| this.test(cx)).ok();
-                        })
-                        .into_any_element(),
-                );
-            }
-            if editing {
-                let weak = weak.clone();
-                footer.push(
-                    Button::new("account-delete", "Delete account")
-                        .style(ButtonStyle::Destructive)
-                        .on_click(move |_, _, cx| {
-                            weak.update(cx, |this, cx| {
-                                this.confirm_delete = true;
-                                cx.notify();
-                            })
-                            .ok();
-                        })
-                        .into_any_element(),
-                );
-            }
             let label = if editing {
                 "Save account"
             } else if self.kind.signs_in() {

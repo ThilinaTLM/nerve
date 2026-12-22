@@ -195,19 +195,6 @@ pub fn can_test(kind: &AccountKind, account: &Account) -> bool {
     kind.test && account.state == "ready"
 }
 
-/// What a connection test found (the web's `accountHealthBadge`), and whether
-/// it needs attention.
-pub fn health_label(status: &str) -> (&'static str, bool) {
-    match status {
-        "verified" => ("Verified", false),
-        "rejected" => ("Credentials rejected", true),
-        "restricted" => ("Access restricted", true),
-        "unavailable" => ("Not available", false),
-        "unreachable" => ("Couldn’t check", true),
-        _ => ("Not checked", false),
-    }
-}
-
 /// Splits help text so `http(s)` URLs can be links; trailing punctuation stays
 /// text. `true`: a link.
 pub fn help_parts(help: &str) -> Vec<(String, bool)> {

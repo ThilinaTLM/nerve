@@ -49,6 +49,33 @@ import { trustStateSchema } from "../src/domains/core/trust-state.js";
 import { mcpTargetSchema } from "../src/domains/mcp/schemas.js";
 import { settingsSchema } from "../src/domains/settings/settings.js";
 import { settingsHealthSchema } from "../src/domains/settings/settings-health.js";
+import {
+  accessAuditEventSchema,
+  accessSessionSchema,
+  listDevicesResponseSchema,
+  pairingCodeSchema,
+  passkeySchema,
+} from "../src/domains/access/access.js";
+import { tunnelStatusSchema } from "../src/domains/access/tunnel.js";
+import { backgroundJobsChangedEventSchema } from "../src/domains/background-jobs/background-jobs.js";
+import {
+  maintenanceOperationSchema,
+  maintenanceUpdatedEventSchema,
+} from "../src/domains/maintenance/maintenance.js";
+import {
+  storageCategoryKeySchema,
+  storageCategoryUsageSchema,
+  storageCleanupRequestSchema,
+  storageCleanupTargetSchema,
+  storageCleanupTargetUsageSchema,
+  storageUsageResponseSchema,
+} from "../src/domains/storage/storage.js";
+import { applicationConfigurationSnapshotSchema } from "../src/domains/settings/application-configuration.js";
+import {
+  packsChangedEventSchema,
+  packStateSchema,
+} from "../src/domains/packs/packs.js";
+import { speechChangedEventSchema } from "../src/domains/speech/speech.js";
 import { gitWorkspaceChangedEventSchema } from "../src/domains/git/git-workspace.js";
 import { githubPrChangedEventSchema } from "../src/domains/git/events.js";
 import {
@@ -267,6 +294,32 @@ const operations = [
   "accounts.signIn",
   "accounts.test",
   "accounts.health.list",
+  // Settings › Accounts
+  "accounts.move",
+  "accounts.duplicate",
+  "accounts.clearCredentials",
+  // Settings › Providers: custom providers and models
+  "providerCatalog.get",
+  "providerCatalog.custom.upsert",
+  "providerCatalog.custom.delete",
+  "providerCatalog.model.upsert",
+  "providerCatalog.model.delete",
+  // Settings › Storage and its cleanup, Jobs, Advanced, Remote access, Read aloud
+  "storage.usage.get",
+  "storage.cleanup",
+  "maintenance.get",
+  "maintenance.cancel",
+  "applicationConfiguration.get",
+  "applicationConfiguration.update",
+  "backgroundJobs.list",
+  "backgroundJobs.runNow",
+  "speech.status",
+  "speech.unload",
+  "transcription.unload",
+  "packs.list",
+  "packs.install",
+  "packs.cancel",
+  "packs.remove",
   // Settings › Permissions
   "permission.configuration.get",
   "permission.rule.save",
@@ -305,8 +358,18 @@ const accountChangedSchema = z.object({
   accountId: z.string(),
 });
 
+const providerChangedSchema = z.object({ provider: z.string() });
+
 /** Workbench-channel (`/ws/workbench`) notifications: event type to payload. */
 const workbenchNotifications: Record<string, z.ZodType> = {
+  "maintenance.updated": maintenanceUpdatedEventSchema,
+  "applicationConfiguration.updated": z.object({
+    snapshot: applicationConfigurationSnapshotSchema,
+  }),
+  "backgroundJobs.changed": backgroundJobsChangedEventSchema,
+  "speech.changed": speechChangedEventSchema,
+  "packs.changed": packsChangedEventSchema,
+  "access.tunnel_changed": z.object({ status: tunnelStatusSchema }),
   "activity.updated": activityUpdatedEventSchema,
   "usage.subscription.updated": subscriptionUsageSchema,
   "git.workspace.changed": gitWorkspaceChangedEventSchema,
@@ -317,9 +380,31 @@ const workbenchNotifications: Record<string, z.ZodType> = {
   "mcp.changed": mcpChangedSchema,
   "extensions.changed": z.object({ scope: extensionTargetSchema }),
   "accounts.changed": accountChangedSchema,
+  "accounts.health_changed": accountChangedSchema.extend({}),
+  // The model list and the connected providers changed.
+  "providers.catalog_changed": providerChangedSchema,
+  "auth.providers_changed": providerChangedSchema.extend({}),
 };
 
 const named: Record<string, z.ZodType> = {
+  // Settings › Storage and its cleanup
+  StorageUsageResponse: storageUsageResponseSchema,
+  StorageCategoryUsage: storageCategoryUsageSchema,
+  StorageCategoryKey: storageCategoryKeySchema,
+  StorageCleanupTarget: storageCleanupTargetSchema,
+  StorageCleanupTargetUsage: storageCleanupTargetUsageSchema,
+  StorageCleanupRequest: storageCleanupRequestSchema,
+  MaintenanceOperation: maintenanceOperationSchema,
+  // Settings › Remote access (`/api/access` routes and tunnel events)
+  TunnelStatus: tunnelStatusSchema,
+  ListDevicesResponse: listDevicesResponseSchema,
+  PairingCode: pairingCodeSchema,
+  Passkey: passkeySchema,
+  AccessSession: accessSessionSchema,
+  AccessAuditEvent: accessAuditEventSchema,
+  ApplicationConfigurationSnapshot: applicationConfigurationSnapshotSchema,
+  // Settings › Dictation and Read aloud
+  PackState: packStateSchema,
   // Wire
   NerveMessage: nerveMessageSchema,
   PeerDescriptor: peerDescriptorSchema,

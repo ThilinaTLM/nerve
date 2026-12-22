@@ -95,6 +95,7 @@ rodio = { version = "=0.23.0", default-features = false, features = [
 ] }
 # Random relay paths.
 getrandom = "0.3"
+qrcode = { version = "0.14", default-features = false }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

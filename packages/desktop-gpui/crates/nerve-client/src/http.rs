@@ -176,22 +176,38 @@ pub fn upload_project_files(
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// One authenticated JSON request to an `/api/auth` route.
-fn auth_json(
-    target: &DaemonTarget,
-    path: &str,
-    body: Option<&serde_json::Value>,
-) -> Result<String> {
+enum AuthRequest<'a> {
+    Get,
+    Post(&'a serde_json::Value),
+    Put(&'a serde_json::Value),
+    Patch(&'a serde_json::Value),
+    Delete,
+}
+
+/// One authenticated JSON request to an `/api` credential route.
+fn auth_json(target: &DaemonTarget, path: &str, request: AuthRequest) -> Result<String> {
     let token = target.read_token()?;
     let (url, bearer) = (url(target, path)?, format!("Bearer {token}"));
     let agent = agent(AUTH_TIMEOUT);
-    let mut response = match body {
-        Some(body) => agent
+    let json = "application/json";
+    let mut response = match request {
+        AuthRequest::Get => agent.get(url).header("authorization", bearer).call(),
+        AuthRequest::Delete => agent.delete(url).header("authorization", bearer).call(),
+        AuthRequest::Post(body) => agent
             .post(url)
             .header("authorization", bearer)
-            .header("content-type", "application/json")
+            .header("content-type", json)
             .send(body.to_string()),
-        None => agent.get(url).header("authorization", bearer).call(),
+        AuthRequest::Put(body) => agent
+            .put(url)
+            .header("authorization", bearer)
+            .header("content-type", json)
+            .send(body.to_string()),
+        AuthRequest::Patch(body) => agent
+            .patch(url)
+            .header("authorization", bearer)
+            .header("content-type", json)
+            .send(body.to_string()),
     }
     .context("contacting the daemon")?;
     let status = response.status();
@@ -202,9 +218,37 @@ fn auth_json(
     Ok(text)
 }
 
+/// One request to an `/api/access` route (devices, pairing codes, passkeys,
+/// the access log). `verb` is `GET`, `POST`, `PATCH` or `DELETE`; a refusal
+/// is an [`HttpError`] with the route's error code.
+pub fn access_request(
+    target: &DaemonTarget,
+    verb: &str,
+    path: &str,
+    body: &serde_json::Value,
+) -> Result<serde_json::Value> {
+    let request = match verb {
+        "GET" => AuthRequest::Get,
+        "POST" => AuthRequest::Post(body),
+        "PATCH" => AuthRequest::Patch(body),
+        "DELETE" => AuthRequest::Delete,
+        _ => anyhow::bail!("unsupported access request"),
+    };
+    let text = auth_json(target, &format!("/access{path}"), request)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+/// The address this computer reaches the daemon at.
+pub fn daemon_origin(target: &DaemonTarget) -> Result<String> {
+    Ok(format!(
+        "http://127.0.0.1:{}",
+        target.read_daemon_file()?.port
+    ))
+}
+
 /// The key account secrets are encrypted with; new for each daemon process.
 pub fn get_credential_key(target: &DaemonTarget) -> Result<nerve_contracts::CredentialKey> {
-    let text = auth_json(target, "/auth/credential-key", None)?;
+    let text = auth_json(target, "/auth/credential-key", AuthRequest::Get)?;
     Ok(serde_json::from_str(&text)?)
 }
 
@@ -218,7 +262,7 @@ pub fn get_sign_in_flow(target: &DaemonTarget, flow_id: &str) -> Result<serde_js
     flow(&auth_json(
         target,
         &format!("/auth/oauth/flows/{flow_id}"),
-        None,
+        AuthRequest::Get,
     )?)
 }
 
@@ -232,7 +276,7 @@ pub fn respond_sign_in_flow(
     flow(&auth_json(
         target,
         &format!("/auth/oauth/flows/{flow_id}/respond"),
-        Some(response),
+        AuthRequest::Post(response),
     )?)
 }
 
@@ -240,8 +284,40 @@ pub fn cancel_sign_in_flow(target: &DaemonTarget, flow_id: &str) -> Result<serde
     flow(&auth_json(
         target,
         &format!("/auth/oauth/flows/{flow_id}/cancel"),
-        Some(&json!({})),
+        AuthRequest::Post(&json!({})),
     )?)
+}
+
+/// Starts a model provider's subscription sign-in; returns the flow.
+pub fn start_provider_sign_in(target: &DaemonTarget, provider: &str) -> Result<serde_json::Value> {
+    flow(&auth_json(
+        target,
+        "/auth/oauth/flows",
+        AuthRequest::Post(&json!({ "provider": provider })),
+    )?)
+}
+
+/// Stores a provider's API key, already encrypted for this daemon.
+pub fn set_provider_api_key(
+    target: &DaemonTarget,
+    provider: &str,
+    envelope: &serde_json::Value,
+) -> Result<()> {
+    let body = json!({ "provider": provider, "encryptedApiKey": envelope });
+    auth_json(target, "/provider-keys", AuthRequest::Put(&body)).map(drop)
+}
+
+/// Forgets a provider's stored key or subscription sign-in.
+pub fn delete_provider_credential(target: &DaemonTarget, provider: &str) -> Result<()> {
+    let provider: String = provider
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            b => format!("%{b:02X}"),
+        })
+        .collect();
+    let path = format!("/auth/providers/{provider}");
+    auth_json(target, &path, AuthRequest::Delete).map(drop)
 }
 
 const ASSET_TIMEOUT: Duration = Duration::from_secs(30);

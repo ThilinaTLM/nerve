@@ -103,7 +103,12 @@ impl GeneralState {
                 if event_type == "configuration.decided" {
                     self.load_all_preferences(cx);
                     self.load_catalogs(cx);
-                } else if event_type.starts_with("agentProfiles.") {
+                } else if event_type.starts_with("agentProfiles.")
+                    || matches!(
+                        event_type.as_str(),
+                        "providers.catalog_changed" | "auth.providers_changed"
+                    )
+                {
                     self.load_catalogs(cx);
                 }
             }

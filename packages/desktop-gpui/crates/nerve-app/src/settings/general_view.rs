@@ -609,9 +609,14 @@ impl SettingsView {
         page: &'static str,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        Button::new(label, format!("{label} →"))
+        let link = Button::new(label, format!("{label} →"))
             .size(ControlSize::Compact)
-            .on_click(cx.listener(move |this, _, _, cx| this.show_page(page, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.show_page(page, cx)));
+        // The link's text starts where the description's does: the button's
+        // border and padding hang left of it.
+        div()
+            .ml(gpui::px(-1.))
+            .child(div().ml(rems(-0.375)).child(link))
     }
 
     fn section(&self, rows: &Rows, id: &'static str, title: &'static str) -> SettingsSection {

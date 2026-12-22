@@ -305,7 +305,7 @@ impl ChangeDialog {
                 Picker::new("profile-model-picker", PickerMode::Single, window, cx)
                     .dismiss_on_confirm(false)
                     .searchable("Search models", window, cx)
-                    .width(rems(24.))
+                    .width(rems(28.))
                     .max_list_height(rems(20.))
                     .empty_text("Authenticate a provider before choosing a model.")
                     .footer(move |_, cx| {
@@ -814,7 +814,14 @@ impl Render for ChangeDialog {
             .gap_0p5()
             .children(self.error_line(cx))
             .children(self.body(cx));
+        // The model picker has its own width; the dialog fits it.
+        let size = if self.picker.is_some() {
+            DialogSize::Small
+        } else {
+            DialogSize::Default
+        };
         DialogShell::new("profile-change-dialog", &self.focus, self.title.clone())
+            .size(size)
             .child(body)
             .footer(
                 Button::new("change-remove", "Remove")

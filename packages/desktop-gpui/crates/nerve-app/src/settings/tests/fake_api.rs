@@ -19,6 +19,12 @@ pub struct FakeApi {
     pub calls: RefCell<Vec<(Method, Value)>>,
     /// Saves whose reply the test still holds.
     pub held: RefCell<Vec<oneshot::Sender<Result<Value, String>>>>,
+    /// What `applicationConfiguration.get` and `update` answer.
+    pub configuration: RefCell<Option<Value>>,
+    /// Methods whose reply the test holds, like a save's.
+    pub hold: RefCell<Vec<Method>>,
+    /// Fixed answers of other methods.
+    pub answers: RefCell<Vec<(Method, Value)>>,
     /// What `configuration.review` answers.
     pub review: RefCell<Option<Value>>,
 }
@@ -46,10 +52,15 @@ impl SettingsApi for FakeApi {
         if matches!(
             method,
             Method::AgentSave | Method::DefaultsSave | Method::SettingsUpdate | Method::Decide
-        ) {
+        ) || self.hold.borrow().contains(&method)
+        {
             let (sender, reply) = oneshot::channel();
             self.held.borrow_mut().push(sender);
             return async move { reply.await.unwrap_or_else(|e| Err(e.to_string())) }.boxed_local();
+        }
+        if let Some((_, value)) = self.answers.borrow().iter().find(|(m, _)| *m == method) {
+            let value = value.clone();
+            return async move { Ok(value) }.boxed_local();
         }
         let project = params["scope"]["scope"] == "project";
         let reply = match method {
@@ -61,6 +72,12 @@ impl SettingsApi for FakeApi {
                 "inherited": {},
             })),
             Method::SettingsGet => Ok(json!({ "ui": { "a": 1 } })),
+            Method::ApplicationConfigurationGet | Method::ApplicationConfigurationUpdate => self
+                .configuration
+                .borrow()
+                .clone()
+                .ok_or_else(|| "not faked".to_string()),
+            Method::Access => Ok(json!({})),
             Method::Review => self
                 .review
                 .borrow()

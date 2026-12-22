@@ -11,7 +11,9 @@ use gpui::{
 use nerve_ui::Atom;
 use nerve_ui::prelude::*;
 
+use super::readiness::{MicStart, mic_start, setup_title};
 use super::{PromptEditor, PromptEditorEvent, ToggleDictation};
+use crate::settings_target::SettingsTarget;
 use crate::voice::{VoiceLease, VoiceLock, VoiceRecorder};
 
 pub(super) enum Voice {
@@ -38,6 +40,7 @@ pub struct ToolbarState {
     recording: Option<f32>,
     transcribing: bool,
     busy_elsewhere: bool,
+    setup: Option<&'static str>,
     uploading: usize,
 }
 
@@ -46,7 +49,7 @@ struct KeysBound;
 impl gpui::Global for KeysBound {}
 
 /// Binds Alt+V once per app, on first use.
-pub(super) fn bind_keys(cx: &mut App) {
+pub(crate) fn bind_keys(cx: &mut App) {
     if cx.has_global::<KeysBound>() {
         return;
     }
@@ -89,6 +92,7 @@ impl PromptEditor {
             },
             transcribing: self.is_transcribing(),
             busy_elsewhere: VoiceLock::busy(cx),
+            setup: self.setup_title(cx),
             uploading: self.uploading,
         }
     }
@@ -111,11 +115,40 @@ impl PromptEditor {
 
     pub fn toggle_recording(&mut self, cx: &mut Context<Self>) {
         match self.voice {
-            Voice::Idle => self.start_recording(cx),
+            Voice::Idle => self.begin_dictation(cx),
             Voice::Recording { .. } => self.stop_recording(cx),
             Voice::Transcribing { .. } => self.cancel_recording(cx),
         }
         cx.notify();
+    }
+
+    fn setup_title(&self, cx: &App) -> Option<&'static str> {
+        self.dictation.read(cx).dictation().and_then(setup_title)
+    }
+
+    /// Records, or opens Settings › Dictation when nothing recorded could be
+    /// transcribed.
+    fn begin_dictation(&mut self, cx: &mut Context<Self>) {
+        match mic_start(self.dictation.read(cx).dictation()) {
+            MicStart::Record => self.start_recording(cx),
+            MicStart::OpenSettings => self.hub.update(cx, |hub, cx| {
+                hub.open_settings(SettingsTarget::page("dictation"), cx)
+            }),
+            MicStart::Ask => {
+                let editor = cx.weak_entity();
+                self.dictation.update(cx, |status, cx| {
+                    status.refresh(cx, move |result, cx| {
+                        let _ = editor.update(cx, |this, cx| match result {
+                            Ok(()) if matches!(this.voice, Voice::Idle) => this.begin_dictation(cx),
+                            Ok(()) => {}
+                            Err(e) => cx.emit(PromptEditorEvent::Error(format!(
+                                "Dictation is not available: {e}"
+                            ))),
+                        });
+                    })
+                });
+            }
+        }
     }
 
     fn start_recording(&mut self, cx: &mut Context<Self>) {
@@ -315,7 +348,11 @@ impl PromptEditor {
                 "Voice recording is active elsewhere",
                 ButtonStyle::Filled,
             ),
-            Voice::Idle => (IconName::Mic, "Record voice prompt", ButtonStyle::Filled),
+            Voice::Idle => (
+                IconName::Mic,
+                self.setup_title(cx).unwrap_or("Record voice prompt"),
+                ButtonStyle::Filled,
+            ),
             Voice::Recording { .. } => (
                 IconName::Mic,
                 "Stop recording; right-click to cancel",

@@ -8,6 +8,7 @@ mod layer_row;
 mod layers;
 mod level_menu;
 mod marks;
+mod progress;
 
 pub use agent_notice::{AgentNotices, agent_notices};
 pub use entity_row::EntityRow;
@@ -16,6 +17,7 @@ pub use layer_row::{LayerRow, SplitColumns};
 pub use layers::{ColumnLabels, LayerSwitches, Origin, OriginGroup, layer_enabled_table};
 pub use level_menu::LevelMenu;
 pub use marks::{ChangeIndicator, ProjectColumnsToggle, ProjectOverrideMark};
+pub use progress::progress_bar;
 
 use gpui::{
     App, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,

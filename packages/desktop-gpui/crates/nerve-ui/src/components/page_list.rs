@@ -289,7 +289,15 @@ impl RenderOnce for PageItem {
                             .size(IconSize::XSmall)
                             .color(TextColor::from(Tone::Warning)),
                     )
-                    .child(div().min_w_0().truncate().child(problem))
+                    // A cut-off line is read in full on hover.
+                    .child(
+                        div()
+                            .id(name("problem"))
+                            .min_w_0()
+                            .truncate()
+                            .tooltip(Tooltip::text(problem.clone()))
+                            .child(problem),
+                    )
                     .when_some(action, |el, (label, handler)| {
                         let accessible = SharedString::from(format!("{label} {}", self.title));
                         el.child(div().flex_none().text_color(c.text.muted).child("·"))
@@ -317,11 +325,13 @@ impl RenderOnce for PageItem {
             ),
             None => self.summary.filter(|_| !self.compact).map(|summary| {
                 div()
+                    .id(name("summary"))
                     .min_w_0()
                     .truncate()
                     .text_role(TextRole::Caption)
                     .text_color(c.text.muted)
                     .when(self.mono, |el| el.font_mono())
+                    .tooltip(Tooltip::text(summary.clone()))
                     .child(summary)
                     .into_any_element()
             }),

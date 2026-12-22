@@ -2,7 +2,9 @@
 //! `presentation/settings`; rules in `docs/ui/settings.md`). A tab belongs
 //! to the project it was opened in for its whole life.
 
+mod accounts;
 pub(crate) mod api;
+mod app_config;
 mod appearance;
 mod badges;
 mod documents;
@@ -12,16 +14,24 @@ mod general_view;
 mod item_review;
 mod layered;
 mod mcp;
+mod models;
+mod notifications_page;
 mod page;
 pub mod pages;
 mod permissions;
 mod profiles;
 mod project_columns;
 mod project_page_diffs;
+mod providers;
+mod remote;
+mod sign_in;
 mod skills;
+mod speech;
 mod state;
+mod storage;
 mod store;
 mod suggestions;
+mod system;
 mod tools;
 mod ui;
 pub mod view;

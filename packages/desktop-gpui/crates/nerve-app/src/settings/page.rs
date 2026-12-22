@@ -7,13 +7,24 @@ use gpui::{
     Window,
 };
 
+use super::accounts::page::AccountsPage;
 use super::documents::AgentDocuments;
 use super::extensions::page::ExtensionsPage;
 use super::mcp::page::McpPage;
+use super::models::page::ModelsPage;
+use super::notifications_page::NotificationsPage;
 use super::permissions::page::PermissionsPage;
 use super::profiles::{Kind, ProfilesPage};
+use super::providers::page::ProvidersPage;
+use super::remote::page::RemoteAccessPage;
 use super::skills::SkillsPage;
+use super::speech::dictation::DictationPage;
+use super::speech::read_aloud::ReadAloudPage;
+use super::storage::page::StoragePage;
 use super::suggestions::SuggestionsPage;
+use super::system::about::AboutPage;
+use super::system::advanced::AdvancedPage;
+use super::system::jobs::JobsPage;
 use super::tools::ToolsPage;
 use super::view::SettingsView;
 
@@ -24,6 +35,8 @@ pub enum PageEvent {
     Back,
     /// Shows another page's list.
     Show(&'static str),
+    /// Shows another page with one of its items open.
+    ShowItem(&'static str, String),
     /// The project's suggestion settings file was decided; the daemon sends no
     /// notice for it.
     SuggestionFileDecided,
@@ -193,6 +206,62 @@ pub fn build(
         "permission-rules" => open(
             id,
             |window, cx| PermissionsPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "remote-access" => open(
+            id,
+            |window, cx| RemoteAccessPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "dictation" => open(
+            id,
+            |window, cx| DictationPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "read-aloud" => open(
+            id,
+            |window, cx| ReadAloudPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "background-jobs" => open(id, |window, cx| JobsPage::new(ctx, window, cx), window, cx),
+        "system" => open(
+            id,
+            |window, cx| AdvancedPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "about" => open(id, |window, cx| AboutPage::new(ctx, window, cx), window, cx),
+        "notifications" => open(
+            id,
+            |window, cx| NotificationsPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "storage" => open(
+            id,
+            |window, cx| StoragePage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "providers" => open(
+            id,
+            |window, cx| ProvidersPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "accounts" => open(
+            id,
+            |window, cx| AccountsPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "models" => open(
+            id,
+            |window, cx| ModelsPage::new(ctx, window, cx),
             window,
             cx,
         ),
