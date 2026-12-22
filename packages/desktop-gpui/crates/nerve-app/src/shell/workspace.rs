@@ -424,7 +424,7 @@ impl Workspace {
                 })
                 .collect();
             (
-                s.selected_project.clone(),
+                s.selected_project(cx).map(str::to_string),
                 open,
                 s.tabs.active_pull_request(),
             )
@@ -649,7 +649,7 @@ impl Workspace {
                 })
                 .collect();
             (
-                s.selected_project.clone(),
+                s.selected_project(cx).map(str::to_string),
                 open,
                 s.tabs.active_git_diff().map(|d| d.id()),
             )
@@ -1044,7 +1044,7 @@ impl Workspace {
             .iter()
             .map(|tab| match tab {
                 Tab::Conversation(id) => {
-                    let summary = store.summary(id);
+                    let summary = store.summary(id, cx);
                     CentreTab {
                         key: tab.key(),
                         title: summary
@@ -1052,7 +1052,7 @@ impl Workspace {
                             .unwrap_or_else(|| "Conversation".into())
                             .into(),
                         indicator: summary
-                            .map(|s| store.indicator(s))
+                            .map(|s| store.indicator(s, cx))
                             .unwrap_or(Indicator::Idle),
                         tooltip: None,
                         unsaved: false,
@@ -1065,7 +1065,7 @@ impl Workspace {
                     key: tab.key(),
                     title: DRAFT_TITLE.into(),
                     indicator: Indicator::Idle,
-                    tooltip: Some(draft_tooltip(store, draft).into()),
+                    tooltip: Some(draft_tooltip(store, draft, cx).into()),
                     unsaved: draft.has_text,
                     icon: None,
                     glyph: None,
@@ -1703,8 +1703,8 @@ impl Workspace {
             MenuKind::CentreTab(key) => tab_menu::entries(self, &key, position, cx)?,
             MenuKind::Project(project_id) => {
                 let store = self.store.read(cx);
-                let directory = store.project(&project_id)?.directory.clone();
-                let label = crate::projects::short_label(&directory, store.home.as_deref());
+                let directory = store.project(&project_id, cx)?.directory.clone();
+                let label = crate::projects::short_label(&directory, store.index.read(cx).home());
                 let select = {
                     let store = self.store.clone();
                     let id = project_id.clone();
@@ -1838,9 +1838,9 @@ struct TabToggle {
     label: SharedString,
 }
 
-fn draft_tooltip(store: &Store, draft: &DraftTab) -> String {
+fn draft_tooltip(store: &Store, draft: &DraftTab, cx: &App) -> String {
     let project = store
-        .project(&draft.project_id)
+        .project(&draft.project_id, cx)
         .map(|p| p.name.as_str())
         .unwrap_or("Unknown project");
     format!("{DRAFT_TITLE} · {project} · created on first send")

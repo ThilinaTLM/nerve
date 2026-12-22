@@ -72,7 +72,7 @@ impl FilesPanel {
 
     fn absolute(&self, path: &str, cx: &App) -> Option<PathBuf> {
         let store = self.store.read(cx);
-        let project = store.project(self.files.read(cx).active_project()?)?;
+        let project = store.project(self.files.read(cx).active_project()?, cx)?;
         let root = PathBuf::from(&project.directory);
         Some(if path.is_empty() {
             root

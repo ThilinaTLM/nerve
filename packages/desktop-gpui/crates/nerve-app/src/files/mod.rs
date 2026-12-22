@@ -155,7 +155,7 @@ impl FilesModel {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(store, |this, store, cx| {
-            let project = store.read(cx).selected_project.clone();
+            let project = store.read(cx).selected_project(cx).map(str::to_string);
             this.follow(project, cx);
         })
         .detach();

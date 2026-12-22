@@ -94,13 +94,13 @@ impl LaunchModel {
     /// notices.
     pub fn new(store: &Entity<Store>, workbench: Client, cx: &mut Context<Self>) -> Self {
         cx.observe(store, |this, store, cx| {
-            let project = store.read(cx).selected_project.clone();
+            let project = store.read(cx).selected_project(cx).map(str::to_string);
             this.follow(project, false, cx);
         })
         .detach();
         cx.subscribe(store, |this, store, event, cx| match event {
             StoreEvent::WorkbenchConnected => {
-                let project = store.read(cx).selected_project.clone();
+                let project = store.read(cx).selected_project(cx).map(str::to_string);
                 this.refresh_launches(cx);
                 this.follow(project, true, cx);
             }

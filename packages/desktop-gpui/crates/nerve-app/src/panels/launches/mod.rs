@@ -226,7 +226,7 @@ impl LaunchesPanel {
 
     /// Rebuilds both trees from the model.
     fn sync(&mut self, cx: &mut Context<Self>) {
-        let project = self.store.read(cx).selected_project.clone();
+        let project = self.store.read(cx).selected_project(cx).map(str::to_string);
         self.report_errors(project.as_deref(), cx);
         if project != self.project {
             self.project = project.clone();
@@ -359,7 +359,7 @@ impl LaunchesPanel {
         let store = self.store.read(cx);
         self.project
             .as_deref()
-            .and_then(|p| store.project(p))
+            .and_then(|p| store.project(p, cx))
             .map(|p| p.directory.clone())
             .unwrap_or_default()
     }

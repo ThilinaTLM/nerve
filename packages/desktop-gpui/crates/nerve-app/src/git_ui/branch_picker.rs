@@ -77,7 +77,9 @@ impl BranchPicker {
             let s = store.read(cx);
             (
                 s.git.clone(),
-                s.selected_project.clone().unwrap_or_default(),
+                s.selected_project(cx)
+                    .map(str::to_string)
+                    .unwrap_or_default(),
             )
         };
         let branches =
@@ -178,8 +180,8 @@ impl BranchPicker {
         let project = self
             .store
             .read(cx)
-            .selected_project
-            .clone()
+            .selected_project(cx)
+            .map(str::to_string)
             .unwrap_or_default();
         self.repo_ref = repo_ref.to_string();
         self.branches

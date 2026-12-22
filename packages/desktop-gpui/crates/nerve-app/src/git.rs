@@ -43,14 +43,14 @@ impl GitWorkspace {
     /// notices.
     pub fn new(store: &Entity<Store>, workbench: Client, cx: &mut Context<Self>) -> Self {
         cx.observe(store, |this, store, cx| {
-            let project = store.read(cx).selected_project.clone();
+            let project = store.read(cx).selected_project(cx).map(str::to_string);
             this.sync(project, false, cx);
         })
         .detach();
         cx.subscribe(store, |this, store, event, cx| match event {
             StoreEvent::WorkbenchConnected => {
                 // Watches belong to the workbench session: declare them again.
-                let project = store.read(cx).selected_project.clone();
+                let project = store.read(cx).selected_project(cx).map(str::to_string);
                 this.sync(project, true, cx);
             }
             StoreEvent::WorkbenchNotice { event_type, data }

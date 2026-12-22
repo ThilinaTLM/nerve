@@ -301,7 +301,7 @@ impl Composer {
         let compacting = self.compacting(cx);
         let busy = self.store.read(cx).is_busy(cx);
         let project_id = self.project_id(cx);
-        let project = project_id.as_deref().and_then(|pid| store.project(pid));
+        let project = project_id.as_deref().and_then(|pid| store.project(pid, cx));
         let status = store
             .connection
             .read(cx)

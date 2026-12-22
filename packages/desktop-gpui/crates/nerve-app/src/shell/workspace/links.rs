@@ -62,7 +62,7 @@ impl Workspace {
     fn refresh_changes(&mut self, cx: &mut Context<Self>) {
         let (project, workbench, repos, files) = {
             let store = self.store.read(cx);
-            let Some(project) = store.selected_project.clone() else {
+            let Some(project) = store.selected_project(cx).map(str::to_string) else {
                 return;
             };
             let repos: Vec<String> = store

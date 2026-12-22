@@ -315,7 +315,7 @@ impl GitPanel {
     fn project_directory(&self, cx: &App) -> Option<String> {
         let store = self.store.read(cx);
         let id = self.project.as_deref()?;
-        store.project(id).map(|p| p.directory.clone())
+        store.project(id, cx).map(|p| p.directory.clone())
     }
 
     // ---------- repositories ----------
@@ -454,7 +454,7 @@ impl GitPanel {
     // ---------- data ----------
 
     fn follow_project(&mut self, cx: &mut Context<Self>) {
-        let selected = self.store.read(cx).selected_project.clone();
+        let selected = self.store.read(cx).selected_project(cx).map(str::to_string);
         if selected == self.project {
             return;
         }
@@ -1054,7 +1054,7 @@ impl GitPanel {
     }
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        if self.store.read(cx).selected_project.is_none() {
+        if self.store.read(cx).selected_project(cx).is_none() {
             return EmptyState::new(
                 "No project selected.",
                 "Use the projects button in the title bar to get started.",

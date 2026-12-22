@@ -139,13 +139,15 @@ impl Notifications {
     fn items(&self, cx: &gpui::App) -> Vec<NotificationItem> {
         let store = self.store.read(cx);
         let conversations: Vec<_> = store
-            .conversations
-            .values()
-            .flatten()
+            .index
+            .read(cx)
+            .all_conversations(cx)
             .filter(|c| c.parent_conversation_id.is_none())
             .collect();
         let project_names: HashMap<String, String> = store
-            .projects
+            .index
+            .read(cx)
+            .projects()
             .iter()
             .map(|p| (p.id.clone(), p.name.clone()))
             .collect();
@@ -153,7 +155,7 @@ impl Notifications {
             activities: &self.activities,
             conversations: &conversations,
             project_names: &project_names,
-            active_project_id: store.selected_project.as_deref(),
+            active_project_id: store.selected_project(cx),
             read_ids: &self.read_ids,
         });
         items.extend(self.local.iter().map(|(serial, notice, at)| {

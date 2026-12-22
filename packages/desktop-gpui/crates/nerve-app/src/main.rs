@@ -36,6 +36,7 @@ mod model;
 mod notifications;
 mod panels;
 mod pdf;
+mod project_index;
 mod projects;
 mod relative_time;
 mod sections_storage;

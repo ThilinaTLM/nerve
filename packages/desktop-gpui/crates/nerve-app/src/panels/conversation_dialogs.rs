@@ -147,7 +147,7 @@ impl CleanUpDialog {
     pub fn open(store: Entity<Store>, project_id: String, window: &mut Window, cx: &mut App) {
         let project_label = store
             .read(cx)
-            .project(&project_id)
+            .project(&project_id, cx)
             .map(|p| p.name.clone())
             .unwrap_or_default();
         let view = cx.new(|cx| CleanUpDialog {
@@ -171,12 +171,7 @@ impl CleanUpDialog {
     }
 
     fn conversations<'a>(&self, cx: &'a App) -> &'a [nerve_client::contracts::ConversationSummary] {
-        self.store
-            .read(cx)
-            .conversations
-            .get(&self.project_id)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+        self.store.read(cx).conversations(&self.project_id, cx)
     }
 }
 

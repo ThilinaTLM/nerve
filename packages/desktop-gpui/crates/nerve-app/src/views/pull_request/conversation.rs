@@ -214,10 +214,8 @@ impl PullRequestPane {
         };
         let store = self.store.read(cx);
         let mut linked: Vec<(Linked, String)> = store
-            .conversations
-            .get(&self.project)
-            .into_iter()
-            .flatten()
+            .conversations(&self.project, cx)
+            .iter()
             .filter_map(|conversation| {
                 let matches: Vec<_> = conversation
                     .references

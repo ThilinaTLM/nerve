@@ -88,7 +88,7 @@ impl Workspace {
                 .header_actions(move |_, cx| {
                     let n = count
                         .upgrade()
-                        .map(|w| w.read(cx).store.read(cx).project_items().len())
+                        .map(|w| w.read(cx).store.read(cx).index.read(cx).items(cx).len())
                         .unwrap_or(0);
                     div()
                         .pr_1p5()
@@ -172,14 +172,15 @@ impl Workspace {
     /// project with its activity, or its path when quiet.
     pub(super) fn refresh_project_sections(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
-        let home = store.home.clone();
+        let home = store.index.read(cx).home().map(str::to_string);
         let selected = store
-            .selected_project
-            .as_deref()
-            .and_then(|id| store.project(id))
+            .selected_project(cx)
+            .and_then(|id| store.project(id, cx))
             .map(|p| project_key(&p.directory));
         let rows: Vec<PickerItem> = store
-            .project_items()
+            .index
+            .read(cx)
+            .items(cx)
             .into_iter()
             .map(|item| {
                 let (avatar_id, avatar_name) = (item.project.id.clone(), item.project.name.clone());
@@ -265,11 +266,10 @@ impl Workspace {
     ) -> AnyElement {
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
-        let items = store.project_items();
+        let items = store.index.read(cx).items(cx);
         let active_key = store
-            .selected_project
-            .as_deref()
-            .and_then(|id| store.project(id))
+            .selected_project(cx)
+            .and_then(|id| store.project(id, cx))
             .map(|p| project_key(&p.directory));
         let quick = quick_items(&items, active_key.as_deref(), quick_limit(window));
         let slot = dev_slot(&store.daemon.home);

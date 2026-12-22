@@ -148,18 +148,24 @@ impl ConversationsPanel {
     fn conversations<'a>(&self, cx: &'a App) -> &'a [ConversationSummary] {
         let store = self.store.read(cx);
         store
-            .selected_project
-            .as_deref()
-            .and_then(|id| store.conversations.get(id))
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+            .selected_project(cx)
+            .map_or(&[], |id| store.conversations(id, cx))
+    }
+
+    fn unseen(&self, cx: &App) -> std::collections::HashSet<String> {
+        let store = self.store.read(cx);
+        store
+            .selected_project(cx)
+            .and_then(|id| store.index.read(cx).list(id))
+            .map(|list| list.read(cx).unseen().clone())
+            .unwrap_or_default()
     }
 
     /// The selected project's GitHub repository, from its `origin` remote.
     fn current_repository(&mut self, cx: &App) -> Option<String> {
         let store = self.store.read(cx);
-        let id = store.selected_project.as_deref()?;
-        let directory = store.project(id)?.directory.clone();
+        let id = store.selected_project(cx)?;
+        let directory = store.project(id, cx)?.directory.clone();
         self.remotes
             .entry(directory)
             .or_insert_with_key(|d| model::github_repository(d))
@@ -169,16 +175,16 @@ impl ConversationsPanel {
     /// Rebuilds the entries when the conversations, the query or the
     /// preference changed, keeping the scroll position unless the query did.
     fn rebuild(&mut self, cx: &mut Context<Self>) {
-        let selected = self.store.read(cx).selected_project.clone();
+        let selected = self.store.read(cx).selected_project(cx).map(str::to_string);
         if selected != self.project {
             self.switch_project(selected, cx);
         }
         let query = self.search.read(cx).text().trim().to_string();
         let conversations = self.conversations(cx);
         let mut hasher = DefaultHasher::new();
-        self.store.read(cx).selected_project.hash(&mut hasher);
+        self.store.read(cx).selected_project(cx).hash(&mut hasher);
         (&query, self.hide_completed).hash(&mut hasher);
-        let unseen = self.store.read(cx).unseen.clone();
+        let unseen = self.unseen(cx);
         let mut unseen_ids: Vec<_> = unseen.iter().collect();
         unseen_ids.sort();
         unseen_ids.hash(&mut hasher);
@@ -344,7 +350,8 @@ impl ConversationsPanel {
                             .on_click(move |_, window, cx| {
                                 let _ = clean_up.update(cx, |p, cx| {
                                     p.settings_open = false;
-                                    let project = p.store.read(cx).selected_project.clone();
+                                    let project =
+                                        p.store.read(cx).selected_project(cx).map(str::to_string);
                                     if let Some(project) = project {
                                         CleanUpDialog::open(p.store.clone(), project, window, cx);
                                     }
@@ -369,7 +376,7 @@ impl ConversationsPanel {
 
     fn empty_state(&self, cx: &App) -> AnyElement {
         let store = self.store.read(cx);
-        let Some(_) = store.selected_project.as_deref() else {
+        let Some(_) = store.selected_project(cx) else {
             return EmptyState::new(
                 "No project selected.",
                 "Use the projects button in the title bar to get started.",
@@ -640,8 +647,8 @@ impl Render for ConversationsPanel {
                 .map(|t| t.read(cx).id.clone())
                 .collect(),
         );
-        let has_project = store.selected_project.is_some();
-        let unseen = Rc::new(store.unseen.clone());
+        let has_project = store.selected_project(cx).is_some();
+        let unseen = Rc::new(self.unseen(cx));
         let current_repo: Rc<Option<String>> = Rc::new(self.current_repository(cx));
         let labels = self.repo_labels.clone();
         let renaming = self

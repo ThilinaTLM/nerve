@@ -323,7 +323,7 @@ pub(super) fn entries(
         let count = items.len();
         match &items[index] {
             Tab::Conversation(id) => {
-                let summary = s.summary(id);
+                let summary = s.summary(id, cx);
                 let pinned = summary.is_some_and(|c| c.pinned_at.is_some());
                 let done = summary.is_some_and(|c| c.completed_at.is_some());
                 (
@@ -342,7 +342,7 @@ pub(super) fn entries(
             Tab::File(file) => {
                 let relative = !Path::new(&file.path).is_absolute();
                 let absolute = if relative {
-                    s.project(&file.project_id).map(|project| {
+                    s.project(&file.project_id, cx).map(|project| {
                         Path::new(&project.directory)
                             .join(&file.path)
                             .to_string_lossy()
@@ -662,7 +662,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.store.read(cx).selected_project.as_deref() != Some(project_id) {
+        if self.store.read(cx).selected_project(cx) != Some(project_id) {
             return;
         }
         let side = self.layout.side_of("files").unwrap_or(DockSide::Left);

@@ -70,21 +70,26 @@ impl<'a> Harness<'a> {
     }
 }
 
+fn changed(title: &str) -> serde_json::Value {
+    json!({"projectId": "proj_1", "summary": {
+        "id": "conv_1", "projectId": "proj_1", "title": title, "status": "idle",
+        "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z",
+        "childCount": 0, "paused": false, "pendingWork": false, "references": [],
+        "pendingInput": null, "completedAt": null, "pinnedAt": null,
+        "statusClearedAt": null, "lastUserMessageAt": null, "lastParentPromptAt": null,
+        "parentConversationId": null, "parentToolCallId": null,
+    }})
+}
+
 #[gpui::test]
-fn a_new_conversation_renders_the_window(cx: &mut TestAppContext) {
+fn only_a_changed_summary_renders(cx: &mut TestAppContext) {
     let mut harness = Harness::open(cx);
-    let renders = harness.notice(
-        "conversation.changed",
-        json!({"projectId": "proj_1", "summary": {
-            "id": "conv_1", "projectId": "proj_1", "title": "One", "status": "idle",
-            "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z",
-            "childCount": 0, "paused": false, "pendingWork": false, "references": [],
-            "pendingInput": null, "completedAt": null, "pinnedAt": null,
-            "statusClearedAt": null, "lastUserMessageAt": null, "lastParentPromptAt": null,
-            "parentConversationId": null, "parentToolCallId": null,
-        }}),
-    );
-    assert!(renders.contains_key("Workspace"), "{renders:?}");
+    let renders = harness.notice("conversation.changed", changed("One"));
+    assert!(renders.contains_key("ConversationsPanel"), "{renders:?}");
+    let renders = harness.notice("conversation.changed", changed("One"));
+    assert!(renders.is_empty(), "{renders:?}");
+    let renders = harness.notice("conversation.changed", changed("Two"));
+    assert!(renders.contains_key("ConversationsPanel"), "{renders:?}");
 }
 
 #[gpui::test]

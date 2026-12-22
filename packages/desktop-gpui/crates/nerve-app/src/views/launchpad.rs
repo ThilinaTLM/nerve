@@ -210,10 +210,12 @@ impl Render for Launchpad {
         nerve_ui::perf_rendered!();
         let store = self.store.read(cx);
         let draft = store.tabs.active_draft().map(|d| d.project_id.clone());
-        let project_id = draft.clone().or_else(|| store.selected_project.clone());
+        let project_id = draft
+            .clone()
+            .or_else(|| store.selected_project(cx).map(str::to_string));
         let project = project_id
             .as_deref()
-            .and_then(|id| store.project(id))
+            .and_then(|id| store.project(id, cx))
             .map(|p| (p.id.clone(), p.name.clone()));
         let launchpad = draft.is_none();
         if let Some((id, _)) = &project {

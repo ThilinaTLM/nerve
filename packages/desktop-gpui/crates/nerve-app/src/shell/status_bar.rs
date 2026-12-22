@@ -233,9 +233,8 @@ impl StatusBar {
     fn project_chip(&self, phone: bool, cx: &App) -> Option<AnyElement> {
         let store = self.store.read(cx);
         let project = store
-            .selected_project
-            .as_ref()
-            .and_then(|id| store.project(id));
+            .selected_project(cx)
+            .and_then(|id| store.project(id, cx));
         let (label, title) = match project {
             Some(p) if phone => (p.name.clone(), p.directory.clone()),
             Some(p) => {
@@ -246,7 +245,7 @@ impl StatusBar {
                     .read(cx)
                     .status()
                     .map(|d| d.storage.user_home.as_str())
-                    .or(store.home.as_deref());
+                    .or(store.index.read(cx).home());
                 (tilde_path(&p.directory, home), p.directory.clone())
             }
             None => ("No project".to_string(), String::new()),
@@ -327,7 +326,7 @@ impl StatusBar {
 
     fn launches_chip(&self, cx: &App) -> Option<AnyElement> {
         let store = self.store.read(cx);
-        let project = store.selected_project.as_deref()?;
+        let project = store.selected_project(cx)?;
         let active = store.launches.read(cx).running_count(project);
         (active > 0).then(|| {
             let noun = if active == 1 { "launch" } else { "launches" };
@@ -346,10 +345,9 @@ impl StatusBar {
     /// Conversations of this project waiting for the user; opens the first.
     fn approvals_chip(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let store = self.store.read(cx);
-        let project = store.selected_project.as_ref()?;
+        let project = store.selected_project(cx)?;
         let waiting: Vec<&str> = store
-            .conversations
-            .get(project)?
+            .conversations(project, cx)
             .iter()
             .filter(|c| Indicator::of(c) == Indicator::NeedsUser)
             .map(|c| c.id.as_str())

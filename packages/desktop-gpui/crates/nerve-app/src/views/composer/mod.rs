@@ -193,10 +193,10 @@ impl Composer {
         let store = self.store.read(cx);
         store
             .active_conversation()
-            .and_then(|id| store.summary(id))
+            .and_then(|id| store.summary(id, cx))
             .map(|s| s.project_id.clone())
             .or_else(|| store.tabs.active_draft().map(|d| d.project_id.clone()))
-            .or_else(|| store.selected_project.clone())
+            .or_else(|| store.selected_project(cx).map(str::to_string))
     }
 
     /// Follows the active transcript's "Jump to latest" (the workspace calls
@@ -331,7 +331,7 @@ impl Composer {
     /// Why the composer cannot take a prompt right now, as its placeholder.
     fn placeholder(&self, cx: &App) -> &'static str {
         let store = self.store.read(cx);
-        let summary = self.conversation_id().and_then(|id| store.summary(id));
+        let summary = self.conversation_id().and_then(|id| store.summary(id, cx));
         let compacting = self.compacting(cx);
         if let Some(pending) = summary.and_then(|s| s.pending_input.as_ref()) {
             return match pending.kind.to_string().as_str() {
@@ -367,7 +367,7 @@ impl Composer {
     fn blocked_for_review(&self, cx: &App) -> bool {
         let store = self.store.read(cx);
         self.conversation_id()
-            .and_then(|id| store.summary(id))
+            .and_then(|id| store.summary(id, cx))
             .is_some_and(|s| s.pending_input.is_some())
     }
 
@@ -595,7 +595,7 @@ impl Render for Composer {
         let store_error = store.error.clone();
         let pending_kind = self
             .conversation_id()
-            .and_then(|id| store.summary(id))
+            .and_then(|id| store.summary(id, cx))
             .and_then(|s| s.pending_input.as_ref())
             .map(|p| p.kind.to_string());
         let planning = self

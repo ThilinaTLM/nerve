@@ -332,9 +332,9 @@ fn answer_editor(
     let project_id = {
         let store = store.read(cx);
         store
-            .summary(&conversation_id)
+            .summary(&conversation_id, cx)
             .map(|c| c.project_id.clone())
-            .or_else(|| store.selected_project.clone())
+            .or_else(|| store.selected_project(cx).map(str::to_string))
     };
     let context: ContextProvider = Rc::new(move |cx| PromptContext {
         project_id: project_id.clone(),

@@ -135,7 +135,7 @@ impl PullRequestsPanel {
     }
 
     fn project(&self, cx: &App) -> Option<String> {
-        self.store.read(cx).selected_project.clone()
+        self.store.read(cx).selected_project(cx).map(str::to_string)
     }
 
     fn preferences(&self, cx: &mut Context<Self>) -> Preferences {

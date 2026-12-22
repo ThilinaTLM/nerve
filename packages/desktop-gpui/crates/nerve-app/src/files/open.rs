@@ -31,9 +31,8 @@ pub fn install_opener(store: &gpui::Entity<crate::store::Store>, cx: &mut App) {
     cx.set_global(FileOpener(Rc::new(move |path, line, cx| {
         let _ = store.update(cx, |store, cx| {
             let directory = store
-                .selected_project
-                .as_deref()
-                .and_then(|id| store.project(id))
+                .selected_project(cx)
+                .and_then(|id| store.project(id, cx))
                 .map(|p| p.directory.clone());
             let path = match directory {
                 Some(directory) => project_path(&directory, path),
