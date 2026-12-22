@@ -78,15 +78,27 @@ impl SettingsApi for FakeApi {
                 .clone()
                 .ok_or_else(|| "not faked".to_string()),
             Method::Access => Ok(json!({})),
+            // The user's `agent.json` is trusted unless a test says otherwise.
             Method::Review => self
                 .review
                 .borrow()
                 .clone()
+                // A review faked for another item says nothing about this one.
+                .filter(|review| review["target"]["id"] == params["id"])
+                .or_else(|| (params["id"] == "agent.json").then(|| trusted_review(&params)))
                 .ok_or_else(|| "not faked".to_string()),
             _ => Err("not faked".to_string()),
         };
         async move { reply }.boxed_local()
     }
+}
+
+fn trusted_review(target: &Value) -> Value {
+    json!({
+        "target": target, "name": "agent.json", "kindLabel": "Agent settings",
+        "state": "trusted", "changedSinceDecision": false,
+        "items": [], "sources": [], "digest": "user",
+    })
 }
 
 /// A hub without a daemon, holding the projects `proj_a` and `proj_b`.

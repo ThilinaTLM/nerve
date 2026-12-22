@@ -36,6 +36,7 @@ pub struct ServerEditor {
     /// The name the file has, or will have once the save in flight lands.
     name: String,
     saving: bool,
+    name_locked: bool,
     /// Something else wants saving once the save in flight is answered.
     again: bool,
     /// The entry is being removed; nothing typed is saved any more.
@@ -90,6 +91,7 @@ impl ServerEditor {
             row,
             fields,
             saving: false,
+            name_locked: false,
             again: false,
             discarded: false,
             error: None,
@@ -115,6 +117,19 @@ impl ServerEditor {
 
     fn current(&self, cx: &App) -> Submission {
         form::entry_from_form(&self.fields.read(cx).values(cx))
+    }
+
+    /// A rename moves the server's on/off choice in `agent.json`, which is not
+    /// written while that file waits for a decision: the server would turn back
+    /// on.
+    pub fn lock_name(&mut self, locked: bool, cx: &mut Context<Self>) {
+        if self.name_locked == locked {
+            return;
+        }
+        self.name_locked = locked;
+        let name = self.fields.read(cx).name.clone();
+        name.update(cx, |name, cx| name.set_disabled(locked, cx));
+        cx.notify();
     }
 
     /// The entry changed elsewhere (or a save came back): follow it unless the
@@ -292,7 +307,11 @@ impl Render for ServerEditor {
             .divided()
             .row(row(
                 "Name",
-                "How the agent refers to it.",
+                if self.name_locked {
+                    "Read-only while your agent settings file is not trusted: a rename could not keep its on/off choice."
+                } else {
+                    "How the agent refers to it."
+                },
                 full(&fields.name).into_any_element(),
             ))
             .row(row("Type", "", transport.into_any_element()));

@@ -174,7 +174,10 @@ impl SettingsView {
         };
         for layer in LAYERS {
             let values = page.values(layer);
-            let disabled = layer == Layer::Project && page.locked();
+            let disabled = match layer {
+                Layer::User => self.state.read(cx).documents().read(cx).user_locked(),
+                Layer::Project => page.locked(),
+            };
             for (input, text) in [
                 (&self.general.percent, values.percent().to_string()),
                 (
@@ -332,8 +335,14 @@ impl SettingsView {
     }
 
     fn disabled(&self, rows: &Rows, layer: Layer, preference: bool, cx: &App) -> bool {
+        // Preferences live in another file, which needs no trust.
         (layer == Layer::Project && rows.page.locked())
+            || (layer == Layer::User && !preference && self.user_locked(cx))
             || self.state.read(cx).saving(layer, preference, cx)
+    }
+
+    fn user_locked(&self, cx: &App) -> bool {
+        self.state.read(cx).documents().read(cx).user_locked()
     }
 
     fn switch(
@@ -507,9 +516,13 @@ impl SettingsView {
                     .text_color(cx.theme().colors.text.muted)
                     .child(unit),
             )
-            .when(rows.page.locked() && layer == Layer::Project, |el| {
-                el.opacity(0.6)
-            })
+            .when(
+                match layer {
+                    Layer::User => self.user_locked(cx),
+                    Layer::Project => rows.page.locked(),
+                },
+                |el| el.opacity(0.6),
+            )
             .into_any_element()
     }
 
@@ -547,7 +560,8 @@ impl SettingsView {
             )
             .disabled(disabled)
         };
-        let user_reset = rows.page.is_set(Layer::User, field).then(|| {
+        let locked = !field.is_preference() && self.user_locked(cx);
+        let user_reset = (!locked && rows.page.is_set(Layer::User, field)).then(|| {
             let value = self.value_text(&rows.page.defaults, field, cx);
             reset(Layer::User, format!("Reset to default ({value})"), cx)
         });

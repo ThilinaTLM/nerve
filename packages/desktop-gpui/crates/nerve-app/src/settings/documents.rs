@@ -21,6 +21,12 @@ use crate::model::assign;
 
 pub const CONFLICT_MESSAGE: &str = "Configuration conflict. Review and try again.";
 
+pub const HELD_UNSAVED_MESSAGE: &str = "Not saved: your agent settings file waits for your \
+     decision. Trust it before changing settings here.";
+
+pub const HELD_UNSHOWN_MESSAGE: &str = "Your agent settings file is not trusted, so it is not in \
+     use. The settings in effect can be shown once a project is open.";
+
 /// `agentConfiguration.get`.
 #[derive(Clone, Debug)]
 pub enum AgentDocument {
@@ -34,6 +40,11 @@ pub enum AgentDocument {
     },
     Unavailable {
         codes: Vec<String>,
+    },
+    /// The user's file is not trusted and there is no project to read the
+    /// settings in effect from: nothing to show or write.
+    Unshown {
+        digest: String,
     },
 }
 
@@ -55,6 +66,9 @@ struct Slot {
     error: Option<String>,
     generation: u64,
     saving: bool,
+    /// The user's file is not in effect: `agent` holds what is instead, and
+    /// is not written.
+    held: Option<TrustState>,
     /// The review of a file that can have a decision state.
     review: Option<(Entity<ItemReview>, [Subscription; 2])>,
     /// The document version the review was last read for.
@@ -152,7 +166,7 @@ impl AgentDocuments {
     pub fn overrides(&self, layer: Layer) -> Option<&Value> {
         match self.document(layer)? {
             AgentDocument::Available { overrides, .. } => Some(overrides),
-            AgentDocument::Unavailable { .. } => None,
+            AgentDocument::Unavailable { .. } | AgentDocument::Unshown { .. } => None,
         }
     }
 
@@ -160,7 +174,7 @@ impl AgentDocuments {
     pub fn inherited(&self, layer: Layer) -> Option<&Value> {
         match self.document(layer)? {
             AgentDocument::Available { inherited, .. } => Some(inherited),
-            AgentDocument::Unavailable { .. } => None,
+            AgentDocument::Unavailable { .. } | AgentDocument::Unshown { .. } => None,
         }
     }
 
@@ -195,6 +209,11 @@ impl AgentDocuments {
 
     pub fn saving(&self, layer: Layer) -> bool {
         self.slot(layer).saving
+    }
+
+    /// The user's file is not trusted: the User values are read-only.
+    pub fn user_locked(&self) -> bool {
+        self.user.held.is_some()
     }
 
     /// The layer's load or save problem.
@@ -269,24 +288,45 @@ impl AgentDocuments {
         let slot = self.slot_mut(layer);
         slot.generation += 1;
         let generation = slot.generation;
-        let reply = self.api.call(Method::AgentGet, json!({ "scope": scope }));
+        let api = self.api.clone();
+        let reply = api.call(Method::AgentGet, json!({ "scope": scope }));
+        // Where the settings in effect are read while the user's file is held.
+        let project = self.project_id.clone().or_else(|| {
+            let index = self.hub.read(cx).index.read(cx);
+            index.projects().first().map(|p| p.id.to_string())
+        });
+        let target = (layer == Layer::User)
+            .then(|| self.review_target(layer))
+            .flatten();
         cx.spawn(async move |this, cx| {
-            let result = reply.await;
+            let result = match reply.await {
+                Ok(value) => {
+                    let document = parse_agent(&value);
+                    match target {
+                        Some(target) => in_effect(api, document, target, project).await,
+                        None => Ok((document, None)),
+                    }
+                }
+                Err(e) => Err(e),
+            };
             let _ = this.update(cx, |this, cx| {
                 let slot = this.slot_mut(layer);
                 if slot.generation != generation {
                     return;
                 }
                 match result {
-                    Ok(value) => {
-                        let document = parse_agent(&value);
-                        slot.error =
-                            matches!(document, AgentDocument::Unavailable { .. }).then(|| {
+                    Ok((document, held)) => {
+                        slot.error = match document {
+                            AgentDocument::Unavailable { .. } => Some(
                                 "Scoped configuration unavailable. Repair the document, then \
                                  reload."
-                                    .to_string()
-                            });
+                                    .to_string(),
+                            ),
+                            AgentDocument::Unshown { .. } => Some(HELD_UNSHOWN_MESSAGE.into()),
+                            AgentDocument::Available { .. } => None,
+                        };
                         slot.agent = Some(document);
+                        slot.held = held;
                         this.sync_review(layer, cx);
                     }
                     Err(e) => {
@@ -303,8 +343,10 @@ impl AgentDocuments {
     /// decision state: the project's once per version of the file, the
     /// user's (whose document names no state) every time it may have changed.
     fn sync_review(&mut self, layer: Layer, cx: &mut Context<Self>) {
-        let Some(AgentDocument::Available { digest, trust, .. }) = &self.slot(layer).agent else {
-            return;
+        let (digest, trust) = match &self.slot(layer).agent {
+            Some(AgentDocument::Available { digest, trust, .. }) => (digest, *trust),
+            Some(AgentDocument::Unshown { digest }) => (digest, None),
+            _ => return,
         };
         if digest == "missing" || (layer == Layer::Project && trust.is_none()) {
             let slot = self.slot_mut(layer);
@@ -312,7 +354,7 @@ impl AgentDocuments {
             slot.reviewed = None;
             return;
         }
-        let key = Some((digest.clone(), *trust));
+        let key = Some((digest.clone(), trust));
         if let Some(review) = self.review(layer) {
             if layer == Layer::User || self.slot(layer).reviewed != key {
                 review.update(cx, |review, cx| review.load(cx));
@@ -321,7 +363,17 @@ impl AgentDocuments {
             let (hub, api) = (self.hub.clone(), self.api.clone());
             let review = cx.new(|cx| ItemReview::new(hub, api, target, cx));
             let subscriptions = [
-                cx.observe(&review, |_, _, cx| cx.notify()),
+                cx.observe(&review, move |this, review, cx| {
+                    // The bell or another window may learn of a decision
+                    // before the document changes.
+                    if let Some(state) = review.read(cx).state()
+                        && layer == Layer::User
+                        && this.user.held != (state != TrustState::Trusted).then_some(state)
+                    {
+                        this.load(layer, cx).detach();
+                    }
+                    cx.notify()
+                }),
                 cx.subscribe(&review, move |this, _, _: &ItemReviewEvent, cx| {
                     this.load(layer, cx).detach()
                 }),
@@ -381,6 +433,11 @@ impl AgentDocuments {
         resets: Vec<String>,
         cx: &mut Context<Self>,
     ) -> Task<bool> {
+        if layer == Layer::User && self.user_locked() {
+            self.slot_mut(layer).error = Some(HELD_UNSAVED_MESSAGE.into());
+            cx.notify();
+            return Task::ready(false);
+        }
         let Some(AgentDocument::Available {
             revision, digest, ..
         }) = self.document(layer)
@@ -461,6 +518,59 @@ fn parse_agent(value: &Value) -> AgentDocument {
         overrides: value["overrides"].clone(),
         inherited: value["inherited"].clone(),
     }
+}
+
+/// What applies instead of the user's `document`. While its file waits or was
+/// declined, `agentConfiguration.get` returns the file on disk, but the daemon
+/// uses the last trusted one: a project's inherited settings show it.
+async fn in_effect(
+    api: Rc<dyn SettingsApi>,
+    document: AgentDocument,
+    target: ConfigurationReviewTarget,
+    project: Option<String>,
+) -> Result<(AgentDocument, Option<TrustState>), String> {
+    let AgentDocument::Available {
+        revision,
+        digest,
+        inherited,
+        ..
+    } = &document
+    else {
+        return Ok((document, None));
+    };
+    if digest == "missing" {
+        return Ok((document, None));
+    }
+    let target = serde_json::to_value(target).map_err(|e| e.to_string())?;
+    let review = api.call(Method::Review, target).await?;
+    let state: TrustState =
+        serde_json::from_value(review["state"].clone()).map_err(|e| e.to_string())?;
+    if state == TrustState::Trusted {
+        return Ok((document, None));
+    }
+    let settings = match project {
+        Some(id) => {
+            let scope = json!({ "scope": { "scope": "project", "projectId": id } });
+            match parse_agent(&api.call(Method::AgentGet, scope).await?) {
+                AgentDocument::Available { inherited, .. } => Some(inherited),
+                _ => None,
+            }
+        }
+        None => None,
+    };
+    let shown = match settings {
+        Some(overrides) => AgentDocument::Available {
+            revision: *revision,
+            digest: digest.clone(),
+            trust: None,
+            overrides,
+            inherited: inherited.clone(),
+        },
+        None => AgentDocument::Unshown {
+            digest: digest.clone(),
+        },
+    };
+    Ok((shown, Some(state)))
 }
 
 fn save_error(result: Result<Value, String>) -> Option<String> {

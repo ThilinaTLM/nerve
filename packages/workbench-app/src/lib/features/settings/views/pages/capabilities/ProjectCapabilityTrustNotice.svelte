@@ -72,10 +72,12 @@ const decision = $derived.by(() => {
   );
 });
 // The user's file can change state without its document changing: each read of
-// the attention model may follow a change on disk.
+// the attention model may follow a change on disk. A new version of the document
+// needs a new review too, also before the bell has read it.
 $effect(() => {
   if (!user) return;
   void configurationAttention.resources;
+  void (document?.status === "available" && document.source.digest);
   const current = review.current;
   untrack(() => void current?.load());
 });
@@ -104,7 +106,7 @@ $effect(() =>
     state={decision}
     subject={user ? "Your agent settings file" : "This project's settings file"}
     effect={user
-      ? "the last version you trusted stays in effect"
+      ? "the last version you trusted stays in effect, and User controls show it, read-only"
       : "the project uses your settings and its column is locked"}
     changedSinceDecision={review.current?.review?.changedSinceDecision}
     busy={review.current?.busy}

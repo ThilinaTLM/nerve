@@ -22,6 +22,7 @@ pub struct ToolDialogInput {
     /// A project is open: the dialog asks which layer the change applies to.
     pub layered: bool,
     pub locked: bool,
+    pub user_locked: bool,
     /// The effective payload at User and in the project.
     pub user: Value,
     pub project: Value,
@@ -55,14 +56,20 @@ pub fn open(
     let view = cx.new(|cx: &mut Context<ToolDialog>| {
         let form = cx.new(|cx| ToolForm::new(input.tool, input.profiles.clone(), cx));
         cx.observe(&form, |_, _, cx| cx.notify()).detach();
+        // Opening is refused unless one of the layers can be written.
+        let layer = if input.user_locked {
+            Layer::Project
+        } else {
+            Layer::User
+        };
         let mut this = ToolDialog {
             focus: cx.focus_handle(),
             input,
-            layer: Layer::User,
+            layer,
             form,
             on_save: Rc::new(on_save),
         };
-        this.load(Layer::User, cx);
+        this.load(layer, cx);
         this
     });
     ModalLayer::open(
@@ -110,7 +117,7 @@ impl Render for ToolDialog {
             let this = cx.weak_entity();
             let control = SegmentedControl::new("tool-layer", "Applies to")
                 .options([
-                    SegmentOption::new("user", "User"),
+                    SegmentOption::new("user", "User").disabled(self.input.user_locked),
                     SegmentOption::new("project", "Project").disabled(self.input.locked),
                 ])
                 .selected(Some(match self.layer {

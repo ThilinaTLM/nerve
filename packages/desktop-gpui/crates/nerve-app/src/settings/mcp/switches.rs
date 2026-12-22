@@ -55,7 +55,8 @@ pub fn switches(
         .project_only(row.scope == Scope::Project)
         .pending(row.pending())
         .inapplicable(row.shadowed)
-        .locked(documents.locked());
+        .locked(documents.locked())
+        .user_locked(documents.user_locked());
     if let Some(project) = documents.project_name(cx) {
         switches = switches.project(project, state.project, state.value.project.is_some());
     }

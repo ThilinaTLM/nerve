@@ -240,13 +240,16 @@ impl ToolsPage {
             return;
         };
         let documents = self.documents.read(cx);
-        if documents.saving(Layer::User) {
+        // With a locked User layer only the project can be configured.
+        let project_usable = documents.project_name(cx).is_some() && !documents.locked();
+        if documents.saving(Layer::User) || (documents.user_locked() && !project_usable) {
             return;
         }
         let input = ToolDialogInput {
             tool,
             layered: documents.project_name(cx).is_some(),
             locked: documents.locked(),
+            user_locked: documents.user_locked(),
             user: layers.payload(Layer::User, tool.id),
             project: layers.payload(Layer::Project, tool.id),
             profiles: self.profiles.clone(),
@@ -305,6 +308,7 @@ struct View {
     /// The project's column is shown beside User.
     columns: bool,
     locked: bool,
+    user_locked: bool,
     saving: bool,
     /// Tools the project's file changes.
     overridden: BTreeSet<String>,
@@ -327,6 +331,7 @@ impl ToolsPage {
             project,
             columns,
             locked: documents.locked(),
+            user_locked: documents.user_locked(),
             saving: documents.saving(Layer::User) || documents.saving(Layer::Project),
             overridden,
         })
@@ -364,6 +369,7 @@ impl ToolsPage {
         )
         .pending(pending)
         .locked(view.locked)
+        .user_locked(view.user_locked)
         .disabled(view.saving)
         .on_change(move |layer, next, _, cx| {
             let _ = page.update(cx, |this, cx| {

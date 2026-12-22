@@ -123,6 +123,12 @@ const project = $derived(
 const onRetry = () => Promise.all([list.reload(), enablement.reload()]);
 </script>
 
+<ProjectCapabilityTrustNotice
+  document={enablement.user.document?.status === "available"
+    ? enablement.user.document
+    : undefined}
+  onReload={() => enablement.user.reload()}
+/>
 {#if layered}<ProjectCapabilityTrustNotice
     document={enablement.project.document}
     scope={enablement.project.scope}
@@ -173,6 +179,7 @@ const onRetry = () => Promise.all([list.reload(), enablement.reload()]);
           project={state.project}
           projectSet={state.value.project !== undefined}
           locked={enablement.locked}
+          userLocked={enablement.userLocked}
           onChange={(layer, next) =>
             void enablement.change(row, layer, next).then(() => list.reload())}
           onOpen={() => onOpenItem?.(mcpItemId(row.scope, row.name))}

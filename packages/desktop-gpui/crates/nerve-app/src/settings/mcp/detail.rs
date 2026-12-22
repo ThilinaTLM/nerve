@@ -93,6 +93,7 @@ impl McpPage {
             (documents.hub().clone(), documents.api())
         };
         let pending = row.pending();
+        let lock_name = row.scope == Scope::User && self.documents.read(cx).user_locked();
 
         if self.detail.as_ref().is_some_and(|d| d.review.is_none())
             && let Some(target) = review_target(&row, project.as_deref())
@@ -126,6 +127,10 @@ impl McpPage {
             if let Some(detail) = &mut self.detail {
                 detail.editor = Some(editor);
             }
+        }
+
+        if let Some(editor) = self.detail.as_ref().and_then(|d| d.editor.clone()) {
+            editor.update(cx, |editor, cx| editor.lock_name(lock_name, cx));
         }
 
         let test = self.detail.as_mut().is_some_and(|detail| {

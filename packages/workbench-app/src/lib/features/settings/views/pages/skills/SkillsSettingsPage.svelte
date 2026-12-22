@@ -281,6 +281,12 @@ function onRetry() {
 }
 </script>
 
+<ProjectCapabilityTrustNotice
+  document={userEditor.document?.status === "available"
+    ? userEditor.document
+    : undefined}
+  onReload={() => userEditor.reload()}
+/>
 {#if layered}<ProjectCapabilityTrustNotice
     document={projectEditor.document}
     scope={projectEditor.scope}
@@ -379,6 +385,7 @@ function onRetry() {
               pending={skillIsPending(entry.skill)}
               inapplicable={row.replaced}
               {locked}
+              userLocked={agent.userLocked}
               onChange={(layer, next) => change(row, layer, next)}
             />
           {/snippet}

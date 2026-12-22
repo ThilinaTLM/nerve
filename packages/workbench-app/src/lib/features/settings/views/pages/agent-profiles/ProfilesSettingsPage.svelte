@@ -13,6 +13,7 @@ import { onConfigurationDecision } from "$lib/application/configuration-review/c
 import { modelDisplayName, modelKey } from "$lib/presentation/utils/model";
 import ProfileCreateDialog from "./ProfileCreateDialog.svelte";
 import ProfileDetail from "./ProfileDetail.svelte";
+import ProjectCapabilityTrustNotice from "../capabilities/ProjectCapabilityTrustNotice.svelte";
 import ProfilesList from "./ProfilesList.svelte";
 import type { ProfileRow } from "./profile-groups";
 import type { ProfileKind } from "./profile-kind";
@@ -162,6 +163,15 @@ const diagnostics = $derived([
 ]);
 </script>
 
+{#if kind === "subagent"}
+  <!-- The launch switches live in agent.json. -->
+  <ProjectCapabilityTrustNotice
+    document={store.agent.user.document?.status === "available"
+      ? store.agent.user.document
+      : undefined}
+    onReload={() => store.agent.user.reload()}
+  />
+{/if}
 {#if store.error || actionError}
   <Callout layout="block" tone="destructive" text={actionError ?? store.error}>
     {#snippet actions()}

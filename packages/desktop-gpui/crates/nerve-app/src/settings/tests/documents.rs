@@ -101,3 +101,35 @@ fn declining_the_users_file_decides_on_the_digest_read(cx: &mut TestAppContext) 
     assert_eq!(api.sent(Method::Decide)[1]["trusted"], false);
     assert_eq!(notice(cx), (Some(TrustState::Declined), None));
 }
+
+#[gpui::test]
+fn a_held_user_file_shows_what_is_in_effect_and_is_not_saved(cx: &mut TestAppContext) {
+    let api = fake();
+    *api.review.borrow_mut() = Some(reviewed("needs_review", "one"));
+    // The fake's inherited settings are empty, its user file too.
+    let (_, documents) = documents(Some("proj_a"), &api, cx);
+    documents.read_with(cx, |d, _| {
+        assert!(d.user_locked() && !d.locked());
+        assert_eq!(d.overrides(Layer::User), Some(&json!({})));
+    });
+    let save = documents.update(cx, |d, cx| {
+        d.save(
+            Layer::User,
+            json!({ "permissionRuleSetId": "x" }),
+            Vec::new(),
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    assert!(!cx.foreground_executor().block_test(save));
+    assert!(api.sent(Method::AgentSave).is_empty());
+    documents.read_with(cx, |d, _| {
+        assert_eq!(d.error(Layer::User), Some(HELD_UNSAVED_MESSAGE));
+    });
+    // The project's file is still saved.
+    documents.update(cx, |d, cx| {
+        d.save(Layer::Project, json!({}), Vec::new(), cx).detach()
+    });
+    cx.run_until_parked();
+    assert_eq!(api.sent(Method::AgentSave).len(), 1);
+}

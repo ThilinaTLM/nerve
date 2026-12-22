@@ -32,6 +32,10 @@ pub fn project_column_tip(project: &str) -> String {
     format!("Project: settings for {project} only. Follows User until set.")
 }
 
+/// Why the User controls are read-only while the user's file is not trusted.
+pub const LOCKED_USER_TIP: &str = "In effect now. Your agent settings file is not trusted, so \
+    this can't be changed here.";
+
 /// Why a project column is disabled: its settings file is not trusted yet.
 pub fn locked_column_tip(project: &str) -> String {
     format!("Not applied until you review {project}'s settings file")

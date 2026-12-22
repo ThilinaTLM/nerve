@@ -154,6 +154,7 @@ pub struct LayerSwitches {
     pending: bool,
     inapplicable: bool,
     locked: bool,
+    user_locked: bool,
     disabled: bool,
     on_change: Option<LayerHandler>,
 }
@@ -174,6 +175,7 @@ impl LayerSwitches {
             pending: false,
             inapplicable: false,
             locked: false,
+            user_locked: false,
             disabled: false,
             on_change: None,
         }
@@ -212,6 +214,13 @@ impl LayerSwitches {
     /// shows User's value.
     pub fn locked(mut self, locked: bool) -> Self {
         self.locked = locked;
+        self
+    }
+
+    /// The user's settings file is not trusted: its switch is disabled and
+    /// shows the value in effect.
+    pub fn user_locked(mut self, locked: bool) -> Self {
+        self.user_locked = locked;
         self
     }
 
@@ -256,6 +265,7 @@ impl RenderOnce for LayerSwitches {
         };
         let project = self.project;
         let mut cells = LayerCells::new(project.is_some());
+        let user_locked = self.user_locked;
         if !self.pending && !self.project_only {
             let scope = if project.is_some() {
                 " that doesn't set its own"
@@ -266,8 +276,12 @@ impl RenderOnce for LayerSwitches {
                 Layer::User,
                 format!("{} at User level", self.name),
                 self.user,
-                self.disabled,
-                format!("User: {} in every project{scope}", on_off(self.user)),
+                self.disabled || user_locked,
+                if user_locked {
+                    super::LOCKED_USER_TIP.to_string()
+                } else {
+                    format!("User: {} in every project{scope}", on_off(self.user))
+                },
             ));
         }
         if let Some(project) = project

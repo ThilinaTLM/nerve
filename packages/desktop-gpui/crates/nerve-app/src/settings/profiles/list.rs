@@ -87,6 +87,7 @@ impl ProfilesPage {
         .pending(row.problem().is_some() || row.declined())
         .inapplicable(row.replaced)
         .locked(locked)
+        .user_locked(documents.user_locked())
         .disabled(saving)
         .on_change(move |layer, next, _, cx| {
             let _ = page.update(cx, |this, cx| {

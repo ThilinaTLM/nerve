@@ -365,7 +365,10 @@ impl ProfilesPage {
             );
             let (page, name) = (cx.weak_entity(), name.clone());
             let clear = small(("profile-model-clear", layer as usize), "Use profile model")
-                .disabled(self.documents.read(cx).saving(layer))
+                .disabled({
+                    let documents = self.documents.read(cx);
+                    documents.saving(layer) || (layer == Layer::User && documents.user_locked())
+                })
                 .on_click(move |_, _, cx| {
                     let resets = vec![pointer(&name, "model"), pointer(&name, "reasoningLevel")];
                     let _ = page.update(cx, |this, cx| {

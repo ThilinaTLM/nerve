@@ -26,7 +26,8 @@ impl SettingsApi for Daemon {
         let reply = match method {
             Method::AgentGet => Ok(json!({
                 "status": "available",
-                "source": { "revision": 1, "digest": "d" },
+                // No file yet, so there is no trust to check.
+                "source": { "revision": 1, "digest": "missing" },
                 "overrides": if project { &self.project } else { &self.user },
                 "inherited": {},
             })),

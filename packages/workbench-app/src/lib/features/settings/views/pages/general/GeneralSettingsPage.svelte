@@ -144,6 +144,8 @@ const valuesOf = (layer: Layer) => {
 const userValues = $derived(valuesOf("user"));
 /** The project column: a locked (untrusted) file shows User's values. */
 const locked = $derived(agent.locked);
+/** The user's file is not in effect: the User column shows what is, read-only. */
+const userLocked = $derived(agent.userLocked);
 const projectValues = $derived(locked ? userValues : valuesOf("project"));
 const defaults = $derived(
   display(
@@ -349,12 +351,14 @@ function ruleSetText(id: string) {
 /** Reset affordances of a value row: User → built-in default, project → User. */
 function resets(key: Key, text: (v: Display) => string) {
   return {
-    userReset: isSet("user", key)
-      ? {
-          label: `Reset to default (${text(defaults)})`,
-          onReset: () => void clear("user", key).then(() => clearMatching(key)),
-        }
-      : undefined,
+    userReset:
+      !userLocked && isSet("user", key)
+        ? {
+            label: `Reset to default (${text(defaults)})`,
+            onReset: () =>
+              void clear("user", key).then(() => clearMatching(key)),
+          }
+        : undefined,
     projectReset:
       columns && !locked && isSet("project", key)
         ? {
@@ -481,7 +485,7 @@ const reasoningConflict = $derived(
     {...resets(key, (v) => (valueAt(v, key) ? "On" : "Off"))}
   >
     {#snippet user()}<Switch
-        disabled={userState.saving}
+        disabled={userLocked || userState.saving}
         checked={!!valueAt(userValues!, key)}
         aria-label={label}
         onCheckedChange={(on) => setField("user", key, on)}
@@ -526,7 +530,8 @@ const reasoningConflict = $derived(
 )}
   <div class="w-full">
     <SelectField
-      disabled={(layer === "project" && locked) || agent.editor(layer).saving}
+      disabled={(layer === "project" ? locked : userLocked) ||
+        agent.editor(layer).saving}
       {items}
       value={String(
         valueAt(
@@ -681,7 +686,7 @@ const reasoningConflict = $derived(
       {#snippet user()}{@render modelPicker(
           "user",
           userValues,
-          false,
+          userLocked,
         )}{/snippet}
       {#snippet project()}{@render modelPicker("project", pv, locked)}{/snippet}
     </LayerRow>
@@ -701,7 +706,7 @@ const reasoningConflict = $derived(
       {#snippet user()}{@render permissionSelect(
           "user",
           userValues,
-          false,
+          userLocked,
         )}{/snippet}
       {#snippet project()}{@render permissionSelect(
           "project",
@@ -744,7 +749,7 @@ const reasoningConflict = $derived(
             {#snippet user()}{@render percentInput(
                 "user",
                 userValues,
-                false,
+                userLocked,
               )}{/snippet}
             {#snippet project()}{@render percentInput(
                 "project",
@@ -765,7 +770,7 @@ const reasoningConflict = $derived(
           {#snippet user()}{@render tokenLimitField(
               "user",
               userValues,
-              false,
+              userLocked,
             )}{/snippet}
           {#snippet project()}{@render tokenLimitField(
               "project",

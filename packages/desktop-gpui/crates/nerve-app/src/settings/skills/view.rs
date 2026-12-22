@@ -206,6 +206,7 @@ impl SkillsPage {
             .pending(skill.pending())
             .inapplicable(row.replaced)
             .locked(locked)
+            .user_locked(self.documents.read(cx).user_locked())
             .disabled(saving)
             .on_change(move |layer, next, _, cx| {
                 let _ = page.update(cx, |this, cx| {

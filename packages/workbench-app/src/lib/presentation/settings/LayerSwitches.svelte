@@ -3,6 +3,8 @@
   the effective value at that layer. The component only emits intent
   (`onChange(layer, value)`); callers decide what that means for the stored
   layers (e.g. a project value equal to User's means "follow User").
+  `userLocked` (the user's own settings file is not trusted) disables the user
+  switch, which shows what is in effect.
   `projectOnly` leaves the User slot empty at the same width. Cells are the
   shared `LayerCells`, so switches line up with the column labels. `locked` (the
   project's settings file is not trusted) leaves the project switch disabled
@@ -13,7 +15,11 @@
 import { Switch } from "@nervekit/ui-kit/components/ui/switch";
 import HoverTip from "./HoverTip.svelte";
 import LayerCells from "./LayerCells.svelte";
-import { lockedColumnTip, type SettingsLayer } from "./settings-origin";
+import {
+  lockedColumnTip,
+  lockedUserTip,
+  type SettingsLayer,
+} from "./settings-origin";
 
 type Props = {
   /** Item name, for the switches' accessible labels. */
@@ -34,6 +40,8 @@ type Props = {
   inapplicable?: boolean;
   /** The project's settings file is not trusted: its switch is disabled and shows User's value. */
   locked?: boolean;
+  /** The user's settings file is not trusted: its switch is disabled and shows the value in effect. */
+  userLocked?: boolean;
   onChange: (layer: SettingsLayer, value: boolean) => void;
 };
 
@@ -47,6 +55,7 @@ let {
   pending = false,
   inapplicable = false,
   locked = false,
+  userLocked = false,
   onChange,
 }: Props = $props();
 
@@ -63,10 +72,13 @@ const projectTip = $derived(
   {#if !pending && !projectOnly}
     <HoverTip
       delay={400}
-      tip={`User: ${onOff(user)} in every project${projectName ? " that doesn't set its own" : ""}`}
+      tip={userLocked
+        ? lockedUserTip
+        : `User: ${onOff(user)} in every project${projectName ? " that doesn't set its own" : ""}`}
     >
       <Switch
         checked={user}
+        disabled={userLocked}
         aria-label={`${name} at User level`}
         onCheckedChange={(value) => onChange("user", value)}
       />

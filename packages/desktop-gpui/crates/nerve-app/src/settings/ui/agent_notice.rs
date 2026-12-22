@@ -16,7 +16,7 @@ use crate::trust::TrustDecisionActions;
 pub enum AgentNotices {
     /// General, which owns the files.
     General { columns: bool },
-    /// Another layered page: the project's file while it is not trusted.
+    /// Another layered page: each file while it is not trusted.
     Page,
 }
 
@@ -27,7 +27,7 @@ pub fn agent_notices(
 ) -> Vec<AnyElement> {
     let layers: &[Layer] = match on {
         AgentNotices::General { .. } => &[Layer::User, Layer::Project],
-        AgentNotices::Page => &[Layer::Project],
+        AgentNotices::Page => &[Layer::User, Layer::Project],
     };
     let show_trusted = matches!(on, AgentNotices::General { columns: true });
     layers
@@ -65,7 +65,7 @@ fn notice(
                     .into_any_element(),
             );
         }
-        AgentDocument::Available { digest, .. } => digest,
+        AgentDocument::Available { digest, .. } | AgentDocument::Unshown { digest } => digest,
     };
     let trust = state.trust(layer, cx)?;
     let show_trusted = show_trusted && layer == Layer::Project;
@@ -77,8 +77,8 @@ fn notice(
         Layer::User => (
             "Your agent settings file",
             "your agent settings file",
-            "the last version you trusted stays in effect",
-            "The last version you trusted stays in effect",
+            "the last version you trusted stays in effect, and User controls show it, read-only",
+            "The last version you trusted stays in effect, and User controls show it, read-only",
         ),
         Layer::Project => (
             "This project's settings file",

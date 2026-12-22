@@ -182,6 +182,7 @@ function review(row: ProfileRow): void {
               pending={!!problem || declined(row)}
               inapplicable={!!row.replacedBy}
               locked={store.launchLocked}
+              userLocked={store.userLaunchLocked}
               onChange={(layer, next) => void store.setLaunch(row, layer, next)}
             />
           {/if}

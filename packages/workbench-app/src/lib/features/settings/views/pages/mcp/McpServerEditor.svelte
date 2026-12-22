@@ -29,11 +29,17 @@ import {
 let {
   row,
   target,
+  nameLocked = false,
   onSaved,
 }: {
   row: McpServerRow;
   /** Where the entry is written: its own scope's file. */
   target: McpTarget;
+  /**
+   * A rename moves the server's on/off choice in `agent.json`, which is not
+   * written while that file waits for a decision: the server would turn back on.
+   */
+  nameLocked?: boolean;
   /** The entry as saved (a rename changes its name). */
   onSaved: (row: McpServerRow) => void;
 } = $props();
@@ -167,13 +173,16 @@ const argsRows = $derived(
     {/snippet}
     <FieldRow
       label="Name"
-      description="How the agent refers to it."
+      description={nameLocked
+        ? "Read-only while your agent settings file is not trusted: a rename could not keep its on/off choice."
+        : "How the agent refers to it."}
       htmlFor="mcp-name"
     >
       {#snippet control()}
         <Input
           id="mcp-name"
           class="font-mono"
+          disabled={nameLocked}
           bind:value={form.name}
           onkeydown={onEnter}
         />
