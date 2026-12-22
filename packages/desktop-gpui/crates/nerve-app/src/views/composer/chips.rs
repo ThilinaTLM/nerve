@@ -153,7 +153,11 @@ impl Composer {
                 this.hub.update(cx, |s, cx| s.open_task(&id, cx));
             }),
             stop_command: with(|this, id, _, cx| {
-                this.hub.update(cx, |s, cx| s.cancel_async_bash(id, cx));
+                let Some(conversation) = this.conversation_id().map(str::to_string) else {
+                    return;
+                };
+                this.hub
+                    .update(cx, |s, cx| s.cancel_async_bash(&conversation, id, cx));
             }),
             send: with(|this, prompt, _, cx| this.send_text(prompt, cx)),
             draft: with(|this, prompt, window, cx| this.append_text(&prompt, window, cx)),

@@ -45,11 +45,10 @@ interface ActiveRequest {
 export class ModelTurn {
   private readonly activeRequests = new Map<string, ActiveRequest>();
 
+  /** Does nothing without a request in flight: it may finish just as the user asks. */
   retryResponse(conversationId: string): void {
     const active = this.activeRequests.get(conversationId);
-    if (!active || active.runSignal.aborted)
-      throw new Error("No active provider request to retry");
-    if (active.manualRetry) return;
+    if (!active || active.runSignal.aborted || active.manualRetry) return;
     active.manualRetry = true;
     active.controller.abort(new Error("Provider request manually retried"));
   }

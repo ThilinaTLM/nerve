@@ -314,7 +314,7 @@ impl Hub {
                         .await;
                     if let Err(e) = result {
                         let _ = this.update(cx, |s, cx| {
-                            s.fail(format!("{e:#}"), cx);
+                            s.fail("Could not retry the startup", format!("{e:#}"), cx);
                         });
                     }
                 })
@@ -323,9 +323,38 @@ impl Hub {
         }
     }
 
-    /// Shows a failed command in the composer.
-    pub fn fail(&self, error: impl Into<String>, cx: &mut Context<Self>) {
-        self.send_state.update(cx, |s, cx| s.set_error(error, cx));
+    /// Reports a failure that belongs to no conversation, in the header
+    /// notifications.
+    pub fn fail(
+        &mut self,
+        title: impl Into<String>,
+        error: impl std::fmt::Display,
+        cx: &mut Context<Self>,
+    ) {
+        self.notify(
+            crate::notifications::Level::Error,
+            title,
+            error.to_string(),
+            cx,
+        );
+    }
+
+    /// Shows a failed command in the composer of the conversation or draft
+    /// `id` only. One that is not open has no composer to show it, so its
+    /// failure goes to the header notifications.
+    fn fail_in(
+        &mut self,
+        id: &str,
+        title: &str,
+        error: impl std::fmt::Display,
+        cx: &mut Context<Self>,
+    ) {
+        if self.conversation(id, cx).is_some() || self.tabs(cx).draft(id).is_some() {
+            self.send_state
+                .update(cx, |s, cx| s.set_error(id, format!("{title}: {error}"), cx));
+        } else {
+            self.fail(title, error, cx);
+        }
     }
 
     /// The conversation channel's client.
@@ -654,7 +683,7 @@ impl Hub {
                 Ok(projects) => projects.0,
                 Err(e) => {
                     let _ = this.update(cx, |s, cx| {
-                        s.fail(e.to_string(), cx);
+                        s.fail("Could not load the projects", e, cx);
                     });
                     return;
                 }
@@ -682,7 +711,7 @@ impl Hub {
                         .conversation_list(&project.id, cx)
                         .update(cx, |list, cx| list.set(items.0, cx)),
                     Err(e) => {
-                        s.fail(e.to_string(), cx);
+                        s.fail("Could not load the conversations", e, cx);
                     }
                 });
             }
@@ -778,7 +807,7 @@ impl Hub {
                     s.select_project(id, cx);
                 }
                 Err(e) => {
-                    s.fail(format!("Could not open {key}: {e}"), cx);
+                    s.fail(format!("Could not open {key}"), e, cx);
                 }
             });
         })
@@ -1191,6 +1220,8 @@ impl Hub {
         }
         self.conversations
             .retain(|t| t.read(cx).id != conversation_id);
+        self.send_state
+            .update(cx, |s, cx| s.clear_error(conversation_id, cx));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
         self.subscribe(cx);
@@ -1441,12 +1472,18 @@ impl Hub {
             )
             | None => return false,
         };
-        if existing.is_none() && draft.is_none() {
+        let Some(source) = existing
+            .clone()
+            .or_else(|| draft.as_ref().map(|d| d.id.clone()))
+        else {
             return false;
-        }
-        self.send_state.update(cx, |s, cx| s.start_sending(cx));
+        };
+        self.send_state
+            .update(cx, |s, cx| s.start_sending(&source, cx));
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
+            // Where a failure shows: the draft until its conversation exists.
+            let mut shown_in = source;
             let result = async {
                 let conversation_id = match existing {
                     Some(id) => id,
@@ -1487,6 +1524,7 @@ impl Hub {
                         let _ = this.update(cx, |s, cx| {
                             s.promote_draft(&draft.id, &id, cx);
                         });
+                        shown_in = id.clone();
                         id
                     }
                 };
@@ -1513,7 +1551,7 @@ impl Hub {
                         cx.emit(HubEvent::DraftSent { conversation_id })
                     }
                     Ok(_) => {}
-                    Err(e) => s.fail(e.to_string(), cx),
+                    Err(e) => s.fail_in(&shown_in, "Could not send the message", e, cx),
                 }
             });
         })
@@ -1521,17 +1559,20 @@ impl Hub {
         true
     }
 
-    /// Runs `request` in the background and shows its error, if any.
+    /// Runs a conversation's `request` in the background and shows its error,
+    /// if any, with that conversation.
     fn run(
         &mut self,
+        conversation_id: &str,
         what: &'static str,
         request: impl std::future::Future<Output = Result<(), nerve_client::ClientError>> + 'static,
         cx: &mut Context<Self>,
     ) {
+        let conversation_id = conversation_id.to_string();
         cx.spawn(async move |this, cx| {
             if let Err(e) = request.await {
                 let _ = this.update(cx, |s, cx| {
-                    s.fail(format!("{what}: {e}"), cx);
+                    s.fail_in(&conversation_id, what, e, cx);
                 });
             }
         })
@@ -1547,7 +1588,9 @@ impl Hub {
         cx: &mut Context<Self>,
     ) {
         let client = self.client.clone();
+        let id = conversation_id.clone();
         self.run(
+            &id,
             "Could not update the conversation",
             async move {
                 client
@@ -1566,7 +1609,9 @@ impl Hub {
     /// `conversation.deleted` notice.
     pub fn delete_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
+        let id = conversation_id.clone();
         self.run(
+            &id,
             "Could not delete the conversation",
             async move {
                 client
@@ -1595,7 +1640,7 @@ impl Hub {
             let _ = this.update(cx, |s, cx| match result {
                 Ok(_) => s.project_removed(&project_id, cx),
                 Err(e) => {
-                    s.fail(format!("Could not remove the project: {e}"), cx);
+                    s.fail("Could not remove the project", e, cx);
                 }
             });
         })
@@ -1661,7 +1706,7 @@ impl Hub {
                     .await
                 {
                     let _ = this.update(cx, |s, cx| {
-                        s.fail(format!("Could not clean up conversations: {e}"), cx);
+                        s.fail("Could not clean up conversations", e, cx);
                     });
                     return;
                 }
@@ -1673,7 +1718,9 @@ impl Hub {
     /// Interrupts the running turn and delivers the queued prompts now.
     pub fn force_push(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
+        let id = conversation_id.clone();
         self.run(
+            &id,
             "Could not send now",
             async move {
                 client
@@ -1688,9 +1735,15 @@ impl Hub {
     }
 
     /// Withdraws a queued prompt.
-    pub fn cancel_input(&mut self, input_id: String, cx: &mut Context<Self>) {
+    pub fn cancel_input(
+        &mut self,
+        conversation_id: &str,
+        input_id: String,
+        cx: &mut Context<Self>,
+    ) {
         let client = self.client.clone();
         self.run(
+            conversation_id,
             "Could not discard the queued prompt",
             async move {
                 client
@@ -1720,14 +1773,16 @@ impl Hub {
                 nerve_client::contracts::QueuedInputContent::Variant0(text) => Some(text.clone()),
                 _ => None,
             })?;
-        self.cancel_input(input_id.to_string(), cx);
+        self.cancel_input(conversation_id, input_id.to_string(), cx);
         Some(text)
     }
 
     /// Summarises the conversation to free context.
     pub fn compact(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
+        let id = conversation_id.clone();
         self.run(
+            &id,
             "Could not compact",
             async move {
                 client
@@ -1744,7 +1799,9 @@ impl Hub {
     /// Resumes a run that stopped before finishing ("Continue").
     pub fn continue_run(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
+        let id = conversation_id.clone();
         self.run(
+            &id,
             "Could not continue",
             async move {
                 client
@@ -1761,7 +1818,9 @@ impl Hub {
     /// Abandons a stalled provider request and asks again ("Retry response").
     pub fn retry_response(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
+        let id = conversation_id.clone();
         self.run(
+            &id,
             "Could not retry the response",
             async move {
                 client
@@ -1778,7 +1837,9 @@ impl Hub {
     /// Cancels a running compaction.
     pub fn cancel_compaction(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
+        let id = conversation_id.clone();
         self.run(
+            &id,
             "Could not cancel compaction",
             async move {
                 client
@@ -1793,9 +1854,15 @@ impl Hub {
     }
 
     /// Stops a background command.
-    pub fn cancel_async_bash(&mut self, bash_id: String, cx: &mut Context<Self>) {
+    pub fn cancel_async_bash(
+        &mut self,
+        conversation_id: &str,
+        bash_id: String,
+        cx: &mut Context<Self>,
+    ) {
         let client = self.client.clone();
         self.run(
+            conversation_id,
             "Could not stop the command",
             async move {
                 client
@@ -1821,7 +1888,7 @@ impl Hub {
                 .await
             {
                 let _ = this.update(cx, |s, cx| {
-                    s.fail(e.to_string(), cx);
+                    s.fail_in(&stopped, "Could not stop", e, cx);
                     s.change_conversation(&stopped, cx, |c| assign(&mut c.stopping, false));
                 });
             }
@@ -1839,7 +1906,9 @@ impl Hub {
         cx: &mut Context<Self>,
     ) {
         let client = self.client.clone();
+        let id = conversation_id.clone();
         self.run(
+            &id,
             "Could not rewind",
             async move {
                 client
@@ -1868,7 +1937,8 @@ impl Hub {
         if text.is_empty() || self.send_state.read(cx).sending() || !self.is_connected(cx) {
             return false;
         }
-        self.send_state.update(cx, |s, cx| s.start_sending(cx));
+        self.send_state
+            .update(cx, |s, cx| s.start_sending(&conversation_id, cx));
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             let result = async {
@@ -1896,7 +1966,7 @@ impl Hub {
             let _ = this.update(cx, |s, cx| {
                 s.send_state.update(cx, |s, cx| s.finish_sending(cx));
                 if let Err(e) = result {
-                    s.fail(format!("Could not send the edited message: {e}"), cx);
+                    s.fail_in(&conversation_id, "Could not send the edited message", e, cx);
                 }
             });
         })
@@ -1937,7 +2007,7 @@ impl Hub {
                                 .update(cx, |s, cx| s.offer_forked(id, title, cx));
                         }
                     }
-                    Err(e) => s.fail(format!("Could not fork: {e}"), cx),
+                    Err(e) => s.fail_in(&conversation_id, "Could not fork", e, cx),
                 }
                 // The new conversation's summary arrives with its
                 // `conversation.changed` notice.

@@ -74,7 +74,7 @@ export type RunActivityInput = {
   stopping: boolean;
   /** Authoritative checkpoint operation in flight, if any. */
   compaction?: "running" | "stopping";
-  /** Last rendered timeline item (prefix + tail). */
+  /** The item the run currently stands at (`activityTail`). */
   tail?: TimelineItem;
   nowMs: number;
   /** Client time the current run was first observed as active. */
@@ -107,6 +107,27 @@ const HIDDEN: RunActivityView = {
   tone: "neutral",
   spinnerRate: 1,
 };
+
+/**
+ * The item that says what the run is doing: an open tool call wherever it
+ * sits, one waiting on the user first, because the model is asked again only
+ * once every call of the turn has settled. Otherwise the last item.
+ */
+export function activityTail(
+  prefix: readonly TimelineItem[],
+  tail: readonly TimelineItem[],
+): TimelineItem | undefined {
+  let open: TimelineItem | undefined;
+  for (const items of [tail, prefix])
+    for (let index = items.length - 1; index >= 0; index--) {
+      const item = items[index]!;
+      if (item.kind !== "tool") continue;
+      const status = item.toolCall?.status;
+      if (status === "waiting") return item;
+      if (status === "committed" || status === "running") open ??= item;
+    }
+  return open ?? tail.at(-1) ?? prefix.at(-1);
+}
 
 export function tailPhase(tail: TimelineItem | undefined): TailPhase {
   if (!tail) return "thinking";

@@ -403,7 +403,6 @@ class SandboxExtensionCode implements ExtensionCode {
     if (this.#watching === signal) return;
     this.#detachAbort?.();
     const cancel = () => handle.cancel();
-    if (signal.aborted) cancel();
     signal.addEventListener("abort", cancel, { once: true });
     this.#watching = signal;
     this.#detachAbort = () => {
@@ -483,6 +482,9 @@ class SandboxExtensionCode implements ExtensionCode {
           },
         });
       } else {
+        // It may have aborted while the runtime opened, and the native cancel
+        // reaches only invocations that have started.
+        this.host.signal.throwIfAborted();
         const bound = this.host.context(call);
         const allowed = HOOK_HOST_METHODS[operation.op];
         this.#invocations.set(token, {

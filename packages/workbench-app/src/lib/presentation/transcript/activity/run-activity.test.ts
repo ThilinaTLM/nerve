@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  activityTail,
   deriveRunActivity,
   LONG_WAIT_MS,
   runActivitySignature,
@@ -110,6 +111,29 @@ describe("retry response availability", () => {
       input({ sending: true, activeRun, lastChangeAtMs: NOW - 5_000 }),
     );
     assert.notEqual(short.retryEligible, true);
+  });
+
+  it("is not offered while an earlier parallel call is still open", () => {
+    const tool = (key: string, status: string) =>
+      ({ kind: "tool", key, toolCall: { status } }) as unknown as NonNullable<
+        RunActivityInput["tail"]
+      >;
+    const at = (...items: ReturnType<typeof tool>[]) =>
+      deriveRunActivity(
+        input({
+          sending: true,
+          activeRun,
+          lastChangeAtMs: NOW - LONG_WAIT_MS,
+          tail: activityTail([], items),
+        }),
+      );
+    const running = at(tool("bash", "running"), tool("read", "completed"));
+    assert.equal(running.label, undefined);
+    assert.notEqual(running.retryEligible, true);
+    const waiting = at(tool("ask", "waiting"), tool("bash", "running"));
+    assert.equal(waiting.label, "Waiting for you");
+    const settled = at(tool("bash", "completed"), tool("read", "completed"));
+    assert.equal(settled.retryEligible, true);
   });
 
   it("a response revision changes the signature without any output", () => {
