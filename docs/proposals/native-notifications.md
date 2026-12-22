@@ -1,16 +1,16 @@
-# Native notifications and tray (GPUI client)
+# Native notifications (GPUI client)
 
-**Status:** Steps 1–2 built, on Linux (macOS and Windows post through GPUI, not tested); steps 3–5 proposed · **Labels:** feature, notifications, native, desktop-gpui
+**Status:** Steps 1–2 built, on Linux (macOS and Windows post through GPUI, not tested); steps 3–4 approved · **Labels:** feature, notifications, native, desktop-gpui
 
-> Tell the user when an agent needs them or finishes while they are not looking: system notifications, sounds, a count on the app icon, and a tray icon so a closed window keeps doing this. Ports the web's delivery policy. No daemon or database change.
+> Tell the user when an agent needs them or finishes while they are not looking: system notifications, sounds, a count on the app icon, and profile updates in the bell. Ports the web's delivery policy. No daemon or database change.
 
 ## Problem
 
-The GPUI client (`packages/desktop-gpui`) shows waiting work only inside its window, in the bell and its island. With the window behind another one, or closed, an agent can wait for an approval for hours unnoticed. Closing the window quits the app and stops the daemon it started, with whatever was running.
+The GPUI client (`packages/desktop-gpui`) shows waiting work only inside its window, in the bell and its island. With the window behind another one, an agent can wait for an approval for hours unnoticed.
 
 ## Current state
 
-As before steps 1–2. Delivery now lives in `packages/desktop-gpui/crates/nerve-app/src/attention/` (`policy`, `delivery`, `system`, `sounds`); it is owned by the `Hub`, which step 4 moves out of the window. A daemon drops a client's presence report with its connection, at the latest about 100 s after a suspended client goes silent (protocol heartbeat), as for the web.
+As before steps 1–2. Delivery now lives in `packages/desktop-gpui/crates/nerve-app/src/attention/` (`policy`, `delivery`, `system`, `sounds`); it is owned by the `Hub`. A daemon drops a client's presence report with its connection, at the latest about 100 s after a suspended client goes silent (protocol heartbeat), as for the web.
 
 - **Policy, web** (`packages/workbench-app/src/lib/application/`), with tests to port:
   - `packages/contracts/src/domains/core/attention.ts`: which conversation changes deserve attention (input needed, finished, failed, interrupted), shared with the daemon.
@@ -35,13 +35,14 @@ As before steps 1–2. Delivery now lives in `packages/desktop-gpui/crates/nerve
 1. A system notification and a sound, by the web's rules, when the user is away.
 2. Clicking a notification shows the app and opens the conversation or sub-agent that raised it.
 3. The app icon shows how many conversations wait for input.
-4. With close to tray on, closing the window keeps the app, its daemon and notifications running.
+4. A conversation whose agent profile has changed since it was applied says so in the bell.
 5. Every control on the Notifications page works, including sound previews and a test.
 
 ## Non-goals
 
+- **A tray icon or background mode** (decided December 2026). Closing the window quits the app and stops the daemon it started; alerts run only while the window is open. The Electron app keeps its tray and `desktop.closeToTray`; this client does not offer that setting.
 - Web Push and phones: the daemon does this already.
-- Starting at login, or starting hidden in the tray.
+- Starting at login.
 - Do-not-disturb schedules, per-project rules, custom sound files.
 - Deduplicating alerts between two desktop clients (see Open questions).
 
@@ -49,11 +50,11 @@ As before steps 1–2. Delivery now lives in `packages/desktop-gpui/crates/nerve
 
 ### Delivery
 
-A Rust port of the edge tracker, presence classification and delivery decision, owned by an app-wide model beside the `Hub`, so it runs with no window. List loads and reconnects only set the baseline. The web's tests come with it.
+A Rust port of the edge tracker, presence classification and delivery decision, owned by the `Hub`. List loads and reconnects only set the baseline. The web's tests come with it.
 
 - **Watching** (focused, recent input, that conversation in the active tab): nothing.
 - **Elsewhere:** a sound only. Input requests already arrive on the island; finished and failed work shows as the unseen mark and in the bell.
-- **Away**, including closed to tray: a sound and a system notification.
+- **Away:** a sound and a system notification.
 - **Muted:** nothing. The bell gains the web's "mute for one hour", for this app only.
 - **Presence** is reported to the daemon on change, on a 5 s idle check and after reconnecting, so a phone is not pushed while the user is here. The existing policy does nothing more: two open desktop clients can both alert.
 
@@ -64,7 +65,7 @@ A Rust port of the edge tracker, presence classification and delivery decision, 
 - Title and body as on the web: what happened, then project and conversation.
 - Tag per conversation. Answering a request or opening the conversation withdraws its notification where the platform can.
 - **Linux:** a small notifier that talks to the notification service over D-Bus (`zbus`, already in the build through GPUI) instead of GPUI's call, to replace and withdraw by conversation, set urgency and name the desktop entry so the right icon shows. macOS and Windows use GPUI's API.
-- A click opens the target through `Hub::open_agent`, switching project, and raises or recreates the window. On Wayland the compositor may only mark the window as wanting attention, because GPUI cannot pass the notification's activation token. Not verified.
+- A click opens the target through `Hub::open_agent`, switching project, and raises the window. On Wayland the compositor may only mark the window as wanting attention, because GPUI cannot pass the notification's activation token. Not verified.
 
 ### Sounds
 
@@ -72,27 +73,20 @@ The web's twelve files are compiled into the binary and played with `rodio` on t
 
 ### Count on the app icon
 
-| Platform | How                                                     | Where it does not show                                                   |
-| -------- | ------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Linux    | `com.canonical.Unity.LauncherEntry` signal over `zbus`  | Plain GNOME without a dock extension; the tray tooltip carries the count |
-| macOS    | dock tile badge (`objc2-app-kit`)                       | —                                                                        |
-| Windows  | taskbar overlay icon (`windows` crate, `ITaskbarList3`) | —                                                                        |
+| Platform | How                                                     | Where it does not show               |
+| -------- | ------------------------------------------------------- | ------------------------------------ |
+| Linux    | `com.canonical.Unity.LauncherEntry` signal over `zbus`  | Plain GNOME without a dock extension |
+| macOS    | dock tile badge (`objc2-app-kit`)                       | —                                    |
+| Windows  | taskbar overlay icon (`windows` crate, `ITaskbarList3`) | —                                    |
 
-### Tray and closing the window
+### Profile updates in the bell
 
-- **Setting:** "Close to tray" on Appearance, the same `desktop.closeToTray` the Electron app uses. The tray icon exists only while it is on.
-- **Menu:** Show Nerve, the daemon it is connected to, Restart daemon (only for an owned one), Open in browser, Quit. Quit works as quitting does today, including the unsaved-files question.
-- **Closing** asks about unsaved files, then destroys the window; `Hub`, delivery and daemon supervision move out of it and stay. Show builds a new window from the persisted tabs and drafts. Scroll positions are lost.
-- **The owned daemon keeps running** and stays a child of this app, so agents and launches continue. Its supervisor still restarts it.
-- **No tray host** (GNOME without the AppIndicator extension): the setting says so, and closing quits.
-- **Second launch:** today there is no single-instance handling. With a hidden app it is needed: a local socket under `$NERVE_HOME/gpui/` asks the running app to show its window.
+A conversation keeps the copy of the agent profile that was applied to it. When the profile has changed since, the bell lists it; there is no notice in the conversation or the composer (decided December 2026, unlike the web's `ProfileUpdateNotice.svelte`).
 
-### Crates
-
-| Crate              | Licence           | State (checked December 2026)                                                             | Use                                   |
-| ------------------ | ----------------- | ----------------------------------------------------------------------------------------- | ------------------------------------- |
-| `ksni` 0.3.9       | Unlicense         | released this month; pure D-Bus on `zbus`                                                 | **recommended** for Linux             |
-| `tray-icon` 0.28.0 | MIT or Apache-2.0 | maintained by Tauri; on Linux needs GTK/libappindicator unless its `ksni` feature is used | **recommended** for macOS and Windows |
+- **When:** a conversation with an applied profile opens, and on `agentConfiguration.changed` for the open conversations, the client requests a preview (`conversation.previewAgentProfile`). A different digest adds one entry per conversation; an equal one removes it. No sound, system notification or island announcement: nothing is waiting for the user.
+- **Entry:** which profile changed and in which conversation, with **Review**. It is not counted as needing the user.
+- **Review** opens a dialog with the changed fields, unchanged requirements and the target definition. **Apply** sends `conversation.setAgentProfile` with `reapply` and keeps the conversation's own choices. If the daemon asks for a refresh, the dialog shows the new preview and applies nothing. A configuration change while the dialog is open disables Apply until reviewed again.
+- Sub-agents have no entry. The web's `profile-transition-diff.ts` and `profile-review-requests.ts` are ported with their tests.
 
 ## Contract additions
 
@@ -103,8 +97,7 @@ Export only, in `packages/contracts/scripts/export-native-client-schema.ts`: the
 1. **Delivery:** policy port with tests, sounds, mute, presence report. Test notification and previews on the Notifications page.
 2. **System notifications:** Linux notifier, click to open, then the page's note is removed.
 3. **App-icon count**, per platform.
-4. **Window-independent app:** move the `Hub` and delivery out of the window, add single instance. No visible change.
-5. **Tray and close to tray.**
+4. **Profile updates in the bell.**
 
 Steps 1–3 are Linux first; macOS and Windows parts follow where the native client is built and packaged.
 
@@ -113,8 +106,7 @@ Steps 1–3 are Linux first; macOS and Windows parts follow where the native cli
 - With the window unfocused, an approval raises one notification and one sound; clicking it opens that conversation. With the conversation in view, neither happens.
 - A sub-agent's question notifies; its completion does not. Stop raises nothing. Restarting the daemon raises nothing.
 - The count matches the conversations waiting for input and clears at zero.
-- With close to tray on, closing and reopening keeps running agents, tabs and drafts; notifications arrive while closed.
-- On a desktop without a tray host, closing quits and Settings says why.
+- Editing a profile file adds one bell entry for each open conversation that uses it; applying the update, or undoing the edit, removes it.
 
 ## Open questions
 
