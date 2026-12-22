@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::code_syntax;
-use crate::store::Store;
+use crate::hub::Hub;
 use crate::tabs::{PreviewSection, RequestPreviewTab};
 
 /// Shown in both sections when the configuration cannot be previewed.
@@ -107,22 +107,17 @@ pub fn request_preview_tab(
 pub struct RequestPreviewPane {
     /// The tab key's id (`preview:<source_id>`), for the section toggle.
     id: String,
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     editor_pane: Entity<CodeEditorPane>,
     section: PreviewSection,
     tools_label: String,
-    /// The section and text the editor last opened, so unrelated store
+    /// The section and text the editor last opened, so unrelated hub
     /// notifications do not reset the cursor and scroll.
     shown: Option<(PreviewSection, String)>,
 }
 
 impl RequestPreviewPane {
-    pub fn new(
-        id: String,
-        store: Entity<Store>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(id: String, hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let editor_pane = cx.new(|cx| CodeEditorPane::new(code_syntax::factory(), window, cx));
         editor_pane.update(cx, |pane, cx| {
             pane.editor().update(cx, |editor, cx| {
@@ -132,7 +127,7 @@ impl RequestPreviewPane {
         });
         Self {
             id,
-            store,
+            hub,
             editor_pane,
             section: PreviewSection::SystemPrompt,
             tools_label: "Tools".to_string(),
@@ -163,13 +158,13 @@ impl RequestPreviewPane {
 
     fn section_toolbar(&self) -> FloatingToolbar {
         let section = self.section;
-        let store = self.store.clone();
+        let hub = self.hub.clone();
         let id = self.id.clone();
         let select = move |next: PreviewSection| {
-            let (store, id) = (store.clone(), id.clone());
+            let (hub, id) = (hub.clone(), id.clone());
             move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
-                store.update(cx, |store, cx| {
-                    store.set_request_preview_section(&id, next, cx);
+                hub.update(cx, |hub, cx| {
+                    hub.set_request_preview_section(&id, next, cx);
                 });
             }
         };

@@ -152,7 +152,7 @@ impl FilePane {
         self.mode = mode;
         self.tab.display = Some(mode);
         let key = self.key.clone();
-        self.store
+        self.hub
             .update(cx, |s, cx| s.set_file_display(&key, mode, cx));
         self.apply_mode(cx);
         if mode == DisplayMode::Rendered {
@@ -243,7 +243,7 @@ impl FilePane {
         } else {
             self.text_chrome()
         };
-        let loader_target = self.store.read(cx).daemon.clone();
+        let loader_target = self.hub.read(cx).daemon.clone();
         let project = self.tab.project_id.clone();
         match (self.view, &self.preview) {
             (FileView::Markdown, Preview::Markdown(view)) => {
@@ -331,7 +331,7 @@ impl FilePane {
     }
 
     fn load_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let target = self.store.read(cx).daemon.clone();
+        let target = self.hub.read(cx).daemon.clone();
         let (project, path) = (self.tab.project_id.clone(), self.tab.path.clone());
         let request = MediaRequest {
             range: None,
@@ -386,7 +386,7 @@ impl FilePane {
             done: 0,
             total: self.doc.as_ref().map(|d| d.response.size as u64),
         };
-        let target = self.store.read(cx).daemon.clone();
+        let target = self.hub.read(cx).daemon.clone();
         let (project, path) = (self.tab.project_id.clone(), self.tab.path.clone());
         let (tx, mut rx) = mpsc::unbounded::<(u64, Option<u64>)>();
         let download = cx.background_spawn(async move {
@@ -460,7 +460,7 @@ impl FilePane {
 
     fn start_stream(&mut self, size: u64, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let target = self.store.read(cx).daemon.clone();
+        let target = self.hub.read(cx).daemon.clone();
         let source = Arc::new(DaemonSource::new(
             target,
             self.tab.project_id.clone(),

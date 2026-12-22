@@ -21,25 +21,25 @@ use super::presentation::interactive::{
     find_subagent, parse_status_listing, status_entities, subagent_chips, subagent_view,
 };
 use super::skeleton::bar;
-use crate::store::Store;
+use crate::hub::Hub;
 use crate::transcript::rows::{ToolRow, ToolStatus};
 
-/// The store, for the lead's live sub-agents and opening them. Installed by
+/// The hub, for the lead's live sub-agents and opening them. Installed by
 /// the workspace.
-pub struct SubagentHost(WeakEntity<Store>);
+pub struct SubagentHost(WeakEntity<Hub>);
 
 impl Global for SubagentHost {}
 
-pub fn install_subagent_host(store: &Entity<Store>, cx: &mut App) {
-    cx.set_global(SubagentHost(store.downgrade()));
+pub fn install_subagent_host(hub: &Entity<Hub>, cx: &mut App) {
+    cx.set_global(SubagentHost(hub.downgrade()));
 }
 
 /// The live sub-agents of `conversation_id`.
 fn live_agents(conversation_id: &str, cx: &App) -> Vec<SubagentRef> {
-    let Some(store) = cx.try_global::<SubagentHost>().and_then(|h| h.0.upgrade()) else {
+    let Some(hub) = cx.try_global::<SubagentHost>().and_then(|h| h.0.upgrade()) else {
         return Vec::new();
     };
-    let Some(conversation) = store.read(cx).conversation(conversation_id, cx) else {
+    let Some(conversation) = hub.read(cx).conversation(conversation_id, cx) else {
         return Vec::new();
     };
     conversation
@@ -55,8 +55,8 @@ fn live_agents(conversation_id: &str, cx: &App) -> Vec<SubagentRef> {
 }
 
 fn open_conversation(id: String, cx: &mut App) {
-    if let Some(store) = cx.try_global::<SubagentHost>().and_then(|h| h.0.upgrade()) {
-        store.update(cx, |store, cx| store.open_agent(id, cx));
+    if let Some(hub) = cx.try_global::<SubagentHost>().and_then(|h| h.0.upgrade()) {
+        hub.update(cx, |hub, cx| hub.open_agent(id, cx));
     }
 }
 

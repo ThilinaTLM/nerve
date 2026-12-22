@@ -71,8 +71,8 @@ impl FilesPanel {
     }
 
     fn absolute(&self, path: &str, cx: &App) -> Option<PathBuf> {
-        let store = self.store.read(cx);
-        let project = store.project(self.files.read(cx).active_project()?, cx)?;
+        let hub = self.hub.read(cx);
+        let project = hub.project(self.files.read(cx).active_project()?, cx)?;
         let root = PathBuf::from(&project.directory);
         Some(if path.is_empty() {
             root
@@ -159,16 +159,15 @@ impl FilesPanel {
         if self.entry_kind(path, cx) == (true, true) {
             return;
         }
-        self.store
-            .update(cx, |store, cx| store.open_file_preview(path, cx));
+        self.hub
+            .update(cx, |hub, cx| hub.open_file_preview(path, cx));
     }
 
     pub(super) fn open_entry(&mut self, path: &str, cx: &mut Context<Self>) {
         if self.entry_kind(path, cx) == (true, true) {
             return;
         }
-        self.store
-            .update(cx, |store, cx| store.open_file(path, None, cx));
+        self.hub.update(cx, |hub, cx| hub.open_file(path, None, cx));
     }
 
     /// "Open in default app" (or, with a remote daemon, "Open a copy").
@@ -181,7 +180,7 @@ impl FilesPanel {
                 crate::files::local::open_with_default_app(&absolute, cx);
             }
         } else if let Some(project) = self.files.read(cx).active_project().map(str::to_string) {
-            let target = self.store.read(cx).daemon.clone();
+            let target = self.hub.read(cx).daemon.clone();
             crate::files::open::open_copy(target, project, path.to_string(), cx);
         }
     }

@@ -10,7 +10,7 @@ use nerve_ui::{Theme, ThemeId};
 use serde_json::json;
 
 use super::Workspace;
-use crate::store::Store;
+use crate::hub::Hub;
 
 struct Harness<'a> {
     workspace: Entity<Workspace>,
@@ -25,8 +25,8 @@ impl<'a> Harness<'a> {
         let (_, workbench) = unbounded();
         cx.update(|cx| cx.set_global(Theme::new(ThemeId::NerveDark)));
         let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let store = cx.new(|cx| {
-                Store::with_channels(
+            let hub = cx.new(|cx| {
+                Hub::with_channels(
                     DaemonTarget::new(home),
                     None,
                     (Client::offline(), conversations),
@@ -34,14 +34,14 @@ impl<'a> Harness<'a> {
                     cx,
                 )
             });
-            Workspace::new(store, window, cx)
+            Workspace::new(hub, window, cx)
         });
         // Past the startup screen, so the panels and the status bar are drawn.
         events
             .unbounded_send(ClientEvent::Connected {
                 session_id: "session_1".into(),
             })
-            .expect("the store reads events");
+            .expect("the hub reads events");
         cx.run_until_parked();
         let renders = nerve_ui::perf::take_render_counts();
         assert!(
@@ -66,7 +66,7 @@ impl<'a> Harness<'a> {
     fn event(&mut self, event: ClientEvent) -> BTreeMap<&'static str, u32> {
         self.events
             .unbounded_send(event)
-            .expect("the store reads events");
+            .expect("the hub reads events");
         self.settle()
     }
 
@@ -98,10 +98,10 @@ fn only_a_changed_summary_renders(cx: &mut TestAppContext) {
     harness.notice("conversation.changed", changed("Zero"));
     let renders = harness.notice("conversation.changed", changed("One"));
     assert!(!renders.contains_key("ConversationsPanel"), "{renders:?}");
-    let store = harness
+    let hub = harness
         .workspace
-        .read_with(harness.cx, |w, _| w.store.clone());
-    store.update(harness.cx, |s, cx| s.select_project("proj_1".into(), cx));
+        .read_with(harness.cx, |w, _| w.hub.clone());
+    hub.update(harness.cx, |s, cx| s.select_project("proj_1".into(), cx));
     let renders = harness.settle();
     assert!(renders.contains_key("ConversationsPanel"), "{renders:?}");
     let renders = harness.notice("conversation.changed", changed("One"));
@@ -136,10 +136,10 @@ fn only_a_connection_change_renders(cx: &mut TestAppContext) {
 fn a_sub_agent_change_renders_only_the_centre(cx: &mut TestAppContext) {
     let mut harness = Harness::open(cx);
     harness.notice("conversation.changed", changed("One"));
-    let store = harness
+    let hub = harness
         .workspace
-        .read_with(harness.cx, |w, _| w.store.clone());
-    store.update(harness.cx, |s, cx| s.open_conversation("conv_1".into(), cx));
+        .read_with(harness.cx, |w, _| w.hub.clone());
+    hub.update(harness.cx, |s, cx| s.open_conversation("conv_1".into(), cx));
     harness.settle();
     let mut child = changed("Child");
     child["summary"]["id"] = json!("conv_2");
@@ -156,10 +156,10 @@ fn a_sub_agent_change_renders_only_the_centre(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_keystroke_renders_only_the_editor(cx: &mut TestAppContext) {
     let mut harness = Harness::open(cx);
-    let (store, composer) = harness
+    let (hub, composer) = harness
         .workspace
-        .read_with(harness.cx, |w, _| (w.store.clone(), w.composer.clone()));
-    store.update(harness.cx, |s, cx| {
+        .read_with(harness.cx, |w, _| (w.hub.clone(), w.composer.clone()));
+    hub.update(harness.cx, |s, cx| {
         s.select_project("proj_1".into(), cx);
         s.new_draft(None, cx);
     });

@@ -81,14 +81,14 @@ pub fn diagram(source: &SharedString, cx: &mut App) -> Diagram {
         theme: theme.id,
         source: source.clone(),
     };
-    let store = diagrams(cx);
-    store.clock += 1;
-    let clock = store.clock;
-    if let Some(entry) = store.entries.get_mut(&key) {
+    let hub = diagrams(cx);
+    hub.clock += 1;
+    let clock = hub.clock;
+    if let Some(entry) = hub.entries.get_mut(&key) {
         entry.used = clock;
         return entry.state.clone();
     }
-    store.entries.insert(
+    hub.entries.insert(
         key.clone(),
         Entry {
             state: Diagram::Rendering,
@@ -175,10 +175,10 @@ impl Rendered {
         let max = MAX_RASTER_SIDE / self.width.max(self.height).max(1.);
         let scale = scale.clamp(0.01, max.max(0.01));
         let key = scale.to_bits();
-        let store = diagrams(cx);
-        store.clock += 1;
-        let clock = store.clock;
-        let entry = store.entries.get_mut(&self.key)?;
+        let hub = diagrams(cx);
+        hub.clock += 1;
+        let clock = hub.clock;
+        let entry = hub.entries.get_mut(&self.key)?;
         entry.used = clock;
         let mut exact = None;
         let mut pending = false;
@@ -228,8 +228,8 @@ impl Rendered {
         cx.spawn(async move |cx| {
             let result = task.await;
             cx.update(|cx| {
-                let store = diagrams(cx);
-                let Some(entry) = store.entries.get_mut(&entry_key) else {
+                let hub = diagrams(cx);
+                let Some(entry) = hub.entries.get_mut(&entry_key) else {
                     return;
                 };
                 match result {
@@ -282,10 +282,10 @@ fn trim_rasters(entry: &mut Entry) -> Vec<Arc<RenderImage>> {
 }
 
 fn evict(cx: &mut App) {
-    let store = diagrams(cx);
+    let hub = diagrams(cx);
     let mut dropped = Vec::new();
-    while store.entries.len() > MAX_DIAGRAMS {
-        let Some(oldest) = store
+    while hub.entries.len() > MAX_DIAGRAMS {
+        let Some(oldest) = hub
             .entries
             .iter()
             .min_by_key(|(_, e)| e.used)
@@ -293,7 +293,7 @@ fn evict(cx: &mut App) {
         else {
             break;
         };
-        if let Some(entry) = store.entries.remove(&oldest) {
+        if let Some(entry) = hub.entries.remove(&oldest) {
             dropped.extend(entry.rasters.into_iter().filter_map(|(_, r, _)| match r {
                 Raster::Ready(image) => Some(image),
                 Raster::Pending => None,

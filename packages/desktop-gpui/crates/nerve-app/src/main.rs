@@ -28,6 +28,7 @@ mod git;
 mod git_diff;
 mod git_ui;
 mod github;
+mod hub;
 mod launch_output;
 mod launches;
 mod local_storage;
@@ -45,7 +46,6 @@ mod relative_time;
 mod sections_storage;
 mod send_state;
 mod shell;
-mod store;
 mod tabs;
 mod transcript;
 mod views;
@@ -71,8 +71,8 @@ use crate::local_storage::LocalStorage;
 
 /// The theme's key in [`LocalStorage`].
 const THEME_KEY: &str = "theme";
+use crate::hub::Hub;
 use crate::shell::workspace::Workspace;
-use crate::store::Store;
 
 struct Args {
     home: PathBuf,
@@ -317,8 +317,8 @@ fn main() -> Result<()> {
                 ..Default::default()
             },
             move |window, cx| {
-                let store = cx.new(|cx| Store::new(target, owned, cx));
-                cx.new(|cx| Workspace::new(store, window, cx))
+                let hub = cx.new(|cx| Hub::new(target, owned, cx));
+                cx.new(|cx| Workspace::new(hub, window, cx))
             },
         )
         .detach_and_log_err(cx);

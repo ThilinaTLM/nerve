@@ -23,7 +23,7 @@ pub enum Indicator {
     /// Idle, but sub-agents or background commands are still working.
     AwaitingAsync,
     /// Finished, failed or stopped while the user was elsewhere, not yet
-    /// opened (session-only; see `Store::unseen`).
+    /// opened (session-only; see `Hub::unseen`).
     ResultReady,
     Completed,
     Idle,

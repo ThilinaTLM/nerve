@@ -29,6 +29,7 @@ use crate::files::guard::{GuardChoice, GuardDialog};
 use crate::files::kind::{self, DisplayMode};
 use crate::files::pane::FilePane;
 use crate::git_diff::GitDiffPane;
+use crate::hub::{Hub, HubEvent};
 use crate::launch_output::{LaunchOutputPane, status::status_glyph};
 use crate::mermaid::{MermaidCanvas, OpenInTab};
 use crate::model::assign;
@@ -41,7 +42,6 @@ use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
 use crate::shell::status_bar::StatusBar;
-use crate::store::{Store, StoreEvent};
 use crate::tabs::{DraftTab, RequestPreviewTab, Tab, TabKey};
 use crate::views::composer::Composer;
 use crate::views::launchpad::Launchpad;
@@ -116,7 +116,7 @@ pub(super) enum MenuKind {
 }
 
 pub struct Workspace {
-    pub(super) store: Entity<Store>,
+    pub(super) hub: Entity<Hub>,
     layout: Layout,
     panels: Vec<Box<dyn PanelHandle>>,
     /// The Files panel, also in `panels`: reached directly for Reveal in Files.
@@ -167,15 +167,15 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let files_panel = cx.new(|cx| FilesPanel::new(store.clone(), window, cx));
+    pub fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let files_panel = cx.new(|cx| FilesPanel::new(hub.clone(), window, cx));
         let panels: Vec<Box<dyn PanelHandle>> = vec![
-            Box::new(cx.new(|cx| ConversationsPanel::new(store.clone(), cx))),
+            Box::new(cx.new(|cx| ConversationsPanel::new(hub.clone(), cx))),
             Box::new(files_panel.clone()),
             Box::new(cx.new(|_| SearchPanel)),
-            Box::new(cx.new(|cx| LaunchesPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|cx| GitPanel::new(store.clone(), cx))),
-            Box::new(cx.new(|cx| PullRequestsPanel::new(store.clone(), cx))),
+            Box::new(cx.new(|cx| LaunchesPanel::new(hub.clone(), cx))),
+            Box::new(cx.new(|cx| GitPanel::new(hub.clone(), cx))),
+            Box::new(cx.new(|cx| PullRequestsPanel::new(hub.clone(), cx))),
             Box::new(cx.new(|_| NotesPanel)),
         ];
         let mut layout = Layout::load(cx);
@@ -184,24 +184,24 @@ impl Workspace {
         if let Some(rem) = layout.rem_size {
             window.set_rem_size(px(rem));
         }
-        let composer = cx.new(|cx| Composer::new(store.clone(), window, cx));
+        let composer = cx.new(|cx| Composer::new(hub.clone(), window, cx));
         cx.set_global(OpenInTab({
-            let store = store.downgrade();
+            let hub = hub.downgrade();
             Rc::new(move |source, _, cx| {
-                store.update(cx, |s, cx| s.open_diagram(&source, cx)).ok();
+                hub.update(cx, |s, cx| s.open_diagram(&source, cx)).ok();
             })
         }));
-        crate::views::transcript::install_message_host(store.clone(), composer.downgrade(), cx);
-        crate::views::transcript::install_menu_host(store.clone(), composer.downgrade(), cx);
+        crate::views::transcript::install_message_host(hub.clone(), composer.downgrade(), cx);
+        crate::views::transcript::install_menu_host(hub.clone(), composer.downgrade(), cx);
         crate::views::composer::install_composer_host(composer.downgrade(), cx);
-        crate::views::transcript::install_subagent_host(&store, cx);
-        crate::files::open::install_opener(&store, cx);
+        crate::views::transcript::install_subagent_host(&hub, cx);
+        crate::files::open::install_opener(&hub, cx);
         cx.subscribe_in(
-            &store,
+            &hub,
             window,
-            |this, _, event: &StoreEvent, window, cx| match event {
-                StoreEvent::FileOpened { key, line } => this.file_opened(key, *line, window, cx),
-                StoreEvent::CloseGuard(keys) => {
+            |this, _, event: &HubEvent, window, cx| match event {
+                HubEvent::FileOpened { key, line } => this.file_opened(key, *line, window, cx),
+                HubEvent::CloseGuard(keys) => {
                     this.ask_close(keys.clone(), Closing::Tabs, window, cx)
                 }
                 _ => {}
@@ -222,18 +222,14 @@ impl Workspace {
             })
             .detach();
         }
-        cx.observe(&store.read(cx).connection.clone(), |_, _, cx| cx.notify())
+        cx.observe(&hub.read(cx).connection.clone(), |_, _, cx| cx.notify())
             .detach();
-        cx.observe_in(
-            &store.read(cx).open.clone(),
-            window,
-            |this, _, window, cx| {
-                this.sync_thread_views(window, cx);
-                cx.notify();
-            },
-        )
+        cx.observe_in(&hub.read(cx).open.clone(), window, |this, _, window, cx| {
+            this.sync_thread_views(window, cx);
+            cx.notify();
+        })
         .detach();
-        let index = store.read(cx).index.clone();
+        let index = hub.read(cx).index.clone();
         cx.observe(&index, |this, _, cx| {
             // The pull request panes belong to the selected project.
             this.sync_pr_panes(cx);
@@ -245,21 +241,21 @@ impl Workspace {
         })
         .detach();
         let launchpad = {
-            let (store, composer) = (store.clone(), composer.clone());
+            let (hub, composer) = (hub.clone(), composer.clone());
             let state = composer.read(cx).state().clone();
-            let launchpad_store = store.clone();
+            let launchpad_hub = hub.clone();
             let on_start: crate::views::launchpad::StartHandler =
                 Rc::new(move |profile, window, cx| {
-                    store.update(cx, |s, cx| s.new_draft(profile, cx));
+                    hub.update(cx, |s, cx| s.new_draft(profile, cx));
                     window.focus(&composer.focus_handle(cx), cx);
                 });
-            cx.new(|cx| Launchpad::new(launchpad_store, state, on_start, window, cx))
+            cx.new(|cx| Launchpad::new(launchpad_hub, state, on_start, window, cx))
         };
         let projects_picker = Self::new_projects_picker(window, cx);
-        let notifications = cx.new(|cx| Notifications::new(store.clone(), cx));
+        let notifications = cx.new(|cx| Notifications::new(hub.clone(), cx));
         let status_bar = {
-            let (store, workspace) = (store.clone(), cx.weak_entity());
-            cx.new(|cx| StatusBar::new(store, workspace, cx))
+            let (hub, workspace) = (hub.clone(), cx.weak_entity());
+            cx.new(|cx| StatusBar::new(hub, workspace, cx))
         };
         let focus_handle = cx.focus_handle();
         window.focus(&composer.focus_handle(cx), cx);
@@ -277,7 +273,7 @@ impl Workspace {
         })
         .detach();
         let mut this = Self {
-            store,
+            hub,
             layout,
             panels,
             files_panel,
@@ -324,7 +320,7 @@ impl Workspace {
     /// One `TranscriptView` per open tab, created lazily and dropped on close.
     fn sync_thread_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         nerve_ui::perf_count!("workspace.sync_thread_views");
-        let conversations = self.store.read(cx).conversations.clone();
+        let conversations = self.hub.read(cx).conversations.clone();
         let open: Vec<String> = conversations
             .iter()
             .map(|c| c.read(cx).id.clone())
@@ -345,7 +341,7 @@ impl Workspace {
         self.sync_preview_panes(window, cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
-            .store
+            .hub
             .read(cx)
             .viewed_conversation(cx)
             .and_then(|id| self.thread_views.get(id))
@@ -357,9 +353,9 @@ impl Workspace {
     /// One output pane per open launch tab; only the active tab's keeps its
     /// output live.
     fn sync_launch_panes(&mut self, cx: &mut Context<Self>) {
-        let store = self.store.clone();
+        let hub = self.hub.clone();
         let (open, active) = {
-            let tabs = store.read(cx).tabs(cx);
+            let tabs = hub.read(cx).tabs(cx);
             let open: Vec<String> = tabs
                 .items()
                 .iter()
@@ -377,7 +373,7 @@ impl Workspace {
         self.launch_panes.retain(|id, _| open.contains(id));
         for id in open {
             if !self.launch_panes.contains_key(&id) {
-                let pane = cx.new(|cx| LaunchOutputPane::new(id.clone(), store.clone(), cx));
+                let pane = cx.new(|cx| LaunchOutputPane::new(id.clone(), hub.clone(), cx));
                 // The tab's title and status come from the pane.
                 cx.observe(&pane, |_, _, cx| cx.notify()).detach();
                 self.launch_panes.insert(id.clone(), pane);
@@ -390,9 +386,9 @@ impl Workspace {
     /// One output pane per open command tab; only the active tab's keeps its
     /// output live.
     fn sync_command_panes(&mut self, cx: &mut Context<Self>) {
-        let store = self.store.clone();
+        let hub = self.hub.clone();
         let (open, active) = {
-            let tabs = store.read(cx).tabs(cx);
+            let tabs = hub.read(cx).tabs(cx);
             let open: Vec<_> = tabs
                 .items()
                 .iter()
@@ -417,9 +413,9 @@ impl Workspace {
                     tab.command.clone(),
                     tab.id.clone(),
                 );
-                let store = store.clone();
-                let pane = cx
-                    .new(|cx| CommandOutputPane::new(conversation_id, bash_id, command, store, cx));
+                let hub = hub.clone();
+                let pane =
+                    cx.new(|cx| CommandOutputPane::new(conversation_id, bash_id, command, hub, cx));
                 cx.observe(&pane, |_, _, cx| cx.notify()).detach();
                 self.command_panes.insert(tab.id.clone(), pane);
             }
@@ -431,7 +427,7 @@ impl Workspace {
     /// One pane per open request-preview tab; each shows the tab's snapshot.
     fn sync_preview_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let open: Vec<RequestPreviewTab> = self
-            .store
+            .hub
             .read(cx)
             .tabs(cx)
             .items()
@@ -446,8 +442,8 @@ impl Workspace {
         for tab in open {
             let id = tab.id();
             if !self.preview_panes.contains_key(&id) {
-                let store = self.store.clone();
-                let pane = cx.new(|cx| RequestPreviewPane::new(id.clone(), store, window, cx));
+                let hub = self.hub.clone();
+                let pane = cx.new(|cx| RequestPreviewPane::new(id.clone(), hub, window, cx));
                 cx.observe(&pane, |_, _, cx| cx.notify()).detach();
                 self.preview_panes.insert(id.clone(), pane);
             }
@@ -458,9 +454,9 @@ impl Workspace {
 
     /// One pane per open pull request tab; only the active tab's loads.
     fn sync_pr_panes(&mut self, cx: &mut Context<Self>) {
-        let store = self.store.clone();
+        let hub = self.hub.clone();
         let (project, open, active) = {
-            let s = store.read(cx);
+            let s = hub.read(cx);
             let open: Vec<_> = s
                 .tabs(cx)
                 .items()
@@ -486,8 +482,8 @@ impl Workspace {
         for pr in open {
             let id = pr.id();
             if !self.pr_panes.contains_key(&id) {
-                let (project, store) = (project.clone(), store.clone());
-                let pane = cx.new(|cx| PullRequestPane::new(pr.clone(), project, store, cx));
+                let (project, hub) = (project.clone(), hub.clone());
+                let pane = cx.new(|cx| PullRequestPane::new(pr.clone(), project, hub, cx));
                 cx.observe(&pane, |_, _, cx| cx.notify()).detach();
                 self.pr_panes.insert(id.clone(), pane);
             }
@@ -500,9 +496,9 @@ impl Workspace {
     /// (it may hold unsaved text) and goes with its tab; only the active
     /// tab's loads.
     fn sync_file_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let store = self.store.clone();
+        let hub = self.hub.clone();
         let (open, current, active) = {
-            let tabs = store.read(cx).tabs(cx);
+            let tabs = hub.read(cx).tabs(cx);
             let open: Vec<_> = tabs.all_files().cloned().collect();
             let current: Vec<String> = tabs.files().map(|f| f.id()).collect();
             let active = tabs.active_file().map(|f| f.id());
@@ -513,8 +509,8 @@ impl Workspace {
         for file in open {
             let id = file.id();
             if !self.file_panes.contains_key(&id) && current.contains(&id) {
-                let store = store.clone();
-                let pane = cx.new(|cx| FilePane::new(file.clone(), store, window, cx));
+                let hub = hub.clone();
+                let pane = cx.new(|cx| FilePane::new(file.clone(), hub, window, cx));
                 cx.observe(&pane, |_, _, cx| cx.notify()).detach();
                 self.file_pane_added(&pane, &file, cx);
                 self.file_panes.insert(id.clone(), pane);
@@ -526,7 +522,7 @@ impl Workspace {
             pane.update(cx, |pane, cx| pane.set_active(is_active, window, cx));
         }
         if was_empty {
-            let readout = store.read(cx).file_readout.clone();
+            let readout = hub.read(cx).file_readout.clone();
             if readout.read(cx).is_some() {
                 readout.update(cx, |readout, cx| {
                     *readout = None;
@@ -567,7 +563,7 @@ impl Workspace {
     /// The window is closing: allowed when no file has unsaved changes;
     /// otherwise the dialog asks first.
     fn allow_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let keys = self.store.read(cx).dirty_file_keys(cx);
+        let keys = self.hub.read(cx).dirty_file_keys(cx);
         if keys.is_empty() {
             return true;
         }
@@ -597,7 +593,7 @@ impl Workspace {
             let _ = this.update_in(cx, |this, window, cx| {
                 let remaining: Vec<TabKey> = keys
                     .iter()
-                    .filter(|k| this.store.read(cx).is_file_dirty(k, cx))
+                    .filter(|k| this.hub.read(cx).is_file_dirty(k, cx))
                     .cloned()
                     .collect();
                 if remaining.is_empty() {
@@ -671,7 +667,7 @@ impl Workspace {
             }
             let _ = this.update(cx, |this, cx| match failed {
                 None => this.finish_close(&keys, closing, cx),
-                Some(key) => this.store.update(cx, |s, cx| s.activate_tab(&key, cx)),
+                Some(key) => this.hub.update(cx, |s, cx| s.activate_tab(&key, cx)),
             });
         })
         .detach();
@@ -679,16 +675,16 @@ impl Workspace {
 
     fn finish_close(&mut self, keys: &[TabKey], closing: Closing, cx: &mut Context<Self>) {
         match closing {
-            Closing::Tabs => self.store.update(cx, |s, cx| s.close_tabs_now(keys, cx)),
+            Closing::Tabs => self.hub.update(cx, |s, cx| s.close_tabs_now(keys, cx)),
             Closing::Quit => cx.defer(|cx| cx.quit()),
         }
     }
 
     /// One pane per open git diff tab; only the active tab's loads.
     fn sync_diff_panes(&mut self, cx: &mut Context<Self>) {
-        let store = self.store.clone();
+        let hub = self.hub.clone();
         let (project, open, active) = {
-            let s = store.read(cx);
+            let s = hub.read(cx);
             let open: Vec<_> = s
                 .tabs(cx)
                 .items()
@@ -714,8 +710,8 @@ impl Workspace {
         for diff in open {
             let id = diff.id();
             if !self.diff_panes.contains_key(&id) {
-                let (project, store) = (project.clone(), store.clone());
-                let pane = cx.new(|cx| GitDiffPane::new(diff, project, store, cx));
+                let (project, hub) = (project.clone(), hub.clone());
+                let pane = cx.new(|cx| GitDiffPane::new(diff, project, hub, cx));
                 self.diff_panes.insert(id.clone(), pane);
             }
             let is_active = active.as_deref() == Some(id.as_str());
@@ -1099,15 +1095,15 @@ impl Workspace {
 
     fn tab_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
-        let store = self.store.read(cx);
-        let active = store.tabs(cx).active().cloned();
-        let tabs: Vec<CentreTab> = store
+        let hub = self.hub.read(cx);
+        let active = hub.tabs(cx).active().cloned();
+        let tabs: Vec<CentreTab> = hub
             .tabs(cx)
             .items()
             .iter()
             .map(|tab| match tab {
                 Tab::Conversation(id) => {
-                    let summary = store.summary(id, cx);
+                    let summary = hub.summary(id, cx);
                     CentreTab {
                         key: tab.key(),
                         title: summary
@@ -1115,7 +1111,7 @@ impl Workspace {
                             .unwrap_or_else(|| "Conversation".into())
                             .into(),
                         indicator: summary
-                            .map(|s| store.indicator(s, cx))
+                            .map(|s| hub.indicator(s, cx))
                             .unwrap_or(Indicator::Idle),
                         tooltip: None,
                         unsaved: false,
@@ -1128,7 +1124,7 @@ impl Workspace {
                     key: tab.key(),
                     title: DRAFT_TITLE.into(),
                     indicator: Indicator::Idle,
-                    tooltip: Some(draft_tooltip(store, draft, cx).into()),
+                    tooltip: Some(draft_tooltip(hub, draft, cx).into()),
                     unsaved: draft.has_text,
                     icon: None,
                     glyph: None,
@@ -1187,7 +1183,7 @@ impl Workspace {
                         }
                         .into(),
                     });
-                    let dirty = store.is_file_dirty(&tab.key(), cx);
+                    let dirty = hub.is_file_dirty(&tab.key(), cx);
                     CentreTab {
                         key: tab.key(),
                         title: file.file_name().to_string().into(),
@@ -1217,7 +1213,7 @@ impl Workspace {
                     toggle: None,
                 },
                 Tab::PullRequest(pr) => {
-                    let summary = store.prs.read(cx).pr(&pr.repo, pr.number);
+                    let summary = hub.prs.read(cx).pr(&pr.repo, pr.number);
                     CentreTab {
                         key: tab.key(),
                         title: summary
@@ -1331,8 +1327,8 @@ impl Workspace {
                 .border_color(line)
                 .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
                 .on_drop(cx.listener(|this, d: &DraggedTab, _, cx| {
-                    let end = this.store.read(cx).tabs(cx).items().len();
-                    this.store.update(cx, |s, cx| s.move_tab(&d.key, end, cx));
+                    let end = this.hub.read(cx).tabs(cx).items().len();
+                    this.hub.update(cx, |s, cx| s.move_tab(&d.key, end, cx));
                 })),
         );
         let arrow =
@@ -1459,7 +1455,7 @@ impl Workspace {
         };
         let preview = matches!(key, TabKey::File(_))
             && self
-                .store
+                .hub
                 .read(cx)
                 .tabs(cx)
                 .files()
@@ -1499,12 +1495,12 @@ impl Workspace {
             format!("Close {title}"),
             cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
-                this.store.update(cx, |s, cx| s.close_tab(&close_key, cx));
+                this.hub.update(cx, |s, cx| s.close_tab(&close_key, cx));
             }),
         )
         .when_some(tooltip, |el, text| el.tooltip(Tooltip::text(text)))
         .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
-            this.store.update(cx, |s, cx| {
+            this.hub.update(cx, |s, cx| {
                 s.activate_tab(&open_key, cx);
                 // A double click keeps a preview tab.
                 if e.click_count() >= 2 {
@@ -1541,7 +1537,7 @@ impl Workspace {
         .on_mouse_down(
             MouseButton::Middle,
             cx.listener(move |this, _, _, cx| {
-                this.store.update(cx, |s, cx| s.close_tab(&middle_key, cx));
+                this.hub.update(cx, |s, cx| s.close_tab(&middle_key, cx));
             }),
         )
         .on_drag(drag, move |d, _, _, cx| {
@@ -1552,7 +1548,7 @@ impl Workspace {
         })
         .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
         .on_drop(cx.listener(move |this, d: &DraggedTab, _, cx| {
-            this.store.update(cx, |s, cx| s.move_tab(&d.key, ix, cx));
+            this.hub.update(cx, |s, cx| s.move_tab(&d.key, ix, cx));
         }))
         .into_any_element()
     }
@@ -1566,7 +1562,7 @@ impl Workspace {
             return;
         }
         let file = self
-            .store
+            .hub
             .read(cx)
             .tabs(cx)
             .items()
@@ -1584,49 +1580,49 @@ impl Workspace {
         } else {
             DisplayMode::Rendered
         };
-        self.store
+        self.hub
             .update(cx, |s, cx| s.set_file_display(key, next, cx));
     }
 
     /// Opens a new draft in the selected project, focused.
     fn new_conversation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.store.update(cx, |s, cx| s.new_draft(None, cx));
+        self.hub.update(cx, |s, cx| s.new_draft(None, cx));
         window.focus(&self.composer.focus_handle(cx), cx);
     }
 
     fn centre(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
-        let store = self.store.read(cx);
-        let connected = store.is_connected(cx);
-        let no_tabs = store.tabs(cx).active().is_none();
-        let diagram = store.tabs(cx).active_diagram();
+        let hub = self.hub.read(cx);
+        let connected = hub.is_connected(cx);
+        let no_tabs = hub.tabs(cx).active().is_none();
+        let diagram = hub.tabs(cx).active_diagram();
         let on_diagram = diagram.is_some();
-        let launch = store
+        let launch = hub
             .tabs(cx)
             .active_launch_output()
             .and_then(|tab| self.launch_panes.get(&tab.id).cloned());
-        let on_launch = store.tabs(cx).active_launch_output().is_some();
-        let command = store
+        let on_launch = hub.tabs(cx).active_launch_output().is_some();
+        let command = hub
             .tabs(cx)
             .active_command()
             .and_then(|tab| self.command_panes.get(&tab.id).cloned());
-        let on_command = store.tabs(cx).active_command().is_some();
-        let git_diff = store
+        let on_command = hub.tabs(cx).active_command().is_some();
+        let git_diff = hub
             .tabs(cx)
             .active_git_diff()
             .and_then(|tab| self.diff_panes.get(&tab.id()).cloned());
-        let on_git_diff = store.tabs(cx).active_git_diff().is_some();
-        let file = store
+        let on_git_diff = hub.tabs(cx).active_git_diff().is_some();
+        let file = hub
             .tabs(cx)
             .active_file()
             .and_then(|tab| self.file_panes.get(&tab.id()).cloned());
-        let on_file = store.tabs(cx).active_file().is_some();
-        let on_compare = matches!(store.tabs(cx).active(), Some(TabKey::Compare(_)));
-        let compare = match store.tabs(cx).active() {
+        let on_file = hub.tabs(cx).active_file().is_some();
+        let on_compare = matches!(hub.tabs(cx).active(), Some(TabKey::Compare(_)));
+        let compare = match hub.tabs(cx).active() {
             Some(key @ TabKey::Compare(_)) => self.links.compare_panes.get(key.id()).cloned(),
             _ => None,
         };
-        let pull_request = store
+        let pull_request = hub
             .tabs(cx)
             .active_pull_request()
             .and_then(|(repo, number)| {
@@ -1634,12 +1630,12 @@ impl Workspace {
                     .get(&crate::tabs::PullRequestTab { repo, number }.id())
                     .cloned()
             });
-        let on_pull_request = store.tabs(cx).active_pull_request().is_some();
-        let preview = store
+        let on_pull_request = hub.tabs(cx).active_pull_request().is_some();
+        let preview = hub
             .tabs(cx)
             .active_request_preview()
             .and_then(|tab| self.preview_panes.get(&tab.id()).cloned());
-        let on_preview = store.tabs(cx).active_request_preview().is_some();
+        let on_preview = hub.tabs(cx).active_request_preview().is_some();
         let content = if let Some(pane) = file {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if on_file {
@@ -1670,14 +1666,14 @@ impl Workspace {
                     .in_tab(),
                 )
                 .into_any_element()
-        } else if connected && (no_tabs || store.tabs(cx).active_draft().is_some()) {
+        } else if connected && (no_tabs || hub.tabs(cx).active_draft().is_some()) {
             div()
                 .flex_1()
                 .min_h_0()
                 .child(cached_fill(self.launchpad.clone(), window))
                 .into_any_element()
         } else {
-            match store
+            match hub
                 .viewed_conversation(cx)
                 .and_then(|id| self.thread_views.get(id))
             {
@@ -1789,15 +1785,15 @@ impl Workspace {
             }
             MenuKind::CentreTab(key) => tab_menu::entries(self, &key, position, cx)?,
             MenuKind::Project(project_id) => {
-                let store = self.store.read(cx);
-                let directory = store.project(&project_id, cx)?.directory.clone();
-                let label = crate::projects::short_label(&directory, store.index.read(cx).home());
+                let hub = self.hub.read(cx);
+                let directory = hub.project(&project_id, cx)?.directory.clone();
+                let label = crate::projects::short_label(&directory, hub.index.read(cx).home());
                 let select = {
-                    let store = self.store.clone();
+                    let hub = self.hub.clone();
                     let id = project_id.clone();
                     let composer = self.composer.clone();
                     move |window: &mut Window, cx: &mut App| {
-                        store.update(cx, |s, cx| {
+                        hub.update(cx, |s, cx| {
                             s.select_project(id.clone(), cx);
                             s.new_draft(None, cx);
                         });
@@ -1805,10 +1801,10 @@ impl Workspace {
                     }
                 };
                 let remove = {
-                    let store = self.store.clone();
+                    let hub = self.hub.clone();
                     let id = project_id.clone();
                     move |window: &mut Window, cx: &mut App| {
-                        let store = store.clone();
+                        let hub = hub.clone();
                         let id = id.clone();
                         ConfirmDialog::open(
                             Confirm {
@@ -1823,7 +1819,7 @@ impl Workspace {
                                 destructive: true,
                             },
                             move |_, cx| {
-                                store.update(cx, |s, cx| s.delete_project(id.clone(), cx))
+                                hub.update(cx, |s, cx| s.delete_project(id.clone(), cx))
                             },
                             window,
                             cx,
@@ -1925,8 +1921,8 @@ struct TabToggle {
     label: SharedString,
 }
 
-fn draft_tooltip(store: &Store, draft: &DraftTab, cx: &App) -> String {
-    let project = store
+fn draft_tooltip(hub: &Hub, draft: &DraftTab, cx: &App) -> String {
+    let project = hub
         .project(&draft.project_id, cx)
         .map(|p| p.name.as_str())
         .unwrap_or("Unknown project");
@@ -1961,7 +1957,7 @@ impl Render for Workspace {
         let dragging_panel = self.dragging_panel;
         let menu = self.menu_overlay(cx);
         let (health, ever_connected) = {
-            let connection = self.store.read(cx).connection.read(cx);
+            let connection = self.hub.read(cx).connection.read(cx);
             (connection.health(), connection.ever_connected())
         };
         // Until the first connection the workspace has nothing to show.
@@ -1986,7 +1982,7 @@ impl Render for Workspace {
                 window.focus(&this.composer.focus_handle(cx), cx);
             }))
             .on_action(cx.listener(|this, _: &CloseTab, _, cx| {
-                this.store.update(cx, |s, cx| s.close_active_tab(cx));
+                this.hub.update(cx, |s, cx| s.close_active_tab(cx));
             }))
             .on_action(
                 cx.listener(|this, _: &CloseOtherTabs, _, cx| this.close_other_active_tabs(cx)),
@@ -2044,7 +2040,7 @@ impl Render for Workspace {
                 window,
             ));
         let root = if startup {
-            root.child(backend_status(&self.store, &health, Placement::Startup, cx))
+            root.child(backend_status(&self.hub, &health, Placement::Startup, cx))
         } else {
             root.child(
                 h_flex()
@@ -2061,7 +2057,7 @@ impl Render for Workspace {
                     })
                     .children(self.drawer(dragging_panel, window, cx))
                     .when(!health.is_ready(), |el| {
-                        el.child(backend_status(&self.store, &health, Placement::Overlay, cx))
+                        el.child(backend_status(&self.hub, &health, Placement::Overlay, cx))
                     }),
             )
             .child(cached_view(

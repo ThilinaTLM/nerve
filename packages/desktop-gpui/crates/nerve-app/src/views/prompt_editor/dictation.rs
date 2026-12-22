@@ -210,7 +210,7 @@ impl PromptEditor {
                 return;
             }
         };
-        let daemon = self.store.read(cx).daemon.clone();
+        let daemon = self.hub.read(cx).daemon.clone();
         let job = cx.background_executor().spawn(async move {
             nerve_client::transcribe(&daemon, recording.wav, recording.duration)
         });

@@ -30,7 +30,7 @@ pub(super) struct Links {
 impl Workspace {
     /// Reads file statuses again whenever Git reports a change.
     pub(super) fn watch_links(&mut self, cx: &mut Context<Self>) {
-        let git = self.store.read(cx).git.clone();
+        let git = self.hub.read(cx).git.clone();
         cx.subscribe(&git, |this, _, _: &GitEvent, cx| this.refresh_changes(cx))
             .detach();
     }
@@ -46,11 +46,11 @@ impl Workspace {
         cx.subscribe(pane, move |this, _, event: &FileEvent, cx| match event {
             FileEvent::CompareRequested => {
                 let compare = CompareTab::new(&file);
-                this.store.update(cx, |s, cx| s.open_compare(compare, cx));
+                this.hub.update(cx, |s, cx| s.open_compare(compare, cx));
             }
             FileEvent::ChangesRequested => {
                 if let Some(diff) = this.links.changes.get(&file.id()).cloned() {
-                    this.store.update(cx, |s, cx| s.open_git_diff(diff, cx));
+                    this.hub.update(cx, |s, cx| s.open_git_diff(diff, cx));
                 }
             }
         })
@@ -61,11 +61,11 @@ impl Workspace {
     /// Which open files of the selected project have Git changes.
     fn refresh_changes(&mut self, cx: &mut Context<Self>) {
         let (project, workbench, repos, files) = {
-            let store = self.store.read(cx);
-            let Some(project) = store.selected_project(cx).map(str::to_string) else {
+            let hub = self.hub.read(cx);
+            let Some(project) = hub.selected_project(cx).map(str::to_string) else {
                 return;
             };
-            let repos: Vec<String> = store
+            let repos: Vec<String> = hub
                 .git
                 .read(cx)
                 .snapshot()
@@ -77,8 +77,8 @@ impl Workspace {
                         .collect()
                 })
                 .unwrap_or_default();
-            let files: Vec<FileTab> = store.tabs(cx).files().cloned().collect();
-            (project, store.workbench.clone(), repos, files)
+            let files: Vec<FileTab> = hub.tabs(cx).files().cloned().collect();
+            (project, hub.workbench.clone(), repos, files)
         };
         if files.is_empty() {
             return;
@@ -128,7 +128,7 @@ impl Workspace {
     /// comparison whose file tab is gone closes.
     pub(super) fn sync_compare_panes(&mut self, cx: &mut Context<Self>) {
         let (open, active) = {
-            let tabs = self.store.read(cx).tabs(cx);
+            let tabs = self.hub.read(cx).tabs(cx);
             let open: Vec<CompareTab> = tabs
                 .items()
                 .iter()
@@ -149,12 +149,12 @@ impl Workspace {
             let id = compare.id();
             if !self.links.compare_panes.contains_key(&id) {
                 let Some(file) = self.file_panes.get(&compare.file_id()).cloned() else {
-                    let (store, key) = (self.store.clone(), TabKey::Compare(id));
-                    cx.defer(move |cx| store.update(cx, |s, cx| s.close_tab(&key, cx)));
+                    let (hub, key) = (self.hub.clone(), TabKey::Compare(id));
+                    cx.defer(move |cx| hub.update(cx, |s, cx| s.close_tab(&key, cx)));
                     continue;
                 };
-                let store = self.store.clone();
-                let pane = cx.new(|cx| ComparePane::new(compare, file, store, cx));
+                let hub = self.hub.clone();
+                let pane = cx.new(|cx| ComparePane::new(compare, file, hub, cx));
                 self.links.compare_panes.insert(id.clone(), pane);
             }
             let is_active = active.as_deref() == Some(id.as_str());

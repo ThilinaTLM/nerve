@@ -27,20 +27,20 @@ use super::remote::{
 };
 use super::repos::{Group, taken_folders};
 use crate::git::GitRepo;
+use crate::hub::Hub;
 use crate::notifications::Level;
-use crate::store::Store;
 
 /// Most stashes listed.
 const LIMIT: usize = 100;
 
-fn notify(store: &Entity<Store>, title: &str, detail: String, cx: &mut App) {
-    store.update(cx, |s, cx| s.notify(Level::Error, title, detail, cx));
+fn notify(hub: &Entity<Hub>, title: &str, detail: String, cx: &mut App) {
+    hub.update(cx, |s, cx| s.notify(Level::Error, title, detail, cx));
 }
 
 // ---------- stashes ----------
 
 pub struct StashDialog {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     project: String,
     repo: String,
     name: String,
@@ -54,7 +54,7 @@ pub struct StashDialog {
 
 impl StashDialog {
     pub fn open(
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         project: String,
         repo: &GitRepo,
         stashes: Vec<Stash>,
@@ -64,7 +64,7 @@ impl StashDialog {
         let name = repo.name.clone();
         let path = repo.relative_path.clone();
         let dialog = cx.new(|cx| Self {
-            store,
+            hub,
             project,
             repo: path,
             name,
@@ -90,8 +90,8 @@ impl StashDialog {
             project_id: self.project.clone(),
             repo: self.repo.clone(),
         };
-        let client = self.store.read(cx).workbench.clone();
-        let store = self.store.clone();
+        let client = self.hub.read(cx).workbench.clone();
+        let hub = self.hub.clone();
         let (project, repo) = (self.project.clone(), self.repo.clone());
         cx.spawn(async move |this, cx| {
             let result = if drop {
@@ -109,7 +109,7 @@ impl StashDialog {
             let _ = this.update(cx, |this, cx| {
                 if let Some(detail) = failure {
                     notify(
-                        &store,
+                        &hub,
                         if drop {
                             "Could not drop the stash"
                         } else {
@@ -271,7 +271,7 @@ impl Render for StashDialog {
 // ---------- new worktree ----------
 
 pub struct WorktreeCreateDialog {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     project: String,
     group: Group,
     multi_repo: bool,
@@ -285,7 +285,7 @@ pub struct WorktreeCreateDialog {
 
 impl WorktreeCreateDialog {
     pub fn open(
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         project: String,
         group: Group,
         multi_repo: bool,
@@ -317,7 +317,7 @@ impl WorktreeCreateDialog {
                 ),
             ];
             Self {
-                store,
+                hub,
                 project,
                 group,
                 multi_repo,
@@ -372,15 +372,15 @@ impl WorktreeCreateDialog {
             project_id: self.project.clone(),
             repo: self.group.primary().relative_path.clone(),
         };
-        let client = self.store.read(cx).workbench.clone();
-        let store = self.store.clone();
+        let client = self.hub.read(cx).workbench.clone();
+        let hub = self.hub.clone();
         cx.spawn_in(window, async move |this, cx| {
             let result = client.request::<GitWorktreeCreate>(&params).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy = false;
                 match result {
                     Ok(_) => ModalLayer::close(window, cx),
-                    Err(e) => notify(&store, "Could not create the worktree", message(&e), cx),
+                    Err(e) => notify(&hub, "Could not create the worktree", message(&e), cx),
                 }
                 cx.notify();
             });
@@ -435,7 +435,7 @@ impl Render for WorktreeCreateDialog {
 // ---------- remove worktree ----------
 
 pub struct WorktreeRemoveDialog {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     project: String,
     target: GitRepo,
     delete_branch: bool,
@@ -445,14 +445,14 @@ pub struct WorktreeRemoveDialog {
 
 impl WorktreeRemoveDialog {
     pub fn open(
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         project: String,
         target: GitRepo,
         window: &mut Window,
         cx: &mut App,
     ) {
         let dialog = cx.new(|cx| Self {
-            store,
+            hub,
             project,
             target,
             delete_branch: false,
@@ -482,15 +482,15 @@ impl WorktreeRemoveDialog {
             project_id: self.project.clone(),
             repo: self.target.relative_path.clone(),
         };
-        let client = self.store.read(cx).workbench.clone();
-        let store = self.store.clone();
+        let client = self.hub.read(cx).workbench.clone();
+        let hub = self.hub.clone();
         cx.spawn_in(window, async move |this, cx| {
             let result = client.request::<GitWorktreeRemove>(&params).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy = false;
                 match result {
                     Ok(_) => ModalLayer::close(window, cx),
-                    Err(e) => notify(&store, "Could not remove the worktree", message(&e), cx),
+                    Err(e) => notify(&hub, "Could not remove the worktree", message(&e), cx),
                 }
                 cx.notify();
             });

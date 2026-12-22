@@ -32,10 +32,10 @@ use nerve_ui::components::{
 use nerve_ui::prelude::*;
 use serde_json::json;
 
+use crate::hub::{Hub, HubEvent};
 use crate::launches::LaunchModel;
 use crate::launches::projection::run_time_label;
 use crate::launches::types::{LaunchRecord, LaunchStatus};
-use crate::store::{Store, StoreEvent};
 use crate::tabs::TabKey;
 use crate::views::log_view::{LogSource, LogView, LogWindow};
 
@@ -61,7 +61,7 @@ pub struct TabFacts {
 
 pub struct LaunchOutputPane {
     entry: String,
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     launches: Entity<LaunchModel>,
     workbench: Client,
     /// The tab is the active one: its output is kept live.
@@ -79,18 +79,16 @@ pub struct LaunchOutputPane {
 }
 
 impl LaunchOutputPane {
-    pub fn new(entry: String, store: Entity<Store>, cx: &mut Context<Self>) -> Self {
+    pub fn new(entry: String, hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
         let (launches, workbench) = {
-            let s = store.read(cx);
+            let s = hub.read(cx);
             (s.launches.clone(), s.workbench.clone())
         };
         let subscriptions = vec![
             cx.observe(&launches, |this, _, cx| this.sync(cx)),
-            cx.observe(&store.read(cx).open.clone(), |this, _, cx| this.sync(cx)),
-            cx.subscribe(&store, |this, _, event: &StoreEvent, cx| match event {
-                StoreEvent::WorkbenchNotice { event_type, data }
-                    if event_type == "launch.output" =>
-                {
+            cx.observe(&hub.read(cx).open.clone(), |this, _, cx| this.sync(cx)),
+            cx.subscribe(&hub, |this, _, event: &HubEvent, cx| match event {
+                HubEvent::WorkbenchNotice { event_type, data } if event_type == "launch.output" => {
                     let id = data["launchId"].as_str();
                     if let Some(shown) = this
                         .shown
@@ -101,7 +99,7 @@ impl LaunchOutputPane {
                     }
                 }
                 // Events may have been missed meanwhile.
-                StoreEvent::WorkbenchConnected => {
+                HubEvent::WorkbenchConnected => {
                     if let Some(shown) = &this.shown {
                         shown.logs.update(cx, |logs, cx| logs.refresh(cx));
                     }
@@ -111,7 +109,7 @@ impl LaunchOutputPane {
         ];
         let mut pane = Self {
             entry,
-            store,
+            hub,
             launches,
             workbench,
             active: false,
@@ -178,7 +176,7 @@ impl LaunchOutputPane {
     /// its own output window, and closes the tab when the entry is gone.
     fn sync(&mut self, cx: &mut Context<Self>) {
         let selected = self
-            .store
+            .hub
             .read(cx)
             .tabs(cx)
             .launch_output(&self.entry)
@@ -187,8 +185,8 @@ impl LaunchOutputPane {
         let run = entry::shown_run(model.launches(), &self.entry, selected.as_deref()).cloned();
         if run.is_none() && !model.launches().is_empty() {
             // Runs are known and none belongs to the entry: it was removed.
-            let (store, key) = (self.store.clone(), TabKey::LaunchOutput(self.entry.clone()));
-            cx.defer(move |cx| store.update(cx, |s, cx| s.close_tab(&key, cx)));
+            let (hub, key) = (self.hub.clone(), TabKey::LaunchOutput(self.entry.clone()));
+            cx.defer(move |cx| hub.update(cx, |s, cx| s.close_tab(&key, cx)));
         }
         match (run, &mut self.shown) {
             (Some(run), Some(shown)) if shown.run.id == run.id => {
@@ -261,7 +259,7 @@ impl LaunchOutputPane {
 
     fn select_run(&mut self, run_id: &str, cx: &mut Context<Self>) {
         let (entry, run_id) = (self.entry.clone(), run_id.to_string());
-        self.store
+        self.hub
             .update(cx, |s, cx| s.show_launch_run(&entry, &run_id, cx));
     }
 

@@ -270,11 +270,11 @@ impl Composer {
     ) -> Option<AnyElement> {
         let target = self.target.clone()?;
         let id = self.conversation_id().map(str::to_string);
-        let store = self.store.read(cx);
-        let connected = store.is_connected(cx);
+        let hub = self.hub.read(cx);
+        let connected = hub.is_connected(cx);
         let context: Option<ContextTokens> = id
             .as_deref()
-            .and_then(|id| store.conversation(id, cx))
+            .and_then(|id| hub.conversation(id, cx))
             .and_then(|t| t.read(cx).context.clone());
         let state = self.state.read(cx);
         let view = state.view(&target);
@@ -299,10 +299,10 @@ impl Composer {
         });
         let usage = id.as_deref().and_then(|id| state.usage(id)).cloned();
         let compacting = self.compacting(cx);
-        let busy = self.store.read(cx).is_busy(cx);
+        let busy = self.hub.read(cx).is_busy(cx);
         let project_id = self.project_id(cx);
-        let project = project_id.as_deref().and_then(|pid| store.project(pid, cx));
-        let status = store
+        let project = project_id.as_deref().and_then(|pid| hub.project(pid, cx));
+        let status = hub
             .connection
             .read(cx)
             .status()
@@ -601,7 +601,7 @@ impl Composer {
                     .disabled(compact_disabled)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if let Some(id) = this.conversation_id().map(str::to_string) {
-                            this.store.update(cx, |s, cx| s.compact(id, cx));
+                            this.hub.update(cx, |s, cx| s.compact(id, cx));
                         }
                         this.close_panel(window, cx);
                     })),
@@ -675,7 +675,7 @@ impl Composer {
                 }
             }
         };
-        let client = self.store.read(cx).client();
+        let client = self.hub.read(cx).client();
         let generation = self.preview_generation;
         self.preview_busy = Some(section);
         cx.notify();
@@ -691,8 +691,8 @@ impl Composer {
                 match result {
                     Ok(value) => {
                         let tab = request_preview_tab(source_id, project_id, section, &value);
-                        this.store
-                            .update(cx, |store, cx| store.open_request_preview(tab, cx));
+                        this.hub
+                            .update(cx, |hub, cx| hub.open_request_preview(tab, cx));
                         cx.notify();
                     }
                     Err(e) => {

@@ -11,7 +11,7 @@ use gpui::{
 use nerve_ui::prelude::*;
 
 use crate::backend::Health;
-use crate::store::Store;
+use crate::hub::Hub;
 
 /// Where the card shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -24,13 +24,13 @@ pub enum Placement {
 
 /// The startup screen or the overlay for `health` (never [`Health::Ready`]).
 pub fn backend_status(
-    store: &Entity<Store>,
+    hub: &Entity<Hub>,
     health: &Health,
     placement: Placement,
     cx: &mut App,
 ) -> AnyElement {
     let c = cx.theme().colors.clone();
-    let card = card(store, health, placement, cx);
+    let card = card(hub, health, placement, cx);
     match placement {
         Placement::Startup => div()
             .id("backend-startup")
@@ -63,7 +63,7 @@ pub fn backend_status(
     }
 }
 
-fn card(store: &Entity<Store>, health: &Health, placement: Placement, cx: &mut App) -> AnyElement {
+fn card(hub: &Entity<Hub>, health: &Health, placement: Placement, cx: &mut App) -> AnyElement {
     let c = cx.theme().colors.clone();
     let failed = matches!(health, Health::Failed { .. });
     let mark = if placement == Placement::Startup {
@@ -132,25 +132,25 @@ fn card(store: &Entity<Store>, health: &Health, placement: Placement, cx: &mut A
                     .child(div().h_full().w(relative(p)).bg(c.text.accent)),
             )
         })
-        .when(failed, |el| el.child(failure_actions(store, health, cx)))
+        .when(failed, |el| el.child(failure_actions(hub, health, cx)))
         .into_any_element()
 }
 
-fn failure_actions(store: &Entity<Store>, health: &Health, cx: &App) -> AnyElement {
+fn failure_actions(hub: &Entity<Hub>, health: &Health, cx: &App) -> AnyElement {
     let Health::Failed { report, retry, .. } = health else {
         return div().into_any_element();
     };
-    let logs = store.read(cx).daemon.home.join("logs");
+    let logs = hub.read(cx).daemon.home.join("logs");
     h_flex()
         .gap_2()
         .pt_1()
         .when_some(*retry, |el, retry| {
-            let store = store.clone();
+            let hub = hub.clone();
             el.child(
                 Button::new("backend-retry", "Retry")
                     .icon(IconName::RotateCcw)
                     .style(ButtonStyle::Filled)
-                    .on_click(move |_, _, cx| store.update(cx, |s, cx| s.retry(retry, cx))),
+                    .on_click(move |_, _, cx| hub.update(cx, |s, cx| s.retry(retry, cx))),
             )
         })
         .when_some(report.clone(), |el, report| {

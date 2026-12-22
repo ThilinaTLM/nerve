@@ -89,7 +89,7 @@ impl Workspace {
                 .header_actions(move |_, cx| {
                     let n = count
                         .upgrade()
-                        .map(|w| w.read(cx).store.read(cx).index.read(cx).items(cx).len())
+                        .map(|w| w.read(cx).hub.read(cx).index.read(cx).items(cx).len())
                         .unwrap_or(0);
                     div()
                         .pr_1p5()
@@ -133,7 +133,7 @@ impl Workspace {
         match event {
             PickerEvent::Confirm(id) => {
                 let id = id.to_string();
-                self.store
+                self.hub
                     .update(cx, |s, cx| match id.strip_prefix(OPEN_PATH) {
                         Some(path) => s.open_folder(path.to_string(), cx),
                         None => s.select_project(id, cx),
@@ -172,13 +172,13 @@ impl Workspace {
     /// The picker's rows: an "Open <path>" row for a typed path, then every
     /// project with its activity, or its path when quiet.
     pub(super) fn refresh_project_sections(&mut self, cx: &mut Context<Self>) {
-        let store = self.store.read(cx);
-        let home = store.index.read(cx).home().map(str::to_string);
-        let selected = store
+        let hub = self.hub.read(cx);
+        let home = hub.index.read(cx).home().map(str::to_string);
+        let selected = hub
             .selected_project(cx)
-            .and_then(|id| store.project(id, cx))
+            .and_then(|id| hub.project(id, cx))
             .map(|p| project_key(&p.directory));
-        let rows: Vec<PickerItem> = store
+        let rows: Vec<PickerItem> = hub
             .index
             .read(cx)
             .items(cx)
@@ -235,12 +235,12 @@ impl Workspace {
             multiple: false,
             prompt: Some("Open folder".into()),
         });
-        let store = self.store.clone();
+        let hub = self.hub.clone();
         cx.spawn(async move |_, cx| {
             let picked: Option<PathBuf> = match paths.await {
                 Ok(Ok(Some(paths))) => paths.into_iter().next(),
                 Ok(Err(e)) => {
-                    store.update(cx, |s, cx| {
+                    hub.update(cx, |s, cx| {
                         s.fail(format!("Could not open the folder dialog: {e}"), cx);
                     });
                     None
@@ -248,7 +248,7 @@ impl Workspace {
                 _ => None,
             };
             if let Some(path) = picked {
-                store.update(cx, |s, cx| {
+                hub.update(cx, |s, cx| {
                     s.open_folder(path.to_string_lossy().into_owned(), cx)
                 });
             }
@@ -261,14 +261,14 @@ impl Workspace {
     pub(super) fn title_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let corners = FrameGeometry::of(window).content_radius();
         let c = cx.theme().colors.clone();
-        let store = self.store.read(cx);
-        let items = store.index.read(cx).items(cx);
-        let active_key = store
+        let hub = self.hub.read(cx);
+        let items = hub.index.read(cx).items(cx);
+        let active_key = hub
             .selected_project(cx)
-            .and_then(|id| store.project(id, cx))
+            .and_then(|id| hub.project(id, cx))
             .map(|p| project_key(&p.directory));
         let quick = quick_items(&items, active_key.as_deref(), quick_limit(window));
-        let slot = dev_slot(&store.daemon.home);
+        let slot = dev_slot(&hub.daemon.home);
         let controls = Controls::of(window, cx);
 
         let mark = div()
@@ -440,7 +440,7 @@ impl Workspace {
             )
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 let id = id.clone();
-                this.store.update(cx, |s, cx| s.select_project(id, cx));
+                this.hub.update(cx, |s, cx| s.select_project(id, cx));
             }))
             .on_mouse_down(
                 MouseButton::Right,

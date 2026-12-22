@@ -16,8 +16,8 @@ use nerve_client::contracts::{
     GitWorkspaceWatchClearParams, GitWorkspaceWatchSyncParams,
 };
 
+use crate::hub::{Hub, HubEvent};
 use crate::project_index::ProjectIndex;
-use crate::store::{Store, StoreEvent};
 
 /// One repository's summary in the snapshot.
 pub use nerve_client::contracts::GitWorkspaceSnapshotGetResultSummariesItem as GitRepo;
@@ -40,10 +40,10 @@ pub struct GitWorkspace {
 }
 
 impl GitWorkspace {
-    /// Follows `store`: its selected project, workbench (re)connects and
+    /// Follows `hub`: its selected project, workbench (re)connects and
     /// notices.
     pub fn new(
-        store: &Entity<Store>,
+        hub: &Entity<Hub>,
         index: &Entity<ProjectIndex>,
         workbench: Client,
         cx: &mut Context<Self>,
@@ -53,13 +53,13 @@ impl GitWorkspace {
             this.sync(project, false, cx);
         })
         .detach();
-        cx.subscribe(store, |this, store, event, cx| match event {
-            StoreEvent::WorkbenchConnected => {
+        cx.subscribe(hub, |this, hub, event, cx| match event {
+            HubEvent::WorkbenchConnected => {
                 // Watches belong to the workbench session: declare them again.
-                let project = store.read(cx).selected_project(cx).map(str::to_string);
+                let project = hub.read(cx).selected_project(cx).map(str::to_string);
                 this.sync(project, true, cx);
             }
-            StoreEvent::WorkbenchNotice { event_type, data }
+            HubEvent::WorkbenchNotice { event_type, data }
                 if event_type == "git.workspace.changed" =>
             {
                 this.changed(data, cx)

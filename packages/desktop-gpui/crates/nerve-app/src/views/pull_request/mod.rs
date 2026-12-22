@@ -37,8 +37,8 @@ use serde_json::json;
 use crate::diff_view::{DiffContent, DiffInput, DiffState, DiffView, DiffViewEvent};
 use crate::github::merge::Method;
 use crate::github::{PrEvent, PrModel};
+use crate::hub::Hub;
 use crate::markdown::MarkdownDoc;
-use crate::store::Store;
 use crate::tabs::PullRequestTab;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -99,7 +99,7 @@ impl<T> Section<T> {
 pub struct PullRequestPane {
     tab: PullRequestTab,
     project: String,
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     model: Entity<PrModel>,
     active: bool,
     started: bool,
@@ -129,10 +129,10 @@ impl PullRequestPane {
     pub fn new(
         tab: PullRequestTab,
         project: String,
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let model = store.read(cx).prs.clone();
+        let model = hub.read(cx).prs.clone();
         let diff_view = cx.new(|cx| DiffView::new("pr-file-diff", cx));
         let subscriptions = vec![
             cx.observe(&model, |this, _, cx| {
@@ -164,7 +164,7 @@ impl PullRequestPane {
         Self {
             tab,
             project,
-            store,
+            hub,
             model,
             active: false,
             started: false,
@@ -223,7 +223,7 @@ impl PullRequestPane {
         O::Result: 'static,
     {
         let params = self.params();
-        let workbench = self.store.read(cx).workbench.clone();
+        let workbench = self.hub.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
             let result = workbench.request::<O>(&params).await.map_err(|e| {
                 log::warn!("{}: {e}", O::METHOD);
@@ -401,7 +401,7 @@ impl PullRequestPane {
             .entry(path.to_string())
             .or_default()
             .begin(silent);
-        let workbench = self.store.read(cx).workbench.clone();
+        let workbench = self.hub.read(cx).workbench.clone();
         let path = path.to_string();
         self.sync_diff(cx);
         cx.spawn(async move |this, cx| {

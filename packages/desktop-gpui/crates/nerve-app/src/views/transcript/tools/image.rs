@@ -14,7 +14,7 @@ use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
 use super::skeleton::image_frame;
-use crate::store::DaemonAccess;
+use crate::hub::DaemonAccess;
 
 /// Largest image box in a card (`max-h-60 max-w-80`).
 const MAX_HEIGHT: gpui::Rems = rems(15.);

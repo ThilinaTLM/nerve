@@ -4,7 +4,7 @@
 //! `GitBranchSelector.svelte` and `GitBranchPopover.svelte`.
 //!
 //! ```ignore
-//! let picker = cx.new(|cx| BranchPicker::new(store.clone(), ".".into(), window, cx));
+//! let picker = cx.new(|cx| BranchPicker::new(hub.clone(), ".".into(), window, cx));
 //! cx.subscribe(&picker, |this, _, event: &BranchPickerEvent, cx| match event {
 //!     BranchPickerEvent::OpenPullRequest(number) => this.open_pull_request(*number, cx),
 //!     BranchPickerEvent::RefreshPullRequests => this.reload_pull_requests(cx),
@@ -29,8 +29,8 @@ use nerve_ui::prelude::*;
 use super::branch_dialog::{BranchDialog, DialogView};
 use super::branch_model::{BranchRow, PrHeads, group_branches, split_branch_name};
 use super::branches::{Branches, BranchesEvent};
+use crate::hub::Hub;
 use crate::relative_time::now_ms;
-use crate::store::Store;
 
 /// What the owner reacts to. Switching, creating and deleting also reach the
 /// shared git snapshot through the workspace watch.
@@ -52,7 +52,7 @@ pub enum BranchPickerEvent {
 impl EventEmitter<BranchPickerEvent> for BranchPicker {}
 
 pub struct BranchPicker {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     branches: Entity<Branches>,
     picker: Entity<Picker>,
     repo_ref: String,
@@ -68,13 +68,13 @@ impl BranchPicker {
     /// A picker for the repository at `repo_ref` (its path relative to the
     /// project, `.` for the project root) of the selected project.
     pub fn new(
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         repo_ref: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let (git, project_id) = {
-            let s = store.read(cx);
+            let s = hub.read(cx);
             (
                 s.git.clone(),
                 s.selected_project(cx)
@@ -83,7 +83,7 @@ impl BranchPicker {
             )
         };
         let branches =
-            cx.new(|_| Branches::new(store.clone(), git.clone(), project_id, repo_ref.clone()));
+            cx.new(|_| Branches::new(hub.clone(), git.clone(), project_id, repo_ref.clone()));
         let enabled = Rc::new(Cell::new(true));
         let this = cx.entity().downgrade();
         let picker = cx.new(|cx| {
@@ -156,7 +156,7 @@ impl BranchPicker {
             }),
         ];
         let mut this = Self {
-            store,
+            hub,
             branches,
             picker,
             repo_ref,
@@ -178,7 +178,7 @@ impl BranchPicker {
     /// Points the picker at another worktree (or project).
     pub fn set_repo(&mut self, repo_ref: &str, cx: &mut Context<Self>) {
         let project = self
-            .store
+            .hub
             .read(cx)
             .selected_project(cx)
             .map(str::to_string)

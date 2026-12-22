@@ -16,7 +16,7 @@ use std::collections::HashMap;
 
 use super::branch_model::{GitBranch, PrHeads, checked_out_elsewhere};
 use crate::git::{GitRepo, GitWorkspace};
-use crate::store::Store;
+use crate::hub::Hub;
 
 pub enum BranchesEvent {
     Switched,
@@ -36,7 +36,7 @@ pub enum BranchesEvent {
 impl EventEmitter<BranchesEvent> for Branches {}
 
 pub struct Branches {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     git: Entity<GitWorkspace>,
     project_id: String,
     /// The repository's path relative to the project.
@@ -55,13 +55,13 @@ pub struct Branches {
 
 impl Branches {
     pub fn new(
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         git: Entity<GitWorkspace>,
         project_id: String,
         repo: String,
     ) -> Self {
         Self {
-            store,
+            hub,
             git,
             project_id,
             repo,
@@ -163,7 +163,7 @@ impl Branches {
         self.requested = true;
         self.loading = true;
         cx.notify();
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         let params = GitBranchesListParams {
             project_id: self.project_id.clone(),
             repo: self.repo.clone(),
@@ -189,7 +189,7 @@ impl Branches {
         let name = branch.name.clone();
         self.switching = Some(name.clone());
         cx.notify();
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         let params = GitBranchSwitchParams {
             name: name.clone(),
             project_id: self.project_id.clone(),
@@ -218,7 +218,7 @@ impl Branches {
         }
         self.creating = true;
         cx.notify();
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         let params = GitBranchCreateParams {
             name: name.clone(),
             project_id: self.project_id.clone(),
@@ -247,7 +247,7 @@ impl Branches {
         let name = branch.name.clone();
         self.deleting = Some(name.clone());
         cx.notify();
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         let params = GitBranchDeleteParams {
             name: name.clone(),
             project_id: self.project_id.clone(),

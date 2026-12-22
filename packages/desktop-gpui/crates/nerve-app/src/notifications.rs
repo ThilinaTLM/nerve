@@ -105,7 +105,7 @@ impl NotificationItem {
 }
 
 /// How severe a local notice is. `Warning` and `Info` are for the surfaces
-/// that migrate to `Store::notify`.
+/// that migrate to `Hub::notify`.
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
@@ -114,7 +114,7 @@ pub enum Level {
     Info,
 }
 
-/// A notice raised by the client itself (see `Store::notify`): transient,
+/// A notice raised by the client itself (see `Hub::notify`): transient,
 /// never persisted.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocalNotice {

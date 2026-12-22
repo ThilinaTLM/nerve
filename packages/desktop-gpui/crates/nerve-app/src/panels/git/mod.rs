@@ -56,11 +56,11 @@ use crate::git::{GitEvent, GitRepo, GitWorkspace};
 use crate::git_ui::BranchPicker;
 use crate::github::PrModel;
 use crate::github::watch::Interest;
+use crate::hub::{Hub, HubEvent};
 use crate::local_storage::LocalStorage;
 use crate::sections_storage;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
-use crate::store::{Store, StoreEvent};
 use crate::views::composer::ComposerHost;
 
 use self::list::{ROW_REMS, Target};
@@ -131,7 +131,7 @@ struct RowData {
 }
 
 pub struct GitPanel {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     git: Entity<GitWorkspace>,
     prs: Entity<PrModel>,
     tree: Entity<TreeView<GitKey>>,
@@ -185,7 +185,7 @@ pub struct GitPanel {
 }
 
 impl GitPanel {
-    pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
+    pub fn new(hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
         let rows = Rc::new(RefCell::new(RowData::default()));
         let panel = cx.weak_entity();
         let tree = cx.new(|cx| {
@@ -218,19 +218,19 @@ impl GitPanel {
             .and_then(|m| ViewMode::parse(&m))
             .unwrap_or(ViewMode::Tree);
         let (git, prs) = {
-            let s = store.read(cx);
+            let s = hub.read(cx);
             (s.git.clone(), s.prs.clone())
         };
         let subscriptions = vec![
-            cx.observe(&store.read(cx).index.clone(), |this, _, cx| {
+            cx.observe(&hub.read(cx).index.clone(), |this, _, cx| {
                 this.follow_project(cx)
             }),
-            cx.subscribe(&store, |this, _, event: &StoreEvent, cx| match event {
-                StoreEvent::WorkbenchConnected => {
+            cx.subscribe(&hub, |this, _, event: &HubEvent, cx| match event {
+                HubEvent::WorkbenchConnected => {
                     this.fetch(false, cx);
                     this.load_activities(cx);
                 }
-                StoreEvent::WorkbenchNotice { event_type, data }
+                HubEvent::WorkbenchNotice { event_type, data }
                     if event_type == "activity.updated" =>
                 {
                     if let Ok(notice) =
@@ -272,7 +272,7 @@ impl GitPanel {
             }),
         ];
         let mut this = Self {
-            store,
+            hub,
             git,
             prs,
             tree,
@@ -318,9 +318,9 @@ impl GitPanel {
     }
 
     fn project_directory(&self, cx: &App) -> Option<String> {
-        let store = self.store.read(cx);
+        let hub = self.hub.read(cx);
         let id = self.project.as_deref()?;
-        store.project(id, cx).map(|p| p.directory.clone())
+        hub.project(id, cx).map(|p| p.directory.clone())
     }
 
     // ---------- repositories ----------
@@ -459,7 +459,7 @@ impl GitPanel {
     // ---------- data ----------
 
     fn follow_project(&mut self, cx: &mut Context<Self>) {
-        let selected = self.store.read(cx).selected_project(cx).map(str::to_string);
+        let selected = self.hub.read(cx).selected_project(cx).map(str::to_string);
         if selected == self.project {
             return;
         }
@@ -503,7 +503,7 @@ impl GitPanel {
         };
         self.generation += 1;
         let generation = self.generation;
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         self.fetch = Some(cx.spawn(async move |this, cx| {
             let (mut attempt, mut superseded) = (0, 0);
             while attempt < 2 {
@@ -682,7 +682,7 @@ impl GitPanel {
             return;
         };
         self.refreshing = true;
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
             let result = client
                 .request::<GitWorkspaceRefresh>(&GitWorkspaceRefreshParams {
@@ -739,7 +739,7 @@ impl GitPanel {
         };
         self.busy += 1;
         self.rows.borrow_mut().busy = true;
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
             let mut failure = None;
             for target in targets {
@@ -786,7 +786,7 @@ impl GitPanel {
         }
         self.busy += 1;
         self.rows.borrow_mut().busy = true;
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         let params = GitStashCreateParams {
             area: match area {
                 Area::Staged => GitStashCreateParamsArea::Staged,
@@ -825,8 +825,7 @@ impl GitPanel {
                     path: path.clone(),
                     staged: *area == Area::Staged,
                 };
-                self.store
-                    .update(cx, |store, cx| store.open_git_diff(diff, cx));
+                self.hub.update(cx, |hub, cx| hub.open_git_diff(diff, cx));
             }
             TreeEvent::ContextMenu {
                 target,
@@ -1059,7 +1058,7 @@ impl GitPanel {
     }
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        if self.store.read(cx).selected_project(cx).is_none() {
+        if self.hub.read(cx).selected_project(cx).is_none() {
             return EmptyState::new(
                 "No project selected.",
                 "Use the projects button in the title bar to get started.",
@@ -1149,7 +1148,7 @@ impl GitPanel {
             let panel = panel.clone();
             let entries = entries.clone();
             let first = paths.first().map(|(p, _)| format!("{directory}/{p}"));
-            let store = self.store.clone();
+            let hub = self.hub.clone();
             let handler = move |window: &mut Window, cx: &mut App| match kind {
                 MenuKind::OpenDiff => {
                     if let Some(GitKey::File(repo, area, path)) = keys.first() {
@@ -1158,7 +1157,7 @@ impl GitPanel {
                             path: path.clone(),
                             staged: *area == Area::Staged,
                         };
-                        store.update(cx, |store, cx| store.open_git_diff(diff, cx));
+                        hub.update(cx, |hub, cx| hub.open_git_diff(diff, cx));
                     }
                 }
                 MenuKind::OpenFile => {

@@ -25,7 +25,7 @@ use nerve_ui::components::{
 };
 use nerve_ui::prelude::*;
 
-use crate::store::{Store, StoreEvent};
+use crate::hub::{Hub, HubEvent};
 use crate::views::log_view::{LogSource, LogView, LogWindow};
 
 use self::source::{AsyncBashLogSource, conversation_fetch};
@@ -76,11 +76,11 @@ impl CommandOutputPane {
         conversation_id: String,
         bash_id: String,
         command: String,
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         cx: &mut Context<Self>,
     ) -> Self {
         let (client, initial) = {
-            let s = store.read(cx);
+            let s = hub.read(cx);
             (s.client(), s.commands.read(cx).get(&bash_id).cloned())
         };
         let shared_bash = Rc::new(RefCell::new(initial.clone()));
@@ -100,11 +100,11 @@ impl CommandOutputPane {
             })
         };
         let subscriptions = vec![
-            cx.subscribe(&store, |this, _, event: &StoreEvent, cx| {
-                this.on_store_event(event, cx)
+            cx.subscribe(&hub, |this, _, event: &HubEvent, cx| {
+                this.on_hub_event(event, cx)
             }),
             cx.observe(&logs, |this, _, cx| this.sync_from_source(cx)),
-            cx.observe(&store.read(cx).commands.clone(), |this, commands, cx| {
+            cx.observe(&hub.read(cx).commands.clone(), |this, commands, cx| {
                 let bash = commands.read(cx).get(&this.bash_id).cloned();
                 this.command_changed(bash, cx);
             }),
@@ -172,9 +172,9 @@ impl CommandOutputPane {
         }
     }
 
-    fn on_store_event(&mut self, event: &StoreEvent, cx: &mut Context<Self>) {
+    fn on_hub_event(&mut self, event: &HubEvent, cx: &mut Context<Self>) {
         match event {
-            StoreEvent::Connected if self.active => {
+            HubEvent::Connected if self.active => {
                 self.logs.update(cx, |logs, cx| logs.jump_to_latest(cx));
             }
             _ => {}

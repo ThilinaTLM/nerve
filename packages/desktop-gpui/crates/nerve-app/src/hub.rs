@@ -1,6 +1,9 @@
-//! App state: connection, projects, conversation lists, the open conversations (one
-//! per centre tab) and routing of live events. Views observe [`Store`] and
-//! [`Conversation`].
+//! The app's router and command facade. [`Hub`] owns the daemon clients, hands
+//! each live event to the model it belongs to, and has the commands views call.
+//!
+//! It holds the handles of the models and no state that views show, so it
+//! never notifies: a view observes the models it reads. State that changes on
+//! its own goes in a model, not here.
 
 use std::collections::HashSet;
 use std::num::NonZeroU64;
@@ -68,7 +71,7 @@ pub(crate) type EventChannel = (
     futures::channel::mpsc::UnboundedReceiver<ClientEvent>,
 );
 
-pub struct Store {
+pub struct Hub {
     client: Client,
     /// The daemon connection and its health.
     pub connection: Entity<ConnectionState>,
@@ -99,7 +102,7 @@ pub struct Store {
     pub daemon: DaemonTarget,
     /// Background commands by id, for their output tabs.
     pub commands: Entity<BackgroundCommands>,
-    /// The tab to activate when a guarded [`Store::close_tabs`] finishes and
+    /// The tab to activate when a guarded [`Hub::close_tabs`] finishes and
     /// the active tab was among the closed ones.
     pending_close_focus: Option<TabKey>,
     /// The active file tab's cursor and format, for the status bar.
@@ -109,7 +112,7 @@ pub struct Store {
 }
 
 /// What the composer and catalogs react to.
-pub enum StoreEvent {
+pub enum HubEvent {
     Connected,
     WorkbenchConnected,
     /// A draft tab went away (closed, or it became a conversation): its
@@ -127,7 +130,7 @@ pub enum StoreEvent {
         line: Option<u32>,
     },
     /// Tabs with unsaved changes were asked to close; the workspace asks
-    /// the user, then calls [`Store::close_tabs_now`].
+    /// the user, then calls [`Hub::close_tabs_now`].
     CloseGuard(Vec<TabKey>),
     /// `completion.changed`, `agentProfiles.changed`, `transcription.changed`, …
     WorkbenchNotice {
@@ -136,12 +139,12 @@ pub enum StoreEvent {
     },
 }
 
-impl EventEmitter<StoreEvent> for Store {}
-/// Client-side notices for the header notifications ([`Store::notify`]).
-impl EventEmitter<crate::notifications::LocalNotice> for Store {}
+impl EventEmitter<HubEvent> for Hub {}
+/// Client-side notices for the header notifications ([`Hub::notify`]).
+impl EventEmitter<crate::notifications::LocalNotice> for Hub {}
 
 /// The conversation channel and the daemon's address, for views that fetch
-/// on demand (tool call details, result images) without holding the store.
+/// on demand (tool call details, result images) without holding the hub.
 #[derive(Clone)]
 pub struct DaemonAccess {
     pub client: Client,
@@ -225,7 +228,7 @@ pub enum InteractionOutcome {
     Unavailable,
 }
 
-impl Store {
+impl Hub {
     /// `daemon` is the supervisor of the daemon this app started and its
     /// state changes.
     pub fn new(target: DaemonTarget, daemon: Option<OwnedDaemon>, cx: &mut Context<Self>) -> Self {
@@ -234,7 +237,7 @@ impl Store {
         Self::with_channels(target, daemon, conversations, workbench, cx)
     }
 
-    /// A store over already created channels; tests pass offline clients and
+    /// A hub over already created channels; tests pass offline clients and
     /// feed the events.
     pub(crate) fn with_channels(
         target: DaemonTarget,
@@ -251,9 +254,9 @@ impl Store {
         let workbench_pump = cx.spawn(async move |this, cx| {
             while let Some(event) = workbench_events.next().await {
                 let event = match event {
-                    ClientEvent::Connected { .. } => StoreEvent::WorkbenchConnected,
+                    ClientEvent::Connected { .. } => HubEvent::WorkbenchConnected,
                     ClientEvent::Notice { event_type, data } => {
-                        StoreEvent::WorkbenchNotice { event_type, data }
+                        HubEvent::WorkbenchNotice { event_type, data }
                     }
                     _ => continue,
                 };
@@ -264,10 +267,7 @@ impl Store {
         });
         let pump = cx.spawn(async move |this, cx| {
             while let Some(event) = events.next().await {
-                if this
-                    .update(cx, |store, cx| store.handle(event, cx))
-                    .is_err()
-                {
+                if this.update(cx, |hub, cx| hub.handle(event, cx)).is_err() {
                     break;
                 }
             }
@@ -275,11 +275,11 @@ impl Store {
         let index = cx.new(|cx| ProjectIndex::new(cx));
         let send_state = cx.new(|_| SendState::default());
         let open = cx.new(|_| OpenTabs::default());
-        let store = cx.entity();
-        let git = cx.new(|cx| GitWorkspace::new(&store, &index, workbench.clone(), cx));
-        let files = cx.new(|cx| FilesModel::new(&store, &index, &git, workbench.clone(), cx));
-        let prs = cx.new(|cx| PrModel::new(&store, (&index, &open), &git, workbench.clone(), cx));
-        let launches = cx.new(|cx| LaunchModel::new(&store, &index, workbench.clone(), cx));
+        let hub = cx.entity();
+        let git = cx.new(|cx| GitWorkspace::new(&hub, &index, workbench.clone(), cx));
+        let files = cx.new(|cx| FilesModel::new(&hub, &index, &git, workbench.clone(), cx));
+        let prs = cx.new(|cx| PrModel::new(&hub, (&index, &open), &git, workbench.clone(), cx));
+        let launches = cx.new(|cx| LaunchModel::new(&hub, &index, workbench.clone(), cx));
         Self {
             client,
             connection,
@@ -439,7 +439,7 @@ impl Store {
                 self.set_connection(Connection::Connected, cx);
                 self.push_log("client", "connected");
                 self.reload(cx);
-                cx.emit(StoreEvent::Connected);
+                cx.emit(HubEvent::Connected);
             }
             ClientEvent::Disconnected { reason, .. } => {
                 self.push_log("client", format!("disconnected: {reason}"));
@@ -578,12 +578,12 @@ impl Store {
             }
             t if t == AgentConfigurationChangedNotice::TYPE => {
                 if let Some(notice) = parse::<AgentConfigurationChangedNotice>(data) {
-                    cx.emit(StoreEvent::AgentConfigurationChanged(notice));
+                    cx.emit(HubEvent::AgentConfigurationChanged(notice));
                 }
             }
             t if t == ConversationDefaultsChangedNotice::TYPE => {
                 if parse::<ConversationDefaultsChangedNotice>(data).is_some() {
-                    cx.emit(StoreEvent::ConversationDefaultsChanged);
+                    cx.emit(HubEvent::ConversationDefaultsChanged);
                 }
             }
             t if t == ConversationHeadNotice::TYPE => {
@@ -845,7 +845,7 @@ impl Store {
     pub fn close_tab(&mut self, key: &TabKey, cx: &mut Context<Self>) {
         self.pending_close_focus = None;
         if self.is_file_dirty(key, cx) {
-            cx.emit(StoreEvent::CloseGuard(vec![key.clone()]));
+            cx.emit(HubEvent::CloseGuard(vec![key.clone()]));
             return;
         }
         self.close_tab_now(key, cx);
@@ -861,7 +861,7 @@ impl Store {
         }
         self.pending_close_focus = focus.filter(|key| !keys.contains(key)).cloned();
         if keys.iter().any(|key| self.is_file_dirty(key, cx)) {
-            cx.emit(StoreEvent::CloseGuard(keys.to_vec()));
+            cx.emit(HubEvent::CloseGuard(keys.to_vec()));
             return;
         }
         self.close_tabs_now(keys, cx);
@@ -939,7 +939,7 @@ impl Store {
         self.update_tabs(cx, |tabs| tabs.open_file(file));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
-        cx.emit(StoreEvent::FileOpened { key, line });
+        cx.emit(HubEvent::FileOpened { key, line });
     }
 
     /// Opens a file as a preview tab (a single click): it replaces the
@@ -953,7 +953,7 @@ impl Store {
         self.update_tabs(cx, |tabs| tabs.open_file(file));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
-        cx.emit(StoreEvent::FileOpened { key, line: None });
+        cx.emit(HubEvent::FileOpened { key, line: None });
     }
 
     /// Turns a preview file tab into a normal tab.
@@ -980,7 +980,7 @@ impl Store {
             TabKey::Conversation(id) => self.close_conversation(id, cx),
             TabKey::Draft(id) => {
                 if self.update_tabs(cx, |tabs| tabs.close(key)).is_some() {
-                    cx.emit(StoreEvent::DraftClosed(id.clone()));
+                    cx.emit(HubEvent::DraftClosed(id.clone()));
                     self.mark_active_seen(cx);
                     self.persist_tabs(cx);
                 }
@@ -1177,7 +1177,7 @@ impl Store {
         self.persist_tabs(cx);
         self.ensure_conversation(conversation_id, cx);
         self.mark_seen(conversation_id, cx);
-        cx.emit(StoreEvent::DraftClosed(draft_id.to_string()));
+        cx.emit(HubEvent::DraftClosed(draft_id.to_string()));
     }
 
     /// Closes a conversation tab; the neighbour to the right (else left)
@@ -1293,7 +1293,7 @@ impl Store {
         self.persist_tabs(cx);
     }
 
-    /// [`Store::open_launch_output`] for a run already at hand.
+    /// [`Hub::open_launch_output`] for a run already at hand.
     pub fn open_launch_run(
         &mut self,
         run: &crate::launches::types::LaunchRecord,
@@ -1375,8 +1375,8 @@ impl Store {
                 Ok::<_, nerve_client::ClientError>((snapshot, history))
             }
             .await;
-            let _ = this.update(cx, |store, cx| {
-                let status = store.summary(&id, cx).map(|c| c.status);
+            let _ = this.update(cx, |hub, cx| {
+                let status = hub.summary(&id, cx).map(|c| c.status);
                 let loaded = match loaded {
                     Ok(loaded) => loaded,
                     Err(e) => {
@@ -1388,10 +1388,9 @@ impl Store {
                 let applied =
                     conversation.update(cx, |c, cx| c.load(generation, loaded, timing, status, cx));
                 if applied {
-                    store
-                        .commands
+                    hub.commands
                         .update(cx, |c, cx| c.replace(&id, &async_bash, cx));
-                    store.subscribe(cx);
+                    hub.subscribe(cx);
                 }
             });
         })
@@ -1511,7 +1510,7 @@ impl Store {
                 s.send_state.update(cx, |s, cx| s.finish_sending(cx));
                 match result {
                     Ok(conversation_id) if from_draft => {
-                        cx.emit(StoreEvent::DraftSent { conversation_id })
+                        cx.emit(HubEvent::DraftSent { conversation_id })
                     }
                     Ok(_) => {}
                     Err(e) => s.fail(e.to_string(), cx),
@@ -1603,7 +1602,7 @@ impl Store {
         .detach();
     }
 
-    /// Applies a removed project to the store: its conversations, tabs and
+    /// Applies a removed project to the hub: its conversations, tabs and
     /// drafts go, and the selection moves when it was the current project.
     fn project_removed(&mut self, project_id: &str, cx: &mut Context<Self>) {
         let was_selected = self.selected_project(cx) == Some(project_id);

@@ -18,7 +18,7 @@ use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
 use crate::composer::state::ComposerState;
-use crate::store::{DaemonAccess, Store};
+use crate::hub::{DaemonAccess, Hub};
 
 /// The starters offered on the launchpad: profile, label, icon and the line
 /// shown under the buttons (the web's `conversation-starters.ts`).
@@ -68,7 +68,7 @@ const DOT_REACH: f32 = 0.6;
 pub type StartHandler = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
 
 pub struct Launchpad {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     state: Entity<ComposerState>,
     on_start: StartHandler,
     handles: Vec<FocusHandle>,
@@ -82,7 +82,7 @@ impl Launchpad {
     /// `on_start` opens a draft (with the starter's profile) and focuses its
     /// composer.
     pub fn new(
-        store: Entity<Store>,
+        hub: Entity<Hub>,
         state: Entity<ComposerState>,
         on_start: StartHandler,
         window: &mut Window,
@@ -90,8 +90,8 @@ impl Launchpad {
     ) -> Self {
         let handles: Vec<FocusHandle> = STARTERS.iter().map(|_| cx.focus_handle()).collect();
         let mut subscriptions = vec![
-            cx.observe(&store.read(cx).index.clone(), |_, _, cx| cx.notify()),
-            cx.observe(&store.read(cx).open.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&hub.read(cx).index.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&hub.read(cx).open.clone(), |_, _, cx| cx.notify()),
         ];
         subscriptions.push(cx.observe(&state, |_, _, cx| cx.notify()));
         for handle in &handles {
@@ -99,7 +99,7 @@ impl Launchpad {
             subscriptions.push(cx.on_blur(handle, window, |_, _, cx| cx.notify()));
         }
         Self {
-            store,
+            hub,
             state,
             on_start,
             handles,
@@ -211,14 +211,14 @@ impl Launchpad {
 impl Render for Launchpad {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
-        let store = self.store.read(cx);
-        let draft = store.tabs(cx).active_draft().map(|d| d.project_id.clone());
+        let hub = self.hub.read(cx);
+        let draft = hub.tabs(cx).active_draft().map(|d| d.project_id.clone());
         let project_id = draft
             .clone()
-            .or_else(|| store.selected_project(cx).map(str::to_string));
+            .or_else(|| hub.selected_project(cx).map(str::to_string));
         let project = project_id
             .as_deref()
-            .and_then(|id| store.project(id, cx))
+            .and_then(|id| hub.project(id, cx))
             .map(|p| (p.id.clone(), p.name.clone()));
         let launchpad = draft.is_none();
         if let Some((id, _)) = &project {

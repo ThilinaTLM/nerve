@@ -3,7 +3,7 @@
 //! with its latest run's status, and the runs that belong to no saved launch
 //! under it. A port of the web's `LaunchesPanel.svelte`,
 //! `LaunchDefinitionTree.svelte` and `LaunchRunRow.svelte`. Decisions live in
-//! [`crate::launches`] (tree, projection, menus); the data in the store's
+//! [`crate::launches`] (tree, projection, menus); the data in the hub's
 //! launches model.
 //!
 //! Not ported: the web's wide layout that shows the selected run's output
@@ -33,6 +33,7 @@ use nerve_ui::style::{FONT_MONO, ROW_HEIGHT};
 use self::dialogs::{DefinitionDialog, DefinitionMode, FolderDialog, FolderMode};
 use self::status_icon::StatusIcon;
 use crate::actions::Dismiss;
+use crate::hub::Hub;
 use crate::launches::menu::{
     self, Action, Capabilities, Item, MoveMenu, StepMenu, bulk_menu, definition_menu,
     empty_area_menu, entry_view, folder_menu, move_menu, run_menu,
@@ -50,7 +51,6 @@ use crate::launches::{LaunchModel, tree::MovePlan};
 use crate::notifications::Level;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
-use crate::store::Store;
 
 actions!(
     launches_panel,
@@ -99,7 +99,7 @@ struct Menu {
 }
 
 pub struct LaunchesPanel {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     model: Entity<LaunchModel>,
     tree: Entity<TreeView<EntryRef>>,
     runs: Entity<TreeView<String>>,
@@ -122,8 +122,8 @@ pub struct LaunchesPanel {
 }
 
 impl LaunchesPanel {
-    pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        let model = store.read(cx).launches.clone();
+    pub fn new(hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
+        let model = hub.read(cx).launches.clone();
         let shared: SharedRef = Rc::default();
         let panel = cx.weak_entity();
         let tree = cx.new(|cx| {
@@ -167,7 +167,7 @@ impl LaunchesPanel {
             .bottom_padding(PANEL_BODY_BOTTOM_PADDING)
         });
         let subscriptions = vec![
-            cx.observe(&store.read(cx).index.clone(), |this, _, cx| this.sync(cx)),
+            cx.observe(&hub.read(cx).index.clone(), |this, _, cx| this.sync(cx)),
             cx.observe(&model, |this, _, cx| this.sync(cx)),
             cx.observe(&tree, |this, _, cx| this.sync_expansion(cx)),
             cx.subscribe(&tree, |this, _, event: &TreeEvent<EntryRef>, cx| {
@@ -178,7 +178,7 @@ impl LaunchesPanel {
             }),
         ];
         let mut this = Self {
-            store,
+            hub,
             model,
             tree,
             runs,
@@ -210,14 +210,14 @@ impl LaunchesPanel {
         let notice = model.notice().map(str::to_string);
         if error != self.reported_error {
             if let Some(error) = &error {
-                self.store.update(cx, |s, cx| {
+                self.hub.update(cx, |s, cx| {
                     s.notify(Level::Error, "Could not load launches", error.clone(), cx)
                 });
             }
             self.reported_error = error;
         }
         if let Some(notice) = notice {
-            self.store.update(cx, |s, cx| {
+            self.hub.update(cx, |s, cx| {
                 s.notify(Level::Error, "Launch action failed", notice, cx)
             });
             self.model.update(cx, |m, cx| m.dismiss_notice(cx));
@@ -226,7 +226,7 @@ impl LaunchesPanel {
 
     /// Rebuilds both trees from the model.
     fn sync(&mut self, cx: &mut Context<Self>) {
-        let project = self.store.read(cx).selected_project(cx).map(str::to_string);
+        let project = self.hub.read(cx).selected_project(cx).map(str::to_string);
         self.report_errors(project.as_deref(), cx);
         if project != self.project {
             self.project = project.clone();
@@ -356,10 +356,10 @@ impl LaunchesPanel {
     }
 
     fn project_directory(&self, cx: &App) -> String {
-        let store = self.store.read(cx);
+        let hub = self.hub.read(cx);
         self.project
             .as_deref()
-            .and_then(|p| store.project(p, cx))
+            .and_then(|p| hub.project(p, cx))
             .map(|p| p.directory.clone())
             .unwrap_or_default()
     }
@@ -374,8 +374,8 @@ impl LaunchesPanel {
         if !self.caps().logs {
             return;
         }
-        self.store
-            .update(cx, |store, cx| store.open_launch_output(launch_id, cx));
+        self.hub
+            .update(cx, |hub, cx| hub.open_launch_output(launch_id, cx));
     }
 
     fn definition(&self, id: &str, cx: &App) -> Option<crate::launches::types::LaunchDefinition> {
@@ -934,7 +934,7 @@ impl LaunchesPanel {
     }
 
     /// The state notices under the header: no project, or a configuration
-    /// that blocks the panel (with its actions). Errors go to `Store::notify`.
+    /// that blocks the panel (with its actions). Errors go to `Hub::notify`.
     fn banners(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut banners = Vec::new();
         let Some(project) = self.project.as_deref() else {

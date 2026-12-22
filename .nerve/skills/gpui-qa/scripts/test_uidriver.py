@@ -165,7 +165,7 @@ class PerfTraceTests(unittest.TestCase):
         {"k": "draw", "t": 100, "ms": 2.0, "rl": 1.0, "pp": 0.5, "pt": 0.5, "inv": 2},
         {"k": "draw", "t": 200, "ms": 20.0, "rl": 15.0, "pp": 3.0, "pt": 2.0, "inv": 4, "ri": 16.6},
         {"k": "view", "t": 201, "n": "TranscriptView", "p": "request_layout", "ms": 12.0},
-        {"k": "task", "t": 300, "loc": "nerve-app/src/store.rs:540", "ms": 3.0},
+        {"k": "task", "t": 300, "loc": "nerve-app/src/hub.rs:540", "ms": 3.0},
         {"k": "tick", "t": 350, "polls": 10, "poll_ms": 1.0,
          "r": {"Workspace": 2, "StatusBar": 2, "TranscriptView": 1}, "c": {"client.stream": 4}},
     ]
@@ -185,7 +185,7 @@ class PerfTraceTests(unittest.TestCase):
         s = perftrace.summarize(perftrace.read(self.write(self.RUN)), seconds=1.0)
         self.assertEqual((s["draws"], s["late"]), (2, 1))
         self.assertEqual(s["renders"]["Workspace"], 2)
-        self.assertEqual(s["slow_work"][0]["name"], "task nerve-app/src/store.rs:540")
+        self.assertEqual(s["slow_work"][0]["name"], "task nerve-app/src/hub.rs:540")
         self.assertAlmostEqual(s["main_busy"], 0.03)  # (2 + 20 + 3 + 1) ms of 1 s
         text = perftrace.format_summary(s)
         self.assertIn("renders/draw  Workspace 1.00  StatusBar 1.00  TranscriptView 0.50", text)

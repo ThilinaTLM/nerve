@@ -18,7 +18,7 @@ use super::card::section;
 use super::presentation::interactive::{
     ApprovalPrompt, PersistScope, approval_resolution, configuration_block,
 };
-use crate::store::{DaemonAccess, InteractionOutcome};
+use crate::hub::{DaemonAccess, InteractionOutcome};
 use crate::transcript::rows::ToolRow;
 
 /// Sends `resolution` for `tool_call_id` and hands the outcome to `done`,

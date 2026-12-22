@@ -37,8 +37,8 @@ use self::tree::MovePlan;
 use self::types::{
     Catalog, ConfigIssue, LaunchDefinition, LaunchFolder, LaunchRecord, PortConflict, PortListener,
 };
+use crate::hub::{Hub, HubEvent};
 use crate::project_index::ProjectIndex;
-use crate::store::{Store, StoreEvent};
 
 /// What dependants (the launch output tabs) react to.
 #[allow(dead_code)] // read by the launch output tabs
@@ -68,7 +68,7 @@ struct CatalogState {
 
 pub struct LaunchModel {
     workbench: Client,
-    /// The project the panel shows: the store's selected one.
+    /// The project the panel shows: the hub's selected one.
     project: Option<String>,
     launches: Vec<LaunchRecord>,
     catalogs: HashMap<String, CatalogState>,
@@ -91,10 +91,10 @@ fn message(error: &ClientError) -> String {
 }
 
 impl LaunchModel {
-    /// Follows `store`: its selected project, workbench (re)connects and
+    /// Follows `hub`: its selected project, workbench (re)connects and
     /// notices.
     pub fn new(
-        store: &Entity<Store>,
+        hub: &Entity<Hub>,
         index: &Entity<ProjectIndex>,
         workbench: Client,
         cx: &mut Context<Self>,
@@ -104,13 +104,13 @@ impl LaunchModel {
             this.follow(project, false, cx);
         })
         .detach();
-        cx.subscribe(store, |this, store, event, cx| match event {
-            StoreEvent::WorkbenchConnected => {
-                let project = store.read(cx).selected_project(cx).map(str::to_string);
+        cx.subscribe(hub, |this, hub, event, cx| match event {
+            HubEvent::WorkbenchConnected => {
+                let project = hub.read(cx).selected_project(cx).map(str::to_string);
                 this.refresh_launches(cx);
                 this.follow(project, true, cx);
             }
-            StoreEvent::WorkbenchNotice { event_type, data } => {
+            HubEvent::WorkbenchNotice { event_type, data } => {
                 this.notice_arrived(event_type, data, cx)
             }
             _ => {}

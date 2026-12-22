@@ -60,8 +60,8 @@ pub use self::paths::FilePath;
 use self::paths::parent_path;
 use self::refresh::{Change, RefreshQueue, RefreshScope};
 use crate::git::{GitEvent, GitWorkspace};
+use crate::hub::{Hub, HubEvent};
 use crate::project_index::ProjectIndex;
-use crate::store::{Store, StoreEvent};
 
 /// Folders reloaded at once by a refresh.
 const REFRESH_CONCURRENCY: usize = 4;
@@ -137,7 +137,7 @@ impl ProjectFiles {
 
 pub struct FilesModel {
     workbench: Client,
-    store: WeakEntity<Store>,
+    hub: WeakEntity<Hub>,
     /// The selected project; what the methods act on.
     active: Option<String>,
     /// A panel shows the files: only then are folders monitored.
@@ -147,10 +147,10 @@ pub struct FilesModel {
 }
 
 impl FilesModel {
-    /// Follows `store` (selected project, workbench reconnects, notices) and
+    /// Follows `hub` (selected project, workbench reconnects, notices) and
     /// `git` (status changes).
     pub fn new(
-        store: &Entity<Store>,
+        hub: &Entity<Hub>,
         index: &Entity<ProjectIndex>,
         git: &Entity<GitWorkspace>,
         workbench: Client,
@@ -161,9 +161,9 @@ impl FilesModel {
             this.follow(project, cx);
         })
         .detach();
-        cx.subscribe(store, |this, _, event, cx| match event {
-            StoreEvent::WorkbenchConnected => this.reconnected(cx),
-            StoreEvent::WorkbenchNotice { event_type, data }
+        cx.subscribe(hub, |this, _, event, cx| match event {
+            HubEvent::WorkbenchConnected => this.reconnected(cx),
+            HubEvent::WorkbenchNotice { event_type, data }
                 if event_type == "filesystem.project.changed" =>
             {
                 this.changed(data, cx)
@@ -180,7 +180,7 @@ impl FilesModel {
         .detach();
         Self {
             workbench,
-            store: store.downgrade(),
+            hub: hub.downgrade(),
             active: None,
             visible: false,
             projects: HashMap::new(),
@@ -846,7 +846,7 @@ impl FilesModel {
             Ok(p) => p,
             Err(e) => return Task::ready(Err(e)),
         };
-        let Some(daemon) = self.store.upgrade().map(|s| s.read(cx).daemon.clone()) else {
+        let Some(daemon) = self.hub.upgrade().map(|s| s.read(cx).daemon.clone()) else {
             return Task::ready(Err("The app is shutting down.".to_string()));
         };
         let workbench = self.workbench.clone();

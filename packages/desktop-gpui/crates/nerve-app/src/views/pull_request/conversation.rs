@@ -212,8 +212,8 @@ impl PullRequestPane {
         let Some(key) = resource_key(&core.url) else {
             return Vec::new();
         };
-        let store = self.store.read(cx);
-        let mut linked: Vec<(Linked, String)> = store
+        let hub = self.hub.read(cx);
+        let mut linked: Vec<(Linked, String)> = hub
             .conversations(&self.project, cx)
             .iter()
             .filter_map(|conversation| {
@@ -394,7 +394,7 @@ impl PullRequestPane {
                     .bg(c.surface.card)
                     .overflow_hidden()
                     .children(linked.iter().take(shown).enumerate().map(|(ix, item)| {
-                        let (store, id) = (self.store.clone(), item.id.clone());
+                        let (hub, id) = (self.hub.clone(), item.id.clone());
                         h_flex()
                             .id(ElementId::Name(format!("pr-linked-{}", item.id).into()))
                             .gap_2()
@@ -404,7 +404,7 @@ impl PullRequestPane {
                             .hover(|s| s.bg(c.ghost.hover))
                             .when(ix > 0, |el| el.border_t_1().border_color(c.border.variant))
                             .on_click(move |_, _, cx| {
-                                store.update(cx, |s, cx| s.open_conversation(id.clone(), cx))
+                                hub.update(cx, |s, cx| s.open_conversation(id.clone(), cx))
                             })
                             .child(
                                 div()

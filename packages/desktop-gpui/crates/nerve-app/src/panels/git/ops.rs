@@ -35,7 +35,7 @@ impl GitPanel {
     /// Posts an error to the header notifications.
     pub(super) fn fail(&self, title: impl Into<String>, detail: impl Into<String>, cx: &mut App) {
         let (title, detail) = (title.into(), detail.into());
-        self.store.update(cx, |s, cx| {
+        self.hub.update(cx, |s, cx| {
             s.notify(crate::notifications::Level::Error, title, detail, cx)
         });
     }
@@ -47,7 +47,7 @@ impl GitPanel {
     // ---------- activities ----------
 
     pub(super) fn load_activities(&mut self, cx: &mut Context<Self>) {
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
             let result = client
                 .request::<ActivityList>(&ActivityListParams(Default::default()))
@@ -118,7 +118,7 @@ impl GitPanel {
                 repo,
             },
         };
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
             if let Err(e) = client.request::<GitOperationStart>(&params).await {
                 let _ = this.update(cx, |this, cx| {
@@ -134,7 +134,7 @@ impl GitPanel {
             return;
         }
         cx.notify();
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
             let result = client
                 .request::<GitOperationCancel>(&GitOperationCancelParams {
@@ -161,7 +161,7 @@ impl GitPanel {
     }
 
     pub(super) fn retry_op(&mut self, activity_id: String, cx: &mut Context<Self>) {
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
             let result = client
                 .request::<ActivityRetry>(&ActivityCancelParams { activity_id })
@@ -218,7 +218,7 @@ impl GitPanel {
             project_id,
             repos,
         };
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
             if let Err(e) = client.request::<GitOperationBulkStart>(&params).await {
                 let _ = this.update(cx, |this, cx| {

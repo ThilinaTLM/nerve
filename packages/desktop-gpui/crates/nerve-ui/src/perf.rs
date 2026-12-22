@@ -9,7 +9,7 @@
 //!   coalesced into it, display refresh interval).
 //! - `{"k":"view","t":..,"n":"TranscriptView","p":"request_layout","ms":..}`: one
 //!   view phase whose own work took at least 0.5 ms (GPUI's floor).
-//! - `{"k":"task","t":..,"loc":"nerve-app/src/store.rs:540","ms":..}`, `"action"`
+//! - `{"k":"task","t":..,"loc":"nerve-app/src/hub.rs:540","ms":..}`, `"action"`
 //!   (`n`), `"input"` (`n`, `inv`): main-thread work of at least [`SLOW_WORK`].
 //! - `{"k":"tick","t":..,"polls":n,"poll_ms":..,"r":{view:n},"c":{counter:n}}`:
 //!   per flush, the count and time of shorter task polls, renders per view
@@ -321,7 +321,7 @@ mod imp {
         (d.as_secs_f64() * 1e6).round() / 1e3
     }
 
-    /// `crates/nerve-app/src/store.rs` → `nerve-app/src/store.rs`; a registry
+    /// `crates/nerve-app/src/hub.rs` → `nerve-app/src/hub.rs`; a registry
     /// path keeps `<crate>-<version>/…`.
     pub fn short_path(file: &str) -> &str {
         for marker in ["/crates/", "crates/"] {

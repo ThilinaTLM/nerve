@@ -47,13 +47,13 @@ draw ms  p50 1.90  p95 7.20  max 14.80  (layout 62% prepaint 25% paint 13%)
 renders/draw  Workspace 1.00  StatusBar 1.00  ConversationsPanel 1.00  TranscriptView 1.00
 counters/s  client.stream 30.1  workspace.sync_thread_views 30.1  transcript.row_built 4.2
 slow views (ms)  TranscriptView request_layout 140x sum 294 max 6.0
-slow work (ms)  task nerve-app/src/store.rs:540 31x sum 120 max 9.0
+slow work (ms)  task nerve-app/src/hub.rs:540 31x sum 120 max 9.0
 ```
 
 - **Line 1.** `late` counts draws longer than the display refresh. `inv/draw` is how many `notify()` calls one draw absorbed. `main busy` is the share of wall time the main thread spent drawing or polling tasks. Near 100% it cannot answer input in time.
 - **`draw ms`.** The phase split shows where draw time goes. Layout covers `render()` and taffy layout, prepaint is mostly text shaping and list measurement, paint is building the scene.
 - **`renders/draw`.** Renders per view type divided by draws. 1.00 means the view re-rendered on every frame. In the example, the status bar and panels re-render for each streamed batch even though only the transcript changed.
-- **`counters/s`.** These are named events, there to tie draws to their cause. Existing names: `client.stream`, `client.notice.<type>` and `client.connection` are daemon events reaching the Store; `workspace.sync_thread_views` counts the workspace reacting to a Store change; `transcript.row_built` and `transcript.animation_frame` come from the transcript.
+- **`counters/s`.** These are named events, there to tie draws to their cause. Existing names: `client.stream`, `client.notice.<type>` and `client.connection` are daemon events reaching the `Hub`; `workspace.sync_thread_views` counts the workspace reacting to a change of the open tabs; `transcript.row_built` and `transcript.animation_frame` come from the transcript.
 - **`slow views`.** A view phase whose own work took at least 0.5 ms. **`slow work`**: task polls, actions and inputs of at least 1 ms, named by source location.
 
 Xvfb renders in software and has no GPU submit, so draw times here are CPU-side and higher than on a desktop. Compare before and after a change in the same setup, not against absolute targets. Render counts and draw counts do not depend on the machine.

@@ -40,10 +40,10 @@ use self::merge::{CheckoutKind, FollowUp, Method, pr_checkout};
 use self::overview::{Overview, RepoInput, overview};
 use self::watch::{Interest, accepts, merge_interests, plan};
 use crate::git::GitWorkspace;
+use crate::hub::{Hub, HubEvent};
 use crate::local_storage::LocalStorage;
 use crate::open_tabs::OpenTabs;
 use crate::project_index::ProjectIndex;
-use crate::store::{Store, StoreEvent};
 
 /// What dependants (the PR tabs) react to.
 pub enum PrEvent {
@@ -111,10 +111,10 @@ fn message(error: &nerve_client::ClientError) -> String {
 }
 
 impl PrModel {
-    /// Follows `store`: its selected project and PR tabs, workbench
+    /// Follows `hub`: its selected project and PR tabs, workbench
     /// (re)connects and notices; and the git workspace's repositories.
     pub fn new(
-        store: &Entity<Store>,
+        hub: &Entity<Hub>,
         (index, open): (&Entity<ProjectIndex>, &Entity<OpenTabs>),
         git: &Entity<GitWorkspace>,
         workbench: Client,
@@ -136,11 +136,9 @@ impl PrModel {
             .detach();
         cx.observe(git, |this, _, cx| this.groups_changed(cx))
             .detach();
-        cx.subscribe(store, |this, _, event, cx| match event {
-            StoreEvent::WorkbenchConnected => this.reconnected(cx),
-            StoreEvent::WorkbenchNotice { event_type, data }
-                if event_type == "github.pr.changed" =>
-            {
+        cx.subscribe(hub, |this, _, event, cx| match event {
+            HubEvent::WorkbenchConnected => this.reconnected(cx),
+            HubEvent::WorkbenchNotice { event_type, data } if event_type == "github.pr.changed" => {
                 this.changed(data, cx)
             }
             _ => {}
@@ -164,7 +162,7 @@ impl PrModel {
             merging: HashSet::new(),
             preferences: HashMap::new(),
         }
-        // The store is still being built: its first notification brings the
+        // The hub is still being built: its first notification brings the
         // project and tabs.
     }
 

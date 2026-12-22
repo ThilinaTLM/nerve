@@ -303,7 +303,7 @@ fn cancel_voice(form: &Entity<AskUserForm>, cx: &mut App) {
 
 /// The answer field of a question, created on first use. The only place that
 /// builds the field's editor: the rest reads its text, focuses it and reacts
-/// to its events. `None` while the window has no store to complete against.
+/// to its events. `None` while the window has no hub to complete against.
 fn answer_editor(
     form: &Entity<AskUserForm>,
     question_id: &str,
@@ -318,7 +318,7 @@ fn answer_editor(
     {
         return Some(editor);
     }
-    let store = cx.try_global::<MenuHost>()?.store.clone();
+    let hub = cx.try_global::<MenuHost>()?.hub.clone();
     let (conversation_id, restored) = form.update(cx, |f, _| {
         (
             f.conversation_id.clone(),
@@ -330,11 +330,10 @@ fn answer_editor(
     });
     // A sub-agent's conversation is not listed: it shares the selected project.
     let project_id = {
-        let store = store.read(cx);
-        store
-            .summary(&conversation_id, cx)
+        let hub = hub.read(cx);
+        hub.summary(&conversation_id, cx)
             .map(|c| c.project_id.clone())
-            .or_else(|| store.selected_project(cx).map(str::to_string))
+            .or_else(|| hub.selected_project(cx).map(str::to_string))
     };
     let context: ContextProvider = Rc::new(move |cx| PromptContext {
         project_id: project_id.clone(),
@@ -343,7 +342,7 @@ fn answer_editor(
         state: ComposerHost::state(cx),
     });
     let editor = cx.new(|cx| {
-        let mut editor = PromptEditor::new(store, placeholder, context, cx).with_style(FIELD_STYLE);
+        let mut editor = PromptEditor::new(hub, placeholder, context, cx).with_style(FIELD_STYLE);
         if !restored.is_empty() {
             // Before anyone subscribes: no change event, no save.
             editor.load_document(restored, cx);

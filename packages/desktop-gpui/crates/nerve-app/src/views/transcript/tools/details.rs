@@ -21,7 +21,7 @@ use super::presentation::activity::parse_ms;
 use super::presentation::chips::{format_byte_size, format_duration};
 use super::presentation::{ToolPresentation, ToolView};
 use super::{card_chip, chip_tone, glyph_spec};
-use crate::store::DaemonAccess;
+use crate::hub::DaemonAccess;
 use crate::transcript::rows::ToolRow;
 
 /// Commands longer than this clamp to three lines until "Show all".

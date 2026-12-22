@@ -27,7 +27,7 @@ use serde_json::Value;
 use super::TranscriptView;
 use super::messages::{MessageIntent, quote_markdown, send};
 use crate::actions::Dismiss;
-use crate::store::Store;
+use crate::hub::Hub;
 use crate::transcript::Anchor;
 use crate::transcript::notice::Notice;
 use crate::transcript::rows::{Row, RowKey, RowKind, ToolRow, ToolStatus};
@@ -485,18 +485,18 @@ pub fn target_for(
 
 // --- view ----------------------------------------------------------------------
 
-/// Carries the menu's branching actions to the store and the composer;
+/// Carries the menu's branching actions to the hub and the composer;
 /// installed by the workspace.
 #[derive(Clone)]
 pub struct MenuHost {
-    pub store: Entity<Store>,
+    pub hub: Entity<Hub>,
     pub composer: WeakEntity<Composer>,
 }
 
 impl Global for MenuHost {}
 
-pub fn install_menu_host(store: Entity<Store>, composer: WeakEntity<Composer>, cx: &mut App) {
-    cx.set_global(MenuHost { store, composer });
+pub fn install_menu_host(hub: Entity<Hub>, composer: WeakEntity<Composer>, cx: &mut App) {
+    cx.set_global(MenuHost { hub, composer });
 }
 
 /// Set by a fold member's own right-click handler (inner handlers run
@@ -615,8 +615,7 @@ impl TranscriptView {
         }
         let host = cx.try_global::<MenuHost>();
         let ctx = MenuContext {
-            rewind_locked: host
-                .is_some_and(|h| h.store.read(cx).rewind_locked(&conversation_id, cx)),
+            rewind_locked: host.is_some_and(|h| h.hub.read(cx).rewind_locked(&conversation_id, cx)),
             branching: host.is_some(),
         };
         let lines = with_selection(menu_model(&target, ctx), self.selected_text(cx));
@@ -749,8 +748,8 @@ fn perform(action: &MenuAction, conversation_id: &str, window: &mut Window, cx: 
         ),
         MenuAction::Rewind(event_id) => {
             let Some(host) = host else { return };
-            host.store.update(cx, |store, cx| {
-                store.select_head(conversation_id.to_string(), Some(event_id.clone()), cx)
+            host.hub.update(cx, |hub, cx| {
+                hub.select_head(conversation_id.to_string(), Some(event_id.clone()), cx)
             });
             if let Some(composer) = host.composer.upgrade() {
                 window.focus(&composer.focus_handle(cx), cx);
@@ -758,8 +757,8 @@ fn perform(action: &MenuAction, conversation_id: &str, window: &mut Window, cx: 
         }
         MenuAction::Fork(event_id) => {
             let Some(host) = host else { return };
-            host.store.update(cx, |store, cx| {
-                store.fork(conversation_id.to_string(), event_id.clone(), cx)
+            host.hub.update(cx, |hub, cx| {
+                hub.fork(conversation_id.to_string(), event_id.clone(), cx)
             });
         }
         MenuAction::EditMessage {

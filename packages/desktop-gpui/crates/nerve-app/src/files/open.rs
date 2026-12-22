@@ -26,19 +26,19 @@ pub fn open_path(path: &str, line: Option<u32>, cx: &mut App) {
 
 /// Installs the opener: absolute paths inside the selected project's
 /// directory open by their project-relative name.
-pub fn install_opener(store: &gpui::Entity<crate::store::Store>, cx: &mut App) {
-    let store = store.downgrade();
+pub fn install_opener(hub: &gpui::Entity<crate::hub::Hub>, cx: &mut App) {
+    let hub = hub.downgrade();
     cx.set_global(FileOpener(Rc::new(move |path, line, cx| {
-        let _ = store.update(cx, |store, cx| {
-            let directory = store
+        let _ = hub.update(cx, |hub, cx| {
+            let directory = hub
                 .selected_project(cx)
-                .and_then(|id| store.project(id, cx))
+                .and_then(|id| hub.project(id, cx))
                 .map(|p| p.directory.clone());
             let path = match directory {
                 Some(directory) => project_path(&directory, path),
                 None => path.to_string(),
             };
-            store.open_file(&path, line, cx);
+            hub.open_file(&path, line, cx);
         });
     })));
 }

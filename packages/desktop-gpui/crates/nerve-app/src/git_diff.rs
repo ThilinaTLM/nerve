@@ -14,7 +14,7 @@ use nerve_client::contracts::{
 
 use crate::diff_view::{DiffContent, DiffInput, DiffState, DiffView, DiffViewEvent};
 use crate::git::GitEvent;
-use crate::store::{Store, StoreEvent};
+use crate::hub::{Hub, HubEvent};
 
 /// The tab's identity within a project's session.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,7 +65,7 @@ impl GitDiffTab {
 pub struct GitDiffPane {
     tab: GitDiffTab,
     project: String,
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     view: Entity<DiffView>,
     loaded: bool,
     active: bool,
@@ -76,15 +76,10 @@ pub struct GitDiffPane {
 }
 
 impl GitDiffPane {
-    pub fn new(
-        tab: GitDiffTab,
-        project: String,
-        store: Entity<Store>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(tab: GitDiffTab, project: String, hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
         let view = cx.new(|cx| DiffView::new(format!("git-diff-{}", tab.id()), cx));
         view.update(cx, |view, cx| view.set_can_open_file(true, cx));
-        let git = store.read(cx).git.clone();
+        let git = hub.read(cx).git.clone();
         let subscriptions = vec![
             cx.subscribe(&view, |this, _, event: &DiffViewEvent, cx| match event {
                 DiffViewEvent::Retry => this.load(cx),
@@ -102,8 +97,8 @@ impl GitDiffPane {
                     }
                 }
             }),
-            cx.subscribe(&store, |this, _, event: &StoreEvent, cx| {
-                if matches!(event, StoreEvent::WorkbenchConnected) && this.active {
+            cx.subscribe(&hub, |this, _, event: &HubEvent, cx| {
+                if matches!(event, HubEvent::WorkbenchConnected) && this.active {
                     this.load(cx);
                 }
             }),
@@ -111,7 +106,7 @@ impl GitDiffPane {
         Self {
             tab,
             project,
-            store,
+            hub,
             view,
             loaded: false,
             active: false,
@@ -145,7 +140,7 @@ impl GitDiffPane {
             self.view
                 .update(cx, |view, cx| view.set_state(DiffState::Loading, cx));
         }
-        let client = self.store.read(cx).workbench.clone();
+        let client = self.hub.read(cx).workbench.clone();
         let params = GitFileDiffGetParams {
             area: if self.tab.staged {
                 GitFileDiffGetParamsArea::Staged

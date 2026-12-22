@@ -17,15 +17,15 @@ use nerve_client::contracts::{
 };
 use nerve_ui::prelude::*;
 
+use crate::hub::{Hub, HubEvent};
 use crate::notifications::{
     self, Action, Child, ChildStatus, Kind, LocalNotice, NotificationItem, Source,
     notification_time,
 };
 use crate::project_index::ConversationsChanged;
-use crate::store::{Store, StoreEvent};
 
 pub struct Notifications {
-    store: Entity<Store>,
+    hub: Entity<Hub>,
     activities: Vec<Activity>,
     /// Client-side notices, newest last: (serial, notice, time).
     local: Vec<(u64, LocalNotice, i64)>,
@@ -42,12 +42,12 @@ pub struct Notifications {
 }
 
 impl Notifications {
-    pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        let index = store.read(cx).index.clone();
+    pub fn new(hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
+        let index = hub.read(cx).index.clone();
         let subscriptions = vec![
             cx.observe(&index, |_, _, cx| cx.notify()),
             cx.subscribe(&index, |_, _, _: &ConversationsChanged, cx| cx.notify()),
-            cx.subscribe(&store, |this, _, notice: &LocalNotice, cx| {
+            cx.subscribe(&hub, |this, _, notice: &LocalNotice, cx| {
                 let now = crate::relative_time::now_ms();
                 match notifications::duplicate_of(&this.local, notice) {
                     Some(ix) => this.local[ix].2 = now,
@@ -58,9 +58,9 @@ impl Notifications {
                 }
                 cx.notify();
             }),
-            cx.subscribe(&store, |this, _, event, cx| match event {
-                StoreEvent::WorkbenchConnected => this.load(cx),
-                StoreEvent::WorkbenchNotice { event_type, data }
+            cx.subscribe(&hub, |this, _, event, cx| match event {
+                HubEvent::WorkbenchConnected => this.load(cx),
+                HubEvent::WorkbenchNotice { event_type, data }
                     if event_type == "activity.updated" =>
                 {
                     match serde_json::from_value::<ActivityUpdatedNotice>(data.clone()) {
@@ -72,7 +72,7 @@ impl Notifications {
             }),
         ];
         let mut this = Self {
-            store,
+            hub,
             activities: Vec::new(),
             local: Vec::new(),
             local_serial: 0,
@@ -91,7 +91,7 @@ impl Notifications {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        let workbench = self.store.read(cx).workbench.clone();
+        let workbench = self.hub.read(cx).workbench.clone();
         let task = cx.spawn(async move |this, cx| {
             let result = workbench
                 .request::<ActivityList>(&ActivityListParams(Default::default()))
@@ -140,14 +140,14 @@ impl Notifications {
     }
 
     fn items(&self, cx: &gpui::App) -> Vec<NotificationItem> {
-        let store = self.store.read(cx);
-        let conversations: Vec<_> = store
+        let hub = self.hub.read(cx);
+        let conversations: Vec<_> = hub
             .index
             .read(cx)
             .all_conversations(cx)
             .filter(|c| c.parent_conversation_id.is_none())
             .collect();
-        let project_names: HashMap<String, String> = store
+        let project_names: HashMap<String, String> = hub
             .index
             .read(cx)
             .projects()
@@ -158,7 +158,7 @@ impl Notifications {
             activities: &self.activities,
             conversations: &conversations,
             project_names: &project_names,
-            active_project_id: store.selected_project(cx),
+            active_project_id: hub.selected_project(cx),
             read_ids: &self.read_ids,
         });
         items.extend(self.local.iter().map(|(serial, notice, at)| {
@@ -200,11 +200,11 @@ impl Notifications {
 
     fn open_conversation(&mut self, id: String, cx: &mut Context<Self>) {
         self.close(cx);
-        self.store.update(cx, |s, cx| s.open_agent(id, cx));
+        self.hub.update(cx, |s, cx| s.open_agent(id, cx));
     }
 
     fn cancel(&mut self, activity_id: String, cx: &mut Context<Self>) {
-        let workbench = self.store.read(cx).workbench.clone();
+        let workbench = self.hub.read(cx).workbench.clone();
         let task = cx.spawn(async move |this, cx| {
             let result = workbench
                 .request::<ActivityCancel>(&ActivityCancelParams { activity_id })
@@ -224,7 +224,7 @@ impl Notifications {
     }
 
     fn retry(&mut self, activity_id: String, cx: &mut Context<Self>) {
-        let workbench = self.store.read(cx).workbench.clone();
+        let workbench = self.hub.read(cx).workbench.clone();
         let task = cx.spawn(async move |this, cx| {
             let result = workbench
                 .request::<ActivityRetry>(&ActivityCancelParams { activity_id })
@@ -258,7 +258,7 @@ impl Notifications {
             return;
         }
         let activity_id = item.id.clone();
-        let workbench = self.store.read(cx).workbench.clone();
+        let workbench = self.hub.read(cx).workbench.clone();
         let task = cx.spawn(async move |this, cx| {
             let result = workbench
                 .request::<ActivityDismiss>(&ActivityCancelParams {
@@ -283,7 +283,7 @@ impl Notifications {
 
     fn clear(&mut self, cx: &mut Context<Self>) {
         self.local.clear();
-        let workbench = self.store.read(cx).workbench.clone();
+        let workbench = self.hub.read(cx).workbench.clone();
         let task = cx.spawn(async move |this, cx| {
             let result = workbench
                 .request::<ActivityClear>(&ActivityListParams(Default::default()))
