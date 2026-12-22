@@ -2,7 +2,7 @@
 
 **Status:** Proposed · **Labels:** feature, files, native, desktop-gpui
 
-> Three additions to the Files panel of the GPUI client (`packages/desktop-gpui`): undo for file operations, marks on files the agent is working on, and one row for chains of single-child folders. The database is unchanged. Undoing a move to trash needs a new daemon operation (Open question 1).
+> Three additions to the Files panel of the GPUI client (`packages/desktop-gpui`): undo for file operations, marks on files the agent is working on, and one row for chains of single-child folders. Nothing here changes the daemon or the database.
 
 ## Problem
 
@@ -21,7 +21,7 @@ A wrong drag or rename has to be reversed by hand. While an agent works, the tre
 
 ## Goals
 
-1. Ctrl/Cmd+Z in the tree reverses the last move, rename, copy or duplicate, and trash once Open question 1 is accepted.
+1. Ctrl/Cmd+Z in the tree reverses the last move, rename, copy or duplicate.
 2. **Undo never overwrites or permanently deletes anything.**
 3. The user sees which files the open conversation is reading or has changed.
 4. A chain of single-child folders is one row and opens with one click.
@@ -29,6 +29,7 @@ A wrong drag or rename has to be reversed by hand. While an agent works, the tre
 ## Non-goals
 
 - Redo, and undo after restarting the app.
+- Undoing a move to trash, as on the web: the daemon has no restore operation, and the user decided against adding one. The file can be restored from the system trash.
 - Undoing new files or folders, files copied in from outside the project, or changes made by agents or other programs.
 - Git-based file recovery (the Git panel has discard).
 
@@ -43,7 +44,6 @@ A wrong drag or rename has to be reversed by hand. While an agent works, the tre
 | ---------------------------------------- | ---------------------- |
 | Move, rename, cut and paste, drag        | Move back              |
 | Copy, duplicate, paste a copy, drag-copy | Move the copy to trash |
-| Move to trash                            | Restore (daemon)       |
 
 - **Checks before undoing:** each source must still exist with the same kind, and each destination of a move back must be free. Otherwise nothing happens, the step is dropped and the message says why.
 - **Newer work:** moving back carries later edits with the file. Undoing a copy uses the trash, so edits made to the copy stay recoverable; if the daemon cannot trash, the undo fails rather than deleting. A copy with unsaved changes in an open tab asks first, as trash does now.
@@ -67,14 +67,13 @@ A wrong drag or rename has to be reversed by hand. While an agent works, the tre
 
 ## Contract additions
 
-None for undo of moves and copies, marks or folding. Open question 1 adds `filesystem.project.entries.restore` and a restore handle in the trash result.
+None.
 
 ## Work breakdown
 
 1. **Undo of moves and copies:** the stack and checks as a pure module with tests, then the key and button.
 2. **Compact folders:** auto-expansion, the preference, tests in the tree model.
 3. **Agent marks:** collecting paths from the transcript (tested), then row marks.
-4. **Undo of trash** (Open question 1): daemon operation with tests per platform backend, export, stack entry.
 
 ## Acceptance
 
@@ -86,6 +85,5 @@ None for undo of moves and copies, marks or folding. Open question 1 adds `files
 
 ## Open questions
 
-1. **Undo move to trash needs a daemon change.** The daemon owns the trash, and it may run on another machine than the client. A restore operation can be built for Linux (read the freedesktop `.trashinfo` records) and Windows (Recycle Bin); on macOS, trashing through Finder gives no handle today, so it needs its own work. Restore must refuse an occupied path. No database change. The `trash` crate, the obvious library, is MIT but [declared unmaintained](https://github.com/Byron/trash-rs), so it is not recommended. **Alternative:** no undo for trash, as on the web. **Recommendation:** add the operation for Linux first, and hide the undo where unsupported.
-2. **Marks for other conversations too?** Only the open conversation streams to the client, so other agents working in the same project are not shown (sub-agent calls: not checked). Showing all of them needs the daemon to publish touched paths. **Recommendation:** open conversation only.
-3. **Compact folders on by default?** The web app does not fold. **Recommendation:** on, as most code editors do.
+1. **Marks for other conversations too?** Only the open conversation streams to the client, so other agents working in the same project are not shown (sub-agent calls: not checked). Showing all of them needs the daemon to publish touched paths. **Recommendation:** open conversation only.
+2. **Compact folders on by default?** The web app does not fold. **Recommendation:** on, as most code editors do.
