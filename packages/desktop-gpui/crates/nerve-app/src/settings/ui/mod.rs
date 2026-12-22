@@ -59,3 +59,12 @@ impl RenderOnce for ColumnLabel {
             .tooltip(Tooltip::text(self.tip))
     }
 }
+
+/// A compact button as a link after a row's description: its text starts where
+/// the description's does, with the border and padding hanging left of it.
+pub fn hanging_link(button: nerve_ui::components::Button) -> gpui::Div {
+    use gpui::{ParentElement as _, Styled as _, div, px, rems};
+    div()
+        .ml(px(-1.))
+        .child(div().ml(rems(-0.375)).child(button))
+}

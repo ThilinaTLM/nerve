@@ -335,6 +335,8 @@ const operations = [
   "promptSuggestion.projectFile.trust",
   "promptSuggestion.enabled.update",
   "promptSuggestion.create",
+  // Settings › General › Titles
+  "conversationTitles.test",
 ] as const satisfies readonly OperationName[];
 
 /** Notifications the native client handles, by event type. */

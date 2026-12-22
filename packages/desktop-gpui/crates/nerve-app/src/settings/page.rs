@@ -25,6 +25,7 @@ use super::suggestions::SuggestionsPage;
 use super::system::about::AboutPage;
 use super::system::advanced::AdvancedPage;
 use super::system::jobs::JobsPage;
+use super::titles::page::TitlesPage;
 use super::tools::ToolsPage;
 use super::view::SettingsView;
 
@@ -162,8 +163,8 @@ fn open<P: SettingsPage>(
     }
 }
 
-/// The page with this id, or `None` while it has no native version. A new
-/// page adds one arm.
+/// The entity of a page, or of a sub-page with its own (`titles`). `None` for
+/// General and Appearance, which the view draws itself.
 pub fn build(
     id: &'static str,
     ctx: PageContext,
@@ -262,6 +263,12 @@ pub fn build(
         "models" => open(
             id,
             |window, cx| ModelsPage::new(ctx, window, cx),
+            window,
+            cx,
+        ),
+        "titles" => open(
+            id,
+            |window, cx| TitlesPage::new(ctx, window, cx),
             window,
             cx,
         ),

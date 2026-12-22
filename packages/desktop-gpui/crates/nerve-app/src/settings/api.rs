@@ -13,8 +13,8 @@ use nerve_client::contracts::operations::{
     AgentConfigurationSave, AgentProfilesList, AgentProfilesRead, AgentProfilesReset,
     AgentProfilesSave, ApplicationConfigurationGet, ApplicationConfigurationUpdate,
     AuthProvidersList, BackgroundJobsList, BackgroundJobsRunNow, ConfigurationDecide,
-    ConfigurationReview, ConversationDefaultsGet, ConversationDefaultsSave, ExtensionsGet,
-    ExtensionsReload, ExtensionsReset, ExtensionsSave, ExtensionsTrustProject,
+    ConfigurationReview, ConversationDefaultsGet, ConversationDefaultsSave, ConversationTitlesTest,
+    ExtensionsGet, ExtensionsReload, ExtensionsReset, ExtensionsSave, ExtensionsTrustProject,
     ExtensionsUiContributions, MaintenanceCancel, MaintenanceGet, McpServersDisconnect,
     McpServersList, McpServersRemove, McpServersSave, McpServersTest, ModelList, PacksCancel,
     PacksInstall, PacksList, PacksRemove, PermissionConfigurationGet, PermissionRuleDelete,
@@ -118,6 +118,8 @@ pub enum Method {
     SpeechUnload,
     /// The pages enabled extensions add to a project.
     ExtensionPages,
+    /// Asks the title model for a title of a built-in sample prompt.
+    TitlesTest,
 }
 
 pub type Reply = LocalBoxFuture<'static, Result<Value, String>>;
@@ -221,6 +223,7 @@ impl SettingsApi for DaemonApi {
             Method::AccountsDelete => send::<AccountsDelete>(workbench, params),
             Method::AccountsSignIn => send::<AccountsSignIn>(workbench, params),
             Method::AccountsTest => send::<AccountsTest>(workbench, params),
+            Method::TitlesTest => send::<ConversationTitlesTest>(workbench, params),
             Method::ExtensionPages => send::<ExtensionsUiContributions>(workbench, params),
             Method::AccountsHealth => send::<AccountsHealthList>(workbench, params),
             Method::AccountsMove => send::<AccountsMove>(workbench, params),

@@ -32,6 +32,7 @@ mod storage;
 mod store;
 mod suggestions;
 mod system;
+mod titles;
 mod tools;
 mod ui;
 pub mod view;

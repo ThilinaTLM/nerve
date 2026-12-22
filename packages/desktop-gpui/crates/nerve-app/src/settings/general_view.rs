@@ -16,7 +16,7 @@ use super::general::{
 use super::layered::Layer;
 use super::state::GeneralState;
 use super::ui::{AgentNotices, agent_notices};
-use super::ui::{ChangeIndicator, LayerRow, ProjectOverrideMark, SplitColumns};
+use super::ui::{ChangeIndicator, LayerRow, ProjectOverrideMark, SplitColumns, hanging_link};
 use super::view::SettingsView;
 use crate::composer::settings::{ModelRef, ThinkingLevel};
 use crate::views::model_picker::{model_name, model_of, model_sections, reasoning_footer};
@@ -612,11 +612,7 @@ impl SettingsView {
         let link = Button::new(label, format!("{label} →"))
             .size(ControlSize::Compact)
             .on_click(cx.listener(move |this, _, _, cx| this.show_page(page, cx)));
-        // The link's text starts where the description's does: the button's
-        // border and padding hang left of it.
-        div()
-            .ml(gpui::px(-1.))
-            .child(div().ml(rems(-0.375)).child(link))
+        hanging_link(link)
     }
 
     fn section(&self, rows: &Rows, id: &'static str, title: &'static str) -> SettingsSection {

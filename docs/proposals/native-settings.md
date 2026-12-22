@@ -68,7 +68,7 @@ The GPUI client has no settings. Users must open the web app to change a default
 - **Page frame:**
   - A page has a header with its title, the registry's one-line description and page actions on the right, then a scrolling body of sections.
   - An inner page puts a breadcrumb in the same header (`Permissions › Read-only`). Escape returns to the list and restores its scroll position.
-- **Pages not ported yet** keep their nav item and show an empty state: "Not yet available in the native app".
+- **Pages not ported yet** kept their nav item with an empty state while the milestones were built; every page is ported now.
 - **Deep links:** the native client gets the web's `SettingsTarget` and redirect table, so notices and the review dialog's **Details** can open a page, an item or a section.
 
 ### Layer model (Rust port)
@@ -207,7 +207,7 @@ Each milestone checks its pages against the web on the same dev slot, with and w
 - **Width thresholds** (of the page body, in rem, so they follow the UI size): a row stacks its control below the title under 28 rem, the User and Project halves stack under 30 rem. The nav becomes a row above the page when the tab is narrower than 46 rem (the web's container query).
 - **Appearance** keeps the theme and UI size client-local. The native shell supports neither of the web's desktop options (header style, close to tray), so they are omitted.
 - **`LayerCells` and `ColumnLabels`** are not built yet; `LayerRow` draws its own column labels. They arrive with the on/off tables of milestone 2.
-- **Titles** shows the not-yet-available state until `conversationTitles.*` is exported.
+- **Titles** was not built in milestones 1 to 4; its notes are under _Titles_ below.
 - **User settings autosave** is in place and tested, but no ported page writes `settings.update` yet.
 - **A failed write** stops the writes queued after it (the web continues).
 - **User `agent.json` trust:** General shows its waiting and declined states, as [Settings UI patterns](../ui/settings.md) requires; the web page shows only the project file's. The state comes from the attention model and `configuration.review`, because `agentConfiguration.get` reports trust for project files only.
@@ -220,7 +220,7 @@ Tools, Skills and Sub-agents:
 - **Profiles added by hand** appear only after the daemon reloads them; this is daemon behavior, the same for the web app.
 - **Tools** omits the Python "In use" label: the native client has no source for that status.
 - **Skills:** an edit made outside the app does not invalidate the composer's cached skill list (unchanged behavior).
-- **Extensions** links (such as Add account) open the not-yet-available page until milestone 3.
+- **Extensions** links (such as Add account) lead to the Extensions page, built in milestone 3.
 
 ## Milestone 3 notes
 
@@ -261,6 +261,14 @@ App and System pages:
 - **Application configuration** has no revision on the daemon, so a save reads it again first and writes nothing when a setting being saved changed since the page showed it.
 - **Advanced:** startup timeout, heap limit and rendering options are labelled as the Electron app's; this client does not read them. Restart daemon shows only when this app started the daemon.
 - **Shortcuts** lists this client's own bindings, read from the live keymap.
+
+## Titles
+
+Built after milestone 4, which left it out:
+
+- **Every page and sub-page is now native**, so the not-yet-available state is gone.
+- **A test result** is dropped when the title settings change, also from another client, and a late reply for old settings is ignored.
+- **The sample prompt** is a copy of the contracts' `TITLE_TEST_PROMPT`, held to it by a test.
 
 ## Open questions
 

@@ -231,13 +231,18 @@ impl SettingsView {
 
     /// Keeps the entity of the page shown; leaving a page drops its state.
     fn sync_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.open_page.as_ref().is_some_and(|p| p.id == self.page) {
+        // Titles is General's one sub-page, with an entity of its own.
+        let id = match (self.page, &self.item) {
+            ("general", Some(_)) => "titles",
+            (page, _) => page,
+        };
+        if self.open_page.as_ref().is_some_and(|p| p.id == id) {
             return;
         }
         let ctx = PageContext {
             documents: self.documents.clone(),
         };
-        self.open_page = page::build(self.page, ctx, window, cx);
+        self.open_page = page::build(id, ctx, window, cx);
     }
 
     /// Shows a page's list; choosing the open page again closes its item.
@@ -584,30 +589,18 @@ impl SettingsView {
             .as_ref()
             .and_then(|open| open.page.title_mark(item, cx));
         let mut blocks = vec![("", self.header(page, sub, header, mark, cx))];
-        let unported = || {
-            EmptyState::new("Not yet available in the native app", "")
-                .card()
-                .into_any_element()
-        };
-        match (page.id, sub, body) {
-            (_, _, Some(body)) => {
+        match body {
+            Some(body) => {
                 blocks.extend(body);
                 if item.is_none() && !page.subpages.is_empty() {
                     blocks.push(("more", self.more_section(page, cx)));
                 }
             }
-            (_, Some(_), None) => blocks.push(("", unported())),
-            ("general", None, None) => {
+            None if page.id == "general" => {
                 blocks.extend(self.general_blocks(window, cx));
                 blocks.push(("more", self.more_section(page, cx)));
             }
-            ("workbench", None, None) => blocks.push(("appearance", self.appearance(window, cx))),
-            _ => {
-                blocks.push(("", unported()));
-                if !page.subpages.is_empty() {
-                    blocks.push(("more", self.more_section(page, cx)));
-                }
-            }
+            None => blocks.push(("appearance", self.appearance(window, cx))),
         }
         blocks
     }
