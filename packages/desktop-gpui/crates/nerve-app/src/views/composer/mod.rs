@@ -157,6 +157,10 @@ impl Composer {
             cx.observe(&hub.read(cx).connection.clone(), |this, _, cx| {
                 this.sync_target(cx)
             }),
+            // Suggestions such as "Commit 3 changes" follow the git state.
+            cx.observe(&hub.read(cx).git.clone(), |this, _, cx| {
+                this.state.update(cx, |s, cx| s.invalidate_suggestions(cx))
+            }),
             cx.observe(&hub.read(cx).send_state.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&hub, |this, _, event, cx| {
                 // A draft's first message went out; its text is spent.
@@ -344,9 +348,7 @@ impl Composer {
             s.ensure_target(&target, cx);
             if let Some(project) = &project {
                 s.ensure_project(project, cx);
-                if s.suggestions(project, conversation.as_deref()).is_none() {
-                    s.load_suggestions(project, conversation.as_deref(), cx);
-                }
+                s.load_suggestions(project, conversation.as_deref(), cx);
             }
         });
     }

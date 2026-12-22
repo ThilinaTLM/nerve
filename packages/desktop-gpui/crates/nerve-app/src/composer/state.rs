@@ -583,7 +583,8 @@ impl ComposerState {
         .detach();
     }
 
-    /// Refreshes prompt suggestions for a project (and conversation).
+    /// Fetches prompt suggestions for a project (and conversation), unless
+    /// they are up to date or on their way.
     pub fn load_suggestions(
         &mut self,
         project_id: &str,
@@ -619,10 +620,10 @@ impl ComposerState {
         .detach();
     }
 
-    /// Forgets loaded suggestions so the next render refetches them (after a
-    /// turn ends, the git state they depend on may have changed).
+    /// Lets the next [`Self::load_suggestions`] of each target fetch again
+    /// (the git state they depend on may have changed). The old ones stay
+    /// until then, so the chips do not flicker.
     pub fn invalidate_suggestions(&mut self, cx: &mut Context<Self>) {
-        self.suggestions.clear();
         self.loading.retain(|k| !k.starts_with("suggestions:"));
         cx.notify();
     }
