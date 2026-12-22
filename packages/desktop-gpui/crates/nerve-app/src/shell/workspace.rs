@@ -1631,7 +1631,7 @@ impl Workspace {
                 Some(view) => div()
                     .flex_1()
                     .min_h_0()
-                    .child(view.clone())
+                    .child(cached_fill(view.clone(), window))
                     .into_any_element(),
                 // A tab's view is being built, or the daemon is away (the
                 // backend overlay says so).
