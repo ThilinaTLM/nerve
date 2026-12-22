@@ -6,7 +6,7 @@ GPUI draws a frame only when a view calls `cx.notify()`, input arrives or an ani
 
 - **Draw time.** A frame should fit one display refresh: 16.7 ms at 60 Hz, 8.3 ms at 120 Hz.
 - **Draws while nothing visible changes.** These are wasted work. An idle window draws nothing.
-- **Which views re-render per draw.** Every `notify()` re-runs `render()` for each visible view in the window that is not wrapped in `.cached(..)`. A view that re-renders on every draw while its content is unchanged is fan-out to remove.
+- **Which views re-render per draw.** Each draw re-renders `Workspace`, `Composer` and every other uncached view; a cached region (panels, status bar, title bar, tab strip, transcript, composer parts) renders only when notified. A region that renders on every draw while its content is unchanged is fan-out to remove. The design is in `packages/desktop-gpui/README.md`, "State and rendering".
 
 ## Build and start
 
@@ -52,7 +52,7 @@ slow work (ms)  task nerve-app/src/hub.rs:540 31x sum 120 max 9.0
 
 - **Line 1.** `late` counts draws longer than the display refresh. `inv/draw` is how many `notify()` calls one draw absorbed. `main busy` is the share of wall time the main thread spent drawing or polling tasks. Near 100% it cannot answer input in time.
 - **`draw ms`.** The phase split shows where draw time goes. Layout covers `render()` and taffy layout, prepaint is mostly text shaping and list measurement, paint is building the scene.
-- **`renders/draw`.** Renders per view type divided by draws. 1.00 means the view re-rendered on every frame. In the example, the status bar and panels re-render for each streamed batch even though only the transcript changed.
+- **`renders/draw`.** Renders per view type divided by draws. 1.00 means the view re-rendered on every frame. In the example, the status bar and a panel re-render for each streamed batch even though only the transcript changed, which is a defect.
 - **`counters/s`.** These are named events, there to tie draws to their cause. Existing names: `client.stream`, `client.notice.<type>` and `client.connection` are daemon events reaching the `Hub`; `workspace.sync_thread_views` counts the workspace reacting to a change of the open tabs; `transcript.row_built` and `transcript.animation_frame` come from the transcript.
 - **`slow views`.** A view phase whose own work took at least 0.5 ms. **`slow work`**: task polls, actions and inputs of at least 1 ms, named by source location.
 
@@ -60,13 +60,35 @@ Xvfb renders in software and has no GPU submit, so draw times here are CPU-side 
 
 ## From symptom to cause
 
-| The report shows                                         | Likely cause                                                                      | Next step                                                                                        |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `perf idle` fails                                        | A timer, animation or daemon notice keeps notifying                               | The counters and the renders in its output name the source; find who calls `cx.notify()` there   |
-| Views unrelated to the change at about 1.00 renders/draw | An observer (`cx.observe(&store, …)`) notifies on every change of a shared entity | Notify only on relevant changes, emit a specific event, or wrap the stable view in `.cached(..)` |
-| High p95 with one large `slow views` entry               | That view's `render()` or layout is expensive                                     | `perf cpu` during the same interaction, then cut work in that view                               |
-| `slow work` task with large sum                          | Main-thread work in a spawned task or observer, outside drawing                   | Open the location; move parsing or diffing to `cx.background_spawn`                              |
-| `main busy` high while draws are fast                    | Many small tasks or polls                                                         | `perf cpu`; look at `small polls` in `--json`                                                    |
+| The report shows                                         | Likely cause                                                                                           | Next step                                                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `perf idle` fails                                        | A timer, animation or daemon notice keeps notifying                                                    | The counters and the renders in its output name the source; find who calls `cx.notify()` there |
+| Views unrelated to the change at about 1.00 renders/draw | A view observes a model it does not show, a model notifies without a change, or the view is not cached | Apply the rules in `packages/desktop-gpui/AGENTS.md`                                           |
+| High p95 with one large `slow views` entry               | That view's `render()` or layout is expensive                                                          | `perf cpu` during the same interaction, then cut work in that view                             |
+| `slow work` task with large sum                          | Main-thread work in a spawned task or observer, outside drawing                                        | Open the location; move parsing or diffing to `cx.background_spawn`                            |
+| `main busy` high while draws are fast                    | Many small tasks or polls                                                                              | `perf cpu`; look at `small polls` in `--json`                                                  |
+
+## Standard loads
+
+Two loads make runs comparable across changes. Each creates a conversation on a dev slot and runs it on that slot's default model, so ask the user first unless they already allowed model runs:
+
+```sh
+pnpm --dir packages/protocol exec tsx "$PWD/.nerve/skills/gpui-qa/load/start.mts" sub-agents --slot N --project DIR
+```
+
+- **`sub-agents`**: three parallel sub-agents and two background commands, for about 3 minutes. It writes `DIR/perf-load`, which must not exist yet, so use a scratch project that is open on the slot.
+- **`long-answer`**: one streamed answer of about 4000 words with code blocks and tables. It writes nothing.
+
+Open the new conversation (the first in the list), move the pointer away, then `perf mark`. For `sub-agents`, report after 2 minutes; for `long-answer`, mark after about 25 s and report 20 s later.
+
+Measured 2026-12-22 (Xvfb, 1280×800, `--no-a11y`, Hy4 Flash). Model output differs per run, so compare the figures per draw:
+
+| Load          | Draw p50 | p95     | Max     | Late | Main busy |
+| ------------- | -------- | ------- | ------- | ---- | --------- |
+| `sub-agents`  | 1.26 ms  | 1.74 ms | 7.00 ms | 0    | 3%        |
+| `long-answer` | 1.58 ms  | 1.96 ms | 2.60 ms | 0    | 5%        |
+
+In both, `Workspace`, `Composer`, `TranscriptView` and `ActivityRow` render on every draw, and everything else in at most 1 draw in 20. The cost of a streaming answer grows with its length: near the end of a very long one, p50 was 5.3 ms and p95 6.6 ms.
 
 ## Measuring a user's session
 

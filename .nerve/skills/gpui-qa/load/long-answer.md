@@ -1,0 +1,1 @@
+Write one long technical guide, straight from your own knowledge, about designing a reliable job scheduler. Do not use tools and do not write files: the whole guide is your reply. Aim for about 4000 words, with headings, nested lists, several fenced code blocks and three Markdown tables of at least 8 rows.
