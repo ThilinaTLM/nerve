@@ -9,8 +9,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use anyhow::{Result, anyhow};
 use gpui::{AssetSource, Hsla, Rgba, SharedString, SvgRenderer, SvgTextFont};
 use merman::svg::{
-    DeterministicTextMeasurer, MeasurementProfileId, TextMeasurementPolicy, TextMeasurementProfile,
-    TextMeasurementProfileIdentity, TextStyle,
+    DeterministicTextMeasurer, MeasurementProfileId, RenderEnvironment, SvgOutputProfile,
+    SvgPipeline, TextMeasurementPolicy, TextMeasurementProfile, TextMeasurementProfileIdentity,
+    TextStyle,
 };
 use merman::theme::{Appearance, ThemeCompiler, ThemeSelection};
 use nerve_ui::style::FONT_SANS;
@@ -124,6 +125,16 @@ pub fn render_svg(source: &str, theme: &DiagramTheme, svg: &SvgRenderer) -> Resu
         return Err(anyhow!("could not measure the diagram's text: {error}"));
     }
     match output.map_err(|e| anyhow!("{e}"))? {
+        // The parity emitter writes CSS for browsers. The rasterizer skips
+        // some of its selectors, which would fill hollow UML arrows, so the
+        // styles are resolved here. Not requested up front, because that would
+        // turn off the compact emitter for every diagram.
+        merman::RenderOutput::Svg(Some(svg))
+            if svg.output_profile() == SvgOutputProfile::MermaidV12Parity =>
+        {
+            let session = RenderEnvironment::deterministic().begin_session()?;
+            Ok(svg.into_processed_with_pipeline(&SvgPipeline::resvg_safe(), &session)?)
+        }
         merman::RenderOutput::Svg(Some(svg)) => Ok(svg.svg().to_string()),
         _ => Err(anyhow!("no Mermaid diagram found")),
     }

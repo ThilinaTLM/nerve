@@ -143,21 +143,28 @@ pub fn diagram(source: &SharedString, cx: &mut App) -> Diagram {
     Diagram::Rendering
 }
 
-/// The `width` and `height` of the root `<svg>` (merman always writes both;
-/// gpui's `ParsedSvg` hides the parsed size).
-fn svg_size(svg: &str) -> Option<(f32, f32)> {
+/// The size of the root `<svg>` (gpui's `ParsedSvg` hides the parsed one):
+/// its `width` and `height`, or the `viewBox` size when merman makes the root
+/// responsive (`width="100%"` and no height).
+pub(super) fn svg_size(svg: &str) -> Option<(f32, f32)> {
     let start = svg.find("<svg")?;
     let tag = &svg[start..start + svg[start..].find('>')?];
-    let attribute = |name: &str| -> Option<f32> {
+    let attribute = |name: &str| -> Option<&str> {
         let at = tag.find(&format!(" {name}=\""))? + name.len() + 3;
-        let value = &tag[at..at + tag[at..].find('"')?];
+        Some(&tag[at..at + tag[at..].find('"')?])
+    };
+    let length = |value: &str| -> Option<f32> {
         value
             .trim_end_matches("px")
             .parse::<f32>()
             .ok()
             .filter(|v| v.is_finite() && *v > 0.)
     };
-    Some((attribute("width")?, attribute("height")?))
+    if let (Some(width), Some(height)) = (attribute("width"), attribute("height")) {
+        return Some((length(width)?, length(height)?));
+    }
+    let mut view_box = attribute("viewBox")?.split_whitespace().skip(2);
+    Some((length(view_box.next()?)?, length(view_box.next()?)?))
 }
 
 impl Rendered {

@@ -191,7 +191,9 @@ fn repo_root() -> Result<PathBuf> {
 
 fn main() -> Result<()> {
     nerve_ui::init_text_rendering_env();
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+    // The SVG parser warns about every unsupported detail of a rendered diagram.
+    let log_filter = "warn,usvg=error,simplecss=error";
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(log_filter)).init();
     let args = parse_args()?;
     if std::env::var_os("NERVE_GPUI_MOTION_DEMO").is_some() {
         return dev::motion_demo::run(args.theme.unwrap_or(ThemeId::NerveDark), args.size);
