@@ -149,10 +149,16 @@ pub(crate) struct Mapped {
     pub ix: usize,
 }
 
+/// What a masked field shows for each character.
+const MASK: char = '•';
+
 /// Offsets between the text and the display string.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct DisplayMap {
     pub atoms: Vec<Mapped>,
+    /// A masked (password) field: the text offset of each character, and
+    /// the text's end.
+    mask: Option<Vec<usize>>,
 }
 
 impl DisplayMap {
@@ -173,12 +179,33 @@ impl DisplayMap {
             pos = atom.range.end;
         }
         display.push_str(&text[pos..]);
-        (display, Self { atoms: mapped })
+        (
+            display,
+            Self {
+                atoms: mapped,
+                mask: None,
+            },
+        )
+    }
+
+    /// One bullet for every character of `text`.
+    pub fn masked(text: &str) -> (String, Self) {
+        let mut starts: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+        let display = MASK.to_string().repeat(starts.len());
+        starts.push(text.len());
+        let map = Self {
+            mask: Some(starts),
+            ..Self::default()
+        };
+        (display, map)
     }
 
     /// The display offset of a text offset; an offset inside an atom maps
     /// to the chip's start.
     pub fn to_display(&self, offset: usize) -> usize {
+        if let Some(starts) = &self.mask {
+            return starts.partition_point(|at| *at < offset) * MASK.len_utf8();
+        }
         let mut delta: isize = 0;
         for atom in &self.atoms {
             if atom.buffer.end <= offset {
@@ -194,6 +221,10 @@ impl DisplayMap {
 
     /// The text offset of a display offset; inside a chip, its nearer edge.
     pub fn to_buffer(&self, offset: usize) -> usize {
+        if let Some(starts) = &self.mask {
+            let ix = (offset / MASK.len_utf8()).min(starts.len().saturating_sub(1));
+            return starts.get(ix).copied().unwrap_or(0);
+        }
         let mut delta: isize = 0;
         for atom in &self.atoms {
             if offset <= atom.display.start {

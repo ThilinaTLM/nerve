@@ -1,10 +1,16 @@
 //! The layer-aware settings primitives (the web's `presentation/settings`):
 //! what puts a User and a Project value side by side.
 
+mod agent_notice;
+mod item_review;
 mod layer_row;
+mod layers;
 mod marks;
 
+pub use agent_notice::{AgentNotices, agent_notices};
+pub use item_review::{item_review_callout, item_review_sections};
 pub use layer_row::{LayerRow, SplitColumns};
+pub use layers::{LayerSwitches, Origin, OriginGroup, layer_enabled_table};
 pub use marks::{ChangeIndicator, ProjectColumnsToggle, ProjectOverrideMark};
 
 use gpui::{

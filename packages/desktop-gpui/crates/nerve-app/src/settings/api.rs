@@ -8,9 +8,11 @@ use gpui::{App, Entity, Global};
 use nerve_client::Client;
 use nerve_client::contracts::Operation;
 use nerve_client::contracts::operations::{
-    AgentConfigurationGet, AgentConfigurationReload, AgentConfigurationSave, AgentProfilesList,
-    AuthProvidersList, ConfigurationDecide, ConfigurationReview, ConversationDefaultsGet,
-    ConversationDefaultsSave, ModelList, PermissionRuleSetList, SettingsGet, SettingsUpdate,
+    AccountsList, AgentConfigurationGet, AgentConfigurationReload, AgentConfigurationSave,
+    AgentProfilesList, AuthProvidersList, ConfigurationDecide, ConfigurationReview,
+    ConversationDefaultsGet, ConversationDefaultsSave, ExtensionsGet, McpServersDisconnect,
+    McpServersList, McpServersRemove, McpServersSave, McpServersTest, ModelList,
+    PermissionRuleSetList, SettingsGet, SettingsUpdate, SkillList, ToolList,
 };
 use serde_json::Value;
 
@@ -31,6 +33,15 @@ pub enum Method {
     RuleSetList,
     ProfilesList,
     ProvidersList,
+    SkillList,
+    ToolList,
+    ExtensionsGet,
+    AccountsList,
+    McpList,
+    McpSave,
+    McpRemove,
+    McpTest,
+    McpDisconnect,
 }
 
 pub type Reply = LocalBoxFuture<'static, Result<Value, String>>;
@@ -72,6 +83,15 @@ impl SettingsApi for DaemonApi {
             Method::RuleSetList => send::<PermissionRuleSetList>(conversations, params),
             Method::ProfilesList => send::<AgentProfilesList>(workbench, params),
             Method::ProvidersList => send::<AuthProvidersList>(workbench, params),
+            Method::SkillList => send::<SkillList>(conversations, params),
+            Method::ToolList => send::<ToolList>(conversations, params),
+            Method::ExtensionsGet => send::<ExtensionsGet>(workbench, params),
+            Method::AccountsList => send::<AccountsList>(workbench, params),
+            Method::McpList => send::<McpServersList>(workbench, params),
+            Method::McpSave => send::<McpServersSave>(workbench, params),
+            Method::McpRemove => send::<McpServersRemove>(workbench, params),
+            Method::McpTest => send::<McpServersTest>(workbench, params),
+            Method::McpDisconnect => send::<McpServersDisconnect>(workbench, params),
         }
     }
 }

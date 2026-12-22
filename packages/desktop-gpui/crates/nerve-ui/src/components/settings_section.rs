@@ -19,6 +19,7 @@ pub struct SettingsSection {
     description: Option<SharedString>,
     info: Option<SharedString>,
     above: Option<AnyElement>,
+    actions: Vec<AnyElement>,
     rows: Vec<AnyElement>,
     divided: bool,
     surface: bool,
@@ -32,6 +33,7 @@ impl SettingsSection {
             description: None,
             info: None,
             above: None,
+            actions: Vec::new(),
             rows: Vec::new(),
             divided: false,
             surface: true,
@@ -53,6 +55,12 @@ impl SettingsSection {
     /// A line directly above the card (column labels).
     pub fn above(mut self, element: impl IntoElement) -> Self {
         self.above = Some(element.into_any_element());
+        self
+    }
+
+    /// Quiet buttons at the right of the heading.
+    pub fn action(mut self, element: impl IntoElement) -> Self {
+        self.actions.push(element.into_any_element());
         self
     }
 
@@ -112,16 +120,21 @@ impl RenderOnce for SettingsSection {
             .gap_1p5()
             .text_role(TextRole::Ui)
             .child(
-                v_flex()
-                    .child(heading)
-                    .when_some(self.description, |el, text| {
-                        el.child(
-                            div()
-                                .text_role(TextRole::Caption)
-                                .text_color(c.text.muted)
-                                .child(text),
-                        )
-                    }),
+                h_flex()
+                    .items_end()
+                    .gap_2()
+                    .child(v_flex().flex_1().min_w_0().child(heading).when_some(
+                        self.description,
+                        |el, text| {
+                            el.child(
+                                div()
+                                    .text_role(TextRole::Caption)
+                                    .text_color(c.text.muted)
+                                    .child(text),
+                            )
+                        },
+                    ))
+                    .children(self.actions),
             )
             .children(self.above)
             .child(

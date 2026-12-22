@@ -7,7 +7,6 @@ use gpui::{
     AnyElement, App, AppContext as _, ClickEvent, Context, Entity, Focusable as _, IntoElement,
     ParentElement, SharedString, Styled, Subscription, Window, div, rems,
 };
-use nerve_client::contracts::TrustState;
 use nerve_ui::components::{RowGroup, RowText, SettingsSection};
 use nerve_ui::prelude::*;
 
@@ -15,11 +14,11 @@ use super::general::{
     self, CLEARING_MODES, COMPACTION_PROFILES, Choices, Edit, Field, Page, Values, WARMING_MODES,
 };
 use super::layered::Layer;
-use super::state::{AgentDocument, GeneralState};
+use super::state::GeneralState;
+use super::ui::{AgentNotices, agent_notices};
 use super::ui::{ChangeIndicator, LayerRow, ProjectOverrideMark, SplitColumns};
 use super::view::SettingsView;
 use crate::composer::settings::{ModelRef, ThinkingLevel};
-use crate::trust::TrustDecisionActions;
 use crate::views::model_picker::{model_name, model_of, model_sections, reasoning_footer};
 
 const LAYERS: [Layer; 2] = [Layer::User, Layer::Project];
@@ -131,13 +130,13 @@ struct Rows {
 
 impl SettingsView {
     pub(super) fn general_ready(&self, cx: &App) -> bool {
-        self.page != "general" || self.state.read(cx).page().is_some()
+        self.page != "general" || self.state.read(cx).page(cx).is_some()
     }
 
     /// Writes one layer's new value.
     fn apply(&mut self, layer: Layer, edit: Edit, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
-            if let Some((page, _)) = state.page() {
+            if let Some((page, _)) = state.page(cx) {
                 state.save(page.set(layer, &edit), cx);
             }
         });
@@ -145,7 +144,7 @@ impl SettingsView {
 
     fn reset(&mut self, layer: Layer, field: Field, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
-            if let Some((page, _)) = state.page() {
+            if let Some((page, _)) = state.page(cx) {
                 state.save(page.reset(layer, field), cx);
             }
         });
@@ -170,7 +169,7 @@ impl SettingsView {
 
     /// Brings the stateful controls up to the values on screen.
     pub(super) fn sync_general(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((page, _)) = self.state.read(cx).page() else {
+        let Some((page, _)) = self.state.read(cx).page(cx) else {
             return;
         };
         for layer in LAYERS {
@@ -203,7 +202,7 @@ impl SettingsView {
     fn fill_picker(&mut self, layer: Layer, cx: &mut Context<Self>) {
         let state = self.state.read(cx);
         let current = state
-            .page()
+            .page(cx)
             .and_then(|(page, _)| page.values(layer).model());
         let sections = model_sections(&state.models(), current.as_ref(), None);
         self.general.pickers[index(layer)].update(cx, |p, cx| p.set_sections(sections, cx));
@@ -233,7 +232,7 @@ impl SettingsView {
                     return;
                 };
                 let state = self.state.read(cx);
-                let Some((page, _)) = state.page() else {
+                let Some((page, _)) = state.page(cx) else {
                     return;
                 };
                 let supported = state.supported_levels(&model);
@@ -247,7 +246,7 @@ impl SettingsView {
 
     fn model_footer(&self, layer: Layer, view: gpui::WeakEntity<Self>, cx: &App) -> AnyElement {
         let state = self.state.read(cx);
-        let Some((page, _)) = state.page() else {
+        let Some((page, _)) = state.page(cx) else {
             return div().into_any_element();
         };
         let values = page.values(layer);
@@ -334,7 +333,7 @@ impl SettingsView {
 
     fn disabled(&self, rows: &Rows, layer: Layer, preference: bool, cx: &App) -> bool {
         (layer == Layer::Project && rows.page.locked())
-            || self.state.read(cx).saving(layer, preference)
+            || self.state.read(cx).saving(layer, preference, cx)
     }
 
     fn switch(
@@ -538,7 +537,7 @@ impl SettingsView {
         }
         let reset = |layer: Layer, label: String, cx: &mut Context<Self>| {
             let weak = cx.weak_entity();
-            let disabled = self.state.read(cx).saving(layer, field.is_preference());
+            let disabled = self.state.read(cx).saving(layer, field.is_preference(), cx);
             ChangeIndicator::new(
                 self.control_id(&format!("reset-{field:?}"), layer),
                 label,
@@ -823,113 +822,6 @@ impl SettingsView {
 
     // ---------- notices ----------
 
-    /// The `agent.json` notice of a layer: unavailable, waiting, declined or
-    /// (the project's, with its column shown) trusted.
-    fn file_notice(
-        &self,
-        layer: Layer,
-        columns: bool,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let state = self.state.read(cx);
-        let id = self.control_id("agent-notice", layer);
-        let (trust, digest) = match state.agent_document(layer)? {
-            AgentDocument::Unavailable { codes } => {
-                let title = format!(
-                    "Configuration is unavailable: {}. Review and preview a repair, then reload. \
-                     Dismissal never repairs or grants trust.",
-                    codes.join(", ")
-                );
-                let entity = self.state.clone();
-                return Some(
-                    Callout::new(id, Tone::Warning, title)
-                        .action(
-                            Button::new(self.control_id("agent-reload", layer), "Reload")
-                                .style(ButtonStyle::Outlined)
-                                .size(ControlSize::Small)
-                                .on_click(move |_, _, cx| {
-                                    entity.update(cx, |s, cx| s.reload(layer, false, cx))
-                                }),
-                        )
-                        .into_any_element(),
-                );
-            }
-            AgentDocument::Available { trust, digest, .. } => {
-                let trust = match layer {
-                    Layer::User => state.user_trust(),
-                    Layer::Project => *trust,
-                };
-                (trust?, digest)
-            }
-        };
-        if digest == "missing" {
-            return None;
-        }
-        if trust == TrustState::Trusted && !columns {
-            return None;
-        }
-        // The web's wording (`ProjectCapabilityTrustNotice.svelte`).
-        let (subject, lower, effect, sentence) = match layer {
-            Layer::User => (
-                "Your agent settings file",
-                "your agent settings file",
-                "the last version you trusted stays in effect",
-                "The last version you trusted stays in effect",
-            ),
-            Layer::Project => (
-                "This project's settings file",
-                "this project's settings file",
-                "the project uses your settings and its column is locked",
-                "The project uses your settings and its column is locked",
-            ),
-        };
-        let review = state.review(layer);
-        let problem = review.notice.clone().or_else(|| review.error.clone());
-        let changed = review.changed_since_decision;
-        let busy = review.busy;
-        let (tone, title, text) = match trust {
-            TrustState::NeedsReview => (
-                Tone::Warning,
-                format!("{subject} is waiting for your review"),
-                Some(problem.unwrap_or_else(|| {
-                    let changed = if changed {
-                        "Changed outside Nerve's settings. "
-                    } else {
-                        ""
-                    };
-                    format!("{changed}Until you trust it, {effect}.")
-                })),
-            ),
-            TrustState::Declined => (
-                Tone::Neutral,
-                format!("You declined {lower}"),
-                Some(problem.unwrap_or_else(|| {
-                    let changed = if changed { "It changed since. " } else { "" };
-                    format!("{changed}{sentence}.")
-                })),
-            ),
-            TrustState::Trusted => (
-                Tone::Neutral,
-                problem.unwrap_or_else(|| {
-                    format!("{subject} is trusted. Edits you make in Nerve keep it trusted.")
-                }),
-                None,
-            ),
-        };
-        let (open, decline) = (self.state.clone(), self.state.clone());
-        let revoke = self.state.clone();
-        let actions = TrustDecisionActions::new(self.control_id("agent-trust", layer), trust)
-            .busy(busy)
-            .on_trust(move |_, cx| open.update(cx, |s, cx| s.open_review(layer, cx)))
-            .on_decline(move |_, cx| decline.update(cx, |s, cx| s.decline(layer, cx)))
-            .on_revoke(move |_, cx| revoke.update(cx, |s, cx| s.decline(layer, cx)));
-        let mut callout = Callout::new(id, tone, title).icon(IconName::ShieldCheck);
-        if let Some(text) = text {
-            callout = callout.text(text);
-        }
-        Some(callout.action(actions).into_any_element())
-    }
-
     /// The page's blocks under the header.
     pub(super) fn general_blocks(
         &mut self,
@@ -939,15 +831,15 @@ impl SettingsView {
         let columns = self.columns(cx);
         let project = self.project_name().map(str::to_string);
         let mut blocks: Vec<(&'static str, AnyElement)> = Vec::new();
-        for layer in [Layer::User, Layer::Project] {
-            if layer == Layer::Project && project.is_none() {
-                continue;
-            }
-            blocks.extend(self.file_notice(layer, columns, cx).map(|n| ("", n)));
-        }
+        let documents = self.state.read(cx).documents().clone();
+        blocks.extend(
+            agent_notices(&documents, AgentNotices::General { columns }, cx)
+                .into_iter()
+                .map(|notice| ("", notice)),
+        );
         let state = self.state.read(cx);
-        let page = state.page();
-        if let Some(error) = state.error().map(str::to_string) {
+        let page = state.page(cx);
+        if let Some(error) = state.error(cx).map(str::to_string) {
             let mut callout = Callout::new("settings-error", Tone::Destructive, error);
             for layer in LAYERS {
                 if !state.preferences_unavailable(layer) {
@@ -964,7 +856,7 @@ impl SettingsView {
                         .style(ButtonStyle::Outlined)
                         .size(ControlSize::Small)
                         .on_click(move |_, _, cx| {
-                            entity.update(cx, |s, cx| s.reload(layer, true, cx))
+                            entity.update(cx, |s, cx| s.reload_preferences(layer, cx))
                         }),
                 );
             }

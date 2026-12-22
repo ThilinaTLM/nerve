@@ -40,6 +40,7 @@ import {
   configurationReviewTargetSchema,
 } from "../src/domains/configuration/review.js";
 import { trustStateSchema } from "../src/domains/core/trust-state.js";
+import { mcpTargetSchema } from "../src/domains/mcp/schemas.js";
 import { settingsSchema } from "../src/domains/settings/settings.js";
 import { settingsHealthSchema } from "../src/domains/settings/settings-health.js";
 import { gitWorkspaceChangedEventSchema } from "../src/domains/git/git-workspace.js";
@@ -240,6 +241,15 @@ const operations = [
   "settings.get",
   "settings.update",
   "agentConfiguration.reload",
+  // Settings › MCP servers; `mcp.changed` arrives on the workbench channel
+  "mcp.servers.list",
+  "mcp.servers.save",
+  "mcp.servers.remove",
+  "mcp.servers.test",
+  "mcp.servers.disconnect",
+  // Settings Tools page: what extensions add to tools
+  "extensions.get",
+  "accounts.list",
 ] as const satisfies readonly OperationName[];
 
 /** Notifications the native client handles, by event type. */
@@ -257,6 +267,7 @@ const notifications = [
 ] as const satisfies readonly (keyof typeof conversationChannelEventSchemas)[];
 
 const settingsUpdatedSchema = z.object({ settings: settingsSchema });
+const mcpChangedSchema = z.object({ scope: mcpTargetSchema });
 
 /** Workbench-channel (`/ws/workbench`) notifications: event type to payload. */
 const workbenchNotifications: Record<string, z.ZodType> = {
@@ -267,6 +278,7 @@ const workbenchNotifications: Record<string, z.ZodType> = {
   "github.pr.changed": githubPrChangedEventSchema,
   "configuration.decided": configurationDecidedEventSchema,
   "settings.updated": settingsUpdatedSchema,
+  "mcp.changed": mcpChangedSchema,
 };
 
 const named: Record<string, z.ZodType> = {

@@ -226,6 +226,10 @@ pub struct TextArea {
     /// The caret offset last reported, for [`TextAreaEvent::CursorMoved`].
     reported_cursor: usize,
     disabled: bool,
+    /// A password field: bullets on screen, nothing to copy or read out.
+    masked: bool,
+    /// The accessible name, when the placeholder does not say it.
+    name: Option<SharedString>,
     is_selecting: bool,
     layout: Option<Layout>,
     undo_stack: Vec<Snapshot>,
@@ -259,6 +263,8 @@ impl TextArea {
             recognizer: None,
             reported_cursor: 0,
             disabled: false,
+            masked: false,
+            name: None,
             is_selecting: false,
             layout: None,
             undo_stack: Vec::new(),
@@ -267,6 +273,26 @@ impl TextArea {
             inline_chip: None,
             reveal_pending: false,
         }
+    }
+
+    /// Names the field for assistive technology.
+    pub fn accessible_name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    pub fn set_accessible_name(&mut self, name: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let name = Some(name.into());
+        if self.name != name {
+            self.name = name;
+            cx.notify();
+        }
+    }
+
+    /// Makes Tab and Shift+Tab reach the field, as in a form.
+    pub fn tab_stop(mut self) -> Self {
+        self.focus_handle = self.focus_handle.tab_stop(true);
+        self
     }
 
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
@@ -284,6 +310,19 @@ impl TextArea {
     pub fn single_line(mut self, single_line: bool) -> Self {
         self.single_line = single_line;
         self
+    }
+
+    /// Shows the text as bullets and keeps it out of the clipboard and the
+    /// accessibility tree.
+    pub fn set_masked(&mut self, masked: bool, cx: &mut Context<Self>) {
+        if self.masked != masked {
+            self.masked = masked;
+            cx.notify();
+        }
+    }
+
+    pub fn masked(&self) -> bool {
+        self.masked
     }
 
     pub fn text(&self) -> &str {
@@ -776,7 +815,7 @@ impl TextArea {
     }
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() {
+        if !self.selected_range.is_empty() && !self.masked {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
             ));
@@ -784,7 +823,7 @@ impl TextArea {
     }
 
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() {
+        if !self.selected_range.is_empty() && !self.masked {
             self.copy(&Copy, window, cx);
             self.replace(self.selected_range.clone(), "", Edit::Delete, cx);
         }
@@ -1024,6 +1063,8 @@ impl TextArea {
         let is_placeholder = self.shows_placeholder();
         let (text, map) = if is_placeholder {
             (self.placeholder.to_string(), DisplayMap::default())
+        } else if self.masked {
+            DisplayMap::masked(&self.content)
         } else {
             DisplayMap::build(&self.content, &self.display_atoms())
         };
@@ -1263,14 +1304,24 @@ impl Render for TextArea {
         let drop_target = cx.theme().colors.drop_target;
         div()
             .id("text-area")
-            .role(if self.single_line {
+            .role(if self.masked {
+                Role::PasswordInput
+            } else if self.single_line {
                 Role::TextInput
             } else {
                 Role::MultilineTextInput
             })
-            .aria_label(self.placeholder.clone())
+            .aria_label(
+                self.name
+                    .clone()
+                    .unwrap_or_else(|| self.placeholder.clone()),
+            )
             .aria_placeholder(self.placeholder.clone())
-            .aria_value(SharedString::from(self.content.clone()))
+            .aria_value(SharedString::from(if self.masked {
+                "•".repeat(self.content.chars().count())
+            } else {
+                self.content.clone()
+            }))
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .cursor(CursorStyle::IBeam)

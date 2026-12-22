@@ -13,8 +13,6 @@ const STORAGE_KEY: &str = "nerve:settings-project-columns:v1";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColumnPage {
     General,
-    /// Its page arrives with milestone 2.
-    #[cfg_attr(not(test), expect(dead_code))]
     Tools,
 }
 

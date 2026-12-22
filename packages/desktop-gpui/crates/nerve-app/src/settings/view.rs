@@ -8,15 +8,17 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext as _, ClickEvent, Context, Entity, EventEmitter, FocusHandle,
     Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render,
-    Role, ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, px,
-    rems,
+    Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
+    canvas, div, px, rems,
 };
 use nerve_ui::components::SettingsSection;
 use nerve_ui::prelude::*;
 
 use super::api::daemon_api;
 use super::badges::nav_badge_counts;
+use super::documents::AgentDocuments;
 use super::general_view::GeneralControls;
+use super::page::{self, OpenPage, PageContext, PageEvent, PageHeader, PageLayout};
 use super::pages::{self, Page, Subpage};
 use super::project_columns::{self, ColumnPage, ProjectColumns};
 use super::state::GeneralState;
@@ -53,9 +55,12 @@ pub struct SettingsView {
     seq: u64,
     pending_section: Option<String>,
     project_name: Option<String>,
+    documents: Entity<AgentDocuments>,
     pub(super) state: Entity<GeneralState>,
     store: Entity<SettingsStore>,
     pub(super) general: GeneralControls,
+    /// The open page's entity, for pages that have one.
+    open_page: Option<OpenPage>,
     /// The tab's and the page column's widths, as last painted.
     width: Pixels,
     body: Pixels,
@@ -94,7 +99,8 @@ impl SettingsView {
             .unwrap_or_default();
         let api = daemon_api(&hub, cx);
         let project_id = tab.project_id.clone();
-        let state = cx.new(|cx| GeneralState::new(hub.clone(), api, project_id.clone(), cx));
+        let documents = cx.new(|cx| AgentDocuments::new(hub.clone(), api, project_id, cx));
+        let state = cx.new(|cx| GeneralState::new(documents.clone(), cx));
         let store = settings_store(&hub, cx);
         let general = GeneralControls::new(&state, window, cx);
         let index = hub.read(cx).index.clone();
@@ -127,9 +133,11 @@ impl SettingsView {
             seq: tab.seq,
             pending_section: tab.section,
             project_name: None,
+            documents,
             state,
             store,
             general,
+            open_page: None,
             width: Pixels::ZERO,
             body: Pixels::ZERO,
             scroll: ScrollHandle::new(),
@@ -146,7 +154,7 @@ impl SettingsView {
 
     fn read_project_name(&mut self, cx: &App) -> bool {
         let name = self
-            .state
+            .documents
             .read(cx)
             .project_id()
             .and_then(|id| self.hub.read(cx).project(id, cx))
@@ -198,6 +206,26 @@ impl SettingsView {
         cx.notify();
     }
 
+    pub(super) fn on_page_event(&mut self, event: &PageEvent, cx: &mut Context<Self>) {
+        match event {
+            PageEvent::Open(item) => self.open_item(item, cx),
+            PageEvent::Back => {
+                self.back(cx);
+            }
+        }
+    }
+
+    /// Keeps the entity of the page shown; leaving a page drops its state.
+    fn sync_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open_page.as_ref().is_some_and(|p| p.id == self.page) {
+            return;
+        }
+        let ctx = PageContext {
+            documents: self.documents.clone(),
+        };
+        self.open_page = page::build(self.page, ctx, window, cx);
+    }
+
     /// Shows a page's list; choosing the open page again closes its item.
     pub(super) fn show_page(&mut self, page: &'static str, cx: &mut Context<Self>) {
         if page == self.page {
@@ -214,7 +242,10 @@ impl SettingsView {
     }
 
     fn open_item(&mut self, item: &str, cx: &mut Context<Self>) {
-        self.list_scroll = self.scroll.offset();
+        // Moving between items (a rename) keeps the list's position.
+        if self.item.is_none() {
+            self.list_scroll = self.scroll.offset();
+        }
         self.item = Some(item.to_string());
         self.scroll.set_offset(Point::default());
         self.remember(cx);
@@ -325,7 +356,7 @@ impl SettingsView {
 
     fn nav(&self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
-        let project = self.state.read(cx).project_id().map(str::to_string);
+        let project = self.documents.read(cx).project_id().map(str::to_string);
         let counts = nav_badge_counts(&self.hub, project.as_deref(), cx);
         // The narrow row holds the items themselves, so it can scroll to one.
         let groups: Vec<AnyElement> = pages::NAV
@@ -404,6 +435,8 @@ impl SettingsView {
         &self,
         page: &'static Page,
         sub: Option<&'static Subpage>,
+        mut extra: PageHeader,
+        mark: Option<AnyElement>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let muted = cx.theme().colors.text.muted;
@@ -412,25 +445,37 @@ impl SettingsView {
             .gap_1()
             .text_role(TextRole::Heading)
             .font_weight(FontWeight::MEDIUM);
-        title = match sub {
-            Some(sub) => title
+        let child = sub
+            .map(|sub| SharedString::from(sub.label))
+            .or_else(|| extra.title.take());
+        title = match &child {
+            Some(child) => title
+                // Pulled left by the button's padding and border, so its text
+                // starts where the page's title and description do.
                 .child(
-                    Button::new("settings-breadcrumb", page.label)
-                        .size(ControlSize::Small)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.back(cx);
-                        })),
+                    div().ml(rems(-0.4375)).child(
+                        Button::new("settings-breadcrumb", page.label)
+                            .size(ControlSize::Small)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.back(cx);
+                            })),
+                    ),
                 )
                 .child(Icon::new(IconName::ChevronRight).size(IconSize::Small))
-                .child(div().truncate().child(sub.label)),
+                .children(mark)
+                .child(div().truncate().child(child.clone())),
             None => title.child(page.label),
         };
+        let description = extra
+            .description
+            .take()
+            .unwrap_or_else(|| SharedString::from(sub.map_or(page.description, |s| s.description)));
         let toggle = (page.id == "general" && self.item.is_none() && self.project_name.is_some())
             .then(|| {
                 let weak = cx.weak_entity();
                 ProjectColumnsToggle::new(
                     self.columns(cx),
-                    self.state.read(cx).project_override_count(),
+                    self.state.read(cx).project_override_count(cx),
                     move |shown, _, cx| {
                         project_columns::set_shown(ColumnPage::General, shown, cx);
                         let _ = weak.update(cx, |_, cx| cx.notify());
@@ -451,20 +496,20 @@ impl SettingsView {
                         div()
                             .id("settings-title")
                             .role(Role::Heading)
-                            .aria_label(match sub {
-                                Some(sub) => format!("{} › {}", page.label, sub.label),
+                            .aria_label(match &child {
+                                Some(child) => format!("{} › {child}", page.label),
                                 None => page.label.to_string(),
                             })
                             .min_w_0()
                             .child(title),
                     )
-                    .children(toggle),
+                    .children(toggle)
+                    .children(
+                        (!extra.actions.is_empty())
+                            .then(|| h_flex().gap_2().flex_none().children(extra.actions)),
+                    ),
             )
-            .child(
-                div()
-                    .text_color(muted)
-                    .child(sub.map_or(page.description, |s| s.description)),
-            )
+            .child(div().text_color(muted).child(description))
             .into_any_element()
     }
 
@@ -519,19 +564,38 @@ impl SettingsView {
             .item
             .as_deref()
             .and_then(|item| page.subpages.iter().find(|s| s.id == item));
-        let mut blocks = vec![("", self.header(page, sub, cx))];
+        self.sync_page(window, cx);
+        let item = self.item.clone();
+        let item = item.as_deref();
+        let layout = PageLayout {
+            narrow: self.stack_halves(window),
+        };
+        // Sub-pages are not ported; other items belong to the page.
+        let (header, body) = match &self.open_page {
+            Some(open) if sub.is_none() => (
+                open.page.header(item, window, cx),
+                Some(open.page.blocks(item, layout, window, cx)),
+            ),
+            _ => (PageHeader::default(), None),
+        };
+        let mark = self
+            .open_page
+            .as_ref()
+            .and_then(|open| open.page.title_mark(item, cx));
+        let mut blocks = vec![("", self.header(page, sub, header, mark, cx))];
         let unported = || {
             EmptyState::new("Not yet available in the native app", "")
                 .card()
                 .into_any_element()
         };
-        match (page.id, sub) {
-            (_, Some(_)) => blocks.push(("", unported())),
-            ("general", None) => {
+        match (page.id, sub, body) {
+            (_, _, Some(body)) => blocks.extend(body),
+            (_, Some(_), None) => blocks.push(("", unported())),
+            ("general", None, None) => {
                 blocks.extend(self.general_blocks(window, cx));
                 blocks.push(("more", self.more_section(page, cx)));
             }
-            ("workbench", None) => blocks.push(("appearance", self.appearance(window, cx))),
+            ("workbench", None, None) => blocks.push(("appearance", self.appearance(window, cx))),
             _ => {
                 blocks.push(("", unported()));
                 if !page.subpages.is_empty() {
@@ -590,7 +654,10 @@ impl Render for SettingsView {
             self.pending_section = None;
         }
         if let Some(y) = self.pending_scroll
-            && self.general_ready(cx)
+            && match &self.open_page {
+                Some(open) => open.page.ready(cx),
+                None => self.general_ready(cx),
+            }
         {
             self.scroll.set_offset(Point::new(Pixels::ZERO, y));
             self.pending_scroll = None;

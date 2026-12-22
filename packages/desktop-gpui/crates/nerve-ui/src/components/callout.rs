@@ -18,6 +18,7 @@ pub struct Callout {
     title: SharedString,
     text: Option<SharedString>,
     actions: Vec<AnyElement>,
+    below: Option<AnyElement>,
 }
 
 impl Callout {
@@ -29,6 +30,7 @@ impl Callout {
             title: title.into(),
             text: None,
             actions: Vec::new(),
+            below: None,
         }
     }
 
@@ -40,6 +42,12 @@ impl Callout {
     /// The second line, under the title.
     pub fn text(mut self, text: impl Into<SharedString>) -> Self {
         self.text = Some(text.into());
+        self
+    }
+
+    /// Content under the text, such as a list of links.
+    pub fn below(mut self, element: impl IntoElement) -> Self {
+        self.below = Some(element.into_any_element());
         self
     }
 
@@ -86,7 +94,8 @@ impl RenderOnce for Callout {
                     .flex_1()
                     .min_w_0()
                     .child(self.title)
-                    .children(self.text),
+                    .children(self.text)
+                    .children(self.below),
             )
             .when(!self.actions.is_empty(), |el| {
                 el.child(h_flex().flex_none().gap_1p5().children(self.actions))

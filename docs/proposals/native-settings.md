@@ -1,6 +1,6 @@
 # Native settings (GPUI client)
 
-**Status:** In progress (milestone 1 done) · **Labels:** feature, settings, native, desktop-gpui
+**Status:** In progress (milestone 1 done; milestone 2 built, see its notes) · **Labels:** feature, settings, native, desktop-gpui
 
 > A Settings tab for the GPUI client (`packages/desktop-gpui`) with the web app's settings experience: the same pages, the same User and Project layers, the same trust and review flow. The primitives are rebuilt for GPUI; the rules are not changed. Nothing here changes the daemon or the database.
 
@@ -211,6 +211,16 @@ Each milestone checks its pages against the web on the same dev slot, with and w
 - **User settings autosave** is in place and tested, but no ported page writes `settings.update` yet.
 - **A failed write** stops the writes queued after it (the web continues).
 - **User `agent.json` trust:** General shows its waiting and declined states, as [Settings UI patterns](../ui/settings.md) requires; the web page shows only the project file's. The state comes from the attention model and `configuration.review`, because `agentConfiguration.get` reports trust for project files only.
+
+## Milestone 2 notes
+
+Tools, Skills and Sub-agents:
+
+- **Sub-agents profile pages are read-only** until the milestone 3 editors: no New, Duplicate, Delete, Revert, Customize or Repair, and the page says editing isn't available yet. Launch switches, review, decline and Open file work. Change values are shown in full (instructions included), because there is no editor to open them in.
+- **Profiles added by hand** appear only after the daemon reloads them; this is daemon behavior, the same for the web app.
+- **Tools** omits the Python "In use" label: the native client has no source for that status.
+- **Skills:** an edit made outside the app does not invalidate the composer's cached skill list (unchanged behavior).
+- **Extensions** links (such as Add account) open the not-yet-available page until milestone 3.
 
 ## Open questions
 

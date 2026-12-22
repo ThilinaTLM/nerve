@@ -27,6 +27,8 @@ gpui.workspace = true
 gpui_platform.workspace = true
 anyhow.workspace = true
 futures.workspace = true
+# Ordered maps for daemon objects whose key order is shown.
+indexmap = { version = "2", features = ["serde"] }
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true

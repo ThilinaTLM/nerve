@@ -4691,6 +4691,7 @@ dependencies = [
  "gpui_platform",
  "hayro",
  "image",
+ "indexmap",
  "log",
  "merman",
  "nerve-client",

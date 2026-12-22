@@ -13,6 +13,7 @@ mod floating;
 mod group_label;
 pub mod log_window;
 mod modal;
+mod page_list;
 mod panel_body;
 mod panel_header;
 mod panel_sections;
@@ -55,6 +56,7 @@ pub use modal::{
     Confirm, ConfirmDialog, DialogShell, DialogSize, ModalLayer, ModalOptions,
     bind_keys as bind_modal_keys,
 };
+pub use page_list::{PageItem, PageList, TipBadge};
 pub use panel_body::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
 pub use panel_header::PanelHeader;
 pub use panel_sections::{PanelSections, Section};

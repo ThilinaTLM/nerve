@@ -1,47 +1,21 @@
-//! The agent settings one Settings tab edits: `agent.json` and the
-//! conversation defaults of the user and of the tab's project, the review of
-//! an untrusted file, and the catalogs the selects list. Every request names
-//! the scope from the tab's own project, which never changes, so a save can
-//! never land on the project selected meanwhile.
+//! What General edits: the shared `agent.json` documents of the tab
+//! (`documents`), the conversation defaults of the user and of the tab's
+//! project, and the catalogs the selects list.
 
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use gpui::{Context, Entity, Subscription, Task};
-use nerve_client::contracts::{
-    AgentConfigurationChangedNoticeScope, ConfigurationResourceKind, ConfigurationReviewTarget,
-    ModelInfo, TrustState,
-};
+use gpui::{App, Context, Entity, Subscription, Task};
+use nerve_client::contracts::{ModelInfo, TrustState};
 use serde_json::{Value, json};
 
 use super::api::{Method, SettingsApi};
+use super::documents::{AgentDocument, AgentDocuments};
 use super::general::{self, Page, ProjectValues, Stored, Values, Write};
 use super::layered::Layer;
-use crate::attention::entries::Scope;
 use crate::composer::settings::{ModelRef, ThinkingLevel};
 use crate::composer::state::usable_models;
-use crate::hub::{Hub, HubEvent};
-use crate::model::assign;
-
-pub const STALE_REVIEW_NOTICE: &str =
-    "It changed while you were reviewing it. Review it again before you decide.";
-pub const CONFLICT_MESSAGE: &str = "Configuration conflict. Review and try again.";
-
-/// `agentConfiguration.get`.
-#[derive(Clone, Debug)]
-pub enum AgentDocument {
-    Available {
-        revision: u64,
-        digest: String,
-        /// Only project files carry one.
-        trust: Option<TrustState>,
-        overrides: Value,
-        inherited: Value,
-    },
-    Unavailable {
-        codes: Vec<String>,
-    },
-}
+use crate::hub::HubEvent;
 
 /// `conversationDefaults.get`.
 #[derive(Clone, Debug)]
@@ -53,48 +27,14 @@ pub struct Preferences {
     effective: Option<String>,
 }
 
-/// The trust state the user's own file is shown with: its review's, and
-/// until that arrives, waiting when the attention model lists it. A trusted
-/// file needs no notice. (`agentConfiguration.get` carries a state for
-/// project files only.)
-pub fn user_file_trust(waiting: bool, reviewed: Option<TrustState>) -> Option<TrustState> {
-    match reviewed {
-        Some(TrustState::Trusted) => None,
-        Some(state) => Some(state),
-        None => waiting.then_some(TrustState::NeedsReview),
-    }
-}
-
-/// The review of an untrusted or trusted settings file.
-#[derive(Clone, Debug, Default)]
-pub struct Review {
-    /// The document digest and state it was read for.
-    key: (String, Option<TrustState>),
-    /// The digest a decision here acts on.
-    digest: Option<String>,
-    /// The file's trust state, as reviewed.
-    state: Option<TrustState>,
-    /// Bumped per read and decision; late answers are dropped.
-    generation: u64,
-    pub changed_since_decision: bool,
-    pub busy: bool,
-    pub error: Option<String>,
-    pub notice: Option<String>,
-}
-
 #[derive(Default)]
 struct Slot {
-    agent: Option<AgentDocument>,
-    agent_error: Option<String>,
-    agent_generation: u64,
     preferences: Option<Preferences>,
     preferences_error: Option<String>,
     /// The defaults document cannot be read: Reload is offered.
     preferences_unavailable: bool,
     preferences_generation: u64,
-    saving_agent: bool,
     saving_preferences: bool,
-    review: Review,
 }
 
 pub struct RuleSetOption {
@@ -103,14 +43,10 @@ pub struct RuleSetOption {
 }
 
 pub struct GeneralState {
-    hub: Entity<Hub>,
     api: Rc<dyn SettingsApi>,
-    project_id: Option<String>,
+    documents: Entity<AgentDocuments>,
     user: Slot,
     project: Slot,
-    /// The attention model lists the user's `agent.json` as waiting.
-    user_waiting: bool,
-    attention_reads: u64,
     models: Vec<ModelInfo>,
     configured_providers: Option<HashSet<String>>,
     pub rule_sets: Vec<RuleSetOption>,
@@ -120,94 +56,52 @@ pub struct GeneralState {
 }
 
 impl GeneralState {
-    pub fn new(
-        hub: Entity<Hub>,
-        api: Rc<dyn SettingsApi>,
-        project_id: Option<String>,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let attention = hub.read(cx).attention.clone();
+    pub fn new(documents: Entity<AgentDocuments>, cx: &mut Context<Self>) -> Self {
+        let (hub, api) = {
+            let documents = documents.read(cx);
+            (documents.hub().clone(), documents.api())
+        };
         let subscriptions = [
             cx.subscribe(&hub, |this, _, event, cx| this.on_event(event, cx)),
-            cx.observe(&attention, |this, _, cx| this.follow_attention(cx)),
+            cx.observe(&documents, |_, _, cx| cx.notify()),
         ];
         let mut this = Self {
-            hub,
             api,
-            project_id,
+            documents,
             user: Slot::default(),
             project: Slot::default(),
-            user_waiting: false,
-            attention_reads: 0,
             models: Vec::new(),
             configured_providers: None,
             rule_sets: Vec::new(),
             profiles: Vec::new(),
             _subscriptions: subscriptions,
         };
-        this.load_documents(cx);
+        this.load_all_preferences(cx);
         this.load_catalogs(cx);
-        this.follow_attention(cx);
         this
     }
 
-    /// The bell's model says whether the user's file waits; each of its reads
-    /// may follow a change on disk, so the review is read again.
-    fn follow_attention(&mut self, cx: &mut Context<Self>) {
-        let attention = self.hub.read(cx).attention.read(cx);
-        let waiting = attention.entries().iter().any(|e| {
-            e.kind == ConfigurationResourceKind::AgentPreferences && e.scope == Scope::User
-        });
-        let reads = attention.reads();
-        if assign(&mut self.user_waiting, waiting) {
-            cx.notify();
-        }
-        if assign(&mut self.attention_reads, reads) {
-            self.load_review(Layer::User, cx);
-        }
+    pub fn documents(&self) -> &Entity<AgentDocuments> {
+        &self.documents
     }
 
-    /// The trust state of the user's `agent.json`, when it is to be shown.
-    pub fn user_trust(&self) -> Option<TrustState> {
-        user_file_trust(self.user_waiting, self.user.review.state)
-    }
-
-    pub fn project_id(&self) -> Option<&str> {
-        self.project_id.as_deref()
+    fn load_all_preferences(&mut self, cx: &mut Context<Self>) {
+        for layer in [Layer::User, Layer::Project] {
+            self.load_preferences(layer, cx).detach();
+        }
     }
 
     fn on_event(&mut self, event: &HubEvent, cx: &mut Context<Self>) {
         match event {
             HubEvent::Connected => {
-                self.load_documents(cx);
+                self.load_all_preferences(cx);
                 self.load_catalogs(cx);
             }
             HubEvent::WorkbenchConnected => self.load_catalogs(cx),
-            HubEvent::AgentConfigurationChanged(notice) => match &notice.scope {
-                AgentConfigurationChangedNoticeScope::User => {
-                    self.load_agent(Layer::User, cx).detach();
-                    self.load_agent(Layer::Project, cx).detach();
-                }
-                AgentConfigurationChangedNoticeScope::Project { project_id }
-                    if Some(project_id.as_str()) == self.project_id() =>
-                {
-                    self.load_agent(Layer::Project, cx).detach();
-                }
-                _ => {}
-            },
-            HubEvent::ConversationDefaultsChanged => {
-                self.load_preferences(Layer::User, cx).detach();
-                self.load_preferences(Layer::Project, cx).detach();
-            }
+            HubEvent::ConversationDefaultsChanged => self.load_all_preferences(cx),
             HubEvent::WorkbenchNotice { event_type, .. } => {
                 if event_type == "configuration.decided" {
-                    // The decision may not change the document's digest.
-                    for review in [&mut self.user.review, &mut self.project.review] {
-                        review.key = Default::default();
-                        review.notice = None;
-                        review.error = None;
-                    }
-                    self.load_documents(cx);
+                    self.load_all_preferences(cx);
                     self.load_catalogs(cx);
                 } else if event_type.starts_with("agentProfiles.") {
                     self.load_catalogs(cx);
@@ -231,76 +125,12 @@ impl GeneralState {
         }
     }
 
-    /// The layer's scope; `None` for the project without one.
-    fn scope(&self, layer: Layer) -> Option<Value> {
-        match layer {
-            Layer::User => Some(json!({ "scope": "user" })),
-            Layer::Project => self
-                .project_id
-                .as_ref()
-                .map(|id| json!({ "scope": "project", "projectId": id })),
-        }
-    }
-
-    pub fn review_target(&self, layer: Layer) -> Option<ConfigurationReviewTarget> {
-        let mut target = json!({
-            "kind": "agent-preferences",
-            "scope": "user",
-            "id": "agent.json",
-        });
-        if layer == Layer::Project {
-            target["scope"] = "project".into();
-            target["projectId"] = self.project_id.clone()?.into();
-        }
-        serde_json::from_value(target).ok()
-    }
-
-    fn load_documents(&mut self, cx: &mut Context<Self>) {
-        for layer in [Layer::User, Layer::Project] {
-            self.load_agent(layer, cx).detach();
-            self.load_preferences(layer, cx).detach();
-        }
-    }
-
-    fn load_agent(&mut self, layer: Layer, cx: &mut Context<Self>) -> Task<()> {
-        let Some(scope) = self.scope(layer) else {
-            return Task::ready(());
-        };
-        let slot = self.slot_mut(layer);
-        slot.agent_generation += 1;
-        let generation = slot.agent_generation;
-        let reply = self.api.call(Method::AgentGet, json!({ "scope": scope }));
-        cx.spawn(async move |this, cx| {
-            let result = reply.await;
-            let _ = this.update(cx, |this, cx| {
-                let slot = this.slot_mut(layer);
-                if slot.agent_generation != generation {
-                    return;
-                }
-                match result {
-                    Ok(value) => {
-                        let document = parse_agent(&value);
-                        slot.agent_error = matches!(document, AgentDocument::Unavailable { .. })
-                            .then(|| {
-                                "Scoped configuration unavailable. Repair the document, then \
-                                 reload."
-                                    .to_string()
-                            });
-                        slot.agent = Some(document);
-                        this.load_review(layer, cx);
-                    }
-                    Err(e) => {
-                        slot.agent = None;
-                        slot.agent_error = Some(e);
-                    }
-                }
-                cx.notify();
-            });
-        })
+    fn scope(&self, layer: Layer, cx: &App) -> Option<Value> {
+        self.documents.read(cx).scope(layer)
     }
 
     fn load_preferences(&mut self, layer: Layer, cx: &mut Context<Self>) -> Task<()> {
-        let Some(scope) = self.scope(layer) else {
+        let Some(scope) = self.scope(layer, cx) else {
             return Task::ready(());
         };
         let slot = self.slot_mut(layer);
@@ -337,7 +167,7 @@ impl GeneralState {
 
     fn load_catalogs(&mut self, cx: &mut Context<Self>) {
         let scope = self
-            .scope(Layer::Project)
+            .scope(Layer::Project, cx)
             .unwrap_or_else(|| json!({ "scope": "user" }));
         let models = self.api.call(Method::ModelList, json!({}));
         let providers = self.api.call(Method::ProvidersList, json!({}));
@@ -408,20 +238,11 @@ impl GeneralState {
             .unwrap_or_default()
     }
 
-    pub fn agent_document(&self, layer: Layer) -> Option<&AgentDocument> {
-        self.slot(layer).agent.as_ref()
-    }
-
-    pub fn review(&self, layer: Layer) -> &Review {
-        &self.slot(layer).review
-    }
-
-    pub fn saving(&self, layer: Layer, preference: bool) -> bool {
-        let slot = self.slot(layer);
+    pub fn saving(&self, layer: Layer, preference: bool, cx: &App) -> bool {
         if preference {
-            slot.saving_preferences
+            self.slot(layer).saving_preferences
         } else {
-            slot.saving_agent
+            self.documents.read(cx).saving(layer)
         }
     }
 
@@ -433,25 +254,28 @@ impl GeneralState {
         self.slot(layer).preferences_unavailable
     }
 
-    pub fn error(&self) -> Option<&str> {
+    pub fn error<'a>(&'a self, cx: &'a App) -> Option<&'a str> {
+        let documents = self.documents.read(cx);
         [
-            &self.user.agent_error,
-            &self.user.preferences_error,
-            &self.project.agent_error,
-            &self.project.preferences_error,
+            documents.error(Layer::User),
+            self.user.preferences_error.as_deref(),
+            documents.error(Layer::Project),
+            self.project.preferences_error.as_deref(),
         ]
         .into_iter()
-        .find_map(|e| e.as_deref())
+        .flatten()
+        .next()
     }
 
     /// The page's values once both layers are read, and whether a layer
     /// chose a reasoning level its model does not support.
-    pub fn page(&self) -> Option<(Page, bool)> {
+    pub fn page(&self, cx: &App) -> Option<(Page, bool)> {
+        let documents = self.documents.read(cx);
         let Some(AgentDocument::Available {
             overrides,
             inherited,
             ..
-        }) = &self.user.agent
+        }) = documents.document(Layer::User)
         else {
             return None;
         };
@@ -465,13 +289,13 @@ impl GeneralState {
             overrides: general::normalize(overrides, inherited),
             start_profile: own_profile(preferences),
         };
-        let project = if self.project_id.is_some() {
+        let project = if documents.project_id().is_some() {
             let Some(AgentDocument::Available {
                 overrides: project,
                 inherited,
                 trust,
                 ..
-            }) = &self.project.agent
+            }) = documents.document(Layer::Project)
             else {
                 return None;
             };
@@ -518,12 +342,12 @@ impl GeneralState {
     }
 
     /// The project's own settings on the General page (the overrides count).
-    pub fn project_override_count(&self) -> usize {
+    pub fn project_override_count(&self, cx: &App) -> usize {
         let Some(AgentDocument::Available {
             overrides,
             inherited,
             ..
-        }) = &self.project.agent
+        }) = self.documents.read(cx).document(Layer::Project)
         else {
             return 0;
         };
@@ -539,263 +363,111 @@ impl GeneralState {
     pub fn save(&mut self, writes: Vec<Write>, cx: &mut Context<Self>) {
         if writes
             .iter()
-            .any(|w| self.saving(w.layer, w.preference) || self.scope(w.layer).is_none())
+            .any(|w| self.saving(w.layer, w.preference, cx) || self.scope(w.layer, cx).is_none())
         {
             return;
         }
         for write in &writes {
-            self.set_saving(write.layer, write.preference, true);
+            self.set_saving(write.layer, write.preference, true, cx);
         }
-        cx.notify();
         cx.spawn(async move |this, cx| {
             let mut failed = false;
             for write in writes {
                 if !failed {
-                    let sent = this.update(cx, |this, _| this.send(&write)).ok().flatten();
-                    if let Some(reply) = sent {
-                        let result = reply.await;
-                        let Ok(reload) = this.update(cx, |this, cx| {
-                            if write.preference {
-                                this.load_preferences(write.layer, cx)
-                            } else {
-                                this.load_agent(write.layer, cx)
-                            }
-                        }) else {
-                            return;
-                        };
-                        reload.await;
-                        let error = save_error(result, write.preference);
-                        failed = error.is_some();
-                        let _ = this.update(cx, |this, cx| {
-                            if let Some(error) = error {
-                                let slot = this.slot_mut(write.layer);
-                                if write.preference {
-                                    slot.preferences_error = Some(error);
-                                } else {
-                                    slot.agent_error = Some(error);
-                                }
-                                cx.notify();
-                            }
-                        });
-                    }
+                    let Ok(task) = this.update(cx, |this, cx| this.send(&write, cx)) else {
+                        return;
+                    };
+                    failed = !task.await;
                 }
                 let _ = this.update(cx, |this, cx| {
-                    this.set_saving(write.layer, write.preference, false);
-                    cx.notify();
+                    this.set_saving(write.layer, write.preference, false, cx)
                 });
             }
         })
         .detach();
     }
 
-    fn set_saving(&mut self, layer: Layer, preference: bool, saving: bool) {
-        let slot = self.slot_mut(layer);
+    fn set_saving(&mut self, layer: Layer, preference: bool, saving: bool, cx: &mut Context<Self>) {
         if preference {
-            slot.saving_preferences = saving;
+            self.slot_mut(layer).saving_preferences = saving;
+            cx.notify();
         } else {
-            slot.saving_agent = saving;
+            self.documents
+                .update(cx, |documents, cx| documents.set_saving(layer, saving, cx));
         }
     }
 
-    /// Sends one write; `None` when its document was never read.
-    fn send(&self, write: &Write) -> Option<super::api::Reply> {
-        let slot = self.slot(write.layer);
-        let (revision, digest) = if write.preference {
-            let p = slot.preferences.as_ref()?;
-            (p.revision, p.digest.clone())
-        } else {
-            let Some(AgentDocument::Available {
-                revision, digest, ..
-            }) = &slot.agent
-            else {
-                return None;
-            };
-            (*revision, digest.clone())
+    /// Sends one write; resolves to whether it was saved, or to true when its
+    /// document was never read.
+    fn send(&mut self, write: &Write, cx: &mut Context<Self>) -> Task<bool> {
+        let (layer, changes) = (write.layer, write.changes.clone());
+        let resets = write.resets.clone();
+        if !write.preference {
+            return self
+                .documents
+                .update(cx, |documents, cx| match documents.document(layer) {
+                    Some(AgentDocument::Available { .. }) => {
+                        documents.write(layer, changes, resets, cx)
+                    }
+                    _ => Task::ready(true),
+                });
+        }
+        let (Some(p), Some(scope)) = (&self.slot(layer).preferences, self.scope(layer, cx)) else {
+            return Task::ready(true);
         };
-        let method = if write.preference {
-            Method::DefaultsSave
-        } else {
-            Method::AgentSave
-        };
-        Some(self.api.call(
-            method,
+        let reply = self.api.call(
+            Method::DefaultsSave,
             json!({
-                "scope": self.scope(write.layer)?,
-                "expectedRevision": revision,
-                "expectedDigest": digest,
-                "changes": write.changes,
-                "resets": write.resets,
+                "scope": scope,
+                "expectedRevision": p.revision,
+                "expectedDigest": p.digest,
+                "changes": changes,
+                "resets": resets,
             }),
-        ))
+        );
+        cx.spawn(async move |this, cx| {
+            let result = reply.await;
+            let Ok(reload) = this.update(cx, |this, cx| this.load_preferences(layer, cx)) else {
+                return false;
+            };
+            reload.await;
+            let error = save_error(result);
+            let saved = error.is_none();
+            let _ = this.update(cx, |this, cx| {
+                if let Some(error) = error {
+                    this.slot_mut(layer).preferences_error = Some(error);
+                    cx.notify();
+                }
+            });
+            saved
+        })
     }
 
-    /// Reads a document again from disk (`agentConfiguration.reload`).
-    pub fn reload(&mut self, layer: Layer, preference: bool, cx: &mut Context<Self>) {
-        let Some(scope) = self.scope(layer) else {
+    /// Reads a layer's conversation defaults again from disk.
+    pub fn reload_preferences(&mut self, layer: Layer, cx: &mut Context<Self>) {
+        let Some(scope) = self.scope(layer, cx) else {
             return;
-        };
-        let document = if preference {
-            "conversation-defaults"
-        } else {
-            "agent"
         };
         let reply = self.api.call(
             Method::AgentReload,
-            json!({ "target": { "document": document, "scope": scope } }),
+            json!({ "target": { "document": "conversation-defaults", "scope": scope } }),
         );
         cx.spawn(async move |this, cx| {
             let result = reply.await;
-            let _ = this.update(cx, |this, cx| {
-                if let Err(e) = result {
-                    let slot = this.slot_mut(layer);
-                    if preference {
-                        slot.preferences_error = Some(e);
-                    } else {
-                        slot.agent_error = Some(e);
-                    }
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(_) => this.load_preferences(layer, cx).detach(),
+                Err(e) => {
+                    this.slot_mut(layer).preferences_error = Some(e);
                     cx.notify();
-                } else if preference {
-                    this.load_preferences(layer, cx).detach();
-                } else {
-                    this.load_agent(layer, cx).detach();
                 }
             });
         })
         .detach();
-    }
-
-    /// Reads the review of a file that can have a decision state: the
-    /// project's once per version of the file, the user's (whose document
-    /// names no state) every time it may have changed.
-    fn load_review(&mut self, layer: Layer, cx: &mut Context<Self>) {
-        let Some(AgentDocument::Available { digest, trust, .. }) = &self.slot(layer).agent else {
-            return;
-        };
-        if digest == "missing" || (layer == Layer::Project && trust.is_none()) {
-            self.slot_mut(layer).review = Review::default();
-            return;
-        }
-        let key = (digest.clone(), *trust);
-        if layer == Layer::Project && self.slot(layer).review.key == key {
-            return;
-        }
-        let Some(target) = self.review_target(layer) else {
-            return;
-        };
-        let review = &mut self.slot_mut(layer).review;
-        review.key = key;
-        review.generation += 1;
-        let generation = review.generation;
-        let reply = self.api.call(Method::Review, json!(target));
-        cx.spawn(async move |this, cx| {
-            let result = reply.await;
-            let _ = this.update(cx, |this, cx| {
-                let review = &mut this.slot_mut(layer).review;
-                if review.generation != generation {
-                    return;
-                }
-                match result {
-                    Ok(value) => {
-                        // A problem belongs to the content it was about.
-                        if review.digest.as_deref() != value["digest"].as_str() {
-                            review.notice = None;
-                            review.error = None;
-                        }
-                        review.read(&value);
-                    }
-                    Err(e) => review.error = Some(e),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// Declines a waiting file, or revokes a trusted one, on the digest that
-    /// was read.
-    pub fn decline(&mut self, layer: Layer, cx: &mut Context<Self>) {
-        let Some(target) = self.review_target(layer) else {
-            return;
-        };
-        let review = &mut self.slot_mut(layer).review;
-        let Some(digest) = review.digest.clone().filter(|_| !review.busy) else {
-            return;
-        };
-        review.busy = true;
-        review.generation += 1;
-        review.error = None;
-        review.notice = None;
-        cx.notify();
-        let decide = self.api.call(
-            Method::Decide,
-            json!({ "target": target, "digest": digest, "trusted": false }),
-        );
-        let api = self.api.clone();
-        cx.spawn(async move |this, cx| {
-            let outcome = match decide.await {
-                Ok(value) => Ok((value, false)),
-                // A refusal is usually a stale digest: show the current
-                // content instead.
-                Err(error) => match api.call(Method::Review, json!(target)).await {
-                    Ok(current) if current["digest"].as_str() != Some(&digest) => {
-                        Ok((current, true))
-                    }
-                    _ => Err(error),
-                },
-            };
-            let _ = this.update(cx, |this, cx| {
-                let review = &mut this.slot_mut(layer).review;
-                review.busy = false;
-                match outcome {
-                    Ok((value, stale)) => {
-                        review.read(&value);
-                        review.notice = stale.then(|| STALE_REVIEW_NOTICE.to_string());
-                    }
-                    Err(e) => review.error = Some(e),
-                }
-                this.load_agent(layer, cx).detach();
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    pub fn open_review(&self, layer: Layer, cx: &mut Context<Self>) {
-        if let Some(target) = self.review_target(layer) {
-            self.hub
-                .update(cx, |hub, cx| hub.open_review(vec![target], 0, cx));
-        }
-    }
-}
-
-impl Review {
-    fn read(&mut self, detail: &Value) {
-        self.digest = detail["digest"].as_str().map(str::to_string);
-        self.state = serde_json::from_value(detail["state"].clone()).ok();
-        self.changed_since_decision = detail["changedSinceDecision"] == true;
     }
 }
 
 fn items(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
-}
-
-fn parse_agent(value: &Value) -> AgentDocument {
-    if value["status"] != "available" {
-        return AgentDocument::Unavailable {
-            codes: items(&value["diagnostics"])
-                .filter_map(|d| d["code"].as_str().map(str::to_string))
-                .collect(),
-        };
-    }
-    let source = &value["source"];
-    AgentDocument::Available {
-        revision: source["revision"].as_u64().unwrap_or(0),
-        digest: source["digest"].as_str().unwrap_or("missing").to_string(),
-        trust: serde_json::from_value(value["trustState"].clone()).ok(),
-        overrides: value["overrides"].clone(),
-        inherited: value["inherited"].clone(),
-    }
 }
 
 fn parse_preferences(value: &Value) -> Option<Preferences> {
@@ -825,26 +497,17 @@ fn own_profile(preferences: Option<&Preferences>) -> Option<String> {
         .filter(|own| Some(own) != p.inherited.as_ref())
 }
 
-fn save_error(result: Result<Value, String>, preference: bool) -> Option<String> {
+fn save_error(result: Result<Value, String>) -> Option<String> {
     let value = match result {
         Ok(value) => value,
         Err(e) => return Some(e),
     };
     let status = value["status"].as_str().unwrap_or("refused");
-    match status {
-        "saved" => None,
-        _ if preference => Some(format!(
-            "Creation preferences {status}. Refresh and try again."
-        )),
-        "conflict" => Some(CONFLICT_MESSAGE.to_string()),
-        _ => Some(format!(
-            "Configuration {status}. Reload and review your changes before trying again."
-        )),
-    }
+    (status != "saved").then(|| format!("Creation preferences {status}. Refresh and try again."))
 }
 
 /// Profiles a main agent can use (`lead` or `both`), trusted and applicable.
-fn lead_profiles(value: &Value) -> Vec<(String, String)> {
+pub(super) fn lead_profiles(value: &Value) -> Vec<(String, String)> {
     items(value)
         .filter(|p| {
             p["definition"].is_object()
