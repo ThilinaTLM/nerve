@@ -1298,7 +1298,12 @@ impl Workspace {
         let max = self.tab_scroll.max_offset().x;
         // Known once this draw is laid out: the arrows depend on it.
         cx.on_next_frame(window, move |this, _, cx| {
-            if this.tab_scroll.max_offset().x != max {
+            let now = this.tab_scroll.max_offset().x;
+            if now != max {
+                // The arrows narrow the strip, which can cut the active tab off.
+                if (now > px(0.)) != (max > px(0.)) {
+                    this.revealed_tab.take();
+                }
                 this.tab_strip.update(cx, |_, cx| cx.notify());
             }
         });
