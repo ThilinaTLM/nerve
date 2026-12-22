@@ -273,19 +273,13 @@ impl Store {
             }
         });
         let index = cx.new(|cx| ProjectIndex::new(cx));
-        // Views still observe the store for what the index holds.
-        cx.observe(&index, |_, _, cx| cx.notify()).detach();
         let send_state = cx.new(|_| SendState::default());
-        // Views still observe the store for what this holds.
-        cx.observe(&send_state, |_, _, cx| cx.notify()).detach();
         let open = cx.new(|_| OpenTabs::default());
-        // Views still observe the store for what this holds.
-        cx.observe(&open, |_, _, cx| cx.notify()).detach();
         let store = cx.entity();
-        let git = cx.new(|cx| GitWorkspace::new(&store, workbench.clone(), cx));
-        let files = cx.new(|cx| FilesModel::new(&store, &git, workbench.clone(), cx));
-        let prs = cx.new(|cx| PrModel::new(&store, &git, workbench.clone(), cx));
-        let launches = cx.new(|cx| LaunchModel::new(&store, workbench.clone(), cx));
+        let git = cx.new(|cx| GitWorkspace::new(&store, &index, workbench.clone(), cx));
+        let files = cx.new(|cx| FilesModel::new(&store, &index, &git, workbench.clone(), cx));
+        let prs = cx.new(|cx| PrModel::new(&store, (&index, &open), &git, workbench.clone(), cx));
+        let launches = cx.new(|cx| LaunchModel::new(&store, &index, workbench.clone(), cx));
         Self {
             client,
             connection,
@@ -406,12 +400,9 @@ impl Store {
         if let Some(list) = self.index.read(cx).list(project_id) {
             return list.clone();
         }
-        let list = self
-            .index
-            .update(cx, |index, cx| index.list_or_insert(project_id, cx));
-        // Views still observe the store for what the lists hold.
-        cx.observe(&list, |_, _, cx| cx.notify()).detach();
-        list
+
+        self.index
+            .update(cx, |index, cx| index.list_or_insert(project_id, cx))
     }
 
     fn mark_seen(&self, conversation_id: &str, cx: &mut Context<Self>) {
@@ -443,14 +434,12 @@ impl Store {
             ClientEvent::Connecting => {
                 self.push_log("client", "connecting");
                 self.set_connection(Connection::Connecting, cx);
-                return;
             }
             ClientEvent::Connected { .. } => {
                 self.set_connection(Connection::Connected, cx);
                 self.push_log("client", "connected");
                 self.reload(cx);
                 cx.emit(StoreEvent::Connected);
-                return;
             }
             ClientEvent::Disconnected { reason, .. } => {
                 self.push_log("client", format!("disconnected: {reason}"));
@@ -470,9 +459,7 @@ impl Store {
                         .to_string();
                     self.push_log("notice", format!("{event_type} {id}"));
                 }
-                // Notifies by itself, for the notices that change the store.
                 self.handle_notice(&event_type, data, cx);
-                return;
             }
             ClientEvent::StreamEvents { stream, events } => {
                 self.push_log("stream", format!("{stream} +{}", events.len()));
@@ -491,9 +478,8 @@ impl Store {
                     }
                 }
             }
-            ClientEvent::SubscriptionUpdated(_) => return,
+            ClientEvent::SubscriptionUpdated(_) => (),
         }
-        cx.notify();
     }
 
     fn handle_notice(&mut self, event_type: &str, data: serde_json::Value, cx: &mut Context<Self>) {
@@ -510,10 +496,14 @@ impl Store {
                 if let Some(parent) = notice.summary.parent_conversation_id.clone() {
                     // A sub-agent: keep its parent's agent list current.
                     self.change_conversation(&parent, cx, |c| {
-                        let mut children = c.children.clone();
-                        children.retain(|c| c.id != notice.summary.id);
-                        children.push(notice.summary);
-                        assign(&mut c.children, children)
+                        let child = notice.summary;
+                        match c.children.iter_mut().find(|c| c.id == child.id) {
+                            Some(known) => assign(known, child),
+                            None => {
+                                c.children.push(child);
+                                true
+                            }
+                        }
                     });
                     return;
                 }
@@ -523,7 +513,6 @@ impl Store {
                     .update(cx, |list, cx| list.upsert(notice.summary, viewing, cx));
                 // Its status is part of what the transcript's tail shows.
                 self.sync_run(&id, cx);
-                return;
             }
             t if t == ConversationDeletedNotice::TYPE => {
                 let Some(notice) = parse::<ConversationDeletedNotice>(data) else {
@@ -532,7 +521,6 @@ impl Store {
                 self.conversation_list(&notice.project_id, cx)
                     .update(cx, |list, cx| list.remove(&notice.conversation_id, cx));
                 self.close_conversation(&notice.conversation_id, cx);
-                return;
             }
             t if t == ConversationLiveNotice::TYPE => {
                 let Some(notice) = parse::<ConversationLiveNotice>(data) else {
@@ -542,7 +530,6 @@ impl Store {
                     let transcript = conversation.read(cx).transcript.clone();
                     transcript.update(cx, |t, cx| t.apply_live(notice.delta, cx));
                 }
-                return;
             }
             t if t == ConversationToolCallNotice::TYPE => {
                 let Some(notice) = parse::<ConversationToolCallNotice>(data) else {
@@ -593,13 +580,11 @@ impl Store {
                 if let Some(notice) = parse::<AgentConfigurationChangedNotice>(data) {
                     cx.emit(StoreEvent::AgentConfigurationChanged(notice));
                 }
-                return;
             }
             t if t == ConversationDefaultsChangedNotice::TYPE => {
                 if parse::<ConversationDefaultsChangedNotice>(data).is_some() {
                     cx.emit(StoreEvent::ConversationDefaultsChanged);
                 }
-                return;
             }
             t if t == ConversationHeadNotice::TYPE => {
                 let Some(notice) = parse::<ConversationHeadNotice>(data) else {
@@ -614,9 +599,8 @@ impl Store {
                     }
                 }
             }
-            _ => return,
+            _ => (),
         }
-        cx.notify();
     }
 
     /// Re-derives an open conversation's queued prompts and activity row from
@@ -684,7 +668,6 @@ impl Store {
                     && let Some(id) = &selected
                 {
                     s.update_tabs(cx, |tabs| tabs.select_project(id));
-                    cx.notify();
                 }
             });
             for project in projects {
@@ -717,7 +700,6 @@ impl Store {
     /// the project's own (each project keeps its tabs and active tab).
     pub fn select_project(&mut self, project_id: String, cx: &mut Context<Self>) {
         self.switch_project(&project_id, cx);
-        cx.notify();
     }
 
     fn switch_project(&mut self, project_id: &str, cx: &mut Context<Self>) {
@@ -767,7 +749,6 @@ impl Store {
             )
         });
         self.show_session(cx);
-        cx.notify();
     }
 
     /// Selects the project at `directory`, adding it to Nerve first when it
@@ -826,7 +807,6 @@ impl Store {
             })
         });
         self.persist_tabs(cx);
-        cx.notify();
     }
 
     /// Records whether the draft's composer holds unsent text.
@@ -851,7 +831,6 @@ impl Store {
         }
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
-        cx.notify();
     }
 
     /// Closes the active tab, whatever its kind.
@@ -927,7 +906,6 @@ impl Store {
             self.update_tabs(cx, |tabs| tabs.activate(&focus));
             self.mark_active_seen(cx);
             self.persist_tabs(cx);
-            cx.notify();
         }
     }
 
@@ -962,7 +940,6 @@ impl Store {
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
         cx.emit(StoreEvent::FileOpened { key, line });
-        cx.notify();
     }
 
     /// Opens a file as a preview tab (a single click): it replaces the
@@ -977,14 +954,11 @@ impl Store {
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
         cx.emit(StoreEvent::FileOpened { key, line: None });
-        cx.notify();
     }
 
     /// Turns a preview file tab into a normal tab.
     pub fn keep_file(&mut self, key: &TabKey, cx: &mut Context<Self>) {
-        if self.update_tabs(cx, |tabs| tabs.keep_file(key)) {
-            cx.notify();
-        }
+        if self.update_tabs(cx, |tabs| tabs.keep_file(key)) {}
     }
 
     /// Stores the view a file tab was switched to.
@@ -996,7 +970,6 @@ impl Store {
     ) {
         if self.update_tabs(cx, |tabs| tabs.set_file_display(key, display)) {
             self.persist_tabs(cx);
-            cx.notify();
         }
     }
 
@@ -1010,7 +983,6 @@ impl Store {
                     cx.emit(StoreEvent::DraftClosed(id.clone()));
                     self.mark_active_seen(cx);
                     self.persist_tabs(cx);
-                    cx.notify();
                 }
             }
             TabKey::Diagram(_)
@@ -1024,7 +996,6 @@ impl Store {
                 if self.update_tabs(cx, |tabs| tabs.close(key)).is_some() {
                     self.mark_active_seen(cx);
                     self.persist_tabs(cx);
-                    cx.notify();
                 }
             }
         }
@@ -1040,7 +1011,6 @@ impl Store {
             self.switch_project(&project_id, cx);
         }
         self.update_tabs(cx, |tabs| tabs.open_request_preview(preview));
-        cx.notify();
     }
 
     /// Switches a request preview between its system prompt and tools;
@@ -1052,9 +1022,7 @@ impl Store {
         cx: &mut Context<Self>,
     ) -> bool {
         let changed = self.update_tabs(cx, |tabs| tabs.set_request_preview_section(id, section));
-        if changed {
-            cx.notify();
-        }
+
         changed
     }
 
@@ -1066,7 +1034,6 @@ impl Store {
             tabs.open_diagram(crate::tabs::DiagramTab::new(title, source.to_string()))
         });
         self.persist_tabs(cx);
-        cx.notify();
     }
 
     fn mark_active_seen(&self, cx: &mut Context<Self>) {
@@ -1103,7 +1070,6 @@ impl Store {
         self.update_tabs(cx, |tabs| tabs.open_conversation(&conversation_id));
         self.ensure_conversation(&conversation_id, cx);
         self.persist_tabs(cx);
-        cx.notify();
     }
 
     /// The conversation on screen: the sub-agent the active tab shows, else
@@ -1161,7 +1127,6 @@ impl Store {
             self.drop_agent(&previous, cx);
         }
         self.ensure_conversation(&id, cx);
-        cx.notify();
     }
 
     /// Returns the active tab to its lead conversation.
@@ -1171,7 +1136,6 @@ impl Store {
         };
         if let Some(agent) = self.show_lead(&lead, cx) {
             self.drop_agent(&agent, cx);
-            cx.notify();
         }
     }
 
@@ -1192,8 +1156,6 @@ impl Store {
     fn ensure_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
         if self.conversation(conversation_id, cx).is_none() {
             let conversation = cx.new(|cx| Conversation::new(conversation_id.to_string(), cx));
-            // Views still observe the store for what it holds.
-            cx.observe(&conversation, |_, _, cx| cx.notify()).detach();
             self.conversations.push(conversation.clone());
             self.load_conversation(conversation, cx);
         }
@@ -1218,7 +1180,6 @@ impl Store {
         self.ensure_conversation(conversation_id, cx);
         self.mark_seen(conversation_id, cx);
         cx.emit(StoreEvent::DraftClosed(draft_id.to_string()));
-        cx.notify();
     }
 
     /// Closes a conversation tab; the neighbour to the right (else left)
@@ -1235,7 +1196,6 @@ impl Store {
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
         self.subscribe(cx);
-        cx.notify();
     }
 
     /// Opens a pull request in a centre tab of the current project, or
@@ -1249,7 +1209,6 @@ impl Store {
         });
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
-        cx.notify();
     }
 
     /// Opens a file's diff in a centre tab of the current project, or
@@ -1258,7 +1217,6 @@ impl Store {
         self.update_tabs(cx, |tabs| tabs.open_git_diff(diff));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
-        cx.notify();
     }
 
     /// Opens the disk-against-draft comparison of an open file tab in a
@@ -1267,7 +1225,6 @@ impl Store {
         self.update_tabs(cx, |tabs| tabs.open_compare(compare));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
-        cx.notify();
     }
 
     /// Opens a launch run's output in a centre tab (one tab per launch
@@ -1336,7 +1293,6 @@ impl Store {
         });
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
-        cx.notify();
     }
 
     /// [`Store::open_launch_output`] for a run already at hand.
@@ -1361,7 +1317,6 @@ impl Store {
             .update(cx, |m, cx| m.set_active_launch(Some(run.id.clone()), cx));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
-        cx.notify();
     }
 
     /// Makes a launch tab show another run of its entry.
@@ -1370,21 +1325,18 @@ impl Store {
         self.launches.update(cx, |m, cx| {
             m.set_active_launch(Some(run_id.to_string()), cx)
         });
-        cx.notify();
     }
 
     /// Moves a tab to `to` (an index in the current order).
     pub fn move_tab(&mut self, key: &TabKey, to: usize, cx: &mut Context<Self>) {
         self.update_tabs(cx, |tabs| tabs.move_tab(key, to));
         self.persist_tabs(cx);
-        cx.notify();
     }
 
     /// Moves a tab one slot left (`delta` −1) or right (+1).
     pub fn shift_tab(&mut self, key: &TabKey, delta: isize, cx: &mut Context<Self>) {
         if self.update_tabs(cx, |tabs| tabs.shift_tab(key, delta)) {
             self.persist_tabs(cx);
-            cx.notify();
         }
     }
 
@@ -1566,7 +1518,6 @@ impl Store {
                     Ok(_) => {}
                     Err(e) => s.fail(e.to_string(), cx),
                 }
-                cx.notify();
             });
         })
         .detach();
@@ -1684,7 +1635,6 @@ impl Store {
         } else {
             self.persist_tabs(cx);
         }
-        cx.notify();
     }
 
     /// Deletes `ids` one by one (the Clean up dialog), skipping any that are
@@ -1951,7 +1901,6 @@ impl Store {
                 if let Err(e) = result {
                     s.fail(format!("Could not send the edited message: {e}"), cx);
                 }
-                cx.notify();
             });
         })
         .detach();
@@ -1970,7 +1919,6 @@ impl Store {
             return;
         }
         let client = self.client.clone();
-        cx.notify();
         cx.spawn(async move |this, cx| {
             let result = client
                 .request::<ConversationFork>(&ConversationForkParams {
@@ -1996,7 +1944,6 @@ impl Store {
                 }
                 // The new conversation's summary arrives with its
                 // `conversation.changed` notice.
-                cx.notify();
             });
         })
         .detach();

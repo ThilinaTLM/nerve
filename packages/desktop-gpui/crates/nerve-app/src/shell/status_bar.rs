@@ -41,6 +41,7 @@ use crate::activity::Indicator;
 use crate::composer::state::Target;
 use crate::git::GitRepo;
 use crate::model::assign;
+use crate::project_index::ConversationsChanged;
 use crate::projects::tilde_path;
 use crate::store::{Store, StoreEvent};
 use crate::tabs::TabKey;
@@ -80,8 +81,17 @@ impl StatusBar {
         workspace: WeakEntity<Workspace>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let index = store.read(cx).index.clone();
         let subscriptions = vec![
-            cx.observe(&store, |_, _, cx| cx.notify()),
+            cx.observe(&index, |_, _, cx| cx.notify()),
+            // The conversations that wait for the user.
+            cx.subscribe(&index, |_, index, changed: &ConversationsChanged, cx| {
+                if index.read(cx).selected() == Some(changed.project_id.as_str()) {
+                    cx.notify();
+                }
+            }),
+            cx.observe(&store.read(cx).open.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&store.read(cx).send_state.clone(), |_, _, cx| cx.notify()),
             cx.observe(&store.read(cx).connection.clone(), |_, _, cx| cx.notify()),
             cx.observe(&store.read(cx).file_readout.clone(), |_, _, cx| cx.notify()),
             // The snapshot belongs to the store's git model.

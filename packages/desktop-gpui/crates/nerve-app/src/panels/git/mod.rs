@@ -222,7 +222,9 @@ impl GitPanel {
             (s.git.clone(), s.prs.clone())
         };
         let subscriptions = vec![
-            cx.observe(&store, |this, _, cx| this.follow_project(cx)),
+            cx.observe(&store.read(cx).index.clone(), |this, _, cx| {
+                this.follow_project(cx)
+            }),
             cx.subscribe(&store, |this, _, event: &StoreEvent, cx| match event {
                 StoreEvent::WorkbenchConnected => {
                     this.fetch(false, cx);

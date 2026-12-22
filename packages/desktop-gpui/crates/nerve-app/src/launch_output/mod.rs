@@ -86,7 +86,7 @@ impl LaunchOutputPane {
         };
         let subscriptions = vec![
             cx.observe(&launches, |this, _, cx| this.sync(cx)),
-            cx.observe(&store, |this, _, cx| this.sync(cx)),
+            cx.observe(&store.read(cx).open.clone(), |this, _, cx| this.sync(cx)),
             cx.subscribe(&store, |this, _, event: &StoreEvent, cx| match event {
                 StoreEvent::WorkbenchNotice { event_type, data }
                     if event_type == "launch.output" =>

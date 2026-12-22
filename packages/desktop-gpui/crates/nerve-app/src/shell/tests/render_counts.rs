@@ -94,7 +94,15 @@ fn changed(title: &str) -> serde_json::Value {
 #[gpui::test]
 fn only_a_changed_summary_renders(cx: &mut TestAppContext) {
     let mut harness = Harness::open(cx);
+    // The panel shows the selected project only.
+    harness.notice("conversation.changed", changed("Zero"));
     let renders = harness.notice("conversation.changed", changed("One"));
+    assert!(!renders.contains_key("ConversationsPanel"), "{renders:?}");
+    let store = harness
+        .workspace
+        .read_with(harness.cx, |w, _| w.store.clone());
+    store.update(harness.cx, |s, cx| s.select_project("proj_1".into(), cx));
+    let renders = harness.settle();
     assert!(renders.contains_key("ConversationsPanel"), "{renders:?}");
     let renders = harness.notice("conversation.changed", changed("One"));
     assert!(renders.is_empty(), "{renders:?}");
@@ -119,6 +127,29 @@ fn only_a_connection_change_renders(cx: &mut TestAppContext) {
     let renders = harness.event(ClientEvent::Connecting);
     assert!(renders.contains_key("StatusBar"), "{renders:?}");
     let renders = harness.event(ClientEvent::Connecting);
+    assert!(renders.is_empty(), "{renders:?}");
+}
+
+/// The open conversation's own state (here a sub-agent's status) shows in the
+/// composer, and in the transcript once it is loaded.
+#[gpui::test]
+fn a_sub_agent_change_renders_only_the_centre(cx: &mut TestAppContext) {
+    let mut harness = Harness::open(cx);
+    harness.notice("conversation.changed", changed("One"));
+    let store = harness
+        .workspace
+        .read_with(harness.cx, |w, _| w.store.clone());
+    store.update(harness.cx, |s, cx| s.open_conversation("conv_1".into(), cx));
+    harness.settle();
+    let mut child = changed("Child");
+    child["summary"]["id"] = json!("conv_2");
+    child["summary"]["parentConversationId"] = json!("conv_1");
+    let renders = harness.notice("conversation.changed", child.clone());
+    assert!(renders.contains_key("Composer"), "{renders:?}");
+    for view in ["ConversationsPanel", "StatusBar", "GitPanel", "Launchpad"] {
+        assert!(!renders.contains_key(view), "{view}: {renders:?}");
+    }
+    let renders = harness.notice("conversation.changed", child);
     assert!(renders.is_empty(), "{renders:?}");
 }
 

@@ -33,6 +33,7 @@ use crate::agent_view::ComposerControls;
 use crate::composer::completion::{SlashCommand, parse_slash, slash_rows};
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
+use crate::project_index::ConversationsChanged;
 use crate::store::{Store, StoreEvent};
 use crate::tabs::{PreviewSection, TabKey};
 use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent};
@@ -81,6 +82,8 @@ pub struct Composer {
     preview_busy: Option<PreviewSection>,
     /// Bumped when the target changes, so a late preview result is ignored.
     preview_generation: u64,
+    /// Observes the conversation on screen and its lead.
+    observed: Vec<Subscription>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -126,12 +129,24 @@ impl Composer {
             }))
         });
         let pickers = Pickers::new(cx.entity().downgrade(), window, cx);
+        let index = store.read(cx).index.clone();
         let mut subscriptions = vec![
             cx.subscribe(&editor, Self::on_editor_event),
             // Voice and upload state show in the toolbar.
             cx.observe(&editor, |_, _, cx| cx.notify()),
-            cx.observe(&store, |this, _, cx| this.sync_target(cx)),
-            cx.observe(&store.read(cx).connection.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&store.read(cx).open.clone(), |this, _, cx| {
+                this.sync_target(cx)
+            }),
+            cx.observe(&index, |this, _, cx| this.sync_target(cx)),
+            cx.subscribe(&index, |this, _, changed: &ConversationsChanged, cx| {
+                if this.project_id(cx).as_ref() == Some(&changed.project_id) {
+                    this.sync_target(cx);
+                }
+            }),
+            cx.observe(&store.read(cx).connection.clone(), |this, _, cx| {
+                this.sync_target(cx)
+            }),
+            cx.observe(&store.read(cx).send_state.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&store, |this, _, event, cx| {
                 // A draft's first message went out; its text is spent.
                 if let StoreEvent::DraftSent { conversation_id } = event
@@ -141,6 +156,8 @@ impl Composer {
                 }
             }),
             cx.observe_in(&state, window, |this, _, window, cx| {
+                // It may have dropped what the target needs.
+                this.load_target(cx);
                 this.refresh_open_picker(window, cx);
                 cx.notify();
             }),
@@ -172,6 +189,7 @@ impl Composer {
             session_copied_generation: 0,
             preview_busy: None,
             preview_generation: 0,
+            observed: Vec::new(),
             _subscriptions: subscriptions,
         };
         this.sync_target(cx);
@@ -247,14 +265,23 @@ impl Composer {
             | None => None,
         };
         let busy = store.is_busy(cx);
-        let connected = store.is_connected(cx);
         let project = self.project_id(cx);
+        // The conversation on screen, and the lead whose team it belongs to.
+        let shown: Vec<_> = [store.viewed_conversation(cx), store.viewing_agent(cx)]
+            .into_iter()
+            .flatten()
+            .filter_map(|id| store.conversation(id, cx))
+            .collect();
+        self.observed = shown
+            .iter()
+            .map(|c| cx.observe(c, |_, _, cx| cx.notify()))
+            .collect();
         let conversation = match &target {
             Some(Target::Conversation(id)) => Some(id.clone()),
             _ => None,
         };
         *self.context.borrow_mut() = PromptContext {
-            project_id: project.clone(),
+            project_id: project,
             conversation_id: conversation,
             target: target.clone(),
             state: Some(self.state.clone()),
@@ -281,19 +308,30 @@ impl Composer {
             self.state.update(cx, |s, cx| s.invalidate_suggestions(cx));
         }
         self.was_busy = busy;
-        if connected && let Some(target) = target {
-            let conversation = self.conversation_id().map(str::to_string);
-            self.state.update(cx, |s, cx| {
-                s.ensure_target(&target, cx);
-                if let Some(project) = &project {
-                    s.ensure_project(project, cx);
-                    if s.suggestions(project, conversation.as_deref()).is_none() {
-                        s.load_suggestions(project, conversation.as_deref(), cx);
-                    }
-                }
-            });
-        }
+        self.load_target(cx);
         cx.notify();
+    }
+
+    /// Loads the target's settings, project catalogs and suggestions that
+    /// are not loaded yet.
+    fn load_target(&mut self, cx: &mut Context<Self>) {
+        let Some(target) = self.target.clone() else {
+            return;
+        };
+        if !self.store.read(cx).is_connected(cx) {
+            return;
+        }
+        let project = self.project_id(cx);
+        let conversation = self.conversation_id().map(str::to_string);
+        self.state.update(cx, |s, cx| {
+            s.ensure_target(&target, cx);
+            if let Some(project) = &project {
+                s.ensure_project(project, cx);
+                if s.suggestions(project, conversation.as_deref()).is_none() {
+                    s.load_suggestions(project, conversation.as_deref(), cx);
+                }
+            }
+        });
     }
 
     fn on_editor_event(

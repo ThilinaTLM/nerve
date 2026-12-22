@@ -89,7 +89,10 @@ impl Launchpad {
         cx: &mut Context<Self>,
     ) -> Self {
         let handles: Vec<FocusHandle> = STARTERS.iter().map(|_| cx.focus_handle()).collect();
-        let mut subscriptions = vec![cx.observe(&store, |_, _, cx| cx.notify())];
+        let mut subscriptions = vec![
+            cx.observe(&store.read(cx).index.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&store.read(cx).open.clone(), |_, _, cx| cx.notify()),
+        ];
         subscriptions.push(cx.observe(&state, |_, _, cx| cx.notify()));
         for handle in &handles {
             subscriptions.push(cx.on_focus(handle, window, |_, _, cx| cx.notify()));

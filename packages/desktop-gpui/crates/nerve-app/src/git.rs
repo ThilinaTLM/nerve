@@ -16,6 +16,7 @@ use nerve_client::contracts::{
     GitWorkspaceWatchClearParams, GitWorkspaceWatchSyncParams,
 };
 
+use crate::project_index::ProjectIndex;
 use crate::store::{Store, StoreEvent};
 
 /// One repository's summary in the snapshot.
@@ -41,9 +42,14 @@ pub struct GitWorkspace {
 impl GitWorkspace {
     /// Follows `store`: its selected project, workbench (re)connects and
     /// notices.
-    pub fn new(store: &Entity<Store>, workbench: Client, cx: &mut Context<Self>) -> Self {
-        cx.observe(store, |this, store, cx| {
-            let project = store.read(cx).selected_project(cx).map(str::to_string);
+    pub fn new(
+        store: &Entity<Store>,
+        index: &Entity<ProjectIndex>,
+        workbench: Client,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe(index, |this, index, cx| {
+            let project = index.read(cx).selected().map(str::to_string);
             this.sync(project, false, cx);
         })
         .detach();

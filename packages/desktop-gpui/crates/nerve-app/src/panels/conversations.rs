@@ -32,6 +32,7 @@ use crate::activity::{Indicator, pending_input_title};
 use crate::conversation_list::{self as model, Row, SectionKey};
 use crate::local_storage::LocalStorage;
 use crate::panels::conversation_dialogs::{CleanUpDialog, RenameEvent, RenameForm};
+use crate::project_index::ConversationsChanged;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
 use crate::store::Store;
@@ -116,8 +117,16 @@ impl ConversationsPanel {
             area.set_intercept_navigation(true);
             area
         });
+        let index = store.read(cx).index.clone();
         let subscriptions = vec![
-            cx.observe(&store, |this, _, cx| this.rebuild(cx)),
+            cx.observe(&index, |this, _, cx| this.rebuild(cx)),
+            cx.subscribe(&index, |this, _, changed: &ConversationsChanged, cx| {
+                if this.project.as_ref() == Some(&changed.project_id) {
+                    this.rebuild(cx);
+                }
+            }),
+            // The active and open conversations are marked.
+            cx.observe(&store.read(cx).open.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&search, |this, search, e: &TextAreaEvent, cx| match e {
                 TextAreaEvent::Changed => this.rebuild(cx),
                 TextAreaEvent::Navigate(NavKey::Escape) => {

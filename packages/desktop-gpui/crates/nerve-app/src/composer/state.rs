@@ -372,10 +372,10 @@ impl ComposerState {
                     match result {
                         Ok(result) => {
                             this.skills.insert(pid, result.skills);
+                            cx.notify();
                         }
                         Err(e) => log::warn!("skill.list: {e}"),
                     }
-                    cx.notify();
                 });
             })
             .detach();
@@ -400,10 +400,10 @@ impl ComposerState {
                                 .filter_map(Profile::from_json)
                                 .collect();
                             this.profiles.insert(pid, profiles);
+                            cx.notify();
                         }
                         Err(e) => log::warn!("agentProfiles.list: {e}"),
                     }
-                    cx.notify();
                 });
             })
             .detach();
@@ -442,10 +442,10 @@ impl ComposerState {
                                     default_profile,
                                 },
                             );
+                            cx.notify();
                         }
                         Err(e) => log::warn!("conversationDefaults.get: {e}"),
                     }
-                    cx.notify();
                 });
             })
             .detach();
@@ -575,11 +575,11 @@ impl ComposerState {
                             overrides: draft.overrides.clone(),
                             child: false,
                         });
+                        cx.notify();
                     }
                     Ok(value) => log::warn!("resolveProject unavailable: {value}"),
                     Err(e) => this.fail("Could not resolve the agent settings", e, cx),
                 }
-                cx.notify();
             });
         })
         .detach();
@@ -605,19 +605,17 @@ impl ComposerState {
             let result = workbench
                 .request::<PromptSuggestionListForProject>(&params)
                 .await;
-            let _ = this.update(cx, |this, cx| {
-                match result {
-                    Ok(result) => {
-                        let mut list = result.suggestions;
-                        list.sort_by(|a, b| a.order.total_cmp(&b.order));
-                        this.suggestions.insert(key, list);
-                    }
-                    Err(e) => {
-                        log::warn!("promptSuggestion.listForProject: {e}");
-                        this.loading.remove(&format!("suggestions:{key}"));
-                    }
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(result) => {
+                    let mut list = result.suggestions;
+                    list.sort_by(|a, b| a.order.total_cmp(&b.order));
+                    this.suggestions.insert(key, list);
+                    cx.notify();
                 }
-                cx.notify();
+                Err(e) => {
+                    log::warn!("promptSuggestion.listForProject: {e}");
+                    this.loading.remove(&format!("suggestions:{key}"));
+                }
             });
         })
         .detach();

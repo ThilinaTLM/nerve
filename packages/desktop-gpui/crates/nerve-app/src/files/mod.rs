@@ -60,6 +60,7 @@ pub use self::paths::FilePath;
 use self::paths::parent_path;
 use self::refresh::{Change, RefreshQueue, RefreshScope};
 use crate::git::{GitEvent, GitWorkspace};
+use crate::project_index::ProjectIndex;
 use crate::store::{Store, StoreEvent};
 
 /// Folders reloaded at once by a refresh.
@@ -150,12 +151,13 @@ impl FilesModel {
     /// `git` (status changes).
     pub fn new(
         store: &Entity<Store>,
+        index: &Entity<ProjectIndex>,
         git: &Entity<GitWorkspace>,
         workbench: Client,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(store, |this, store, cx| {
-            let project = store.read(cx).selected_project(cx).map(str::to_string);
+        cx.observe(index, |this, index, cx| {
+            let project = index.read(cx).selected().map(str::to_string);
             this.follow(project, cx);
         })
         .detach();

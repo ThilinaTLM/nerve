@@ -41,6 +41,8 @@ use self::overview::{Overview, RepoInput, overview};
 use self::watch::{Interest, accepts, merge_interests, plan};
 use crate::git::GitWorkspace;
 use crate::local_storage::LocalStorage;
+use crate::open_tabs::OpenTabs;
+use crate::project_index::ProjectIndex;
 use crate::store::{Store, StoreEvent};
 
 /// What dependants (the PR tabs) react to.
@@ -113,22 +115,25 @@ impl PrModel {
     /// (re)connects and notices; and the git workspace's repositories.
     pub fn new(
         store: &Entity<Store>,
+        (index, open): (&Entity<ProjectIndex>, &Entity<OpenTabs>),
         git: &Entity<GitWorkspace>,
         workbench: Client,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(store, |this, store, cx| {
-            let (project, tabs, active) = {
-                let store = store.read(cx);
-                (
-                    store.selected_project(cx).map(str::to_string),
-                    store.tabs(cx).pull_requests(),
-                    store.tabs(cx).active_pull_request(),
-                )
-            };
-            this.follow(project, tabs, active, cx);
-        })
-        .detach();
+        let follow = {
+            let (index, open) = (index.clone(), open.clone());
+            move |this: &mut Self, cx: &mut Context<Self>| {
+                let project = index.read(cx).selected().map(str::to_string);
+                let tabs = open.read(cx).tabs();
+                let (open, active) = (tabs.pull_requests(), tabs.active_pull_request());
+                this.follow(project, open, active, cx);
+            }
+        };
+        let on_tabs = follow.clone();
+        cx.observe(index, move |this, _, cx| follow(this, cx))
+            .detach();
+        cx.observe(open, move |this, _, cx| on_tabs(this, cx))
+            .detach();
         cx.observe(git, |this, _, cx| this.groups_changed(cx))
             .detach();
         cx.subscribe(store, |this, _, event, cx| match event {

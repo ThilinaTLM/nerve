@@ -21,6 +21,7 @@ use crate::notifications::{
     self, Action, Child, ChildStatus, Kind, LocalNotice, NotificationItem, Source,
     notification_time,
 };
+use crate::project_index::ConversationsChanged;
 use crate::store::{Store, StoreEvent};
 
 pub struct Notifications {
@@ -42,8 +43,10 @@ pub struct Notifications {
 
 impl Notifications {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
+        let index = store.read(cx).index.clone();
         let subscriptions = vec![
-            cx.observe(&store, |_, _, cx| cx.notify()),
+            cx.observe(&index, |_, _, cx| cx.notify()),
+            cx.subscribe(&index, |_, _, _: &ConversationsChanged, cx| cx.notify()),
             cx.subscribe(&store, |this, _, notice: &LocalNotice, cx| {
                 let now = crate::relative_time::now_ms();
                 match notifications::duplicate_of(&this.local, notice) {

@@ -167,7 +167,7 @@ impl LaunchesPanel {
             .bottom_padding(PANEL_BODY_BOTTOM_PADDING)
         });
         let subscriptions = vec![
-            cx.observe(&store, |this, _, cx| this.sync(cx)),
+            cx.observe(&store.read(cx).index.clone(), |this, _, cx| this.sync(cx)),
             cx.observe(&model, |this, _, cx| this.sync(cx)),
             cx.observe(&tree, |this, _, cx| this.sync_expansion(cx)),
             cx.subscribe(&tree, |this, _, event: &TreeEvent<EntryRef>, cx| {

@@ -30,10 +30,12 @@ use crate::files::pane::FilePane;
 use crate::git_diff::GitDiffPane;
 use crate::launch_output::{LaunchOutputPane, status::status_glyph};
 use crate::mermaid::{MermaidCanvas, OpenInTab};
+use crate::model::assign;
 use crate::panels::{
     ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel,
     SearchPanel,
 };
+use crate::project_index::ConversationsChanged;
 use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
@@ -219,12 +221,24 @@ impl Workspace {
         }
         cx.observe(&store.read(cx).connection.clone(), |_, _, cx| cx.notify())
             .detach();
-        cx.observe_in(&store, window, |this, _, window, cx| {
-            this.sync_thread_views(window, cx);
-            if this.projects_open {
-                this.refresh_project_sections(cx);
-            }
-            cx.notify();
+        cx.observe_in(
+            &store.read(cx).open.clone(),
+            window,
+            |this, _, window, cx| {
+                this.sync_thread_views(window, cx);
+                cx.notify();
+            },
+        )
+        .detach();
+        let index = store.read(cx).index.clone();
+        cx.observe(&index, |this, _, cx| {
+            // The pull request panes belong to the selected project.
+            this.sync_pr_panes(cx);
+            this.projects_changed(cx);
+        })
+        .detach();
+        cx.subscribe(&index, |this, _, _: &ConversationsChanged, cx| {
+            this.projects_changed(cx)
         })
         .detach();
         let launchpad = {
@@ -247,8 +261,14 @@ impl Workspace {
         let focus_handle = cx.focus_handle();
         window.focus(&composer.focus_handle(cx), cx);
         // The status bar shows the docks and the active composer's model.
-        cx.observe_self(|this, cx| this.status_bar.update(cx, |_, cx| cx.notify()))
-            .detach();
+        let mut docks = None;
+        cx.observe_self(move |this, cx| {
+            let open = Some([DockSide::Left, DockSide::Right].map(|side| this.dock_open(side)));
+            if assign(&mut docks, open) {
+                this.status_bar.update(cx, |_, cx| cx.notify());
+            }
+        })
+        .detach();
         cx.observe(&composer.read(cx).state().clone(), |this, _, cx| {
             this.status_bar.update(cx, |_, cx| cx.notify())
         })
@@ -285,6 +305,15 @@ impl Workspace {
         };
         this.watch_links(cx);
         this
+    }
+
+    /// The projects or their conversations changed: the title bar, the
+    /// projects picker and the tabs' titles show them.
+    fn projects_changed(&mut self, cx: &mut Context<Self>) {
+        if self.projects_open {
+            self.refresh_project_sections(cx);
+        }
+        cx.notify();
     }
 
     /// One `TranscriptView` per open tab, created lazily and dropped on close.

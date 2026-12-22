@@ -5,12 +5,20 @@
 
 use std::collections::{HashMap, HashSet};
 
-use gpui::{App, AppContext as _, Context, Entity};
+use gpui::{App, AppContext as _, Context, Entity, EventEmitter};
 use nerve_client::contracts::{ConversationSummary, Project};
 
 use crate::activity::ends_with_result;
 use crate::model::assign;
 use crate::projects::{ProjectItem, ProjectMemory, build_items, project_key};
+
+/// A project's [`ConversationList`] changed. For views that show the
+/// conversations of a project that can change, or of several projects.
+pub struct ConversationsChanged {
+    pub project_id: String,
+}
+
+impl EventEmitter<ConversationsChanged> for ProjectIndex {}
 
 pub struct ProjectIndex {
     projects: Vec<Project>,
@@ -181,6 +189,13 @@ impl ProjectIndex {
         }
         let list = cx.new(|_| ConversationList::default());
         self.lists.insert(project_id.to_string(), list.clone());
+        let project_id = project_id.to_string();
+        cx.observe(&list, move |_, _, cx| {
+            cx.emit(ConversationsChanged {
+                project_id: project_id.clone(),
+            })
+        })
+        .detach();
         cx.notify();
         list
     }

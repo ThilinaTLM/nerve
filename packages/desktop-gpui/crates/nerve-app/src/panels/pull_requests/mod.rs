@@ -88,7 +88,7 @@ impl PullRequestsPanel {
                 this.report_notice(cx);
                 cx.notify()
             }),
-            cx.observe(&store, |_, _, cx| cx.notify()),
+            cx.observe(&store.read(cx).index.clone(), |_, _, cx| cx.notify()),
             cx.subscribe(&model, |this, _, event: &PrEvent, cx| {
                 let PrEvent::Changed { .. } = event;
                 this.menu_data_changed(cx);
