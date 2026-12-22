@@ -1,4 +1,5 @@
 <script lang="ts">
+import { Callout } from "@nervekit/ui-kit/components/composites/callout";
 import {
   PageEmptyState,
   PageItem,
@@ -22,6 +23,7 @@ type Props = {
 let { authProviders = [] }: Props = $props();
 
 let pendingRemove = $state<AuthProviderMetadata | undefined>(undefined);
+let removeError = $state<string | undefined>(undefined);
 
 // Custom providers manage their own key in the Custom providers section.
 const customIds = $derived(
@@ -44,11 +46,12 @@ const excludeProviders = $derived([...reserved]);
 async function confirmRemove(): Promise<void> {
   const provider = pendingRemove;
   if (!provider) return;
+  removeError = undefined;
   try {
     await deleteProviderCredential(provider.provider);
     await loadSettingsPanel();
-  } catch {
-    // Errors surface through the global event refresh.
+  } catch (error) {
+    removeError = error instanceof Error ? error.message : String(error);
   } finally {
     pendingRemove = undefined;
   }
@@ -89,6 +92,11 @@ async function confirmRemove(): Promise<void> {
       {/each}
     </PageList>
   {/if}
+  {#if removeError}<Callout
+      layout="block"
+      tone="destructive"
+      text={removeError}
+    />{/if}
 </SettingsSection>
 
 <ConfirmDialog

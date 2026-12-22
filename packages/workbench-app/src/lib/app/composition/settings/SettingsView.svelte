@@ -133,15 +133,6 @@ $effect(() => {
   const resolved = resolveSurfacePageId(activePageId);
   if (resolved !== activePageId) activePageId = resolved;
 });
-
-function statusText(): string {
-  if (settingsMessage) return settingsMessage;
-  if (settingsSaveStatus === "saving") return "Saving…";
-  if (settingsSaveStatus === "dirty") return "Unsaved changes";
-  if (settingsSaveStatus === "saved") return "Saved";
-  if (settingsSaveStatus === "error") return "Could not save settings";
-  return "Auto save enabled";
-}
 </script>
 
 <SettingsShell
@@ -158,7 +149,12 @@ function statusText(): string {
   showHeader={!!settingsDraft}
 >
   {#snippet sidebarFooter()}
-    <SettingsSidebarStatus status={settingsSaveStatus} text={statusText()} />
+    {#if settingsMessage}
+      <SettingsSidebarStatus
+        tone={settingsSaveStatus === "error" ? "destructive" : "warning"}
+        text={settingsMessage}
+      />
+    {/if}
   {/snippet}
 
   {#snippet pageActions(page)}

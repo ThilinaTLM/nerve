@@ -65,7 +65,7 @@ const canCreate = $derived(
 const destination = $derived(
   scope === "project" && project
     ? `${project.dir}/.nerve/suggestions/${name || "name"}.md`
-    : `~/.nerve/suggestions/${name || "name"}.md`,
+    : `~/.nerve/agent/suggestions/${name || "name"}.md`,
 );
 
 $effect(() => {

@@ -26,6 +26,8 @@ Every page has a title and ONE short sentence under it (the registry `descriptio
 
 Settings is one tab kind. The open project is the active workspace project: it adds a column on layered pages (General and Tools only on request, see below); without one the surface is User only. There is no project-only group: every project item is decided on the page where it is used. Opening a project's settings (`openProjectSettingsPane`) selects that project and opens or focuses the settings tab; a tab restored from the old per-project kind becomes the settings tab. A nav row shows a count of its page's items that need the user (waiting for review, or not working; User and project together, read from `configuration.attention`; warnings never count) as a `SettingsNavBadge` (`warning`, a 16px solid circle). A project's `agent.json` counts once, on General; the project's `prompt-suggestions.json` counts on Suggestions. The gear opens the same tab. Items waiting for review reach the user through the bell island and the transcript marker, whose **Review** opens the review dialog; **Details** there opens the item on the page that holds it. The project's conversation welcome adds one line while project items wait ("3 project files need your review · Review", opening the first item); declined items never count, and the line is hidden on the phone.
 
+**Saving is automatic**, so a normal save says nothing. The nav footer (the phone screen's subtitle) shows a line only when a save failed or saved changes need a daemon restart.
+
 ## Layers and origin groups
 
 The unified settings surface has two layers: **User** (every project) and the open project, always labelled "Project" (never its name: names can be long or odd). Visible labels, group captions, badges, menu items, callouts and aria-labels say "Project", "this project" or "Project only"; only a tooltip may name the project once, where it adds clarity. An absent value inherits; nothing shows a "follows" state except tooltips. Primitives live in `$lib/presentation/settings`:
@@ -70,6 +72,7 @@ Entity lists and catalogs (tools, skills, extensions, providers, accounts) are a
 - **Right:** change indicator and other quiet meta, icon actions (entity lists), lock, then the switch or "Always on", then a chevron when the row opens something.
 - **Opening:** the whole row opens the item's detail view or dialog. Never add a per-row Configure or Edit button; the row is that button. Lists that open nothing keep the chevron slot empty so switches align.
 - **Compact:** `compact` makes a single-line row (`min-h-10`, no status line); use it for reference lists whose rows never have a second line (shortcuts).
+- **Read in full:** `wrapTitle` wraps a title that states what something may reach (an extension's **Adds** list); never cut such text off. A row that is off is muted, but not while it has a problem line, which muting hides.
 - **Off:** the title and icon turn muted; the row stays readable and openable.
 
 Row actions are `IconAction`s, which require a label and supply the tooltip and accessible name; keep them to actions other than opening (Test, Copy, Delete). Detail editing belongs in a dialog or detail view, not inline on the page.

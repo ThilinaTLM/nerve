@@ -128,7 +128,7 @@ Layer-aware pieces go in `nerve-app/src/settings/ui/`:
   - Edits merge into one pending patch and are sent with `settings.update` after a short debounce; `immediate` sends at once.
   - The server's reply replaces the draft. On error the patch stays and a notification shows.
   - `settings.updated` refreshes the draft.
-  - The nav footer shows a line only when a save failed or needs a restart; saving is automatic, so it is otherwise silent (unlike the web).
+  - The nav footer shows a line only when a save failed or needs a restart; saving is automatic, so it is otherwise silent, as on the web.
 - **Agent configuration:**
   - Each scope's document comes from `agentConfiguration.get`.
   - Saves send `changes` and `resets` with the document's revision and digest.
@@ -210,7 +210,7 @@ Each milestone checks its pages against the web on the same dev slot, with and w
 - **Titles** was not built in milestones 1 to 4; its notes are under _Titles_ below.
 - **User settings autosave** is in place and tested, but no ported page writes `settings.update` yet.
 - **A failed write** stops the writes queued after it (the web continues).
-- **User `agent.json` trust:** General shows its waiting and declined states, as [Settings UI patterns](../ui/settings.md) requires; the web page shows only the project file's. The state comes from the attention model and `configuration.review`, because `agentConfiguration.get` reports trust for project files only.
+- **User `agent.json` trust:** General shows its waiting and declined states, as [Settings UI patterns](../ui/settings.md) requires. The state comes from the attention model and `configuration.review`, because `agentConfiguration.get` reports trust for project files only.
 
 ## Milestone 2 notes
 
@@ -231,14 +231,11 @@ Agent profiles, Sub-agents and Suggestions:
 - **`EntityCard` is not built:** no web settings page uses it, only the conversation. `LevelMenu` and `EntityRow` are in `settings/ui`.
 - **Suggestion settings file:** the daemon reports no registry item and no notice for it, so the tab reads it for the nav badge.
 - **No success notice** after creating a suggestion (the web shows one).
-- **User suggestion path:** the dialog names `~/.nerve/agent/suggestions/…`, where the daemon writes; the web's dialog still says `~/.nerve/suggestions/…`.
 - **Not checked in the client:** choosing a model (the dev slot had no provider), a conflicting edit, and the light theme.
 
 Permissions and Extensions:
 
 - **Permission rules stay raw JSON** from the daemon to the editor and back, and an unknown condition is refused: a rule that loses a condition matches more calls.
-- **What an extension adds** wraps in full; the web cuts long lines off.
-- **Extensions waiting for review or broken** say so in their row; the web hides the reason because the row is muted.
 - **An extension's own settings page** says it is available in the web app.
 
 ## Milestone 4 notes
@@ -249,8 +246,6 @@ Providers, Accounts and Scoped models:
 - **Test and Delete for accounts** are on the Accounts page, as on the web; the milestone 3 stand-ins in the extension's account dialog are gone.
 - **Custom provider and model sub-pages** put Add above the list, not in an untitled section header.
 - **Model JSON:** the validator uses the web's messages; a syntax error has the Rust parser's wording.
-- **A failed API key removal** shows a callout; the web swallows the error.
-- **Adding a custom provider** refuses an id another provider uses. The web, like the daemon, replaces that provider, which keeps its stored key.
 
 App and System pages:
 

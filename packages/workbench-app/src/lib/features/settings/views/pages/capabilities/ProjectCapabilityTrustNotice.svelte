@@ -1,7 +1,8 @@
 <!--
   An `agent.json` on a layered page: unavailable (repair), or waiting for
   review or declined (decided here: Trust opens the review dialog, Decline and
-  Revoke decide on the bytes shown). The project's file locks its column; the
+  Revoke decide on the bytes shown). The user's document names no trust state:
+  it comes from the file's review and the attention model. The project's file locks its column; the
   user's file keeps its last trusted version in effect. General also shows a
   trusted project file, with Revoke; other pages only while it is not.
 -->
@@ -16,6 +17,9 @@ import {
   onConfigurationDecision,
   openConfigurationReview,
 } from "$lib/application/configuration-review/configuration-review-queue.svelte";
+import { configurationAttention } from "$lib/application/configuration-attention/configuration-attention-state.svelte";
+import { untrack } from "svelte";
+import { userFileTrust } from "./user-file-trust";
 import ConfigurationReviewCallout from "$lib/presentation/configuration-review/ConfigurationReviewCallout.svelte";
 import ProjectCapabilityTrustAction from "./ProjectCapabilityTrustAction.svelte";
 import { useItemReview } from "../review/item-review.svelte";
@@ -31,15 +35,15 @@ let {
   /** Also show the trusted file, with Revoke (General only). */
   showTrusted?: boolean;
 } = $props();
-const decision = $derived(
-  document?.status === "available" &&
-    document.source.digest !== "missing" &&
-    document.trustState
-    ? document.trustState
-    : undefined,
-);
 const fileScope = $derived(
   document?.status === "available" ? document.source.scope : scope,
+);
+const user = $derived(fileScope?.scope === "user");
+/** The file exists and can have a decision. */
+const reviewable = $derived(
+  document?.status === "available" &&
+    document.source.digest !== "missing" &&
+    (user || !!document.trustState),
 );
 const target = $derived<ConfigurationReviewTarget | undefined>(
   fileScope?.scope === "project"
@@ -53,8 +57,28 @@ const target = $derived<ConfigurationReviewTarget | undefined>(
       ? { kind: "agent-preferences", scope: "user", id: "agent.json" }
       : undefined,
 );
-const user = $derived(fileScope?.scope === "user");
-const review = useItemReview(() => (decision ? target : undefined));
+const review = useItemReview(() => (reviewable ? target : undefined));
+const decision = $derived.by(() => {
+  if (!reviewable || document?.status !== "available") return undefined;
+  if (!user) return document.trustState;
+  return userFileTrust(
+    configurationAttention.resources.some(
+      (resource) =>
+        resource.kind === "agent-preferences" &&
+        resource.scope === "user" &&
+        resource.state === "needs_review",
+    ),
+    review.current?.review?.state,
+  );
+});
+// The user's file can change state without its document changing: each read of
+// the attention model may follow a change on disk.
+$effect(() => {
+  if (!user) return;
+  void configurationAttention.resources;
+  const current = review.current;
+  untrack(() => void current?.load());
+});
 
 // A decision in the review dialog changes the file's state: read it again.
 $effect(() =>

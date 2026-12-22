@@ -51,10 +51,10 @@ import {
   extensionProblem,
   extensionSummary,
   installedEntries,
-  installedProblem,
   installedStateBadge,
   installedSummary,
 } from "./extensions-view";
+import { installedRowState } from "./installed-row-state";
 
 type Props = {
   /** The open project; without one the page has a single (User) column. */
@@ -422,6 +422,7 @@ $effect(() => {
           {@const fix = loaded
             ? extensionFix(loaded, accounts, accountsState.kinds)
             : undefined}
+          {@const status = entry ? installedRowState(entry) : undefined}
           <PageItem
             title={row.name}
             summary={loaded
@@ -430,11 +431,7 @@ $effect(() => {
                 ? installedSummary(entry)
                 : undefined}
             mono={!loaded && !!entry}
-            problem={loaded
-              ? extensionProblem(loaded)
-              : entry && !declined
-                ? installedProblem(entry)
-                : undefined}
+            problem={loaded ? extensionProblem(loaded) : status?.problem}
             problemAction={waiting && !declined && entry?.consent
               ? { label: "Review", onclick: () => review(entry) }
               : fix
@@ -443,7 +440,7 @@ $effect(() => {
                     onclick: () => onOpenItem?.(row.id, fix.section),
                   }
                 : undefined}
-            muted={!!entry && entry.state !== "enabled"}
+            muted={status?.muted}
             onOpen={loaded && onOpenItem
               ? () => onOpenItem(row.id)
               : waiting && entry?.consent

@@ -583,6 +583,12 @@ const reasoningConflict = $derived(
   </span>
 {/snippet}
 
+<ProjectCapabilityTrustNotice
+  document={userState.document?.status === "available"
+    ? userState.document
+    : undefined}
+  onReload={() => userState.reload()}
+/>
 {#if layered}
   <ProjectCapabilityTrustNotice
     document={projectState.document}

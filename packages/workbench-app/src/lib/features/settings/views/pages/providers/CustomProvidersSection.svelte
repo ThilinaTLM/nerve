@@ -28,6 +28,17 @@ const providers = $derived(
     a.displayName.localeCompare(b.displayName),
   ),
 );
+/** Ids a new provider cannot take: built-in, signed-in and custom ones. */
+const takenIds = $derived([
+  ...authProviders.map((provider) => ({
+    id: provider.provider,
+    name: provider.displayName,
+  })),
+  ...providers.map((provider) => ({
+    id: provider.id,
+    name: provider.displayName,
+  })),
+]);
 const modelCountByProvider = $derived(
   providerCatalogState.modelDefinitions.reduce<Map<string, number>>(
     (map, model) => {
@@ -112,6 +123,7 @@ async function confirmDelete(): Promise<void> {
 <CustomProviderDialog
   bind:open={dialogOpen}
   provider={editing}
+  taken={takenIds}
   hasKey={editing ? keyConfigured(editing.id) : false}
 />
 

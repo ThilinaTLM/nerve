@@ -53,23 +53,6 @@ const controllers = createSettingsPageControllers({
   target: () => target,
   project: () => undefined,
 });
-const saveLabel = $derived.by(() => {
-  const message = settingsSelectors.settingsMessage;
-  if (message) return message;
-  switch (settingsSelectors.settingsSaveStatus) {
-    case "saving":
-      return "Saving…";
-    case "dirty":
-      return "Unsaved changes";
-    case "saved":
-      return "Saved";
-    case "error":
-      return "Could not save settings";
-    default:
-      return undefined;
-  }
-});
-
 $effect(() => {
   untrack(() => {
     if (!settingsState.settingsDraft) void loadSettingsPanel();
@@ -79,7 +62,7 @@ $effect(() => {
 
 <MobileScreen
   title={page.label}
-  subtitle={saveLabel}
+  subtitle={settingsSelectors.settingsMessage}
   onBack={() => (itemId ? (itemId = "") : backFromMobileScreen())}
   {backLabel}
 >

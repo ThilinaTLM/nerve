@@ -34,6 +34,7 @@ import { Button } from "@nervekit/ui-kit/components/ui/button";
 import FormDialog from "@nervekit/ui-kit/components/composites/form-dialog";
 import { Input } from "@nervekit/ui-kit/components/ui/input";
 import { Label } from "@nervekit/ui-kit/components/ui/label";
+import { takenProviderId } from "./custom-provider-id";
 import ProviderIcon from "$lib/presentation/model-picker/ProviderIcon.svelte";
 import PopoverPanel, {
   PopoverCommandList,
@@ -47,9 +48,16 @@ type Props = {
   open?: boolean;
   provider?: CustomProvider;
   hasKey?: boolean;
+  /** Ids in use, which a new provider cannot take. */
+  taken?: readonly { id: string; name: string }[];
 };
 
-let { open = $bindable(false), provider, hasKey = false }: Props = $props();
+let {
+  open = $bindable(false),
+  provider,
+  hasKey = false,
+  taken = [],
+}: Props = $props();
 
 const editing = $derived(Boolean(provider));
 
@@ -85,6 +93,8 @@ let headersText = $state("");
 let compatText = $state("");
 let apiKey = $state("");
 let idTouched = $state(false);
+/** The id this dialog stored, so a retry after a failed key is not refused. */
+let savedId = $state<string | undefined>(undefined);
 let busy = $state(false);
 let error = $state<string | undefined>(undefined);
 
@@ -100,6 +110,7 @@ $effect(() => {
   compatText = provider?.compat ? JSON.stringify(provider.compat, null, 2) : "";
   apiKey = "";
   idTouched = false;
+  savedId = undefined;
   error = undefined;
 });
 
@@ -138,9 +149,18 @@ function onDisplayNameInput(value: string) {
 }
 
 const idValid = $derived(/^[a-z0-9][a-z0-9-]*$/.test(id));
+const idTaken = $derived(
+  editing || id === savedId ? undefined : takenProviderId(id, taken),
+);
+const idProblem = $derived(
+  id.length > 0 && !idValid
+    ? "Use lowercase letters, numbers, and dashes."
+    : idTaken,
+);
 const canSubmit = $derived(
   displayName.trim().length > 0 &&
     idValid &&
+    !idTaken &&
     baseUrl.trim().length > 0 &&
     !busy,
 );
@@ -167,6 +187,7 @@ async function submit() {
       ...(compat ? { compat } : {}),
     };
     await upsertCustomProvider(next);
+    savedId = id;
     const trimmedKey = apiKey.trim();
     if (trimmedKey) {
       const credentialKey = await getCredentialKey();
@@ -194,7 +215,7 @@ async function submit() {
   onSubmit={submit}
 >
   <div class="grid gap-3 sm:grid-cols-2">
-    <div class="grid gap-1.5">
+    <div class="grid content-start gap-1.5">
       <Label for="custom-provider-name">Display name</Label>
       <Input
         id="custom-provider-name"
@@ -204,7 +225,7 @@ async function submit() {
         disabled={busy}
       />
     </div>
-    <div class="grid gap-1.5">
+    <div class="grid content-start gap-1.5">
       <Label for="custom-provider-id">Provider id</Label>
       <Input
         id="custom-provider-id"
@@ -212,12 +233,10 @@ async function submit() {
         oninput={() => (idTouched = true)}
         placeholder="ollama"
         disabled={busy || editing}
-        aria-invalid={!idValid && id.length > 0}
+        aria-invalid={!!idProblem}
       />
-      {#if id.length > 0 && !idValid}
-        <p class="flex items-center gap-1.5 text-ui text-destructive">
-          Use lowercase letters, numbers, and dashes.
-        </p>
+      {#if idProblem}
+        <p class="text-ui text-destructive">{idProblem}</p>
       {/if}
     </div>
   </div>

@@ -260,6 +260,7 @@ const diagnostics = $derived<PageStat[]>([
         "Minimum severity written by the daemon logger.",
         configuration.application.diagnostics.level,
       )}
+      disabled={!configuration.application.diagnostics.level.editable}
     >
       {#snippet control(disabled)}
         <SelectField
@@ -286,6 +287,7 @@ const diagnostics = $derived<PageStat[]>([
         value={String(
           controlValue(configuration.application.diagnostics.retentionDays),
         )}
+        disabled={!configuration.application.diagnostics.retentionDays.editable}
         hint={describe(
           "How long application logs and crash or Node diagnostic reports are retained.",
           configuration.application.diagnostics.retentionDays,
@@ -303,6 +305,8 @@ const diagnostics = $derived<PageStat[]>([
         value={String(
           controlValue(configuration.application.diagnostics.maxBufferedLogs),
         )}
+        disabled={!configuration.application.diagnostics.maxBufferedLogs
+          .editable}
         hint={describe(
           "Maximum recent records kept available for the Logs view.",
           configuration.application.diagnostics.maxBufferedLogs,
