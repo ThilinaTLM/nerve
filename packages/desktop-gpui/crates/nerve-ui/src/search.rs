@@ -1,7 +1,7 @@
-//! Find and replace matching. The engine's search is plain substring only, so
-//! the editor does its own matching here with the `regex` crate for all three
-//! modes (plain, whole word, regular expression), like the web's CodeMirror
-//! panel: case, word and regexp toggles.
+//! Find and replace matching shared by the code editor and the PDF view's
+//! find: the `regex` crate for all three modes (plain, whole word, regular
+//! expression), like the web's CodeMirror panel: case, word and regexp
+//! toggles.
 
 use std::ops::Range;
 

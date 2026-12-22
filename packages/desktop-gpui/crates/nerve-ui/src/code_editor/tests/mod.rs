@@ -41,7 +41,7 @@ fn finds_words_and_occurrences() {
 }
 
 mod find {
-    use super::super::search::{SearchOptions, compile, find_all, replace_all, replacement_for};
+    use crate::search::{SearchOptions, compile, find_all, replace_all, replacement_for};
 
     const PLAIN: SearchOptions = SearchOptions {
         match_case: false,

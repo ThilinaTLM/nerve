@@ -209,6 +209,9 @@ fn main() -> Result<()> {
             args.size,
         );
     }
+    if let Some(path) = std::env::var_os("NERVE_GPUI_PDF_TEXT") {
+        return dev::pdf_text::run(std::path::Path::new(&path));
+    }
     if let Some(path) = std::env::var_os("NERVE_GPUI_PDF_PREVIEW") {
         return dev::pdf_preview::run(
             PathBuf::from(path),

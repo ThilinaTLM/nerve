@@ -6,21 +6,27 @@
 //! would have to measure pages to know the scroll extent).
 
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
     Action, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, ImageSource,
     IntoElement, KeyBinding, ObjectFit, ParentElement, Pixels, Point, Render, RenderImage,
-    ScrollHandle, SharedString, Size, Styled, Task, Window, actions, div, img, px, size,
+    ScrollHandle, SharedString, Size, Styled, Task, Window, actions, canvas, div, fill, img, point,
+    px, size,
 };
 use nerve_ui::NavKey;
 use nerve_ui::prelude::*;
+use nerve_ui::selection::{PointerHandler, PointerLayer};
 
 use super::cache::{DEFAULT_BUDGET, Key, PageCache};
 use super::engine::{OpenError, PageSize, SharedEngine};
 use super::hayro_engine;
 use super::password::{KeyOutcome, PasswordField};
+use super::select::PdfSelect;
+use super::text_store::TextStore;
+use super::view_text::{self, FindState};
 use super::zoom::{self, PX_PER_POINT, ZoomMode};
 
 actions!(
@@ -39,6 +45,11 @@ actions!(
         ZoomFitPage,
         GoToPage,
         Escape,
+        Copy,
+        SelectAll,
+        Find,
+        FindNext,
+        FindPrevious,
     ]
 );
 
@@ -67,6 +78,11 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(nerve_ui::secondary!("0"), ZoomActual, ctx),
         KeyBinding::new(nerve_ui::secondary!("g"), GoToPage, ctx),
         KeyBinding::new("escape", Escape, ctx),
+        KeyBinding::new(nerve_ui::secondary!("c"), Copy, ctx),
+        KeyBinding::new(nerve_ui::secondary!("a"), SelectAll, ctx),
+        KeyBinding::new(nerve_ui::secondary!("f"), Find, ctx),
+        KeyBinding::new("f3", FindNext, ctx),
+        KeyBinding::new("shift-f3", FindPrevious, ctx),
     ]);
 }
 
@@ -91,22 +107,30 @@ pub struct PdfView {
     bytes: Arc<[u8]>,
     state: State,
     engine: Option<SharedEngine>,
-    focus: FocusHandle,
-    scroll: ScrollHandle,
+    pub(super) focus: FocusHandle,
+    pub(super) scroll: ScrollHandle,
     mode: ZoomMode,
-    zoom: f32,
+    pub(super) zoom: f32,
     /// The scroll surface's size at the last layout.
-    viewport: Size<Pixels>,
+    pub(super) viewport: Size<Pixels>,
     scale_factor: f32,
     /// Top of each page and the total height, in logical pixels.
-    tops: Vec<f32>,
+    pub(super) tops: Vec<f32>,
     total_height: f32,
     widest: f32,
     largest_pt: (f32, f32),
     cache: PageCache<Arc<RenderImage>>,
     in_flight: HashSet<Key>,
-    current: usize,
-    goto_open: bool,
+    /// The page at the top of the view.
+    pub(super) current: usize,
+    pub(super) goto_open: bool,
+    /// Page text, once the document is open.
+    pub(super) texts: Option<Arc<TextStore>>,
+    pub(super) text_in_flight: HashSet<usize>,
+    pub(super) select: PdfSelect,
+    pub(super) find: FindState,
+    /// Where the context menu is open.
+    pub(super) menu: Option<Point<Pixels>>,
     goto_input: Entity<TextArea>,
     password: PasswordField,
     focus_password: bool,
@@ -138,6 +162,7 @@ impl PdfView {
                     _ => {}
                 },
             );
+        let (find, find_subscription) = FindState::new(cx);
         let mut this = Self {
             name: name.into(),
             bytes,
@@ -157,12 +182,17 @@ impl PdfView {
             in_flight: HashSet::new(),
             current: 0,
             goto_open: false,
+            texts: None,
+            text_in_flight: HashSet::new(),
+            select: PdfSelect::default(),
+            find,
+            menu: None,
             goto_input,
             password: PasswordField::new(cx),
             focus_password: false,
             fonts_notice: false,
             _task: Task::ready(()),
-            _subscriptions: vec![subscription],
+            _subscriptions: vec![subscription, find_subscription],
         };
         this.open(None, cx);
         this
@@ -197,6 +227,7 @@ impl PdfView {
                     self.widest,
                     sizes.iter().map(|s| s.height).fold(0.0, f32::max),
                 );
+                self.texts = Some(view_text::store_for(&engine));
                 self.engine = Some(engine);
                 self.state = State::Ready;
                 self.relayout(None);
@@ -234,11 +265,11 @@ impl PdfView {
 
     // ---- Geometry ----------------------------------------------------
 
-    fn sizes(&self) -> &[PageSize] {
+    pub(super) fn sizes(&self) -> &[PageSize] {
         self.engine.as_ref().map_or(&[], |e| e.page_sizes())
     }
 
-    fn page_px(&self, ix: usize) -> (f32, f32) {
+    pub(super) fn page_px(&self, ix: usize) -> (f32, f32) {
         let size = self.sizes()[ix];
         (
             size.width * PX_PER_POINT * self.zoom,
@@ -246,7 +277,7 @@ impl PdfView {
         )
     }
 
-    fn content_width(&self) -> f32 {
+    pub(super) fn content_width(&self) -> f32 {
         let pages = self.widest * PX_PER_POINT * self.zoom + 2.0 * MARGIN;
         pages.max(self.viewport.width.as_f32())
     }
@@ -279,14 +310,14 @@ impl PdfView {
         }
     }
 
-    fn max_scroll(&self) -> (f32, f32) {
+    pub(super) fn max_scroll(&self) -> (f32, f32) {
         (
             (self.content_width() - self.viewport.width.as_f32()).max(0.0),
             (self.total_height - self.viewport.height.as_f32()).max(0.0),
         )
     }
 
-    fn scroll_to_y(&self, y: f32) {
+    pub(super) fn scroll_to_y(&self, y: f32) {
         let (max_x, max_y) = self.max_scroll();
         let x = (-self.scroll.offset().x.as_f32()).clamp(0.0, max_x);
         self.scroll.set_offset(Point {
@@ -295,12 +326,12 @@ impl PdfView {
         });
     }
 
-    fn scroll_y(&self) -> f32 {
+    pub(super) fn scroll_y(&self) -> f32 {
         -self.scroll.offset().y.as_f32()
     }
 
     /// The page at `y` (document pixels) and how far down it `y` is.
-    fn page_at(&self, y: f32) -> (usize, f32) {
+    pub(super) fn page_at(&self, y: f32) -> (usize, f32) {
         if self.tops.is_empty() {
             return (0, 0.0);
         }
@@ -321,7 +352,7 @@ impl PdfView {
 
     // ---- Zoom and navigation ----------------------------------------
 
-    fn set_mode(&mut self, mode: ZoomMode, cx: &mut Context<Self>) {
+    pub(super) fn set_mode(&mut self, mode: ZoomMode, cx: &mut Context<Self>) {
         if self.engine.is_none() {
             return;
         }
@@ -411,6 +442,7 @@ impl PdfView {
         if self.engine.is_none() {
             return;
         }
+        self.close_find(window, cx);
         self.goto_open = true;
         self.goto_input.update(cx, |input, cx| input.clear(cx));
         let focus = self.goto_input.read(cx).focus_handle_ref().clone();
@@ -760,7 +792,13 @@ impl PdfView {
             )
     }
 
-    fn page_element(&self, ix: usize, content_width: f32, bucket: usize) -> impl IntoElement {
+    fn page_element(
+        &self,
+        ix: usize,
+        content_width: f32,
+        bucket: usize,
+        cx: &App,
+    ) -> impl IntoElement {
         let (width, height) = self.page_px(ix);
         let left = ((content_width - width) / 2.0).max(0.0);
         let mut page = div()
@@ -779,6 +817,36 @@ impl PdfView {
                 img(ImageSource::Render(image.clone()))
                     .size_full()
                     .object_fit(ObjectFit::Fill),
+            );
+        }
+        if self.has_text(ix) {
+            page = page.cursor_text();
+        }
+        let highlights = self.highlights(ix, cx);
+        if !highlights.is_empty() {
+            let scale = PX_PER_POINT * self.zoom;
+            page = page.child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        for (r, colour) in &highlights {
+                            let corner = |x: f32, y: f32| {
+                                point(
+                                    bounds.origin.x + px(x * scale),
+                                    bounds.origin.y + px(y * scale),
+                                )
+                            };
+                            window.paint_quad(fill(
+                                gpui::Bounds::from_corners(corner(r.x0, r.y0), corner(r.x1, r.y1)),
+                                *colour,
+                            ));
+                        }
+                    },
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
             );
         }
         page
@@ -867,7 +935,9 @@ impl Render for PdfView {
         self.current = self.page_at(top + height * 0.3).0;
         let near = self.pages_between(top - height * 0.5, top + height * 1.5);
         let on_screen = self.pages_between(top, top + height);
-        self.pump(on_screen, cx);
+        self.pump(on_screen.clone(), cx);
+        self.load_text(on_screen.start..near.end, cx);
+        self.prepare_selection(window, cx);
 
         let bucket = zoom::bucket_for(self.zoom);
         let content_width = self.content_width();
@@ -880,7 +950,7 @@ impl Render for PdfView {
             }
         }
         let pages: Vec<_> = near
-            .map(|ix| self.page_element(ix, content_width, bucket))
+            .map(|ix| self.page_element(ix, content_width, bucket, cx))
             .collect();
 
         let surface = div()
@@ -913,6 +983,9 @@ impl Render for PdfView {
         if self.goto_open {
             layer = layer.top_start_below(self.goto_panel(cx));
         }
+        if self.find.open {
+            layer = layer.top_end_below(div().pr_2().child(self.find_panel(cx)));
+        }
         layer = layer.bottom_end(self.zoom_bar(cx));
         if self.fonts_notice {
             let this = cx.entity();
@@ -929,6 +1002,11 @@ impl Render for PdfView {
         }
 
         let viewport_height = self.viewport.height.as_f32();
+        let view = cx.entity().downgrade();
+        let pointer: PointerHandler = Rc::new(move |pointer, window, cx| {
+            view.update(cx, |this, cx| this.on_pointer(pointer, window, cx))
+                .unwrap_or(false)
+        });
         root.on_action(
             cx.listener(move |this, _: &PageDown, _, cx| this.scroll_by(viewport_height * 0.9, cx)),
         )
@@ -953,7 +1031,22 @@ impl Render for PdfView {
         )
         .on_action(cx.listener(|this, _: &ZoomFitPage, _, cx| this.set_mode(ZoomMode::FitPage, cx)))
         .on_action(cx.listener(|this, _: &GoToPage, window, cx| this.open_goto(window, cx)))
-        .on_action(cx.listener(|this, _: &Escape, window, cx| this.close_goto(window, cx)))
+        .on_action(cx.listener(|this, _: &Escape, window, cx| {
+            if this.find.open {
+                this.close_find(window, cx);
+            } else if this.goto_open {
+                this.close_goto(window, cx);
+            } else {
+                this.clear_selection(cx);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &Copy, _, cx| this.copy(cx)))
+        .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.select_all(cx)))
+        .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
+        .on_action(cx.listener(|this, _: &FindNext, window, cx| this.find_again(true, window, cx)))
+        .on_action(
+            cx.listener(|this, _: &FindPrevious, window, cx| this.find_again(false, window, cx)),
+        )
         .on_action(cx.listener(|this, _: &FocusPages, window, cx| {
             window.focus(&this.focus, cx);
         }))
@@ -963,13 +1056,23 @@ impl Render for PdfView {
                 window.focus(&this.focus, cx);
             }),
         )
+        .on_mouse_down(
+            gpui::MouseButton::Right,
+            cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                window.focus(&this.focus, cx);
+                this.menu = Some(event.position);
+                cx.notify();
+            }),
+        )
         .child(
             div()
                 .size_full()
                 .relative()
-                .child(surface)
-                .vertical_scrollbar("pdf-scrollbar", &self.scroll),
+                .child(PointerLayer::new(surface, pointer))
+                .vertical_scrollbar("pdf-scrollbar", &self.scroll)
+                .horizontal_scrollbar("pdf-scrollbar-x", &self.scroll),
         )
         .child(layer)
+        .children(self.context_menu(cx))
     }
 }

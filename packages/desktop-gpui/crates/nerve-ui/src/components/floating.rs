@@ -20,7 +20,9 @@ use crate::components::{ButtonLike, ButtonStyle, IconButton};
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::TextColor;
 use crate::motion::{EASE_IN, ENTER, MotionProfile};
-use crate::style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, radius, v_flex};
+use crate::style::{
+    ControlSize, Elevation, FONT_SANS, IconSize, StyledExt, TextRole, h_flex, radius, v_flex,
+};
 use crate::theme::{ActiveTheme, Tone};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -29,9 +31,12 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 /// lines up with the bars (a media picture) insets itself by the same amount.
 pub const FLOATING_INSET: Rems = rems(0.75);
 
-/// The shared surface of bars, panels and notices.
+/// The shared surface of bars, panels and notices. Chrome is always in the
+/// UI font, whatever the content under it uses (the code editor is mono).
 fn surface<E: Styled>(el: E, cx: &App) -> E {
-    el.elevation(Elevation::Elevated, cx).rounded(radius::LG)
+    el.elevation(Elevation::Elevated, cx)
+        .rounded(radius::LG)
+        .font_family(FONT_SANS)
 }
 
 /// Overlay for the floating chrome of a page, preview or panel. Place it as
@@ -396,6 +401,7 @@ pub struct FloatingToolbarButton {
     disabled: bool,
     busy: bool,
     destructive: bool,
+    compact: bool,
     indicator: Option<(Tone, SharedString)>,
     on_click: Option<ClickHandler>,
 }
@@ -413,6 +419,7 @@ impl FloatingToolbarButton {
             disabled: false,
             busy: false,
             destructive: false,
+            compact: false,
             indicator: None,
             on_click: None,
         }
@@ -466,6 +473,12 @@ impl FloatingToolbarButton {
         self
     }
 
+    /// 18 px with a small icon, for toggles inside a field (find options).
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -500,7 +513,11 @@ impl RenderOnce for FloatingToolbarButton {
             } else {
                 ButtonStyle::Ghost
             })
-            .size(ControlSize::Small)
+            .size(if self.compact {
+                ControlSize::Compact
+            } else {
+                ControlSize::Small
+            })
             .selected(pressed)
             .disabled(self.disabled || self.busy)
             .tooltip(tip, self.shortcut);
@@ -527,7 +544,11 @@ impl RenderOnce for FloatingToolbarButton {
                 .into_any_element()
         } else if let Some(icon) = self.icon {
             Icon::new(icon)
-                .size(IconSize::Small)
+                .size(if self.compact {
+                    IconSize::XSmall
+                } else {
+                    IconSize::Small
+                })
                 .color(color)
                 .into_any_element()
         } else {

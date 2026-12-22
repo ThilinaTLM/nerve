@@ -55,7 +55,8 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some(format!("Editor preview: {}", path.display()).into()),
+                    // "Nerve" first: the gpui-qa driver finds the window by that title.
+                    title: Some(format!("Nerve editor preview: {}", path.display()).into()),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -230,6 +231,11 @@ impl Render for Preview {
         }
         let c = &cx.theme().colors;
         div()
+            // A named root so the window has an accessibility tree to drive.
+            .id("editor-preview")
+            .role(gpui::Role::Group)
+            .aria_label("Editor preview")
+            .font_family(nerve_ui::style::FONT_SANS)
             .v_flex()
             .size_full()
             .bg(c.surface.chrome)

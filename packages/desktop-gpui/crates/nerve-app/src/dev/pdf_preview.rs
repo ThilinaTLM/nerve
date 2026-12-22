@@ -41,7 +41,8 @@ pub fn run(path: PathBuf, theme: ThemeId, window_size: (f32, f32)) -> Result<()>
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some(format!("PDF preview: {name}").into()),
+                    // "Nerve" first: the gpui-qa driver finds the window by that title.
+                    title: Some(format!("Nerve PDF preview: {name}").into()),
                     ..Default::default()
                 }),
                 ..Default::default()

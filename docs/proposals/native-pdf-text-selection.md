@@ -1,6 +1,6 @@
 # PDF text selection, find and search (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, native, desktop-gpui, pdf, search
+**Status:** Implemented (WP0–WP3; WP4 partly: Xvfb QA and the 756-page frame-time check done, CJK/rotated/encrypted checked through the text dump, not in the UI) · **Labels:** feature, native, desktop-gpui, pdf, search
 
 > Adds selectable text, copying, find and full-document search to PDF previews in the GPUI client (`packages/desktop-gpui`). Follows the native file viewer's PDF preview, which renders pages through `hayro` but has no text layer yet. Nothing here changes the daemon, the protocol or the database.
 
@@ -84,7 +84,7 @@ screen x/y = page origin + page-point x/y * PX_PER_POINT * zoom
 - **Positions:** a selection anchor/head is `{ page, byte offset }` in the page text, so it survives zoom, scroll, relayout and pages being unmounted. Word/line units work from the page's line/word boundaries; Shift+click extends from the existing anchor. Cross-page ranges are ordered by page index then byte offset.
 - **Hit testing:** pointer position maps to page-local points, then to the nearest line and glyph box. Clicks on blank page margins clear selection; drags past a page edge or across a page gap extend to the nearest text position. Dragging near the viewport top/bottom auto-scrolls using the existing selection `Gesture`/`edge_scroll` helpers.
 - **Painting:** for visible pages, paint translucent highlight quads for the selected glyph ranges over the page bitmap, in page coordinates, clipped to each page. Synthetic spaces paint the gap between the adjacent glyph boxes; line breaks don't paint. Selection uses the existing selection colour token; find matches use a distinct match colour (add a theme token if the current palette has no suitable one).
-- **Copy:** Ctrl/Cmd+C copies the selected text in reading order: spaces from synthetic gaps, `\n` between lines, and a blank line between pages (or a single newline across pages; pick one in the prototype and use it consistently). The context menu offers Copy (when a selection exists), Select all, and Find… . Copy puts plain text on the clipboard, matching the Markdown preview.
+- **Copy:** Ctrl/Cmd+C copies the selected text in reading order: spaces from synthetic gaps, `\n` between lines, and a blank line between pages (or a single newline across pages; pick one in the prototype and use it consistently). The context menu offers Copy (when a selection exists), Select all and Find. Copy puts plain text on the clipboard, matching the Markdown preview.
 - **Keys:** bind in the `PdfView` context: Ctrl/Cmd+C copy, Ctrl/Cmd+A select all document text, Ctrl/Cmd+F find, Escape clear selection/close find as appropriate. Keep existing PDF navigation keys working; Ctrl/Cmd+wheel zoom remains unchanged.
 - **Empty text:** when a page has no extractable text (scan), drag does nothing and the view doesn't claim a selection. Copy remains disabled.
 - **Accessibility:** selection and find controls have accessible labels; the find panel reports match count and page; focus returns to the PDF surface on close.
@@ -155,6 +155,33 @@ flowchart LR
 - On the 756-page PDF in a release build, scrolling and zooming while a find scan runs keep p95 frame time at or below 16.7 ms (measured with the `gpui-qa` performance trace); extraction and scanning happen off the UI thread.
 - On the prototype test set, copied text and match highlights align with the rendered page and reading order is correct for single-column text and two-column papers; known extraction exceptions are documented.
 - No changes to the daemon, protocol, database or web app.
+
+## WP0 result: `hayro` extraction is good enough
+
+Implemented in `pdf/text.rs` (layout, pure, tests in `pdf/tests/text.rs`) and `pdf/hayro_text.rs` (the capture `Device`). Checked with `NERVE_GPUI_PDF_TEXT=<pdf>` (text dump, timings) and `NERVE_GPUI_PDF_TEXT_BOXES=<page>:<png>` (character boxes over the rendered page) against `pdftotext` (`-cropbox` for cropped pages):
+
+| Document                                                                             | Pages | Words vs `pdftotext`                                          | Order similarity                                                                          | Time                       |
+| ------------------------------------------------------------------------------------ | ----- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------- |
+| arXiv 1706.03762 (math, author grid, figures)                                        | 15    | 98%                                                           | 85% (rotated figure labels: ours reads them after the body, `pdftotext` interleaves them) | 2.9 ms/page                |
+| TraceMonkey (two-column)                                                             | 14    | 98%                                                           | 94% (figure labels)                                                                       | 3–6 ms/page                |
+| IRS W-9 (form)                                                                       | 6     | 100%                                                          | 97%                                                                                       | 4 ms/page                  |
+| PDF 32000-2008 (RC4-encrypted, empty user password)                                  | 756   | 99%                                                           | 98%                                                                                       | 1.7 ms/page, 1.3 s for all |
+| CJK (Japanese, Chinese, Korean, typst)                                               | 1     | 87%, same glyphs lost as `pdftotext` (font without ToUnicode) | 90%                                                                                       | 2 ms                       |
+| arXiv turned 90° (`/Rotate`), TraceMonkey with a crop box, W-9 with AES-256 password |       | as the originals; a crop box keeps only visible glyphs        |                                                                                           |                            |
+| Scanned page (image only)                                                            | 1     | no text, as expected                                          |                                                                                           |                            |
+
+Character boxes line up with the rendered ink on normal, rotated, cropped and CJK pages.
+
+Decisions taken in the prototype:
+
+- **Glyph boxes** are the advance width × a fixed em box (ascent 0.88, descent −0.22) through the page transform, not outlines; vertical fonts use a 1-em advance. Glyphs whose centre is outside the crop box are dropped.
+- **Invisible text** (render mode 3, OCR layers) is kept: it is the only text a scanned-with-OCR PDF has. Duplicate glyphs at the same position (fill then stroke, fake bold) are dropped.
+- **Unmapped glyphs** (no Unicode) add no text but stay as placeholders, so a line with a few unmapped glyphs isn't split in two.
+- **Ligatures** U+FB00–FB06 expand to letters (copy and find see `fi`, not `ﬁ`); soft hyphens show as `-`.
+- **Reading order** applies Breuel's rules to lines (not blocks): a line comes before another below it that it overlaps horizontally, or before one to its right unless a line between them spans both. Two-column papers read column by column, full-width headings restart the columns. Lines in other directions than the dominant one (rotated figure labels, margin stamps) read after it.
+- **Separators**: `\n` between lines, a space for gaps over 0.15 em or a space glyph the PDF drew; copy joins pages with a blank line.
+
+Known exceptions: vertical CJK text set with horizontal fonts and per-glyph positioning (Chrome's print of `writing-mode: vertical-rl`) reads one character per line, like `pdftotext`; real vertical fonts (Identity-V) follow their writing mode. Author grids in papers read row by row.
 
 ## Risks and open questions
 

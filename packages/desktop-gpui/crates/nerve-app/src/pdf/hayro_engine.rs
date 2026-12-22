@@ -4,14 +4,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use hayro::hayro_interpret::InterpreterSettings;
+use hayro::hayro_interpret::{InterpreterCache, InterpreterSettings};
 use hayro::hayro_syntax::Pdf;
 use hayro::hayro_syntax::{DecryptionError, LoadPdfError};
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 
-use super::engine::{OpenError, PageBitmap, PageSize, PdfEngine, SharedEngine};
-use super::fonts;
+use super::engine::{OpenError, PageBitmap, PageSize, PageText, PdfEngine, SharedEngine};
+use super::{fonts, hayro_text};
 
 struct Bytes(Arc<[u8]>);
 
@@ -30,9 +30,15 @@ struct Job {
     reply: Sender<Result<PageBitmap, String>>,
 }
 
+struct TextJob {
+    index: usize,
+    reply: Sender<Result<PageText, String>>,
+}
+
 struct HayroEngine {
     sizes: Vec<PageSize>,
     jobs: Sender<Job>,
+    text_jobs: Sender<TextJob>,
     missing_fonts: Arc<AtomicBool>,
 }
 
@@ -86,6 +92,27 @@ fn render<'a>(
     })
 }
 
+/// The text thread: one per document, apart from the render threads so
+/// find's page scan never delays the pages on screen. Owns its interpreter
+/// cache (fonts and parsed resources) for the document's lifetime.
+fn extract_text(pdf: Arc<Pdf>, settings: Arc<InterpreterSettings>, jobs: Receiver<TextJob>) {
+    let cache = InterpreterCache::new();
+    while let Ok(job) = jobs.recv() {
+        let result = pdf
+            .pages()
+            .get(job.index)
+            .ok_or_else(|| format!("page {} doesn't exist", job.index + 1))
+            .and_then(|page| {
+                // A page hayro can't interpret fails alone, not the thread.
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    hayro_text::extract(page, &cache, &settings)
+                }))
+                .map_err(|_| format!("page {} has unreadable text", job.index + 1))
+            });
+        job.reply.send(result).ok();
+    }
+}
+
 /// Parses `bytes`, trying `password` when the file is encrypted.
 pub fn open(bytes: Arc<[u8]>, password: Option<&str>) -> Result<SharedEngine, OpenError> {
     let pdf = Pdf::new_with_password(Arc::new(Bytes(bytes)), password.unwrap_or("")).map_err(
@@ -129,9 +156,15 @@ pub fn open(bytes: Arc<[u8]>, password: Option<&str>) -> Result<SharedEngine, Op
             .spawn(move || work(pdf, settings, queue))
             .map_err(|e| OpenError::Unreadable(e.to_string()))?;
     }
+    let (text_jobs, text_queue) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("pdf-text".into())
+        .spawn(move || extract_text(pdf, settings, text_queue))
+        .map_err(|e| OpenError::Unreadable(e.to_string()))?;
     Ok(Arc::new(HayroEngine {
         sizes,
         jobs,
+        text_jobs,
         missing_fonts,
     }))
 }
@@ -157,5 +190,15 @@ impl PdfEngine for HayroEngine {
 
     fn missing_fonts(&self) -> bool {
         self.missing_fonts.load(Ordering::Relaxed)
+    }
+
+    fn extract_text(&self, index: usize) -> Result<PageText, String> {
+        let (reply, answer) = mpsc::channel();
+        self.text_jobs
+            .send(TextJob { index, reply })
+            .map_err(|_| "text extraction stopped".to_string())?;
+        answer
+            .recv()
+            .map_err(|_| "text extraction stopped".to_string())?
     }
 }
