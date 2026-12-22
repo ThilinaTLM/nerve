@@ -52,6 +52,7 @@ use crate::git::GitWorkspace;
 use crate::github::PrModel;
 use crate::launches::LaunchModel;
 use crate::local_storage::LocalStorage;
+use crate::open_tabs::OpenTabs;
 use crate::project_index::{ConversationList, ProjectIndex};
 use crate::send_state::SendState;
 use crate::tabs::{
@@ -74,15 +75,13 @@ pub struct Store {
     pub connection: Entity<ConnectionState>,
     /// The projects, the selected one and their conversations.
     pub index: Entity<ProjectIndex>,
-    /// The open tabs (conversations and drafts) in order, and the active one.
-    pub tabs: Tabs,
+    /// The open tabs, the sub-agents they show and their unsaved files.
+    pub open: Entity<OpenTabs>,
     /// The persisted sessions, kept until the project and conversation lists
     /// are known and stale tabs can be dropped; tabs are not saved before.
     pending_tabs: Option<SavedTabs>,
     /// The loaded state of the open conversation tabs.
     pub threads: Vec<Entity<Thread>>,
-    /// The sub-agent each conversation tab shows in place of its lead.
-    pub agent_views: crate::agent_view::AgentViews,
     /// Sends and forks in flight, and the last failed command.
     pub send_state: Entity<SendState>,
     /// The workbench channel: mention search, profiles, providers, prompt
@@ -101,13 +100,11 @@ pub struct Store {
     pub daemon: DaemonTarget,
     /// Background commands by id, for their output tabs.
     pub commands: Entity<BackgroundCommands>,
-    /// File tabs with unsaved changes (see [`Store::close_tab`]).
-    dirty_files: HashSet<TabKey>,
     /// The tab to activate when a guarded [`Store::close_tabs`] finishes and
     /// the active tab was among the closed ones.
     pending_close_focus: Option<TabKey>,
     /// The active file tab's cursor and format, for the status bar.
-    pub file_readout: Option<crate::files::pane::Readout>,
+    pub file_readout: Entity<Option<crate::files::pane::Readout>>,
     _events: Task<()>,
     _workbench_events: Task<()>,
 }
@@ -282,6 +279,9 @@ impl Store {
         let send_state = cx.new(|_| SendState::default());
         // Views still observe the store for what this holds.
         cx.observe(&send_state, |_, _, cx| cx.notify()).detach();
+        let open = cx.new(|_| OpenTabs::default());
+        // Views still observe the store for what this holds.
+        cx.observe(&open, |_, _, cx| cx.notify()).detach();
         let store = cx.entity();
         let git = cx.new(|cx| GitWorkspace::new(&store, workbench.clone(), cx));
         let files = cx.new(|cx| FilesModel::new(&store, &git, workbench.clone(), cx));
@@ -291,14 +291,12 @@ impl Store {
             client,
             connection,
             index,
-            tabs: Tabs::default(),
+            open,
             commands: cx.new(|_| BackgroundCommands::default()),
-            dirty_files: HashSet::new(),
             pending_close_focus: None,
-            file_readout: None,
+            file_readout: cx.new(|_| None),
             pending_tabs: LocalStorage::get(cx, TABS_KEY),
             threads: Vec::new(),
-            agent_views: Default::default(),
             send_state,
             workbench,
             git,
@@ -343,8 +341,17 @@ impl Store {
     }
 
     /// The conversation in the active tab, if the active tab is one.
-    pub fn active_conversation(&self) -> Option<&str> {
-        self.tabs.active_conversation()
+    pub fn active_conversation<'a>(&self, cx: &'a gpui::App) -> Option<&'a str> {
+        self.tabs(cx).active_conversation()
+    }
+
+    pub fn tabs<'a>(&self, cx: &'a gpui::App) -> &'a Tabs {
+        self.open.read(cx).tabs()
+    }
+
+    fn update_tabs<R>(&self, cx: &mut Context<Self>, update: impl FnOnce(&mut Tabs) -> R) -> R {
+        self.open
+            .update(cx, |open, cx| open.update_tabs(update, cx))
     }
 
     fn push_log(&mut self, kind: &'static str, text: impl Into<String>) {
@@ -514,7 +521,7 @@ impl Store {
                     cx.notify();
                     return;
                 }
-                let viewing = self.active_conversation() == Some(notice.summary.id.as_str());
+                let viewing = self.active_conversation(cx) == Some(notice.summary.id.as_str());
                 let id = notice.summary.id.clone();
                 self.conversation_list(&notice.project_id, cx)
                     .update(cx, |list, cx| list.upsert(notice.summary, viewing, cx));
@@ -687,7 +694,7 @@ impl Store {
                 if selected != before
                     && let Some(id) = &selected
                 {
-                    s.tabs.select_project(id);
+                    s.update_tabs(cx, |tabs| tabs.select_project(id));
                     cx.notify();
                 }
             });
@@ -727,7 +734,7 @@ impl Store {
     fn switch_project(&mut self, project_id: &str, cx: &mut Context<Self>) {
         self.index
             .update(cx, |index, cx| index.select(project_id, cx));
-        self.tabs.select_project(project_id);
+        self.update_tabs(cx, |tabs| tabs.select_project(project_id));
         self.show_session(cx);
     }
 
@@ -735,7 +742,7 @@ impl Store {
     /// the active one seen and saves the sessions.
     fn show_session(&mut self, cx: &mut Context<Self>) {
         let project = self.selected_project(cx).unwrap_or_default().to_string();
-        for id in self.tabs.conversations_of(&project) {
+        for id in self.tabs(cx).conversations_of(&project) {
             self.ensure_thread(&id, cx);
         }
         self.mark_active_seen(cx);
@@ -745,7 +752,7 @@ impl Store {
     /// Saves the tab sessions, once the persisted ones have been restored.
     fn persist_tabs(&self, cx: &mut gpui::App) {
         if self.pending_tabs.is_none() {
-            LocalStorage::set(cx, TABS_KEY, &self.tabs.snapshot());
+            LocalStorage::set(cx, TABS_KEY, &self.tabs(cx).snapshot());
         }
     }
 
@@ -757,12 +764,19 @@ impl Store {
         };
         let drafts = crate::composer::drafts::all(cx);
         let index = self.index.read(cx);
-        self.tabs.restore(
-            saved,
-            |p| index.project(p).is_some(),
-            |p, id| index.list(p).is_some_and(|list| list.read(cx).contains(id)),
-            |id| drafts.contains_key(&format!("draft:{id}")),
-        );
+        let projects: HashSet<String> = index.projects().iter().map(|p| p.id.clone()).collect();
+        let conversations: HashSet<(String, String)> = index
+            .all_conversations(cx)
+            .map(|c| (c.project_id.clone(), c.id.clone()))
+            .collect();
+        self.update_tabs(cx, |tabs| {
+            tabs.restore(
+                saved,
+                |p| projects.contains(p),
+                |p, id| conversations.contains(&(p.to_string(), id.to_string())),
+                |id| drafts.contains_key(&format!("draft:{id}")),
+            )
+        });
         self.show_session(cx);
         cx.notify();
     }
@@ -810,15 +824,17 @@ impl Store {
         };
         let saved = crate::composer::drafts::all(cx);
         let restored = crate::composer::drafts::restorable(&saved, &project_id, |id| {
-            self.tabs.draft(id).is_some()
+            self.tabs(cx).draft(id).is_some()
         });
         let has_text = restored.is_some();
-        self.tabs.select_project(&project_id);
-        self.tabs.open_draft(DraftTab {
-            id: restored.unwrap_or_else(|| create_id("draft")),
-            project_id,
-            profile,
-            has_text,
+        self.update_tabs(cx, |tabs| tabs.select_project(&project_id));
+        self.update_tabs(cx, |tabs| {
+            tabs.open_draft(DraftTab {
+                id: restored.unwrap_or_else(|| create_id("draft")),
+                project_id,
+                profile,
+                has_text,
+            })
         });
         self.persist_tabs(cx);
         cx.notify();
@@ -826,17 +842,22 @@ impl Store {
 
     /// Records whether the draft's composer holds unsent text.
     pub fn set_draft_has_text(&mut self, id: &str, has_text: bool, cx: &mut Context<Self>) {
-        if let Some(draft) = self.tabs.draft_mut(id)
-            && draft.has_text != has_text
+        if self
+            .tabs(cx)
+            .draft(id)
+            .is_some_and(|d| d.has_text != has_text)
         {
-            draft.has_text = has_text;
-            cx.notify();
+            self.update_tabs(cx, |tabs| {
+                if let Some(draft) = tabs.draft_mut(id) {
+                    draft.has_text = has_text;
+                }
+            });
         }
     }
 
     /// Activates an open tab and selects its project.
     pub fn activate_tab(&mut self, key: &TabKey, cx: &mut Context<Self>) {
-        if !self.tabs.activate(key) {
+        if !self.update_tabs(cx, |tabs| tabs.activate(key)) {
             return;
         }
         self.mark_active_seen(cx);
@@ -846,7 +867,7 @@ impl Store {
 
     /// Closes the active tab, whatever its kind.
     pub fn close_active_tab(&mut self, cx: &mut Context<Self>) {
-        if let Some(key) = self.tabs.active().cloned() {
+        if let Some(key) = self.tabs(cx).active().cloned() {
             self.close_tab(&key, cx);
         }
     }
@@ -855,7 +876,7 @@ impl Store {
     /// A draft's text stays saved.
     pub fn close_tab(&mut self, key: &TabKey, cx: &mut Context<Self>) {
         self.pending_close_focus = None;
-        if self.dirty_files.contains(key) {
+        if self.is_file_dirty(key, cx) {
             cx.emit(StoreEvent::CloseGuard(vec![key.clone()]));
             return;
         }
@@ -871,7 +892,7 @@ impl Store {
             return;
         }
         self.pending_close_focus = focus.filter(|key| !keys.contains(key)).cloned();
-        if keys.iter().any(|key| self.dirty_files.contains(key)) {
+        if keys.iter().any(|key| self.is_file_dirty(key, cx)) {
             cx.emit(StoreEvent::CloseGuard(keys.to_vec()));
             return;
         }
@@ -881,21 +902,21 @@ impl Store {
     /// Closes every tab except `key`; `key` becomes active when the active
     /// tab closes.
     pub fn close_other_tabs(&mut self, key: &TabKey, cx: &mut Context<Self>) {
-        let keys = self.tabs.keys_except(key);
+        let keys = self.tabs(cx).keys_except(key);
         self.close_tabs(&keys, Some(key), cx);
     }
 
     /// Closes the tabs right of `key`; `key` becomes active when the active
     /// tab closes.
     pub fn close_tabs_right_of(&mut self, key: &TabKey, cx: &mut Context<Self>) {
-        let keys = self.tabs.keys_right_of(key);
+        let keys = self.tabs(cx).keys_right_of(key);
         self.close_tabs(&keys, Some(key), cx);
     }
 
     /// Closes the tabs left of `key`; `key` becomes active when the active
     /// tab closes.
     pub fn close_tabs_left_of(&mut self, key: &TabKey, cx: &mut Context<Self>) {
-        let keys = self.tabs.keys_left_of(key);
+        let keys = self.tabs(cx).keys_left_of(key);
         self.close_tabs(&keys, Some(key), cx);
     }
 
@@ -903,7 +924,7 @@ impl Store {
     pub fn close_tabs_now(&mut self, keys: &[TabKey], cx: &mut Context<Self>) {
         let focus = self.pending_close_focus.take();
         let active_closed = self
-            .tabs
+            .tabs(cx)
             .active()
             .is_some_and(|active| keys.contains(active));
         for key in keys {
@@ -912,38 +933,32 @@ impl Store {
         if active_closed
             && let Some(focus) = focus
             && !keys.contains(&focus)
-            && self.tabs.position(&focus).is_some()
+            && self.tabs(cx).position(&focus).is_some()
         {
-            self.tabs.activate(&focus);
+            self.update_tabs(cx, |tabs| tabs.activate(&focus));
             self.mark_active_seen(cx);
             self.persist_tabs(cx);
             cx.notify();
         }
     }
 
-    pub fn is_file_dirty(&self, key: &TabKey) -> bool {
-        self.dirty_files.contains(key)
+    pub fn is_file_dirty(&self, key: &TabKey, cx: &gpui::App) -> bool {
+        self.open.read(cx).is_dirty(key)
     }
 
     /// Records whether a file tab has unsaved changes.
     pub fn set_file_dirty(&mut self, key: &TabKey, dirty: bool, cx: &mut Context<Self>) {
-        let changed = if dirty {
-            self.dirty_files.insert(key.clone())
-        } else {
-            self.dirty_files.remove(key)
-        };
-        if changed {
+        self.open.update(cx, |open, cx| {
             // Edited text is work to keep.
-            if dirty {
-                self.tabs.keep_file(key);
+            if open.set_dirty(key, dirty, cx) && dirty {
+                open.update_tabs(|tabs| tabs.keep_file(key), cx);
             }
-            cx.notify();
-        }
+        });
     }
 
     /// File tabs with unsaved changes, in any project.
-    pub fn dirty_file_keys(&self) -> Vec<TabKey> {
-        self.dirty_files.iter().cloned().collect()
+    pub fn dirty_file_keys(&self, cx: &gpui::App) -> Vec<TabKey> {
+        self.open.read(cx).dirty_files().cloned().collect()
     }
 
     /// Opens a file of the selected project in a tab (at `line`), or
@@ -954,7 +969,7 @@ impl Store {
         };
         let file = crate::tabs::FileTab::new(project, path, line);
         let key = TabKey::File(file.id());
-        self.tabs.open_file(file);
+        self.update_tabs(cx, |tabs| tabs.open_file(file));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
         cx.emit(StoreEvent::FileOpened { key, line });
@@ -969,7 +984,7 @@ impl Store {
         };
         let file = crate::tabs::FileTab::new(project, path, None).previewing();
         let key = TabKey::File(file.id());
-        self.tabs.open_file(file);
+        self.update_tabs(cx, |tabs| tabs.open_file(file));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
         cx.emit(StoreEvent::FileOpened { key, line: None });
@@ -978,7 +993,7 @@ impl Store {
 
     /// Turns a preview file tab into a normal tab.
     pub fn keep_file(&mut self, key: &TabKey, cx: &mut Context<Self>) {
-        if self.tabs.keep_file(key) {
+        if self.update_tabs(cx, |tabs| tabs.keep_file(key)) {
             cx.notify();
         }
     }
@@ -990,18 +1005,19 @@ impl Store {
         display: crate::files::kind::DisplayMode,
         cx: &mut Context<Self>,
     ) {
-        if self.tabs.set_file_display(key, display) {
+        if self.update_tabs(cx, |tabs| tabs.set_file_display(key, display)) {
             self.persist_tabs(cx);
             cx.notify();
         }
     }
 
     fn close_tab_now(&mut self, key: &TabKey, cx: &mut Context<Self>) {
-        self.dirty_files.remove(key);
+        self.open
+            .update(cx, |open, cx| open.set_dirty(key, false, cx));
         match key {
             TabKey::Conversation(id) => self.close_conversation(id, cx),
             TabKey::Draft(id) => {
-                if self.tabs.close(key).is_some() {
+                if self.update_tabs(cx, |tabs| tabs.close(key)).is_some() {
                     cx.emit(StoreEvent::DraftClosed(id.clone()));
                     self.mark_active_seen(cx);
                     self.persist_tabs(cx);
@@ -1016,7 +1032,7 @@ impl Store {
             | TabKey::Compare(_)
             | TabKey::PullRequest(_)
             | TabKey::RequestPreview(_) => {
-                if self.tabs.close(key).is_some() {
+                if self.update_tabs(cx, |tabs| tabs.close(key)).is_some() {
                     self.mark_active_seen(cx);
                     self.persist_tabs(cx);
                     cx.notify();
@@ -1034,7 +1050,7 @@ impl Store {
         {
             self.switch_project(&project_id, cx);
         }
-        self.tabs.open_request_preview(preview);
+        self.update_tabs(cx, |tabs| tabs.open_request_preview(preview));
         cx.notify();
     }
 
@@ -1046,7 +1062,7 @@ impl Store {
         section: PreviewSection,
         cx: &mut Context<Self>,
     ) -> bool {
-        let changed = self.tabs.set_request_preview_section(id, section);
+        let changed = self.update_tabs(cx, |tabs| tabs.set_request_preview_section(id, section));
         if changed {
             cx.notify();
         }
@@ -1057,15 +1073,16 @@ impl Store {
     /// its tab if already open.
     pub fn open_diagram(&mut self, source: &str, cx: &mut Context<Self>) {
         let title = crate::mermaid::title(source);
-        self.tabs
-            .open_diagram(crate::tabs::DiagramTab::new(title, source.to_string()));
+        self.update_tabs(cx, |tabs| {
+            tabs.open_diagram(crate::tabs::DiagramTab::new(title, source.to_string()))
+        });
         self.persist_tabs(cx);
         cx.notify();
     }
 
     fn mark_active_seen(&self, cx: &mut Context<Self>) {
-        if let Some(id) = self.tabs.active_conversation() {
-            self.mark_seen(id, cx);
+        if let Some(id) = self.tabs(cx).active_conversation().map(str::to_string) {
+            self.mark_seen(&id, cx);
         }
     }
 
@@ -1094,7 +1111,7 @@ impl Store {
             self.switch_project(&project_id, cx);
         }
         self.mark_seen(&conversation_id, cx);
-        self.tabs.open_conversation(&conversation_id);
+        self.update_tabs(cx, |tabs| tabs.open_conversation(&conversation_id));
         self.ensure_thread(&conversation_id, cx);
         self.persist_tabs(cx);
         cx.notify();
@@ -1102,15 +1119,17 @@ impl Store {
 
     /// The conversation on screen: the sub-agent the active tab shows, else
     /// the tab's own.
-    pub fn viewed_conversation(&self) -> Option<&str> {
-        let lead = self.active_conversation()?;
-        Some(self.agent_views.viewed(lead).unwrap_or(lead))
+    pub fn viewed_conversation<'a>(&self, cx: &'a gpui::App) -> Option<&'a str> {
+        self.open.read(cx).viewed_conversation()
     }
 
     /// The tab's lead while one of its sub-agents is on screen.
-    pub fn viewing_agent(&self) -> Option<&str> {
-        let lead = self.active_conversation()?;
-        self.agent_views.viewed(lead).map(|_| lead)
+    pub fn viewing_agent<'a>(&self, cx: &'a gpui::App) -> Option<&'a str> {
+        self.open.read(cx).viewing_agent()
+    }
+
+    fn show_lead(&self, lead: &str, cx: &mut Context<Self>) -> Option<String> {
+        self.open.update(cx, |open, cx| open.show_lead(lead, cx))
     }
 
     /// The conversation `id` was spawned by, from its summary or the thread
@@ -1132,7 +1151,7 @@ impl Store {
     /// activates that tab. The lead's own id returns to the lead.
     pub fn open_agent(&mut self, id: String, cx: &mut Context<Self>) {
         let tab_open = self
-            .tabs
+            .tabs(cx)
             .items()
             .iter()
             .any(|t| matches!(t, crate::tabs::Tab::Conversation(c) if *c == id));
@@ -1140,13 +1159,16 @@ impl Store {
         if tab_open || lead == id {
             self.open_conversation(id.clone(), cx);
             // Opening a lead (Back in the agents list) shows its own transcript.
-            if let Some(agent) = self.agent_views.back(&id) {
+            if let Some(agent) = self.show_lead(&id, cx) {
                 self.drop_agent_thread(&agent, cx);
             }
             return;
         }
         self.open_conversation(lead.clone(), cx);
-        if let Some(previous) = self.agent_views.show(&lead, &id) {
+        let previous = self
+            .open
+            .update(cx, |open, cx| open.show_agent(&lead, &id, cx));
+        if let Some(previous) = previous {
             self.drop_agent_thread(&previous, cx);
         }
         self.ensure_thread(&id, cx);
@@ -1155,10 +1177,10 @@ impl Store {
 
     /// Returns the active tab to its lead conversation.
     pub fn leave_agent(&mut self, cx: &mut Context<Self>) {
-        let Some(lead) = self.active_conversation().map(str::to_string) else {
+        let Some(lead) = self.active_conversation(cx).map(str::to_string) else {
             return;
         };
-        if let Some(agent) = self.agent_views.back(&lead) {
+        if let Some(agent) = self.show_lead(&lead, cx) {
             self.drop_agent_thread(&agent, cx);
             cx.notify();
         }
@@ -1166,9 +1188,9 @@ impl Store {
 
     /// Releases a sub-agent's thread once no tab shows or holds it.
     fn drop_agent_thread(&mut self, agent: &str, cx: &mut Context<Self>) {
-        let held = self.agent_views.is_viewed(agent)
+        let held = self.open.read(cx).is_viewed(agent)
             || self
-                .tabs
+                .tabs(cx)
                 .items()
                 .iter()
                 .any(|t| matches!(t, crate::tabs::Tab::Conversation(c) if c == agent));
@@ -1189,7 +1211,7 @@ impl Store {
     /// The draft's first message created `conversation_id`: it takes the
     /// draft's place in the strip, and the draft's saved text.
     fn promote_draft(&mut self, draft_id: &str, conversation_id: &str, cx: &mut Context<Self>) {
-        let Some(draft) = self.tabs.draft(draft_id).cloned() else {
+        let Some(draft) = self.tabs(cx).draft(draft_id).cloned() else {
             return self.open_conversation(conversation_id.to_string(), cx);
         };
         crate::composer::drafts::rename(
@@ -1200,7 +1222,7 @@ impl Store {
             &Target::Conversation(conversation_id.to_string()),
             cx,
         );
-        self.tabs.promote(draft_id, conversation_id);
+        self.update_tabs(cx, |tabs| tabs.promote(draft_id, conversation_id));
         self.persist_tabs(cx);
         self.ensure_thread(conversation_id, cx);
         self.mark_seen(conversation_id, cx);
@@ -1211,8 +1233,10 @@ impl Store {
     /// Closes a conversation tab; the neighbour to the right (else left)
     /// becomes active.
     pub fn close_conversation(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
-        self.tabs.close_conversation_everywhere(conversation_id);
-        if let Some(agent) = self.agent_views.back(conversation_id) {
+        self.update_tabs(cx, |tabs| {
+            tabs.close_conversation_everywhere(conversation_id)
+        });
+        if let Some(agent) = self.show_lead(conversation_id, cx) {
             self.drop_agent_thread(&agent, cx);
         }
         self.threads.retain(|t| t.read(cx).id != conversation_id);
@@ -1225,9 +1249,11 @@ impl Store {
     /// Opens a pull request in a centre tab of the current project, or
     /// activates its tab.
     pub fn open_pull_request(&mut self, repo: &str, number: u64, cx: &mut Context<Self>) {
-        self.tabs.open_pull_request(crate::tabs::PullRequestTab {
-            repo: repo.to_string(),
-            number,
+        self.update_tabs(cx, |tabs| {
+            tabs.open_pull_request(crate::tabs::PullRequestTab {
+                repo: repo.to_string(),
+                number,
+            })
         });
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
@@ -1237,7 +1263,7 @@ impl Store {
     /// Opens a file's diff in a centre tab of the current project, or
     /// activates its tab.
     pub fn open_git_diff(&mut self, diff: crate::git_diff::GitDiffTab, cx: &mut Context<Self>) {
-        self.tabs.open_git_diff(diff);
+        self.update_tabs(cx, |tabs| tabs.open_git_diff(diff));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
         cx.notify();
@@ -1246,7 +1272,7 @@ impl Store {
     /// Opens the disk-against-draft comparison of an open file tab in a
     /// centre tab, or activates it.
     pub fn open_compare(&mut self, compare: crate::tabs::CompareTab, cx: &mut Context<Self>) {
-        self.tabs.open_compare(compare);
+        self.update_tabs(cx, |tabs| tabs.open_compare(compare));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
         cx.notify();
@@ -1309,10 +1335,12 @@ impl Store {
         {
             self.switch_project(&project_id, cx);
         }
-        self.tabs.open_command(CommandTab {
-            id: bash.id.clone(),
-            conversation_id: bash.conversation_id.clone(),
-            command: bash.command.clone(),
+        self.update_tabs(cx, |tabs| {
+            tabs.open_command(CommandTab {
+                id: bash.id.clone(),
+                conversation_id: bash.conversation_id.clone(),
+                command: bash.command.clone(),
+            })
         });
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
@@ -1334,7 +1362,9 @@ impl Store {
             self.switch_project(&project_id, cx);
         }
         let entry = crate::launch_output::entry::entry_id(run);
-        self.tabs.open_launch_output(&entry, Some(run.id.clone()));
+        self.update_tabs(cx, |tabs| {
+            tabs.open_launch_output(&entry, Some(run.id.clone()))
+        });
         self.launches
             .update(cx, |m, cx| m.set_active_launch(Some(run.id.clone()), cx));
         self.mark_active_seen(cx);
@@ -1344,7 +1374,7 @@ impl Store {
 
     /// Makes a launch tab show another run of its entry.
     pub fn show_launch_run(&mut self, entry: &str, run_id: &str, cx: &mut Context<Self>) {
-        self.tabs.show_launch_run(entry, run_id);
+        self.update_tabs(cx, |tabs| tabs.show_launch_run(entry, run_id));
         self.launches.update(cx, |m, cx| {
             m.set_active_launch(Some(run_id.to_string()), cx)
         });
@@ -1353,14 +1383,14 @@ impl Store {
 
     /// Moves a tab to `to` (an index in the current order).
     pub fn move_tab(&mut self, key: &TabKey, to: usize, cx: &mut Context<Self>) {
-        self.tabs.move_tab(key, to);
+        self.update_tabs(cx, |tabs| tabs.move_tab(key, to));
         self.persist_tabs(cx);
         cx.notify();
     }
 
     /// Moves a tab one slot left (`delta` −1) or right (+1).
     pub fn shift_tab(&mut self, key: &TabKey, delta: isize, cx: &mut Context<Self>) {
-        if self.tabs.shift_tab(key, delta) {
+        if self.update_tabs(cx, |tabs| tabs.shift_tab(key, delta)) {
             self.persist_tabs(cx);
             cx.notify();
         }
@@ -1484,9 +1514,9 @@ impl Store {
         if text.is_empty() || self.send_state.read(cx).sending() || !self.is_connected(cx) {
             return false;
         }
-        let (existing, draft) = match self.tabs.active() {
+        let (existing, draft) = match self.tabs(cx).active() {
             Some(TabKey::Conversation(id)) => (Some(id.clone()), None),
-            Some(TabKey::Draft(id)) => (None, self.tabs.draft(id).cloned()),
+            Some(TabKey::Draft(id)) => (None, self.tabs(cx).draft(id).cloned()),
             Some(
                 TabKey::Diagram(_)
                 | TabKey::LaunchOutput(_)
@@ -1665,7 +1695,7 @@ impl Store {
     /// drafts go, and the selection moves when it was the current project.
     fn project_removed(&mut self, project_id: &str, cx: &mut Context<Self>) {
         let was_selected = self.selected_project(cx) == Some(project_id);
-        let mut ids = self.tabs.conversations_of(project_id);
+        let mut ids = self.tabs(cx).conversations_of(project_id);
         ids.extend(
             self.index
                 .update(cx, |index, cx| index.remove_project(project_id, cx)),
@@ -1673,7 +1703,7 @@ impl Store {
         for id in ids {
             self.close_conversation(&id, cx);
         }
-        self.tabs.remove_project(project_id);
+        self.update_tabs(cx, |tabs| tabs.remove_project(project_id));
         let index = self.index.clone();
         self.commands.update(cx, |commands, cx| {
             let live: HashSet<String> = index
@@ -1868,7 +1898,7 @@ impl Store {
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
-        let Some(conversation_id) = self.viewed_conversation().map(str::to_string) else {
+        let Some(conversation_id) = self.viewed_conversation(cx).map(str::to_string) else {
             return;
         };
         let client = self.client.clone();
@@ -1995,7 +2025,7 @@ impl Store {
                     Ok(snapshot) => {
                         let id = snapshot.conversation.id.clone();
                         let title = snapshot.conversation.title.clone();
-                        if s.active_conversation() == Some(conversation_id.as_str()) {
+                        if s.active_conversation(cx) == Some(conversation_id.as_str()) {
                             s.open_conversation(id, cx);
                         } else {
                             s.send_state
@@ -2051,7 +2081,7 @@ impl Store {
 
     /// Whether the open conversation is running (or waiting on a tool/sub-agent).
     pub fn is_busy(&self, cx: &gpui::App) -> bool {
-        self.viewed_conversation()
+        self.viewed_conversation(cx)
             .map(str::to_string)
             .and_then(|id| self.summary(&id, cx))
             .is_some_and(|c| {
@@ -2071,7 +2101,7 @@ impl Store {
             return true;
         }
         let Some(thread) = self
-            .viewed_conversation()
+            .viewed_conversation(cx)
             .and_then(|id| self.thread_for(id, cx))
         else {
             return false;

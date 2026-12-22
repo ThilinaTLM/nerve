@@ -318,7 +318,7 @@ pub(super) fn entries(
     let store = workspace.store.clone();
     let (kind, index, count, conversation, file) = {
         let s = store.read(cx);
-        let items = s.tabs.items();
+        let items = s.tabs(cx).items();
         let index = items.iter().position(|tab| &tab.key() == key)?;
         let count = items.len();
         match &items[index] {
@@ -685,14 +685,14 @@ impl Workspace {
 
     /// ⌘R: reloads the active tab.
     pub(super) fn refresh_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(key) = self.store.read(cx).tabs.active().cloned() {
+        if let Some(key) = self.store.read(cx).tabs(cx).active().cloned() {
             self.refresh_tab(&key, window, cx);
         }
     }
 
     /// ⇧⌘W: closes every tab except the active one.
     pub(super) fn close_other_active_tabs(&mut self, cx: &mut Context<Self>) {
-        if let Some(key) = self.store.read(cx).tabs.active().cloned() {
+        if let Some(key) = self.store.read(cx).tabs(cx).active().cloned() {
             self.store
                 .update(cx, |store, cx| store.close_other_tabs(&key, cx));
         }

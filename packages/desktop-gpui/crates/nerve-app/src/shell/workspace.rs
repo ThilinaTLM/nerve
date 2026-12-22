@@ -310,7 +310,7 @@ impl Workspace {
         let latest = self
             .store
             .read(cx)
-            .viewed_conversation()
+            .viewed_conversation(cx)
             .and_then(|id| self.thread_views.get(id))
             .map(|view| view.read(cx).latest());
         self.composer
@@ -322,7 +322,7 @@ impl Workspace {
     fn sync_launch_panes(&mut self, cx: &mut Context<Self>) {
         let store = self.store.clone();
         let (open, active) = {
-            let tabs = &store.read(cx).tabs;
+            let tabs = store.read(cx).tabs(cx);
             let open: Vec<String> = tabs
                 .items()
                 .iter()
@@ -355,7 +355,7 @@ impl Workspace {
     fn sync_command_panes(&mut self, cx: &mut Context<Self>) {
         let store = self.store.clone();
         let (open, active) = {
-            let tabs = &store.read(cx).tabs;
+            let tabs = store.read(cx).tabs(cx);
             let open: Vec<_> = tabs
                 .items()
                 .iter()
@@ -396,7 +396,7 @@ impl Workspace {
         let open: Vec<RequestPreviewTab> = self
             .store
             .read(cx)
-            .tabs
+            .tabs(cx)
             .items()
             .iter()
             .filter_map(|tab| match tab {
@@ -425,7 +425,7 @@ impl Workspace {
         let (project, open, active) = {
             let s = store.read(cx);
             let open: Vec<_> = s
-                .tabs
+                .tabs(cx)
                 .items()
                 .iter()
                 .filter_map(|t| match t {
@@ -436,7 +436,7 @@ impl Workspace {
             (
                 s.selected_project(cx).map(str::to_string),
                 open,
-                s.tabs.active_pull_request(),
+                s.tabs(cx).active_pull_request(),
             )
         };
         let Some(project) = project else {
@@ -465,7 +465,7 @@ impl Workspace {
     fn sync_file_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.clone();
         let (open, current, active) = {
-            let tabs = &store.read(cx).tabs;
+            let tabs = store.read(cx).tabs(cx);
             let open: Vec<_> = tabs.all_files().cloned().collect();
             let current: Vec<String> = tabs.files().map(|f| f.id()).collect();
             let active = tabs.active_file().map(|f| f.id());
@@ -488,11 +488,14 @@ impl Workspace {
             let is_active = active.as_deref() == Some(id.as_str());
             pane.update(cx, |pane, cx| pane.set_active(is_active, window, cx));
         }
-        if was_empty && store.read(cx).file_readout.is_some() {
-            store.update(cx, |s, cx| {
-                s.file_readout = None;
-                cx.notify();
-            });
+        if was_empty {
+            let readout = store.read(cx).file_readout.clone();
+            if readout.read(cx).is_some() {
+                readout.update(cx, |readout, cx| {
+                    *readout = None;
+                    cx.notify();
+                });
+            }
         }
     }
 
@@ -527,7 +530,7 @@ impl Workspace {
     /// The window is closing: allowed when no file has unsaved changes;
     /// otherwise the dialog asks first.
     fn allow_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let keys = self.store.read(cx).dirty_file_keys();
+        let keys = self.store.read(cx).dirty_file_keys(cx);
         if keys.is_empty() {
             return true;
         }
@@ -557,7 +560,7 @@ impl Workspace {
             let _ = this.update_in(cx, |this, window, cx| {
                 let remaining: Vec<TabKey> = keys
                     .iter()
-                    .filter(|k| this.store.read(cx).is_file_dirty(k))
+                    .filter(|k| this.store.read(cx).is_file_dirty(k, cx))
                     .cloned()
                     .collect();
                 if remaining.is_empty() {
@@ -650,7 +653,7 @@ impl Workspace {
         let (project, open, active) = {
             let s = store.read(cx);
             let open: Vec<_> = s
-                .tabs
+                .tabs(cx)
                 .items()
                 .iter()
                 .filter_map(|t| match t {
@@ -661,7 +664,7 @@ impl Workspace {
             (
                 s.selected_project(cx).map(str::to_string),
                 open,
-                s.tabs.active_git_diff().map(|d| d.id()),
+                s.tabs(cx).active_git_diff().map(|d| d.id()),
             )
         };
         let Some(project) = project else {
@@ -1060,9 +1063,9 @@ impl Workspace {
     fn tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
-        let active = store.tabs.active().cloned();
+        let active = store.tabs(cx).active().cloned();
         let tabs: Vec<CentreTab> = store
-            .tabs
+            .tabs(cx)
             .items()
             .iter()
             .map(|tab| match tab {
@@ -1147,7 +1150,7 @@ impl Workspace {
                         }
                         .into(),
                     });
-                    let dirty = store.is_file_dirty(&tab.key());
+                    let dirty = store.is_file_dirty(&tab.key(), cx);
                     CentreTab {
                         key: tab.key(),
                         title: file.file_name().to_string().into(),
@@ -1283,7 +1286,7 @@ impl Workspace {
                 .border_color(line)
                 .drag_over::<DraggedTab>(move |s, _, _, _| s.border_l_2().border_color(accent))
                 .on_drop(cx.listener(|this, d: &DraggedTab, _, cx| {
-                    let end = this.store.read(cx).tabs.items().len();
+                    let end = this.store.read(cx).tabs(cx).items().len();
                     this.store.update(cx, |s, cx| s.move_tab(&d.key, end, cx));
                 })),
         );
@@ -1411,7 +1414,7 @@ impl Workspace {
             && self
                 .store
                 .read(cx)
-                .tabs
+                .tabs(cx)
                 .files()
                 .any(|f| f.preview && f.id() == key.id());
         let tab = TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
@@ -1518,7 +1521,7 @@ impl Workspace {
         let file = self
             .store
             .read(cx)
-            .tabs
+            .tabs(cx)
             .items()
             .iter()
             .find_map(|tab| match tab {
@@ -1548,45 +1551,48 @@ impl Workspace {
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
         let connected = store.is_connected(cx);
-        let no_tabs = store.tabs.active().is_none();
-        let diagram = store.tabs.active_diagram();
+        let no_tabs = store.tabs(cx).active().is_none();
+        let diagram = store.tabs(cx).active_diagram();
         let on_diagram = diagram.is_some();
         let launch = store
-            .tabs
+            .tabs(cx)
             .active_launch_output()
             .and_then(|tab| self.launch_panes.get(&tab.id).cloned());
-        let on_launch = store.tabs.active_launch_output().is_some();
+        let on_launch = store.tabs(cx).active_launch_output().is_some();
         let command = store
-            .tabs
+            .tabs(cx)
             .active_command()
             .and_then(|tab| self.command_panes.get(&tab.id).cloned());
-        let on_command = store.tabs.active_command().is_some();
+        let on_command = store.tabs(cx).active_command().is_some();
         let git_diff = store
-            .tabs
+            .tabs(cx)
             .active_git_diff()
             .and_then(|tab| self.diff_panes.get(&tab.id()).cloned());
-        let on_git_diff = store.tabs.active_git_diff().is_some();
+        let on_git_diff = store.tabs(cx).active_git_diff().is_some();
         let file = store
-            .tabs
+            .tabs(cx)
             .active_file()
             .and_then(|tab| self.file_panes.get(&tab.id()).cloned());
-        let on_file = store.tabs.active_file().is_some();
-        let on_compare = matches!(store.tabs.active(), Some(TabKey::Compare(_)));
-        let compare = match store.tabs.active() {
+        let on_file = store.tabs(cx).active_file().is_some();
+        let on_compare = matches!(store.tabs(cx).active(), Some(TabKey::Compare(_)));
+        let compare = match store.tabs(cx).active() {
             Some(key @ TabKey::Compare(_)) => self.links.compare_panes.get(key.id()).cloned(),
             _ => None,
         };
-        let pull_request = store.tabs.active_pull_request().and_then(|(repo, number)| {
-            self.pr_panes
-                .get(&crate::tabs::PullRequestTab { repo, number }.id())
-                .cloned()
-        });
-        let on_pull_request = store.tabs.active_pull_request().is_some();
+        let pull_request = store
+            .tabs(cx)
+            .active_pull_request()
+            .and_then(|(repo, number)| {
+                self.pr_panes
+                    .get(&crate::tabs::PullRequestTab { repo, number }.id())
+                    .cloned()
+            });
+        let on_pull_request = store.tabs(cx).active_pull_request().is_some();
         let preview = store
-            .tabs
+            .tabs(cx)
             .active_request_preview()
             .and_then(|tab| self.preview_panes.get(&tab.id()).cloned());
-        let on_preview = store.tabs.active_request_preview().is_some();
+        let on_preview = store.tabs(cx).active_request_preview().is_some();
         let content = if let Some(pane) = file {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if on_file {
@@ -1617,7 +1623,7 @@ impl Workspace {
                     .in_tab(),
                 )
                 .into_any_element()
-        } else if connected && (no_tabs || store.tabs.active_draft().is_some()) {
+        } else if connected && (no_tabs || store.tabs(cx).active_draft().is_some()) {
             div()
                 .flex_1()
                 .min_h_0()
@@ -1625,7 +1631,7 @@ impl Workspace {
                 .into_any_element()
         } else {
             match store
-                .viewed_conversation()
+                .viewed_conversation(cx)
                 .and_then(|id| self.thread_views.get(id))
             {
                 Some(view) => div()

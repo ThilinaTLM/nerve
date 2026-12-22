@@ -77,7 +77,7 @@ impl Workspace {
                         .collect()
                 })
                 .unwrap_or_default();
-            let files: Vec<FileTab> = store.tabs.files().cloned().collect();
+            let files: Vec<FileTab> = store.tabs(cx).files().cloned().collect();
             (project, store.workbench.clone(), repos, files)
         };
         if files.is_empty() {
@@ -128,7 +128,7 @@ impl Workspace {
     /// comparison whose file tab is gone closes.
     pub(super) fn sync_compare_panes(&mut self, cx: &mut Context<Self>) {
         let (open, active) = {
-            let tabs = &self.store.read(cx).tabs;
+            let tabs = self.store.read(cx).tabs(cx);
             let open: Vec<CompareTab> = tabs
                 .items()
                 .iter()

@@ -35,6 +35,7 @@ mod media;
 mod mermaid;
 mod model;
 mod notifications;
+mod open_tabs;
 mod panels;
 mod pdf;
 mod project_index;

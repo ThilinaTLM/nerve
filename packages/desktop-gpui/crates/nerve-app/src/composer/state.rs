@@ -467,7 +467,7 @@ impl ComposerState {
                 let starter = self
                     .store
                     .read(cx)
-                    .tabs
+                    .tabs(cx)
                     .draft(id)
                     .and_then(|d| d.profile.clone());
                 let draft = self.drafts.entry(id.clone()).or_insert_with(|| Draft {

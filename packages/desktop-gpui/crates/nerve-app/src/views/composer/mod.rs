@@ -192,10 +192,10 @@ impl Composer {
     fn project_id(&self, cx: &App) -> Option<String> {
         let store = self.store.read(cx);
         store
-            .active_conversation()
+            .active_conversation(cx)
             .and_then(|id| store.summary(id, cx))
             .map(|s| s.project_id.clone())
-            .or_else(|| store.tabs.active_draft().map(|d| d.project_id.clone()))
+            .or_else(|| store.tabs(cx).active_draft().map(|d| d.project_id.clone()))
             .or_else(|| store.selected_project(cx).map(str::to_string))
     }
 
@@ -225,12 +225,12 @@ impl Composer {
     /// Follows the active tab: loads its settings and suggestions, closes panels.
     fn sync_target(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
-        let target = match store.tabs.active() {
+        let target = match store.tabs(cx).active() {
             // The sub-agent on screen, when the tab shows one.
             Some(TabKey::Conversation(id)) => Some(Target::Conversation(
-                store.viewed_conversation().unwrap_or(id).to_string(),
+                store.viewed_conversation(cx).unwrap_or(id).to_string(),
             )),
-            Some(TabKey::Draft(id)) => store.tabs.draft(id).map(|d| Target::Draft {
+            Some(TabKey::Draft(id)) => store.tabs(cx).draft(id).map(|d| Target::Draft {
                 id: d.id.clone(),
                 project_id: d.project_id.clone(),
             }),
@@ -382,7 +382,7 @@ impl Composer {
 
     /// What the composer allows on the conversation on screen.
     fn controls(&self, cx: &App) -> ComposerControls {
-        let viewing_agent = self.store.read(cx).viewing_agent().is_some();
+        let viewing_agent = self.store.read(cx).viewing_agent(cx).is_some();
         ComposerControls::of(viewing_agent, self.can_edit(cx))
     }
 
@@ -585,7 +585,7 @@ impl Render for Composer {
             .is_some_and(|t| t.read(cx).stopping);
         let can_edit = self.can_edit(cx);
         let controls = self.controls(cx);
-        let viewing_agent = self.store.read(cx).viewing_agent().is_some();
+        let viewing_agent = self.store.read(cx).viewing_agent(cx).is_some();
         let recording = self.editor.read(cx).is_recording();
         let transcribing = self.editor.read(cx).is_transcribing();
         let uploading = self.editor.read(cx).uploading();

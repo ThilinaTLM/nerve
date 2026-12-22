@@ -83,6 +83,7 @@ impl StatusBar {
         let subscriptions = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.observe(&store.read(cx).connection.clone(), |_, _, cx| cx.notify()),
+            cx.observe(&store.read(cx).file_readout.clone(), |_, _, cx| cx.notify()),
             // The snapshot belongs to the store's git model.
             cx.observe(&store.read(cx).git.clone(), |_, _, cx| cx.notify()),
             // The running launches belong to the store's launches model.
@@ -208,10 +209,10 @@ impl StatusBar {
     fn selected_provider(&self, cx: &App) -> Option<String> {
         let workspace = self.workspace.upgrade()?;
         let store = self.store.read(cx);
-        let target = match store.tabs.active()? {
+        let target = match store.tabs(cx).active()? {
             TabKey::Conversation(id) => Target::Conversation(id.clone()),
             TabKey::Draft(id) => {
-                let draft = store.tabs.draft(id)?;
+                let draft = store.tabs(cx).draft(id)?;
                 Target::Draft {
                     id: draft.id.clone(),
                     project_id: draft.project_id.clone(),
@@ -807,7 +808,7 @@ impl StatusBar {
     /// The active file tab's cursor and format (Zed's status bar items):
     /// position and selection, indentation, line ending, encoding, language.
     fn file_readout(&self, cx: &App) -> Option<AnyElement> {
-        let readout = self.store.read(cx).file_readout.clone()?;
+        let readout = self.store.read(cx).file_readout.read(cx).clone()?;
         let item = |id: &'static str, text: String| chip(id).child(text);
         Some(
             h_flex()

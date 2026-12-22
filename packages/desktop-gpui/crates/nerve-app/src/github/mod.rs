@@ -122,8 +122,8 @@ impl PrModel {
                 let store = store.read(cx);
                 (
                     store.selected_project(cx).map(str::to_string),
-                    store.tabs.pull_requests(),
-                    store.tabs.active_pull_request(),
+                    store.tabs(cx).pull_requests(),
+                    store.tabs(cx).active_pull_request(),
                 )
             };
             this.follow(project, tabs, active, cx);

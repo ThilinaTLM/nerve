@@ -45,6 +45,7 @@ use super::kind::{DisplayMode, FileKind, has_rendered_view as path_has_rendered_
 use super::local;
 use crate::code_syntax;
 use crate::markdown::highlight::language_for_path;
+use crate::model::assign;
 use crate::store::{Store, StoreEvent};
 
 mod preview;
@@ -858,9 +859,9 @@ impl FilePane {
             return;
         }
         let readout = self.readout(cx);
-        self.store.update(cx, |s, cx| {
-            if s.file_readout != readout {
-                s.file_readout = readout;
+        let shown = self.store.read(cx).file_readout.clone();
+        shown.update(cx, |shown, cx| {
+            if assign(shown, readout) {
                 cx.notify();
             }
         });

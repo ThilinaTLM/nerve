@@ -66,7 +66,7 @@ impl Composer {
         let viewed = conversation.clone().unwrap_or_default();
         // In a sub-agent, the island shows the lead's team and a way back.
         // Sub-agent summaries live in their parent thread's `children`.
-        let lead = store.viewing_agent().map(str::to_string);
+        let lead = store.viewing_agent(cx).map(str::to_string);
         let team = lead.clone().or(conversation.clone());
         let (agents, commands) = conversation
             .as_deref()

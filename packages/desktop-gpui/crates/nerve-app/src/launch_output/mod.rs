@@ -180,7 +180,7 @@ impl LaunchOutputPane {
         let selected = self
             .store
             .read(cx)
-            .tabs
+            .tabs(cx)
             .launch_output(&self.entry)
             .and_then(|t| t.run_id.clone());
         let model = self.launches.read(cx);
