@@ -1296,14 +1296,16 @@ impl Workspace {
             *self.revealed_tab.borrow_mut() = active.clone();
         }
         let max = self.tab_scroll.max_offset().x;
+        let width = self.tab_scroll.bounds().size.width;
         // Known once this draw is laid out: the arrows depend on it.
         cx.on_next_frame(window, move |this, _, cx| {
-            let now = this.tab_scroll.max_offset().x;
-            if now != max {
-                // The arrows narrow the strip, which can cut the active tab off.
-                if (now > px(0.)) != (max > px(0.)) {
-                    this.revealed_tab.take();
-                }
+            let resized = this.tab_scroll.bounds().size.width != width;
+            if resized {
+                // A narrower strip (the window, a dock, the arrows) can cut
+                // the active tab off.
+                this.revealed_tab.take();
+            }
+            if resized || this.tab_scroll.max_offset().x != max {
                 this.tab_strip.update(cx, |_, cx| cx.notify());
             }
         });
