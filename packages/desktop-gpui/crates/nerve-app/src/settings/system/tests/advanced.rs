@@ -8,7 +8,7 @@ fn only_allowed_values_are_saved() {
     assert_eq!(parse(PORT, "0"), None);
     assert_eq!(parse(PORT, "70000"), None);
     assert_eq!(parse(HEAP, "100"), None);
-    assert_eq!(parse(TOOLS, "1.5"), None);
+    assert_eq!(parse(RETENTION, "1.5"), None);
     assert_eq!(parse(HOST, "  "), None);
     assert_eq!(parse(HOST, "0.0.0.0"), Some(json!("0.0.0.0")));
 }

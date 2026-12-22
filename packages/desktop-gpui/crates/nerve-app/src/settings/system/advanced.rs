@@ -99,35 +99,20 @@ const BUFFER: Input = logging(number(
     1,
     ANY,
 ));
-const MODEL_RUNS: Input = number(
-    input(
-        ("resources", "maxConcurrentModelRuns"),
-        "Concurrent model runs",
-        "Maximum primary conversation runs allowed to progress at once.",
-    ),
-    "",
-    1,
-    32,
+const MODEL_RUNS: Input = input(
+    ("resources", "maxConcurrentModelRuns"),
+    "Concurrent model runs",
+    "Maximum primary conversation runs allowed to progress at once.",
 );
-const TOOLS: Input = number(
-    input(
-        ("resources", "maxParallelToolsPerRun"),
-        "Parallel tools per conversation",
-        "Maximum tools from one model-generated batch that may execute together.",
-    ),
-    "",
-    1,
-    16,
+const TOOLS: Input = input(
+    ("resources", "maxParallelToolsPerRun"),
+    "Parallel tools per conversation",
+    "Maximum tools from one model-generated batch that may execute together.",
 );
-const PROCESSES: Input = number(
-    input(
-        ("resources", "maxActiveProcesses"),
-        "Managed processes",
-        "Global ceiling for active shell, Python, and task subprocesses.",
-    ),
-    "",
-    1,
-    256,
+const PROCESSES: Input = input(
+    ("resources", "maxActiveProcesses"),
+    "Managed processes",
+    "Global ceiling for active shell, Python, and task subprocesses.",
 );
 const TIMEOUT: Input = number(
     input(
@@ -150,9 +135,7 @@ const HEAP: Input = number(
     ANY,
 );
 
-const INPUTS: [Input; 9] = [
-    HOST, PORT, RETENTION, BUFFER, MODEL_RUNS, TOOLS, PROCESSES, TIMEOUT, HEAP,
-];
+const INPUTS: [Input; 6] = [HOST, PORT, RETENTION, BUFFER, TIMEOUT, HEAP];
 
 const LOG_LEVELS: [(&str, &str); 4] = [
     ("debug", "Debug"),
@@ -320,7 +303,7 @@ impl AdvancedPage {
         Some((config.leaf(key)?, raw))
     }
 
-    fn input_row(&self, field: Input, off: bool, cx: &gpui::App) -> Option<AnyElement> {
+    fn input_row(&self, field: Input, cx: &gpui::App) -> Option<AnyElement> {
         let (leaf, raw) = self.leaf(field.key, cx)?;
         let title = if field.unit.is_empty() {
             field.label.to_string()
@@ -329,7 +312,7 @@ impl AdvancedPage {
         };
         let text = RowText::new(title).description(describe(field.hint, &leaf, &raw));
         // A value that cannot be changed is shown as text.
-        let control = if off || !leaf.editable {
+        let control = if !leaf.editable {
             div()
                 .w_full()
                 .text_color(cx.theme().colors.text.muted)
@@ -439,7 +422,7 @@ impl SettingsPage for AdvancedPage {
             |id: &'static str, title: &'static str| SettingsSection::new(id, title).divided();
         let listener = section("advanced-network", "Listener")
             .description("Where the daemon listens on this computer. Phone and remote access are on the Remote access page.")
-            .rows([HOST, PORT].into_iter().filter_map(|f| self.input_row(f, false, cx)).collect::<Vec<_>>());
+            .rows([HOST, PORT].into_iter().filter_map(|f| self.input_row(f, cx)).collect::<Vec<_>>());
         blocks.push(("network", listener.into_any_element()));
 
         let on_off = || (Value::Bool(true), Value::Bool(false));
@@ -472,7 +455,7 @@ impl SettingsPage for AdvancedPage {
         rows.extend(
             [RETENTION, BUFFER]
                 .into_iter()
-                .filter_map(|f| self.input_row(f, false, cx)),
+                .filter_map(|f| self.input_row(f, cx)),
         );
         blocks.push((
             "diagnostics",
@@ -482,14 +465,30 @@ impl SettingsPage for AdvancedPage {
         ));
 
         let mut rows: Vec<AnyElement> = Vec::new();
-        rows.extend(self.toggle_row(
-            "advanced-automatic",
-            ("resources", "mode"),
-            "Automatic resource limits",
-            "Choose safe concurrency from the effective CPU and system memory detected when the daemon starts.",
-            ("automatic".into(), "manual".into()),
-            cx,
-        ));
+        // The daemon has nowhere to store these values yet, so none can be
+        // changed.
+        rows.push(
+            div()
+                .p_3()
+                .child(Callout::new(
+                    "advanced-resources-fixed",
+                    Tone::Info,
+                    "Resource limits can't be changed at the moment. Nerve sets them automatically.",
+                ))
+                .into_any_element(),
+        );
+        if let Some((leaf, raw)) = self.leaf(("resources", "mode"), cx) {
+            let label = "Automatic resource limits";
+            let hint = "Choose safe concurrency from the effective CPU and system memory detected when the daemon starts.";
+            rows.push(
+                ToggleRow::new(
+                    RowText::new(label).description(describe(hint, &leaf, &raw)),
+                    Switch::new("advanced-automatic", label, leaf.value == "automatic")
+                        .disabled(true),
+                )
+                .into_any_element(),
+            );
+        }
         let context = &snapshot["context"];
         let detected = &context["resources"]["detected"];
         let effective = &context["resources"]["effective"];
@@ -504,32 +503,27 @@ impl SettingsPage for AdvancedPage {
                 detected["totalMemoryMb"].as_f64().unwrap_or(0.) / 1024.
             ),
         ));
-        rows.push(fact(
-            "Model runs",
-            effective["maxConcurrentModelRuns"].to_string(),
-        ));
-        rows.push(fact(
-            "Tools per conversation",
-            effective["maxParallelToolsPerRun"].to_string(),
-        ));
-        rows.push(fact(
-            "Managed processes",
-            effective["maxActiveProcesses"].to_string(),
-        ));
-        let automatic = self
-            .config
-            .read(cx)
-            .leaf(("resources", "mode"))
-            .is_some_and(|l| l.value == "automatic");
+        // The limits in effect, not the unused saved ones.
         rows.extend(
             [MODEL_RUNS, TOOLS, PROCESSES]
                 .into_iter()
-                .filter_map(|f| self.input_row(f, automatic, cx)),
+                .filter_map(|field| {
+                    let (leaf, raw) = self.leaf(field.key, cx)?;
+                    let text =
+                        RowText::new(field.label).description(describe(field.hint, &leaf, &raw));
+                    let row = FieldRow::new(text).control(
+                        div()
+                            .w_full()
+                            .text_color(cx.theme().colors.text.muted)
+                            .child(effective[field.key.1].to_string()),
+                    );
+                    Some(row.into_any_element())
+                }),
         );
         blocks.push((
             "resource-concurrency",
             section("advanced-resources", "Resource concurrency")
-                .info("Nerve automatically chooses separate limits for model runs, tool batches, and managed processes. Manual overrides are intended for exceptional workloads.")
+                .info("Nerve automatically chooses separate limits for model runs, tool batches, and managed processes.")
                 .rows(rows)
                 .into_any_element(),
         ));
@@ -541,7 +535,7 @@ impl SettingsPage for AdvancedPage {
             .rows(
                 [TIMEOUT, HEAP]
                     .into_iter()
-                    .filter_map(|f| self.input_row(f, false, cx))
+                    .filter_map(|f| self.input_row(f, cx))
                     .collect::<Vec<_>>(),
             );
         blocks.push(("daemon", daemon.into_any_element()));
