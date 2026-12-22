@@ -625,10 +625,11 @@ fn linux_controls(
                             .group_hover(group, move |s| s.text_color(on_fill)),
                     ),
             )
-            .on_click(move |_, window, _| match button {
+            .on_click(move |_, window, cx| match button {
                 WindowButton::Minimize => window.minimize_window(),
                 WindowButton::Maximize => window.zoom_window(),
-                WindowButton::Close => window.remove_window(),
+                // Not `remove_window`, which skips the close guards.
+                WindowButton::Close => crate::shell::workspace::request_quit(cx),
             })
     };
     Some(

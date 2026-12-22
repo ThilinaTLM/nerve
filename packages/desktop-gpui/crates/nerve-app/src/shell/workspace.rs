@@ -43,6 +43,7 @@ use crate::settings::view::{SettingsView, SettingsViewEvent};
 use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
+use crate::shell::quit_guard::{QuitDialog, Stakes};
 use crate::shell::status_bar::StatusBar;
 use crate::tabs::{DraftTab, RequestPreviewTab, SettingsTab, Tab, TabKey};
 use crate::views::attention::ReviewMarker;
@@ -152,6 +153,9 @@ pub struct Workspace {
     settings_views: HashMap<String, Entity<SettingsView>>,
     /// The Settings tab last given the focus.
     settings_focused: Option<String>,
+    /// The open dialog of a quit (unsaved files or running work); alive
+    /// while it is open.
+    quit_dialog: Option<gpui::AnyWeakEntity>,
     /// The rename popover of a conversation tab, when open.
     tab_rename: Option<tab_menu::TabRename>,
     /// Scroll of the tab strip, and the tab last scrolled into view.
@@ -317,6 +321,7 @@ impl Workspace {
             links: links::Links::default(),
             settings_views: HashMap::new(),
             settings_focused: None,
+            quit_dialog: None,
             tab_rename: None,
             tab_scroll: ScrollHandle::new(),
             revealed_tab: Default::default(),
@@ -632,16 +637,33 @@ impl Workspace {
         }
     }
 
-    // ---------- closing with unsaved changes ----------
+    // ---------- closing with unsaved changes or running work ----------
 
-    /// The window is closing: allowed when no file has unsaved changes;
-    /// otherwise the dialog asks first.
+    /// The window is closing: allowed when no file has unsaved changes and
+    /// quitting stops no work; otherwise a dialog asks first.
     fn allow_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // A repeated request waits for the answer to the open dialog.
+        let asking = self.quit_dialog.as_ref().is_some_and(|d| d.is_upgradable());
+        if asking && ModalLayer::is_open(cx) {
+            return false;
+        }
         let keys = self.hub.read(cx).dirty_file_keys(cx);
         if keys.is_empty() {
+            return self.confirm_stop(window, cx);
+        }
+        window.activate_window();
+        self.ask_close(keys, Closing::Quit, window, cx);
+        false
+    }
+
+    /// Whether quitting may go on at once; asks when it would stop work.
+    fn confirm_stop(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if Stakes::current(self.hub.read(cx), cx) == Stakes::Nothing {
             return true;
         }
-        self.ask_close(keys, Closing::Quit, window, cx);
+        window.activate_window();
+        let dialog = QuitDialog::open(self.hub.clone(), window, cx);
+        self.quit_dialog = Some(dialog.into());
         false
     }
 
@@ -671,7 +693,7 @@ impl Workspace {
                     .cloned()
                     .collect();
                 if remaining.is_empty() {
-                    this.finish_close(&keys, closing, cx);
+                    this.finish_close(&keys, closing, window, cx);
                 } else {
                     this.guard_dialog(keys, remaining, closing, window, cx);
                 }
@@ -702,19 +724,22 @@ impl Workspace {
             .map(|p| SharedString::from(p.read(cx).file_name().to_string()))
             .collect();
         let this = cx.weak_entity();
-        GuardDialog::open(
+        let dialog = GuardDialog::open(
             names,
             closing == Closing::Quit,
             move |choice, window, cx| {
                 let (keys, dirty) = (keys.clone(), dirty.clone());
                 let _ = this.update(cx, |this, cx| match choice {
-                    GuardChoice::Discard => this.finish_close(&keys, closing, cx),
+                    GuardChoice::Discard => this.finish_close(&keys, closing, window, cx),
                     GuardChoice::Save => this.save_then_close(keys, dirty, closing, window, cx),
                 });
             },
             window,
             cx,
         );
+        if closing == Closing::Quit {
+            self.quit_dialog = Some(dialog.into());
+        }
     }
 
     /// Save and close: closes only when every save succeeded. A tab whose
@@ -739,18 +764,28 @@ impl Workspace {
                     failed = Some(key);
                 }
             }
-            let _ = this.update(cx, |this, cx| match failed {
-                None => this.finish_close(&keys, closing, cx),
+            let _ = this.update_in(cx, |this, window, cx| match failed {
+                None => this.finish_close(&keys, closing, window, cx),
                 Some(key) => this.hub.update(cx, |s, cx| s.activate_tab(&key, cx)),
             });
         })
         .detach();
     }
 
-    fn finish_close(&mut self, keys: &[TabKey], closing: Closing, cx: &mut Context<Self>) {
+    fn finish_close(
+        &mut self,
+        keys: &[TabKey],
+        closing: Closing,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match closing {
             Closing::Tabs => self.hub.update(cx, |s, cx| s.close_tabs_now(keys, cx)),
-            Closing::Quit => cx.defer(|cx| cx.quit()),
+            Closing::Quit => {
+                if self.confirm_stop(window, cx) {
+                    cx.defer(|cx| cx.quit());
+                }
+            }
         }
     }
 
@@ -1980,8 +2015,9 @@ pub struct QuitHook(gpui::WeakEntity<Workspace>);
 
 impl gpui::Global for QuitHook {}
 
-/// Quits, asking about unsaved files first. Deferred: the action runs while
-/// the window is being updated, so the window cannot be borrowed again yet.
+/// Quits, asking about unsaved files and running work first. Deferred: the
+/// action runs while the window is being updated, so the window cannot be
+/// borrowed again yet.
 pub fn request_quit(cx: &mut App) {
     cx.defer(|cx| {
         let Some(workspace) = cx.try_global::<QuitHook>().map(|h| h.0.clone()) else {
