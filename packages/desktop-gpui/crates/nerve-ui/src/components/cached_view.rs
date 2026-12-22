@@ -1,8 +1,17 @@
 //! The one way to embed a cached view.
 
 use gpui::{
-    AnyElement, AnyView, IntoElement, ParentElement as _, StyleRefinement, Styled as _, Window, div,
+    AnyElement, AnyView, IntoElement, ParentElement as _, StyleRefinement, Styled as _, Window,
+    div, relative,
 };
+
+/// [`cached_view`] filling its parent, which must have a definite size.
+pub fn cached_fill(view: impl Into<AnyView>, window: &Window) -> AnyElement {
+    let mut style = StyleRefinement::default();
+    style.size.width = Some(relative(1.).into());
+    style.size.height = Some(relative(1.).into());
+    cached_view(view, style, window)
+}
 
 /// Embeds `view` so it renders only when it is notified or its bounds change.
 ///

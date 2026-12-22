@@ -246,7 +246,10 @@ impl GitPanel {
                 }
             }),
             // The repositories the snapshot found.
-            cx.observe(&git, |this, _, cx| this.on_git(cx)),
+            cx.observe(&git, |this, _, cx| {
+                this.on_git(cx);
+                cx.notify();
+            }),
             cx.observe(&prs, |this, _, cx| {
                 this.sync_picker(cx);
                 cx.notify();

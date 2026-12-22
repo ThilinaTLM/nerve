@@ -177,7 +177,8 @@ impl FilesPanel {
         let subscriptions = vec![
             cx.observe(&files, |this, _, cx| {
                 this.report_issues(cx);
-                this.sync_tree(cx)
+                this.sync_tree(cx);
+                cx.notify();
             }),
             cx.subscribe_in(&tree, window, Self::on_tree_event),
             cx.subscribe_in(

@@ -15,8 +15,8 @@ use gpui::{
     AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity, FocusHandle, HighlightStyle,
     InteractiveElement, IntoElement, ListAlignment, ListOffset, ListState, MouseButton,
     MouseDownEvent, ParentElement, Pixels, Point, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, Subscription, Window, anchored, deferred, div,
-    list, prelude::FluentBuilder, px, rems,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, Task, Window, anchored, deferred,
+    div, list, prelude::FluentBuilder, px, rems,
 };
 use nerve_client::contracts::{
     ConversationSummary, ConversationSummaryReferencesItem as Reference,
@@ -68,6 +68,9 @@ struct ProjectView {
     scroll: ListOffset,
 }
 
+/// How often the relative times ("2m") are drawn again.
+const CLOCK: std::time::Duration = std::time::Duration::from_secs(60);
+
 pub struct ConversationsPanel {
     store: Entity<Store>,
     search: Entity<TextArea>,
@@ -100,6 +103,8 @@ pub struct ConversationsPanel {
     /// Each project folder's GitHub `origin` (`host/owner/repo`), read once.
     remotes: HashMap<String, Option<String>>,
     _subscriptions: Vec<Subscription>,
+    /// Keeps the rows' relative times current.
+    _clock: Task<()>,
 }
 
 impl ConversationsPanel {
@@ -140,6 +145,14 @@ impl ConversationsPanel {
             repo_labels: Rc::new(HashMap::new()),
             remotes: HashMap::new(),
             _subscriptions: subscriptions,
+            _clock: cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(CLOCK).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            }),
         };
         panel.rebuild(cx);
         panel

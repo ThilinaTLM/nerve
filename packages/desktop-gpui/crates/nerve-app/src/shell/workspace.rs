@@ -9,13 +9,16 @@ use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, CursorStyle, DragMoveEvent, Entity,
     FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point, px, relative, rems,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, anchored, deferred, div, point,
+    px, relative, rems,
 };
 use nerve_ui::components::{
     Confirm, ConfirmDialog, ContextMenu, MenuEntry, Picker, Tab as TabShell,
 };
 use nerve_ui::prelude::*;
-use nerve_ui::style::{DEFAULT_REM_SIZE, FONT_SANS, MAX_REM_SIZE, MIN_REM_SIZE, TAB_BAR_HEIGHT};
+use nerve_ui::style::{
+    DEFAULT_REM_SIZE, FONT_SANS, MAX_REM_SIZE, MIN_REM_SIZE, STATUS_BAR_HEIGHT, TAB_BAR_HEIGHT,
+};
 use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
 use crate::actions::*;
@@ -243,6 +246,13 @@ impl Workspace {
         };
         let focus_handle = cx.focus_handle();
         window.focus(&composer.focus_handle(cx), cx);
+        // The status bar shows the docks and the active composer's model.
+        cx.observe_self(|this, cx| this.status_bar.update(cx, |_, cx| cx.notify()))
+            .detach();
+        cx.observe(&composer.read(cx).state().clone(), |this, _, cx| {
+            this.status_bar.update(cx, |_, cx| cx.notify())
+        })
+        .detach();
         let mut this = Self {
             store,
             layout,
@@ -738,6 +748,8 @@ impl Workspace {
             None => DEFAULT_REM_SIZE,
         };
         window.set_rem_size(px(next));
+        // Cached views do not see the size change.
+        window.refresh();
         self.update_layout(cx, |l| {
             l.rem_size = (next != DEFAULT_REM_SIZE).then_some(next)
         });
@@ -767,9 +779,14 @@ impl Workspace {
 
     /// The dock open as a drawer while compact: over the centre, elevated,
     /// closed by Escape, a click outside or its toggle.
-    fn drawer(&self, dragging_panel: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn drawer(
+        &self,
+        dragging_panel: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let side = self.drawer.filter(|_| self.compact && !dragging_panel)?;
-        let dock = self.dock(side, false, cx);
+        let dock = self.dock(side, false, window, cx);
         Some(
             div()
                 .id("dock-drawer")
@@ -794,7 +811,13 @@ impl Workspace {
         )
     }
 
-    fn dock(&self, side: DockSide, dragging_panel: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn dock(
+        &self,
+        side: DockSide,
+        dragging_panel: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let c = cx.theme().colors.clone();
         let mut state = self.layout.dock(side).clone();
         // A drawer shows its dock whatever the stored open state.
@@ -824,7 +847,7 @@ impl Workspace {
             Some(panel) if state.visible() => div()
                 .flex_1()
                 .min_h_0()
-                .child(panel.view())
+                .child(cached_fill(panel.view(), window))
                 .into_any_element(),
             _ => div()
                 .flex_1()
@@ -1521,7 +1544,7 @@ impl Workspace {
         window.focus(&self.composer.focus_handle(cx), cx);
     }
 
-    fn centre(&self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn centre(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
         let connected = store.is_connected(cx);
@@ -1595,7 +1618,11 @@ impl Workspace {
                 )
                 .into_any_element()
         } else if connected && (no_tabs || store.tabs.active_draft().is_some()) {
-            self.launchpad.clone().into_any_element()
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(cached_fill(self.launchpad.clone(), window))
+                .into_any_element()
         } else {
             match store
                 .viewed_conversation()
@@ -1959,18 +1986,25 @@ impl Render for Workspace {
                     .min_h_0()
                     .items_stretch()
                     .when(!self.compact || dragging_panel, |el| {
-                        el.child(self.dock(DockSide::Left, dragging_panel, cx))
+                        el.child(self.dock(DockSide::Left, dragging_panel, window, cx))
                     })
                     .child(self.centre(window, cx))
                     .when(!self.compact || dragging_panel, |el| {
-                        el.child(self.dock(DockSide::Right, dragging_panel, cx))
+                        el.child(self.dock(DockSide::Right, dragging_panel, window, cx))
                     })
-                    .children(self.drawer(dragging_panel, cx))
+                    .children(self.drawer(dragging_panel, window, cx))
                     .when(!health.is_ready(), |el| {
                         el.child(backend_status(&self.store, &health, Placement::Overlay, cx))
                     }),
             )
-            .child(self.status_bar.clone())
+            .child(cached_view(
+                self.status_bar.clone(),
+                StyleRefinement::default()
+                    .w_full()
+                    .h(STATUS_BAR_HEIGHT)
+                    .flex_none(),
+                window,
+            ))
         };
         let root = root
             .children(menu)

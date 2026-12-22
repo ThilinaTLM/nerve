@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use futures::channel::mpsc::{UnboundedSender, unbounded};
-use gpui::{AppContext as _, TestAppContext, VisualTestContext};
+use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 use nerve_client::contracts::ConversationLiveNotice;
 use nerve_client::{Client, ClientEvent, DaemonTarget};
 use nerve_ui::{Theme, ThemeId};
@@ -13,6 +13,7 @@ use super::Workspace;
 use crate::store::Store;
 
 struct Harness<'a> {
+    workspace: Entity<Workspace>,
     events: UnboundedSender<ClientEvent>,
     cx: &'a mut VisualTestContext,
 }
@@ -23,7 +24,7 @@ impl<'a> Harness<'a> {
         let (events, conversations) = unbounded();
         let (_, workbench) = unbounded();
         cx.update(|cx| cx.set_global(Theme::new(ThemeId::NerveDark)));
-        let (_, cx) = cx.add_window_view(|window, cx| {
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
             let store = cx.new(|cx| {
                 Store::with_channels(
                     DaemonTarget::new(home),
@@ -47,7 +48,11 @@ impl<'a> Harness<'a> {
             renders.keys().any(|name| name.ends_with("::StatusBar")),
             "{renders:?}"
         );
-        Self { events, cx }
+        Self {
+            workspace,
+            events,
+            cx,
+        }
     }
 
     fn notice(&mut self, event_type: &str, data: serde_json::Value) -> BTreeMap<&'static str, u32> {
@@ -62,6 +67,11 @@ impl<'a> Harness<'a> {
         self.events
             .unbounded_send(event)
             .expect("the store reads events");
+        self.settle()
+    }
+
+    /// Draws what is due and returns the renders per view.
+    fn settle(&mut self) -> BTreeMap<&'static str, u32> {
         self.cx.run_until_parked();
         nerve_ui::perf::take_render_counts()
             .into_iter()
@@ -110,4 +120,20 @@ fn only_a_connection_change_renders(cx: &mut TestAppContext) {
     assert!(renders.contains_key("StatusBar"), "{renders:?}");
     let renders = harness.event(ClientEvent::Connecting);
     assert!(renders.is_empty(), "{renders:?}");
+}
+
+/// Anything outside the panels that draws (a transcript, an animation, the
+/// composer) redraws the window but not the panels.
+#[gpui::test]
+fn a_redraw_elsewhere_leaves_the_panels_alone(cx: &mut TestAppContext) {
+    let mut harness = Harness::open(cx);
+    let bell = harness
+        .workspace
+        .read_with(harness.cx, |w, _| w.notifications.clone());
+    bell.update(harness.cx, |_, cx| cx.notify());
+    let renders = harness.settle();
+    assert_eq!(
+        renders,
+        BTreeMap::from([("Notifications", 1), ("Workspace", 1)])
+    );
 }
