@@ -14,8 +14,10 @@ The trace exists only in the perf build. Rebuild it after any Rust change, and n
 
 ```sh
 cd packages/desktop-gpui && cargo build --profile profiling -p nerve-app --features perf
-$D start --slot N --perf        # uses target/profiling/nerve-gpui; prints the trace file
+$D start --slot N --perf --no-a11y   # uses target/profiling/nerve-gpui; prints the trace file
 ```
+
+Measure with `--no-a11y`. The app caches views only while accessibility is off, as it is for most users, so a session with the accessibility tree shows far more renders per draw. Without the tree, act on `X,Y` targets and check with `shot`; take the coordinates from a normal session first.
 
 `--perf` sets `NERVE_GPUI_PERF=<file>`, and the app appends JSON lines to it every 250 ms. The file stays in `packages/desktop-gpui/target/ui-driver/perf/` after `stop`. The record format is documented in `crates/nerve-ui/src/perf.rs`.
 

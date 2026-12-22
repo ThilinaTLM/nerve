@@ -396,7 +396,8 @@ impl StatusBar {
     /// of view, offered to open.
     fn fork_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let store = self.store.read(cx);
-        if !store.forking.is_empty() {
+        let send_state = store.send_state.read(cx);
+        if send_state.any_forking() {
             return Some(
                 h_flex()
                     .id("status-forking")
@@ -413,7 +414,7 @@ impl StatusBar {
                     .into_any_element(),
             );
         }
-        let (_, title) = store.forked.as_ref()?;
+        let title = send_state.forked_title()?;
         let label = format!("Forked to «{title}»");
         Some(
             Button::new("status-forked", label)

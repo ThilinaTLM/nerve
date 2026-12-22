@@ -240,8 +240,7 @@ impl Workspace {
                 Ok(Ok(Some(paths))) => paths.into_iter().next(),
                 Ok(Err(e)) => {
                     store.update(cx, |s, cx| {
-                        s.error = Some(format!("Could not open the folder dialog: {e}"));
-                        cx.notify();
+                        s.fail(format!("Could not open the folder dialog: {e}"), cx);
                     });
                     None
                 }

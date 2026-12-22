@@ -2,7 +2,7 @@
 //! per centre tab) and routing of live events. Views observe [`Store`] and
 //! [`Thread`].
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::num::NonZeroU64;
 
 use futures::StreamExt;
@@ -43,6 +43,7 @@ use nerve_client::{
 
 use crate::backend::Retry;
 
+use crate::background_commands::BackgroundCommands;
 use crate::composer::state::Target;
 use crate::connection::{Connection, ConnectionState, OwnedDaemon};
 use crate::dev::load_timing::LoadTiming;
@@ -52,6 +53,7 @@ use crate::github::PrModel;
 use crate::launches::LaunchModel;
 use crate::local_storage::LocalStorage;
 use crate::project_index::{ConversationList, ProjectIndex};
+use crate::send_state::SendState;
 use crate::tabs::{
     CommandTab, DraftId, DraftTab, PreviewSection, RequestPreviewTab, SavedTabs, TabKey, Tabs,
 };
@@ -59,9 +61,6 @@ use crate::transcript::{RunContext, Transcript};
 
 /// The tab sessions' key in [`LocalStorage`].
 const TABS_KEY: &str = "tabs";
-
-/// How long the status bar offers a fork that finished out of view.
-const FORKED_OFFER: std::time::Duration = std::time::Duration::from_secs(8);
 
 /// A daemon channel's client and its events.
 pub(crate) type EventChannel = (
@@ -84,16 +83,8 @@ pub struct Store {
     pub threads: Vec<Entity<Thread>>,
     /// The sub-agent each conversation tab shows in place of its lead.
     pub agent_views: crate::agent_view::AgentViews,
-    pub sending: bool,
-    /// Source conversations with a fork in flight. A second fork of the same
-    /// source is ignored until the first ends, and their history actions
-    /// stay locked meanwhile (the web's `isForking`).
-    pub forking: std::collections::HashSet<String>,
-    /// A fork that finished while its source was not in view: the status
-    /// bar offers to open it for a while (id, title).
-    pub forked: Option<(String, String)>,
-    forked_clear: Option<Task<()>>,
-    pub error: Option<String>,
+    /// Sends and forks in flight, and the last failed command.
+    pub send_state: Entity<SendState>,
     /// The workbench channel: mention search, profiles, providers, prompt
     /// suggestions, dictation status.
     pub workbench: Client,
@@ -108,9 +99,8 @@ pub struct Store {
     pub files: Entity<FilesModel>,
     /// The daemon's home, for HTTP (attachments, dictation).
     pub daemon: DaemonTarget,
-    /// Background commands seen in snapshots and notices, by id, for opening
-    /// their output tabs by id.
-    pub async_bash: HashMap<String, AsyncBash>,
+    /// Background commands by id, for their output tabs.
+    pub commands: Entity<BackgroundCommands>,
     /// File tabs with unsaved changes (see [`Store::close_tab`]).
     dirty_files: HashSet<TabKey>,
     /// The tab to activate when a guarded [`Store::close_tabs`] finishes and
@@ -143,12 +133,6 @@ pub enum StoreEvent {
     /// Tabs with unsaved changes were asked to close; the workspace asks
     /// the user, then calls [`Store::close_tabs_now`].
     CloseGuard(Vec<TabKey>),
-    /// A conversation's background commands changed (a notice or a freshly
-    /// loaded snapshot).
-    AsyncBashChanged {
-        conversation_id: String,
-        async_bash: Vec<AsyncBash>,
-    },
     /// `completion.changed`, `agentProfiles.changed`, `transcription.changed`, …
     WorkbenchNotice {
         event_type: String,
@@ -295,6 +279,9 @@ impl Store {
         let index = cx.new(|cx| ProjectIndex::new(cx));
         // Views still observe the store for what the index holds.
         cx.observe(&index, |_, _, cx| cx.notify()).detach();
+        let send_state = cx.new(|_| SendState::default());
+        // Views still observe the store for what this holds.
+        cx.observe(&send_state, |_, _, cx| cx.notify()).detach();
         let store = cx.entity();
         let git = cx.new(|cx| GitWorkspace::new(&store, workbench.clone(), cx));
         let files = cx.new(|cx| FilesModel::new(&store, &git, workbench.clone(), cx));
@@ -305,18 +292,14 @@ impl Store {
             connection,
             index,
             tabs: Tabs::default(),
-            async_bash: HashMap::new(),
+            commands: cx.new(|_| BackgroundCommands::default()),
             dirty_files: HashSet::new(),
             pending_close_focus: None,
             file_readout: None,
             pending_tabs: LocalStorage::get(cx, TABS_KEY),
             threads: Vec::new(),
             agent_views: Default::default(),
-            sending: false,
-            forking: Default::default(),
-            forked: None,
-            forked_clear: None,
-            error: None,
+            send_state,
             workbench,
             git,
             prs,
@@ -340,14 +323,18 @@ impl Store {
                         .await;
                     if let Err(e) = result {
                         let _ = this.update(cx, |s, cx| {
-                            s.error = Some(format!("{e:#}"));
-                            cx.notify();
+                            s.fail(format!("{e:#}"), cx);
                         });
                     }
                 })
                 .detach();
             }
         }
+    }
+
+    /// Shows a failed command in the composer.
+    pub fn fail(&self, error: impl Into<String>, cx: &mut Context<Self>) {
+        self.send_state.update(cx, |s, cx| s.set_error(error, cx));
     }
 
     /// The conversation channel's client.
@@ -592,15 +579,9 @@ impl Store {
                 };
                 let conversation_id = notice.conversation_id;
                 let async_bash = notice.async_bash;
-                for bash in &async_bash {
-                    self.async_bash.insert(bash.id.clone(), bash.clone());
-                }
-                self.update_thread(&conversation_id, cx, |t| t.async_bash = async_bash.clone());
+                self.commands.update(cx, |c, cx| c.merge(&async_bash, cx));
+                self.update_thread(&conversation_id, cx, |t| t.async_bash = async_bash);
                 self.sync_run(&conversation_id, cx);
-                cx.emit(StoreEvent::AsyncBashChanged {
-                    conversation_id,
-                    async_bash,
-                });
             }
             t if t == ConversationCompactionNotice::TYPE => {
                 let Some(notice) = parse::<ConversationCompactionNotice>(data) else {
@@ -693,8 +674,7 @@ impl Store {
                 Ok(projects) => projects.0,
                 Err(e) => {
                     let _ = this.update(cx, |s, cx| {
-                        s.error = Some(e.to_string());
-                        cx.notify();
+                        s.fail(e.to_string(), cx);
                     });
                     return;
                 }
@@ -723,8 +703,7 @@ impl Store {
                         .conversation_list(&project.id, cx)
                         .update(cx, |list, cx| list.set(items.0, cx)),
                     Err(e) => {
-                        s.error = Some(e.to_string());
-                        cx.notify();
+                        s.fail(e.to_string(), cx);
                     }
                 });
             }
@@ -815,8 +794,7 @@ impl Store {
                     s.select_project(id, cx);
                 }
                 Err(e) => {
-                    s.error = Some(format!("Could not open {key}: {e}"));
-                    cx.notify();
+                    s.fail(format!("Could not open {key}: {e}"), cx);
                 }
             });
         })
@@ -1305,7 +1283,7 @@ impl Store {
     /// Opens a background command's output tab, activating it, or falls back
     /// to a launch of the same id (`openTaskFromNotice` on the web).
     pub fn open_task(&mut self, id: &str, cx: &mut Context<Self>) {
-        let bash = self.async_bash.get(id).cloned().or_else(|| {
+        let bash = self.commands.read(cx).get(id).cloned().or_else(|| {
             self.threads.iter().find_map(|thread| {
                 thread
                     .read(cx)
@@ -1324,7 +1302,8 @@ impl Store {
     /// Opens a background command's output tab in its conversation's project
     /// (unless already open) and activates it.
     pub fn open_command(&mut self, bash: &AsyncBash, cx: &mut Context<Self>) {
-        self.async_bash.insert(bash.id.clone(), bash.clone());
+        self.commands
+            .update(cx, |c, cx| c.merge(std::slice::from_ref(bash), cx));
         if let Some(project_id) = self.index.read(cx).project_of(&bash.conversation_id, cx)
             && self.selected_project(cx) != Some(project_id.as_str())
         {
@@ -1465,15 +1444,8 @@ impl Store {
                 });
                 if let Some(async_bash) = loaded_bash {
                     store
-                        .async_bash
-                        .retain(|_, b| b.conversation_id != thread_id);
-                    for bash in &async_bash {
-                        store.async_bash.insert(bash.id.clone(), bash.clone());
-                    }
-                    cx.emit(StoreEvent::AsyncBashChanged {
-                        conversation_id: thread_id.clone(),
-                        async_bash,
-                    });
+                        .commands
+                        .update(cx, |c, cx| c.replace(&thread_id, &async_bash, cx));
                 }
                 if subscribe {
                     store.subscribe(cx);
@@ -1509,7 +1481,7 @@ impl Store {
         cx: &mut Context<Self>,
     ) -> bool {
         let text = text.trim().to_string();
-        if text.is_empty() || self.sending || !self.is_connected(cx) {
+        if text.is_empty() || self.send_state.read(cx).sending() || !self.is_connected(cx) {
             return false;
         }
         let (existing, draft) = match self.tabs.active() {
@@ -1530,8 +1502,7 @@ impl Store {
         if existing.is_none() && draft.is_none() {
             return false;
         }
-        self.sending = true;
-        self.error = None;
+        self.send_state.update(cx, |s, cx| s.start_sending(cx));
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             let result = async {
@@ -1594,13 +1565,13 @@ impl Store {
             .await;
             let from_draft = draft.is_some();
             let _ = this.update(cx, |s, cx| {
-                s.sending = false;
+                s.send_state.update(cx, |s, cx| s.finish_sending(cx));
                 match result {
                     Ok(conversation_id) if from_draft => {
                         cx.emit(StoreEvent::DraftSent { conversation_id })
                     }
                     Ok(_) => {}
-                    Err(e) => s.error = Some(e.to_string()),
+                    Err(e) => s.fail(e.to_string(), cx),
                 }
                 cx.notify();
             });
@@ -1619,8 +1590,7 @@ impl Store {
         cx.spawn(async move |this, cx| {
             if let Err(e) = request.await {
                 let _ = this.update(cx, |s, cx| {
-                    s.error = Some(format!("{what}: {e}"));
-                    cx.notify();
+                    s.fail(format!("{what}: {e}"), cx);
                 });
             }
         })
@@ -1684,8 +1654,7 @@ impl Store {
             let _ = this.update(cx, |s, cx| match result {
                 Ok(_) => s.project_removed(&project_id, cx),
                 Err(e) => {
-                    s.error = Some(format!("Could not remove the project: {e}"));
-                    cx.notify();
+                    s.fail(format!("Could not remove the project: {e}"), cx);
                 }
             });
         })
@@ -1705,9 +1674,15 @@ impl Store {
             self.close_conversation(&id, cx);
         }
         self.tabs.remove_project(project_id);
-        let index = self.index.read(cx);
-        self.async_bash
-            .retain(|_, bash| index.summary(&bash.conversation_id, cx).is_some());
+        let index = self.index.clone();
+        self.commands.update(cx, |commands, cx| {
+            let live: HashSet<String> = index
+                .read(cx)
+                .all_conversations(cx)
+                .map(|c| c.id.clone())
+                .collect();
+            commands.retain(|c| live.contains(&c.conversation_id), cx);
+        });
         if was_selected {
             match self.selected_project(cx).map(str::to_string) {
                 Some(id) => self.switch_project(&id, cx),
@@ -1746,8 +1721,7 @@ impl Store {
                     .await
                 {
                     let _ = this.update(cx, |s, cx| {
-                        s.error = Some(format!("Could not clean up conversations: {e}"));
-                        cx.notify();
+                        s.fail(format!("Could not clean up conversations: {e}"), cx);
                     });
                     return;
                 }
@@ -1908,7 +1882,7 @@ impl Store {
                 .await
             {
                 let _ = this.update(cx, |s, cx| {
-                    s.error = Some(e.to_string());
+                    s.fail(e.to_string(), cx);
                     s.update_thread(&stopped, cx, |t| t.stopping = false);
                     s.sync_run(&stopped, cx);
                     cx.notify();
@@ -1954,11 +1928,10 @@ impl Store {
         cx: &mut Context<Self>,
     ) -> bool {
         let text = text.trim().to_string();
-        if text.is_empty() || self.sending || !self.is_connected(cx) {
+        if text.is_empty() || self.send_state.read(cx).sending() || !self.is_connected(cx) {
             return false;
         }
-        self.sending = true;
-        self.error = None;
+        self.send_state.update(cx, |s, cx| s.start_sending(cx));
         let client = self.client.clone();
         cx.spawn(async move |this, cx| {
             let result = async {
@@ -1984,9 +1957,9 @@ impl Store {
             }
             .await;
             let _ = this.update(cx, |s, cx| {
-                s.sending = false;
+                s.send_state.update(cx, |s, cx| s.finish_sending(cx));
                 if let Err(e) = result {
-                    s.error = Some(format!("Could not send the edited message: {e}"));
+                    s.fail(format!("Could not send the edited message: {e}"), cx);
                 }
                 cx.notify();
             });
@@ -2000,7 +1973,10 @@ impl Store {
     /// otherwise the status bar offers it. Ignored while the same source is
     /// forking.
     pub fn fork(&mut self, conversation_id: String, event_id: String, cx: &mut Context<Self>) {
-        if !self.forking.insert(conversation_id.clone()) {
+        let started = self
+            .send_state
+            .update(cx, |s, cx| s.start_fork(&conversation_id, cx));
+        if !started {
             return;
         }
         let client = self.client.clone();
@@ -2013,7 +1989,8 @@ impl Store {
                 })
                 .await;
             let _ = this.update(cx, |s, cx| {
-                s.forking.remove(&conversation_id);
+                s.send_state
+                    .update(cx, |s, cx| s.finish_fork(&conversation_id, cx));
                 match result {
                     Ok(snapshot) => {
                         let id = snapshot.conversation.id.clone();
@@ -2021,10 +1998,11 @@ impl Store {
                         if s.active_conversation() == Some(conversation_id.as_str()) {
                             s.open_conversation(id, cx);
                         } else {
-                            s.show_forked(id, title, cx);
+                            s.send_state
+                                .update(cx, |s, cx| s.offer_forked(id, title, cx));
                         }
                     }
-                    Err(e) => s.error = Some(format!("Could not fork: {e}")),
+                    Err(e) => s.fail(format!("Could not fork: {e}"), cx),
                 }
                 // The new conversation's summary arrives with its
                 // `conversation.changed` notice.
@@ -2034,22 +2012,9 @@ impl Store {
         .detach();
     }
 
-    /// Offers a finished fork in the status bar for a while.
-    fn show_forked(&mut self, id: String, title: String, cx: &mut Context<Self>) {
-        self.forked = Some((id, title));
-        self.forked_clear = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(FORKED_OFFER).await;
-            let _ = this.update(cx, |s, cx| {
-                s.forked = None;
-                cx.notify();
-            });
-        }));
-    }
-
     /// Opens the fork the status bar offers.
     pub fn open_forked(&mut self, cx: &mut Context<Self>) {
-        if let Some((id, _)) = self.forked.take() {
-            self.forked_clear = None;
+        if let Some(id) = self.send_state.update(cx, |s, cx| s.take_forked(cx)) {
             self.open_conversation(id, cx);
         }
     }
@@ -2064,7 +2029,7 @@ impl Store {
                 ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting
             )
         };
-        if self.forking.contains(conversation_id)
+        if self.send_state.read(cx).is_forking(conversation_id)
             || self
                 .summary(conversation_id, cx)
                 .is_some_and(|c| active(c.status))

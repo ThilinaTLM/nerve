@@ -29,6 +29,7 @@ The tree comes from GPUI's AccessKit output: only elements with an `.id(..)` **a
 4. **Start a session**: `$D start --slot N --profile laptop`, or `--home DIR` for another dev home.
    - Size: `--profile NAME` (table below) or `--size WxH`; default 1280×800.
    - `--theme NAME` (`nerve-dark` default, `nerve-light`, `melange-dark`, `melange-light`, `graphite`, `indigo`), `--light` for `nerve-light`, `--scale 2` for HiDPI.
+   - `--no-a11y` runs as most users do, with views cached (`nerve_ui::components::cached_view`). It has no tree, only `X,Y` targets and `shot`. After changing a cached view, compare its `shot` with one from a normal session: layout or stale-content bugs in cached views show only here.
    - Parallel sessions: `--session NAME` before the command on every call (`$D --session wide tree`).
 5. **Observe:** `$D tree -i` lists interactive elements as `e12 button 'Send' [x, y, w, h] [states]`. Drop `-i` to see containers too, such as the `log 'Transcript'`. Each session has a fresh HOME, so the dock layout (`~/.config/nerve-gpui/layout.json`) starts at the defaults.
 6. **Act** on a ref from the last `tree`/`find`, a selector, or `X,Y`. Every action waits for the UI to settle before it returns.

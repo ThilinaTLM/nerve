@@ -591,8 +591,8 @@ impl Render for Composer {
         let uploading = self.editor.read(cx).uploading();
         // As on the web, Send stays solid while the editor is empty; an
         // empty prompt is simply not sent.
-        let can_send = controls.send && !store.sending && !transcribing;
-        let store_error = store.error.clone();
+        let can_send = controls.send && !store.send_state.read(cx).sending() && !transcribing;
+        let store_error = store.send_state.read(cx).error().map(str::to_string);
         let pending_kind = self
             .conversation_id()
             .and_then(|id| store.summary(id, cx))
@@ -777,10 +777,9 @@ impl Render for Composer {
                                         .size(ControlSize::Small)
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.error = None;
-                                            this.store.update(cx, |s, cx| {
-                                                s.error = None;
-                                                cx.notify();
-                                            });
+                                            let send_state = this.store.read(cx).send_state.clone();
+                                            send_state.update(cx, |s, cx| s.clear_error(cx));
+                                            cx.notify();
                                         })),
                                 ),
                         )

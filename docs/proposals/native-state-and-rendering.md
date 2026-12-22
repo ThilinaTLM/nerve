@@ -1,8 +1,33 @@
 # Native state and rendering (GPUI client)
 
-**Status:** In progress (WP1: `ConnectionState` done; WP0 still needs the in-app checks and the baseline run) · **Labels:** native, desktop-gpui, architecture, performance
+**Status:** In progress (see [Progress](#progress)) · **Labels:** native, desktop-gpui, architecture, performance
 
 > Restructures how the GPUI client (`packages/desktop-gpui`) holds state and decides what to re-render, so cost follows what changed on screen instead of everything that happened. It splits the one `Store` entity into models that change independently, gives each screen region a cached view that observes only its own models, turns transcript rows into cached views, and moves layout work out of `render()`. It also sets the rules new code follows and the tests that keep them. Nothing here changes the daemon, the protocol or the database.
+
+## Progress
+
+- **WP0:** done, except the cost of measuring real transcript rows (below).
+- **WP1:** `ConnectionState`, `ProjectIndex`, `ConversationList`, `SendState` and `BackgroundCommands` are their own models. Left: `Tabs`, the `Thread` split, and the rename to `Hub`. Until then `Store` observes `ProjectIndex`, `ConversationList` and `SendState` and notifies for them, because most views still observe the whole `Store`.
+- **WP2:** the side panels, the status bar, the launchpad and, for now, the whole transcript are cached. Left: views that observe only their models, the tab strip and title bar as views, and the composer's parts.
+- **WP3:** not started. It has an open question; see [Open question: transcript rows](#open-question-transcript-rows).
+
+Measured on slot 3 in Xvfb with the profiling build and accessibility off, first two minutes of the load scenario. The runs differ because the model does; compare the per-draw figures. "Before" already has the first WP1 steps and had accessibility on:
+
+| Per draw                                                                       | Before caching  | Now             |
+| ------------------------------------------------------------------------------ | --------------- | --------------- |
+| Side panels and status bar, renders                                            | 1.01            | ≤ 0.05          |
+| Median draw                                                                    | 2.37 ms         | 1.66 ms         |
+| Typing: median draw (before: panels cached, transcript not; accessibility off) | 2.33 ms         | 1.20 ms         |
+| Idle window                                                                    | 2 draws in 20 s | 0 draws in 25 s |
+
+### Open question: transcript rows
+
+Two facts found while preparing WP3 weaken the case for cached rows:
+
+- **Selection depends on painting.** Each selectable text registers with `selection::Host` while it paints, and `PointerLayer` clears the registrations every frame. A replayed row would not register, so it could not be selected. Registrations would have to be kept per row, with the row's index and bounds updated when rows move.
+- **Following the tail moves every visible row** each time the streaming text gains a line, and a moved row renders again. Cached rows then save work only on the frames between line breaks and for animations inside one row.
+
+The transcript is therefore cached as one region: work outside it (typing, composer, chips) no longer rebuilds rows. Decide on cached rows by measuring a streaming answer in a long conversation; while the region is cached, rows inside it are not isolated (rule 7).
 
 ## Problem
 
@@ -27,7 +52,7 @@ These are the mechanics the design relies on, read from the `gpui` 0.3.0 source 
 1. **`cx.notify()` invalidates one entity.** `App::notify` (`app.rs`, `fn notify`) marks the entity dirty in each window that read it during its last draw, and that window draws again. Windows track the entities their views read (`detect_accessed_entities`), so notifying a model that any view read is enough to cause a draw.
 2. **Every draw renders the root view, and an uncached child renders whenever its parent does.** `request_layout_view` (`view.rs`) calls `render` unless the element is cached. A view embedded with `.child(entity)` re-renders on every draw of its parent, whether or not it changed.
 3. **A cached view is replayed until it is notified itself.** `Entity::cached(style)` / `AnyView::cached(style)` reuse the previous frame's prepaint and paint unless the view's own entity is in `dirty_views`, the bounds, content mask, text style or opacity changed, or `Window::refresh` ran (`view.rs`, `prepaint_view`). Notifying a model a cached view reads does not invalidate that view; it must observe the model and notify itself.
-4. **A cached view is laid out from its style, not measured from its contents.** It needs a definite size from the style it is given.
+4. **A cached view is laid out from its style, not measured from its contents.** It needs a definite size from the style it is given. Its root element is not stretched either: a root without `size_full` shrinks to its content.
 5. **A cached view does not see globals change.** Only its own notify, its bounds, content mask, text style or opacity invalidate it. A change to a global that affects appearance (theme, reduced motion, icon caches) must call `cx.refresh_windows()`, which bypasses every cache. `nerve_ui::theme::set_theme` already does.
 6. **`window.request_animation_frame()` notifies the view that is rendering** (`window.rs`), so an animation re-renders that view and, by rule 2, every uncached view under it.
 7. **Cached views do not isolate each other when nested.** Notifying a view marks its ancestors dirty too (`window.rs`, `mark_view_dirty`), and a cached view that misses renders its whole subtree with `refreshing` set, which bypasses every cache inside it. Only cached views whose ancestors are all uncached are isolated from each other.
@@ -252,7 +277,7 @@ Measured with the perf scenario on the `profiling` build, on the development mac
 
 ## Measuring
 
-- **Tooling:** `.nerve/skills/gpui-qa/performance.md`. Build with `cargo build --profile profiling -p nerve-app --features perf` (in `packages/desktop-gpui`), or run `pnpm gpui:dev --slot 3 --perf`, which prints the trace path. Summarize with `python3 .nerve/skills/gpui-qa/scripts/uidriver.py perf report --file <trace> [--from S --to S] [--timeline S]`. For render-count checks without a window, use the WP0 tests.
+- **Tooling:** `.nerve/skills/gpui-qa/performance.md`. Start QA sessions with `--no-a11y`, or views are not cached. Build with `cargo build --profile profiling -p nerve-app --features perf` (in `packages/desktop-gpui`), or run `pnpm gpui:dev --slot 3 --perf`, which prints the trace path. Summarize with `python3 .nerve/skills/gpui-qa/scripts/uidriver.py perf report --file <trace> [--from S --to S] [--timeline S]`. For render-count checks without a window, use the WP0 tests.
 - **Baseline trace:** `packages/desktop-gpui/target/ui-driver/perf/slot-3-20261221T072813.jsonl`. The busy window is seconds 45–395 (`--from 45 --to 395`), and the table frame is at about 390 s. Copy it to `.nerve/tmp/` before running `cargo clean`.
 - **Load scenario:** `.nerve/tmp/perf-load/` (gitignored, local to this machine). `run.sh` creates a conversation in the TestApp project on slot 3 and submits `prompt.md` (3 sub-agents and 2 background commands), and `conv.mts` makes conversations-channel calls to a slot's daemon. Remove `~/Projects/TestApp/perf-load` before each run, keep the slot's default model (Hy4 Flash), and open the new conversation in the window. WP5 moves the scenario into the gpui-qa skill.
 - **Slots:** use slot 3 for runs. Slot 1 hosts the agent session, so never restart its daemon. Start a slot's daemon with `pnpm dev --slot 3` or `pnpm gpui:dev --slot 3`. Running `workbench-server/dist/main.js` directly from an agent session inherits `NERVE_LINUX_DELEGATED_CGROUP` and sets up inside the live daemon's scope; if you must, unset it and `NERVE_CGROUP_ROOT` first.
