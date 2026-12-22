@@ -407,12 +407,39 @@ void test(
   async () => {
     const controller = new AbortController();
     const { code, fake } = open({ signal: controller.signal });
-    fake.ctx.artifacts.freshName = () => new Promise(() => {});
+    const inFlight = new Promise<void>((resolve) => {
+      fake.ctx.artifacts.freshName = () => {
+        resolve();
+        return new Promise(() => {});
+      };
+    });
     try {
       const pending = code.run(method("slow"), { label: "x" }, call("slow"));
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await inFlight;
       controller.abort(new Error("stop"));
       await assert.rejects(pending, /stop/);
+    } finally {
+      await code.dispose();
+    }
+  },
+);
+
+void test(
+  "aborting while the runtime still opens keeps the invocation from starting",
+  { skip: !available, timeout: 20_000 },
+  async () => {
+    const controller = new AbortController();
+    const { code, fake } = open({ signal: controller.signal });
+    let started = false;
+    fake.ctx.artifacts.freshName = () => {
+      started = true;
+      return new Promise(() => {});
+    };
+    try {
+      const pending = code.run(method("slow"), { label: "x" }, call("slow"));
+      controller.abort(new Error("stop"));
+      await assert.rejects(pending, /stop/);
+      assert.equal(started, false);
     } finally {
       await code.dispose();
     }
