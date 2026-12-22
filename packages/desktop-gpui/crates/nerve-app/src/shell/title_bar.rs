@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, Corners, Decorations, Entity, Focusable,
+    AnyElement, App, AppContext, ClickEvent, Context, Decorations, Entity, Focusable,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, PathPromptOptions,
     Pixels, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, WindowButton,
     WindowButtonLayout, WindowControlArea, div, px, rems, svg,
@@ -20,6 +20,7 @@ use gpui::{
 use nerve_ui::components::{Picker, PickerEvent, PickerGlyph, PickerItem, PickerSection};
 use nerve_ui::prelude::*;
 use nerve_ui::style::TITLE_BAR_HEIGHT;
+use nerve_ui::window_frame::FrameGeometry;
 
 use super::workspace::{MenuKind, Workspace};
 use crate::activity::Indicator;
@@ -257,12 +258,8 @@ impl Workspace {
     }
 
     /// The top strip; its top corners follow the window frame's.
-    pub(super) fn title_bar(
-        &self,
-        corners: Corners<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn title_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let corners = FrameGeometry::of(window).content_radius();
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
         let items = store.index.read(cx).items(cx);
@@ -356,6 +353,7 @@ impl Workspace {
 
         h_flex()
             .id("title-bar")
+            .w_full()
             .flex_none()
             .h(TITLE_BAR_HEIGHT)
             .pl(traffic_light_room(window).unwrap_or(rems(0.5).into()))

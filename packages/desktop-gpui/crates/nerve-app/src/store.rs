@@ -1021,9 +1021,7 @@ impl Store {
         section: PreviewSection,
         cx: &mut Context<Self>,
     ) -> bool {
-        let changed = self.update_tabs(cx, |tabs| tabs.set_request_preview_section(id, section));
-
-        changed
+        self.update_tabs(cx, |tabs| tabs.set_request_preview_section(id, section))
     }
 
     /// Opens a Mermaid diagram in a tab of the current project, or activates

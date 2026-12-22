@@ -76,6 +76,7 @@ use crate::composer::mentions::{MentionKind, recognize_mentions};
 use crate::composer::state::{ComposerState, Target};
 use crate::launches::projection::definition_label;
 use crate::store::Store;
+pub use dictation::ToolbarState;
 
 actions!(prompt_editor, [ToggleDictation]);
 

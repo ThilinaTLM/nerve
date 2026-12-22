@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use futures::channel::mpsc::{UnboundedSender, unbounded};
-use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+use gpui::{AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext};
 use nerve_client::contracts::ConversationLiveNotice;
 use nerve_client::{Client, ClientEvent, DaemonTarget};
 use nerve_ui::{Theme, ThemeId};
@@ -153,6 +153,36 @@ fn a_sub_agent_change_renders_only_the_centre(cx: &mut TestAppContext) {
     assert!(renders.is_empty(), "{renders:?}");
 }
 
+#[gpui::test]
+fn a_keystroke_renders_only_the_editor(cx: &mut TestAppContext) {
+    let mut harness = Harness::open(cx);
+    let (store, composer) = harness
+        .workspace
+        .read_with(harness.cx, |w, _| (w.store.clone(), w.composer.clone()));
+    store.update(harness.cx, |s, cx| {
+        s.select_project("proj_1".into(), cx);
+        s.new_draft(None, cx);
+    });
+    harness.settle();
+    harness.cx.update(|window, cx| {
+        let focus = composer.focus_handle(cx);
+        window.focus(&focus, cx);
+    });
+    // The first text marks the draft's tab, and the draw after a change of
+    // the composer's other parts fills their caches.
+    harness.cx.simulate_input("a");
+    harness.settle();
+    harness.cx.simulate_input("b");
+    harness.settle();
+    harness.cx.simulate_input("c");
+    let renders = harness.settle();
+    for view in renders.keys() {
+        let expected = ["PromptEditor", "TextArea", "Composer", "Workspace"];
+        assert!(expected.contains(view), "{view}: {renders:?}");
+    }
+    assert!(renders.contains_key("PromptEditor"), "{renders:?}");
+}
+
 /// Anything outside the panels that draws (a transcript, an animation, the
 /// composer) redraws the window but not the panels.
 #[gpui::test]
@@ -165,6 +195,6 @@ fn a_redraw_elsewhere_leaves_the_panels_alone(cx: &mut TestAppContext) {
     let renders = harness.settle();
     assert_eq!(
         renders,
-        BTreeMap::from([("Notifications", 1), ("Workspace", 1)])
+        BTreeMap::from([("Notifications", 1), ("TitleBar", 1), ("Workspace", 1)])
     );
 }

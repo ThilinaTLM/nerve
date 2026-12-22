@@ -18,6 +18,7 @@ use nerve_ui::components::{
 use nerve_ui::prelude::*;
 use nerve_ui::style::{
     DEFAULT_REM_SIZE, FONT_SANS, MAX_REM_SIZE, MIN_REM_SIZE, STATUS_BAR_HEIGHT, TAB_BAR_HEIGHT,
+    TITLE_BAR_HEIGHT,
 };
 use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 
@@ -161,6 +162,8 @@ pub struct Workspace {
     pub(super) project_query: String,
     pub(super) notifications: Entity<Notifications>,
     status_bar: Entity<StatusBar>,
+    title_bar: Entity<Region<Self>>,
+    tab_strip: Entity<Region<Self>>,
 }
 
 impl Workspace {
@@ -302,6 +305,8 @@ impl Workspace {
             project_query: String::new(),
             notifications,
             status_bar,
+            title_bar: Region::new("TitleBar", Self::title_bar, cx),
+            tab_strip: Region::new("TabStrip", Self::tab_bar, cx),
         };
         this.watch_links(cx);
         this
@@ -1092,7 +1097,7 @@ impl Workspace {
 
     // ---------- centre ----------
 
-    fn tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn tab_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
         let store = self.store.read(cx);
         let active = store.tabs(cx).active().cloned();
@@ -1295,6 +1300,12 @@ impl Workspace {
             *self.revealed_tab.borrow_mut() = active.clone();
         }
         let max = self.tab_scroll.max_offset().x;
+        // Known once this draw is laid out: the arrows depend on it.
+        cx.on_next_frame(window, move |this, _, cx| {
+            if this.tab_scroll.max_offset().x != max {
+                this.tab_strip.update(cx, |_, cx| cx.notify());
+            }
+        });
         let offset = self.tab_scroll.offset().x;
         let overflowing = max > px(0.);
         let mut strip = h_flex()
@@ -1305,7 +1316,9 @@ impl Workspace {
             .items_stretch()
             .overflow_x_scroll()
             .track_scroll(&self.tab_scroll)
-            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()));
+            .on_scroll(
+                cx.listener(|this, _, _, cx| this.tab_strip.update(cx, |_, cx| cx.notify())),
+            );
         for (ix, tab) in tabs.into_iter().enumerate() {
             let selected = active.as_ref() == Some(&tab.key);
             strip = strip.child(self.centre_tab(ix, tab, selected, cx));
@@ -1365,6 +1378,7 @@ impl Workspace {
             };
         h_flex()
             .id("tab-bar")
+            .w_full()
             .role(Role::TabList)
             .aria_label("Open conversations")
             .flex_none()
@@ -1395,6 +1409,7 @@ impl Workspace {
                     window.dispatch_action(Box::new(NewConversation), cx)
                 }),
             ))
+            .into_any_element()
     }
 
     fn centre_tab(
@@ -1690,7 +1705,14 @@ impl Workspace {
                 .flex_1()
                 .min_h_0()
                 .bg(c.surface.editor)
-                .child(self.tab_bar(cx))
+                .child(cached_view(
+                    self.tab_strip.clone(),
+                    StyleRefinement::default()
+                        .w_full()
+                        .h(TAB_BAR_HEIGHT)
+                        .flex_none(),
+                    window,
+                ))
                 .child(content)
                 .when(show_composer, |el| el.child(self.composer.clone())),
         )
@@ -2013,7 +2035,14 @@ impl Render for Workspace {
                 this.layout.save(cx);
                 cx.notify();
             }))
-            .child(self.title_bar(corners, window, cx));
+            .child(cached_view(
+                self.title_bar.clone(),
+                StyleRefinement::default()
+                    .w_full()
+                    .h(TITLE_BAR_HEIGHT)
+                    .flex_none(),
+                window,
+            ));
         let root = if startup {
             root.child(backend_status(&self.store, &health, Placement::Startup, cx))
         } else {

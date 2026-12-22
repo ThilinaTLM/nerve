@@ -16,9 +16,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, PathPromptOptions, Render, StatefulInteractiveElement,
-    Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, px, rems,
+    AnyElement, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div,
+    prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
@@ -33,10 +34,11 @@ use crate::agent_view::ComposerControls;
 use crate::composer::completion::{SlashCommand, parse_slash, slash_rows};
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
+use crate::model::assign;
 use crate::project_index::ConversationsChanged;
 use crate::store::{Store, StoreEvent};
 use crate::tabs::{PreviewSection, TabKey};
-use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent};
+use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent, ToolbarState};
 use crate::views::transcript::LatestLink;
 
 /// The floating panel that is open, if any.
@@ -82,6 +84,10 @@ pub struct Composer {
     preview_busy: Option<PreviewSection>,
     /// Bumped when the target changes, so a late preview result is ignored.
     preview_generation: u64,
+    editor_state: ToolbarState,
+    header_fit: FitHeight,
+    editor_fit: FitHeight,
+    toolbar_fit: FitHeight,
     /// Observes the conversation on screen and its lead.
     observed: Vec<Subscription>,
     _subscriptions: Vec<Subscription>,
@@ -133,7 +139,12 @@ impl Composer {
         let mut subscriptions = vec![
             cx.subscribe(&editor, Self::on_editor_event),
             // Voice and upload state show in the toolbar.
-            cx.observe(&editor, |_, _, cx| cx.notify()),
+            cx.observe(&editor, |this, editor, cx| {
+                let toolbar = editor.read(cx).toolbar_state(cx);
+                if assign(&mut this.editor_state, toolbar) {
+                    cx.notify();
+                }
+            }),
             cx.observe(&store.read(cx).open.clone(), |this, _, cx| {
                 this.sync_target(cx)
             }),
@@ -169,6 +180,9 @@ impl Composer {
             }),
         ];
         subscriptions.extend(pickers.subscribe(window, cx));
+        let header = Region::new("ComposerHeader", Self::header_region, cx);
+        let toolbar = Region::new("ComposerToolbar", Self::render_toolbar, cx);
+        let editor_fit = FitHeight::new(&editor, cx);
         let mut this = Self {
             store,
             state,
@@ -189,6 +203,10 @@ impl Composer {
             session_copied_generation: 0,
             preview_busy: None,
             preview_generation: 0,
+            editor_state: ToolbarState::default(),
+            header_fit: FitHeight::new(&header, cx),
+            editor_fit,
+            toolbar_fit: FitHeight::new(&toolbar, cx),
             observed: Vec::new(),
             _subscriptions: subscriptions,
         };
@@ -354,7 +372,6 @@ impl Composer {
                             .update(cx, |s, cx| s.set_draft_has_text(id, has_text, cx));
                     }
                 }
-                cx.notify();
             }
             PromptEditorEvent::Slash(command) => self.run_slash(command.clone(), cx),
             PromptEditorEvent::Error(text) => {
@@ -607,13 +624,11 @@ impl Focusable for Composer {
     }
 }
 
-impl Render for Composer {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        nerve_ui::perf_rendered!();
-        let c = cx.theme().colors.clone();
+impl Composer {
+    /// The attach button, the pickers, the context badge and the send cluster.
+    fn render_toolbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let store = self.store.read(cx);
         let busy = store.is_busy(cx);
-        let connected = store.is_connected(cx);
         // Also while the conversation waits on sub-agents or background
         // commands, as on the web.
         let stoppable = self.conversation_id().is_some() && store.has_stoppable_work(cx);
@@ -623,41 +638,12 @@ impl Render for Composer {
             .is_some_and(|t| t.read(cx).stopping);
         let can_edit = self.can_edit(cx);
         let controls = self.controls(cx);
-        let viewing_agent = self.store.read(cx).viewing_agent(cx).is_some();
         let recording = self.editor.read(cx).is_recording();
         let transcribing = self.editor.read(cx).is_transcribing();
         let uploading = self.editor.read(cx).uploading();
         // As on the web, Send stays solid while the editor is empty; an
         // empty prompt is simply not sent.
         let can_send = controls.send && !store.send_state.read(cx).sending() && !transcribing;
-        let store_error = store.send_state.read(cx).error().map(str::to_string);
-        let pending_kind = self
-            .conversation_id()
-            .and_then(|id| store.summary(id, cx))
-            .and_then(|s| s.pending_input.as_ref())
-            .map(|p| p.kind.to_string());
-        let planning = self
-            .target
-            .as_ref()
-            .and_then(|t| self.state.read(cx).view(t))
-            .and_then(|v| v.profile.as_deref())
-            == Some("planning");
-        let placeholder = self.placeholder(cx);
-        self.editor.update(cx, |editor, cx| {
-            editor.set_placeholder(placeholder, cx);
-            editor.set_disabled(!controls.editor && connected, cx);
-        });
-
-        // The card's edge says who the composer waits for.
-        let edge = match pending_kind.as_deref() {
-            Some("approval") | Some("plan_review") => c.warning.border,
-            Some(_) => c.info.border,
-            None if self.edit.is_some() => c.info.fg,
-            None if planning => c.info.fg,
-            // No focus ring: the caret shows where typing goes.
-            None => c.border.default,
-        };
-        let error = self.error.clone().or(store_error);
         let send_label = if self.edit.is_some() {
             "Send edited message"
         } else if recording {
@@ -668,15 +654,9 @@ impl Render for Composer {
             "Send prompt"
         };
 
-        let divider = || {
-            div()
-                .flex_none()
-                .mx_0p5()
-                .h(rems(1.))
-                .w(px(1.))
-                .bg(c.border.default)
-        };
-        let toolbar = h_flex()
+        let line = cx.theme().colors.border.default;
+        let divider = || div().flex_none().mx_0p5().h(rems(1.)).w(px(1.)).bg(line);
+        h_flex()
             .w_full()
             .gap_0p5()
             .px_1p5()
@@ -734,9 +714,54 @@ impl Render for Composer {
                     .icon_size(IconSize::Large)
                     .disabled(!can_send)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.send(cx))),
-            );
+            )
+            .into_any_element()
+    }
 
-        let header = self.render_header(controls.suggestions, window, cx);
+    fn header_region(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let suggestions = self.controls(cx).suggestions;
+        self.render_header(suggestions, window, cx)
+    }
+}
+
+/// Lays out its parts, which are cached: it renders on every draw of the
+/// window, for each streamed line and keystroke.
+impl Render for Composer {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
+        let c = cx.theme().colors.clone();
+        let store = self.store.read(cx);
+        let connected = store.is_connected(cx);
+        let controls = self.controls(cx);
+        let viewing_agent = store.viewing_agent(cx).is_some();
+        let store_error = store.send_state.read(cx).error().map(str::to_string);
+        let pending_kind = self
+            .conversation_id()
+            .and_then(|id| store.summary(id, cx))
+            .and_then(|s| s.pending_input.as_ref())
+            .map(|p| p.kind.to_string());
+        let planning = self
+            .target
+            .as_ref()
+            .and_then(|t| self.state.read(cx).view(t))
+            .and_then(|v| v.profile.as_deref())
+            == Some("planning");
+        let placeholder = self.placeholder(cx);
+        self.editor.update(cx, |editor, cx| {
+            editor.set_placeholder(placeholder, cx);
+            editor.set_disabled(!controls.editor && connected, cx);
+        });
+
+        // The card's edge says who the composer waits for.
+        let edge = match pending_kind.as_deref() {
+            Some("approval") | Some("plan_review") => c.warning.border,
+            Some(_) => c.info.border,
+            None if self.edit.is_some() => c.info.fg,
+            None if planning => c.info.fg,
+            // No focus ring: the caret shows where typing goes.
+            None => c.border.default,
+        };
+        let error = self.error.clone().or(store_error);
         let surface = PromptEditor::with_drops(v_flex().id("composer-surface"), &self.editor, cx)
             .w_full()
             .rounded_lg()
@@ -752,7 +777,7 @@ impl Render for Composer {
                     .child(
                         div()
                             .when(viewing_agent, |el| el.opacity(0.5))
-                            .child(self.editor.clone()),
+                            .child(self.editor_fit.element(window)),
                     )
                     .when(viewing_agent, |el| {
                         // The web's editor overlay: the way back, centred.
@@ -773,7 +798,7 @@ impl Render for Composer {
                         )
                     }),
             )
-            .child(toolbar);
+            .child(self.toolbar_fit.element(window));
 
         // The web's composer: `padding-block: 0.65rem` and a 0.55rem gap
         // between the header row (empty or not) and the card. With the
@@ -826,7 +851,7 @@ impl Render for Composer {
                         v_flex()
                             .w_full()
                             .gap(rems(0.55))
-                            .child(header)
+                            .child(self.header_fit.element(window))
                             .child(surface),
                     ),
             )

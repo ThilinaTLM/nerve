@@ -19,6 +19,7 @@ mod picker;
 mod popover;
 mod progress_ring;
 mod radio_group;
+mod region;
 mod scrollbar;
 mod search_field;
 mod segmented_control;
@@ -60,6 +61,7 @@ pub use picker::{
 pub use popover::{Popover, PopoverPlacement};
 pub use progress_ring::ProgressRing;
 pub use radio_group::{RadioGroup, RadioOption};
+pub use region::{FitHeight, Region};
 pub use scrollbar::{ScrollAxis, ScrollableHandle, Scrollbar, ScrollbarExt};
 pub use search_field::SearchField;
 pub use segmented_control::{SegmentOption, SegmentedControl};

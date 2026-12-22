@@ -29,6 +29,9 @@ macro_rules! perf_rendered {
     () => {
         $crate::perf::rendered(::std::any::type_name::<Self>())
     };
+    ($name:expr) => {
+        $crate::perf::rendered($name)
+    };
 }
 
 /// Counts one render of the enclosing view (`Self`); call it first in
@@ -38,6 +41,7 @@ macro_rules! perf_rendered {
 #[macro_export]
 macro_rules! perf_rendered {
     () => {};
+    ($name:expr) => {};
 }
 
 /// Counts one occurrence of a named event (`&str`), reported per flush.
