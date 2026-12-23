@@ -71,7 +71,7 @@ impl ProvidersPage {
         };
         let chooser = cx.new(|cx| {
             Picker::new("provider-choices", PickerMode::Single, window, cx)
-                .searchable("Search providers…", window, cx)
+                .searchable("Search providers", window, cx)
                 .width(rems(24.))
                 .max_list_height(rems(18.))
         });

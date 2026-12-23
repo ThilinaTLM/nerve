@@ -48,6 +48,11 @@ pub fn run(origin: String, webgpu: bool) {
         });
 }
 
+thread_local! {
+    /// Set once the page is on its way out, see [`reload`].
+    static LEAVING: Cell<bool> = const { Cell::new(false) };
+}
+
 const SERVER_KEY: &str = "nerve.server";
 const CREDENTIAL_PREFIX: &str = "nerve.credential ";
 
@@ -86,6 +91,11 @@ fn follow_history(cx: &mut App) {
     let at = Rc::new(Cell::new(0));
     let seen = at.clone();
     phone::watch_depth(move || {
+        // The menu that asked for another page closes now. Going back for it
+        // would undo that.
+        if LEAVING.get() {
+            return;
+        }
         let depth = phone::depth();
         for next in seen.get() + 1..=depth {
             let _ = history.push_state(&entry(next), "");
@@ -119,18 +129,16 @@ fn follow_history(cx: &mut App) {
 /// its own, so Back returns to the app. Its state tells `nerve-web/boot.js`
 /// that the app opened it, which a link to `#connect` cannot claim.
 pub fn change_server(cx: &mut App) {
-    LocalStorage::flush_now(cx);
-    if let Some(window) = web_sys::window() {
-        if let Ok(history) = window.history() {
-            let _ = history.push_state_with_url(&"connect".into(), "", Some("#connect"));
-        }
-        let _ = window.location().reload();
+    if let Some(history) = web_sys::window().and_then(|w| w.history().ok()) {
+        let _ = history.push_state_with_url(&"connect".into(), "", Some("#connect"));
     }
+    reload(cx);
 }
 
 /// Loads the page again, with the client the web server has now.
 pub fn reload(cx: &mut App) {
     LocalStorage::flush_now(cx);
+    LEAVING.set(true);
     if let Some(window) = web_sys::window() {
         let _ = window.location().reload();
     }

@@ -93,3 +93,21 @@ fn folders_that_hold_projects_are_places() {
         expected.map(|(label, projects)| (label.to_string(), projects))
     );
 }
+
+#[test]
+fn the_list_is_grouped_by_what_a_folder_is_until_one_searches() {
+    use Item::{Folder, Group};
+    assert_eq!(
+        items(&rows(&[project("w", "/home/me/work")]), ""),
+        [
+            Group("Git repositories", 1),
+            Folder(1),
+            Group("Folders", 1),
+            Folder(0),
+            Group("Already in Nerve", 1),
+            Folder(2),
+        ]
+    );
+    assert_eq!(items(&rows(&[]), "work"), [Folder(2), Folder(0)]);
+    assert_eq!(items(&rows(&[])[..1], ""), [Folder(0)]);
+}

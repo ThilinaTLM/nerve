@@ -287,7 +287,7 @@ impl CustomProviderDialog {
         };
         let kinds = cx.new(|cx| {
             Picker::new("custom-provider-api", PickerMode::Single, window, cx)
-                .searchable("Search provider APIs…", window, cx)
+                .searchable("Search provider APIs", window, cx)
                 .width(rems(24.))
                 .max_list_height(rems(18.))
         });

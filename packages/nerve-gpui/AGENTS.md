@@ -15,6 +15,7 @@ Rust client on `gpui`. Cost must follow what changed on screen, so state is spli
 - The root element of a cached view needs `size_full` (or `w_full` in `FitHeight`), because it is not stretched and otherwise shrinks to its content.
 - `Workspace`, `Composer` and other containers of cached views render on every draw. Keep them to layout.
 - `render` builds elements from ready data. Parse, measure, sort and filter when the data changes, and keep the result with its key.
+- Labels of actions (buttons, menu entries) never end with an ellipsis, also when a dialog follows: "Add server". Only text about something in progress does: "Loading…".
 - A global that changes appearance calls `cx.refresh_windows()` when it changes, because cached views do not observe globals.
 
 **Browser build**

@@ -643,7 +643,7 @@ impl GitPanel {
             })
             .icon(IconName::Archive)
             .disabled(busy),
-            MenuEntry::item("Discard all\u{2026}", move |window, cx| {
+            MenuEntry::item("Discard all", move |window, cx| {
                 let _ = discard.update(cx, |p, cx| {
                     let keys = rows::files_of(&p.phone.rows, group);
                     p.request(Op::Discard, keys, window, cx)

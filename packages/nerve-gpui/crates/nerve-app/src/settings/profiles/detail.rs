@@ -316,7 +316,7 @@ impl ProfilesPage {
         if row.origin != Origin::Builtin {
             let (page, item) = (cx.weak_entity(), row.id());
             actions = actions.child(
-                small(("profile-repair", ix), "Repair…")
+                small(("profile-repair", ix), "Repair")
                     .disabled(self.busy)
                     .on_click(move |_, window, cx| {
                         let _ = page.update(cx, |this, cx| this.repair(&item, window, cx));

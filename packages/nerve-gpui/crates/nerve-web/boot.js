@@ -493,6 +493,40 @@ function createChooser({ last, opened, onChosen }) {
   };
 }
 
+/** Offers to reload once the web server has another build than this page runs.
+ * An installed app can stay open for weeks and has no reload control. The
+ * build's directory is named after its contents (`scripts/build-web.ts`). */
+function watchForUpdates() {
+  const build = (text) => /([0-9a-f]{16})\/boot\.js/.exec(text)?.[1];
+  const running = build(import.meta.url);
+  if (!running) return;
+  const EVERY_MS = 30 * 60_000;
+  const notice = element("update");
+  let checked = Date.now();
+  let declined;
+  async function check() {
+    if (document.hidden || Date.now() - checked < 60_000) return;
+    checked = Date.now();
+    try {
+      const response = await fetch("./", { cache: "no-store" });
+      const latest = response.ok ? build(await response.text()) : undefined;
+      if (!latest || latest === declined) return;
+      notice.dataset.build = latest;
+      notice.hidden = latest === running;
+    } catch {
+      // Offline, or the web server is stopped: the next check may work.
+    }
+  }
+  element("update-reload").addEventListener("click", () => location.reload());
+  element("update-later").addEventListener("click", () => {
+    declined = notice.dataset.build;
+    notice.hidden = true;
+  });
+  document.addEventListener("visibilitychange", check);
+  addEventListener("online", check);
+  setInterval(check, EVERY_MS);
+}
+
 /** The server to use: the last one, unless the address asks for another. */
 function chooseServer() {
   const stored = localStorage.getItem(SERVER);
@@ -523,6 +557,7 @@ try {
   // (`surface.chrome`).
   document.querySelector("meta[name=theme-color]").content = "#221d14";
   start(server, webgpu);
+  watchForUpdates();
 } catch (error) {
   console.error(error);
   showStopped(`Nerve could not start: ${error.message ?? error}`);

@@ -85,7 +85,7 @@ impl ModelDialog {
         });
         let providers = cx.new(|cx| {
             Picker::new("model-provider", PickerMode::Single, window, cx)
-                .searchable("Search providers…", window, cx)
+                .searchable("Search providers", window, cx)
                 .width(rems(24.))
                 .max_list_height(rems(18.))
         });

@@ -213,9 +213,13 @@ impl RenderOnce for Popover {
             let on_scrim = self.on_dismiss.clone();
             let surface = div()
                 .track_focus(&focus)
-                .when(!phone, |el| el.elevation(Elevation::Elevated, cx))
-                .overflow_hidden()
-                .occlude()
+                // A sheet draws, clips and scrolls its content itself; these
+                // would keep it from scrolling.
+                .when(!phone, |el| {
+                    el.elevation(Elevation::Elevated, cx)
+                        .overflow_hidden()
+                        .occlude()
+                })
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down_out(move |event, window, cx| {
                     // A sheet closes by its scrim.

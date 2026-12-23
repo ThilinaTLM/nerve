@@ -7,7 +7,6 @@ use gpui::SharedString;
 use nerve_client::contracts::{
     FilesystemDirectoriesListResult, FilesystemLocationsGetResult, Project,
 };
-use nerve_ui::prelude::*;
 
 use super::path::{child_towards, parent};
 use crate::projects::{folder_name, project_key, tilde_path};
@@ -81,7 +80,7 @@ fn language(signal: &str) -> Option<&'static str> {
 }
 
 /// The rows whose name contains `query`, those that start with it first.
-pub fn matching(rows: &[FolderRow], query: &str) -> Vec<usize> {
+fn matching(rows: &[FolderRow], query: &str) -> Vec<usize> {
     let query = query.trim().to_lowercase();
     let mut found: Vec<(bool, usize)> = rows
         .iter()
@@ -95,12 +94,52 @@ pub fn matching(rows: &[FolderRow], query: &str) -> Vec<usize> {
     found.into_iter().map(|(_, ix)| ix).collect()
 }
 
+/// A line of the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Item {
+    /// What the folders below it are, and how many.
+    Group(&'static str, usize),
+    /// A place in the rows.
+    Folder(usize),
+}
+
+/// The list for `query`: grouped by what a folder is, or the best match first
+/// while searching.
+pub fn items(rows: &[FolderRow], query: &str) -> Vec<Item> {
+    let found = matching(rows, query);
+    if !query.trim().is_empty() {
+        return found.into_iter().map(Item::Folder).collect();
+    }
+    // What can still be added comes before what is there already.
+    let group = |row: &FolderRow| match row {
+        row if row.project.is_some() => 2,
+        row if row.git => 0,
+        _ => 1,
+    };
+    let mut groups: [Vec<usize>; 3] = Default::default();
+    for ix in found {
+        groups[group(&rows[ix])].push(ix);
+    }
+    // Nothing to tell apart.
+    let plain = groups[0].is_empty() && groups[2].is_empty();
+    let mut items = Vec::new();
+    for (title, rows) in ["Git repositories", "Folders", "Already in Nerve"]
+        .into_iter()
+        .zip(groups)
+    {
+        if !plain && !rows.is_empty() {
+            items.push(Item::Group(title, rows.len()));
+        }
+        items.extend(rows.into_iter().map(Item::Folder));
+    }
+    items
+}
+
 /// A folder to start from.
 #[derive(Clone, Debug)]
 pub struct Place {
     pub label: SharedString,
     pub path: String,
-    pub icon: IconName,
     /// It is offered because projects are in it.
     pub projects: bool,
 }
@@ -113,13 +152,6 @@ pub fn places(found: Option<&FilesystemLocationsGetResult>, projects: &[Project]
         all.push(Place {
             label: place.label.clone().into(),
             path: place.path.clone(),
-            icon: match place.id.to_string().as_str() {
-                "home" => IconName::House,
-                "desktop" => IconName::Monitor,
-                "documents" => IconName::FileText,
-                "downloads" => IconName::Download,
-                _ => IconName::FolderTree,
-            },
             projects: false,
         });
     }
@@ -148,7 +180,6 @@ pub fn places(found: Option<&FilesystemLocationsGetResult>, projects: &[Project]
                 name.to_string().into()
             },
             path: folder.clone(),
-            icon: IconName::FolderTree,
             projects: true,
         });
     }
@@ -159,10 +190,6 @@ pub fn places(found: Option<&FilesystemLocationsGetResult>, projects: &[Project]
         all.push(Place {
             label: location.label.clone().into(),
             path: location.path.clone(),
-            icon: match location.kind.to_string().as_str() {
-                "network" => IconName::Server,
-                _ => IconName::HardDrive,
-            },
             projects: false,
         });
     }

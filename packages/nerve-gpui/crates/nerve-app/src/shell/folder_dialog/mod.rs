@@ -3,8 +3,8 @@
 //! this one browses the server's folders.
 //!
 //! There is one rule: the main button opens the folder being shown, and
-//! everything else moves to another one. The filter, the path and the name of
-//! a new folder each have a field of their own.
+//! everything else moves to another one. The search, the path and the name of
+//! a new folder each have a field of their own, shown when it is asked for.
 
 mod path;
 mod rows;
@@ -14,28 +14,28 @@ use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, KeyDownEvent, ScrollHandle, ScrollStrategy,
-    SharedString, Subscription, Task, UniformListScrollHandle, Window,
+    App, Context, Entity, FocusHandle, Focusable, KeyDownEvent, Pixels, Point, ScrollHandle,
+    ScrollStrategy, SharedString, Subscription, Task, UniformListScrollHandle, Window,
 };
 use nerve_client::contracts::{
     FilesystemDirectoriesCreate, FilesystemDirectoriesCreateParams, FilesystemDirectoriesList,
     FilesystemDirectoriesListParams, FilesystemDirectoriesListResult, FilesystemLocationsGet,
     FilesystemLocationsGetParams, FilesystemLocationsGetResult,
 };
-use nerve_ui::phone::is_phone;
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::{Backspace, Down, Escape, ForceSubmit, Up};
 
 use self::path::{Crumb, child_towards, crumbs, is_name, parent, typed_path};
-use self::rows::{FolderRow, Place, folder_rows, matching, places};
+use self::rows::{FolderRow, Item, Place, folder_rows, items, places};
 use crate::hub::Hub;
 
 /// How long a request runs before it shows; most are done sooner.
 const SLOW: Duration = Duration::from_millis(200);
 
-/// The field that is open besides the filter.
+/// The field that is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Editing {
+    Search,
     Path,
     NewFolder,
 }
@@ -108,9 +108,9 @@ pub struct FolderDialog {
     locations: Option<FilesystemLocationsGetResult>,
     places: Vec<Place>,
     listing: Option<FilesystemDirectoriesListResult>,
-    /// The listing's folders, and which of them the filter leaves.
     rows: Vec<FolderRow>,
-    shown: Vec<usize>,
+    /// The list as it is grouped or searched.
+    shown: Vec<Item>,
     /// The filter's text that `shown` is for.
     query: String,
     /// The same text, when it is a path.
@@ -119,6 +119,8 @@ pub struct FolderDialog {
     /// What the arrow keys are at, in `shown`.
     highlighted: usize,
     show_hidden: bool,
+    /// Where the menu is open.
+    menu: Option<Point<Pixels>>,
     failure: Option<Failure>,
     loading: Option<Loading>,
     list_scroll: UniformListScrollHandle,
@@ -130,7 +132,7 @@ impl FolderDialog {
     pub fn open(hub: Entity<Hub>, window: &mut Window, cx: &mut App) {
         let view = cx.new(|cx| Self::new(hub, window, cx));
         ModalLayer::open_page(view.clone(), ModalOptions::default(), window, cx);
-        view.update(cx, |this, cx| this.focus_filter(window, cx));
+        view.update(cx, |this, cx| this.focus_list(window, cx));
     }
 
     fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -198,6 +200,7 @@ impl FolderDialog {
             crumbs: Vec::new(),
             highlighted: 0,
             show_hidden: false,
+            menu: None,
             failure: None,
             loading: None,
             list_scroll: UniformListScrollHandle::new(),
@@ -242,7 +245,7 @@ impl FolderDialog {
         if reason == Reason::Browse {
             self.editing = None;
             self.edit_error = None;
-            self.focus_filter(window, cx);
+            self.focus_list(window, cx);
         }
         let client = self.hub.read(cx).workbench.clone();
         let params = FilesystemDirectoriesListParams {
@@ -305,7 +308,8 @@ impl FolderDialog {
         }
         self.filter_changed(cx);
         if let Some(ix) = from.and_then(|from| {
-            let is_it = |ix: &usize| self.rows[*ix].name == from;
+            let is_it =
+                |item: &Item| matches!(item, Item::Folder(ix) if self.rows[*ix].name == from);
             self.shown.iter().position(is_it)
         }) {
             self.highlight(ix, cx);
@@ -397,20 +401,22 @@ impl FolderDialog {
         self.rebuild_rows(cx);
     }
 
-    /// The filter leaves the same rows when only their marks changed.
     fn rebuild_rows(&mut self, cx: &mut Context<Self>) {
         if let Some(listing) = &self.listing {
             let index = self.hub.read(cx).index.clone();
             self.rows = folder_rows(listing, index.read(cx).projects());
+            self.shown = items(&self.rows, &self.query);
         }
     }
 
     fn filter_changed(&mut self, cx: &mut Context<Self>) {
         self.query = self.filter.read(cx).text().to_string();
         self.typed = typed_path(&self.query, self.home());
-        self.shown = matching(&self.rows, &self.query);
+        self.shown = items(&self.rows, &self.query);
         self.path_changed();
         self.highlight(0, cx);
+        // The first line can be a group's name.
+        self.step(true, 0, cx);
         cx.notify();
     }
 
@@ -428,7 +434,10 @@ impl FolderDialog {
     }
 
     fn highlighted_row(&self) -> Option<&FolderRow> {
-        self.rows.get(*self.shown.get(self.highlighted)?)
+        match self.shown.get(self.highlighted)? {
+            Item::Folder(ix) => self.rows.get(*ix),
+            Item::Group(..) => None,
+        }
     }
 
     /// The name a new folder could take from the filter.
@@ -448,14 +457,10 @@ impl FolderDialog {
 
     // ---------- actions ----------
 
-    /// Typing filters at once; on a phone the focus would open the keyboard.
-    fn focus_filter(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let handle = if is_phone(window) {
-            self.focus.clone()
-        } else {
-            self.filter.read(cx).focus_handle_ref().clone()
-        };
-        window.focus(&handle, cx);
+    /// With no field open the list takes the keys: arrows move in it, and
+    /// typing starts a search.
+    fn focus_list(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
     }
 
     fn filter_focused(&self, window: &Window, cx: &App) -> bool {
@@ -464,6 +469,7 @@ impl FolderDialog {
 
     fn edit(&mut self, editing: Editing, window: &mut Window, cx: &mut Context<Self>) {
         let (input, text) = match editing {
+            Editing::Search => (self.filter.clone(), String::new()),
             Editing::Path => (
                 self.path_input.clone(),
                 self.path().unwrap_or_default().to_string(),
@@ -475,6 +481,8 @@ impl FolderDialog {
         };
         self.editing = Some(editing);
         self.edit_error = None;
+        // No list stays filtered without the text that says so.
+        self.filter.update(cx, |filter, cx| filter.clear(cx));
         input.update(cx, |input, cx| {
             input.set_text(text, cx);
             input.select_all_text(cx);
@@ -487,7 +495,8 @@ impl FolderDialog {
     fn stop_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.editing = None;
         self.edit_error = None;
-        self.focus_filter(window, cx);
+        self.filter.update(cx, |filter, cx| filter.clear(cx));
+        self.focus_list(window, cx);
         cx.notify();
     }
 
@@ -534,14 +543,12 @@ impl FolderDialog {
         self.failure = None;
         self.filter.update(cx, |filter, cx| filter.clear(cx));
         self.filter_changed(cx);
-        self.focus_filter(window, cx);
+        self.focus_list(window, cx);
     }
 
     fn toggle_hidden(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_hidden = !self.show_hidden;
-        if !is_phone(window) {
-            self.focus_filter(window, cx);
-        }
+        self.focus_list(window, cx);
         let path = self.path().map(str::to_string);
         self.go(path, Reason::Reload, window, cx);
     }
@@ -560,26 +567,31 @@ impl FolderDialog {
 
     // ---------- keys ----------
 
-    fn step(&mut self, down: bool, cx: &mut Context<Self>) {
-        let last = self.shown.len().saturating_sub(1);
-        let ix = if down {
-            (self.highlighted + 1).min(last)
+    /// Highlights the folder `by` lines on, past the groups' names.
+    fn step(&mut self, down: bool, by: usize, cx: &mut Context<Self>) {
+        let is_folder = |ix: &usize| matches!(self.shown.get(*ix), Some(Item::Folder(_)));
+        let next = if down {
+            (self.highlighted + by..self.shown.len()).find(is_folder)
         } else {
-            self.highlighted.saturating_sub(1)
+            (0..=self.highlighted.saturating_sub(by))
+                .rev()
+                .find(is_folder)
         };
-        self.highlight(ix, cx);
+        if let Some(ix) = next.filter(|ix| *ix != self.highlighted) {
+            self.highlight(ix, cx);
+        }
     }
 
     fn on_up(&mut self, _: &Up, window: &mut Window, cx: &mut Context<Self>) {
         if self.filter_focused(window, cx) {
-            self.step(false, cx);
+            self.step(false, 1, cx);
             cx.stop_propagation();
         }
     }
 
     fn on_down(&mut self, _: &Down, window: &mut Window, cx: &mut Context<Self>) {
         if self.filter_focused(window, cx) {
-            self.step(true, cx);
+            self.step(true, 1, cx);
             cx.stop_propagation();
         }
     }
@@ -603,8 +615,6 @@ impl FolderDialog {
     fn on_escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
         if self.editing.is_some() {
             self.stop_editing(window, cx);
-        } else if !self.filter.read(cx).is_empty() {
-            self.filter.update(cx, |filter, cx| filter.clear(cx));
         } else {
             cx.propagate();
         }
@@ -615,12 +625,24 @@ impl FolderDialog {
         match keys.key.as_str() {
             "up" if keys.modifiers.alt => self.up(window, cx),
             // The arrows also work from a button.
-            "up" if self.editing.is_none() => self.step(false, cx),
-            "down" if self.editing.is_none() => self.step(true, cx),
+            "up" if self.editing.is_none() => self.step(false, 1, cx),
+            "down" if self.editing.is_none() => self.step(true, 1, cx),
             "enter" if keys.modifiers.secondary(cx) => self.open_target(window, cx),
-            // Nothing in the dialog has the focus, as after a tap on a phone.
             "enter" if self.focus.is_focused(window) => self.confirm(window, cx),
-            _ => return,
+            "backspace" if self.editing.is_none() => self.up(window, cx),
+            _ => {
+                let modifiers = keys.modifiers;
+                let text = keys.key_char.clone().filter(|text| {
+                    !text.trim().is_empty()
+                        && !(modifiers.control || modifiers.alt || modifiers.platform)
+                });
+                let Some(text) = text.filter(|_| self.editing.is_none()) else {
+                    return;
+                };
+                self.edit(Editing::Search, window, cx);
+                self.filter
+                    .update(cx, |filter, cx| filter.set_text(text, cx));
+            }
         }
         cx.stop_propagation();
     }

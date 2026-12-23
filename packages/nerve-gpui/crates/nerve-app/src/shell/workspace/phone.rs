@@ -258,7 +258,7 @@ impl Workspace {
                 };
                 let mut entries = vec![
                     MenuEntry::item(format!("Go to {}", project.name), go)
-                        .icon(IconName::FolderOpen),
+                        .icon(IconName::ArrowRight),
                 ];
                 entries.extend(conversation_entries(&self.hub, &conv, rename));
                 entries
@@ -267,21 +267,14 @@ impl Workspace {
                 let mut entries = vec![MenuEntry::Header("New conversation in".into())];
                 for item in hub.index.read(cx).items(cx) {
                     let (this, id) = (this.clone(), item.project.id.clone());
-                    entries.push(
-                        MenuEntry::item(item.label.clone(), move |_, cx| {
-                            let _ =
-                                this.update(cx, |this, cx| this.phone_new_draft(id.clone(), cx));
-                        })
-                        .icon(IconName::Folder),
-                    );
+                    entries.push(MenuEntry::item(item.label.clone(), move |_, cx| {
+                        let _ = this.update(cx, |this, cx| this.phone_new_draft(id.clone(), cx));
+                    }));
                 }
                 entries.push(MenuEntry::Separator);
-                entries.push(
-                    MenuEntry::item("Open folder\u{2026}", move |window, cx| {
-                        let _ = this.update(cx, |this, cx| this.prompt_open_folder(window, cx));
-                    })
-                    .icon(IconName::FolderOpen),
-                );
+                entries.push(MenuEntry::item("Open folder", move |window, cx| {
+                    let _ = this.update(cx, |this, cx| this.prompt_open_folder(window, cx));
+                }));
                 entries
             }
             PhoneMenu::Servers => {
@@ -297,7 +290,7 @@ impl Workspace {
                 }
                 entries.push(MenuEntry::Separator);
                 entries.push(
-                    MenuEntry::item("Add server\u{2026}", |_, cx| crate::servers::add(cx))
+                    MenuEntry::item("Add server", |_, cx| crate::servers::add(cx))
                         .icon(IconName::Plus),
                 );
                 entries

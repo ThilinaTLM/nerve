@@ -349,11 +349,13 @@ impl RenderOnce for ContextMenu {
                 }
             })
             .when(!as_sheet, |el| {
-                el.elevation(Elevation::Elevated, cx).min_w(rems(13.))
+                el.elevation(Elevation::Elevated, cx)
+                    .min_w(rems(13.))
+                    // In a sheet this would keep the sheet from scrolling.
+                    .occlude()
             })
             .p_1()
             .v_flex()
-            .occlude()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .children(rows);
         if !as_sheet {

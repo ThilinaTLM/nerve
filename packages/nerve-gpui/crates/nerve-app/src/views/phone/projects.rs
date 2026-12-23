@@ -180,7 +180,7 @@ impl Render for Projects {
             rows.push(
                 nav_card(
                     "phone-open-folder",
-                    Icon::new(IconName::FolderOpen)
+                    Icon::new(IconName::Plus)
                         .color(TextColor::Muted)
                         .into_any_element(),
                     "Open folder".into(),

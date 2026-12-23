@@ -96,6 +96,7 @@ GPUI reports both. When the keyboard opens, the canvas keeps its size and `windo
 
 - `nerve-web` gains a manifest (`display: standalone`) and the existing Nerve icons, served by `nerve-web-serve` from fixed paths, since an installed app keeps referring to them.
 - No service worker: without offline use or push, nothing needs one.
+- Updates: `index.html` is always asked for again, and the rest lives in a directory named after its contents, so every start runs the current build. An app that stays open compares builds when it is shown again and every 30 minutes, and offers to reload.
 - Installing needs HTTPS, which `nerve-web-serve --tailscale` provides.
 - On iOS an installed app may not share storage with Safari. The phone then has to be paired again after installing, so the connect page should say to install first.
 

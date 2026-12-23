@@ -422,6 +422,42 @@
         border-radius: var(--radius);
       }
 
+      /* Over the client, below its header. */
+      #update {
+        position: fixed;
+        z-index: 1;
+        top: calc(env(safe-area-inset-top) + 4rem);
+        left: 50%;
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        box-sizing: border-box;
+        width: min(24rem, 100% - 2rem);
+        padding: 0.5rem 0.5rem 0.5rem 1rem;
+        color: var(--foreground);
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 35%);
+        transform: translateX(-50%);
+      }
+      #update[hidden] {
+        display: none;
+      }
+      #update p {
+        flex: 1;
+        margin: 0;
+      }
+      #update button {
+        min-height: 2.75rem;
+        padding: 0 0.75rem;
+      }
+      #update-later {
+        color: var(--muted);
+        background: none;
+        border: none;
+      }
+
       @media (hover: hover) {
         .outlined:hover,
         #back:hover,
@@ -549,6 +585,11 @@
         </div>
       </li>
     </template>
+    <div id="update" role="status" hidden>
+      <p>New version ready</p>
+      <button id="update-later" type="button">Later</button>
+      <button id="update-reload" class="outlined" type="button">Reload</button>
+    </div>
     <script type="module" src="./boot.js"></script>
   </body>
 </html>
