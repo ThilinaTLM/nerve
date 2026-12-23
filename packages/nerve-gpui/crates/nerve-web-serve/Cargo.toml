@@ -11,16 +11,13 @@ name = "nerve-web-serve"
 path = "src/main.rs"
 
 [dependencies]
-nerve-client = { path = "../nerve-client" }
 anyhow.workspace = true
-serde_json.workspace = true
 bytes = "1"
 http-body-util = "0.1"
-hyper = { version = "1", features = ["client", "http1", "server"] }
+hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 tokio = { version = "1.54", features = [
   "fs",
-  "io-util",
   "macros",
   "net",
   "rt-multi-thread",

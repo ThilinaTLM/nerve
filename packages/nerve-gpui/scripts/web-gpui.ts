@@ -1,8 +1,10 @@
 // `pnpm gpui:web [--slot N] [--release]`: builds the GPUI client for the
 // browser and serves it for a dev slot. Uses the slot's running daemon or
 // starts its own, stopped with this command. Sign in with the link it prints.
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { CliError, defineCli } from "../../../scripts/cli/main.ts";
 import {
   assertSlotPaths,
@@ -20,6 +22,35 @@ import {
   runOwned,
 } from "../../../scripts/development/owned-processes.ts";
 import { buildWeb } from "./build-web.ts";
+
+/** Prints a link that fills in the page's form, once the daemon answers. */
+async function printSignInLink(home: string, port: number): Promise<void> {
+  for (;;) {
+    try {
+      const record = await readFile(join(home, "daemon.json"), "utf8");
+      const token = await readFile(join(home, "secrets/daemon-token"), "utf8");
+      const server = `http://127.0.0.1:${JSON.parse(record).port}`;
+      const reply = await fetch(`${server}/api/access/pairing-codes`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token.trim()}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ purpose: "browser", ttlSeconds: 300 }),
+      });
+      if (reply.ok) {
+        const { code } = (await reply.json()) as { code: string };
+        console.log(
+          `[nerve] Sign in within 5 minutes: http://127.0.0.1:${port}/#server=${server}&pair=${code}`,
+        );
+        return;
+      }
+    } catch {
+      // The daemon is still starting.
+    }
+    await sleep(1000, undefined, { ref: false });
+  }
+}
 
 async function main(args: string[]): Promise<void> {
   const release = args.includes("--release");
@@ -42,7 +73,7 @@ async function main(args: string[]): Promise<void> {
   const commands: OwnedCommand[] = [
     [
       join(gpui, "target", "debug", "nerve-web-serve"),
-      ["--home", slot.home, "--port", String(port), "--dist", dist],
+      ["--port", String(port), "--dist", dist],
     ],
   ];
   if (await preflightSlot(slot)) {
@@ -81,6 +112,7 @@ async function main(args: string[]): Promise<void> {
     ]);
   }
   await assertSlotPaths(slot);
+  void printSignInLink(slot.home, port);
   await runOwned(commands, options);
 }
 

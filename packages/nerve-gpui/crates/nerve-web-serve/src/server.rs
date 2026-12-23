@@ -1,39 +1,28 @@
-//! Answers the browser: the client's own files, and `/api` and `/ws` passed on
-//! to the daemon.
-//!
-//! The daemon decides who may do what, so requests reach it as the browser
-//! sent them: `Host`, `Origin`, cookies and forwarding headers unchanged.
-//! Never add the daemon's local token here. The daemon sees every request
-//! coming from this machine, so a token would make every visitor its owner.
+//! Hands the client's files to browsers. The page then talks to the Nerve
+//! server its user names, so nothing of that passes through here.
 
 use std::convert::Infallible;
-use std::net::SocketAddr;
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result};
 use bytes::Bytes;
-use http_body_util::combinators::BoxBody;
-use http_body_util::{BodyExt as _, Full};
-use hyper::body::Incoming;
+use http_body_util::Full;
 use hyper::header::{self, HeaderValue};
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 
 use crate::files::Files;
 
-type Body = BoxBody<Bytes, hyper::Error>;
+type Body = Full<Bytes>;
 
-/// The page runs only its own scripts and talks only to this server.
+/// The page runs only its own scripts, and may connect to any Nerve server.
 const PAGE_POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; \
      style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; \
-     connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+     connect-src 'self' http: https: ws: wss:; base-uri 'none'; form-action 'none'; \
+     frame-ancestors 'none'";
 
-/// Finds the daemon anew for each request: it may restart on another port.
-pub type FindDaemon = Arc<dyn Fn() -> Result<SocketAddr> + Send + Sync>;
-
-pub async fn serve(listener: TcpListener, files: Files, daemon: FindDaemon) -> Result<()> {
+pub async fn serve(listener: TcpListener, files: Files) {
     let files = Arc::new(files);
     loop {
         let (stream, _) = match listener.accept().await {
@@ -45,42 +34,26 @@ pub async fn serve(listener: TcpListener, files: Files, daemon: FindDaemon) -> R
                 continue;
             }
         };
-        let _ = stream.set_nodelay(true);
-        let (files, daemon) = (files.clone(), daemon.clone());
+        let files = files.clone();
         tokio::spawn(async move {
             let service = service_fn(move |request| {
-                let (files, daemon) = (files.clone(), daemon.clone());
-                async move { Ok::<_, Infallible>(answer(request, &files, &daemon).await) }
+                let files = files.clone();
+                async move { Ok::<_, Infallible>(answer(request, &files).await) }
             });
             // An error here is a browser that went away.
             let _ = hyper::server::conn::http1::Builder::new()
                 .serve_connection(TokioIo::new(stream), service)
-                .with_upgrades()
                 .await;
         });
     }
 }
 
-async fn answer(request: Request<Incoming>, files: &Files, daemon: &FindDaemon) -> Response<Body> {
-    let path = request.uri().path();
-    if path.starts_with("/api/") || path.starts_with("/ws/") {
-        return forward(request, daemon).await.unwrap_or_else(|e| {
-            let message = format!("The Nerve server can't be reached: {e:#}");
-            let error = serde_json::json!({
-                "error": { "code": "DAEMON_UNREACHABLE", "message": message }
-            });
-            respond(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "application/json",
-                Bytes::from(error.to_string()),
-            )
-        });
-    }
+async fn answer<B>(request: Request<B>, files: &Files) -> Response<Body> {
     let head = request.method() == Method::HEAD;
     if !head && request.method() != Method::GET {
         return text(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed");
     }
-    let Some(file) = files.get(path).await else {
+    let Some(file) = files.get(request.uri().path()).await else {
         return text(StatusCode::NOT_FOUND, "Not found");
     };
     let length = file.body.len();
@@ -103,38 +76,6 @@ async fn answer(request: Request<Incoming>, files: &Files, daemon: &FindDaemon) 
     response
 }
 
-/// Passes one request on, and its connection too when it becomes a WebSocket.
-async fn forward(mut request: Request<Incoming>, daemon: &FindDaemon) -> Result<Response<Body>> {
-    let stream = TcpStream::connect(daemon()?)
-        .await
-        .context("connecting to it")?;
-    let _ = stream.set_nodelay(true);
-    let (mut sender, connection) =
-        hyper::client::conn::http1::handshake::<_, Incoming>(TokioIo::new(stream)).await?;
-    tokio::spawn(connection.with_upgrades());
-
-    let browser = request
-        .headers()
-        .contains_key(header::UPGRADE)
-        .then(|| hyper::upgrade::on(&mut request));
-    let mut response = sender.send_request(request).await?;
-    if response.status() == StatusCode::SWITCHING_PROTOCOLS
-        && let Some(browser) = browser
-    {
-        let upstream = hyper::upgrade::on(&mut response);
-        tokio::spawn(async move {
-            if let (Ok(browser), Ok(upstream)) = tokio::join!(browser, upstream) {
-                let _ = tokio::io::copy_bidirectional(
-                    &mut TokioIo::new(browser),
-                    &mut TokioIo::new(upstream),
-                )
-                .await;
-            }
-        });
-    }
-    Ok(response.map(|body| body.boxed()))
-}
-
 fn text(status: StatusCode, message: &'static str) -> Response<Body> {
     respond(
         status,
@@ -144,7 +85,7 @@ fn text(status: StatusCode, message: &'static str) -> Response<Body> {
 }
 
 fn respond(status: StatusCode, content_type: &'static str, body: Bytes) -> Response<Body> {
-    let mut response = Response::new(Full::new(body).map_err(|never| match never {}).boxed());
+    let mut response = Response::new(Full::new(body));
     *response.status_mut() = status;
     let headers = response.headers_mut();
     for (name, value) in [
@@ -157,7 +98,3 @@ fn respond(status: StatusCode, content_type: &'static str, body: Bytes) -> Respo
     }
     response
 }
-
-#[cfg(test)]
-#[path = "tests/server.rs"]
-mod tests;

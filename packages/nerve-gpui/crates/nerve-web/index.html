@@ -31,29 +31,30 @@
           sans-serif;
         color: #a8a29a;
       }
-      #sign-in {
+      #connect {
         box-sizing: border-box;
         display: grid;
         gap: 12px;
         width: min(360px, 100%);
         margin: 0 auto;
-        padding: 20vh 24px 24px;
+        padding: 14vh 24px 24px;
         font:
           16px system-ui,
           sans-serif;
         color: #e7e2da;
       }
-      #sign-in h1 {
-        margin: 0;
+      #connect h1 {
+        margin: 0 0 8px;
         font-size: 22px;
       }
-      #sign-in p {
-        margin: 0 0 8px;
+      #connect p {
+        margin: 0;
+        font-size: 14px;
         line-height: 1.5;
         color: #a8a29a;
       }
-      #sign-in input,
-      #sign-in button {
+      #connect input,
+      #connect button {
         padding: 10px 12px;
         font: inherit;
         color: inherit;
@@ -61,12 +62,12 @@
         border: 1px solid #7a7063;
         border-radius: 6px;
       }
-      #sign-in button {
+      #connect button {
         color: #1c1a17;
         background: #e08a5f;
         border-color: #e08a5f;
       }
-      #sign-in :focus-visible {
+      #connect :focus-visible {
         outline: 2px solid #e7e2da;
         outline-offset: 2px;
       }
@@ -83,26 +84,37 @@
   </head>
   <body>
     <div id="status" role="status">Loading Nerve…</div>
-    <form id="sign-in" hidden>
-      <h1>Sign in to Nerve</h1>
-      <p>
-        Run <code>nerve pair</code> on the computer that runs Nerve, then type
-        the code it shows.
-      </p>
+    <form id="connect" hidden>
+      <h1>Connect to Nerve</h1>
+      <label for="server">Nerve server</label>
+      <input
+        id="server"
+        name="server"
+        required
+        inputmode="url"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        list="servers"
+      />
+      <datalist id="servers"></datalist>
       <label for="code">Pairing code</label>
       <input
         id="code"
         name="code"
-        required
         maxlength="32"
         autocomplete="one-time-code"
         autocapitalize="characters"
         spellcheck="false"
         placeholder="XXXX-XXXX"
-        aria-describedby="problem"
+        aria-describedby="code-help problem"
       />
+      <p id="code-help">
+        Run <code>nerve pair</code> on the computer that runs the server. Leave
+        this empty if this browser is already paired with it.
+      </p>
       <div id="problem" role="alert"></div>
-      <button>Sign in</button>
+      <button>Connect</button>
     </form>
     <script type="module" src="./boot.js"></script>
   </body>

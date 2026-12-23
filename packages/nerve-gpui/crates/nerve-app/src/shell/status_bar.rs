@@ -781,6 +781,16 @@ impl StatusBar {
             .pt_1()
             .gap_1()
             .flex_wrap()
+            .map(|el| {
+                #[cfg(target_family = "wasm")]
+                let el = el.child(
+                    Button::new("status-daemon-change", "Change server")
+                        .size(ControlSize::Compact)
+                        .style(ButtonStyle::Outlined)
+                        .on_click(|_, _, cx| crate::web::change_server(cx)),
+                );
+                el
+            })
             .when(owned, |el| {
                 el.child(
                     Button::new("status-daemon-restart", "Restart")

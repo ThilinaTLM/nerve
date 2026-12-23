@@ -10,6 +10,7 @@ import {
   hasSameOriginProof,
   isBlockedBrowserRequest,
 } from "./browser-isolation.js";
+import { isWebClientOrigin } from "./web-client-origins.js";
 import {
   resolveClient,
   type ClientInfo,
@@ -71,6 +72,8 @@ export interface AccessGateDeps {
   limiter: FailureLimiter;
   /** True while `publicUrl` is set and no owner passkey exists. */
   enrollmentGateClosed: () => Promise<boolean>;
+  /** Whose single-use WebSocket ticket this is, while still paired. */
+  redeemTicket?: (ticket: string) => Promise<Principal | undefined>;
   onFailure?: (client: ClientInfo, reason: string, req: GateRequest) => void;
   onLegacyBearer?: (client: ClientInfo, req: GateRequest) => void;
 }
@@ -118,7 +121,13 @@ export class AccessGate {
       site: headers.get("sec-fetch-site"),
       requestOrigin: client.origin,
     };
-    if (isBlockedBrowserRequest(isolation)) {
+    // A page this daemon did not serve. Its cookies are the browser's, not
+    // proof that the page was let in, so they are ignored below.
+    const webClient =
+      isolation.site !== "same-origin" &&
+      isolation.origin !== client.origin &&
+      isWebClientOrigin(isolation.origin);
+    if (!webClient && isBlockedBrowserRequest(isolation)) {
       return fail(
         403,
         "FORBIDDEN",
@@ -136,11 +145,28 @@ export class AccessGate {
     }
 
     const bearer = bearerOf(headers);
-    const cookies = parseCookieHeader(headers.get("cookie"));
+    const cookies = webClient ? {} : parseCookieHeader(headers.get("cookie"));
     const sessionCookie =
       cookies[SECURE_SESSION_COOKIE_NAME] ?? cookies[SESSION_COOKIE_NAME];
     const localCookie = cookies[LOCAL_TOKEN_COOKIE_NAME];
+    // Only its own credential: a proxy that adds the local token to requests
+    // must not make another page on this machine the owner.
+    if (
+      webClient &&
+      bearer !== undefined &&
+      tokensEqual(bearer, this.deps.localToken())
+    ) {
+      return fail(
+        403,
+        "FORBIDDEN",
+        "The local token is not accepted from another origin.",
+      );
+    }
+    const ticket = options.websocket
+      ? (request.url.searchParams.get("ticket") ?? undefined)
+      : undefined;
     const presented =
+      ticket !== undefined ||
       bearer !== undefined ||
       sessionCookie !== undefined ||
       localCookie !== undefined;
@@ -165,7 +191,7 @@ export class AccessGate {
     // Before the throttle: every client on this machine shares one address, so
     // a browser tab with a stale cookie would lock out the desktop app and CLI.
     const owner = client.localEligible
-      ? this.#localToken(bearer, client, request)
+      ? this.#localToken(bearer, localCookie, client, request)
       : undefined;
     if (owner) return { ok: true, principal: owner, client };
 
@@ -180,13 +206,19 @@ export class AccessGate {
       };
     }
 
-    const local = this.#localToken(bearer, client, request);
+    const local = this.#localToken(bearer, localCookie, client, request);
     if (local) return { ok: true, principal: local, client };
 
     const seen = {
       ip: client.ip,
       userAgent: headers.get("user-agent") ?? undefined,
     };
+    const holder =
+      ticket !== undefined && client.transportOk
+        ? await this.deps.redeemTicket?.(ticket)
+        : undefined;
+    if (holder) return { ok: true, principal: holder, client };
+
     let expired = false;
     const candidates: Array<{ value: string; via: "cookie" | "bearer" }> = [];
     if (bearer?.startsWith("nd_"))
@@ -261,13 +293,11 @@ export class AccessGate {
 
   #localToken(
     bearer: string | undefined,
+    cookie: string | undefined,
     client: ClientInfo,
     request: GateRequest,
   ): Principal | undefined {
     const token = this.deps.localToken();
-    const cookie = parseCookieHeader(request.headers.get("cookie"))[
-      LOCAL_TOKEN_COOKIE_NAME
-    ];
     if (bearer !== undefined && tokensEqual(bearer, token)) {
       if (client.localEligible) return { kind: "local" };
       // The tunnel is a new surface: no legacy bearer there, ever.

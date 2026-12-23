@@ -1,8 +1,8 @@
-//! The page's own `localStorage`, under one key.
+//! The page's own `localStorage`, under one key for each Nerve server.
 
-const KEY: &str = "nerve.gpui";
-
-pub struct Store;
+pub struct Store {
+    key: String,
+}
 
 fn storage() -> Result<web_sys::Storage, String> {
     web_sys::window()
@@ -11,15 +11,21 @@ fn storage() -> Result<web_sys::Storage, String> {
 }
 
 impl Store {
+    pub fn for_server(origin: &str) -> Self {
+        Self {
+            key: format!("nerve.gpui {origin}"),
+        }
+    }
+
     pub fn read(&self) -> Option<Vec<u8>> {
-        let text = storage().ok()?.get_item(KEY).ok()??;
+        let text = storage().ok()?.get_item(&self.key).ok()??;
         Some(text.into_bytes())
     }
 
     pub fn write(&self, bytes: &[u8]) -> Result<(), String> {
         let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
         storage()?
-            .set_item(KEY, text)
+            .set_item(&self.key, text)
             .map_err(|_| "the browser's storage is full".to_string())
     }
 }

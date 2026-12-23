@@ -26,6 +26,7 @@ import { AccessGate, type ClientInfo, type Principal } from "./access-gate.js";
 import { PeerMatcher } from "../../infrastructure/network/client-address.js";
 import { DeviceSockets } from "./device-sockets.js";
 import { DeviceStore } from "./device-store.js";
+import { SocketTickets } from "./socket-tickets.js";
 import { PushService } from "./push-service.js";
 import { FailureLimiter } from "./failure-limiter.js";
 import type { ShareOrigin } from "../../infrastructure/network/share-origins.js";
@@ -101,6 +102,7 @@ export class AccessService {
   readonly sockets = new DeviceSockets();
   readonly gate: AccessGate;
   readonly passkeys: PasskeyService;
+  readonly #tickets: SocketTickets;
   readonly push: PushService;
   notifier: AccessNotifier = noopNotifier;
   /** Late-bound so the service can exist before the logger does. */
@@ -124,6 +126,7 @@ export class AccessService {
     this.logger = options.logger;
     this.#now = options.now ?? Date.now;
     this.#localToken = options.localToken;
+    this.#tickets = new SocketTickets(this.#now);
     this.#publicUrl = parsePublicUrl(options.settings?.publicUrl);
     this.#trustedPeers = new PeerMatcher(
       options.settings?.trustProxyPeers ?? DEFAULT_TRUST_PROXY_PEERS,
@@ -165,6 +168,7 @@ export class AccessService {
         now: this.#now,
       }),
       enrollmentGateClosed: () => this.enrollmentGateClosed(),
+      redeemTicket: (ticket) => this.#redeemSocketTicket(ticket),
       onFailure: (client, reason, request) => {
         void this.audit.record({
           type: "failed",
@@ -289,6 +293,20 @@ export class AccessService {
             secure: meta.client.secure,
           }),
         };
+  }
+
+  /** A ticket that opens one WebSocket as `principal`. */
+  issueSocketTicket(principal: Principal): string {
+    return this.#tickets.issue(principal);
+  }
+
+  async #redeemSocketTicket(ticket: string): Promise<Principal | undefined> {
+    const principal = this.#tickets.redeem(ticket);
+    // The device may have been removed since.
+    return principal?.kind === "device" &&
+      !(await this.store.get(principal.deviceId))
+      ? undefined
+      : principal;
   }
 
   #requireTransport(client: ClientInfo): void {

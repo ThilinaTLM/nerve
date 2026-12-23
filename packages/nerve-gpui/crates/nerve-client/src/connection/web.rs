@@ -1,5 +1,5 @@
-//! The browser's socket, opened to the page's own origin. The browser sends
-//! the session cookie with the upgrade.
+//! The browser's socket. A page cannot send its credential with an upgrade, so
+//! it first trades it for a single-use ticket.
 
 use std::time::Duration;
 
@@ -85,18 +85,30 @@ pub(super) async fn connect(
     target: &DaemonTarget,
     path: &str,
 ) -> Result<(Sender, Receiver), ConnectError> {
-    let (sender, mut receiver) = open(target, path).map_err(ConnectError::Failed)?;
+    let ticket = crate::access_request(target, "POST", "/socket-tickets", &().into())
+        .await
+        .map_err(refused)?;
+    let ticket = ticket["ticket"].as_str().unwrap_or_default();
+    let origin = crate::daemon_origin(target).map_err(refused)?;
+    // `http` becomes `ws` and `https` becomes `wss`.
+    let origin = origin.replacen("http", "ws", 1);
+    let (sender, mut receiver) =
+        open(&format!("{origin}{path}?ticket={ticket}")).map_err(ConnectError::Failed)?;
     match receiver.0.next().await {
         Some(Event::Open) => Ok((sender, receiver)),
-        _ => Err(why_refused(target).await),
+        // A browser does not say why a WebSocket failed, so ask over HTTP.
+        _ => Err(match crate::get_lifecycle(target).await {
+            Ok(lifecycle) if lifecycle.state == LifecycleState::Ready => {
+                ConnectError::Failed("the daemon refused the connection".into())
+            }
+            Ok(lifecycle) => ConnectError::Unreachable(lifecycle.message),
+            Err(e) => refused(e),
+        }),
     }
 }
 
-fn open(target: &DaemonTarget, path: &str) -> Result<(Sender, Receiver), String> {
-    let origin = crate::daemon_origin(target).map_err(|e| format!("{e:#}"))?;
-    // `http` becomes `ws` and `https` becomes `wss`.
-    let url = format!("{}{path}", origin.replacen("http", "ws", 1));
-    let socket = WebSocket::new(&url).map_err(|e| js_message(&e))?;
+fn open(url: &str) -> Result<(Sender, Receiver), String> {
+    let socket = WebSocket::new(url).map_err(|e| js_message(&e))?;
     let (events, receiver) = mpsc::unbounded();
     let on_open = Closure::<dyn FnMut()>::new({
         let events = events.clone();
@@ -132,24 +144,14 @@ fn open(target: &DaemonTarget, path: &str) -> Result<(Sender, Receiver), String>
     Ok((Sender(socket), Receiver(receiver)))
 }
 
-/// A browser does not say why a WebSocket failed, so ask over HTTP.
-async fn why_refused(target: &DaemonTarget) -> ConnectError {
-    match crate::get_lifecycle(target).await {
-        Ok(lifecycle) if lifecycle.state == LifecycleState::Ready => {
-            let session = crate::access_request(target, "GET", "/session", &().into()).await;
-            if session.is_ok_and(|session| session["authenticated"] == false) {
-                return signed_out();
-            }
-            ConnectError::Failed("the daemon refused the connection".into())
-        }
-        Ok(lifecycle) => ConnectError::Unreachable(lifecycle.message),
-        Err(e) => match e.downcast_ref::<HttpError>() {
-            Some(http) if http.status == 401 => signed_out(),
-            Some(http) if http.status == 503 => ConnectError::Unreachable(http.message.clone()),
-            // Not `Unreachable`: this daemon may be across a network, where
-            // retrying four times a second is too much.
-            _ => ConnectError::Failed("the daemon can't be reached".into()),
-        },
+/// Why a request made while connecting failed.
+fn refused(error: anyhow::Error) -> ConnectError {
+    match error.downcast_ref::<HttpError>() {
+        Some(http) if http.status == 401 => signed_out(),
+        Some(http) if http.status == 503 => ConnectError::Unreachable(http.message.clone()),
+        // Not `Unreachable`: this daemon may be across a network, where
+        // retrying four times a second is too much.
+        _ => ConnectError::Failed("the daemon can't be reached".into()),
     }
 }
 

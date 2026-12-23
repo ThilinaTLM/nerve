@@ -5,6 +5,6 @@
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-pub fn start(webgpu: bool) {
-    nerve_app::web::run(webgpu);
+pub fn start(origin: String, webgpu: bool) {
+    nerve_app::web::run(origin, webgpu);
 }

@@ -8,6 +8,7 @@ import {
   passkeyRegisterVerifyRequestSchema,
   renameDeviceRequestSchema,
   revokeAllDevicesRequestSchema,
+  type SocketTicket,
 } from "@nervekit/contracts/access";
 import { Hono, type Context } from "hono";
 import { ZodError } from "zod";
@@ -175,6 +176,13 @@ export function createAccessRoutes(access: AccessService): Hono {
       return c.json(
         await access.createPairingCode(input.purpose, input.ttlSeconds),
       );
+    }),
+  );
+  app.post(
+    "/socket-tickets",
+    handle(async (c) => {
+      const ticket = access.issueSocketTicket(requireSession(c));
+      return c.json({ ticket } satisfies SocketTicket);
     }),
   );
   app.get(

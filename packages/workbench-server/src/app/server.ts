@@ -1,6 +1,7 @@
 import { createId } from "@nervekit/contracts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { createApiAuthMiddleware } from "../adapters/http/auth-middleware.js";
+import { webClientCors } from "../adapters/http/web-client-cors.js";
 import { gateRequestFromContext } from "../adapters/http/gate-request.js";
 import { createAccessRoutes } from "../adapters/http/routes/access-routes.js";
 import type { AccessService } from "../domains/access/access-service.js";
@@ -257,6 +258,7 @@ export function createApp(
       }
     });
   }
+  app.use("/api/*", webClientCors);
   app.use("/api/*", createApiAuthMiddleware(state.access.gate));
   app.route("/api/access", createAccessRoutes(state.access));
   app.route("/", createLifecycleRoutes(lifecycle));

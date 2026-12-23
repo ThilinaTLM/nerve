@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { Hono } from "hono";
 import { createApiAuthMiddleware } from "../../../src/adapters/http/auth-middleware.js";
+import { webClientCors } from "../../../src/adapters/http/web-client-cors.js";
 import { createAccessRoutes } from "../../../src/adapters/http/routes/access-routes.js";
 import {
   AccessService,
@@ -330,6 +331,85 @@ describe("access routes", () => {
       },
     );
     assert.equal(sameOrigin.status, 200);
+  });
+
+  it("lets a web client on another origin in with its own credential only", async () => {
+    const { app, access } = await fixture();
+    const web = new Hono();
+    web.use("*", webClientCors);
+    web.route("/", app);
+    const peer = withPeer(web);
+    const page = {
+      origin: "http://127.0.0.1:3750",
+      "sec-fetch-site": "same-site",
+    };
+    const { code } = await pairCode(app, "browser");
+    const redeem = await peer.request("/api/access/pair", {
+      method: "POST",
+      headers: { ...json, ...page },
+      body: JSON.stringify({
+        code,
+        deviceName: "b",
+        kind: "browser",
+        delivery: "bearer",
+      }),
+    });
+    assert.equal(
+      redeem.headers.get("access-control-allow-origin"),
+      "http://127.0.0.1:3750",
+    );
+    assert.equal(redeem.headers.get("access-control-allow-credentials"), null);
+    const { credential, device } = (await redeem.json()) as {
+      credential: string;
+      device: { id: string };
+    };
+    const ping = async (headers: Record<string, string>) =>
+      (await peer.request("/api/ping", { headers })).status;
+    assert.equal(
+      await ping({ ...page, authorization: `Bearer ${credential}` }),
+      200,
+    );
+    // The browser attaches these to any page on this machine.
+    assert.equal(
+      await ping({ ...page, cookie: `nerve_session=${credential}` }),
+      401,
+    );
+    assert.equal(await ping({ ...page, cookie: `nerve_token=${TOKEN}` }), 401);
+    assert.equal(await ping({ ...page, ...local }), 403);
+    const elsewhere = { origin: "https://evil.example" };
+    assert.equal(
+      await ping({ ...elsewhere, authorization: `Bearer ${credential}` }),
+      403,
+    );
+
+    // WebSockets: one ticket opens one socket, and only while still paired.
+    const ticket = async () => {
+      const reply = await peer.request("/api/access/socket-tickets", {
+        method: "POST",
+        headers: { ...page, authorization: `Bearer ${credential}` },
+      });
+      return ((await reply.json()) as { ticket: string }).ticket;
+    };
+    const open = async (value: string, headers: Record<string, string>) => {
+      const outcome = await access.gate.authenticate(
+        {
+          method: "GET",
+          url: new URL(`http://127.0.0.1/ws/conversations?ticket=${value}`),
+          headers: new Headers({ host: "127.0.0.1", ...headers }),
+          peerAddress: "127.0.0.1",
+          secureTransport: false,
+        },
+        { websocket: true },
+      );
+      return outcome.ok;
+    };
+    const first = await ticket();
+    assert.equal(await open(first, page), true);
+    assert.equal(await open(first, page), false);
+    assert.equal(await open(await ticket(), elsewhere), false);
+    const late = await ticket();
+    await access.store.revoke(device.id);
+    assert.equal(await open(late, page), false);
   });
 
   it("reports session state without a credential", async () => {

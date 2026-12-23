@@ -13,6 +13,8 @@ export default tseslint.config(
       "**/.vite/**",
       // Gitignored runtime data and generated captures are not source code.
       "data/**",
+      ".nerve/{scratch,tmp,worktrees}/**",
+      "packages/nerve-gpui/target/**",
       // Extension project templates are checked by `nerve-ext check` on a scaffold (SDK e2e).
       "packages/extension-sdk/templates/**",
       // Examples are built and run by the SDK tests (test/credential-examples.test.ts).

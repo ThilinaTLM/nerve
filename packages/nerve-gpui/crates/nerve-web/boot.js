@@ -1,9 +1,9 @@
-// Signs the browser in, then loads and starts the client. Sign-in is plain
-// HTML: it shows before the large download, works with screen readers and
+// Connects to a Nerve server, then loads and starts the client. The form is
+// plain HTML: it shows before the large download, works with screen readers and
 // phone keyboards, and does not need graphics.
 
 const status = document.getElementById("status");
-const form = document.getElementById("sign-in");
+const form = document.getElementById("connect");
 const show = (text) => {
   status.textContent = text;
   status.hidden = false;
@@ -53,39 +53,52 @@ new MutationObserver((_, observer) => {
   observer.disconnect();
   status.hidden = true;
 }).observe(document.body, { childList: true });
-async function api(path, body) {
-  const reply = await fetch(`/api/access/${path}`, {
-    method: body ? "POST" : "GET",
-    headers: body && { "content-type": "application/json" },
-    body: body && JSON.stringify(body),
-  });
+// The server this page last used, and the credential it holds for each server
+// (`nerve-client/src/web.rs` reads and replaces those).
+const SERVER = "nerve.server";
+const CREDENTIAL = "nerve.credential ";
+const DEFAULT_SERVER = "http://127.0.0.1:3747";
+
+/** One `/api/access` request, never with the browser's cookies. */
+async function api(server, path, body) {
+  const credential = localStorage.getItem(CREDENTIAL + server);
+  const headers = {};
+  if (credential) headers.authorization = `Bearer ${credential}`;
+  if (body) headers["content-type"] = "application/json";
+  let reply;
+  try {
+    reply = await fetch(`${server}/api/access/${path}`, {
+      method: body ? "POST" : "GET",
+      credentials: "omit",
+      headers,
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    // A browser does not say whether the server is down or refused this page.
+    throw new Error(
+      `Can't reach ${server}. Check the address, that Nerve runs there, and that it allows this page (${location.origin}).`,
+    );
+  }
+  const rotated = reply.headers.get("x-nerve-credential");
+  if (rotated) localStorage.setItem(CREDENTIAL + server, rotated);
   const json = await reply.json().catch(() => undefined);
   if (reply.ok) return json;
-  const error = new Error(
+  throw new Error(
     json?.error?.message ?? `The server answered ${reply.status}.`,
   );
-  error.status = reply.status;
-  throw error;
 }
 
-/** The session, once the daemon answers: it may still be starting. */
-async function session() {
-  for (;;) {
-    try {
-      return await api("session");
-    } catch (error) {
-      if (error.status !== 503) throw error;
-      show("Waiting for Nerve to start…");
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    }
-  }
-}
-
-/** The code of a `#pair=CODE` link, removed from the address and history. */
-function takeLinkCode() {
-  const code = new URLSearchParams(location.hash.slice(1)).get("pair");
-  if (code) history.replaceState(null, "", location.pathname + location.search);
-  return code;
+/** The origin of a typed address. Without a scheme, only this computer gets
+ * plain HTTP: a server refuses to pair over it from elsewhere. */
+function serverOrigin(text) {
+  const address = text.trim();
+  const local = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:|\/|$)/i;
+  const url = /^https?:\/\//i.test(address)
+    ? address
+    : `${local.test(address) ? "http" : "https"}://${address}`;
+  if (/\s/.test(address) || !URL.canParse(url))
+    throw new Error("That is not a server address.");
+  return new URL(url).origin;
 }
 
 function deviceName() {
@@ -107,36 +120,57 @@ function deviceName() {
   return `${browser ?? "Browser"}${system ? ` on ${system}` : ""}`;
 }
 
-const pair = (code) =>
-  api("pair", {
-    code: code.trim().toUpperCase(),
-    deviceName: deviceName(),
-    kind: /Android|iPhone|iPad/.test(navigator.userAgent)
-      ? "mobile"
-      : "browser",
-    delivery: "cookie",
-  });
+/** Makes `server` ready to use, pairing with `code` if it does not know this
+ * browser. */
+async function connect(server, code) {
+  const session = await api(server, "session");
+  if (!session.authenticated) {
+    if (!session.pairingAvailable) {
+      throw new Error(
+        "Pairing needs HTTPS. Use the server's https:// address.",
+      );
+    }
+    if (!code) throw new Error("Type a pairing code for this server.");
+    const { credential } = await api(server, "pair", {
+      code: code.toUpperCase(),
+      deviceName: deviceName(),
+      kind: /Android|iPhone|iPad/.test(navigator.userAgent)
+        ? "mobile"
+        : "browser",
+      delivery: "bearer",
+    });
+    localStorage.setItem(CREDENTIAL + server, credential);
+  }
+  localStorage.setItem(SERVER, server);
+}
 
-/** Shows the form until a code is accepted. */
-function askForCode(problem) {
+/** Shows the form until it leads to a server; returns that server. */
+function askForServer({ server, code, problem }) {
   const message = document.getElementById("problem");
-  const { code } = form.elements;
+  const fields = form.elements;
   const button = form.querySelector("button");
+  const known = Object.keys(localStorage)
+    .filter((key) => key.startsWith(CREDENTIAL))
+    .map((key) => new Option(key.slice(CREDENTIAL.length)));
+  document.getElementById("servers").replaceChildren(...known);
+  fields.server.value = server;
+  fields.code.value = code ?? "";
   message.textContent = problem ?? "";
   status.hidden = true;
   form.hidden = false;
-  code.focus();
+  (code ? button : fields.code).focus();
   return new Promise((resolve) => {
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       button.disabled = true;
+      message.textContent = "";
       try {
-        await pair(code.value);
+        const origin = serverOrigin(fields.server.value);
+        await connect(origin, fields.code.value.trim());
         form.hidden = true;
-        resolve();
+        resolve(origin);
       } catch (error) {
         message.textContent = error.message;
-        code.select();
       } finally {
         button.disabled = false;
       }
@@ -144,30 +178,33 @@ function askForCode(problem) {
   });
 }
 
-async function signIn() {
-  const linkCode = takeLinkCode();
-  const current = await session();
-  if (current.authenticated) return;
-  if (!current.pairingAvailable) {
-    throw new Error("signing in needs HTTPS. Open Nerve over HTTPS instead.");
+/** The server to use: the last one, unless the address asks for another. */
+async function chooseServer() {
+  const last = localStorage.getItem(SERVER);
+  const link = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, "", location.pathname + location.search);
+  if (link.has("server") || link.has("connect")) {
+    // Only fills in the form: a link must not connect to its author's server.
+    return askForServer({
+      server: link.get("server") ?? last ?? DEFAULT_SERVER,
+      code: link.get("pair"),
+    });
   }
-  let problem;
-  if (linkCode) {
-    try {
-      return await pair(linkCode);
-    } catch (error) {
-      problem = error.message;
-    }
+  if (!last) return askForServer({ server: DEFAULT_SERVER });
+  try {
+    await connect(last);
+    return last;
+  } catch (error) {
+    return askForServer({ server: last, problem: error.message });
   }
-  await askForCode(problem);
 }
 
 try {
-  await signIn();
+  const server = await chooseServer();
   show("Loading Nerve…");
   const { default: init, start } = await import("./nerve_web.js");
   await init();
-  start(webgpu);
+  start(server, webgpu);
 } catch (error) {
   console.error(error);
   show(`Nerve could not start: ${error.message ?? error}`);

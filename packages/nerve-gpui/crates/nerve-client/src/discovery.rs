@@ -15,9 +15,10 @@ pub enum DaemonTarget {
     /// `<home>/secrets/daemon-token`.
     #[cfg(not(target_family = "wasm"))]
     Home(PathBuf),
-    /// The daemon that served this page. The browser sends the session cookie.
+    /// The daemon at this origin, for example `https://host:3748`. The page
+    /// signed in to it and stored the credential (`web::credential`).
     #[cfg(target_family = "wasm")]
-    SameOrigin,
+    Server(std::sync::Arc<str>),
 }
 
 impl DaemonTarget {
@@ -27,7 +28,7 @@ impl DaemonTarget {
             #[cfg(not(target_family = "wasm"))]
             Self::Home(home) => Some(home),
             #[cfg(target_family = "wasm")]
-            Self::SameOrigin => None,
+            Self::Server(_) => None,
         }
     }
 }

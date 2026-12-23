@@ -108,10 +108,11 @@ The binary keeps the name `nerve-gpui`, so packaging, the launcher and the `gpui
 
 ### Serving and sign-in
 
-- **`nerve-web-serve`** is one Rust program with the browser build embedded. The daemon ships no GPUI files. It passes `/api` and `/ws` on to the home's daemon with the browser's own `Host`, `Origin`, cookies and forwarding headers, so the daemon's access rules apply unchanged. It never adds the local token.
-- **Sign-in** is plain HTML on the page, shown before the client is downloaded. It redeems a pairing code (typed, or from a `#pair=` link) for the daemon's `HttpOnly` session cookie. `nerve-web-serve` prints such a link when it starts.
+- **`nerve-web-serve`** is one Rust program with the browser build embedded. It only serves files and is not tied to a daemon.
+- **Connecting** is plain HTML on the page, shown before the client is downloaded. The user names a server and types a pairing code; `#server=…&pair=…` links fill in the form but never connect by themselves. The browser then talks to the server directly with a device credential of its own, kept in `localStorage` per server.
+- **On the daemon**, [access rules](../architecture/access.md) let such pages in from the visitor's own machine and from `NERVE_ALLOWED_ORIGINS`, without cookies or the local token.
 - **Files:** everything but `index.html` is in a directory named after its contents and cached for good. Release builds are embedded Brotli-compressed only.
-- **Not designed yet:** other devices. That needs HTTPS, the daemon's pairing links and Tailscale tunnel pointing at `nerve-web-serve`, its address as `publicUrl` for passkeys, and passkey sign-in on the page.
+- **Not designed yet:** opening the page itself from other devices (HTTPS for `nerve-web-serve`), passkey sign-in, and pairing links and QR codes that open the page.
 
 ### Threads
 

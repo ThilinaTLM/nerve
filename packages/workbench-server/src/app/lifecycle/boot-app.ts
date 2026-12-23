@@ -9,6 +9,7 @@ import {
 } from "./lifecycle-routes.js";
 import { createHostAllowlist } from "../../adapters/http/host-allowlist.js";
 import { createLocalOnlyGate } from "../../adapters/http/auth-middleware.js";
+import { webClientCors } from "../../adapters/http/web-client-cors.js";
 import type { AccessService } from "../../domains/access/access-service.js";
 import { hostGuard, legacyTokenRedirect } from "../server.js";
 
@@ -43,6 +44,7 @@ export function createBootApp(options: BootAppOptions): Hono {
   const gate =
     options.access?.gate ??
     (options.localToken ? createLocalOnlyGate(options.localToken) : undefined);
+  app.use("/api/*", webClientCors);
   app.use("/api/*", createLifecycleAuthMiddleware(gate));
   // The web app resolves its session before it polls the lifecycle, so the
   // access routes must answer during upgrade for progress/failures to show.

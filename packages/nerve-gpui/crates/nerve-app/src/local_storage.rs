@@ -51,10 +51,10 @@ impl LocalStorage {
         Self::init_with(Store::for_home(home), cx);
     }
 
-    /// Loads the page's storage.
+    /// Loads the page's storage for the server at `origin`.
     #[cfg(target_family = "wasm")]
-    pub fn init_browser(cx: &mut App) {
-        Self::init_with(Store, cx);
+    pub fn init_browser(origin: &str, cx: &mut App) {
+        Self::init_with(Store::for_server(origin), cx);
     }
 
     fn init_with(store: Store, cx: &mut App) {

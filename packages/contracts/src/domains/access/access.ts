@@ -154,6 +154,10 @@ export type AccessSession = z.infer<typeof accessSessionSchema>;
 
 export const logoutResponseSchema = z.object({ ok: z.literal(true) });
 
+/** Opens one WebSocket (`?ticket=`) for a client that cannot send headers. */
+export const socketTicketSchema = z.object({ ticket: z.string() });
+export type SocketTicket = z.infer<typeof socketTicketSchema>;
+
 // ---- Devices -------------------------------------------------------------
 
 export const listDevicesResponseSchema = z.object({
