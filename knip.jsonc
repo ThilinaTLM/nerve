@@ -19,8 +19,10 @@
     "packages/workbench-server": {
       // The doccheck script is shipped in the engineering-docs skill and invoked by the agent, not imported.
       // The configure-nerve scripts are run by the agent.
+      // src/cli/web.ts: the `npx @nervekit/web` launcher, a release bundle entry.
       "entry": [
         "scripts/**/*.ts",
+        "src/cli/web.ts",
         "{test,src}/**/*.test.ts",
         "src/builtin-skills/builtin/engineering-docs/scripts/doccheck.mjs",
         "src/builtin-skills/builtin/configure-nerve/reference/extensions/scripts/*.mjs",
@@ -109,7 +111,7 @@
   },
   "ignoreExportsUsedInFile": true,
   // plutil is a macOS system binary used by the desktop package smoke test.
-  "ignoreBinaries": ["plutil"],
+  "ignoreBinaries": ["systemd-run", "plutil"],
   "ignoreIssues": {
     // Migration step files are checksummed and must never be edited.
     "packages/workbench-server/src/infrastructure/migrations/steps/**": [

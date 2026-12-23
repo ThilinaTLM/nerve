@@ -1,10 +1,8 @@
-// `pnpm gpui:web [--slot N] [--release]`: builds the GPUI client for the
-// browser and serves it for a dev slot. Uses the slot's running daemon or
-// starts its own, stopped with this command. Sign in with the link it prints.
-import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+// `pnpm gpui:web [--slot N] [--release] [web args]`: this checkout's
+// `npx @nervekit/web` for a dev slot. Builds the browser client and the server,
+// then runs the same launcher; other arguments go to it (`--tailscale`,
+// `--no-daemon`, `pair`).
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { CliError, defineCli } from "../../../scripts/cli/main.ts";
 import {
   assertSlotPaths,
@@ -16,82 +14,51 @@ import {
   assertPortFree,
   preflightSlot,
 } from "../../../scripts/development/slot-preflight.ts";
-import {
-  type OwnedCommand,
-  runCommand,
-  runOwned,
-} from "../../../scripts/development/owned-processes.ts";
+import { runCommand } from "../../../scripts/development/owned-processes.ts";
 import { buildWeb } from "./build-web.ts";
 
-/** Prints a link that fills in the page's form, once the daemon answers. */
-async function printSignInLink(home: string, port: number): Promise<void> {
-  for (;;) {
-    try {
-      const record = await readFile(join(home, "daemon.json"), "utf8");
-      const token = await readFile(join(home, "secrets/daemon-token"), "utf8");
-      const server = `http://127.0.0.1:${JSON.parse(record).port}`;
-      const reply = await fetch(`${server}/api/access/pairing-codes`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${token.trim()}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ purpose: "browser", ttlSeconds: 300 }),
-      });
-      if (reply.ok) {
-        const { code } = (await reply.json()) as { code: string };
-        console.log(
-          `[nerve] Sign in within 5 minutes: http://127.0.0.1:${port}/#server=${server}&pair=${code}`,
-        );
-        return;
-      }
-    } catch {
-      // The daemon is still starting.
-    }
-    await sleep(1000, undefined, { ref: false });
-  }
-}
-
 async function main(args: string[]): Promise<void> {
-  const release = args.includes("--release");
-  const slot = resolveStorageSlot(
-    args.filter((arg) => arg !== "--" && arg !== "--release"),
-  );
+  const rest = args.filter((arg) => arg !== "--" && arg !== "--release");
+  const index = rest.indexOf("--slot");
+  const slot = resolveStorageSlot(index < 0 ? [] : rest.splice(index, 2));
   const env = developmentEnvironment(slot);
   const options = { cwd: slot.repo, env };
   const gpui = join(slot.repo, "packages", "nerve-gpui");
-  const port = slot.uiPort + 100;
+  const web = join(slot.repo, "packages", "workbench-server/dist/cli/web.js");
+  const launch = (launcherArgs: string[]) =>
+    runCommand(process.execPath, [web, ...launcherArgs], {
+      ...options,
+      env: {
+        ...env,
+        NERVE_WEB_SERVE: join(gpui, "target/debug/nerve-web-serve"),
+      },
+    });
   await createSlotParent(slot);
-  await assertPortFree(port);
+  // Needs only the running server, so nothing is built.
+  if (rest.includes("pair")) return launch(rest);
 
+  const port = String(slot.uiPort + 100);
+  await assertPortFree(Number(port));
+  const release = args.includes("--release");
   const dist = await buildWeb(release ? "release" : "web-dev", env);
   await runCommand("cargo", ["build", "-p", "nerve-web-serve"], {
     ...options,
     cwd: gpui,
   });
-
-  const commands: OwnedCommand[] = [
+  await runCommand("pnpm", ["-w", "build:native"], options);
+  await runCommand(
+    "pnpm",
     [
-      join(gpui, "target", "debug", "nerve-web-serve"),
-      ["--port", String(port), "--dist", dist],
+      "--filter",
+      "@nervekit/workbench-server...",
+      // The configure-nerve skill runs this checkout's SDK on dev slots.
+      "--filter",
+      "@nervekit/extension-sdk...",
+      "build",
     ],
-  ];
-  if (await preflightSlot(slot)) {
-    console.log("[nerve] Using the slot's running daemon.");
-  } else {
-    await runCommand("pnpm", ["-w", "build:native"], options);
-    await runCommand(
-      "pnpm",
-      [
-        "--filter",
-        "@nervekit/workbench-server...",
-        // The configure-nerve skill runs this checkout's SDK on dev slots.
-        "--filter",
-        "@nervekit/extension-sdk...",
-        "build",
-      ],
-      options,
-    );
+    options,
+  );
+  if (!rest.includes("--no-daemon") && !(await preflightSlot(slot))) {
     await runCommand(
       "pnpm",
       [
@@ -103,17 +70,9 @@ async function main(args: string[]): Promise<void> {
       ],
       options,
     );
-    const server = join(slot.repo, "packages", "workbench-server");
-    const { resolve } = createRequire(join(server, "package.json"));
-    commands.unshift([
-      process.execPath,
-      ["--import", resolve("tsx"), "src/main.ts"],
-      server,
-    ]);
   }
   await assertSlotPaths(slot);
-  void printSignInLink(slot.home, port);
-  await runOwned(commands, options);
+  await launch(["--port", port, "--dist", dist, ...rest]);
 }
 
 await defineCli(import.meta.url, async (args) => {

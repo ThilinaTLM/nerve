@@ -3,7 +3,7 @@
 // GitHub release, what Release: Publish uploads to npm and what Release:
 // Promote moves between dist-tags. Runs under plain Node (no pnpm install).
 //
-// Two tracks: `release` (ten packages, `next` then `latest`) and `gpui` (the
+// Two tracks: `release` (thirteen packages, `next` then `latest`) and `gpui` (the
 // experimental GPUI build, seven `<version>-gpui` packages, published on
 // `next-gpui` by staging publishes only).
 //
@@ -24,6 +24,7 @@ import {
   gpuiTarballFilename,
   gpuiVersion,
 } from "./gpui-builds.ts";
+import { webPlatformPackages } from "./web-builds.ts";
 import { CliError, defineCli } from "../cli/main.ts";
 
 export const CHECKSUMS_FILE = "SHA256SUMS";
@@ -51,7 +52,8 @@ export function packTarballFilename(name: string, version: string) {
 
 /**
  * Every release package in publish order: the platform packages, then
- * `@nervekit/desktop` (pins them as optionalDependencies), then the GPUI
+ * `@nervekit/desktop` (pins them as optionalDependencies), then
+ * `@nervekit/web` after its own platform packages, then the GPUI
  * track (its platform packages, then its desktop build), then the extension
  * packages.
  */
@@ -78,6 +80,9 @@ export async function releasePackages(
     release(
       "@nervekit/desktop",
       packTarballFilename("@nervekit/desktop", version),
+    ),
+    ...[...webPlatformPackages.map((entry) => entry.name), "@nervekit/web"].map(
+      (name) => release(name, packTarballFilename(name, version)),
     ),
     ...gpuiPackages.map((gpuiPackage) => ({
       name: gpuiPackage.name,

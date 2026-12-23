@@ -43,7 +43,7 @@ export function fallbackHtml(state: StaticFileContext): string {
       <div class="eyebrow">orchestrator online</div>
       <h1>nerve</h1>
       <p>The daemon is running at <code>http://${state.host}:${state.port}</code>.</p>
-      <p>Build the Svelte UI with <code>pnpm --filter @nervekit/workbench-app build</code> to replace this fallback shell.</p>
+      <p>This server has no web app of its own. Connect to it with the Nerve desktop app, or from the browser with the client that <code>npx @nervekit/web@latest</code> runs.</p>
     </main>
   </body>
 </html>`;

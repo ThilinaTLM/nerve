@@ -466,7 +466,7 @@ export class AccessService {
     const code = this.#withLinks(this.pairing.create("browser", 600));
     const link = code.links[0]?.url;
     process.stdout.write(
-      `[nerve] Pairing code: ${code.code} (valid 10 minutes). Open ${link ?? "the Nerve web UI and choose “Pair this device”"}. More: \`nerve pair\`.\n`,
+      `[nerve] Pairing code: ${code.code} (valid 10 minutes). Open ${link ?? "the Nerve web UI and choose “Pair this device”"}. More: \`npx @nervekit/web@latest pair\`.\n`,
     );
     return code;
   }

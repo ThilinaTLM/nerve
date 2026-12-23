@@ -112,7 +112,8 @@ The binary keeps the name `nerve-gpui`, so packaging, the launcher and the `gpui
 - **Connecting** is plain HTML on the page, shown before the client is downloaded. The user names a server and types a pairing code; `#server=…&pair=…` links fill in the form but never connect by themselves. The browser then talks to the server directly with a device credential of its own, kept in `localStorage` per server.
 - **On the daemon**, [access rules](../architecture/access.md) let such pages in from any address, but only with a paired device's own credential, never with cookies or the local token.
 - **Files:** everything but `index.html` is in a directory named after its contents and cached for good. Release builds are embedded Brotli-compressed only.
-- **From other devices** both programs are reached through Tailscale: the server with its private access setting, the page with `nerve-web-serve --tailscale`. Tailscale's certificates give both HTTPS, which the page needs for the clipboard, with nothing to install on the device. Other networks are not a goal. The daemon will not serve the web client; it keeps only its API and pages such as OAuth callbacks once Svelte is gone.
+- **`npx @nervekit/web`** (Linux only for now) starts `nerve-web-serve` and, unless the home has one, the server. `--no-daemon` serves only the page, and `pair` prints a code. The bundled server ships no web app.
+- **From other devices** both programs are reached through Tailscale: the server with its private access setting, the page with `nerve-web-serve --tailscale`. The launcher's `--tailscale` does both. Tailscale's certificates give both HTTPS, which the page needs for the clipboard, with nothing to install on the device. Other networks are not a goal. The daemon will not serve the web client; it keeps only its API and pages such as OAuth callbacks once Svelte is gone.
 - **Deferred:** pairing links and QR codes that open the page. The user types the server's address and a pairing code.
 
 ### Threads
@@ -132,7 +133,7 @@ Each milestone ends with a working desktop app and can be merged alone.
 1. **Portable client and UI.** Swap the clock types in `nerve-ui`; split transport from session logic; make HTTP async and update its callers; add the CI check for `nerve-ui` and `nerve-client`. The riskiest step for the desktop, because it touches every HTTP caller.
 2. **Split the app.** `nerve-app` becomes a library and `nerve-desktop` the binary. Add `Capabilities`, move platform code behind the services above, and extend the CI check to `nerve-app`. No visible change.
 3. **First web version.** `nerve-web`, the dev script, then list, read, stream and send. Measure (see Acceptance) and decide whether to go on.
-4. **Ship it as a preview.** Access from other devices (see above) and `nerve-web-serve` in the release workflow.
+4. **Ship it as a preview.** Access from other devices (see above) and `@nervekit/web` in the release workflow. Done, not released yet.
 5. **Rename the package** to `packages/nerve-gpui`. Done.
 6. **Fill in features**, each on its own: syntax highlighting, files and diffs, settings, PDF, audio and video, voice, notifications.
 

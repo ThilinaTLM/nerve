@@ -75,7 +75,7 @@ async function connectRemoteDaemon(
 }
 
 const MISSING_CREDENTIAL_MESSAGE =
-  "This desktop is not paired with the remote daemon. Create a code in Nerve (Settings → Devices → Pair a device, or `nerve pair --purpose desktop` on the host) and start with --connect <url> --pair-code <CODE>.";
+  "This desktop is not paired with the remote daemon. Create a code in Nerve (Settings → Devices → Pair a device, or `npx @nervekit/web@latest pair` on the host) and start with --connect <url> --pair-code <CODE>.";
 
 /**
  * Finds a credential the remote daemon accepts, in order: the device

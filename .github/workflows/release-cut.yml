@@ -214,6 +214,36 @@ jobs:
           path: release/gpui-bins/*
           if-no-files-found: error
 
+  # `nerve-web-serve` with the browser client embedded, for `@nervekit/web`:
+  # static Linux programs, so one runner builds both architectures.
+  web-builds:
+    name: Web client build
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.28.10
+      # packages/nerve-gpui/rust-toolchain.toml pins the same version.
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable 2026-08-05
+        with:
+          toolchain: 1.100.1
+      - run: pnpm install --frozen-lockfile
+      - name: Build nerve-web-serve
+        run: pnpm gpui:web-serve --npm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-builds
+          path: release/web-bins/*
+          if-no-files-found: error
+
   build-and-package:
     name: Build, smoke, and package (Ubuntu)
     runs-on: ubuntu-latest
@@ -221,6 +251,7 @@ jobs:
       - prepare
       - native-prebuilds
       - gpui-builds
+      - web-builds
     timeout-minutes: 30
 
     steps:
@@ -252,6 +283,11 @@ jobs:
           pattern: gpui-build-*
           path: release/gpui-bins
           merge-multiple: true
+      - name: Download web client builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-builds
+          path: release/web-bins
       # The packing smoke runs `nerve-gpui --help`, which loads its shared libraries.
       - name: Install GPUI runtime libraries
         run: |

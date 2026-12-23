@@ -1,16 +1,27 @@
 // Builds the browser client into a directory `nerve-web-serve` can serve or
 // embed. `pnpm gpui:web-serve` runs this file and builds the self-contained
-// program around the release build. The first run installs the `wasm-bindgen`
+// program around the release build (`--npm`: the two Linux ones for npm). The first run installs the `wasm-bindgen`
 // tool the build needs into `target/web-tools`.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { brotliCompress, constants } from "node:zlib";
 import { CliError, defineCli } from "../../../scripts/cli/main.ts";
 import { runCommand } from "../../../scripts/development/owned-processes.ts";
+import {
+  webBinariesDirectory,
+  webPlatformPackages,
+} from "../../../scripts/release/web-builds.ts";
 
 const GPUI = dirname(dirname(fileURLToPath(import.meta.url)));
 const TARGET = "wasm32-unknown-unknown";
@@ -119,14 +130,37 @@ function compress(bytes: Buffer): Promise<Buffer> {
   });
 }
 
-await defineCli(import.meta.url, async () => {
+/** `--npm`: the static builds `@nervekit/web` ships, for both architectures. */
+async function buildForNpm(env: NodeJS.ProcessEnv): Promise<void> {
+  await rm(webBinariesDirectory, { recursive: true, force: true });
+  await mkdir(webBinariesDirectory, { recursive: true });
+  for (const { rustTarget, artifact, binary } of webPlatformPackages) {
+    await runCommand("rustup", ["target", "add", rustTarget], {
+      cwd: GPUI,
+      env,
+    });
+    const variable = rustTarget.toUpperCase().replaceAll("-", "_");
+    await runCommand("cargo", [...BUILD_SERVE, "--target", rustTarget], {
+      cwd: GPUI,
+      // Rust brings its own linker and C library for these.
+      env: { ...env, [`CARGO_TARGET_${variable}_LINKER`]: "rust-lld" },
+    });
+    await copyFile(
+      join(GPUI, "target", rustTarget, "release", binary),
+      join(webBinariesDirectory, artifact),
+    );
+  }
+  console.log(`[nerve] Built the npm programs in ${webBinariesDirectory}`);
+}
+
+const BUILD_SERVE = ["build", "--locked", "--release", "-p", "nerve-web-serve"];
+
+await defineCli(import.meta.url, async (args) => {
   try {
     const dist = await buildWeb("release", process.env);
-    await runCommand(
-      "cargo",
-      ["build", "--locked", "--release", "-p", "nerve-web-serve"],
-      { cwd: GPUI, env: { ...process.env, NERVE_WEB_DIST: dist } },
-    );
+    const env = { ...process.env, NERVE_WEB_DIST: dist };
+    if (args.includes("--npm")) return await buildForNpm(env);
+    await runCommand("cargo", BUILD_SERVE, { cwd: GPUI, env });
     console.log(
       `[nerve] Built ${join(GPUI, "target", "release", "nerve-web-serve")}`,
     );

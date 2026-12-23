@@ -29,7 +29,7 @@ type EntryPoints = Record<string, string>;
 /** Runtime assets read relative to the bundled code: source (repo) -> stage path. */
 type Assets = [source: string, destination: string][];
 
-/** What one variant of the desktop package bundles and must ship. */
+/** What one package with the daemon bundles and must ship. */
 export interface DesktopBundle {
   entryPoints: EntryPoints;
   assets: Assets;
@@ -51,8 +51,12 @@ const runtimeEntryPoints: EntryPoints = {
     "packages/workbench-server/dist/infrastructure/migrations/framework/worker.js",
 };
 
-const runtimeAssets: Assets = [
+/** The Svelte app the desktop packages' daemon serves. */
+const webAppAssets: Assets = [
   ["packages/workbench-server/dist/web", "dist/web"],
+];
+
+const runtimeAssets: Assets = [
   ["packages/workbench-server/dist/builtin-skills/builtin", "dist/builtin"],
   // The base stylesheet and fonts of installed extensions' UI frames (`/ext-frame/`).
   ["packages/workbench-server/dist/ext-frame", "dist/ext-frame"],
@@ -68,7 +72,6 @@ const runtimeAssets: Assets = [
 ];
 
 const runtimeOutputFiles = [
-  "dist/web/index.html",
   "dist/builtin/configure-nerve/SKILL.md",
   "dist/builtin/configure-nerve/reference/extensions/scripts/nerve-version.json",
   "dist/ext-frame/base.css",
@@ -86,7 +89,7 @@ const runtimeOutputFiles = [
   "THIRD-PARTY-LICENSES.txt",
 ];
 
-function desktopBundle(
+function daemonBundle(
   entryPoints: EntryPoints,
   assets: Assets,
   outputFiles: string[],
@@ -104,7 +107,7 @@ function desktopBundle(
 }
 
 /** `@nervekit/desktop`: the Electron app. */
-export const electronBundle = desktopBundle(
+export const electronBundle = daemonBundle(
   {
     // Node launcher for `npx @nervekit/desktop`.
     bin: "packages/desktop-shell/dist/bin.js",
@@ -114,14 +117,25 @@ export const electronBundle = desktopBundle(
   [
     ["packages/desktop-shell/dist/preload.cjs", "dist/preload.cjs"],
     ["packages/desktop-shell/build", "build"],
+    ...webAppAssets,
   ],
-  ["dist/preload.cjs", "build/README.md"],
+  ["dist/preload.cjs", "build/README.md", "dist/web/index.html"],
 );
 
 /** `@nervekit/desktop@<version>-gpui`: the launcher of the native client, no Electron. */
-export const gpuiBundle = desktopBundle(
+export const gpuiBundle = daemonBundle(
   // Node launcher for `npx @nervekit/desktop@next-gpui`.
   { bin: "packages/desktop-shell/dist/gpui/bin.js" },
+  webAppAssets,
+  ["dist/web/index.html"],
+);
+
+/**
+ * `@nervekit/web`: the server and the launcher of `nerve-web-serve`, which has
+ * the browser client. The server ships no web app of its own.
+ */
+export const webBundle = daemonBundle(
+  { bin: "packages/workbench-server/dist/cli/web.js" },
   [],
   [],
 );
@@ -209,7 +223,7 @@ async function collectThirdPartyLicenses(
   metafile: Metafile,
 ): Promise<string> {
   const sections: string[] = [
-    "Third-party software bundled into @nervekit/desktop.\n",
+    "Third-party software bundled into this package.\n",
   ];
   const seen = new Set<string>();
   const roots = [
