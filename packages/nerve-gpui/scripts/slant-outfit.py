@@ -19,7 +19,7 @@ were made.
 
 Run from the repository root after changing the upright faces:
 
-    uv run packages/desktop-gpui/scripts/slant-outfit.py
+    uv run packages/nerve-gpui/scripts/slant-outfit.py
 
 The output is deterministic: the same inputs give byte-identical files.
 """
@@ -126,7 +126,7 @@ def rename(font: TTFont, base: str, weight: str) -> None:
         6: postscript,
         10: (
             f"{base} {weight} slanted by {ANGLE:.2f} degrees "
-            "(packages/desktop-gpui/scripts/slant-outfit.py); "
+            "(packages/nerve-gpui/scripts/slant-outfit.py); "
             f"{base} has no italic design."
         ),
         16: base,

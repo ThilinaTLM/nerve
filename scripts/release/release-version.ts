@@ -41,7 +41,7 @@ export function assertReleaseVersion(version: string) {
 export async function workspaceManifestPaths(rootDirectory: string) {
   const packagesDirectory = join(rootDirectory, "packages");
   const entries = await readdir(packagesDirectory, { withFileTypes: true });
-  // Directories without a package.json (packages/desktop-gpui, a Cargo
+  // Directories without a package.json (packages/nerve-gpui, a Cargo
   // workspace) are not npm packages.
   const packageManifests = entries
     .filter((entry) => entry.isDirectory())

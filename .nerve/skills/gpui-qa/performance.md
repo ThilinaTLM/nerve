@@ -6,20 +6,20 @@ GPUI draws a frame only when a view calls `cx.notify()`, input arrives or an ani
 
 - **Draw time.** A frame should fit one display refresh: 16.7 ms at 60 Hz, 8.3 ms at 120 Hz.
 - **Draws while nothing visible changes.** These are wasted work. An idle window draws nothing.
-- **Which views re-render per draw.** Each draw re-renders `Workspace`, `Composer` and every other uncached view; a cached region (panels, status bar, title bar, tab strip, transcript, composer parts) renders only when notified. A region that renders on every draw while its content is unchanged is fan-out to remove. The design is in `packages/desktop-gpui/README.md`, "State and rendering".
+- **Which views re-render per draw.** Each draw re-renders `Workspace`, `Composer` and every other uncached view; a cached region (panels, status bar, title bar, tab strip, transcript, composer parts) renders only when notified. A region that renders on every draw while its content is unchanged is fan-out to remove. The design is in `packages/nerve-gpui/README.md`, "State and rendering".
 
 ## Build and start
 
 The trace exists only in the perf build. Rebuild it after any Rust change, and never judge speed from a debug build, which renders several times slower:
 
 ```sh
-cd packages/desktop-gpui && cargo build --profile profiling -p nerve-desktop --features perf
+cd packages/nerve-gpui && cargo build --profile profiling -p nerve-desktop --features perf
 $D start --slot N --perf --no-a11y   # uses target/profiling/nerve-gpui; prints the trace file
 ```
 
 Measure with `--no-a11y`. The app caches views only while accessibility is off, as it is for most users, so a session with the accessibility tree shows far more renders per draw. Without the tree, act on `X,Y` targets and check with `shot`; take the coordinates from a normal session first.
 
-`--perf` sets `NERVE_GPUI_PERF=<file>`, and the app appends JSON lines to it every 250 ms. The file stays in `packages/desktop-gpui/target/ui-driver/perf/` after `stop`. The record format is documented in `crates/nerve-ui/src/perf.rs`.
+`--perf` sets `NERVE_GPUI_PERF=<file>`, and the app appends JSON lines to it every 250 ms. The file stays in `packages/nerve-gpui/target/ui-driver/perf/` after `stop`. The record format is documented in `crates/nerve-ui/src/perf.rs`.
 
 ## Commands
 
@@ -63,7 +63,7 @@ Xvfb renders in software and has no GPU submit, so draw times here are CPU-side 
 | The report shows                                         | Likely cause                                                                                           | Next step                                                                                      |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `perf idle` fails                                        | A timer, animation or daemon notice keeps notifying                                                    | The counters and the renders in its output name the source; find who calls `cx.notify()` there |
-| Views unrelated to the change at about 1.00 renders/draw | A view observes a model it does not show, a model notifies without a change, or the view is not cached | Apply the rules in `packages/desktop-gpui/AGENTS.md`                                           |
+| Views unrelated to the change at about 1.00 renders/draw | A view observes a model it does not show, a model notifies without a change, or the view is not cached | Apply the rules in `packages/nerve-gpui/AGENTS.md`                                           |
 | High p95 with one large `slow views` entry               | That view's `render()` or layout is expensive                                                          | `perf cpu` during the same interaction, then cut work in that view                             |
 | `slow work` task with large sum                          | Main-thread work in a spawned task or observer, outside drawing                                        | Open the location; move parsing or diffing to `cx.background_spawn`                            |
 | `main busy` high while draws are fast                    | Many small tasks or polls                                                                              | `perf cpu`; look at `small polls` in `--json`                                                  |
@@ -95,7 +95,7 @@ In both, `Workspace`, `Composer`, `TranscriptView` and `ActivityRow` render on e
 Load that only shows with real data (many conversations, sub-agents, background commands) is easier to record on the user's machine than to reproduce. Ask the user to run the perf build with a trace, use the app until it lags, and note roughly when. On a dev slot, `pnpm gpui:dev --slot N --perf` builds and runs it and prints the trace path and the summary command. Against their real daemon:
 
 ```sh
-cd packages/desktop-gpui && cargo build --profile profiling -p nerve-desktop --features perf
+cd packages/nerve-gpui && cargo build --profile profiling -p nerve-desktop --features perf
 NERVE_GPUI_PERF=/tmp/nerve-perf.jsonl target/profiling/nerve-gpui --attach
 ```
 

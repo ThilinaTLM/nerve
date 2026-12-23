@@ -58,7 +58,7 @@ async function main(args: string[]): Promise<void> {
   // The slot's home and ports reach the daemon the client starts.
   const env = developmentEnvironment(slot);
   const options = { cwd: slot.repo, env };
-  const gpui = join(slot.repo, "packages", "desktop-gpui");
+  const gpui = join(slot.repo, "packages", "nerve-gpui");
   await createSlotParent(slot);
   await runCommand("pnpm", ["-w", "build:native"], options);
   await runCommand(

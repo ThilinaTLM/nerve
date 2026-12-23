@@ -25,7 +25,7 @@ made.
 Run from the repository root after `pnpm install`, or after updating
 `@fontsource/iosevka`:
 
-    uv run packages/desktop-gpui/scripts/bundle-iosevka.py
+    uv run packages/nerve-gpui/scripts/bundle-iosevka.py
 
 The output is deterministic: the same inputs give byte-identical files.
 """
@@ -110,14 +110,14 @@ def make_inline(font: TTFont, weight: str) -> None:
     note(
         font,
         f"Drawn at {INLINE_SCALE} of the font size for inline code "
-        "(packages/desktop-gpui/scripts/bundle-iosevka.py).",
+        "(packages/nerve-gpui/scripts/bundle-iosevka.py).",
     )
 
 
 def main() -> None:
     for weight, number in WEIGHTS.items():
         font = load(number)
-        note(font, "Subset by packages/desktop-gpui/scripts/bundle-iosevka.py.")
+        note(font, "Subset by packages/nerve-gpui/scripts/bundle-iosevka.py.")
         out = FONTS / f"Iosevka-{weight}.ttf"
         font.save(out)
         print(f"{out.name}: {out.stat().st_size} bytes")

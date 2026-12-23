@@ -1,8 +1,8 @@
 # GPUI client in the browser
 
-**Status:** In progress (milestones 1 and 2 done, 3 being measured) · **Labels:** feature, web, architecture, native, desktop-gpui
+**Status:** In progress (milestones 1 and 2 done, 3 being measured) · **Labels:** feature, web, architecture, native, nerve-gpui
 
-> Runs the GPUI client (`packages/desktop-gpui`) in a browser through WebAssembly, from the same views as the desktop app. The desktop app stays the primary target. The Svelte app stays until the GPUI web app can replace it. The daemon gains a static route; its protocol and database do not change.
+> Runs the GPUI client (`packages/nerve-gpui`) in a browser through WebAssembly, from the same views as the desktop app. The desktop app stays the primary target. The Svelte app stays until the GPUI web app can replace it. The daemon gains a static route; its protocol and database do not change.
 
 ## Problem
 

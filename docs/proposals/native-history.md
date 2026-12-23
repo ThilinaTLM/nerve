@@ -1,6 +1,6 @@
 # Conversation History view (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, conversations, native, desktop-gpui
+**Status:** Proposed · **Labels:** feature, conversations, native, nerve-gpui
 
 > The web's History view in the GPUI client: the conversation's branches as a list with a graph, where the user can find a message, return to an earlier branch, rewind, fork or edit and resend. No daemon or database change.
 

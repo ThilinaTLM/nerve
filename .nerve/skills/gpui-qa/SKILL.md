@@ -1,7 +1,7 @@
 ---
 name: gpui-qa
 description: >-
-  Use when you need to see or check the native GPUI client (`packages/desktop-gpui`, binary `nerve-gpui`): screenshots, clicking or typing in its UI, reading its accessibility tree, recording an interaction or animation, comparing screenshots, checking layout at desktop window sizes, or measuring performance (slow or laggy UI, frame times, needless re-renders, CPU profiles, a user's trace file). Runs the client in a private Xvfb display against a dev-slot daemon on Linux. For the Electron/web app use nerve-qa instead; for Rust logic use `cargo test`.
+  Use when you need to see or check the native GPUI client (`packages/nerve-gpui`, binary `nerve-gpui`): screenshots, clicking or typing in its UI, reading its accessibility tree, recording an interaction or animation, comparing screenshots, checking layout at desktop window sizes, or measuring performance (slow or laggy UI, frame times, needless re-renders, CPU profiles, a user's trace file). Runs the client in a private Xvfb display against a dev-slot daemon on Linux. For the Electron/web app use nerve-qa instead; for Rust logic use `cargo test`.
 ---
 
 # GPUI QA
@@ -23,7 +23,7 @@ The tree comes from GPUI's AccessKit output: only elements with an `.id(..)` **a
 ## Procedure
 
 1. **Build the client** after any Rust change, or the session runs stale code:
-   `cd packages/desktop-gpui && cargo build -p nerve-desktop`
+   `cd packages/nerve-gpui && cargo build -p nerve-desktop`
 2. **Run a dev daemon** on a slot. If none is running, copy the user's data to a free slot and start it in the background: `pnpm storage:copy --slot N`, then `pnpm dev --slot N`. Stop it when you finish if you started it.
 3. **Read [learnings.md](learnings.md)**: confirmed quirks of the driver and of each view.
 4. **Start a session**: `$D start --slot N --profile laptop`, or `--home DIR` for another dev home.
@@ -62,7 +62,7 @@ Typing into the composer is safe. Pressing Enter or clicking `Send` creates a co
 
 **Screenshots:** save them under `.nerve/tmp/` (gitignored), not in the repository tree.
 
-**Recordings** are for motion (streaming text, spinners, hover feedback); a screenshot is cheaper for a static state. You cannot watch an MP4, so read the PNG from `record stop --strip` or `frames`; raise `--fps` and add `--crop` for a short transition on one element. A recording keeps the size it had at `record start`, so resize first. The window is X-focused, so it renders at up to 60 fps: check smoothness with `record start --fps 60` and `frames --rate --crop` on the animating element, at 1024×640 or smaller. Measure frame rates on a release build (`cargo build --release -p nerve-desktop`, `start --binary packages/desktop-gpui/target/release/nerve-gpui`): a debug build re-renders at about 30 fps. `--rate` skips frames that changed little, so eased tails and fades read low.
+**Recordings** are for motion (streaming text, spinners, hover feedback); a screenshot is cheaper for a static state. You cannot watch an MP4, so read the PNG from `record stop --strip` or `frames`; raise `--fps` and add `--crop` for a short transition on one element. A recording keeps the size it had at `record start`, so resize first. The window is X-focused, so it renders at up to 60 fps: check smoothness with `record start --fps 60` and `frames --rate --crop` on the animating element, at 1024×640 or smaller. Measure frame rates on a release build (`cargo build --release -p nerve-desktop`, `start --binary packages/nerve-gpui/target/release/nerve-gpui`): a debug build re-renders at about 30 fps. `--rate` skips frames that changed little, so eased tails and fades read low.
 
 **Comparing:** `diff` only lossless screenshots from `shot`. Frames taken from an MP4 carry compression noise and differ in a large share of pixels even when nothing moved. Live daemon data changes between runs (new conversations, relative dates), so diff two shots from one session rather than against an old baseline.
 
@@ -70,7 +70,7 @@ Typing into the composer is safe. Pressing Enter or clicking `Send` creates a co
 
 ## Layout audits
 
-`sweep` resizes the window through the profiles, with the pointer parked outside it, and writes per profile a screenshot, an annotated screenshot (findings boxed in red) and the findings, plus `contact.png` (all sizes) and `report.json`, to `packages/desktop-gpui/target/ui-driver/sweeps/` or `--out`. Read `contact.png` first, then the annotated image of each profile with findings.
+`sweep` resizes the window through the profiles, with the pointer parked outside it, and writes per profile a screenshot, an annotated screenshot (findings boxed in red) and the findings, plus `contact.png` (all sizes) and `report.json`, to `packages/nerve-gpui/target/ui-driver/sweeps/` or `--out`. Read `contact.png` first, then the annotated image of each profile with findings.
 
 | Profile   | Logical size |
 | --------- | ------------ |

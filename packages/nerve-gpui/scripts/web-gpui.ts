@@ -64,7 +64,7 @@ async function main(args: string[]): Promise<void> {
   );
   const env = developmentEnvironment(slot);
   const options = { cwd: slot.repo, env };
-  const gpui = join(slot.repo, "packages", "desktop-gpui");
+  const gpui = join(slot.repo, "packages", "nerve-gpui");
   const port = slot.uiPort + 100;
   await createSlotParent(slot);
   await assertPortFree(port);

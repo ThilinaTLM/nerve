@@ -42,22 +42,22 @@ import perftrace  # noqa: E402
 
 def _repo_root() -> Path:
     """The Nerve checkout: the first ancestor of this file or the working
-    directory that contains packages/desktop-gpui."""
+    directory that contains packages/nerve-gpui."""
     for start in (Path(__file__).resolve(), Path.cwd().resolve()):
         for candidate in (start, *start.parents):
-            if (candidate / "packages" / "desktop-gpui").is_dir():
+            if (candidate / "packages" / "nerve-gpui").is_dir():
                 return candidate
     return Path.cwd()
 
 
 ROOT = _repo_root()
-GPUI_ROOT = ROOT / "packages" / "desktop-gpui"
+GPUI_ROOT = ROOT / "packages" / "nerve-gpui"
 STATE_DIR = GPUI_ROOT / "target" / "ui-driver"
 DEFAULT_BINARY = GPUI_ROOT / "target" / "debug" / "nerve-gpui"
 # `cargo build --profile profiling -p nerve-desktop --features perf`: release
 # speed, line tables for `perf cpu`, and the app's performance trace.
 PERF_BINARY = GPUI_ROOT / "target" / "profiling" / "nerve-gpui"
-PERF_BUILD = "cd packages/desktop-gpui && cargo build --profile profiling -p nerve-desktop --features perf"
+PERF_BUILD = "cd packages/nerve-gpui && cargo build --profile profiling -p nerve-desktop --features perf"
 # The app flushes its trace every 250 ms (nerve_ui::perf::FLUSH_INTERVAL).
 PERF_FLUSH = 0.35
 # The app's window title (nerve-app desktop.rs). The private display holds only
@@ -445,7 +445,7 @@ class Session:
         binary = Path(binary)
         if not binary.exists():
             raise DriverError(f"{binary} missing; build it with `"
-                              + (PERF_BUILD if perf else "cd packages/desktop-gpui && cargo build -p nerve-desktop") + "`")
+                              + (PERF_BUILD if perf else "cd packages/nerve-gpui && cargo build -p nerve-desktop") + "`")
         daemon_home = Path(home).resolve()
         if not (daemon_home / "daemon.json").exists():
             raise DriverError(f"no daemon is running for {daemon_home} (no daemon.json); start one with "

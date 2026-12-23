@@ -1,8 +1,8 @@
 # Extension themes in the GPUI client
 
-**Status:** Proposed · **Labels:** feature, extensions, theming, native, desktop-gpui
+**Status:** Proposed · **Labels:** feature, extensions, theming, native, nerve-gpui
 
-> Colour themes that extensions contribute, listed and applied in the GPUI client (`packages/desktop-gpui`) like the built-in ones. The daemon already serves them as data. No daemon or database change.
+> Colour themes that extensions contribute, listed and applied in the GPUI client (`packages/nerve-gpui`) like the built-in ones. The daemon already serves them as data. No daemon or database change.
 
 ## Problem
 

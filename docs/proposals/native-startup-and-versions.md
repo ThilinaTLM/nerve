@@ -1,8 +1,8 @@
 # Daemon version check and failed upgrades in the GPUI client
 
-**Status:** Proposed · **Labels:** feature, daemon, reliability, native, desktop-gpui
+**Status:** Proposed · **Labels:** feature, daemon, reliability, native, nerve-gpui
 
-> The GPUI client (`packages/desktop-gpui`) refuses a daemon of another version, as the Electron app does, and offers the web app's ways out of a failed storage upgrade. No daemon or database change.
+> The GPUI client (`packages/nerve-gpui`) refuses a daemon of another version, as the Electron app does, and offers the web app's ways out of a failed storage upgrade. No daemon or database change.
 
 ## Problem
 
@@ -14,7 +14,7 @@ The client talks to whatever daemon serves the home, so an old daemon left runni
 
 - Electron compares the running daemon's version with its bundled one and stops with "A Nerve daemon from version X is already running…" (`desktop-shell/src/daemon/connection.ts`, `validateExistingDaemon`).
 - Native: `nerve-client/src/daemon.rs` checks only that `/api/health` answers for this home. `DaemonFile` reads port and data directory; the health reply's `version` is not read.
-- The client does not reliably know its own version: `desktop-gpui/Cargo.toml` says 0.44.1 while the root `package.json` says 0.44.2, because `scripts/release/release-version.ts` does not write that file.
+- The client does not reliably know its own version: `nerve-gpui/Cargo.toml` says 0.44.1 while the root `package.json` says 0.44.2, because `scripts/release/release-version.ts` does not write that file.
 
 **Failed upgrade**
 

@@ -47,7 +47,7 @@ import { verifyNpmTarballs } from "./verify-npm-tarballs.ts";
 const releaseRoot = join(repoRoot, "release");
 const packDir = join(releaseRoot, "npm");
 const stageRoot = join(releaseRoot, "npm-stage", "desktop");
-const gpuiStageRoot = join(releaseRoot, "npm-stage", "desktop-gpui");
+const gpuiStageRoot = join(releaseRoot, "npm-stage", "nerve-gpui");
 
 try {
   await verifyBuildOutputs();

@@ -1,4 +1,4 @@
-# desktop-gpui
+# nerve-gpui
 
 An experimental native Nerve client built with Rust and [GPUI](https://gpui.rs), the UI framework behind Zed. It talks to the daemon over the same Nerve Protocol v1 the web app uses, so the daemon needs no changes. Like the Electron shell, it uses the home's running daemon or starts its own: `node packages/workbench-server/dist/main.js` in a delegated systemd scope on Linux, with `NERVE_SHUTDOWN_ON_STDIN_CLOSE=1`, so the daemon shuts down when the client exits.
 
@@ -10,7 +10,7 @@ pnpm gpui:dev --slot 3 --theme graphite     # other arguments go to nerve-gpui
 pnpm gpui:dev --slot 3 --release            # release build instead of the debug one
 pnpm gpui:dev --slot 3 --perf               # performance build + trace (.nerve/skills/gpui-qa/performance.md)
 
-cd packages/desktop-gpui
+cd packages/nerve-gpui
 cargo run -p nerve-desktop -- --slot 3          # data/storage-3 on the slot's ports
 cargo run -p nerve-desktop -- --home ~/.nerve   # any Nerve home ($NERVE_HOME by default)
 cargo run -p nerve-desktop -- --attach          # only connect; never start a daemon
@@ -99,7 +99,7 @@ UI state that is fine to lose lives in `crates/nerve-app/src/local_storage.rs`, 
 
 Tokens mirror [docs/ui/styling.md](../../docs/ui/styling.md): the surface ladder (`panel < background < card < popover`, `well` inset), `muted`/`border`/`input` as foreground mixes, tone colours with `subtle` (8%) and `strong` (40%) recipes, selection as a 12% brand tint, 13–16px type roles, and 28/24px controls. When a theme changes in `theme.css`, update `crates/nerve-ui/src/theme.rs`.
 
-Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucide icons (ISC). Outfit has no italic design, so `scripts/slant-outfit.py` (`uv run packages/desktop-gpui/scripts/slant-outfit.py`) generates the `*Italic.ttf` faces from the upright ones with the web's synthetic 14° oblique; the license declares no Reserved Font Name, so they keep the family name under the same OFL. `Iosevka-Italic.ttf` is the same kind of slanted copy (same script) for italic code comments. Iosevka (OFL) is subset from `@fontsource/iosevka` by `scripts/bundle-iosevka.py`, which also writes "Iosevka Inline", the same glyphs at 0.9 of the font size for inline code (GPUI shapes a line at one size; the web uses `0.9em`).
+Assets: Outfit (OFL, latin subset converted from `@fontsource/outfit`) and Lucide icons (ISC). Outfit has no italic design, so `scripts/slant-outfit.py` (`uv run packages/nerve-gpui/scripts/slant-outfit.py`) generates the `*Italic.ttf` faces from the upright ones with the web's synthetic 14° oblique; the license declares no Reserved Font Name, so they keep the family name under the same OFL. `Iosevka-Italic.ttf` is the same kind of slanted copy (same script) for italic code comments. Iosevka (OFL) is subset from `@fontsource/iosevka` by `scripts/bundle-iosevka.py`, which also writes "Iosevka Inline", the same glyphs at 0.9 of the font size for inline code (GPUI shapes a line at one size; the web uses `0.9em`).
 
 PDF rendering (`hayro`, in `crates/nerve-app/src/pdf/`) bundles third-party data whose licences live in `assets/licenses/`: the Foxit/PDFium substitute fonts (`hayro-foxit-fonts-LICENSE.txt`), the CGATS ICC profile (`hayro-cgats-icc-LICENSE.txt`) and Adobe's CMaps (`hayro-adobe-cmaps-LICENSE.txt`). Include them in the third-party notices of every release build.
 

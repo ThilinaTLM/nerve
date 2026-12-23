@@ -1,6 +1,6 @@
 # Web-only surfaces in the GPUI client
 
-**Status:** Proposed · **Labels:** feature, extensions, native, desktop-gpui
+**Status:** Proposed · **Labels:** feature, extensions, native, nerve-gpui
 
 > Two things the native client leaves to the web app. Extension pages, panels and previews open in the user's browser at the right place, and the report after a storage upgrade becomes plain native UI. No embedded webview. No daemon or database change. Adding a passkey is deferred: [native-passkeys.md](native-passkeys.md).
 

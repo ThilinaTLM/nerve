@@ -1,7 +1,7 @@
 /**
  * Exports the contracts the native (GPUI) client uses as one JSON Schema
  * document, written to the path given as the first argument. The
- * `nerve-contracts` crate's build script (packages/desktop-gpui) runs it and
+ * `nerve-contracts` crate's build script (packages/nerve-gpui) runs it and
  * generates its Rust types from the output; nothing generated is checked in.
  *
  * Named schemas become `definitions`; operations map a method to the

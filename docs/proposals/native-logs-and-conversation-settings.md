@@ -1,8 +1,8 @@
 # Application logs, conversation settings and external editors (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, logs, composer, files, native, desktop-gpui
+**Status:** Proposed · **Labels:** feature, logs, composer, files, native, nerve-gpui
 
-> Three smaller web features the GPUI client (`packages/desktop-gpui`) lacks: the Nerve application logs tab, per-conversation compaction and instructions, and opening a project path in VS Code, Zed or a terminal. No daemon or database change.
+> Three smaller web features the GPUI client (`packages/nerve-gpui`) lacks: the Nerve application logs tab, per-conversation compaction and instructions, and opening a project path in VS Code, Zed or a terminal. No daemon or database change.
 
 ## Problem
 

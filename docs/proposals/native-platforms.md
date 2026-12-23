@@ -1,8 +1,8 @@
 # The GPUI client on macOS and Windows
 
-**Status:** Proposed · **Labels:** native, desktop-gpui, macos, windows, ci
+**Status:** Proposed · **Labels:** native, nerve-gpui, macos, windows, ci
 
-> What it takes to build, check and ship the GPUI client (`packages/desktop-gpui`) on macOS and Windows: CI for every pull request, system notifications that actually post, the app-icon count and a first manual pass. No daemon or database change.
+> What it takes to build, check and ship the GPUI client (`packages/nerve-gpui`) on macOS and Windows: CI for every pull request, system notifications that actually post, the app-icon count and a first manual pass. No daemon or database change.
 
 ## Problem
 
@@ -12,7 +12,7 @@ The client is developed on Linux. Nothing checks it on pull requests, and by rea
 
 **Built**
 
-- `.github/workflows/ci.yml` has no job for `desktop-gpui`, on any platform, and `scripts/checks` (`pnpm check:focused`) does not run Cargo for it. Tests and Clippy run only where a developer runs them.
+- `.github/workflows/ci.yml` has no job for `nerve-gpui`, on any platform, and `scripts/checks` (`pnpm check:focused`) does not run Cargo for it. Tests and Clippy run only where a developer runs them.
 - `.github/workflows/release-cut.yml` builds `nerve-gpui` for six targets (Linux, Windows, macOS; x64 and arm64), packs them, and installs them on `windows-latest` and `macos-latest`, where `scripts/release/verify-npm-tarballs.ts` runs `nerve-gpui --help`. A dry run of 2026-12-19 (run 50514586690) passed all of this; 24 commits have changed the client since, not verified on those platforms. Earlier that day both Windows builds failed, which only the release workflow could show.
 - No GPUI package is on npm yet (`npm view @nervekit/desktop@next-gpui` finds none, 2026-12-23).
 
@@ -42,7 +42,7 @@ The client is developed on Linux. Nothing checks it on pull requests, and by rea
 
 ## Design
 
-- **CI:** a `gpui` area in the change detection, and a job running `cargo clippy --all-targets -- -D warnings` and `cargo test` in `packages/desktop-gpui`: Ubuntu on every touching pull request (with the Linux packages `release-cut.yml` installs), Windows and macOS when client Rust changes. It needs `pnpm install` for the contracts build. Rust 1.100.1 and a cold GPUI build make caching necessary; duration not measured.
+- **CI:** a `gpui` area in the change detection, and a job running `cargo clippy --all-targets -- -D warnings` and `cargo test` in `packages/nerve-gpui`: Ubuntu on every touching pull request (with the Linux packages `release-cut.yml` installs), Windows and macOS when client Rust changes. It needs `pnpm install` for the contracts build. Rust 1.100.1 and a cold GPUI build make caching necessary; duration not measured.
 - **Windows:** call `set_app_identity("dev.nerve.gpui", "Nerve")` at startup; GPUI then registers the id in the user's registry.
 - **macOS:** see Open question 1.
 - **Count:** macOS `NSDockTile.setBadgeLabel` through `objc2-app-kit` 0.3.2 (Zlib, Apache-2.0 or MIT; newest on crates.io 2026-12-23, already in the lock file). Windows `ITaskbarList3::SetOverlayIcon` through the `windows` crate with a 16 px icon per count and alt text ([Microsoft reference](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-itaskbarlist3-setoverlayicon), read 2026-12-23). Both need the native window handle; that GPUI 0.3.0 exposes it for this is not verified.

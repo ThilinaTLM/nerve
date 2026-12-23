@@ -93,7 +93,7 @@ fn crash_report_context_keeps_the_client_tag() {
     .expect("written");
     let report: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(report["context"]["client"], "desktop-gpui");
+    assert_eq!(report["context"]["client"], "nerve-gpui");
     assert!(report["context"]["checks"].is_array());
     let _ = std::fs::remove_dir_all(&home);
 }

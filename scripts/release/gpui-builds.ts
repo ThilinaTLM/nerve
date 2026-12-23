@@ -19,8 +19,8 @@ export const gpuiBinariesDirectory = join(repoRoot, "release", "gpui-bins");
 
 /** License texts of assets compiled into the binary (fonts, icons). */
 export const gpuiAssetLicenses = [
-  "packages/desktop-gpui/assets/fonts/Outfit-LICENSE.txt",
-  "packages/desktop-gpui/assets/icons/LICENSE-lucide.txt",
+  "packages/nerve-gpui/assets/fonts/Outfit-LICENSE.txt",
+  "packages/nerve-gpui/assets/icons/LICENSE-lucide.txt",
 ];
 
 /** Version of every package on the GPUI track. */
@@ -112,7 +112,7 @@ export function gpuiPlatformManifest(
     repository: {
       type: "git",
       url: "git+https://github.com/ThilinaTLM/nerve.git",
-      directory: "packages/desktop-gpui",
+      directory: "packages/nerve-gpui",
     },
     homepage: "https://github.com/ThilinaTLM/nerve#readme",
   };

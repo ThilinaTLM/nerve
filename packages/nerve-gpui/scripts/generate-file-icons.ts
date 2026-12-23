@@ -1,4 +1,4 @@
-// `pnpm exec tsx packages/desktop-gpui/scripts/generate-file-icons.ts`
+// `pnpm exec tsx packages/nerve-gpui/scripts/generate-file-icons.ts`
 //
 // Generates the native client's Material file icons from the
 // `material-icon-theme` package the web app uses (see

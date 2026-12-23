@@ -1,8 +1,8 @@
 # Keyboard access in the native transcript (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, accessibility, keyboard, native, desktop-gpui
+**Status:** Proposed · **Labels:** feature, accessibility, keyboard, native, nerve-gpui
 
-> Make every control of the transcript of the GPUI client (`packages/desktop-gpui`) reachable and visible from the keyboard. No daemon or database change.
+> Make every control of the transcript of the GPUI client (`packages/nerve-gpui`) reachable and visible from the keyboard. No daemon or database change.
 
 ## Problem
 
@@ -10,7 +10,7 @@ The transcript is a virtual list, so only painted rows have tab stops. Tab stops
 
 ## Current state
 
-Paths are under `packages/desktop-gpui/crates/nerve-app/src/views/transcript/`.
+Paths are under `packages/nerve-gpui/crates/nerve-app/src/views/transcript/`.
 
 - `mod.rs` builds a `gpui::ListState` and updates it with `splice`, so the list knows no focus handles. The transcript itself is a tab stop; Page Up/Down, arrows, Home and End scroll it (`scroll.rs`).
 - Tool headers (`tools/card.rs`), folds (`fold.rs`), thoughts (`messages.rs`) and card buttons have `tab_index(0)`. A path or URL in a header is an `OpenTarget` handled by a click on part of the text.

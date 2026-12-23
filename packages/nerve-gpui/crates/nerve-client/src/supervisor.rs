@@ -629,7 +629,7 @@ pub(crate) fn write_crash_report(
         "kind": kind,
         "message": message,
         "dataDir": home.to_string_lossy(),
-        "context": { "client": "desktop-gpui" },
+        "context": { "client": "nerve-gpui" },
     });
     if let (Some(report), serde_json::Value::Object(mut fields)) = (report.as_object_mut(), fields)
     {

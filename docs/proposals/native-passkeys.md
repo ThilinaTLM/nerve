@@ -1,8 +1,8 @@
 # Adding a passkey (GPUI client)
 
-**Status:** Deferred: the user wants alternatives looked into before any of this is built · **Labels:** feature, access, native, desktop-gpui
+**Status:** Deferred: the user wants alternatives looked into before any of this is built · **Labels:** feature, access, native, nerve-gpui
 
-> The GPUI client (`packages/desktop-gpui`) lists and removes passkeys but cannot add one. This records what is known and the options, so the work can start from here.
+> The GPUI client (`packages/nerve-gpui`) lists and removes passkeys but cannot add one. This records what is known and the options, so the work can start from here.
 
 ## Problem
 
