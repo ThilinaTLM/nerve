@@ -12,6 +12,7 @@ pub enum MenuAction {
     Cut,
     Copy,
     Paste,
+    Undo,
     Mention,
     OpenDefault,
     Reveal,
@@ -56,6 +57,7 @@ pub struct Shortcuts {
     pub cut: &'static str,
     pub copy: &'static str,
     pub paste: &'static str,
+    pub undo: &'static str,
     pub delete: &'static str,
 }
 
@@ -68,6 +70,7 @@ impl Shortcuts {
                 cut: "⌘X",
                 copy: "⌘C",
                 paste: "⌘V",
+                undo: "⌘Z",
                 delete: "⌘⌫",
             }
         } else {
@@ -77,6 +80,7 @@ impl Shortcuts {
                 cut: "Ctrl+X",
                 copy: "Ctrl+C",
                 paste: "Ctrl+V",
+                undo: "Ctrl+Z",
                 delete: "Del",
             }
         }
@@ -123,9 +127,16 @@ fn native_items(file: bool) -> Vec<MenuItem> {
     }
 }
 
-pub fn build_menu(target: MenuTarget, can_paste: bool, shortcuts: &Shortcuts) -> Vec<MenuItem> {
+/// `undo` names what Undo would reverse ("Undo move"), if anything.
+pub fn build_menu(
+    target: MenuTarget,
+    can_paste: bool,
+    undo: Option<&str>,
+    shortcuts: &Shortcuts,
+) -> Vec<MenuItem> {
     use MenuAction::*;
     let s = shortcuts;
+    let undo = undo.map(|label| item(Undo, label, Some(s.undo)));
     let mut items = Vec::new();
     match target {
         MenuTarget::Root => {
@@ -134,6 +145,7 @@ pub fn build_menu(target: MenuTarget, can_paste: bool, shortcuts: &Shortcuts) ->
             if can_paste {
                 items.push(item(Paste, "Paste", Some(s.paste)));
             }
+            items.extend(undo);
             items.extend(native_items(false));
             items.push(MenuItem::Separator);
             items.push(item(CopyPath, "Copy path", None));
@@ -160,6 +172,7 @@ pub fn build_menu(target: MenuTarget, can_paste: bool, shortcuts: &Shortcuts) ->
             if directory && can_paste {
                 items.push(item(Paste, "Paste", Some(s.paste)));
             }
+            items.extend(undo);
             items.push(MenuItem::Separator);
             items.push(item(Mention, "Mention in conversation", None));
             items.extend(native_items(!directory));
@@ -173,6 +186,7 @@ pub fn build_menu(target: MenuTarget, can_paste: bool, shortcuts: &Shortcuts) ->
             items.push(MenuItem::Header(format!("{count} items selected")));
             items.push(item(Cut, "Cut", Some(s.cut)));
             items.push(item(Copy, "Copy", Some(s.copy)));
+            items.extend(undo);
             items.push(MenuItem::Separator);
             items.push(item(Mention, "Mention in conversation", None));
             items.push(item(CopyRelativePath, "Copy paths", None));

@@ -241,6 +241,29 @@ fn single_child_folders_fold_into_one_row() {
 }
 
 #[test]
+fn a_folded_folder_hands_its_selection_to_the_row() {
+    let mut m = Model::new();
+    m.set_fold_single_children(true);
+    m.set_children(None, vec![dir("a")]);
+    m.select(&"a");
+    m.expand(&"a");
+    // The chain grows as folders load; the row stays selected.
+    m.set_children(Some(&"a"), vec![dir("b")]);
+    assert_eq!(m.cursor(), Some(&"b"));
+    m.expand(&"b");
+    m.set_children(Some(&"b"), vec![dir("c")]);
+    assert_eq!(m.selected_keys(), ["c"]);
+    assert_eq!(m.rows()[0].full_label(), "a / b / c");
+    // Selecting a folded folder selects its row.
+    m.select(&"a");
+    assert_eq!(m.cursor(), Some(&"c"));
+    // Typing the outer name finds the row too.
+    m.clear_selection();
+    assert!(m.typeahead("a", 0));
+    assert_eq!(m.cursor(), Some(&"c"));
+}
+
+#[test]
 fn a_rename_or_create_breaks_the_fold() {
     let mut m = Model::new();
     m.set_fold_single_children(true);

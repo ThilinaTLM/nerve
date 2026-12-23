@@ -1199,7 +1199,7 @@ impl<K: TreeKey> TreeView<K> {
         let mut el = h_flex()
             .id(id)
             .role(Role::TreeItem)
-            .aria_label(SharedString::from(row.label.to_string()))
+            .aria_label(SharedString::from(row.full_label()))
             .aria_selected(highlight)
             .when(row.is_branch(), |el| el.aria_expanded(row.expanded))
             .when(is_cursor, |el| el.aria_active_descendant())

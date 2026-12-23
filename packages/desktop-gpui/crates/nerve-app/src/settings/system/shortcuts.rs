@@ -139,6 +139,7 @@ const GROUPS: &[Group] = &[
             ("files_panel::CopyEntries", "Copy"),
             ("files_panel::PasteEntries", "Paste"),
             ("files_panel::DuplicateEntries", "Duplicate"),
+            ("files_panel::UndoOperation", "Undo a move or copy"),
         ],
     ),
     (

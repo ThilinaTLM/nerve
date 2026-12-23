@@ -23,6 +23,7 @@ fn a_file_offers_the_web_menu_without_new_or_paste() {
             symlink: false,
         },
         true,
+        None,
         &shortcuts(),
     );
     assert_eq!(
@@ -50,10 +51,10 @@ fn a_folder_adds_new_and_paste_when_there_is_something_to_paste() {
         is_dir: true,
         symlink: false,
     };
-    let with = actions(&build_menu(target, true, &shortcuts()));
+    let with = actions(&build_menu(target, true, None, &shortcuts()));
     assert_eq!(&with[..3], [Open, NewFile, NewFolder]);
     assert!(with.contains(&Paste));
-    assert!(!actions(&build_menu(target, false, &shortcuts())).contains(&Paste));
+    assert!(!actions(&build_menu(target, false, None, &shortcuts())).contains(&Paste));
 }
 
 #[test]
@@ -64,6 +65,7 @@ fn a_symlinked_folder_cannot_be_opened_or_extended() {
             symlink: true,
         },
         true,
+        None,
         &shortcuts(),
     );
     assert!(matches!(
@@ -82,16 +84,16 @@ fn a_symlinked_folder_cannot_be_opened_or_extended() {
 fn the_root_menu_is_new_paste_native_and_path() {
     use MenuAction::*;
     assert_eq!(
-        actions(&build_menu(MenuTarget::Root, true, &shortcuts())),
+        actions(&build_menu(MenuTarget::Root, true, None, &shortcuts())),
         [NewFile, NewFolder, Paste, OpenDefault, Reveal, CopyPath]
     );
-    assert!(!actions(&build_menu(MenuTarget::Root, false, &shortcuts())).contains(&Paste));
+    assert!(!actions(&build_menu(MenuTarget::Root, false, None, &shortcuts())).contains(&Paste));
 }
 
 #[test]
 fn a_selection_menu_counts_items_and_trashes_them() {
     use MenuAction::*;
-    let menu = build_menu(MenuTarget::Selection { count: 3 }, true, &shortcuts());
+    let menu = build_menu(MenuTarget::Selection { count: 3 }, true, None, &shortcuts());
     assert_eq!(menu[0], MenuItem::Header("3 items selected".into()));
     assert_eq!(
         actions(&menu),
@@ -104,6 +106,7 @@ fn trash_is_destructive_and_shows_the_platform_key() {
     let menu = build_menu(
         MenuTarget::Selection { count: 2 },
         false,
+        None,
         &Shortcuts::for_platform(true),
     );
     assert!(matches!(
@@ -114,4 +117,23 @@ fn trash_is_destructive_and_shows_the_platform_key() {
             ..
         })
     ));
+}
+
+#[test]
+fn undo_shows_in_every_menu_with_what_it_reverses() {
+    for target in [
+        MenuTarget::Root,
+        MenuTarget::Entry {
+            is_dir: false,
+            symlink: false,
+        },
+        MenuTarget::Selection { count: 2 },
+    ] {
+        let menu = build_menu(target, false, Some("Undo move"), &shortcuts());
+        assert!(menu.iter().any(|i| matches!(
+            i,
+            MenuItem::Action { action: MenuAction::Undo, label, shortcut: Some("Ctrl+Z"), .. }
+                if label == "Undo move"
+        )));
+    }
 }

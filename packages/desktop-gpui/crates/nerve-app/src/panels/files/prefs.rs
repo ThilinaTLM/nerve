@@ -13,6 +13,8 @@ pub struct Preferences {
     pub show_dotfiles: bool,
     /// Reveal the active file in the tree (once files open in tabs).
     pub auto_reveal: bool,
+    /// One row for a chain of folders that each hold only the next one.
+    pub compact_folders: bool,
 }
 
 impl Default for Preferences {
@@ -21,6 +23,7 @@ impl Default for Preferences {
             hide_ignored: false,
             show_dotfiles: true,
             auto_reveal: true,
+            compact_folders: true,
         }
     }
 }

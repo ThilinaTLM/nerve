@@ -5,21 +5,22 @@
 //!
 //! The decision logic is pure and tested: [`plan`] (drops, copy names, name
 //! validation), [`menu`] (which items a menu offers), [`listing`] (hidden
-//! entries and the name filter), [`clipboard`] (what a paste means) and
-//! [`prefs`]. [`ops`] runs the operations; [`row`] draws a row.
+//! entries and the name filter), [`compact`] (which folder chains open at
+//! once), [`clipboard`] (what a paste means), [`undo`] (what can be reversed)
+//! and [`prefs`]. [`ops`] runs the operations; [`row`] draws a row.
 //!
-//! Hooks for later work packages: opening a file in the viewer (`open_entry`),
-//! undo (`ops::run_pairs` sees every completed move and copy), the global
-//! filter (`ViewOptions::filter` is where it plugs in), the agent overlay and
-//! folder folding (`TreeModel::set_fold_single_children`).
+//! Hook for a later work package: the global filter (`ViewOptions::filter` is
+//! where it plugs in).
 
 mod clipboard;
+mod compact;
 mod listing;
 mod menu;
 mod ops;
 mod plan;
 mod prefs;
 mod row;
+mod undo;
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -40,11 +41,13 @@ use nerve_ui::secondary;
 use nerve_ui::text_area::{NavKey, TextAreaEvent};
 
 use self::clipboard::AppClip;
+use self::compact::Chains;
 use self::listing::ViewOptions;
 use self::menu::{MenuItem, MenuTarget, Shortcuts};
 use self::plan::{DropMode, plan_drop, validate_name};
 use self::prefs::Preferences;
 use self::row::SharedRef;
+use self::undo::UndoStack;
 use crate::actions::Dismiss;
 use crate::files::git_status::is_entry_dimmed;
 use crate::files::paths::{base_name, parent_path};
@@ -63,6 +66,7 @@ actions!(
         CopyEntries,
         PasteEntries,
         DuplicateEntries,
+        UndoOperation,
     ]
 );
 
@@ -77,6 +81,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(secondary!("c"), CopyEntries, ctx),
         KeyBinding::new(secondary!("v"), PasteEntries, ctx),
         KeyBinding::new(secondary!("d"), DuplicateEntries, ctx),
+        KeyBinding::new(secondary!("z"), UndoOperation, ctx),
     ]);
 }
 
@@ -110,6 +115,10 @@ pub struct FilesPanel {
     synced_options: ViewOptions,
     /// Folders the name filter holds open.
     forced_open: HashSet<String>,
+    /// Folder chains being opened after a click on the first.
+    chains: Chains,
+    /// Completed moves and copies, to reverse.
+    undo: UndoStack,
     project: Option<String>,
     /// The revision of each folder's listing as last put in the tree.
     synced: HashMap<String, u64>,
@@ -207,6 +216,8 @@ impl FilesPanel {
             },
             synced_options: ViewOptions::default(),
             forced_open: HashSet::new(),
+            chains: Chains::default(),
+            undo: UndoStack::default(),
             prefs,
             project: None,
             synced: HashMap::new(),
@@ -238,6 +249,7 @@ impl FilesPanel {
             let project = files.active_project().map(str::to_string);
             if project != self.project {
                 self.project = project;
+                self.chains.clear();
                 reset = true;
             }
             if reset {
@@ -299,8 +311,10 @@ impl FilesPanel {
             .as_ref()
             .filter(|(_, since)| since.elapsed() < SELECT_PATIENCE)
             .map(|(p, _)| FilePath::new(p));
+        let fold = self.prefs.compact_folders;
         let selected = self.tree.update(cx, |tree, cx| {
             let found = tree.update_model(cx, |m| {
+                m.set_fold_single_children(fold);
                 if reset {
                     m.set_children(None, Vec::new());
                 }
@@ -338,7 +352,35 @@ impl FilesPanel {
             self.pending_select = None;
         }
         self.refresh_shared(cx);
+        self.open_chains(cx);
         cx.notify();
+    }
+
+    /// Opens the next folder of each chain the user opened, once its parent
+    /// is listed.
+    fn open_chains(&mut self, cx: &mut Context<Self>) {
+        let next = match self.files.read(cx).cache() {
+            Some(cache) if self.prefs.compact_folders => self.chains.advance(cache, &self.options),
+            _ => {
+                self.chains.clear();
+                return;
+            }
+        };
+        if !next.is_empty() {
+            self.files.update(cx, |files, cx| {
+                for path in &next {
+                    files.expand(path, cx);
+                }
+            });
+        }
+    }
+
+    /// The user opened `path`. Naming a new entry opens its folder only.
+    fn expand_folder(&mut self, path: &str, cx: &mut Context<Self>) {
+        if self.tree.read(cx).model().edit().is_none() {
+            self.chains.follow(path);
+        }
+        self.files.update(cx, |files, cx| files.expand(path, cx));
     }
 
     /// Shows a project-relative file: clears the name filter, expands its
@@ -430,9 +472,10 @@ impl FilesPanel {
             .cache()
             .map(|c| c.expanded().iter().cloned().collect())
             .unwrap_or_default();
-        let mut expand: Vec<&String> = in_tree
+        let mut expand: Vec<String> = in_tree
             .iter()
             .filter(|p| !in_cache.contains(*p) && !self.forced_open.contains(*p))
+            .cloned()
             .collect();
         expand.sort_by_key(|p| depth(p));
         let collapse: Vec<&String> = in_cache.iter().filter(|p| !in_tree.contains(*p)).collect();
@@ -443,10 +486,10 @@ impl FilesPanel {
             for path in collapse {
                 files.collapse(path, cx);
             }
-            for path in expand {
-                files.expand(path, cx);
-            }
         });
+        for path in expand {
+            self.expand_folder(&path, cx);
+        }
     }
 
     // ---------- events ----------
@@ -460,7 +503,13 @@ impl FilesPanel {
     ) {
         match event {
             TreeEvent::LoadChildren(key) => {
-                self.files.update(cx, |f, cx| f.expand(key.as_str(), cx));
+                let known = self.files.read(cx).cache();
+                if known.is_some_and(|c| c.is_expanded(key.as_str())) {
+                    // Opened by the panel (a reveal, a chain), not the user.
+                    self.files.update(cx, |f, cx| f.expand(key.as_str(), cx));
+                } else {
+                    self.expand_folder(key.as_str(), cx);
+                }
             }
             TreeEvent::ExpansionChanged => self.expansion_changed(cx),
             TreeEvent::Retry(key) => {
@@ -593,7 +642,12 @@ impl FilesPanel {
     fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let state = self.menu.as_ref()?;
         let shortcuts = Shortcuts::for_platform(nerve_ui::platform::Platform::current().is_mac());
-        let items = menu::build_menu(state.target, state.can_paste, &shortcuts);
+        let items = menu::build_menu(
+            state.target,
+            state.can_paste,
+            self.undo_label(cx).as_deref(),
+            &shortcuts,
+        );
         let snapshot = Rc::new((state.paths.clone(), state.directory.clone()));
         let panel = cx.entity().downgrade();
         let entries: Vec<MenuEntry> = items
@@ -736,6 +790,12 @@ impl FilesPanel {
                         "Auto reveal active file",
                         prefs.auto_reveal,
                         |p, v| p.auto_reveal = v,
+                    ))
+                    .child(switch(
+                        "compact-folders",
+                        "Compact folders",
+                        prefs.compact_folders,
+                        |p, v| p.compact_folders = v,
                     )),
             )
         })
@@ -914,6 +974,7 @@ fn action_icon(action: menu::MenuAction) -> IconName {
         Cut => IconName::Scissors,
         Copy | CopyPath | CopyRelativePath => IconName::Copy,
         Paste => IconName::ClipboardPaste,
+        Undo => IconName::Undo2,
         Mention => IconName::AtSign,
         OpenDefault => IconName::ExternalLink,
         Reveal => IconName::Locate,
@@ -970,6 +1031,7 @@ impl Render for FilesPanel {
                 let paths = this.selected_paths(cx);
                 this.duplicate(paths, cx)
             }))
+            .on_action(cx.listener(|this, _: &UndoOperation, window, cx| this.undo(window, cx)))
             .child(self.header(has_project, busy, cx))
             .children(
                 self.filter_open
