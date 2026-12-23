@@ -343,7 +343,7 @@ pub fn error_section(text: impl Into<SharedString>, cx: &App) -> AnyElement {
         .bg(tone.background)
         .text_role(TextRole::Code)
         .text_color(tone.fg)
-        .child(text.into())
+        .child(super::super::select::slots::text(text, cx))
         .into_any_element()
 }
 

@@ -642,6 +642,7 @@ impl DiffView {
                             row,
                         },
                         slot: 0,
+                        tight: false,
                     },
                     TextKind::Code,
                     text.to_string(),

@@ -538,14 +538,14 @@ const REDACTED: &str = "Provider returned redacted thinking.";
 /// a tool call; as a member of a fold (`collapsible`) it sits behind a
 /// one-line header, `Thought` and the first sentence, that toggles the full
 /// text: open when it streamed in this session (so nothing jumps while it is
-/// read), collapsed in history.
+/// read), collapsed in history. Its steps are selectable from `first_slot` on.
 #[allow(clippy::too_many_arguments)]
 pub fn thinking_group(
     id: &str,
     parts: &[String],
     streaming: bool,
     redacted: bool,
-    select: bool,
+    first_slot: Option<u32>,
     collapsible: bool,
     state: &mut MessageState,
     settled: &super::rows::Settled,
@@ -588,7 +588,7 @@ pub fn thinking_group(
                 steps.push(redacted_step(is_live, cx));
                 continue;
             }
-            let slot = select.then_some(ix as u32);
+            let slot = first_slot.map(|first| first + ix as u32);
             let paced = if is_live {
                 streamed_markdown(&mut state.stream, part, true, true, slot, window, cx)
             } else {

@@ -33,6 +33,7 @@ use serde_json::Value;
 
 use super::messages::{self, MessageState};
 use super::rows::RowContext;
+use super::select::slots;
 use super::tools::presentation::chips::{format_duration, format_elapsed};
 use super::tools::presentation::{self, PresentCtx, ToolPresentation};
 use super::tools::{self, TOGGLE_GROUP, ToolContext, ToolExpansion, expand_badge};
@@ -504,7 +505,9 @@ pub fn render(
                 .and_then(|join| members.iter().find(|m| m.key == join.key))
                 .cloned()
         {
-            content = content.child(leaving(&member, state, ctx, now, window, cx));
+            content = content.child(slots::none(cx, |cx| {
+                leaving(&member, state, ctx, now, window, cx)
+            }));
         }
     } else {
         let list = members_list(members, state, ctx, now, window, cx);
@@ -702,9 +705,9 @@ fn members_list(
 ) -> Vec<AnyElement> {
     let joining = state.join.as_ref().map(|join| join.key.clone());
     let mut out = Vec::with_capacity(members.len());
-    for member in members {
+    for (ix, member) in members.iter().enumerate() {
         let element = super::menu::member_menu(
-            member_header(member, state, ctx, window, cx),
+            slots::member(ix, cx, |cx| member_header(member, state, ctx, window, cx)),
             member.clone(),
         );
         if joining.as_ref() != Some(&member.key) {
@@ -726,7 +729,9 @@ fn members_list(
             .child(element)
             .into_any_element(),
         );
-        out.push(leaving(member, state, ctx, now, window, cx));
+        out.push(slots::none(cx, |cx| {
+            leaving(member, state, ctx, now, window, cx)
+        }));
     }
     out
 }
@@ -760,6 +765,7 @@ fn member_header(
             redacted,
         } => {
             let thought = state.thoughts.entry(member.key.clone()).or_default();
+            let first_slot = slots::take(parts.len(), cx);
             // Keyed apart from the row it was: in a fold it starts collapsed
             // (the web's `isItemOpen`), even if it was open while it streamed.
             messages::thinking_group(
@@ -767,7 +773,7 @@ fn member_header(
                 parts,
                 *streaming,
                 *redacted,
-                false,
+                first_slot,
                 true,
                 thought,
                 &ctx.settled,
@@ -821,7 +827,7 @@ fn leaving(
                 parts,
                 false,
                 *redacted,
-                false,
+                None,
                 true,
                 thought,
                 &ctx.settled,

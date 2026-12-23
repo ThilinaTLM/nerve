@@ -22,6 +22,7 @@ use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 use serde_json::{Map, Value};
 
+use super::super::select::slots;
 use super::approval::submit;
 use super::card::error_section;
 use super::presentation::interactive::{
@@ -604,7 +605,7 @@ fn markdown(docs: &Entity<Docs>, key: String, text: &str, cx: &mut App) -> AnyEl
             docs.0.insert(key.clone(), MarkdownDoc::new(text, false));
         }
     });
-    docs.read(cx).0[&key].render(cx)
+    slots::markdown(&docs.read(cx).0[&key], cx)
 }
 
 /// The questions the card shows and whether the call was dismissed.

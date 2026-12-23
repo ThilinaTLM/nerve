@@ -12,6 +12,7 @@ use gpui::{
 use nerve_ui::prelude::*;
 
 use super::messages::{MessageIntent, send};
+use super::select::slots;
 use super::tools::{
     CardAction, CardGlyph, Chip, GlyphSpec, OutputBlock, OutputKind, PrimaryArg, ToolCard,
 };
@@ -51,12 +52,13 @@ fn chip(chip: &NoticeChip) -> Chip {
         .mono(chip.mono)
 }
 
-fn section(id: &str, ix: usize, section: &NoticeSection) -> AnyElement {
+fn section(id: &str, ix: usize, section: &NoticeSection, cx: &App) -> AnyElement {
     let block = OutputBlock::new(
         ElementId::Name(format!("{id}:section:{ix}").into()),
         section.text.clone(),
     )
-    .live(section.live);
+    .live(section.live)
+    .selectable(cx);
     let block = if section.terminal {
         block.terminal()
     } else {
@@ -80,7 +82,7 @@ fn note(text: String, cx: &App) -> AnyElement {
         .py_2()
         .text_role(TextRole::Body)
         .text_color(cx.theme().colors.text.muted)
-        .child(text)
+        .child(slots::text(text, cx))
         .into_any_element()
 }
 
@@ -94,7 +96,7 @@ fn sheet_error(text: String, cx: &App) -> AnyElement {
         .bg(status.background)
         .text_role(TextRole::Code)
         .text_color(status.fg)
-        .child(text)
+        .child(slots::text(text, cx))
         .into_any_element()
 }
 
@@ -123,7 +125,7 @@ pub fn notice(id: &str, notice: &Notice, cx: &mut App) -> AnyElement {
             .sections
             .iter()
             .enumerate()
-            .map(|(ix, s)| section(id, ix, s)),
+            .map(|(ix, s)| section(id, ix, s, cx)),
     );
     if let Some(error) = &notice.error {
         card = card.section(sheet_error(error.clone(), cx));

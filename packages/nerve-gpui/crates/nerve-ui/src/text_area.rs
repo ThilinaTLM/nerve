@@ -82,6 +82,17 @@ actions!(
 
 const KEY_CONTEXT: &str = "TextArea";
 
+thread_local! {
+    /// A drag that started in a field is selecting its text.
+    static SELECTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the mouse is selecting text in a field, so that a view around the
+/// field leaves the drag to it.
+pub fn is_selecting() -> bool {
+    SELECTING.get()
+}
+
 /// Word-movement keys: Option on macOS, Ctrl elsewhere.
 fn word_keys() -> [&'static str; 6] {
     if Platform::current().is_mac() {
@@ -1069,6 +1080,7 @@ impl TextArea {
             return;
         }
         self.is_selecting = true;
+        SELECTING.set(true);
         if event.modifiers.shift {
             self.select_to(offset, cx);
         } else {
@@ -1077,6 +1089,9 @@ impl TextArea {
     }
 
     fn on_mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
+        if self.is_selecting {
+            SELECTING.set(false);
+        }
         self.is_selecting = false;
     }
 

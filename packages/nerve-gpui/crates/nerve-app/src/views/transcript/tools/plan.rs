@@ -16,6 +16,7 @@ use gpui::{
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
+use super::super::select::slots;
 use super::approval::submit;
 use super::card::{CardAction, Chip, error_section, section};
 use super::chip_tone;
@@ -340,7 +341,7 @@ pub(super) fn render(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> O
                 .font_mono()
                 .text_role(TextRole::Ui)
                 .text_color(cx.theme().colors.text.default)
-                .child(preview)
+                .child(slots::text(preview, cx))
                 .into_any_element(),
         );
     }

@@ -5,7 +5,12 @@ fn source(row: usize, slot: u32, text: &str, markdown: bool) -> Source {
         row,
         slot,
         text: text.into(),
-        markdown,
+        kind: if markdown {
+            SourceKind::Markdown
+        } else {
+            SourceKind::Plain
+        },
+        tight: false,
     }
 }
 
@@ -62,4 +67,31 @@ fn offsets_inside_a_character_move_to_a_boundary() {
 fn blank_lines_are_trimmed_like_the_web() {
     assert_eq!(trim_blank_lines("\n\na  \n\n\n\nb\nc\n\n"), "a\n\nb\nc");
     assert_eq!(trim_blank_lines(""), "");
+}
+
+#[test]
+fn a_card_copies_the_part_it_shows() {
+    // The last two lines of a longer output, whose first word is clipped, then two paths listed below.
+    let shown = "tail one\ntail two";
+    let output = Source {
+        kind: SourceKind::Shown(SourceMap::identity(shown.len(), 100), 5..shown.len()),
+        ..source(1, 0, shown, false)
+    };
+    let path = |slot, text, tight| Source {
+        tight,
+        ..source(1, slot, text, false)
+    };
+    let sources = [
+        source(0, 0, "Look at this", false),
+        output,
+        path(1, "src/a.rs", false),
+        path(2, "src/b.rs", true),
+    ];
+    let range = pos(0, 0, 8)..pos(1, 2, 8);
+    assert_eq!(
+        assemble(&sources, &range),
+        "this\n\none\ntail two\n\nsrc/a.rs\nsrc/b.rs"
+    );
+    let range = pos(1, 0, 105)..pos(1, 0, 113);
+    assert_eq!(assemble(&sources, &range), "one\ntail");
 }

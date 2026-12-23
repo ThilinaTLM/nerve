@@ -449,7 +449,7 @@ fn result_text(value: &Value) -> String {
 
 /// A notice's facts as text: what happened, the summary, the error and the
 /// body sections.
-fn notice_content(notice: &Notice) -> Option<String> {
+pub fn notice_content(notice: &Notice) -> Option<String> {
     let mut parts = vec![
         Some(notice.status_label.as_str()),
         notice.summary.as_deref(),

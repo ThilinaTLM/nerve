@@ -412,6 +412,9 @@ impl TranscriptView {
             cwd: self.conversation.read(cx).working_directory.clone().into(),
             conversation_id: self.conversation.read(cx).id.clone().into(),
         };
+        if select::is_card(&row.kind) {
+            self.select.cards.drew(ix, &row.key);
+        }
         let state = self.cache.state(&row);
         // Texts built while the row renders join the selection as this row.
         nerve_ui::selection::set_current_row(

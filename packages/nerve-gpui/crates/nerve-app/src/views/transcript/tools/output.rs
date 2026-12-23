@@ -15,9 +15,11 @@ use gpui::{
 };
 use nerve_ui::motion::ChunkFade;
 use nerve_ui::prelude::*;
+use nerve_ui::selection::{Rows, TextKind, TextSlot};
 use nerve_ui::style::FONT_MONO;
 use nerve_ui::theme::Colors;
 
+use super::super::select::slots;
 use super::ansi::{self, AnsiColor, AnsiStyle};
 use super::presentation::{COLLAPSED_LINES, tail_logical_text};
 use crate::markdown::highlight;
@@ -71,6 +73,7 @@ pub struct OutputBlock {
     /// `None` shows everything (the details dialog).
     lines: Option<usize>,
     live: bool,
+    slot: Option<TextSlot>,
 }
 
 impl OutputBlock {
@@ -83,6 +86,7 @@ impl OutputBlock {
             direction: Direction::Head,
             lines: Some(COLLAPSED_LINES),
             live: false,
+            slot: None,
         }
     }
 
@@ -111,6 +115,13 @@ impl OutputBlock {
 
     pub fn tail(self) -> Self {
         self.direction(Direction::Tail)
+    }
+
+    /// Lets the shown text be selected, as the next text of the card being
+    /// built.
+    pub fn selectable(mut self, cx: &App) -> Self {
+        self.slot = slots::block(cx);
+        self
     }
 
     /// Show every line, unclipped.
@@ -143,6 +154,16 @@ impl RenderOnce for OutputBlock {
             (None, _) => self.text.clone(),
             (Some(n), Direction::Tail) => tail_logical_text(&self.text, n).to_string().into(),
             (Some(n), Direction::Head) => head_lines(&self.text, n).to_string().into(),
+        };
+        // Offsets from the start of the whole text, so that a selection stays
+        // put while a live tail moves on.
+        let base = match self.direction {
+            Direction::Tail => self
+                .text
+                .trim_end()
+                .len()
+                .saturating_sub(visible.trim_end().len()),
+            Direction::Head => 0,
         };
         let (text, mut runs) = match &self.kind {
             OutputKind::Terminal => {
@@ -194,6 +215,11 @@ impl RenderOnce for OutputBlock {
             _ => CODE_LINE,
         };
         let tail = self.direction == Direction::Tail;
+        let rows = self
+            .lines
+            .map(|n| if tail { Rows::Last(n) } else { Rows::First(n) });
+        let styled = StyledText::new(text.clone()).with_runs(runs);
+        let layout = styled.layout().clone();
         div()
             .w_full()
             .min_w_0()
@@ -205,7 +231,15 @@ impl RenderOnce for OutputBlock {
             .text_size(TextRole::Code.size())
             .line_height(line)
             .font_mono()
-            .child(StyledText::new(text).with_runs(runs))
+            .child(slots::join(
+                styled.into_any_element(),
+                layout,
+                self.slot,
+                TextKind::Code,
+                text,
+                base,
+                rows,
+            ))
     }
 }
 

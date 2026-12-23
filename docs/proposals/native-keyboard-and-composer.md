@@ -1,6 +1,6 @@
 # Native keyboard shortcuts and composer gaps (GPUI client)
 
-**Status:** Steps 1–2 built, the rest proposed · **Labels:** feature, keyboard, composer, native, nerve-gpui
+**Status:** Built · **Labels:** feature, keyboard, composer, native, nerve-gpui
 
 > The keyboard shortcuts the GPUI client (`packages/nerve-gpui`) lacks, a compact composer toolbar, an editing menu in text fields, and text selection in tool cards, notices and folded tool calls. No daemon or database change.
 
@@ -8,7 +8,7 @@
 
 Switching tabs, models or messages and stopping a run need the mouse. On a narrow centre the toolbar pickers are cut off. Right-clicking the prompt does nothing. Tool output cannot be selected and copied.
 
-## Current state
+## Before this
 
 - **Web shortcuts:** `workbench-app/src/lib/application/commands/command-registry.ts` (defaults, and which work while typing), `app-shortcuts.svelte.ts` (cycling), `keyboard.ts`; tests beside them.
 - **Native shortcuts:** `nerve-app/src/actions.rs` holds every binding (tested in `src/tests/actions.rs`), `shell/workspace/keys.rs` handles them, and `nerve-ui/src/platform.rs` picks the platform. About › Shortcuts (`settings/system/shortcuts.rs`) reads the live keymap.
@@ -58,7 +58,7 @@ Mod is Ctrl on Linux and Windows, Cmd on macOS.
 
 ### Compact toolbar
 
-- The composer measures its own width; below 480 px at 100% zoom it shows the web's compact set: model, context, microphone, stop, send, and a settings button holding profile, permissions and capabilities, with the dot. Attach remains by paste and drop.
+- The composer measures its own width; below 480 px at 100% zoom it shows the web's compact set: model, context, microphone, stop, send, and a settings button holding profile, permissions and capabilities, with the dot. Attach remains by paste and drop. Wider toolbars truncate labels before anything is cut off.
 
 ### Editing menu
 
@@ -71,7 +71,7 @@ Mod is Ctrl on Linux and Windows, Cmd on macOS.
 ### Selection
 
 - Tool argument, output and result text, notice text and the calls inside a fold register as selectable, in reading order, so one drag can span messages and cards. Buttons and headers stay unselectable.
-- Copy gives the shown text. Collapsed or truncated parts are not copied; the card's Copy button still gives everything.
+- Copy gives the shown text. Collapsed or clipped parts are not copied; the card's Copy content still gives everything. Exception: a card inside the selection that was never on screen (Shift+click after a jump) gives its whole content.
 - Selecting must not add work to rows off screen (check with the `gpui-qa` performance recipe).
 
 ## Contract additions

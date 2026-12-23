@@ -8,6 +8,7 @@ use gpui::{
 };
 use nerve_ui::prelude::*;
 
+use super::super::select::slots;
 use super::card::{OpenTarget, caption, note, section};
 use super::image::ResultImage;
 use super::output::OutputBlock;
@@ -50,7 +51,8 @@ pub fn render(
                         } else {
                             super::Direction::Head
                         })
-                        .expanded(expanded),
+                        .expanded(expanded)
+                        .selectable(cx),
                 )
                 .into_any_element(),
         ],
@@ -62,7 +64,8 @@ pub fn render(
                         .terminal()
                         .tail()
                         .live(*live)
-                        .expanded(expanded),
+                        .expanded(expanded)
+                        .selectable(cx),
                 )
                 .into_any_element(),
         ],
@@ -81,7 +84,7 @@ pub fn render(
         Section::Markdown(text) => vec![
             section()
                 .text_role(TextRole::Body)
-                .child(MarkdownDoc::new(text, false).render(cx))
+                .child(slots::markdown(&MarkdownDoc::new(text, false), cx))
                 .into_any_element(),
         ],
         Section::Text { label, text } => vec![text_section(*label, text, expanded, cx)],
@@ -150,6 +153,7 @@ fn diff_section(
                     super::Direction::Head
                 })
                 .expanded(expanded)
+                .selectable(cx)
                 .into_any_element(),
         })
         .into_any_element()
@@ -178,7 +182,7 @@ fn text_section(label: Option<&str>, text: &str, expanded: bool, cx: &App) -> An
                 .text_role(TextRole::Ui)
                 .line_height(rems(1.25))
                 .text_color(cx.theme().colors.text.default)
-                .child(shown),
+                .child(slots::text(shown, cx)),
         )
         .into_any_element()
 }
@@ -190,7 +194,7 @@ fn key_values(items: &[KeyValue], cx: &App) -> AnyElement {
     v_flex()
         .gap_1()
         .text_role(TextRole::Ui)
-        .children(items.iter().map(|item| {
+        .children(items.iter().enumerate().map(|(ix, item)| {
             h_flex()
                 .items_start()
                 .gap_3()
@@ -211,15 +215,17 @@ fn key_values(items: &[KeyValue], cx: &App) -> AnyElement {
                         } else {
                             c.text.default
                         })
-                        .child(item.value.clone()),
+                        .child(slots::line(ix, item.value.clone(), false, cx)),
                 )
         }))
         .into_any_element()
 }
 
-/// A path that opens on click: accent until hovered.
+/// A path that opens on click: accent until hovered. `ix` is its place in
+/// its list.
 fn path_link(
     id: ElementId,
+    ix: usize,
     text: SharedString,
     target: OpenTarget,
     cx: &App,
@@ -234,7 +240,7 @@ fn path_link(
         .text_color(c.text.accent)
         .hover(move |st| st.text_color(hover))
         .on_click(move |_, _, cx| target.open(cx))
-        .child(text)
+        .child(slots::line(ix, text, true, cx))
 }
 
 /// Grep: one section per file, its path then `line │ text` rows; the first
@@ -289,7 +295,7 @@ fn matches(
                         .min_w_0()
                         .text_color(c.text.default)
                         .group_hover("match", move |st| st.text_color(hover))
-                        .child(hit.text.clone()),
+                        .child(slots::line(m + 1, hit.text.clone(), true, cx)),
                 )
         });
         out.push(
@@ -300,6 +306,7 @@ fn matches(
                 .child(
                     path_link(
                         ElementId::Name(format!("{id}:{ix}:g{g}").into()),
+                        0,
                         group.path.clone().into(),
                         OpenTarget::Path {
                             path: group.open_path.clone(),
@@ -336,6 +343,7 @@ fn paths_section(
         .children(paths[..count].iter().enumerate().map(|(p, (path, open))| {
             path_link(
                 ElementId::Name(format!("{id}:{ix}:p{p}").into()),
+                p,
                 path.clone().into(),
                 OpenTarget::Path {
                     path: open.clone(),
@@ -374,6 +382,7 @@ fn entries_section(
             let name: AnyElement = match entry.kind {
                 EntryKindView::File => path_link(
                     ElementId::Name(format!("{id}:{ix}:e{e}").into()),
+                    e,
                     entry.path.clone().into(),
                     OpenTarget::Path {
                         path: entry.open_path.clone(),
@@ -384,7 +393,7 @@ fn entries_section(
                 .into_any_element(),
                 _ => div()
                     .text_color(c.text.default)
-                    .child(entry.path.clone())
+                    .child(slots::line(e, entry.path.clone(), false, cx))
                     .into_any_element(),
             };
             h_flex()
