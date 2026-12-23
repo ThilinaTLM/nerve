@@ -11,7 +11,7 @@ use nerve_client::contracts::operations::{
 };
 use nerve_client::contracts::{
     Activity, ActivityCancelParams, ActivityDeleteConversationParams, ActivityListParams,
-    ActivityUpdatedNotice, ConversationSummary,
+    ActivityUpdatedNotice, ConversationSummary, UpgradeReport,
 };
 
 use super::health::SettingsNotice;
@@ -36,6 +36,8 @@ pub struct Inbox {
     error: Option<String>,
     /// The settings files that do not work.
     settings: SettingsNotice,
+    /// Finished storage upgrades the user has not dismissed.
+    upgrades: Vec<UpgradeReport>,
     reading: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -58,6 +60,7 @@ impl Inbox {
                 HubEvent::WorkbenchConnected => {
                     this.load(cx);
                     this.check_settings(cx);
+                    this.load_upgrades(cx);
                 }
                 HubEvent::WorkbenchNotice { event_type, data }
                     if event_type == "activity.updated" =>
@@ -81,6 +84,7 @@ impl Inbox {
             open: false,
             error: None,
             settings: SettingsNotice::default(),
+            upgrades: Vec::new(),
             reading: None,
             _subscriptions: subscriptions,
         };
@@ -99,6 +103,53 @@ impl Inbox {
 
     pub fn settings(&self) -> &SettingsNotice {
         &self.settings
+    }
+
+    pub fn upgrade_reports(&self) -> &[UpgradeReport] {
+        &self.upgrades
+    }
+
+    /// On every connect: the daemon may have come back from an upgrade.
+    fn load_upgrades(&mut self, cx: &mut Context<Self>) {
+        let target = self.hub.read(cx).daemon.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move { nerve_client::get_upgrade_reports(&target).await })
+                .await;
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(reports) => {
+                    if crate::model::assign(&mut this.upgrades, reports) {
+                        cx.notify();
+                    }
+                }
+                Err(e) => log::warn!("upgrade reports: {e:#}"),
+            });
+        })
+        .detach();
+    }
+
+    /// Dismisses the upgrade notice, on every client. A report leaves it when
+    /// the daemon has recorded that.
+    pub fn dismiss_upgrades(&mut self, cx: &mut Context<Self>) {
+        for report in &self.upgrades {
+            let (target, step) = (self.hub.read(cx).daemon.clone(), report.step.to_string());
+            cx.spawn(async move |this, cx| {
+                let request = step.clone();
+                let result = cx
+                    .background_spawn(async move {
+                        nerve_client::dismiss_upgrade_report(&target, &request).await
+                    })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    match result {
+                        Ok(()) => this.upgrades.retain(|r| *r.step != *step),
+                        Err(e) => this.error = Some(format!("{e:#}")),
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
     }
 
     /// Reads which settings files are invalid.

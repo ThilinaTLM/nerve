@@ -48,7 +48,11 @@ export async function localServer(
     // A copied home still names the server of the home it came from.
     if ((await realpath(daemon.dataDir)) !== (await realpath(home)))
       return undefined;
-    const token = (await readFile(paths.localTokenPath, "utf8")).trim();
+    // Without a token the server cannot open the home, and answers only why.
+    const token = await readFile(paths.localTokenPath, "utf8").then(
+      (text) => text.trim(),
+      () => "",
+    );
     // The CLI runs on the daemon host: always talk to loopback.
     return { url: `http://127.0.0.1:${daemon.port}`, token };
   } catch {

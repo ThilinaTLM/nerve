@@ -13,6 +13,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use super::ConnectError;
 use crate::DaemonTarget;
+use crate::version::{accepts_version, refusal};
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -46,6 +47,10 @@ pub(super) async fn connect(
 ) -> Result<(Sender, Receiver), ConnectError> {
     let unreachable = |e: anyhow::Error| ConnectError::Unreachable(format!("{e:#}"));
     let daemon = target.read_daemon_file().map_err(unreachable)?;
+    // On every connect: another daemon may have replaced the one before.
+    if !accepts_version(&daemon.version) {
+        return Err(ConnectError::Unreachable(refusal(&daemon.version)));
+    }
     let token = target.read_token().map_err(unreachable)?;
     // Always loopback: the local token is only accepted from a loopback peer and Host.
     let url = format!("ws://127.0.0.1:{}{path}", daemon.port);

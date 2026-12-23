@@ -59,6 +59,7 @@ mod settings;
 mod settings_target;
 mod shell;
 mod start;
+mod startup_failure;
 mod tabs;
 mod transcript;
 mod trust;

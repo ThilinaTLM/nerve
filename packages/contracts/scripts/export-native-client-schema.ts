@@ -48,6 +48,16 @@ import {
 import { trustStateSchema } from "../src/domains/core/trust-state.js";
 import { mcpTargetSchema } from "../src/domains/mcp/schemas.js";
 import { settingsSchema } from "../src/domains/settings/settings.js";
+import {
+  serverLifecycleDiscardableSchema,
+  serverLifecycleSchema,
+} from "../src/domains/status/lifecycle.js";
+import {
+  upgradeReportListSchema,
+  upgradeReportLossSchema,
+  upgradeReportSchema,
+  upgradeReportSetAsideSchema,
+} from "../src/domains/status/upgrade-report.js";
 import { settingsHealthSchema } from "../src/domains/settings/settings-health.js";
 import {
   accessAuditEventSchema,
@@ -477,6 +487,13 @@ const named: Record<string, z.ZodType> = {
   FilesystemFileSaveRequest: filesystemFileSaveRequestSchema,
   // `GET /api/client-config`'s `status` (the status bar's daemon popover)
   StatusResponse: statusResponseSchema,
+  // `GET /api/lifecycle` and `GET /api/storage/upgrade-reports`
+  ServerLifecycle: serverLifecycleSchema,
+  ServerLifecycleDiscardable: serverLifecycleDiscardableSchema,
+  UpgradeReport: upgradeReportSchema,
+  UpgradeReportList: upgradeReportListSchema,
+  UpgradeReportLoss: upgradeReportLossSchema,
+  UpgradeReportSetAside: upgradeReportSetAsideSchema,
   // Tool results: `StoredToolResult` is the envelope of a stored result
   // preview; the details decode per tool.
   StoredToolResult: storedToolResultSchema,

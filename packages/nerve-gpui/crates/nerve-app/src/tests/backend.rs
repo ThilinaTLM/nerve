@@ -1,10 +1,12 @@
-use nerve_client::{LifecycleFailure, LifecycleProgress};
+use nerve_client::contracts::ServerLifecycleProgress;
 
 use super::*;
 
-fn lifecycle(state: LifecycleState) -> Lifecycle {
-    Lifecycle {
+fn lifecycle(state: ServerLifecycleState) -> ServerLifecycle {
+    ServerLifecycle {
         state,
+        version: nerve_client::VERSION.into(),
+        started_at: String::new(),
         message: "Upgrading local storage".into(),
         progress: None,
         failure: None,
@@ -14,7 +16,7 @@ fn lifecycle(state: LifecycleState) -> Lifecycle {
 fn health(
     owned: Option<&DaemonState>,
     connection: &Connection,
-    lifecycle: Option<&Lifecycle>,
+    lifecycle: Option<&ServerLifecycle>,
     ever_connected: bool,
 ) -> Health {
     Health::of(Inputs {
@@ -36,7 +38,6 @@ fn supervisor_failures_and_restarts_win_over_the_connection() {
         Health::Failed {
             reason: "gave up".into(),
             report: Some("/home/crashes/a.json".into()),
-            retry: Some(Retry::RestartDaemon),
         }
     );
     let restarting = DaemonState::Restarting {
@@ -82,11 +83,12 @@ fn before_the_first_connection_it_is_starting() {
 
 #[test]
 fn upgrades_show_progress() {
-    let mut upgrading = lifecycle(LifecycleState::Upgrading);
-    upgrading.progress = Some(LifecycleProgress {
+    let mut upgrading = lifecycle(ServerLifecycleState::Upgrading);
+    upgrading.progress = Some(ServerLifecycleProgress {
+        step: "0001-a".into(),
         label: "Importing conversations".into(),
-        done: Some(3.),
-        total: Some(4.),
+        done: Some(1500.),
+        total: Some(2000.),
     });
     assert_eq!(
         health(
@@ -96,32 +98,22 @@ fn upgrades_show_progress() {
             false
         ),
         Health::Upgrading {
-            detail: "Importing conversations".into(),
+            detail: "Importing conversations · 1,500 of 2,000".into(),
             progress: Some(0.75),
         }
     );
 }
 
 #[test]
-fn a_failed_startup_offers_retry_only_when_retryable() {
-    let mut failed = lifecycle(LifecycleState::Failed);
-    failed.failure = Some(LifecycleFailure {
-        message: "Migration failed".into(),
-        retryable: false,
-        report_path: None,
-    });
-    assert!(matches!(
-        health(None, &Connection::Connecting, Some(&failed), false),
-        Health::Failed { retry: None, .. }
-    ));
-    failed.failure.as_mut().unwrap().retryable = true;
-    assert!(matches!(
-        health(None, &Connection::Connecting, Some(&failed), false),
-        Health::Failed {
-            retry: Some(Retry::RetryStartup),
-            ..
+fn a_daemon_of_another_version_is_named_before_what_it_is_doing() {
+    let mut other = lifecycle(ServerLifecycleState::Failed);
+    other.version = "0.0.1".into();
+    assert_eq!(
+        health(None, &Connection::Connecting, Some(&other), true),
+        Health::WrongVersion {
+            server: "0.0.1".into()
         }
-    ));
+    );
 }
 
 #[test]

@@ -155,7 +155,10 @@ fn a_refusal_keeps_its_code_and_a_missing_daemon_its_reason() {
 
     let nowhere = DaemonTarget::new("/nonexistent");
     let error = block_on(get_lifecycle(&nowhere)).unwrap_err();
-    assert!(error.to_string().contains("daemon-token"), "{error:#}");
+    assert!(
+        error.to_string().contains("no daemon is running"),
+        "{error:#}"
+    );
 }
 
 #[test]
@@ -190,4 +193,26 @@ fn media_reports_progress_and_reads_ranges() {
     );
     let request = server.join().unwrap().to_lowercase();
     assert!(request.contains("range: bytes=2-4\r\n"));
+}
+
+#[test]
+fn a_home_without_a_token_still_tells_why() {
+    let lifecycle = r#"{"state":"failed","version":"1.0.0","startedAt":"","message":"m",
+        "failure":{"code":"HOME_UNSUPPORTED","message":"too old","retryable":false}}"#;
+    let (home, server) = serve_once(reply("200 OK", "", lifecycle));
+    let home = home.without_token();
+    let read = block_on(get_lifecycle(&home.target())).unwrap();
+    assert_eq!(read.failure.unwrap().code, "HOME_UNSUPPORTED");
+    let request = server.join().unwrap().to_lowercase();
+    assert!(!request.contains("authorization"));
+    assert!(block_on(get_upgrade_reports(&home.target())).is_err());
+}
+
+#[test]
+fn a_retry_names_what_to_set_aside() {
+    let lifecycle = r#"{"state":"starting","version":"1.0.0","startedAt":"","message":"m"}"#;
+    let (home, server) = serve_once(reply("202 Accepted", "", lifecycle));
+    block_on(retry_lifecycle(&home.target(), &["conv_1".into()])).unwrap();
+    let request = server.join().unwrap();
+    assert!(request.ends_with(r#"{"discardIds":["conv_1"]}"#));
 }

@@ -4,10 +4,13 @@
 
 use std::path::PathBuf;
 
-use nerve_client::{DaemonState, Lifecycle, LifecycleState, MAX_RESTART_ATTEMPTS};
+use nerve_client::contracts::{ServerLifecycle, ServerLifecycleState};
+use nerve_client::{DaemonState, MAX_RESTART_ATTEMPTS, accepts_version};
 use nerve_ui::Tone;
 
 use crate::connection::Connection;
+use crate::startup_failure::FailureKind;
+use crate::views::transcript::thousands;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Health {
@@ -30,20 +33,19 @@ pub enum Health {
         attempt: u32,
         reason: String,
     },
+    /// The daemon this app started does not run and is not started again
+    /// until the user asks.
     Failed {
         reason: String,
         report: Option<PathBuf>,
-        retry: Option<Retry>,
     },
-}
-
-/// What "Retry" does for a [`Health::Failed`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Retry {
-    /// Start the daemon again (the supervisor gave up).
-    RestartDaemon,
-    /// `POST /api/lifecycle/retry` (a retryable startup failure).
-    RetryStartup,
+    /// The daemon runs but could not open its storage. It waits for the user
+    /// to choose how to go on.
+    StartupFailed(Box<ServerLifecycle>),
+    /// The daemon is another version of Nerve, which this client cannot use.
+    WrongVersion {
+        server: String,
+    },
 }
 
 /// The inputs of [`Health`].
@@ -51,7 +53,7 @@ pub struct Inputs<'a> {
     /// `None` when another process owns the daemon.
     pub owned: Option<&'a DaemonState>,
     pub connection: &'a Connection,
-    pub lifecycle: Option<&'a Lifecycle>,
+    pub lifecycle: Option<&'a ServerLifecycle>,
     pub ever_connected: bool,
 }
 
@@ -71,7 +73,6 @@ impl Health {
                 return Health::Failed {
                     reason: reason.clone(),
                     report: crash_report.clone(),
-                    retry: Some(Retry::RestartDaemon),
                 };
             }
             Some(DaemonState::Restarting { attempt, reason }) => {
@@ -86,27 +87,30 @@ impl Health {
             return Health::Ready;
         }
         if let Some(lifecycle) = lifecycle {
+            if !accepts_version(&lifecycle.version) {
+                return Health::WrongVersion {
+                    server: lifecycle.version.clone(),
+                };
+            }
             match lifecycle.state {
-                LifecycleState::Failed => {
-                    let failure = lifecycle.failure.as_ref();
-                    return Health::Failed {
-                        reason: failure
-                            .map(|f| f.message.clone())
-                            .unwrap_or_else(|| lifecycle.message.clone()),
-                        report: failure
-                            .and_then(|f| f.report_path.clone())
-                            .map(PathBuf::from),
-                        retry: failure
-                            .is_some_and(|f| f.retryable)
-                            .then_some(Retry::RetryStartup),
-                    };
+                ServerLifecycleState::Failed => {
+                    return Health::StartupFailed(Box::new(lifecycle.clone()));
                 }
-                LifecycleState::Upgrading => {
+                ServerLifecycleState::Upgrading => {
                     let progress = lifecycle.progress.as_ref();
                     return Health::Upgrading {
-                        detail: progress
-                            .map(|p| p.label.clone())
-                            .unwrap_or_else(|| lifecycle.message.clone()),
+                        detail: match progress {
+                            Some(p) => match (p.done, p.total) {
+                                (Some(done), Some(total)) if total > 0. => format!(
+                                    "{} · {} of {}",
+                                    p.label,
+                                    thousands(done as usize),
+                                    thousands(total as usize)
+                                ),
+                                _ => p.label.clone(),
+                            },
+                            None => lifecycle.message.clone(),
+                        },
                         progress: progress.and_then(|p| match (p.done, p.total) {
                             (Some(done), Some(total)) if total > 0. => {
                                 Some((done / total).clamp(0., 1.) as f32)
@@ -115,11 +119,11 @@ impl Health {
                         }),
                     };
                 }
-                LifecycleState::Starting | LifecycleState::Ready => {}
+                ServerLifecycleState::Starting | ServerLifecycleState::Ready => {}
             }
         }
         let starting = lifecycle
-            .filter(|l| l.state == LifecycleState::Starting)
+            .filter(|l| l.state == ServerLifecycleState::Starting)
             .map(|l| l.message.clone());
         if !ever_connected {
             let detail = starting.unwrap_or_else(|| match owned {
@@ -149,6 +153,8 @@ impl Health {
             Health::Reconnecting { .. } => "Reconnecting",
             Health::Restarting { .. } => "Restarting",
             Health::Failed { .. } => "Stopped",
+            Health::StartupFailed(_) => "Needs attention",
+            Health::WrongVersion { .. } => "Wrong version",
         }
     }
 
@@ -157,7 +163,9 @@ impl Health {
             Health::Ready => Tone::Success,
             Health::Starting { .. } | Health::Upgrading { .. } => Tone::Info,
             Health::Reconnecting { .. } | Health::Restarting { .. } => Tone::Warning,
-            Health::Failed { .. } => Tone::Destructive,
+            Health::Failed { .. } | Health::StartupFailed(_) | Health::WrongVersion { .. } => {
+                Tone::Destructive
+            }
         }
     }
 
@@ -169,6 +177,8 @@ impl Health {
             Health::Reconnecting { .. } => "Reconnecting to Nerve",
             Health::Restarting { .. } => "Restarting Nerve",
             Health::Failed { .. } => "Nerve stopped",
+            Health::StartupFailed(lifecycle) => FailureKind::of(lifecycle).title(),
+            Health::WrongVersion { .. } => "Different versions of Nerve",
         }
     }
 
@@ -182,6 +192,8 @@ impl Health {
                 format!("{reason} Attempt {attempt} of {MAX_RESTART_ATTEMPTS}.")
             }
             Health::Failed { reason, .. } => reason.clone(),
+            Health::StartupFailed(lifecycle) => FailureKind::of(lifecycle).summary(lifecycle),
+            Health::WrongVersion { server } => crate::startup_failure::wrong_version(server),
         }
     }
 }

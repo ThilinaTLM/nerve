@@ -12,3 +12,4 @@ pub mod request_preview;
 pub mod review;
 pub mod system_notices;
 pub mod transcript;
+pub mod upgrade_report;

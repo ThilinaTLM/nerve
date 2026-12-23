@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   pageTailscalePort,
   parseWebOptions,
+  recoverableInBrowser,
 } from "../../src/cli/web-options.js";
 
 test("the web command runs both parts unless told otherwise", () => {
@@ -32,4 +33,15 @@ test("the page and the server never share a Tailscale port", () => {
   assert.equal(pageTailscalePort("https://pc.tail1.ts.net"), 8443);
   assert.equal(pageTailscalePort("https://pc.tail1.ts.net:8443"), 10_000);
   assert.equal(pageTailscalePort(undefined), 8443);
+});
+
+test("the page opens only for a failure it can resolve", () => {
+  const failure = { code: "MIGRATION_FAILED", message: "m", retryable: false };
+  assert.equal(recoverableInBrowser(undefined), false);
+  assert.equal(recoverableInBrowser(failure), false);
+  assert.equal(recoverableInBrowser({ ...failure, retryable: true }), true);
+  assert.equal(
+    recoverableInBrowser({ ...failure, rollbackAvailable: true }),
+    true,
+  );
 });

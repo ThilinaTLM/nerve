@@ -44,6 +44,7 @@ pub use card::{CardAction, CardGlyph, Chip, GlyphSpec, OpenTarget, PrimaryArg, T
 pub(super) use card::{TOGGLE_GROUP, expand_badge};
 pub use extension::ExtensionTools;
 pub use output::{Direction, OutputBlock, OutputKind, terminal_line};
+pub use presentation::paths::thousands;
 pub use skeleton::{Skeleton, SkeletonVariant};
 pub use subagent::install_subagent_host;
 

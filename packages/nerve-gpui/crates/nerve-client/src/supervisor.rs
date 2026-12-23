@@ -232,7 +232,12 @@ impl Run {
         loop {
             self.generation += 1;
             self.report(DaemonState::Starting);
-            let (reason, crash_report) = match self.spawn() {
+            let Outcome {
+                reason,
+                crash_report,
+                reset_budget,
+                give_up,
+            } = match self.spawn() {
                 Err(error) => {
                     let reason = format!("Failed to start the Nerve daemon: {error:#}");
                     let report = write_crash_report(
@@ -241,26 +246,26 @@ impl Run {
                         &reason,
                         json!({ "error": { "message": format!("{error:#}") } }),
                     );
-                    (reason, report)
+                    Outcome::new(reason, report)
                 }
                 Ok(mut process) => match self.supervise(&mut process) {
-                    Some(outcome) => {
-                        if outcome.reset_budget {
-                            attempts = 0;
-                        }
-                        (outcome.reason, outcome.crash_report)
-                    }
+                    Some(outcome) => outcome,
                     None => return,
                 },
             };
-            if reason == RESTART_REQUESTED {
+            if reset_budget || reason == RESTART_REQUESTED {
                 attempts = 0;
             }
-            if attempts >= MAX_RESTART_ATTEMPTS {
-                self.report(DaemonState::Failed {
-                    reason: format!(
+            if give_up || attempts >= MAX_RESTART_ATTEMPTS {
+                let reason = if give_up {
+                    reason
+                } else {
+                    format!(
                         "Nerve stopped and could not be restarted after {attempts} attempts. {reason}"
-                    ),
+                    )
+                };
+                self.report(DaemonState::Failed {
+                    reason,
                     crash_report,
                 });
                 // Wait for a manual retry.
@@ -272,6 +277,7 @@ impl Run {
                     }
                 }
                 attempts = 0;
+                continue;
             }
             attempts += 1;
             self.report(DaemonState::Restarting {
@@ -315,14 +321,8 @@ impl Run {
                     "The Nerve daemon exited before it became ready{}.",
                     format_exit(status)
                 );
-                let tail = process.output.tail();
-                if is_home_owned_elsewhere(&tail) {
-                    log::info!(
-                        "another process owns {}",
-                        self.target.local_home().display()
-                    );
-                    self.report(DaemonState::Adopted);
-                    return None;
+                if is_home_owned_elsewhere(&process.output.tail()) {
+                    return self.wait_for_owner();
                 }
                 let report = self.process_report("startupExit", &reason, process, Some(status));
                 return Some(Outcome::new(reason, report));
@@ -358,6 +358,10 @@ impl Run {
                 next_check = Instant::now() + HEALTH_POLL;
             }
             if let Some(status) = process.exited() {
+                // It was the owner that answered the readiness check.
+                if is_home_owned_elsewhere(&process.output.tail()) {
+                    return self.wait_for_owner();
+                }
                 let reason = format!("The Nerve daemon exited{}.", format_exit(status));
                 let report = self.process_report("childExit", &reason, process, Some(status));
                 let mut outcome = Outcome::new(reason, report);
@@ -376,6 +380,32 @@ impl Run {
                 }
             }
         }
+    }
+
+    /// Another process owns the home. Adopts its daemon when that answers;
+    /// gives up when it does not in time.
+    fn wait_for_owner(&self) -> Option<Outcome> {
+        log::info!(
+            "another process owns {}",
+            self.target.local_home().display()
+        );
+        let deadline = Instant::now() + readiness_timeout();
+        while Instant::now() < deadline {
+            if is_healthy(&self.target).unwrap_or(false) {
+                self.report(DaemonState::Adopted);
+                return None;
+            }
+            match self.command(READY_POLL) {
+                Ok(None) => {}
+                Ok(Some(Command::Restart)) => {
+                    return Some(Outcome::new(RESTART_REQUESTED.into(), None));
+                }
+                Err(()) => return None,
+            }
+        }
+        let mut outcome = Outcome::new(HOME_OWNED_ELSEWHERE.into(), None);
+        outcome.give_up = true;
+        Some(outcome)
     }
 
     /// One periodic health check of a running daemon; `Some` when it is
@@ -459,6 +489,7 @@ impl Run {
 }
 
 const RESTART_REQUESTED: &str = "Restart requested.";
+const HOME_OWNED_ELSEWHERE: &str = "Another Nerve process is using this home folder and isn't responding. Quit it or wait for it to finish starting, then try again.";
 
 /// Consecutive failed health checks of a running daemon.
 #[derive(Default)]
@@ -563,6 +594,8 @@ struct Outcome {
     crash_report: Option<PathBuf>,
     /// The daemon ran long enough that its crash starts a fresh budget.
     reset_budget: bool,
+    /// Restarting would not help; only the user can.
+    give_up: bool,
 }
 
 impl Outcome {
@@ -571,6 +604,7 @@ impl Outcome {
             reason,
             crash_report,
             reset_budget: false,
+            give_up: false,
         }
     }
 }

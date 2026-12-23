@@ -44,8 +44,6 @@ use nerve_client::{
     Channel, Client, ClientEvent, DaemonTarget, StreamCursor, conversation_stream, create_id,
 };
 
-use crate::backend::Retry;
-
 use crate::attention::{Attention, Delivery, Inbox, IslandModel, ProfileUpdates};
 use crate::background_commands::BackgroundCommands;
 use crate::composer::state::Target;
@@ -346,29 +344,6 @@ impl Hub {
             daemon: target,
             _events: pump,
             _workbench_events: workbench_pump,
-        }
-    }
-
-    /// The Retry of a failed startup.
-    pub fn retry(&mut self, retry: Retry, cx: &mut Context<Self>) {
-        match retry {
-            Retry::RestartDaemon => self.connection.read(cx).restart_daemon(),
-            Retry::RetryStartup => {
-                let target = self.daemon.clone();
-                cx.spawn(async move |this, cx| {
-                    let result = cx
-                        .background_spawn(
-                            async move { nerve_client::retry_lifecycle(&target).await },
-                        )
-                        .await;
-                    if let Err(e) = result {
-                        let _ = this.update(cx, |s, cx| {
-                            s.fail("Could not retry the startup", format!("{e:#}"), cx);
-                        });
-                    }
-                })
-                .detach();
-            }
         }
     }
 

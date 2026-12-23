@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import type { TunnelProblem } from "@nervekit/contracts/access";
+import type { ServerLifecycleFailure } from "@nervekit/contracts/status";
 
 export const WEB_USAGE = `Usage:
   npx @nervekit/web@latest [options]        Run the Nerve server and the web client
@@ -82,6 +83,13 @@ export function webPlatformPackage(
 /** The page's Tailscale port: one the server does not use itself. */
 export function pageTailscalePort(serverUrl: string | undefined): number {
   return serverUrl && new URL(serverUrl).port === "8443" ? 10_000 : 8443;
+}
+
+/** Whether the web client offers a way on from this failed start. */
+export function recoverableInBrowser(
+  failure: ServerLifecycleFailure | undefined,
+): boolean {
+  return failure?.retryable === true || failure?.rollbackAvailable === true;
 }
 
 /** A link that fills in the page's form. */

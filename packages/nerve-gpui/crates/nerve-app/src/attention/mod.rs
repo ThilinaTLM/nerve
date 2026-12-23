@@ -16,6 +16,7 @@ pub mod profiles;
 #[cfg_attr(target_family = "wasm", path = "../unavailable/sounds.rs")]
 mod sounds;
 mod system;
+pub mod upgrade_report;
 
 pub use config::Attention;
 pub use delivery::{Clicked, Delivery};

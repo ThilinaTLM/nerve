@@ -51,12 +51,17 @@ pub(super) fn send_blocking(
 /// Where a request goes and the token it carries, from the daemon's home.
 struct Access {
     url: String,
-    token: String,
+    token: Option<String>,
 }
 
 impl Access {
     fn read(target: &DaemonTarget, path: &str) -> Result<Self> {
-        let token = target.read_token()?;
+        // A home the daemon cannot open may have no token. It then tells this
+        // machine why through its lifecycle, without one.
+        let token = match target.read_token() {
+            Err(_) if path == "/lifecycle" => None,
+            token => Some(token?),
+        };
         let url = url(target, path)?;
         Ok(Self { url, token })
     }
@@ -65,8 +70,10 @@ impl Access {
 fn call(access: Access, request: Request, mut progress: Option<Progress>) -> Result<Response> {
     let mut call = ureq::http::Request::builder()
         .method(request.method.as_str())
-        .uri(access.url)
-        .header("authorization", format!("Bearer {}", access.token));
+        .uri(access.url);
+    if let Some(token) = access.token {
+        call = call.header("authorization", format!("Bearer {token}"));
+    }
     for (name, value) in &request.headers {
         call = call.header(*name, value);
     }

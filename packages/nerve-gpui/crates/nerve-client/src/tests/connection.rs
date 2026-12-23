@@ -107,3 +107,20 @@ fn a_session_answers_requests_and_reconnects() {
     drop(client);
     server.join().unwrap();
 }
+
+/// A daemon of another version is named, and never gets a session.
+#[test]
+fn a_daemon_of_another_version_is_refused() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let home = TestHome::of_version(listener.local_addr().unwrap().port(), "0.0.1");
+    let (_client, mut events) = Client::connect(home.target(), Channel::Workbench);
+    block_on(async {
+        assert!(matches!(events.next().await, Some(ClientEvent::Connecting)));
+        let Some(ClientEvent::Disconnected { reason, .. }) = events.next().await else {
+            panic!("connected");
+        };
+        assert!(reason.contains("0.0.1"), "{reason}");
+    });
+    listener.set_nonblocking(true).unwrap();
+    assert!(listener.accept().is_err());
+}

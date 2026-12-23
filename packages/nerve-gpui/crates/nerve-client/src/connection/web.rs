@@ -9,8 +9,10 @@ use wasm_bindgen::prelude::*;
 use web_sys::{CloseEvent, MessageEvent, WebSocket};
 
 use super::ConnectError;
+use crate::contracts::ServerLifecycleState;
+use crate::version::{accepts_version, refusal};
 use crate::web::{js_message, window};
-use crate::{DaemonTarget, HttpError, LifecycleState};
+use crate::{DaemonTarget, HttpError};
 
 enum Event {
     Open,
@@ -85,6 +87,15 @@ pub(super) async fn connect(
     target: &DaemonTarget,
     path: &str,
 ) -> Result<(Sender, Receiver), ConnectError> {
+    // On every connect: the server may have been upgraded under an open page.
+    let lifecycle = crate::get_lifecycle(target).await.map_err(refused)?;
+    if !accepts_version(&lifecycle.version) {
+        return Err(ConnectError::Failed(refusal(&lifecycle.version)));
+    }
+    // Browsers slow down new sockets to a host after some have failed.
+    if lifecycle.state != ServerLifecycleState::Ready {
+        return Err(ConnectError::Unreachable(lifecycle.message));
+    }
     let ticket = crate::access_request(target, "POST", "/socket-tickets", &().into())
         .await
         .map_err(refused)?;
@@ -98,7 +109,7 @@ pub(super) async fn connect(
         Some(Event::Open) => Ok((sender, receiver)),
         // A browser does not say why a WebSocket failed, so ask over HTTP.
         _ => Err(match crate::get_lifecycle(target).await {
-            Ok(lifecycle) if lifecycle.state == LifecycleState::Ready => {
+            Ok(lifecycle) if lifecycle.state == ServerLifecycleState::Ready => {
                 ConnectError::Failed("the daemon refused the connection".into())
             }
             Ok(lifecycle) => ConnectError::Unreachable(lifecycle.message),

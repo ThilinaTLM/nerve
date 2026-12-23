@@ -51,3 +51,11 @@ pub fn change_server(cx: &mut App) {
         let _ = location.reload();
     }
 }
+
+/// Loads the page again, with the client the web server has now.
+pub fn reload(cx: &mut App) {
+    LocalStorage::flush_now(cx);
+    if let Some(window) = web_sys::window() {
+        let _ = window.location().reload();
+    }
+}

@@ -3,11 +3,15 @@ import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { TunnelStatus } from "@nervekit/contracts/access";
-import type { StatusResponse } from "@nervekit/contracts/status";
+import type {
+  ServerHealth,
+  ServerLifecycle,
+  StatusResponse,
+} from "@nervekit/contracts/status";
 import { protocolRequest } from "@nervekit/protocol/adapters";
 import { SHUTDOWN_ON_STDIN_CLOSE_ENV } from "../shutdown-on-stdin-close.js";
 import { type LocalServer, localServer } from "./access-cli.js";
-import { tunnelProblemText } from "./web-options.js";
+import { recoverableInBrowser, tunnelProblemText } from "./web-options.js";
 
 const POLL_MS = 250;
 /** The first certificate of a tailnet name takes tens of seconds. */
@@ -80,26 +84,29 @@ function delegatedScope(): string[] {
   return ["systemd-run", ...scope, "--property=Delegate=yes", "--"];
 }
 
-/** Waits through start and storage upgrades; fails with the server's reason. */
+/**
+ * Waits through start and storage upgrades. A failed upgrade that the page can
+ * resolve returns its reason as `problem`; any other failure throws it.
+ */
 export async function serverReady(
   home: string,
   signal: AbortSignal,
-): Promise<LocalServer> {
+): Promise<{ server: LocalServer; problem?: string }> {
   let shown = "";
   for (;;) {
     const server = await runningServer(home);
     if (server) {
-      const lifecycle = await get<{
-        state: string;
-        message: string;
-        failure?: { message: string; reportPath?: string };
-      }>(server, "/api/lifecycle").catch(() => undefined);
-      if (lifecycle?.state === "ready") return server;
+      const lifecycle = await get<ServerLifecycle>(
+        server,
+        "/api/lifecycle",
+      ).catch(() => undefined);
+      if (lifecycle?.state === "ready") return { server };
       if (lifecycle?.state === "failed") {
-        const report = lifecycle.failure?.reportPath;
-        throw new Error(
-          `The Nerve server could not start: ${lifecycle.failure?.message ?? lifecycle.message}${report ? ` Report: ${report}` : ""}`,
-        );
+        const { failure } = lifecycle;
+        // The message of a failed upgrade names its report.
+        const problem = `The Nerve server could not start: ${failure?.message ?? lifecycle.message}`;
+        if (recoverableInBrowser(failure)) return { server, problem };
+        throw new Error(problem);
       }
       if (lifecycle?.state === "upgrading" && lifecycle.message !== shown) {
         shown = lifecycle.message;
@@ -108,6 +115,11 @@ export async function serverReady(
     }
     await sleep(POLL_MS, undefined, { signal });
   }
+}
+
+/** Unlike the status, answered while storage is not open. */
+export async function serverVersion(server: LocalServer): Promise<string> {
+  return (await get<ServerHealth>(server, "/api/health")).version;
 }
 
 export async function serverStatus(

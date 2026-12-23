@@ -41,6 +41,8 @@ If a Nerve server already runs for the home, for example the desktop app's, the 
 - **`--tailscale` turns on the server's private access setting**, which stays on for later starts. Turn it off in **Settings → Remote access**. The web client itself is only on your tailnet while the command runs, on port 8443.
 - **It runs in the foreground.** Ctrl+C, or closing the terminal, stops the web client and the server it started. Use `tmux` or a systemd service to keep it running.
 
+- **If a storage upgrade fails**, the command says why and keeps running when you can still decide what to do. Open the web client on that machine to try again or restore your previous data. Private access may be off until then; from another computer, forward both ports: `ssh -L 3750:127.0.0.1:3750 -L 3747:127.0.0.1:3747 <host>`, with the server's port as the command prints it.
+
 ## Next steps
 
 - [Phone and remote access](/operations/lan-mobile/)

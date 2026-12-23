@@ -12,6 +12,7 @@ use nerve_ui::prelude::*;
 
 use crate::backend::Health;
 use crate::hub::Hub;
+use crate::shell::startup_failure::{StartupFailure, leave};
 
 /// Where the card shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,6 +32,10 @@ pub fn backend_status(
 ) -> AnyElement {
     let c = cx.theme().colors.clone();
     let card = card(hub, health, placement, cx);
+    let width = match health {
+        Health::StartupFailed(_) => rems(38.),
+        _ => rems(22.),
+    };
     match placement {
         Placement::Startup => div()
             .id("backend-startup")
@@ -53,7 +58,8 @@ pub fn backend_status(
             .bg(c.scrim)
             .child(
                 div()
-                    .w(rems(22.))
+                    .w(width)
+                    .max_w_full()
                     .p_5()
                     .rounded(nerve_ui::style::radius::LG)
                     .elevation(Elevation::Modal, cx)
@@ -64,8 +70,11 @@ pub fn backend_status(
 }
 
 fn card(hub: &Entity<Hub>, health: &Health, placement: Placement, cx: &mut App) -> AnyElement {
+    if let Health::StartupFailed(lifecycle) = health {
+        return StartupFailure::new(hub.clone(), (**lifecycle).clone()).into_any_element();
+    }
     let c = cx.theme().colors.clone();
-    let failed = matches!(health, Health::Failed { .. });
+    let failed = matches!(health, Health::Failed { .. } | Health::WrongVersion { .. });
     let mark = if placement == Placement::Startup {
         rems(3.)
     } else {
@@ -137,21 +146,19 @@ fn card(hub: &Entity<Hub>, health: &Health, placement: Placement, cx: &mut App) 
 }
 
 fn failure_actions(hub: &Entity<Hub>, health: &Health, cx: &App) -> AnyElement {
-    let Health::Failed { report, retry, .. } = health else {
-        return div().into_any_element();
+    let Health::Failed { report, .. } = health else {
+        return h_flex().gap_2().pt_1().child(leave()).into_any_element();
     };
     let logs = hub.read(cx).daemon.home().map(|home| home.join("logs"));
     h_flex()
         .gap_2()
         .pt_1()
-        .when_some(*retry, |el, retry| {
+        .child({
             let hub = hub.clone();
-            el.child(
-                Button::new("backend-retry", "Retry")
-                    .icon(IconName::RotateCcw)
-                    .style(ButtonStyle::Filled)
-                    .on_click(move |_, _, cx| hub.update(cx, |s, cx| s.retry(retry, cx))),
-            )
+            Button::new("backend-retry", "Try again")
+                .icon(IconName::RotateCcw)
+                .style(ButtonStyle::Filled)
+                .on_click(move |_, _, cx| hub.read(cx).connection.read(cx).restart_daemon())
         })
         .when_some(report.clone(), |el, report| {
             el.child(
@@ -167,5 +174,6 @@ fn failure_actions(hub: &Entity<Hub>, health: &Health, cx: &App) -> AnyElement {
                     .on_click(move |_, _, cx| cx.open_with_system(&logs)),
             )
         })
+        .child(leave())
         .into_any_element()
 }

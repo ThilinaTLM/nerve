@@ -6,8 +6,8 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{AppContext as _, Context, Task};
-use nerve_client::contracts::StatusResponse;
-use nerve_client::{DaemonState, DaemonTarget, Lifecycle, Supervisor};
+use nerve_client::contracts::{ServerLifecycle, StatusResponse};
+use nerve_client::{DaemonState, DaemonTarget, Supervisor};
 
 use crate::backend::{Health, Inputs};
 use crate::model::assign;
@@ -22,6 +22,25 @@ pub enum Connection {
     Disconnected(String),
 }
 
+/// How the user goes on after a failed startup.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RecoveryAction {
+    /// Try again, first setting aside these failed items.
+    Retry { discard: Vec<String> },
+    /// Restore the data from before the upgrade.
+    Rollback,
+}
+
+/// The last [`RecoveryAction`]'s request. What it leads to shows in the
+/// lifecycle.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Recovery {
+    #[default]
+    Idle,
+    Requested,
+    Refused(String),
+}
+
 /// The supervisor of the daemon this app started, and its state changes.
 pub type OwnedDaemon = (Supervisor, UnboundedReceiver<DaemonState>);
 
@@ -33,7 +52,8 @@ pub struct ConnectionState {
     ever_connected: bool,
     /// The server lifecycle, polled while disconnected (startup and upgrade
     /// progress, a failed startup).
-    lifecycle: Option<Lifecycle>,
+    lifecycle: Option<ServerLifecycle>,
+    recovery: Recovery,
     /// The daemon this app started, and what it is doing; `None` when
     /// another process owns the daemon.
     supervisor: Option<(Supervisor, DaemonState)>,
@@ -50,6 +70,7 @@ impl ConnectionState {
             connection: Connection::Connecting,
             ever_connected: false,
             lifecycle: None,
+            recovery: Recovery::Idle,
             supervisor: supervisor.map(|s| (s, DaemonState::Starting)),
             status: None,
             _lifecycle_poll: Self::poll_lifecycle(target.clone(), cx),
@@ -105,6 +126,52 @@ impl ConnectionState {
         if let Some((supervisor, _)) = &self.supervisor {
             supervisor.restart();
         }
+    }
+
+    pub fn recovery(&self) -> &Recovery {
+        &self.recovery
+    }
+
+    /// Tells a daemon whose startup failed how to go on.
+    pub fn recover(&mut self, action: RecoveryAction, cx: &mut Context<Self>) {
+        if self.recovery == Recovery::Requested {
+            return;
+        }
+        self.recovery = Recovery::Requested;
+        cx.notify();
+        let target = self.target.clone();
+        cx.spawn(async move |this, cx| {
+            let request = action.clone();
+            let result = cx
+                .background_spawn(async move {
+                    match request {
+                        RecoveryAction::Retry { discard } => {
+                            nerve_client::retry_lifecycle(&target, &discard).await
+                        }
+                        RecoveryAction::Rollback => nerve_client::rollback_lifecycle(&target).await,
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                match result {
+                    Ok(lifecycle) => {
+                        s.recovery = Recovery::Idle;
+                        if !s.is_connected() {
+                            s.lifecycle = Some(lifecycle);
+                        }
+                    }
+                    Err(e) => {
+                        let what = match action {
+                            RecoveryAction::Retry { .. } => "Nerve could not try again",
+                            RecoveryAction::Rollback => "Nerve could not restore your data",
+                        };
+                        s.recovery = Recovery::Refused(format!("{what}: {e:#}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn set_connection(&mut self, connection: Connection, cx: &mut Context<Self>) {

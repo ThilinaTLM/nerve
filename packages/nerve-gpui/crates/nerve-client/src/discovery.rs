@@ -39,6 +39,8 @@ impl DaemonTarget {
 pub(crate) struct DaemonFile {
     pub port: u16,
     pub data_dir: String,
+    #[serde(default)]
+    pub version: String,
 }
 
 #[cfg(not(target_family = "wasm"))]

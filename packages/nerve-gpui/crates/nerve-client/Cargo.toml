@@ -30,6 +30,9 @@ rsa = "0.9"
 sha2 = "0.10"
 aes-gcm = "0.10"
 
+[build-dependencies]
+serde_json.workspace = true
+
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { version = "1.54", features = ["rt", "net", "time"] }
 tokio-tungstenite = "0.30"

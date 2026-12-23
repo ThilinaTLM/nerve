@@ -16,6 +16,7 @@ import {
   runningServer,
   serverReady,
   serverStatus,
+  serverVersion,
   startServer,
 } from "./web-daemon.js";
 import {
@@ -36,14 +37,18 @@ async function pair(home: string, ttlSeconds: number): Promise<void> {
     throw new Error(
       `No Nerve server is running for ${home}. Start it with: npx @nervekit/web@latest`,
     );
-  const { tunnel } = await serverStatus(server);
+  // A server that could not open its storage pairs, but has no status.
+  const tunnel = await serverStatus(server).then(
+    (status) => status.tunnel,
+    () => undefined,
+  );
   const code = await createPairingCode(server, {
     purpose: "browser",
     ttlSeconds,
   });
   console.log(`Pairing code:  ${code.code}  (works once, for ${ttlSeconds} s)`);
   console.log(
-    `Nerve server:  ${tunnel.state === "ready" ? tunnel.url : server.url}`,
+    `Nerve server:  ${tunnel?.state === "ready" ? tunnel.url : server.url}`,
   );
 }
 
@@ -96,8 +101,9 @@ async function serve(options: WebOptions, home: string): Promise<void> {
 
   try {
     let server = options.daemon ? await runningServer(home) : undefined;
+    let problem: string | undefined;
     if (server) {
-      const running = (await serverStatus(server)).version;
+      const running = await serverVersion(server);
       console.log(`[nerve] Using the running Nerve server (${running}).`);
       if (running !== version)
         console.log(
@@ -107,9 +113,11 @@ async function serve(options: WebOptions, home: string): Promise<void> {
       console.log(`[nerve] Starting the Nerve server for ${home}`);
       own("The Nerve server", startServer(home));
     }
-    if (options.daemon) server = await serverReady(home, stopping.signal);
+    if (options.daemon)
+      ({ server, problem } = await serverReady(home, stopping.signal));
+    // A server that waits for a decision about its data has no settings yet.
     const tunnel =
-      server && options.tailscale
+      server && options.tailscale && !problem
         ? await enableTunnel(server, stopping.signal)
         : undefined;
 
@@ -130,6 +138,16 @@ async function serve(options: WebOptions, home: string): Promise<void> {
       const page = tunnel
         ? `https://${new URL(tunnel).hostname}:${pagePort}`
         : local;
+      if (problem) {
+        console.error(`\n[nerve] ${problem}`);
+        console.error(
+          "[nerve] Open the web client below on this machine to choose how to continue.",
+        );
+        if (options.tailscale)
+          console.error(
+            "[nerve] Private access stays off until then. Start this command again afterwards to turn it on.",
+          );
+      }
       console.log(
         [
           "",

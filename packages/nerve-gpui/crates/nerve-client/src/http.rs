@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use anyhow::{Result, bail};
 use base64::Engine as _;
+use nerve_contracts::{ServerLifecycle, UpgradeReport, UpgradeReportList};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -472,46 +473,10 @@ pub async fn get_status(target: &DaemonTarget) -> Result<nerve_contracts::Status
 
 const LIFECYCLE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// The server's lifecycle (`GET /api/lifecycle`, contracts
-/// `ServerLifecycle`): it answers before storage is ready, so a client can
-/// show startup and upgrade progress, and a failed upgrade.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Lifecycle {
-    pub state: LifecycleState,
-    /// One line, e.g. "Upgrading local storage".
-    pub message: String,
-    pub progress: Option<LifecycleProgress>,
-    pub failure: Option<LifecycleFailure>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum LifecycleState {
-    Starting,
-    Upgrading,
-    Ready,
-    Failed,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct LifecycleProgress {
-    /// The current phase, e.g. "Importing conversations".
-    pub label: String,
-    pub done: Option<f64>,
-    pub total: Option<f64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LifecycleFailure {
-    pub message: String,
-    pub retryable: bool,
-    pub report_path: Option<String>,
-}
-
-/// The server's lifecycle; fails while no daemon answers.
-pub async fn get_lifecycle(target: &DaemonTarget) -> Result<Lifecycle> {
+/// The server's lifecycle (`GET /api/lifecycle`). It answers before storage is
+/// ready, so a client can show startup and upgrade progress and a failed
+/// upgrade; it fails while no daemon answers.
+pub async fn get_lifecycle(target: &DaemonTarget) -> Result<ServerLifecycle> {
     Request::new(
         Method::Get,
         "/lifecycle",
@@ -523,18 +488,66 @@ pub async fn get_lifecycle(target: &DaemonTarget) -> Result<Lifecycle> {
     .json("lifecycle request failed")
 }
 
-/// Retries a failed, retryable startup (`POST /api/lifecycle/retry`).
-pub async fn retry_lifecycle(target: &DaemonTarget) -> Result<()> {
+/// Retries a failed, retryable startup, first setting aside the failure's
+/// `discardable` items named in `discard`. Returns the lifecycle after it.
+pub async fn retry_lifecycle(target: &DaemonTarget, discard: &[String]) -> Result<ServerLifecycle> {
+    let body = if discard.is_empty() {
+        json!({})
+    } else {
+        json!({ "discardIds": discard })
+    };
     Request::new(
         Method::Post,
         "/lifecycle/retry",
         LIFECYCLE_TIMEOUT,
         "retrying startup",
     )
+    .json(serde_json::to_vec(&body)?)
+    .send(target)
+    .await?
+    .json("retry failed")
+}
+
+/// Restores the data from before a failed upgrade
+/// (`failure.rollback_available`). The server then stays failed until it quits.
+pub async fn rollback_lifecycle(target: &DaemonTarget) -> Result<ServerLifecycle> {
+    Request::new(
+        Method::Post,
+        "/lifecycle/rollback",
+        LIFECYCLE_TIMEOUT,
+        "restoring the previous data",
+    )
+    .send(target)
+    .await?
+    .json("restoring the previous data failed")
+}
+
+/// The reports of finished storage upgrades that were not dismissed.
+pub async fn get_upgrade_reports(target: &DaemonTarget) -> Result<Vec<UpgradeReport>> {
+    let list: UpgradeReportList = Request::new(
+        Method::Get,
+        "/storage/upgrade-reports",
+        STATUS_TIMEOUT,
+        "fetching the upgrade reports",
+    )
+    .send(target)
+    .await?
+    .json("upgrade reports failed")?;
+    Ok(list.reports)
+}
+
+/// Dismisses the report of one upgrade step for every client.
+pub async fn dismiss_upgrade_report(target: &DaemonTarget, step: &str) -> Result<()> {
+    Request::new(
+        Method::Post,
+        format!("/storage/upgrade-reports/{step}/dismiss"),
+        STATUS_TIMEOUT,
+        "dismissing the upgrade report",
+    )
     .json(b"{}".to_vec())
     .send(target)
     .await?
-    .success("retry failed")
+    .success("dismissing the upgrade report failed")
     .map(drop)
 }
 

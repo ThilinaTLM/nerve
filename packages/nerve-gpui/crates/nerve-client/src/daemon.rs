@@ -86,7 +86,7 @@ pub fn is_healthy(target: &DaemonTarget) -> Result<bool> {
 pub(crate) struct HealthCheck {
     pub healthy: bool,
     /// `ok`, `http_error`, `timeout`, `network_error` or `unavailable`
-    /// (no `daemon.json` or token).
+    /// (no `daemon.json`).
     pub outcome: &'static str,
     pub status: Option<u16>,
     pub duration_ms: u64,
@@ -122,10 +122,9 @@ pub(crate) fn check_health(target: &DaemonTarget) -> HealthCheck {
         Ok(daemon) => daemon,
         Err(e) => return unavailable(e),
     };
-    let token = match target.read_token() {
-        Ok(token) => token,
-        Err(e) => return unavailable(e),
-    };
+    // A daemon that cannot open its home (and so has no token) still answers
+    // this machine: it is up, and says what is wrong.
+    let token = target.read_token().unwrap_or_default();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(HEALTH_TIMEOUT))
         .http_status_as_error(false)

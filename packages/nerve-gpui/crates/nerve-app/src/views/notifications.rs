@@ -27,7 +27,7 @@ use crate::settings_target::SettingsTarget;
 use crate::views::attention::AttentionIsland;
 use crate::views::composer::ComposerHost;
 use crate::views::notification_entry::{EntryAction, EntryTone, NotificationEntry};
-use crate::views::system_notices;
+use crate::views::{system_notices, upgrade_report};
 
 pub struct Notifications {
     hub: Entity<Hub>,
@@ -646,10 +646,15 @@ impl Notifications {
             let error = self.hub.read(cx).inbox.read(cx).error().map(str::to_string);
             let view = cx.weak_entity();
             let settings = system_notices::settings(self.hub.read(cx), &view, cx);
+            let upgrade = upgrade_report::notice(self.hub.read(cx), &view, cx);
             let configuration = self.configuration(entries, cx);
             let project =
                 system_notices::project(&self.hub, &view, self.project_error.as_deref(), cx);
-            if error.is_some() || settings.is_some() || configuration.is_some() || project.is_some()
+            if error.is_some()
+                || upgrade.is_some()
+                || settings.is_some()
+                || configuration.is_some()
+                || project.is_some()
             {
                 empty = false;
                 body = body
@@ -662,6 +667,7 @@ impl Notifications {
                         )
                         .detail(Some(error))
                     }))
+                    .children(upgrade)
                     .children(settings)
                     .children(configuration)
                     .children(project);
@@ -749,11 +755,12 @@ impl Render for Notifications {
         let running = items.iter().filter(|i| i.is_running()).count();
         let failure = items.iter().any(|i| i.unread && i.kind == Kind::Failed);
         let finished = items.iter().any(|i| i.rank() == 2);
+        let upgraded = !inbox.upgrade_reports().is_empty();
         let unreadable = items.iter().any(|i| !i.unreadable.is_empty());
         let system = health || !entries.is_empty();
         self.set_clock(open, running > 0, cx);
 
-        let attention = (needs, system || unreadable);
+        let attention = (needs, system || unreadable || upgraded);
         if open {
             self.seen_attention = attention;
         }
@@ -776,6 +783,8 @@ impl Render for Notifications {
             name.push_str(", settings need attention");
         } else if unreadable {
             name.push_str(", conversations need attention");
+        } else if upgraded {
+            name.push_str(", upgrade finished");
         }
 
         let glyph = if needs == 0 && running > 0 {
@@ -817,7 +826,7 @@ impl Render for Notifications {
                         .child(needs.to_string()),
                 )
             })
-            .when((system || unreadable) && needs == 0, |el| {
+            .when(attention.1 && needs == 0, |el| {
                 el.child(
                     div()
                         .absolute()
