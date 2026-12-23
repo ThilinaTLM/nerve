@@ -112,7 +112,7 @@ The binary keeps the name `nerve-gpui`, so packaging, the launcher and the `gpui
 - **Connecting** is plain HTML on the page, shown before the client is downloaded. The user names a server and types a pairing code; `#server=…&pair=…` links fill in the form but never connect by themselves. The browser then talks to the server directly with a device credential of its own, kept in `localStorage` per server.
 - **On the daemon**, [access rules](../architecture/access.md) let such pages in from the visitor's own machine and from `NERVE_ALLOWED_ORIGINS`, without cookies or the local token.
 - **Files:** everything but `index.html` is in a directory named after its contents and cached for good. Release builds are embedded Brotli-compressed only.
-- **Not designed yet:** opening the page itself from other devices (HTTPS for `nerve-web-serve`), passkey sign-in, and pairing links and QR codes that open the page.
+- **Not designed yet:** opening the page itself from other devices (HTTPS for `nerve-web-serve`), and pairing links and QR codes that open the page.
 
 ### Threads
 
@@ -152,12 +152,22 @@ Each milestone ends with a working desktop app and can be merged alone.
 
 ## Replacing the Svelte app
 
-Removing it needs its own decision. It should not be proposed before the GPUI web app has:
+Decided 2026-12-23: the Svelte app and the Electron app stay until the GPUI clients have no rough edges. New features go to GPUI only.
 
-- the features of the Svelte app that are still used, including sign-in, pairing and extension pages, which are HTML ([native-web-only-surfaces.md](native-web-only-surfaces.md));
-- a layout for phones, with touch and the on-screen keyboard;
-- Web Push and installation, or a decision to drop them;
-- an answer for accessibility. GPUI draws to a canvas: in the experiment the browser's accessibility tree held one canvas and one text box. Screen readers, find in page and browser translation do not work. Fixing this probably depends on GPUI.
+**Before Svelte is removed**
+
+- Opening a project from a browser, with a picker for the server's folders.
+- HTTPS and access from other devices, with pairing links and the Tailscale tunnel leading to the web client.
+- The storage upgrade report, and recovery from a failed upgrade.
+- Syntax highlighting on the web.
+- Draft saving that is safe with several tabs open.
+- The desktop client run on real macOS and Windows machines.
+
+**Later:** a phone layout, Scratch Notes, push notifications, search in files, go to file, conversation history, application logs, compaction settings, and PDF, audio, video and dictation on the web.
+
+**Dropped:** extension UI and themes, Discover and the guided tour, HTML preview, installing the web app and its offline mode, and passkeys. Nerve is meant for this machine, a trusted network or Tailscale, where pairing codes are enough.
+
+**Unsolved:** accessibility. GPUI draws to a canvas: in the experiment the browser's accessibility tree held one canvas and one text box. Screen readers, find in page and browser translation do not work. Fixing this probably depends on GPUI.
 
 ## Risks
 
