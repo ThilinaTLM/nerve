@@ -22,10 +22,12 @@ use nerve_ui::prelude::*;
 use nerve_ui::style::TITLE_BAR_HEIGHT;
 use nerve_ui::window_frame::FrameGeometry;
 
+use super::folder_dialog::FolderDialog;
 use super::workspace::{MenuKind, Workspace};
 use crate::actions::hint;
 use crate::actions::{NewConversationFromProject, OpenFolder};
 use crate::activity::Indicator;
+use crate::files::local::daemon_is_local;
 use crate::projects::{ProjectItem, project_key, quick_items, tilde_path};
 use crate::settings_target::SettingsTarget;
 use crate::tabs::TabKey;
@@ -117,8 +119,9 @@ impl Workspace {
                                 .icon(IconName::FolderOpen)
                                 .size(ControlSize::Small)
                                 .tooltip("Open folder", open_key.clone())
-                                .on_click(move |_, _, cx| {
-                                    let _ = this.update(cx, |w, cx| w.prompt_open_folder(cx));
+                                .on_click(move |_, window, cx| {
+                                    let _ =
+                                        this.update(cx, |w, cx| w.prompt_open_folder(window, cx));
                                 }),
                         )
                         .into_any_element()
@@ -232,9 +235,14 @@ impl Workspace {
             .update(cx, |p, cx| p.set_sections(sections, cx));
     }
 
-    /// Opens the system folder dialog and opens the chosen folder.
-    pub(super) fn prompt_open_folder(&mut self, cx: &mut Context<Self>) {
-        self.projects_open = false;
+    /// Asks for a folder on the daemon's machine and opens it: with the
+    /// system's dialog when that is this one.
+    pub(super) fn prompt_open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_projects(window, cx);
+        if !daemon_is_local() {
+            FolderDialog::open(self.hub.clone(), window, cx);
+            return;
+        }
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,

@@ -565,6 +565,13 @@ impl Picker {
         cx.notify();
     }
 
+    /// Highlights the first row for the current search, for a caller that
+    /// changed the rows to suit it.
+    pub fn highlight_first(&mut self, cx: &mut Context<Self>) {
+        self.refilter(true);
+        cx.notify();
+    }
+
     /// Focuses the search field, or the list when there is none.
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         window.focus(&self.focus_handle(cx), cx);

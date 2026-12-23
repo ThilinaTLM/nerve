@@ -1,5 +1,6 @@
 pub(crate) mod backend_status;
 pub mod dock;
+pub(crate) mod folder_dialog;
 pub mod panel;
 pub(crate) mod quit_guard;
 pub(crate) mod status_bar;

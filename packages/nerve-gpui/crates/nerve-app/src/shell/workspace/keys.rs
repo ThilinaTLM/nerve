@@ -19,9 +19,9 @@ impl Workspace {
                 }
             }),
         )
-        .on_action(cx.listener(|this, _: &OpenFolder, _, cx| {
+        .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
             if this.menu.is_none() {
-                this.prompt_open_folder(cx);
+                this.prompt_open_folder(window, cx);
             }
         }))
         .on_action(cx.listener(|this, _: &SearchConversations, window, cx| {

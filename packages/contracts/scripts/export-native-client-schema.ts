@@ -212,6 +212,9 @@ const operations = [
   "launch.get",
   "launch.logs",
   // Files and Git Changes panels
+  "filesystem.locations.get",
+  "filesystem.directories.list",
+  "filesystem.directories.create",
   "filesystem.project.entries.list",
   "filesystem.project.entries.create",
   "filesystem.project.entries.move",
