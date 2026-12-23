@@ -92,6 +92,11 @@ PROFILES = {
 }
 
 
+# Replaces the system's ALSA configuration, so a session never opens the user's
+# sound cards: the only output is a PipeWire in the session's XDG_RUNTIME_DIR.
+ALSA_CONFIG = "pcm.!default { type pipewire }\nctl.!default { type pipewire }\n"
+
+
 class DriverError(RuntimeError):
     """A failure the caller can act on; the CLI prints it without a traceback."""
 
@@ -456,6 +461,8 @@ class Session:
         tmp.chmod(0o700)
         env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TERM", "RUST_LOG", "RUST_BACKTRACE", "WGPU_VALIDATION")
                or k.startswith(("NERVE_GPUI_", "GPUI_FONTS_"))}
+        (tmp / "asound.conf").write_text(ALSA_CONFIG)
+        env.update(ALSA_CONFIG_PATH=str(tmp / "asound.conf"))
         env.update(HOME=str(tmp), XDG_CONFIG_HOME=str(tmp / "config"), XDG_CACHE_HOME=str(tmp / "cache"),
                    XDG_DATA_HOME=str(tmp / "data"), XDG_RUNTIME_DIR=str(tmp), XDG_SESSION_TYPE="x11",
                    # The client's local storage (layout, drafts, theme) lives in the Nerve home; keep each

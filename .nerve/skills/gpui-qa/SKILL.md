@@ -6,7 +6,7 @@ description: >-
 
 # GPUI QA
 
-`scripts/uidriver.py` drives the native client `nerve-gpui` the way Puppeteer drives a web page: accessibility tree, real input, resizing, screenshots, recordings and layout audits. Use it to verify GUI work with evidence instead of guessing from code. Run it from the repository root:
+`scripts/uidriver.py` drives the native client `nerve-gpui` the way Puppeteer drives a web page: accessibility tree, real input, resizing, screenshots, recordings and layout audits. Run it from the repository root:
 
 ```sh
 D="python3 .nerve/skills/gpui-qa/scripts/uidriver.py"
@@ -14,7 +14,7 @@ D="python3 .nerve/skills/gpui-qa/scripts/uidriver.py"
 
 ## How it sees the UI
 
-Each session runs `nerve-gpui` in its own Xvfb display, with private session and accessibility (AT-SPI) buses and a temporary HOME, so it never touches the user's display, buses or data. Do not point it, or any other capture tool, at the user's display.
+Each session runs `nerve-gpui` in its own Xvfb display, with private session and accessibility (AT-SPI) buses and a temporary HOME, and no access to the sound cards, so it never touches the user's display, buses, speakers or data. Do not point it, or any other capture tool, at the user's display.
 
 The client does not start a daemon. It connects to the daemon of the Nerve home you pass, over loopback, so that daemon must already be running. Use a dev slot (`data/storage-N`), never the user's `~/.nerve`, which holds their real conversations.
 
