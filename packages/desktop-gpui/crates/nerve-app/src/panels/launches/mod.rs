@@ -21,11 +21,10 @@ use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, ElementId, Entity, FocusHandle,
     FontWeight, InteractiveElement, IntoElement, KeyBinding, ParentElement, Pixels, Point, Render,
     SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, actions,
-    anchored, deferred, div, prelude::FluentBuilder, rems,
+    anchored, deferred, div, prelude::FluentBuilder,
 };
 use nerve_ui::components::tree::{
-    DropEffect, NodeSpec, ReorderConfig, ReorderZone, RowKind, RowState, TreeEvent, TreeRow,
-    TreeView,
+    DropEffect, NodeSpec, ReorderConfig, ReorderZone, RowKind, TreeEvent, TreeRow, TreeView,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::{FONT_MONO, ROW_HEIGHT};
@@ -49,6 +48,7 @@ use crate::launches::tree::{
 use crate::launches::types::{EntryKind, EntryRef, LaunchStatus};
 use crate::launches::{LaunchModel, tree::MovePlan};
 use crate::notifications::Level;
+use crate::sections_storage;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
 
@@ -71,8 +71,10 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// The most run rows shown before the section scrolls.
-const MAX_RUN_ROWS: usize = 8;
+const PANEL_ID: &str = "launches";
+/// Smallest height of the launch list, in rems: a few rows, or the empty state.
+const LIST_MIN_REMS: f32 = 6.;
+const EMPTY_LIST_MIN_REMS: f32 = 13.;
 
 /// What a tree row draws.
 enum Row {
@@ -111,6 +113,8 @@ pub struct LaunchesPanel {
     revision: Option<String>,
     /// The tree revision `collapsed` is in step with.
     seen_revision: u64,
+    /// Collapsed state and sizes of the sections, per project.
+    layout: SectionsLayout,
     refreshing: bool,
     /// A port conflict the panel is about to ask about.
     asking: bool,
@@ -132,7 +136,7 @@ impl LaunchesPanel {
             let rule_shared = shared.clone();
             TreeView::new(
                 "launches-tree",
-                move |row, state, _window, cx| render_row(row, &state, &row_shared, &row_panel, cx),
+                move |row, _state, _window, cx| render_row(row, &row_shared, &row_panel, cx),
                 cx,
             )
             // Folders show open and closed in their icon.
@@ -155,9 +159,7 @@ impl LaunchesPanel {
             let row_panel = panel.clone();
             TreeView::new(
                 "launch-runs-tree",
-                move |row, state, _window, cx| {
-                    render_run_row(row, &state, &row_shared, &row_panel, cx)
-                },
+                move |row, _state, _window, cx| render_run_row(row, &row_shared, &row_panel, cx),
                 cx,
             )
             .disclosure(false)
@@ -187,6 +189,7 @@ impl LaunchesPanel {
             collapsed: HashSet::new(),
             revision: None,
             seen_revision: 0,
+            layout: SectionsLayout::default(),
             refreshing: false,
             asking: false,
             reported_error: None,
@@ -232,6 +235,10 @@ impl LaunchesPanel {
             self.project = project.clone();
             self.collapsed.clear();
             self.menu = None;
+            self.layout = project
+                .as_deref()
+                .map(|p| sections_storage::load(cx, PANEL_ID, p))
+                .unwrap_or_default();
         }
         let model = self.model.read(cx);
         let (definitions, folders, launches, authoritative, blocked, revision) = match &project {
@@ -353,6 +360,8 @@ impl LaunchesPanel {
             .filter(|k| k.kind == EntryKind::Folder && !model.is_expanded(k))
             .map(|k| k.id.clone())
             .collect();
+        // The list section fits its rows.
+        cx.notify();
     }
 
     fn project_directory(&self, cx: &App) -> String {
@@ -1020,7 +1029,7 @@ impl LaunchesPanel {
         banners
     }
 
-    fn body(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn body(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(project) = self.project.as_deref() else {
             return div().flex_1().into_any_element();
         };
@@ -1029,6 +1038,11 @@ impl LaunchesPanel {
         let loading = model.catalog_loading(project);
         let shared = self.shared.borrow();
         let tree_empty = shared.nodes.is_empty();
+        let saved_count = shared
+            .rows
+            .values()
+            .filter(|r| matches!(r, Row::Definition(_)))
+            .count();
         let run_count = shared.runs.len();
         let prunable = shared.runs.values().filter(|r| r.is_removable).count();
         let manage = shared.caps.manage;
@@ -1069,48 +1083,62 @@ impl LaunchesPanel {
             panel_scroll_body("launches-scrollbar", &handle, self.tree.clone()).into_any_element()
         };
 
-        let c = cx.theme().colors.clone();
-        let runs = (run_count > 0).then(|| {
+        let rem = f32::from(window.rem_size());
+        let rows_px =
+            |rows: usize| (ROW_HEIGHT.0 * rows as f32 + PANEL_BODY_BOTTOM_PADDING.0) * rem;
+        let mut saved = Section::new("saved", "Saved launches")
+            .count(saved_count.to_string())
+            .min_height(if tree_empty && !blocked {
+                EMPTY_LIST_MIN_REMS
+            } else {
+                LIST_MIN_REMS
+            })
+            .auto_max_share(0.65)
+            .content_height(rows_px(self.tree.read(cx).model().len()))
+            .body(list);
+        // Alone it is the whole panel, whose header already names it.
+        if run_count == 0 {
+            saved = saved.headerless();
+        }
+        let mut sections =
+            PanelSections::new("launches-sections", self.layout.clone()).section(saved);
+        if run_count > 0 {
             let handle = self.runs.read(cx).scroll_handle().clone();
-            let height = rems(ROW_HEIGHT.0 * run_count.min(MAX_RUN_ROWS) as f32 + 0.5);
-            v_flex()
-                .flex_none()
-                .border_t_1()
-                .border_color(c.border.default)
-                .child(
-                    h_flex()
-                        .flex_none()
-                        .h(ControlSize::Large.height())
-                        .px_2()
-                        .gap_1()
-                        .child(
-                            Label::new("Runs")
-                                .weight(FontWeight::MEDIUM)
-                                .color(TextColor::Muted),
+            sections = sections.section(
+                Section::new("runs", "Runs")
+                    .count(run_count.to_string())
+                    .min_height(LIST_MIN_REMS)
+                    .content_height(rows_px(run_count))
+                    .actions(
+                        IconButton::new(
+                            "launches-prune",
+                            IconName::Trash2,
+                            "Prune finished ad-hoc launch runs",
                         )
-                        .child(Label::new(run_count.to_string()).color(TextColor::Placeholder))
-                        .child(div().flex_1())
-                        .child(
-                            IconButton::new(
-                                "launches-prune",
-                                IconName::Trash2,
-                                "Prune finished ad-hoc launch runs",
-                            )
-                            .disabled(!prune_allowed)
-                            .on_click(cx.listener(|this, _, window, cx| this.prune(window, cx))),
-                        ),
-                )
-                .child(v_flex().h(height).child(panel_scroll_body(
-                    "launch-runs-scrollbar",
-                    &handle,
-                    self.runs.clone(),
-                )))
-        });
-        v_flex()
+                        .size(ControlSize::Medium)
+                        .disabled(!prune_allowed)
+                        .on_click(cx.listener(|this, _, window, cx| this.prune(window, cx))),
+                    )
+                    .body(panel_scroll_body(
+                        "launch-runs-scrollbar",
+                        &handle,
+                        self.runs.clone(),
+                    )),
+            );
+        }
+        let this = cx.entity().downgrade();
+        div()
             .flex_1()
             .min_h_0()
-            .child(list)
-            .children(runs)
+            .child(sections.on_change(move |layout, _, cx| {
+                let _ = this.update(cx, |p, cx| {
+                    p.layout = layout;
+                    if let Some(project) = &p.project {
+                        sections_storage::save(cx, PANEL_ID, project, &p.layout);
+                    }
+                    cx.notify();
+                });
+            }))
             .into_any_element()
     }
 
@@ -1183,7 +1211,7 @@ impl LaunchesPanel {
 }
 
 impl Panel for LaunchesPanel {
-    const ID: &'static str = "launches";
+    const ID: &'static str = PANEL_ID;
     const ICON: IconName = IconName::Terminal;
     const DEFAULT_SIDE: DockSide = DockSide::Left;
 
@@ -1244,7 +1272,7 @@ impl Render for LaunchesPanel {
             }))
             .child(self.header(cx))
             .children(self.banners(cx))
-            .child(self.body(cx))
+            .child(self.body(window, cx))
             .children(self.menu_overlay(cx))
     }
 }
@@ -1297,14 +1325,11 @@ fn strip(tone: Tone, content: impl IntoElement, cx: &App) -> AnyElement {
 }
 
 /// A button on a row: acts on the run or launch, not the row.
-#[allow(clippy::too_many_arguments)]
 fn row_button(
     id: ElementId,
     icon: IconName,
     name: String,
     disabled: bool,
-    on_hover: bool,
-    group: &'static str,
     action: Action,
     panel: &WeakEntity<LaunchesPanel>,
 ) -> AnyElement {
@@ -1312,7 +1337,6 @@ fn row_button(
     IconButton::new(id, icon, name)
         .size(ControlSize::Compact)
         .disabled(disabled)
-        .when(on_hover, |b| b.visible_on_hover(group))
         .on_click(move |_, window, cx| {
             cx.stop_propagation();
             let action = action.clone();
@@ -1333,7 +1357,6 @@ fn label_element(text: String, mono: bool, strong: bool) -> gpui::Div {
 
 fn render_row(
     row: &TreeRow<EntryRef>,
-    state: &RowState,
     shared: &SharedRef,
     panel: &WeakEntity<LaunchesPanel>,
     cx: &mut App,
@@ -1342,7 +1365,6 @@ fn render_row(
         return div().into_any_element();
     };
     let shared = shared.borrow();
-    let always = state.selected || state.sticky;
     match shared.rows.get(&key) {
         Some(Row::Folder { label, active }) => h_flex()
             .w_full()
@@ -1377,8 +1399,6 @@ fn render_row(
                     icon,
                     name.to_string(),
                     disabled,
-                    !always,
-                    "launch-row",
                     action,
                     panel,
                 )
@@ -1419,7 +1439,6 @@ fn render_row(
             }
             let c = cx.theme().colors.clone();
             h_flex()
-                .group("launch-row")
                 .w_full()
                 .min_w_0()
                 .gap_1p5()
@@ -1462,7 +1481,6 @@ fn render_row(
 
 fn render_run_row(
     row: &TreeRow<String>,
-    state: &RowState,
     shared: &SharedRef,
     panel: &WeakEntity<LaunchesPanel>,
     cx: &mut App,
@@ -1471,7 +1489,6 @@ fn render_run_row(
         return div().into_any_element();
     };
     debug_assert!(matches!(row.kind, RowKind::Leaf));
-    let _ = state;
     let shared = shared.borrow();
     let Some(entry) = shared.runs.get(&id) else {
         return div().into_any_element();
@@ -1501,8 +1518,6 @@ fn render_run_row(
             icon,
             format!("{name} {}", label.text),
             disabled,
-            false,
-            "run-row",
             action,
             panel,
         )
@@ -1543,7 +1558,6 @@ fn render_run_row(
     };
     let muted = cx.theme().colors.text.muted;
     h_flex()
-        .group("run-row")
         .w_full()
         .min_w_0()
         .gap_1p5()

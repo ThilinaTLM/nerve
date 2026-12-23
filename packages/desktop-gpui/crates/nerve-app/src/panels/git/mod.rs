@@ -852,32 +852,47 @@ impl GitPanel {
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let count: u64 = self.repos(cx).iter().map(|r| r.change_count).sum();
         let multi = self.repos(cx).len() > 1;
+        // Several repositories, not one with linked worktrees: that one has
+        // the button on its own row.
+        let back_to_base = (self.groups(cx).len() > 1).then(|| {
+            IconButton::new(
+                "git-all-back-to-base",
+                IconName::ArrowRightLeft,
+                "Back to base in all repositories",
+            )
+            .size(ControlSize::Medium)
+            .disabled(!self.bulk_enabled(ops::Bulk::SwitchBase, cx))
+            .on_click(cx.listener(|this, _, window, cx| this.confirm_switch_all(window, cx)))
+            .into_any_element()
+        });
         let this = cx.entity().downgrade();
         PanelHeader::new("Git changes")
             .count(count.to_string())
             .actions(
-                multi
-                    .then(|| {
-                        IconButton::new("git-all-repos", IconName::Ellipsis, "All repositories")
-                            .size(ControlSize::Medium)
-                            .on_click(move |e, _, cx| {
-                                let position = e.position();
-                                let _ = this.update(cx, |p, cx| {
-                                    p.open_target_menu(Target::Bulk, position, cx)
-                                });
-                            })
-                            .into_any_element()
-                    })
-                    .into_iter()
-                    .chain([IconButton::new(
-                        "git-refresh",
-                        IconName::RefreshCw,
-                        "Refresh Git changes",
-                    )
-                    .size(ControlSize::Medium)
-                    .disabled(self.project.is_none() || self.refreshing)
-                    .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)))
-                    .into_any_element()]),
+                back_to_base.into_iter().chain(
+                    multi
+                        .then(|| {
+                            IconButton::new("git-all-repos", IconName::Ellipsis, "All repositories")
+                                .size(ControlSize::Medium)
+                                .on_click(move |e, _, cx| {
+                                    let position = e.position();
+                                    let _ = this.update(cx, |p, cx| {
+                                        p.open_target_menu(Target::Bulk, position, cx)
+                                    });
+                                })
+                                .into_any_element()
+                        })
+                        .into_iter()
+                        .chain([IconButton::new(
+                            "git-refresh",
+                            IconName::RefreshCw,
+                            "Refresh Git changes",
+                        )
+                        .size(ControlSize::Medium)
+                        .disabled(self.project.is_none() || self.refreshing)
+                        .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)))
+                        .into_any_element()]),
+                ),
             )
     }
 

@@ -37,6 +37,8 @@ fn action_icon(
         .justify_center()
         .size(ControlSize::Medium.height())
         .rounded_md()
+        .role(gpui::Role::Button)
+        .aria_label(label.clone())
         .tooltip(Tooltip::text(label))
         .when(disabled, |el| el.opacity(0.4))
         .when(!disabled, |el| {
@@ -242,7 +244,8 @@ impl GitPanel {
             .into_any_element()
     }
 
-    /// The one contextual remote action, the merged shortcut and the menu.
+    /// The one contextual remote action, the way back to the base branch (or
+    /// out of a merged worktree) and the menu.
     pub(super) fn branch_actions(
         &self,
         repo: &GitRepo,
@@ -326,14 +329,13 @@ impl GitPanel {
                     cx,
                 )
             });
-            if repo.merged_to_base && !repo.on_base_branch {
-                let base = repo.base_branch.clone();
-                if !repo.primary_worktree {
+            if !repo.primary_worktree {
+                if repo.merged_to_base && !repo.on_base_branch {
                     let (this, path) = (this.clone(), path.clone());
                     row = row.child(action_icon(
                         "branch-merged",
                         Some(IconName::GitMerge),
-                        format!("Merged into {base}. Remove this worktree"),
+                        format!("Merged into {}. Remove this worktree", repo.base_branch),
                         Some(Tone::Info),
                         false,
                         move |window, cx| {
@@ -344,36 +346,9 @@ impl GitPanel {
                         },
                         cx,
                     ));
-                } else {
-                    let s = op_state(
-                        repo,
-                        RemoteOp::SwitchBase,
-                        Some(group),
-                        facts,
-                        &self.cancelling,
-                    );
-                    let (this, repo) = (this.clone(), repo.clone());
-                    row = row.child(action_icon(
-                        "branch-merged",
-                        Some(IconName::GitMerge),
-                        format!(
-                            "Merged into {base}. Switch to {base} and pull{}",
-                            if s.reason.is_empty() {
-                                String::new()
-                            } else {
-                                format!(". {}", s.reason)
-                            }
-                        ),
-                        Some(Tone::Info),
-                        s.disabled,
-                        move |_, cx| {
-                            let repo = repo.clone();
-                            let _ =
-                                this.update(cx, |p, cx| p.run_op(&repo, RemoteOp::SwitchBase, cx));
-                        },
-                        cx,
-                    ));
                 }
+            } else if !repo.on_base_branch {
+                row = row.child(self.back_to_base(repo, group, facts, cx));
             }
         }
         let menu_path = path;
@@ -390,6 +365,46 @@ impl GitPanel {
                 }),
         )
         .into_any_element()
+    }
+
+    /// Switches the primary checkout back to its base branch and pulls. Once
+    /// the branch is merged the icon says so.
+    fn back_to_base(
+        &self,
+        repo: &GitRepo,
+        group: &Group,
+        facts: &Facts,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let op = RemoteOp::SwitchBase;
+        let state = op_state(repo, op, Some(group), facts, &self.cancelling);
+        let base = &repo.base_branch;
+        let mut label = if repo.merged_to_base {
+            format!("Merged into {base}. Switch to {base} and pull")
+        } else {
+            format!("Back to {base}: switch and pull")
+        };
+        if !state.reason.is_empty() {
+            label = format!("{label}. {}", state.reason);
+        }
+        // While it runs, the remote action beside it shows progress and stops it.
+        let disabled = state.disabled || state.activity.is_some();
+        let (this, target) = (cx.entity().downgrade(), repo.clone());
+        action_icon(
+            "branch-back-to-base",
+            Some(if repo.merged_to_base {
+                IconName::GitMerge
+            } else {
+                op_icon(op)
+            }),
+            label,
+            repo.merged_to_base.then_some(Tone::Info),
+            disabled,
+            move |_, cx| {
+                let _ = this.update(cx, |p, cx| p.run_op(&target, op, cx));
+            },
+            cx,
+        )
     }
 
     // ---------- body ----------

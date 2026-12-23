@@ -504,9 +504,12 @@ impl Render for VideoView {
         };
 
         let picture = match (&self.current, &failed) {
+            // A flex box: in a block one the image's percentage height does not
+            // resolve, so it takes the full width and a portrait video is cut off.
             (Some(image), _) => div()
                 .absolute()
                 .inset_0()
+                .flex()
                 .p(FLOATING_INSET)
                 .child(
                     img(ImageSource::Render(image.clone()))
