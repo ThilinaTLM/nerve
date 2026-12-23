@@ -11,7 +11,7 @@ use gpui::{
 use nerve_client::contracts::ConversationSummary;
 use nerve_ui::prelude::*;
 
-use super::{nav_row, row, section, waits};
+use super::{LOGO, nav_row, row, section, waits};
 use crate::activity::Indicator;
 use crate::conversation_item::ConversationItem;
 use crate::conversation_list::{last_prompt_at, plain_title};
@@ -19,6 +19,7 @@ use crate::hub::Hub;
 use crate::project_index::ConversationsChanged;
 use crate::shell::workspace::Workspace;
 use crate::shell::workspace::phone::PhoneMenu;
+use crate::views::launchpad::ProjectAvatar;
 
 /// How many recent conversations are listed; the rest is in Projects.
 const RECENT: usize = 30;
@@ -122,6 +123,11 @@ impl Inbox {
         }))
         .child(
             ConversationItem::new(conv.clone(), entry.indicator)
+                .avatar(ProjectAvatar::new(
+                    conv.project_id.clone(),
+                    entry.project.to_string(),
+                    LOGO,
+                ))
                 .tags([div().child(entry.project.clone()).into_any_element()]),
         )
         .into_any_element()

@@ -10,13 +10,14 @@ use gpui::{
 use nerve_ui::components::SearchField;
 use nerve_ui::prelude::*;
 
-use super::{nav_row, row, section, waits};
+use super::{LOGO, nav_row, row, section, waits};
 use crate::conversation_item::ConversationItem;
 use crate::conversation_list::{last_prompt_at, plain_title};
 use crate::hub::Hub;
 use crate::project_index::ConversationsChanged;
 use crate::shell::workspace::Workspace;
 use crate::shell::workspace::phone::Page;
+use crate::views::launchpad::ProjectAvatar;
 
 /// How many conversations a search lists.
 const MATCHES: usize = 30;
@@ -78,6 +79,7 @@ impl Projects {
             .into_iter()
             .map(|(indicator, project, conv)| {
                 let id = conv.id.clone();
+                let logo = ProjectAvatar::new(conv.project_id.clone(), project.clone(), LOGO);
                 row(format!("found-{id}"), plain_title(&conv.title).into(), cx)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.hub
@@ -85,6 +87,7 @@ impl Projects {
                     }))
                     .child(
                         ConversationItem::new(Rc::new(conv), indicator)
+                            .avatar(logo)
                             .tags([div().child(project).into_any_element()]),
                     )
                     .into_any_element()
@@ -115,7 +118,6 @@ impl Render for Projects {
                 })
                 .collect()
         };
-        let tile = cx.theme().colors.element.background;
         let mut rows = vec![
             div()
                 .px_4()
@@ -126,12 +128,6 @@ impl Render for Projects {
         ];
         for (item, waiting, place) in items {
             let id = item.project.id.clone();
-            let initial: String = item
-                .label
-                .chars()
-                .find(|c| c.is_alphanumeric())
-                .map(|c| c.to_uppercase().collect())
-                .unwrap_or_else(|| "?".into());
             let detail = match waiting {
                 0 => place,
                 1 => "1 needs you".into(),
@@ -140,15 +136,7 @@ impl Render for Projects {
             rows.push(
                 nav_row(
                     format!("project-{id}"),
-                    div()
-                        .flex_none()
-                        .size(px(36.))
-                        .rounded(px(9.))
-                        .bg(tile)
-                        .h_flex()
-                        .justify_center()
-                        .child(initial)
-                        .into_any_element(),
+                    ProjectAvatar::new(id.clone(), item.label.clone(), LOGO).into_any_element(),
                     item.label.into(),
                     Some(detail.into()),
                     cx,

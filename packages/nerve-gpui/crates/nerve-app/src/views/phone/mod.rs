@@ -19,6 +19,9 @@ pub use settings::PhoneSettings;
 
 use crate::activity::Indicator;
 
+/// A project's logo in a phone's lists.
+pub const LOGO: gpui::Rems = gpui::rems(2.25);
+
 /// Whether the conversation waits for an answer, an approval or a review.
 pub fn waits(conv: &ConversationSummary) -> bool {
     Indicator::of(conv) == Indicator::NeedsUser

@@ -18,6 +18,7 @@ use nerve_ui::style::radius;
 
 use crate::activity::{Indicator, pending_input_title};
 use crate::conversation_list as model;
+use crate::views::launchpad::ProjectAvatar;
 
 #[derive(IntoElement)]
 pub struct ConversationItem {
@@ -27,6 +28,7 @@ pub struct ConversationItem {
     faded: bool,
     highlight: Vec<usize>,
     tags: Vec<AnyElement>,
+    avatar: Option<ProjectAvatar>,
 }
 
 impl ConversationItem {
@@ -38,6 +40,7 @@ impl ConversationItem {
             faded: false,
             highlight: Vec::new(),
             tags: Vec::new(),
+            avatar: None,
         }
     }
 
@@ -62,6 +65,13 @@ impl ConversationItem {
     /// Adds to the second line, after the status.
     pub fn tags(mut self, tags: impl IntoIterator<Item = AnyElement>) -> Self {
         self.tags.extend(tags);
+        self
+    }
+
+    /// Leads with the project's logo, for lists across projects. The activity
+    /// glyph becomes a badge on it, and an idle conversation has none.
+    pub fn avatar(mut self, avatar: ProjectAvatar) -> Self {
+        self.avatar = Some(avatar);
         self
     }
 }
@@ -93,21 +103,41 @@ impl RenderOnce for ConversationItem {
                 }))
                 .children(self.tags)
         });
+        let glyph = glyph(self.indicator, self.open, c);
+        let gap = if self.avatar.is_some() { 0.75 } else { 0.5 };
+        let leading = match self.avatar {
+            Some(avatar) => div().flex_none().relative().child(avatar).when(
+                self.indicator != Indicator::Idle,
+                |el| {
+                    el.child(
+                        div()
+                            .absolute()
+                            .right(rems(-0.3))
+                            .bottom(rems(-0.3))
+                            .size(rems(1.))
+                            .h_flex()
+                            .justify_center()
+                            .rounded_full()
+                            .bg(c.surface.editor)
+                            .child(glyph),
+                    )
+                },
+            ),
+            None => div()
+                .flex_none()
+                .w(rems(0.875))
+                .h(rems(1.))
+                .h_flex()
+                .justify_center()
+                .child(glyph),
+        };
         h_flex()
             .w_full()
             .min_w_0()
             .items_start()
-            .gap_2()
+            .gap(rems(gap))
             .text_role(TextRole::Ui)
-            .child(
-                div()
-                    .flex_none()
-                    .w(rems(0.875))
-                    .h(rems(1.))
-                    .h_flex()
-                    .justify_center()
-                    .child(glyph(self.indicator, self.open, c)),
-            )
+            .child(leading)
             .child(
                 v_flex()
                     .flex_1()

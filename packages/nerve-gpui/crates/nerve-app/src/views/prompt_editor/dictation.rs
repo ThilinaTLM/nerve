@@ -390,6 +390,7 @@ impl PromptEditor {
             .on_menu_gesture(cx.listener(|this, _, _, cx| this.cancel_recording(cx)))
             .child(
                 IconButton::new(id, icon, name)
+                    .round(nerve_ui::phone::touch_sizes())
                     .tooltip(
                         // The key starts and stops; it does not reach a
                         // transcription.

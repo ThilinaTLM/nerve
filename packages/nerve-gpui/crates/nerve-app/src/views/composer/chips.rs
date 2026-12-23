@@ -294,6 +294,7 @@ pub(crate) fn stop_button(
             .size(size.height())
             .justify_center()
             .rounded(nerve_ui::style::radius::MD)
+            .when(super::is_phone_layout(), |el| el.rounded_full())
             .border_1()
             .border_color(gpui::transparent_black())
             .bg(c.destructive.fg.opacity(0.08))
@@ -311,6 +312,7 @@ pub(crate) fn stop_button(
             ))
             .child(
                 ButtonLike::new("composer-stop", label)
+                    .round(super::is_phone_layout())
                     .style(ButtonStyle::Destructive)
                     .size(size)
                     .square()

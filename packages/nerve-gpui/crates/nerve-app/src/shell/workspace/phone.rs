@@ -58,8 +58,6 @@ pub struct Phone {
     settings: Option<Entity<PhoneSettings>>,
     /// Of the conversation on screen.
     answer: Option<(Entity<AnswerPanel>, Subscription)>,
-    /// It has the composer's place.
-    answering: bool,
     /// The keyboard has been open since the composer was focused.
     keyboard: bool,
 }
@@ -338,7 +336,8 @@ impl Workspace {
         };
         let strip = match &page {
             None => c.surface.chrome,
-            Some(Page::Tab(..)) if self.phone.answering => c.surface.card,
+            // The composer or the answer panel, down to the screen's edge.
+            Some(Page::Tab(..)) if footer.is_some() => c.surface.card,
             Some(_) => c.surface.editor,
         };
         v_flex()
@@ -435,22 +434,18 @@ impl Workspace {
             .pr_1()
             .gap_1()
             .child(
-                div().flex_1().min_w_0().child(
-                    Label::new(match root {
-                        Root::Inbox => "Inbox",
-                        Root::Projects => "Projects",
-                    })
-                    .role(TextRole::Heading),
-                ),
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        Label::new(match root {
+                            Root::Inbox => "Inbox",
+                            Root::Projects => "Projects",
+                        })
+                        .role(TextRole::Heading),
+                    )
+                    .children(server.map(|server| self.phone_server(server.name(), cx))),
             )
-            .children(server.map(|server| {
-                Button::new("phone-server", short(server.name()))
-                    .icon(IconName::Server)
-                    .trailing_icon(IconName::ChevronDown)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.phone_menu(PhoneMenu::Servers, Point::default(), window, cx)
-                    }))
-            }))
             .child(
                 IconButton::new("phone-settings", IconName::Settings, "Settings")
                     .size(ControlSize::Large)
@@ -487,6 +482,35 @@ impl Workspace {
         (header, body, bar)
     }
 
+    /// The server in use, under the title where a long address has room.
+    fn phone_server(&self, name: &str, cx: &mut Context<Self>) -> AnyElement {
+        h_flex()
+            .id("phone-server")
+            .role(gpui::Role::Button)
+            .aria_label(SharedString::from(format!("Server {name}")))
+            .max_w_full()
+            .min_w_0()
+            .gap_1()
+            .cursor_pointer()
+            .child(
+                div().min_w_0().child(
+                    Label::new(name.to_string())
+                        .role(TextRole::Caption)
+                        .color(TextColor::Muted)
+                        .truncate(),
+                ),
+            )
+            .child(
+                Icon::new(IconName::ChevronDown)
+                    .size(IconSize::XSmall)
+                    .color(TextColor::Muted),
+            )
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.phone_menu(PhoneMenu::Servers, Point::default(), window, cx)
+            }))
+            .into_any_element()
+    }
+
     /// Starts a conversation in `project`, or asks in which.
     fn phone_new_button(&self, project: Option<String>, cx: &mut Context<Self>) -> AnyElement {
         div()
@@ -499,6 +523,7 @@ impl Workspace {
             .occlude()
             .child(
                 Button::new("phone-new", "New")
+                    .round(true)
                     .icon(IconName::Plus)
                     .style(ButtonStyle::Solid)
                     .size(ControlSize::Large)
@@ -803,7 +828,6 @@ impl Workspace {
             .and_then(|id| hub.conversation(id, cx));
         let Some(conversation) = conversation else {
             self.phone.answer = None;
-            self.phone.answering = false;
             return self.composer.clone().into_any_element();
         };
         let kept = (self.phone.answer.take())
@@ -815,23 +839,12 @@ impl Workspace {
         });
         let place = panel.update(cx, |panel, _| panel.place(typing));
         self.phone.answer = Some((panel.clone(), observe));
-        self.phone.answering = place == Some(true);
         v_flex()
             .w_full()
             .flex_none()
             .children(place.map(|_| panel))
             .when(place != Some(true), |el| el.child(self.composer.clone()))
             .into_any_element()
-    }
-}
-
-/// A server's name in the header, which has room for about this much beside
-/// the title.
-fn short(name: &str) -> String {
-    const LETTERS: usize = 18;
-    match name.char_indices().nth(LETTERS) {
-        Some((end, _)) => format!("{}\u{2026}", &name[..end]),
-        None => name.to_string(),
     }
 }
 

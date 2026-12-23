@@ -57,7 +57,7 @@ const RESTING_EDITOR: EditorStyle = EditorStyle {
     min_height: 2.75,
     max_height: 2.75,
     max_window_fraction: None,
-    pad_x: 0.75,
+    pad_x: 1.25,
     pad_top: 0.7,
     pad_bottom: 0.3,
 };
@@ -822,6 +822,7 @@ impl Composer {
                 IconName::Check,
                 "Stop and insert the text",
             )
+            .round(true)
             .style(ButtonStyle::Solid)
             .size(ControlSize::Large)
             .icon_size(IconSize::Large)
@@ -838,6 +839,7 @@ impl Composer {
             .gap_2()
             .child(
                 IconButton::new("dictation-cancel", IconName::X, "Cancel dictation")
+                    .round(true)
                     .style(ButtonStyle::Filled)
                     .size(ControlSize::Large)
                     .icon_size(IconSize::Large)
@@ -949,6 +951,7 @@ impl Composer {
             .children(self.render_stop(stoppable, stopping, cx))
             .child(
                 IconButton::new("composer-send", IconName::ArrowUp, send_label)
+                    .round(is_phone_layout())
                     .style(ButtonStyle::Solid)
                     .size(ControlSize::Large)
                     .icon_size(IconSize::Large)
@@ -1030,6 +1033,7 @@ impl Render for Composer {
             None => c.border.default,
         };
         let error = self.error.clone().or(send_error);
+        let docked = is_phone_layout();
         let composer = self.weak(cx);
         let probe = width_probe(move |width, window, cx| {
             let compact = width < window.rem_size() * COMPACT_WIDTH;
@@ -1039,11 +1043,13 @@ impl Render for Composer {
             .relative()
             .child(probe)
             .w_full()
-            .rounded_lg()
-            .border_1()
             .border_color(edge)
             .bg(c.surface.card)
-            .shadow_sm()
+            // A phone's composer is the bottom of the screen, not a card.
+            .map(|el| match docked {
+                true => el.border_t_1(),
+                false => el.rounded_lg().border_1().shadow_sm(),
+            })
             .children(self.render_edit_band(cx))
             .child(
                 div()
@@ -1090,6 +1096,7 @@ impl Render for Composer {
                 let handle = self.editor.focus_handle(cx);
                 el.flex_row()
                     .items_center()
+                    .py_1()
                     // A tap beside the text means the text too.
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         if !window.default_prevented() {
@@ -1108,8 +1115,8 @@ impl Render for Composer {
             .key_context("Composer")
             .w_full()
             .flex_none()
-            .px(CONTENT_INSET)
-            .py(rems(0.65))
+            .pt(rems(0.65))
+            .when(!docked, |el| el.px(CONTENT_INSET).pb(rems(0.65)))
             .bg(c.surface.editor)
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
             // Escape the editor did not use leaves edit mode.
@@ -1129,6 +1136,7 @@ impl Render for Composer {
                             h_flex()
                                 .gap_1()
                                 .items_start()
+                                .when(docked, |el| el.px(CONTENT_INSET))
                                 .child(
                                     div().flex_1().min_w_0().child(
                                         Label::new(error)
@@ -1156,7 +1164,12 @@ impl Render for Composer {
                         v_flex()
                             .w_full()
                             .gap(rems(0.55))
-                            .child(self.header_fit.element(window))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .when(docked, |el| el.px(CONTENT_INSET))
+                                    .child(self.header_fit.element(window)),
+                            )
                             .child(surface),
                     ),
             )
