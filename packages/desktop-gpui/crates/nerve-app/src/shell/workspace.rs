@@ -212,6 +212,7 @@ impl Workspace {
                 hub.update(cx, |s, cx| s.open_diagram(&source, cx)).ok();
             })
         }));
+        crate::read_aloud::init(&hub, cx);
         crate::views::transcript::install_message_host(hub.clone(), composer.downgrade(), cx);
         crate::views::transcript::install_menu_host(hub.clone(), composer.downgrade(), cx);
         crate::views::composer::install_composer_host(composer.downgrade(), cx);

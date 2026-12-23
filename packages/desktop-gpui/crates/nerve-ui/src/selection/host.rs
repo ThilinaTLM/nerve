@@ -2,7 +2,7 @@
 //! registers its layout here, so a pointer position resolves to a [`Pos`] and
 //! the selection paints behind the right text.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -39,6 +39,11 @@ pub struct Hit {
 pub struct Host {
     pieces: RefCell<Vec<Piece>>,
     range: RefCell<Option<Range<Pos>>>,
+    /// A second marked range: the sentence being read aloud.
+    reading: RefCell<Option<Range<Pos>>>,
+    reading_painted: Cell<bool>,
+    /// Where the last frame laid that range out, also outside the viewport.
+    reading_bounds: Cell<Option<Bounds<Pixels>>>,
 }
 
 impl Host {
@@ -49,6 +54,7 @@ impl Host {
     /// Forgets the pieces; call before painting the rows.
     pub fn begin_frame(&self) {
         self.pieces.borrow_mut().clear();
+        self.reading_bounds.set(None);
     }
 
     pub fn register(&self, piece: Piece) {
@@ -66,6 +72,33 @@ impl Host {
 
     pub fn range(&self) -> Option<Range<Pos>> {
         self.range.borrow().clone()
+    }
+
+    /// Sets the range being read aloud. It is always located
+    /// ([`Self::reading_bounds`]) but only painted when `painted`.
+    pub fn set_reading(&self, range: Option<Range<Pos>>, painted: bool) {
+        *self.reading.borrow_mut() = range;
+        self.reading_painted.set(painted);
+    }
+
+    pub(super) fn reading(&self) -> Option<Range<Pos>> {
+        self.reading.borrow().clone()
+    }
+
+    pub(super) fn reading_painted(&self) -> bool {
+        self.reading_painted.get()
+    }
+
+    pub(super) fn add_reading_bounds(&self, bounds: Bounds<Pixels>) {
+        let all = self.reading_bounds.get();
+        self.reading_bounds
+            .set(Some(all.map_or(bounds, |all| all.union(&bounds))));
+    }
+
+    /// Where the range being read is, in window coordinates; `None` when its
+    /// text was not laid out.
+    pub fn reading_bounds(&self) -> Option<Bounds<Pixels>> {
+        self.reading_bounds.get()
     }
 
     /// The text nearest to `point`: the one containing it, else the closest

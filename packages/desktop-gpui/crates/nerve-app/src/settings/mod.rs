@@ -29,7 +29,7 @@ mod skills;
 mod speech;
 mod state;
 mod storage;
-mod store;
+pub mod store;
 mod suggestions;
 mod system;
 mod titles;

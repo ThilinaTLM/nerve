@@ -9,6 +9,7 @@ mod latest;
 mod menu;
 mod messages;
 mod notices;
+mod reading;
 mod rows;
 mod scroll;
 mod select;
@@ -124,6 +125,8 @@ pub struct TranscriptView {
     open_menu: menu::OpenMenu,
     /// Text selection across rows (`select.rs`).
     select: select::SelectState,
+    /// What is read aloud in this conversation (`reading.rs`).
+    reading: reading::ReadingView,
 }
 
 impl TranscriptView {
@@ -152,6 +155,7 @@ impl TranscriptView {
             cx.defer(move |cx| {
                 this.update(cx, |this, cx| {
                     this.scroll.scrolled();
+                    this.reading.scrolled_away();
                     cx.notify();
                 })
                 .ok();
@@ -163,6 +167,7 @@ impl TranscriptView {
             cx.observe(&conversation, |_, _, cx| cx.notify()),
         ];
         let release = cx.on_release(|this, cx| {
+            this.stop_reading(cx);
             let id = this.conversation.read(cx).id.clone();
             cx.default_global::<RememberedScroll>()
                 .put(&id, this.scroll.remember());
@@ -176,10 +181,12 @@ impl TranscriptView {
         });
         let latest = cx.new(|_| LatestLink::default());
         let jump = cx.subscribe(&latest, |this, _, _: &JumpToLatest, cx| {
+            this.reading.scrolled_away();
             this.scroll
                 .jump_to_latest(cx.reduce_motion(), Instant::now());
             cx.notify();
         });
+        let reading = reading::ReadingView::new(&conversation.read(cx).id.clone(), cx);
         let mut view = Self {
             conversation,
             transcript,
@@ -204,6 +211,7 @@ impl TranscriptView {
             menu: menu::MenuState::new(cx),
             open_menu: menu::opener(cx.weak_entity()),
             select: select::SelectState::new(),
+            reading,
         };
         view.sync(cx);
         view
@@ -377,6 +385,7 @@ impl TranscriptView {
             (start..self.folded.len()).find(yours)
         };
         if let Some(target) = target {
+            self.reading.scrolled_away();
             self.scroll.reveal(target);
             cx.notify();
         }
@@ -459,6 +468,7 @@ impl Render for TranscriptView {
             return centered(Spinner::new().size(IconSize::Large)).into_any_element();
         }
         self.prepare_selection(window, cx);
+        self.prepare_reading(window, cx);
         let now = Instant::now();
         let frame = self.scroll.frame(now, cx.reduce_motion());
         if frame.animating {
@@ -522,6 +532,7 @@ impl Render for TranscriptView {
                 }
                 if let Some(key) = ScrollKey::parse(&keystroke.key, keystroke.modifiers.shift) {
                     this.scroll.key(key);
+                    this.reading.scrolled_away();
                     // No stop_propagation: gpui then skips keystroke
                     // observers, and the scrollbar shows on keys through one.
                     cx.notify();

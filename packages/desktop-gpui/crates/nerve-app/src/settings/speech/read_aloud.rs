@@ -1,14 +1,12 @@
-//! Settings › Read aloud (the web's `ReadAloudSettings`). This client cannot
-//! play speech yet, so the page says whom the playback settings govern and has
-//! no voice preview.
+//! Settings › Read aloud (the web's `ReadAloudSettings`).
 
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, EventEmitter, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Window, div, rems,
 };
 use nerve_ui::components::{
-    Button, ButtonStyle, Callout, EmptyState, FieldRow, PageItem, PageList, RowText, Select,
-    SettingsSection, Switch, ToggleRow,
+    Button, ButtonStyle, Callout, EmptyState, FieldRow, IconButton, PageItem, PageList, RowText,
+    Select, SettingsSection, Switch, ToggleRow,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::theme::Tone;
@@ -17,16 +15,27 @@ use serde_json::{Value, json};
 use super::catalog::{Catalog, Feature};
 use super::model;
 use super::view::{PackRow, engine_line, error_callouts};
+use crate::read_aloud::{self, Content, Source, SpeechPlayer};
 use crate::settings::page::{PageContext, PageEvent, PageHeader, PageLayout, SettingsPage};
 use crate::settings::store::{SettingsStore, settings_store};
+
+const VOICE_PREVIEW_TEXT: &str = "Hello! This is how I sound when I read a reply aloud.";
 
 pub struct ReadAloudPage {
     store: Entity<SettingsStore>,
     catalog: Entity<Catalog>,
+    player: Option<Entity<SpeechPlayer>>,
+    /// The voice preview is speaking.
+    previewing: bool,
     _subscriptions: [Subscription; 2],
+    _player: Option<Subscription>,
 }
 
 impl EventEmitter<PageEvent> for ReadAloudPage {}
+
+fn is_previewing(player: &SpeechPlayer) -> bool {
+    player.source() == Some(&Source::VoicePreview)
+}
 
 impl ReadAloudPage {
     pub fn new(ctx: PageContext, _window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -47,11 +56,34 @@ impl ReadAloudPage {
                 cx.notify();
             }),
         ];
+        let player = read_aloud::player(cx);
+        cx.on_release(|this, cx| {
+            this.stop_preview(cx);
+        })
+        .detach();
         Self {
+            previewing: player.as_ref().is_some_and(|p| is_previewing(p.read(cx))),
             store,
             catalog,
+            _player: player.as_ref().map(|p| {
+                cx.observe(p, |this, player, cx| {
+                    let previewing = is_previewing(player.read(cx));
+                    if this.previewing != previewing {
+                        this.previewing = previewing;
+                        cx.notify();
+                    }
+                })
+            }),
+            player,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Stops the voice preview; returns whether it was speaking.
+    fn stop_preview(&self, cx: &mut gpui::App) -> bool {
+        self.player
+            .as_ref()
+            .is_some_and(|p| p.update(cx, |p, cx| p.stop_reading(&Source::VoicePreview, cx)))
     }
 
     fn settings(&self, cx: &gpui::App) -> Option<Value> {
@@ -72,6 +104,36 @@ impl ReadAloudPage {
             self.catalog
                 .update(cx, |c, cx| c.save(json!({ "engine": engine }), cx));
         }
+    }
+
+    /// Speaks a sample in the chosen voice, or stops it.
+    fn preview_button(&self, installed: bool, active: bool) -> Option<IconButton> {
+        let player = self.player.clone()?;
+        let playing = self.previewing;
+        let label = match (installed, active, playing) {
+            (false, ..) => "Download the model to preview voices",
+            (_, false, _) => "Turn on read aloud to preview voices",
+            (.., true) => "Stop preview",
+            _ => "Preview voice",
+        };
+        let icon = if playing {
+            IconName::Square
+        } else {
+            IconName::Play
+        };
+        Some(
+            IconButton::new("read-aloud-preview", icon, label)
+                .tooltip(None)
+                .disabled(!active)
+                .on_click(move |_, _, cx| {
+                    player.update(cx, |player, cx| {
+                        if !player.stop_reading(&Source::VoicePreview, cx) {
+                            let text = Content::Plain(VOICE_PREVIEW_TEXT.into());
+                            player.read(Source::VoicePreview, text, cx);
+                        }
+                    })
+                }),
+        )
     }
 
     fn select(
@@ -129,13 +191,7 @@ impl SettingsPage for ReadAloudPage {
         let Some(speech) = self.settings(cx) else {
             return vec![("", EmptyState::new("Loading…", "").into_any_element())];
         };
-        let note = Callout::new(
-            "read-aloud-note",
-            Tone::Info,
-            "This app can't read aloud yet. These settings apply to Nerve in a browser and in the desktop app.",
-        );
-        let mut blocks = vec![("", note.into_any_element())];
-        blocks.extend(error_callouts(&self.catalog, cx));
+        let mut blocks = error_callouts(&self.catalog, cx);
         let entity = self.catalog.clone();
         let catalog = self.catalog.read(cx);
         let packs = catalog.packs.clone();
@@ -263,7 +319,13 @@ impl SettingsPage for ReadAloudPage {
             .info("Use the speaker button under a reply or at the bottom of a Markdown preview, or right-click either.")
             .divided()
             .row(
-                FieldRow::new(RowText::new("Voice")).control(div().w(rems(14.)).child(voices)),
+                FieldRow::new(RowText::new("Voice")).control(
+                    div()
+                        .h_flex()
+                        .gap_1()
+                        .child(div().w(rems(14.)).child(voices))
+                        .children(self.preview_button(installed, active)),
+                ),
             )
             .row(
                 FieldRow::new(RowText::new("Speed")).control(div().w(rems(14.)).child(speeds)),

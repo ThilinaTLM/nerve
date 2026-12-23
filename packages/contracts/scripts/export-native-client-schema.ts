@@ -75,7 +75,14 @@ import {
   packsChangedEventSchema,
   packStateSchema,
 } from "../src/domains/packs/packs.js";
-import { speechChangedEventSchema } from "../src/domains/speech/speech.js";
+import {
+  speechChangedEventSchema,
+  speechSynthesizeRequestSchema,
+} from "../src/domains/speech/speech.js";
+import {
+  speechStreamErrorSchema,
+  speechStreamHeaderSchema,
+} from "../src/domains/speech/speech-stream.js";
 import { gitWorkspaceChangedEventSchema } from "../src/domains/git/git-workspace.js";
 import { githubPrChangedEventSchema } from "../src/domains/git/events.js";
 import {
@@ -409,6 +416,10 @@ const named: Record<string, z.ZodType> = {
   ApplicationConfigurationSnapshot: applicationConfigurationSnapshotSchema,
   // Settings › Dictation and Read aloud
   PackState: packStateSchema,
+  // `POST /api/speech/synthesize`: its body and the JSON frames of the reply
+  SpeechSynthesizeRequest: speechSynthesizeRequestSchema,
+  SpeechStreamHeader: speechStreamHeaderSchema,
+  SpeechStreamError: speechStreamErrorSchema,
   // Wire
   NerveMessage: nerveMessageSchema,
   PeerDescriptor: peerDescriptorSchema,

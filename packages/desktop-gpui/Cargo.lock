@@ -4833,6 +4833,7 @@ dependencies = [
  "chrono",
  "cpal",
  "env_logger",
+ "fancy-regex",
  "fontdb 0.23.0",
  "futures",
  "getrandom 0.3.4",

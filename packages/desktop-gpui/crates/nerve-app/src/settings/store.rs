@@ -83,6 +83,11 @@ impl SettingsStore {
         this
     }
 
+    #[cfg(test)]
+    pub fn replace_draft(&mut self, settings: Value, cx: &mut Context<Self>) {
+        self.updated(settings, cx);
+    }
+
     /// The settings as last read, with the edits made since.
     pub fn draft(&self) -> Option<&Value> {
         self.draft.as_ref()

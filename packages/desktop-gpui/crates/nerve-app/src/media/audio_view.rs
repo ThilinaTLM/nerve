@@ -20,12 +20,12 @@ use super::MediaEvent;
 use super::audio_decode;
 use super::ffmpeg::FfmpegTools;
 use super::ffmpeg_ui::{FfmpegGate, GateEvent};
-use super::pcm::AudioOutput;
 use super::pipeline::AudioPipeline;
 use super::probe;
 use super::relay::{Relay, RelayHandle};
 use super::source::RangeSource;
 use super::transport::{TransportControls, TransportState, handle_key, transport_bar};
+use crate::audio::AudioOutput;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Backend {
@@ -49,7 +49,7 @@ fn is_opus(ext: &str, head: &[u8]) -> bool {
 }
 
 struct Started {
-    feed: super::pcm::PcmFeed,
+    feed: crate::audio::PcmFeed,
     pipeline: Option<AudioPipeline>,
     info: Option<audio_decode::AudioInfo>,
 }

@@ -11,6 +11,7 @@ mod daemon;
 mod discovery;
 mod envelope;
 mod http;
+mod speech;
 mod supervisor;
 
 pub use connection::{Channel, Client, ClientError, ClientEvent, StreamCursor, StreamEvent};
@@ -29,6 +30,7 @@ pub use http::{
     upload_project_files,
 };
 pub use nerve_contracts as contracts;
+pub use speech::{SPEECH_TEXT_MAX_CHARS, SpeechChunk, synthesize};
 pub use supervisor::{DaemonState, MAX_RESTART_ATTEMPTS, Supervisor};
 
 /// Generates a prefixed id like the web app's `createId` (`conv_…`, `input_…`).

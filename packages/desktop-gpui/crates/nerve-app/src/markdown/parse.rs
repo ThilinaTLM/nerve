@@ -51,6 +51,8 @@ pub struct Segment {
 pub struct InlineImage {
     pub range: Range<usize>,
     pub src: String,
+    /// It was written with alt text; otherwise the text says "image".
+    pub has_alt: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -251,13 +253,18 @@ impl InlineBuilder {
                 });
             }
             Open::Image(start, src) => {
-                if start == end {
+                let has_alt = start != end;
+                if !has_alt {
                     self.text.push_str("image");
                     self.map.push_synthetic("image".len());
                 }
                 let range = start..self.text.len();
                 self.spans.push((range.clone(), Style::IMAGE));
-                self.images.push(InlineImage { range, src });
+                self.images.push(InlineImage {
+                    range,
+                    src,
+                    has_alt,
+                });
             }
         }
     }

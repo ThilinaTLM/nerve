@@ -104,10 +104,28 @@ impl Element for Selectable {
             text: self.text.clone(),
             map: self.map.clone(),
         });
+        let align = window.text_style().text_align;
+        // Located also out of view, so the view can scroll there.
+        let reading = host
+            .reading()
+            .and_then(|range| local_range(&range, row, slot))
+            .map(|local| self.map.text_range(local))
+            .filter(|rendered| !rendered.is_empty())
+            .map(|rendered| selection_quads(&self.layout, rendered, align))
+            .unwrap_or_default();
+        for quad in &reading {
+            host.add_reading_bounds(*quad);
+        }
         // Most of a long message, and rows in the list's overdraw, are
         // scrolled out of view.
         if visible.is_empty() {
             return;
+        }
+        if host.reading_painted() {
+            let color = cx.theme().colors.text_selection;
+            for quad in reading {
+                window.paint_quad(fill(quad, color));
+            }
         }
         if let Some(range) = host.range()
             && let Some(local) = local_range(&range, row, slot)
@@ -115,7 +133,6 @@ impl Element for Selectable {
             let rendered = self.map.text_range(local);
             if !rendered.is_empty() {
                 let color = cx.theme().colors.text_selection;
-                let align = window.text_style().text_align;
                 for quad in selection_quads(&self.layout, rendered, align) {
                     window.paint_quad(fill(quad, color));
                 }

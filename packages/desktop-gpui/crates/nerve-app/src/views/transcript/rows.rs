@@ -106,6 +106,7 @@ pub fn render_row(
             text, streaming, ..
         } => messages::assistant_text(
             &row.key,
+            &ctx.conversation_id,
             row.version,
             text,
             *streaming,

@@ -179,11 +179,11 @@ impl Gaps {
 /// A column of blocks.
 pub fn blocks(list: &[Block], walk: Walk, gaps: Gaps) -> AnyElement {
     let refs: Vec<&Block> = list.iter().collect();
-    column(&refs, walk, gaps)
+    column(&refs, walk, gaps).into_any_element()
 }
 
 /// [`blocks`] over blocks from several lists (a document's prefix and tail).
-pub fn column(blocks: &[&Block], walk: Walk, gaps: Gaps) -> AnyElement {
+pub fn column(blocks: &[&Block], walk: Walk, gaps: Gaps) -> gpui::Div {
     let last = blocks.len().saturating_sub(1);
     div()
         .v_flex()
@@ -205,7 +205,6 @@ pub fn column(blocks: &[&Block], walk: Walk, gaps: Gaps) -> AnyElement {
                     },
                 ))
         }))
-        .into_any_element()
 }
 
 fn block(b: &Block, walk: Walk) -> AnyElement {

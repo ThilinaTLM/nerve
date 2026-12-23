@@ -11,22 +11,30 @@ mod env;
 mod frames;
 pub mod highlight;
 pub mod links;
-mod parse;
+pub mod parse;
 mod render;
 pub mod sample;
 mod select;
 mod stream;
 mod table;
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder};
+use gpui::{
+    AnyElement, App, Bounds, IntoElement, ParentElement, Pixels, Styled, div,
+    prelude::FluentBuilder,
+};
 use nerve_ui::{ActiveTheme, StyledExt, TextRole};
 
 pub use decor::StreamDecor;
 pub use env::{DocEnv, ImageState};
 pub use parse::Block;
 use render::Walk;
+
+/// Where the last frame put each top-level block, in window coordinates.
+pub type BlockBounds = Rc<RefCell<Vec<Bounds<Pixels>>>>;
 
 /// How a document renders beyond its content.
 #[derive(Clone, Debug, Default)]
@@ -43,6 +51,8 @@ pub struct RenderOptions {
     /// built (`nerve_ui::selection`); `None` leaves them out of the
     /// selection (cards, dialogs).
     pub slot: Option<u32>,
+    /// Filled with the bounds of the top-level blocks.
+    pub blocks: Option<BlockBounds>,
 }
 
 /// A parsed Markdown message.
@@ -213,7 +223,13 @@ impl MarkdownDoc {
                 }
             })
             .when(!all.is_empty(), |el| {
-                el.child(render::column(&all, walk, render::Gaps::Document))
+                let column = render::column(&all, walk, render::Gaps::Document);
+                el.child(match options.blocks {
+                    Some(blocks) => column.on_children_prepainted(move |bounds, _, _| {
+                        *blocks.borrow_mut() = bounds;
+                    }),
+                    None => column,
+                })
             })
             .when(caret_below, |el| {
                 el.child(

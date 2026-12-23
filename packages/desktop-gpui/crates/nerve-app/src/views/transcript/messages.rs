@@ -18,6 +18,7 @@ use nerve_ui::style::radius;
 
 use super::cache::RowState;
 use crate::markdown::{MarkdownDoc, RenderOptions, StreamDecor};
+use crate::read_aloud::{self, Content, Phase, Source};
 use crate::transcript::rows::{QueuedState, RowKey};
 
 /// What a row asks of the workspace: the composer and the hub live there.
@@ -312,6 +313,7 @@ fn streamed_markdown(
             stream: Some(frame.decor),
             thinking,
             slot,
+            blocks: None,
         },
         cx,
     ))
@@ -323,6 +325,7 @@ fn stream_options(streaming: bool, thinking: bool, slot: Option<u32>) -> RenderO
         stream: streaming.then(|| StreamDecor::new(Vec::new(), true)),
         thinking,
         slot,
+        blocks: None,
     }
 }
 
@@ -334,10 +337,11 @@ fn stream_options(streaming: bool, thinking: bool, slot: Option<u32>) -> RenderO
 const ENTRY_PADDING: gpui::Rems = rems(0.25);
 
 /// An assistant message: Markdown (paced while it streams) and, once it has
-/// finished, the Copy and Quote actions.
+/// finished, the Copy, Quote and Read aloud actions.
 #[allow(clippy::too_many_arguments)]
 pub fn assistant_text(
     key: &RowKey,
+    conversation_id: &str,
     version: u64,
     text: &str,
     streaming: bool,
@@ -372,7 +376,7 @@ pub fn assistant_text(
         .children(body)
         .when_some(error, |el, error| el.child(error_block(error, cx)))
         .when(actions, |el| {
-            el.child(MessageActions::new(key, text.to_string()))
+            el.child(MessageActions::new(key, conversation_id, text.to_string()))
         })
         .into_any_element()
 }
@@ -393,17 +397,23 @@ fn error_block(error: &str, cx: &App) -> impl IntoElement {
         .child(error.to_string())
 }
 
-/// The quiet action row under a finished assistant message: Copy and Quote.
-/// Read aloud joins them later (docs/proposals/native-read-aloud.md).
+/// The quiet action row under a finished assistant message: Copy, Quote and
+/// Read aloud with the controls of a reading. The transcript observes the
+/// player for it.
 #[derive(IntoElement)]
 struct MessageActions {
     id: SharedString,
     text: SharedString,
+    source: Source,
 }
 
 impl MessageActions {
-    fn new(key: &RowKey, text: String) -> Self {
+    fn new(key: &RowKey, conversation_id: &str, text: String) -> Self {
         Self {
+            source: Source::Message {
+                conversation_id: conversation_id.to_string(),
+                row: key.clone(),
+            },
             id: format!("message-actions:{}", key.id_string()).into(),
             text: text.into(),
         }
@@ -414,6 +424,7 @@ impl RenderOnce for MessageActions {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let copy_button = CopyButton::new(format!("{}:copy", self.id), self.text.clone());
         let text = self.text.clone();
+        let speech = self.speech_buttons(cx);
         let quote = action_button(
             format!("{}:quote", self.id).into(),
             IconName::TextQuote,
@@ -431,6 +442,57 @@ impl RenderOnce for MessageActions {
             .gap_0p5()
             .child(copy_button)
             .child(quote)
+            .children(speech)
+    }
+}
+
+impl MessageActions {
+    /// Read aloud, or Pause or Resume and Stop while this message is read.
+    fn speech_buttons(&self, cx: &App) -> Vec<AnyElement> {
+        let Some(player) = read_aloud::player(cx) else {
+            return Vec::new();
+        };
+        let id = |name: &str| SharedString::from(format!("{}:{name}", self.id));
+        let Some(state) = player.read(cx).state(&self.source) else {
+            let (source, text) = (self.source.clone(), self.text.clone());
+            let read = move |_: &mut Window, cx: &mut App| {
+                let content = Content::Markdown {
+                    text: text.to_string(),
+                    start: 0,
+                };
+                player.update(cx, |p, cx| p.read(source.clone(), content, cx));
+            };
+            return vec![action_button(
+                id("read-aloud"),
+                IconName::Volume2,
+                "Read aloud",
+                read,
+                cx,
+            )];
+        };
+        let lead = if state.phase == Phase::Preparing {
+            div()
+                .size(ControlSize::Small.height())
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Spinner::new().size(IconSize::Small))
+                .into_any_element()
+        } else {
+            let (icon, label) = if state.paused {
+                (IconName::Play, "Resume reading")
+            } else {
+                (IconName::Pause, "Pause reading")
+            };
+            let player = player.clone();
+            let toggle = move |_: &mut Window, cx: &mut App| {
+                player.update(cx, |p, cx| p.set_paused(!state.paused, cx));
+            };
+            action_button(id("pause"), icon, label, toggle, cx)
+        };
+        let stop = move |_: &mut Window, cx: &mut App| player.update(cx, |p, cx| p.stop(cx));
+        let stop = action_button(id("stop"), IconName::Square, "Stop reading", stop, cx);
+        vec![lead, stop]
     }
 }
 

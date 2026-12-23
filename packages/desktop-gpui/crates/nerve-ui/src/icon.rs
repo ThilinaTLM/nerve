@@ -175,6 +175,8 @@ icons! {
     PinOff => "pin-off",
     Pause => "pause",
     Play => "play",
+    SkipBack => "skip-back",
+    SkipForward => "skip-forward",
     Film => "film",
     Music => "music",
     Video => "video",

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * Wire format of the `POST /api/speech/synthesize` response body
  * (`application/vnd.nerve.speech-stream`): a sequence of frames, each
@@ -35,13 +37,18 @@ export const SPEECH_FRAME_MAX_BYTES = 16 * 1024 * 1024;
 
 const FRAME_HEADER_BYTES = 5;
 
-export type SpeechStreamHeader = {
-  sampleRate: number;
-  channels: 1;
-  format: "s16le";
-};
+export const speechStreamHeaderSchema = z.object({
+  sampleRate: z.number().int().positive(),
+  channels: z.literal(1),
+  format: z.literal("s16le"),
+});
+export type SpeechStreamHeader = z.infer<typeof speechStreamHeaderSchema>;
 
-export type SpeechStreamError = { code: string; message: string };
+export const speechStreamErrorSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+});
+export type SpeechStreamError = z.infer<typeof speechStreamErrorSchema>;
 
 export type SpeechFrame =
   | { type: "header"; header: SpeechStreamHeader }

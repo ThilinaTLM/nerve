@@ -831,6 +831,34 @@ impl FilePane {
             .into_any_element()
     }
 
+    /// Read from here and Read selection.
+    fn read_aloud_entries(&self, at: Point<Pixels>, cx: &gpui::App) -> Vec<MenuEntry> {
+        let Preview::Markdown(view) = &self.preview else {
+            return Vec::new();
+        };
+        if !view.read(cx).can_read_aloud() {
+            return Vec::new();
+        }
+        let from = view.clone();
+        let mut entries = vec![
+            MenuEntry::Separator,
+            MenuEntry::item("Read from here", move |_, cx| {
+                from.update(cx, |view, cx| view.read_from_position(at, cx))
+            })
+            .icon(IconName::Volume2),
+        ];
+        if view.read(cx).has_selection() {
+            let view = view.clone();
+            entries.push(
+                MenuEntry::item("Read selection", move |_, cx| {
+                    view.update(cx, |view, cx| view.read_selection(cx))
+                })
+                .icon(IconName::Volume2),
+            );
+        }
+        entries
+    }
+
     /// The rendered view's right-click menu: switch back to the source.
     fn rendered_menu(&self, at: Point<Pixels>, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity();
@@ -853,6 +881,7 @@ impl FilePane {
                     .icon(IconName::Save),
                 );
             }
+            entries.extend(self.read_aloud_entries(at, cx));
             let mut group = 0;
             for action in self.more_actions() {
                 let (next, header) = match action {
