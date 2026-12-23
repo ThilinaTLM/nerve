@@ -77,7 +77,10 @@ pub fn render_row(
             files.update(cx, |files, cx| files.load_more(&directory, cx));
         });
     }
-    let decoration = files.read(cx).decorations().and_then(|d| d.get(path));
+    // A folder's status covers what is below it, so the outermost folder of a
+    // chain speaks for the row.
+    let outermost = row.folded.first().map_or(path, |s| s.key.as_str());
+    let decoration = files.read(cx).decorations().and_then(|d| d.get(outermost));
     let is_dir = row.is_branch() || symlink == Some(true);
     let name_color = decoration
         .as_ref()
@@ -87,19 +90,14 @@ pub fn render_row(
     let name = match &state.edit {
         Some(edit) => edit.element(),
         None => {
-            let text = if row.folded.is_empty() {
-                row.label.to_string()
-            } else {
-                let mut parts: Vec<&str> = row.folded.iter().map(|s| &*s.label).collect();
-                parts.push(&row.label);
-                parts.join(" / ")
-            };
             div()
                 .flex_1()
                 .min_w_0()
                 .truncate()
+                // The row acts on the last folder of a chain: keep its name.
+                .when(!row.folded.is_empty(), |el| el.text_ellipsis_start())
                 .when_some(name_color, |el, color| el.text_color(color))
-                .child(text)
+                .child(row.full_label())
                 .into_any_element()
         }
     };

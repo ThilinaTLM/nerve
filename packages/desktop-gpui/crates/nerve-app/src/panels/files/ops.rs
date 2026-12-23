@@ -1,6 +1,6 @@
 //! What the panel does to files: inline create and rename, cut, copy and
 //! paste, duplicate, drops, trash, mentions and the system hand-offs. The
-//! decisions are in [`plan`](super::plan); this runs them against the
+//! decisions are in [`plan`](super::plan) and [`undo`](super::undo); this runs them against the
 //! shared [`FilesModel`](crate::files::FilesModel) and reports failures.
 
 use std::collections::HashSet;
@@ -14,9 +14,11 @@ use nerve_ui::prelude::*;
 use super::clipboard::{self, AppClip, ClipMode, PasteSource};
 use super::menu::MenuAction;
 use super::plan::{self, DropMode, PathPair};
+use super::undo::{self, Done, Step};
 use super::{FilesPanel, drop_directory};
 use crate::files::paths::{base_name, join_path, parent_path, top_level_paths};
 use crate::files::{CreateKind, DeleteMode, FilePath};
+use crate::tabs::{FileTab, TabKey};
 use crate::views::composer::ComposerHost;
 
 impl FilesPanel {
@@ -118,6 +120,7 @@ impl FilesPanel {
             MenuAction::Cut => self.set_clipboard(ClipMode::Cut, paths, cx),
             MenuAction::Copy => self.set_clipboard(ClipMode::Copy, paths, cx),
             MenuAction::Paste => self.paste(directory, cx),
+            MenuAction::Undo => self.undo(window, cx),
             MenuAction::Mention => self.mention(&paths, window, cx),
             MenuAction::OpenDefault => match paths.first() {
                 Some(path) => self.open_default(path, cx),
@@ -314,7 +317,10 @@ impl FilesPanel {
                         Err(reason) => self.say(reason, false, cx),
                     },
                     ClipMode::Copy => match plan::plan_drop(&sources, &directory, DropMode::Copy) {
-                        Ok(_) => self.copy_into(&clip.entries, &directory, "copy", cx),
+                        Ok(_) => {
+                            let jobs = self.plan_copies(&clip.entries, &directory, cx);
+                            self.run_pairs(jobs, "copy", false, cx);
+                        }
                         Err(reason) => self.say(reason, false, cx),
                     },
                 }
@@ -332,18 +338,18 @@ impl FilesPanel {
             .update(cx, |t, cx| t.update_model(cx, |m| m.expand(&key)));
     }
 
-    /// Copies `sources` into `directory` under names that are free there.
-    fn copy_into(
-        &mut self,
+    /// The copies of `sources` in `directory`, under names free there.
+    fn plan_copies(
+        &self,
         sources: &[(String, bool)],
         directory: &str,
-        verb: &'static str,
-        cx: &mut Context<Self>,
-    ) {
+        cx: &App,
+    ) -> Vec<(DropMode, PathPair)> {
         let mut taken = self.taken_names(directory, cx);
-        let pairs = plan::plan_copy_names(sources, directory, &mut taken);
-        let jobs = pairs.into_iter().map(|p| (DropMode::Copy, p)).collect();
-        self.run_pairs(jobs, verb, false, cx);
+        plan::plan_copy_names(sources, directory, &mut taken)
+            .into_iter()
+            .map(|p| (DropMode::Copy, p))
+            .collect()
     }
 
     pub(super) fn duplicate(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
@@ -354,6 +360,7 @@ impl FilesPanel {
                 parents.push(parent);
             }
         }
+        let mut jobs = Vec::new();
         for parent in parents {
             let group: Vec<String> = paths
                 .iter()
@@ -361,8 +368,9 @@ impl FilesPanel {
                 .cloned()
                 .collect();
             let sources = self.entries_with_kind(&group, cx);
-            self.copy_into(&sources, &parent, "duplicate", cx);
+            jobs.extend(self.plan_copies(&sources, &parent, cx));
         }
+        self.run_pairs(jobs, "duplicate", false, cx);
     }
 
     // ---------- drops ----------
@@ -388,7 +396,8 @@ impl FilesPanel {
             DropEffect::Copy => match plan::plan_drop(&sources, &directory, DropMode::Copy) {
                 Ok(_) => {
                     let entries = self.entries_with_kind(&sources, cx);
-                    self.copy_into(&entries, &directory, "copy", cx);
+                    let jobs = self.plan_copies(&entries, &directory, cx);
+                    self.run_pairs(jobs, "copy", false, cx);
                 }
                 Err(reason) => self.say(reason, false, cx),
             },
@@ -427,8 +436,7 @@ impl FilesPanel {
     // ---------- moves and copies ----------
 
     /// Runs moves and copies one after another, marking their sources as
-    /// busy meanwhile. Every completed pair passes here: the place to record
-    /// an undo step.
+    /// busy meanwhile. What completed becomes one undo step.
     pub(super) fn run_pairs(
         &mut self,
         jobs: Vec<(DropMode, PathPair)>,
@@ -439,21 +447,24 @@ impl FilesPanel {
         if jobs.is_empty() {
             return;
         }
+        let Some(project) = self.files.read(cx).active_project().map(str::to_string) else {
+            return;
+        };
         let sources: Vec<String> = jobs.iter().map(|(_, p)| p.from.clone()).collect();
         let subject = describe_subject(&sources);
         self.set_pending(&sources, true, cx);
         let files = self.files.clone();
         let total = jobs.len();
         cx.spawn(async move |this, cx| {
-            let mut done: Vec<String> = Vec::new();
+            let mut done: Vec<Done> = Vec::new();
             let mut failure: Option<String> = None;
             for (mode, pair) in jobs {
                 let task = files.update(cx, |files, cx| match mode {
-                    DropMode::Move => files.move_entry(&pair.from, &pair.to, cx),
-                    DropMode::Copy => files.copy_entry(&pair.from, &pair.to, cx),
+                    DropMode::Move => files.move_entry(&project, &pair.from, &pair.to, cx),
+                    DropMode::Copy => files.copy_entry(&project, &pair.from, &pair.to, cx),
                 });
                 match task.await {
-                    Ok(entry) => done.push(entry.path),
+                    Ok(entry) => done.push(Done::new(mode, pair.from, &entry)),
                     Err(e) => {
                         failure = Some(crate::files::paths::describe_operation_error(&e));
                         break;
@@ -463,7 +474,7 @@ impl FilesPanel {
             let _ = this.update(cx, |this, cx| {
                 this.set_pending(&sources, false, cx);
                 if select_result && let Some(last) = done.last() {
-                    this.pending_select = Some((last.clone(), Instant::now()));
+                    this.pending_select = Some((last.to.clone(), Instant::now()));
                     this.sync_tree(cx);
                 }
                 if let Some(reason) = failure {
@@ -473,6 +484,135 @@ impl FilesPanel {
                         format!("Did {verb} {} of {total} items: {reason}", done.len())
                     };
                     this.say(text, true, cx);
+                }
+                this.undo.push(&project, Step { verb, done });
+            });
+        })
+        .detach();
+    }
+
+    // ---------- undo ----------
+
+    /// What Undo would reverse in the open project ("Undo move").
+    pub(super) fn undo_label(&self, cx: &App) -> Option<String> {
+        let step = self.undo.last(self.files.read(cx).active_project()?)?;
+        Some(format!("Undo {}", step.verb))
+    }
+
+    /// Reverses the last move, rename or copy. A copy with unsaved changes
+    /// in an open tab asks first.
+    pub(super) fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // One at a time: a running operation may be about to add a step.
+        if !self.shared.borrow().pending.is_empty() {
+            return;
+        }
+        let Some(project) = self.files.read(cx).active_project().map(str::to_string) else {
+            return;
+        };
+        let Some(step) = self.undo.last(&project) else {
+            return;
+        };
+        let prefix = FileTab::new(&project, "", None).id();
+        let edited: Vec<String> = self
+            .hub
+            .read(cx)
+            .dirty_file_keys(cx)
+            .into_iter()
+            .filter_map(|key| match key {
+                TabKey::File(id) => id.strip_prefix(&prefix).map(str::to_string),
+                _ => None,
+            })
+            .collect();
+        let Some(copy) = step.edited_copy(&edited) else {
+            self.run_undo(project, cx);
+            return;
+        };
+        let description = format!(
+            "“{}” has unsaved changes. Undo moves the copy to the trash without them.",
+            base_name(copy)
+        );
+        let panel = cx.entity().downgrade();
+        ConfirmDialog::open(
+            Confirm {
+                title: format!("Undo {}?", step.verb).into(),
+                description: Some(description.into()),
+                confirm_label: "Move to Trash".into(),
+                destructive: true,
+            },
+            move |_, cx| {
+                let project = project.clone();
+                let _ = panel.update(cx, |p, cx| p.run_undo(project, cx));
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Checks the last step against fresh listings, then reverses it from
+    /// its end. A step that cannot be reversed any more is dropped; one that
+    /// fails part-way keeps what is left.
+    fn run_undo(&mut self, project: String, cx: &mut Context<Self>) {
+        let Some(mut step) = self.undo.pop(&project) else {
+            return;
+        };
+        let busy: Vec<String> = step.done.iter().map(|d| d.to.clone()).collect();
+        self.set_pending(&busy, true, cx);
+        let files = self.files.clone();
+        cx.spawn(async move |this, cx| {
+            let listings = files
+                .update(cx, |files, cx| {
+                    files.read_directories(&project, step.directories(), cx)
+                })
+                .await;
+            let mut restored = None;
+            let failure = match listings.map(|l| undo::check(&step, &l)) {
+                Err(e) => Some(e),
+                Ok(Err(reason)) => {
+                    step.done.clear();
+                    Some(reason)
+                }
+                Ok(Ok(())) => {
+                    let mut failure = None;
+                    while let Some(done) = step.done.last() {
+                        let result = match done.mode {
+                            DropMode::Move => files
+                                .update(cx, |files, cx| {
+                                    files.move_entry(&project, &done.to, &done.from, cx)
+                                })
+                                .await
+                                .map(|entry| restored = Some(entry.path)),
+                            DropMode::Copy => files
+                                .update(cx, |files, cx| {
+                                    let copy = vec![done.to.clone()];
+                                    files.delete(&project, copy, DeleteMode::Trash, cx)
+                                })
+                                .await
+                                .map(|_| ()),
+                        };
+                        if let Err(e) = result {
+                            failure = Some(crate::files::paths::describe_operation_error(&e));
+                            break;
+                        }
+                        step.done.pop();
+                    }
+                    failure
+                }
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.set_pending(&busy, false, cx);
+                if let Some(reason) = failure {
+                    this.say(
+                        format!("Could not undo the {}: {reason}", step.verb),
+                        true,
+                        cx,
+                    );
+                }
+                this.undo.push(&project, step);
+                if this.project.as_deref() == Some(&project)
+                    && let Some(path) = restored
+                {
+                    this.pending_select = Some((path, Instant::now()));
+                    this.sync_tree(cx);
                 }
             });
         })
@@ -530,11 +670,14 @@ impl FilesPanel {
     }
 
     fn trash(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
+        let Some(project) = self.files.read(cx).active_project().map(str::to_string) else {
+            return;
+        };
         let subject = describe_subject(&paths);
         self.set_pending(&paths, true, cx);
-        let task = self
-            .files
-            .update(cx, |f, cx| f.delete(paths.clone(), DeleteMode::Trash, cx));
+        let task = self.files.update(cx, |f, cx| {
+            f.delete(&project, paths.clone(), DeleteMode::Trash, cx)
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {

@@ -711,17 +711,54 @@ impl FilesModel {
         })
     }
 
-    /// Renames or moves `from` to `to` (fails when `to` exists).
+    /// Reads folders of `project_id` afresh and completely, leaving the cache
+    /// alone. Folders that no longer exist are missing from the result.
+    pub fn read_directories(
+        &self,
+        project_id: &str,
+        directories: Vec<String>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<HashMap<String, Vec<Entry>>, String>> {
+        let workbench = self.workbench.clone();
+        let project_id = project_id.to_string();
+        cx.background_spawn(async move {
+            let mut request = LoadRequest {
+                kind: LoadKind::First,
+                generation: 0,
+                cursor: None,
+                pages: u32::MAX,
+            };
+            let mut out = HashMap::new();
+            let mut failed = false;
+            for path in directories {
+                match fetch_pages(&workbench, &project_id, &path, &request).await {
+                    Ok(loaded) => {
+                        out.insert(path, loaded.entries);
+                    }
+                    Err(_) => failed = true,
+                }
+            }
+            // The daemon does not say why a listing failed. When the root
+            // still lists, the folder is gone; else nothing can be read.
+            if failed {
+                request.pages = 1;
+                fetch_pages(&workbench, &project_id, "", &request).await?;
+            }
+            Ok(out)
+        })
+    }
+
+    /// Renames or moves `from` to `to` (fails when `to` exists). Like
+    /// [`Self::copy_entry`] and [`Self::delete`] it names its project, so a
+    /// sequence stays in it when another one is selected meanwhile.
     pub fn move_entry(
         &mut self,
+        project_id: &str,
         from: &str,
         to: &str,
         cx: &mut Context<Self>,
     ) -> Task<Result<Entry, String>> {
-        let project_id = match self.require_project() {
-            Ok(p) => p,
-            Err(e) => return Task::ready(Err(e)),
-        };
+        let project_id = project_id.to_string();
         let workbench = self.workbench.clone();
         let (from, to) = (from.to_string(), to.to_string());
         cx.spawn(async move |this, cx| {
@@ -747,14 +784,12 @@ impl FilesModel {
     /// Copies `from` (recursively) to `to` (fails when `to` exists).
     pub fn copy_entry(
         &mut self,
+        project_id: &str,
         from: &str,
         to: &str,
         cx: &mut Context<Self>,
     ) -> Task<Result<Entry, String>> {
-        let project_id = match self.require_project() {
-            Ok(p) => p,
-            Err(e) => return Task::ready(Err(e)),
-        };
+        let project_id = project_id.to_string();
         let workbench = self.workbench.clone();
         let (from, to) = (from.to_string(), to.to_string());
         cx.spawn(async move |this, cx| {
@@ -777,14 +812,12 @@ impl FilesModel {
     /// removed.
     pub fn delete(
         &mut self,
+        project_id: &str,
         paths: Vec<String>,
         mode: DeleteMode,
         cx: &mut Context<Self>,
     ) -> Task<Result<Vec<String>, String>> {
-        let project_id = match self.require_project() {
-            Ok(p) => p,
-            Err(e) => return Task::ready(Err(e)),
-        };
+        let project_id = project_id.to_string();
         let workbench = self.workbench.clone();
         cx.spawn(async move |this, cx| {
             let deleted = match mode {

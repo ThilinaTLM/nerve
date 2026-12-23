@@ -155,6 +155,16 @@ pub struct TreeRow<K> {
 }
 
 impl<K> TreeRow<K> {
+    /// The whole name the row shows: `a / b / c` for a folded chain.
+    pub fn full_label(&self) -> String {
+        self.folded
+            .iter()
+            .map(|s| &*s.label)
+            .chain([&*self.label])
+            .collect::<Vec<_>>()
+            .join(" / ")
+    }
+
     /// A branch or section (can expand).
     pub fn is_branch(&self) -> bool {
         matches!(self.kind, RowKind::Branch | RowKind::Section)
@@ -712,6 +722,7 @@ impl<K: TreeKey> TreeModel<K> {
         if before != self.selection {
             self.selection_revision += 1;
         }
+        self.settle_folded_selection();
     }
 
     fn row_is_markable(&self, key: &K) -> bool {
@@ -771,6 +782,27 @@ impl<K: TreeKey> TreeModel<K> {
             }
         }
         self.revision += 1;
+        self.settle_folded_selection();
+    }
+
+    /// A folder that folded into a longer row hands its selection to the
+    /// row's own (innermost) folder, which is what the row acts on.
+    fn settle_folded_selection(&mut self) {
+        if !self.fold {
+            return;
+        }
+        let row_key = |key: &K| -> K {
+            self.index
+                .get(key)
+                .and_then(|&ix| self.rows[ix].key.clone())
+                .unwrap_or_else(|| key.clone())
+        };
+        let next = Selection {
+            cursor: self.selection.cursor.as_ref().map(row_key),
+            anchor: self.selection.anchor.as_ref().map(row_key),
+            marked: self.selection.marked.iter().map(row_key).collect(),
+        };
+        self.set_selection(next);
     }
 
     // ---- Selection -------------------------------------------------------
@@ -823,11 +855,14 @@ impl<K: TreeKey> TreeModel<K> {
         if !self.index.contains_key(key) {
             return false;
         }
+        let before = self.selection_revision;
         self.set_selection(Selection {
             cursor: Some(key.clone()),
             anchor: Some(key.clone()),
             marked: HashSet::new(),
-        })
+        });
+        self.settle_folded_selection();
+        self.selection_revision != before
     }
 
     /// Ctrl/Cmd+click: adds or removes a row, starting from the cursor row.
@@ -1050,7 +1085,13 @@ impl<K: TreeKey> TreeModel<K> {
         for offset in 0..n {
             let row = &self.rows[(start + offset) % n];
             let Some(key) = &row.key else { continue };
-            if row.label.to_lowercase().starts_with(&prefix) {
+            let matches = row
+                .folded
+                .iter()
+                .map(|s| &s.label)
+                .chain([&row.label])
+                .any(|name| name.to_lowercase().starts_with(&prefix));
+            if matches {
                 let key = key.clone();
                 return self.select(&key);
             }

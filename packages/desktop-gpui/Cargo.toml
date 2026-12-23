@@ -24,6 +24,13 @@ futures = "0.3"
 anyhow = "1"
 log = "0.4"
 
+# Full debug info for this large crate takes rustc past the 4 GiB a Nerve
+# launch may use, and the kernel kills it. Line tables keep file and line
+# numbers in backtraces; for local variables in a debugger, build with
+# `--config 'profile.dev.package.nerve-app.debug=true'`.
+[profile.dev.package.nerve-app]
+debug = "line-tables-only"
+
 # Performance measurement build (`.nerve/skills/gpui-qa`, "Performance"):
 # `cargo build --profile profiling -p nerve-app --features perf`. Release
 # speed plus line tables for `perf` stacks, in `target/profiling`.
