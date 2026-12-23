@@ -2,7 +2,7 @@
 //! and the Git panel's branch section. A port of the web's
 //! `GitPullRequestRow.svelte`: state icon, number, author and age, a
 //! checked-out marker, copy-link and open-on-GitHub buttons, the title, a
-//! checks chip that expands to the per-run list, the comment count and the
+//! checks chip that lists the runs on hover and expands to them on click, the comment count and the
 //! line counts. A click opens it, a right click asks for its menu, and
 //! dragging it onto the composer mentions it.
 
@@ -19,7 +19,7 @@ use nerve_ui::prelude::*;
 use nerve_ui::style::{FONT_SANS, radius};
 use nerve_ui::{IconSize, Spinner};
 
-use crate::github::checks::{self, Outcome};
+use crate::github::checks::{self, Group};
 use crate::relative_time::{RelativeStyle, now_ms, relative_time_label};
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -79,21 +79,70 @@ pub fn checks_tone(checks: &GithubChecksSummary) -> Tone {
     }
 }
 
-/// The glyph of a check run's outcome.
-pub fn outcome_glyph(status: &str) -> AnyElement {
-    match checks::outcome(status) {
-        Outcome::Passed => Icon::new(IconName::Check)
-            .size(IconSize::XSmall)
-            .color(Tone::Success)
-            .into_any_element(),
-        Outcome::Failed => Icon::new(IconName::X)
-            .size(IconSize::XSmall)
-            .color(Tone::Destructive)
-            .into_any_element(),
-        Outcome::Pending => Spinner::new()
-            .size(IconSize::XSmall)
-            .color(Tone::Warning)
-            .into_any_element(),
+/// The glyph of a check run: only one that is running spins.
+fn run_glyph(group: Group) -> AnyElement {
+    let (icon, color) = match group {
+        Group::Running => {
+            return Spinner::new()
+                .size(IconSize::XSmall)
+                .color(Tone::Warning)
+                .into_any_element();
+        }
+        Group::Queued => (IconName::Clock, TextColor::Muted),
+        Group::Failed => (IconName::X, Tone::Destructive.into()),
+        Group::Passed => (IconName::Check, Tone::Success.into()),
+        Group::Skipped => (IconName::CircleMinus, TextColor::Muted),
+    };
+    Icon::new(icon)
+        .size(IconSize::XSmall)
+        .color(color)
+        .into_any_element()
+}
+
+/// The most runs the checks tooltip lists; failing and running ones come
+/// first, so what is left out has most likely passed.
+const TOOLTIP_RUNS: usize = 24;
+
+/// The checks chip's hover card: the counts, then each run and its status.
+struct ChecksTooltip {
+    checks: GithubChecksSummary,
+}
+
+impl Render for ChecksTooltip {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
+        let c = cx.theme().colors.clone();
+        let runs = checks::by_group(&self.checks.runs);
+        let more = runs.len().saturating_sub(TOOLTIP_RUNS);
+        Tooltip::surface(cx)
+            .px_2()
+            .py_1p5()
+            .gap_1()
+            .text_role(TextRole::Caption)
+            .text_color(c.text.default)
+            .child(
+                div()
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .child(checks::breakdown(&self.checks)),
+            )
+            .children(runs.into_iter().take(TOOLTIP_RUNS).map(|(group, run)| {
+                h_flex()
+                    .min_w_0()
+                    .gap_1p5()
+                    .child(div().flex_none().child(run_glyph(group)))
+                    .child(div().min_w_0().truncate().child(run.name.clone()))
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .flex_none()
+                            .pl_2()
+                            .text_color(c.text.muted)
+                            .child(group.label()),
+                    )
+            }))
+            .when(more > 0, |el| {
+                el.child(div().text_color(c.text.muted).child(format!("{more} more")))
+            })
     }
 }
 
@@ -249,7 +298,8 @@ impl RenderOnce for PrCard {
 
         let tone = checks_tone(&pr.checks);
         let colors = cx.theme().status(tone);
-        let running = checks::running(&pr.checks);
+        let (running, queued) = checks::unfinished(&pr.checks);
+        let finished = running + queued == 0;
         let chip_label = if matches!(pr.checks.status, GithubChecksSummaryStatus::None) {
             "no checks".to_string()
         } else {
@@ -267,11 +317,18 @@ impl RenderOnce for PrCard {
             .text_color(colors.fg)
             .text_role(TextRole::Caption)
             .whitespace_nowrap()
-            .when(running, |el| {
+            .when(running > 0, |el| {
                 el.child(Spinner::new().size(IconSize::XSmall).color(tone))
             })
+            .when(running == 0 && queued > 0, |el| {
+                el.child(
+                    Icon::new(IconName::Clock)
+                        .size(IconSize::XSmall)
+                        .color(tone),
+                )
+            })
             .when(
-                !running && matches!(pr.checks.status, GithubChecksSummaryStatus::Passing),
+                finished && matches!(pr.checks.status, GithubChecksSummaryStatus::Passing),
                 |el| {
                     el.child(
                         Icon::new(IconName::Check)
@@ -281,10 +338,18 @@ impl RenderOnce for PrCard {
                 },
             )
             .when(
-                !running && matches!(pr.checks.status, GithubChecksSummaryStatus::Failing),
+                finished && matches!(pr.checks.status, GithubChecksSummaryStatus::Failing),
                 |el| el.child(Icon::new(IconName::X).size(IconSize::XSmall).color(tone)),
             )
             .child(chip_label)
+            // The expanded card already lists the runs.
+            .when(has_details && !expanded, |el| {
+                let checks = pr.checks.clone();
+                el.tooltip(move |_, cx| {
+                    let checks = checks.clone();
+                    cx.new(|_| ChecksTooltip { checks }).into()
+                })
+            })
             .when(has_details, |el| {
                 let hover_bg = colors.fg.opacity(0.15);
                 let toggle = toggle.clone();
@@ -366,7 +431,7 @@ impl RenderOnce for PrCard {
                                 .w(rems(1.))
                                 .flex()
                                 .justify_center()
-                                .child(outcome_glyph(&run.status)),
+                                .child(run_glyph(checks::group(run))),
                         )
                 }))
         });

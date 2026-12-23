@@ -8,12 +8,11 @@
 //! Not ported: the repository headers do not stay at the top while scrolling.
 
 mod filters;
-mod menu;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder,
+    AnyElement, App, AppContext as _, Context, Entity, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Point, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nerve_client::contracts::GithubPr;
 use nerve_ui::components::{
@@ -22,15 +21,14 @@ use nerve_ui::components::{
 use nerve_ui::prelude::*;
 
 use crate::git_ui::pr_card::PrCard;
+use crate::git_ui::pr_menu::{PrMenu, PrMenuEvent};
+use crate::github::PrModel;
 use crate::github::filters::{ListOptions, Preferences, Quick, group_by_repository, quick_counts};
 use crate::github::overview::Status;
-use crate::github::{PrEvent, PrModel};
 use crate::hub::Hub;
 use crate::notifications::Level;
 use crate::shell::dock::DockSide;
 use crate::shell::panel::Panel;
-
-use self::menu::Menu;
 
 /// A repository's matching PRs, copied out of the model so rendering can
 /// borrow the panel again.
@@ -62,11 +60,8 @@ pub struct PullRequestsPanel {
     /// The card whose check runs are listed: (repository, number).
     expanded: Option<(String, u64)>,
     filters: filters::FilterMenu,
-    menu: Option<Menu>,
-    menu_focus: FocusHandle,
+    menu: Entity<PrMenu>,
     scroll: ScrollHandle,
-    /// The row menu's merge status read, in flight.
-    merge_task: Option<Task<()>>,
     visible: bool,
     /// The overview notice already sent to the header notifications.
     reported: Option<String>,
@@ -83,15 +78,16 @@ impl PullRequestsPanel {
             area.set_intercept_navigation(true);
             area
         });
+        let menu = cx.new(|cx| PrMenu::new(hub.clone(), cx));
         let subscriptions = vec![
             cx.observe(&model, |this, _, cx| {
                 this.report_notice(cx);
                 cx.notify()
             }),
             cx.observe(&hub.read(cx).index.clone(), |_, _, cx| cx.notify()),
-            cx.subscribe(&model, |this, _, event: &PrEvent, cx| {
-                let PrEvent::Changed { .. } = event;
-                this.menu_data_changed(cx);
+            cx.subscribe(&menu, |this, _, event: &PrMenuEvent, cx| {
+                let PrMenuEvent::ToggleChecks { repo, number } = event;
+                this.toggle_checks(repo, *number, cx);
             }),
             cx.subscribe(&search, |this, search, e: &TextAreaEvent, cx| match e {
                 TextAreaEvent::Changed => {
@@ -111,10 +107,8 @@ impl PullRequestsPanel {
             query: String::new(),
             expanded: None,
             filters: filters::FilterMenu::default(),
-            menu: None,
-            menu_focus: cx.focus_handle(),
+            menu,
             scroll: ScrollHandle::new(),
-            merge_task: None,
             visible: false,
             reported: None,
             _subscriptions: subscriptions,
@@ -302,7 +296,11 @@ impl PullRequestsPanel {
                             let this = cx.entity().downgrade();
                             move |position: Point<Pixels>, _, cx| {
                                 let _ = this.update(cx, |this, cx| {
-                                    this.open_menu(&menu_repo, number, position, cx)
+                                    let key = (menu_repo.clone(), number);
+                                    let shown = this.expanded.as_ref() == Some(&key);
+                                    this.menu.update(cx, |menu, cx| {
+                                        menu.show(&menu_repo, number, shown, position, cx)
+                                    })
                                 });
                             }
                         });
@@ -380,11 +378,8 @@ impl Panel for PullRequestsPanel {
 }
 
 impl Render for PullRequestsPanel {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
-        if self.menu.is_some() && !self.menu_focus.contains_focused(window, cx) {
-            window.focus(&self.menu_focus, cx);
-        }
         let prefs = self.preferences(cx);
         let root = v_flex().size_full().key_context("PullRequestsPanel");
         if self.project(cx).is_none() {
@@ -491,7 +486,7 @@ impl Render for PullRequestsPanel {
         };
         root.child(header)
             .child(body)
-            .children(self.menu_overlay(cx))
+            .child(self.menu.clone())
             .into_any_element()
     }
 }

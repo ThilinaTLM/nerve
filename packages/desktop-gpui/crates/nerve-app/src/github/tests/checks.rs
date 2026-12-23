@@ -14,6 +14,7 @@ fn run_states_fall_into_groups() {
     assert_eq!(group(&run("success", false)), Group::Passed);
     assert_eq!(group(&run("SKIPPED", false)), Group::Skipped);
     assert_eq!(group(&run("failure", false)), Group::Failed);
+    assert_eq!(group(&run("startup_failure", false)), Group::Failed);
     assert_eq!(group(&run("in_progress", false)), Group::Running);
     assert_eq!(group(&run("queued", false)), Group::Queued);
 }
@@ -35,6 +36,24 @@ fn summary_headline_prefers_failures() {
         "2 checks running"
     );
     assert_eq!(summarize(&[]).headline, "No checks reported");
+}
+
+#[test]
+fn runs_are_listed_by_group_failing_first() {
+    let runs = ["success", "skipped", "queued", "failure", "in_progress"].map(|s| run(s, false));
+    let groups: Vec<Group> = by_group(&runs).into_iter().map(|(g, _)| g).collect();
+    assert_eq!(groups, GROUP_ORDER);
+}
+
+#[test]
+fn queued_checks_are_counted_apart_from_running_ones() {
+    let runs = ["success", "queued", "in_progress", "pending"].map(|s| run(s, false));
+    let checks: GithubChecksSummary = serde_json::from_value(json!({
+        "status": "pending", "total": 4, "passed": 1, "failed": 0, "pending": 3, "runs": runs,
+    }))
+    .unwrap();
+    assert_eq!(unfinished(&checks), (1, 2));
+    assert_eq!(breakdown(&checks), "1 running, 2 queued, 1 passed");
 }
 
 #[test]

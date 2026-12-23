@@ -1,51 +1,104 @@
-//! A PR row's context menu: open, check out, merge (readiness-gated), copy
-//! and check details. The merge status is read when the menu opens, as on
-//! the web; the menu has no submenus, so Merge is a header with its items.
+//! `PrMenu`: the context menu of a [`PrCard`](super::pr_card::PrCard), shared
+//! by the Pull Requests and Git panels: open, check out, merge
+//! (readiness-gated), copy and check details. The merge status is read when
+//! the menu opens, as on the web; the menu has no submenus, so Merge is a
+//! header with its items. The panel embeds the entity and calls
+//! [`PrMenu::show`]; it draws nothing while closed.
 
 use gpui::{
-    App, ClipboardItem, Context, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
-    Window, anchored, deferred, div,
+    App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Point, Render, Subscription, Task, Window, anchored,
+    deferred, div,
 };
 use nerve_client::contracts::{GithubPr, GithubPrCore, GithubPrOverview};
 use nerve_ui::components::{Confirm, ConfirmDialog, ContextMenu, MenuEntry};
 use nerve_ui::prelude::*;
 
-use super::PullRequestsPanel;
+use super::pr_merge_dialog::PrMergeDialog;
 use crate::actions::Dismiss;
-use crate::git_ui::pr_merge_dialog::PrMergeDialog;
-use crate::github::checks::breakdown;
 use crate::github::merge::{
     Availability, METHODS, Method, allowed_methods, availability, readiness,
 };
+use crate::github::{PrEvent, PrModel};
+use crate::hub::Hub;
 
 /// What the merge menu knows of the PR.
-pub(super) enum MergeInfo {
+enum MergeInfo {
     Loading,
     Loaded(Box<GithubPrCore>, Box<GithubPrOverview>),
     Failed(String),
 }
 
-pub(super) struct Menu {
+struct Menu {
     repo: String,
     number: u64,
     position: Point<Pixels>,
+    /// The card lists its check runs.
+    checks_shown: bool,
     merge: Option<MergeInfo>,
 }
 
-impl PullRequestsPanel {
-    pub(super) fn open_menu(
+/// What the owning panel does for the menu.
+pub enum PrMenuEvent {
+    ToggleChecks { repo: String, number: u64 },
+}
+
+impl EventEmitter<PrMenuEvent> for PrMenu {}
+
+pub struct PrMenu {
+    hub: Entity<Hub>,
+    model: Entity<PrModel>,
+    menu: Option<Menu>,
+    focus: FocusHandle,
+    /// The merge status read, in flight.
+    merge_task: Option<Task<()>>,
+    _subscriptions: [Subscription; 2],
+}
+
+impl PrMenu {
+    pub fn new(hub: Entity<Hub>, cx: &mut Context<Self>) -> Self {
+        let model = hub.read(cx).prs.clone();
+        let subscriptions = [
+            cx.observe(&model, |this, model, cx| {
+                let Some(menu) = &this.menu else { return };
+                // The PR left the list, or the project changed.
+                if model.read(cx).pr(&menu.repo, menu.number).is_none() {
+                    this.close(cx);
+                } else {
+                    cx.notify();
+                }
+            }),
+            cx.subscribe(&model, |this, _, event: &PrEvent, cx| {
+                let PrEvent::Changed { .. } = event;
+                this.data_changed(cx);
+            }),
+        ];
+        Self {
+            hub,
+            model,
+            menu: None,
+            focus: cx.focus_handle(),
+            merge_task: None,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// Opens the menu of PR `number` of `repo` (its key in the PR model).
+    pub fn show(
         &mut self,
         repo: &str,
         number: u64,
+        checks_shown: bool,
         position: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        let pr = self.model.read(cx).pr(repo, number).cloned();
+        let pr = self.model.read(cx).pr(repo, number);
         let can_merge = pr.is_some_and(|pr| pr.state == "OPEN" && !pr.is_draft);
         self.menu = Some(Menu {
             repo: repo.to_string(),
             number,
             position,
+            checks_shown,
             merge: can_merge.then_some(MergeInfo::Loading),
         });
         self.merge_task = None;
@@ -83,7 +136,7 @@ impl PullRequestsPanel {
     }
 
     /// A PR changed while its menu is open: read its mergeability again.
-    pub(super) fn menu_data_changed(&mut self, cx: &mut Context<Self>) {
+    fn data_changed(&mut self, cx: &mut Context<Self>) {
         if self
             .menu
             .as_ref()
@@ -93,7 +146,7 @@ impl PullRequestsPanel {
         }
     }
 
-    fn close_menu(&mut self, cx: &mut Context<Self>) {
+    fn close(&mut self, cx: &mut Context<Self>) {
         self.menu = None;
         self.merge_task = None;
         cx.notify();
@@ -141,7 +194,10 @@ impl PullRequestsPanel {
             let (this, repo) = (this.clone(), repo.clone());
             entries.push(
                 MenuEntry::item("Open pull request", move |_, cx| {
-                    let _ = this.update(cx, |this, cx| this.open(&repo, number, cx));
+                    let _ = this.update(cx, |this, cx| {
+                        this.hub
+                            .update(cx, |hub, cx| hub.open_pull_request(&repo, number, cx))
+                    });
                 })
                 .icon(IconName::PanelRightOpen),
             );
@@ -264,51 +320,62 @@ impl PullRequestsPanel {
             );
         }
         if !pr.checks.runs.is_empty() {
-            let key = (repo.clone(), number);
-            let shown = self.expanded.as_ref() == Some(&key);
             entries.push(MenuEntry::Separator);
             entries.push(
                 MenuEntry::item(
-                    if shown {
+                    if menu.checks_shown {
                         "Hide check details"
                     } else {
                         "Show check details"
                     },
                     move |_, cx| {
-                        let _ = this.update(cx, |this, cx| this.toggle_checks(&key.0, key.1, cx));
+                        let _ = this.update(cx, |_, cx| {
+                            cx.emit(PrMenuEvent::ToggleChecks {
+                                repo: repo.clone(),
+                                number,
+                            })
+                        });
                     },
                 )
                 .icon(IconName::ListChecks),
             );
-            let _ = breakdown(&pr.checks);
         }
         entries
     }
+}
 
-    pub(super) fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
-        let menu = self.menu.as_ref()?;
-        let pr = self.model.read(cx).pr(&menu.repo, menu.number)?.clone();
+impl Render for PrMenu {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        nerve_ui::perf_rendered!();
+        let Some(menu) = &self.menu else {
+            return div();
+        };
+        let Some(pr) = self.model.read(cx).pr(&menu.repo, menu.number).cloned() else {
+            return div();
+        };
         let position = menu.position;
         let entries = self.entries(menu, &pr, cx);
+        if !self.focus.contains_focused(window, cx) {
+            window.focus(&self.focus, cx);
+        }
         let this = cx.entity().downgrade();
-        Some(
+        div().child(
             deferred(
                 anchored().position(position).snap_to_window().child(
                     div()
-                        .track_focus(&self.menu_focus)
-                        .on_action(cx.listener(|this, _: &Dismiss, _, cx| this.close_menu(cx)))
-                        .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_menu(cx)))
+                        .track_focus(&self.focus)
+                        .on_action(cx.listener(|this, _: &Dismiss, _, cx| this.close(cx)))
+                        .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close(cx)))
                         .child(
                             ContextMenu::new("pr-row-menu", entries)
                                 .aria_label("Pull request")
                                 .on_dismiss(move |_, cx| {
-                                    let _ = this.update(cx, |p, cx| p.close_menu(cx));
+                                    let _ = this.update(cx, |p, cx| p.close(cx));
                                 }),
                         ),
                 ),
             )
-            .with_priority(1)
-            .into_any_element(),
+            .with_priority(1),
         )
     }
 }
