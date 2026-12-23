@@ -30,13 +30,11 @@ use gpui::{
     actions, anchored, deferred, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::operations::{
-    GitFileDiscard, GitFileStage, GitFileUnstage, GitProjectFilesStatusGet, GitStashCreate,
-    GitWorkspaceRefresh,
+    GitFileDiscard, GitFileStage, GitFileUnstage, GitStashCreate, GitWorkspaceRefresh,
 };
 use nerve_client::contracts::{
-    Activity, ActivityUpdatedNotice, GitFileStageParams, GitProjectFilesStatusGetParams,
-    GitProjectFilesStatusGetResult, GitStashCreateParams, GitStashCreateParamsArea,
-    GitWorkspaceRefreshParams,
+    Activity, ActivityUpdatedNotice, GitFileStageParams, GitProjectFilesStatusGetResult,
+    GitStashCreateParams, GitStashCreateParamsArea, GitWorkspaceRefreshParams,
 };
 use nerve_ui::NavKey;
 use nerve_ui::components::tree::{
@@ -52,7 +50,7 @@ use nerve_ui::{FileIcon, IconSize, Spinner, TextAreaEvent};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::Dismiss;
-use crate::git::{GitEvent, GitRepo, GitWorkspace};
+use crate::git::{GitEvent, GitRepo, GitWorkspace, read_files_status};
 use crate::git_ui::BranchPicker;
 use crate::github::PrModel;
 use crate::github::watch::Interest;
@@ -66,9 +64,8 @@ use crate::views::composer::ComposerHost;
 use self::list::{ROW_REMS, Target};
 use self::model::{
     Area, Change, MenuItem, MenuKind, Op, ViewMode, changes_meta, copy_text, counts,
-    discard_message, drop_op, empty_label, expanded_keys, is_superseded, key_paths, layout,
-    menu_items, not_a_repository, plan, resolve, status_letter, status_title, status_tone,
-    sync_collapsed,
+    discard_message, drop_op, empty_label, expanded_keys, key_paths, layout, menu_items,
+    not_a_repository, plan, resolve, status_letter, status_title, status_tone, sync_collapsed,
 };
 use self::repos::{
     Facts, Filter, Group, RemoteOp, Shown, build_groups, default_selected, filter_counts,
@@ -507,22 +504,12 @@ impl GitPanel {
         let generation = self.generation;
         let client = self.hub.read(cx).workbench.clone();
         self.fetch = Some(cx.spawn(async move |this, cx| {
-            let (mut attempt, mut superseded) = (0, 0);
-            while attempt < 2 {
-                let result = client
-                    .request::<GitProjectFilesStatusGet>(&GitProjectFilesStatusGetParams {
-                        project_id: project.clone(),
-                        refresh: refresh && attempt == 0,
-                    })
-                    .await;
-                // A newer daemon refresh replaced this read: ask again, keep what is shown.
-                if result.as_ref().is_err_and(is_superseded) {
-                    superseded += 1;
-                    if superseded >= 3 {
-                        break;
-                    }
-                    continue;
-                }
+            for attempt in 0..2 {
+                let Some(result) =
+                    read_files_status(&client, &project, refresh && attempt == 0).await
+                else {
+                    break;
+                };
                 let stale = result.as_ref().is_ok_and(|r| r.stale == Some(true));
                 let applied = this.update(cx, |this, cx| {
                     this.apply_status(&project, generation, result, cx)
@@ -530,7 +517,6 @@ impl GitPanel {
                 if !matches!(applied, Ok(true)) || !stale {
                     break;
                 }
-                attempt += 1;
             }
         }));
     }

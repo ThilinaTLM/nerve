@@ -41,7 +41,6 @@ use nerve_client::contracts::operations::{
     FilesystemProjectEntriesCopy, FilesystemProjectEntriesCreate, FilesystemProjectEntriesDelete,
     FilesystemProjectEntriesList, FilesystemProjectEntriesMove, FilesystemProjectEntriesTrash,
     FilesystemProjectMonitorClear, FilesystemProjectMonitorSync, FilesystemProjectPathsSearch,
-    GitProjectFilesStatusGet,
 };
 use nerve_client::contracts::{
     FilesystemProjectChangedNotice, FilesystemProjectEntriesCopyParams,
@@ -50,7 +49,6 @@ use nerve_client::contracts::{
     FilesystemProjectEntriesMoveParams, FilesystemProjectEntriesTrashParams,
     FilesystemProjectMonitorClearParams, FilesystemProjectMonitorSyncParams,
     FilesystemProjectPathsSearchParams, FilesystemProjectPathsSearchParamsKindsItem,
-    GitProjectFilesStatusGetParams,
 };
 
 use self::cache::{Entry, EntryKind, LoadKind, LoadRequest, Loaded, PAGE_SIZE, ProjectCache};
@@ -59,7 +57,7 @@ use self::monitor::{MAX_MONITORED_DIRECTORIES, MonitorJob, MonitorQueue};
 pub use self::paths::FilePath;
 use self::paths::parent_path;
 use self::refresh::{Change, RefreshQueue, RefreshScope};
-use crate::git::{GitEvent, GitWorkspace};
+use crate::git::{GitEvent, GitWorkspace, read_files_status};
 use crate::hub::{Hub, HubEvent};
 use crate::project_index::ProjectIndex;
 
@@ -617,12 +615,9 @@ impl FilesModel {
         let workbench = self.workbench.clone();
         cx.spawn(async move |this, cx| {
             for attempt in 0..2 {
-                let result = workbench
-                    .request::<GitProjectFilesStatusGet>(&GitProjectFilesStatusGetParams {
-                        project_id: project_id.clone(),
-                        refresh: false,
-                    })
-                    .await;
+                let Some(result) = read_files_status(&workbench, &project_id, false).await else {
+                    break;
+                };
                 let stale = result.as_ref().is_ok_and(|r| r.stale == Some(true));
                 let applied = this.update(cx, |this, cx| {
                     this.apply_git_status(&project_id, generation, result, cx)

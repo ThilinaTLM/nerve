@@ -774,13 +774,6 @@ pub fn changes_meta(loaded: bool, files: usize, staged: usize) -> Option<String>
     })
 }
 
-/// The daemon replaced this read with a newer one (`Git refresh superseded`,
-/// reported as an `InternalError` with no dedicated code). Not a failure.
-pub fn is_superseded(error: &nerve_client::ClientError) -> bool {
-    matches!(error, nerve_client::ClientError::Protocol { message, .. }
-        if message.contains("Git refresh superseded"))
-}
-
 /// The empty state: the project has no repository only when the daemon
 /// finished discovery and says so (not while loading, not after read errors).
 pub fn not_a_repository(loaded: bool, project_is_repo: bool, repos: usize) -> bool {

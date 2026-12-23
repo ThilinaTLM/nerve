@@ -393,17 +393,6 @@ fn changes_meta_follows_the_loaded_file_list() {
 }
 
 #[test]
-fn a_superseded_refresh_is_not_an_error() {
-    let protocol = |message: &str| nerve_client::ClientError::Protocol {
-        code: "InternalError".into(),
-        message: message.into(),
-    };
-    assert!(is_superseded(&protocol("Git refresh superseded")));
-    assert!(!is_superseded(&protocol("Not a git repository")));
-    assert!(!is_superseded(&nerve_client::ClientError::Timeout));
-}
-
-#[test]
 fn not_a_repository_needs_a_finished_discovery() {
     assert!(!not_a_repository(false, false, 0));
     assert!(!not_a_repository(true, true, 0));

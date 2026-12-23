@@ -7,14 +7,16 @@
 //! `git.workspace.changed` when the notice is newer than what it holds.
 
 use gpui::{Context, Entity, EventEmitter, Task};
-use nerve_client::Client;
 use nerve_client::contracts::operations::{
-    GitWorkspaceSnapshotGet, GitWorkspaceWatchClear, GitWorkspaceWatchSync,
+    GitProjectFilesStatusGet, GitWorkspaceSnapshotGet, GitWorkspaceWatchClear,
+    GitWorkspaceWatchSync,
 };
 use nerve_client::contracts::{
-    GitWorkspaceChangedNotice, GitWorkspaceSnapshotGetParams, GitWorkspaceSnapshotGetResult,
-    GitWorkspaceWatchClearParams, GitWorkspaceWatchSyncParams,
+    GitProjectFilesStatusGetParams, GitProjectFilesStatusGetResult, GitWorkspaceChangedNotice,
+    GitWorkspaceSnapshotGetParams, GitWorkspaceSnapshotGetResult, GitWorkspaceWatchClearParams,
+    GitWorkspaceWatchSyncParams,
 };
+use nerve_client::{Client, ClientError};
 
 use crate::hub::{Hub, HubEvent};
 use crate::project_index::ProjectIndex;
@@ -158,7 +160,7 @@ impl GitWorkspace {
 
     fn apply(
         &mut self,
-        snapshot: Result<GitWorkspaceSnapshotGetResult, nerve_client::ClientError>,
+        snapshot: Result<GitWorkspaceSnapshotGetResult, ClientError>,
         cx: &mut Context<Self>,
     ) {
         match snapshot {
@@ -188,3 +190,38 @@ impl GitWorkspace {
         });
     }
 }
+
+/// How often a superseded read is asked for before giving up.
+const SUPERSEDED_ATTEMPTS: usize = 3;
+
+/// Reads the per-file git status of `project_id`. A read that a newer daemon
+/// refresh replaced is asked again; `None` when every attempt was replaced,
+/// so the caller keeps what it shows.
+pub async fn read_files_status(
+    workbench: &Client,
+    project_id: &str,
+    refresh: bool,
+) -> Option<Result<GitProjectFilesStatusGetResult, ClientError>> {
+    let params = GitProjectFilesStatusGetParams {
+        project_id: project_id.to_string(),
+        refresh,
+    };
+    for _ in 0..SUPERSEDED_ATTEMPTS {
+        let result = workbench.request::<GitProjectFilesStatusGet>(&params).await;
+        if !result.as_ref().is_err_and(is_superseded) {
+            return Some(result);
+        }
+    }
+    None
+}
+
+/// The daemon replaced this read with a newer one (`Git refresh superseded`,
+/// reported as an `InternalError` with no dedicated code). Not a failure.
+fn is_superseded(error: &ClientError) -> bool {
+    matches!(error, ClientError::Protocol { message, .. }
+        if message.contains("Git refresh superseded"))
+}
+
+#[cfg(test)]
+#[path = "tests/git.rs"]
+mod tests;
