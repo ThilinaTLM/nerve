@@ -248,7 +248,12 @@ impl PromptEditor {
             return;
         };
         let recording = match recorder.stop() {
-            Ok(recording) => recording,
+            Ok(Some(recording)) => recording,
+            Ok(None) => {
+                lease.release(cx);
+                self.show_nothing_heard(cx);
+                return;
+            }
             Err(e) => {
                 lease.release(cx);
                 cx.emit(PromptEditorEvent::Error(format!("Recording failed: {e:#}")));
@@ -279,7 +284,8 @@ impl PromptEditor {
                             cx.emit(PromptEditorEvent::Submit);
                         }
                     }
-                    Ok(_) => cx.emit(PromptEditorEvent::Error("Nothing was heard".into())),
+                    Ok(_) => return this.show_nothing_heard(cx),
+                    Err(e) if e.is_empty_transcript() => return this.show_nothing_heard(cx),
                     Err(e) => cx.emit(PromptEditorEvent::Error(format!("Dictation failed: {e}"))),
                 }
                 this.sync_dictation_chip(cx);
@@ -288,6 +294,34 @@ impl PromptEditor {
         });
         self.voice = Voice::Transcribing { _task: task, lease };
         self.sync_dictation_chip(cx);
+        cx.notify();
+    }
+
+    /// Says so in the chip for a moment; a recording without words is no
+    /// error. It also does not send: the user expects their words in there.
+    fn show_nothing_heard(&mut self, cx: &mut Context<Self>) {
+        const SHOWN: Duration = Duration::from_millis(2500);
+        self.input.update(cx, |input, cx| {
+            let at = input
+                .inline_chip_offset()
+                .unwrap_or_else(|| input.cursor_offset());
+            let chip = Atom {
+                range: at..at,
+                label: "Nothing heard".into(),
+                icon: IconName::Mic,
+                icon_color: TextColor::Muted,
+                title: None,
+            };
+            input.set_inline_chip(at, chip, cx);
+        });
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SHOWN).await;
+            let _ = this.update(cx, |this, cx| {
+                this.sync_dictation_chip(cx);
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -390,7 +424,6 @@ impl PromptEditor {
             .on_menu_gesture(cx.listener(|this, _, _, cx| this.cancel_recording(cx)))
             .child(
                 IconButton::new(id, icon, name)
-                    .round(nerve_ui::phone::touch_sizes())
                     .tooltip(
                         // The key starts and stops; it does not reach a
                         // transcription.

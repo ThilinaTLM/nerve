@@ -47,6 +47,7 @@ struct Active {
     /// Focused before the dialog opened, restored when it closes.
     restore: Option<FocusHandle>,
     dismiss_outside: bool,
+    page_on_phone: bool,
     on_close: Option<CloseHandler>,
 }
 
@@ -86,10 +87,26 @@ impl ModalLayer {
             focus: focus.clone(),
             restore,
             dismiss_outside: !options.keep_on_outside_click,
+            page_on_phone: false,
             on_close: options.on_close,
         });
         window.focus(&focus, cx);
         window.refresh();
+    }
+
+    /// [`Self::open`] for a dialog that is a page on a phone: there the view
+    /// gets the whole window instead of floating in it, and keeps its content
+    /// inside [`crate::phone::visible`] itself.
+    pub fn open_page<V: Render + Focusable>(
+        view: Entity<V>,
+        options: ModalOptions,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        Self::open(view, options, window, cx);
+        if let Some(active) = &mut cx.global_mut::<Self>().active {
+            active.page_on_phone = true;
+        }
     }
 
     /// Closes the open dialog and returns focus.
@@ -130,6 +147,7 @@ impl ModalLayer {
         // The dialog keeps clear of the notch and the keyboard.
         let visible = crate::phone::visible(window);
         let phone = crate::phone::is_phone(window);
+        let page = phone && active.page_on_phone;
         let edge = if phone { px(8.) } else { px(16.) };
         if phone {
             crate::phone::register("modal-as-sheet", ModalLayer::close, window, cx);
@@ -166,10 +184,12 @@ impl ModalLayer {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .pt(edge + visible.top())
-                            .pb(edge + size.height - visible.bottom())
-                            .pl(edge + visible.left())
-                            .pr(edge + size.width - visible.right())
+                            .when(!page, |el| {
+                                el.pt(edge + visible.top())
+                                    .pb(edge + size.height - visible.bottom())
+                                    .pl(edge + visible.left())
+                                    .pr(edge + size.width - visible.right())
+                            })
                             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                 if dismiss_outside {
                                     ModalLayer::close(window, cx);
@@ -183,6 +203,7 @@ impl ModalLayer {
                                     .max_w_full()
                                     .min_w_0()
                                     .flex()
+                                    .when(page, |el| el.size_full())
                                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                         cx.stop_propagation()
                                     })

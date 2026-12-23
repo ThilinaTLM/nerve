@@ -18,7 +18,7 @@ use nerve_client::contracts::ConversationUpdateParamsPatch;
 use nerve_ui::components::{ModalLayer, ModalOptions, SegmentOption, SegmentedControl};
 use nerve_ui::phone::{self, is_phone, keyboard_open, visible};
 use nerve_ui::prelude::*;
-use nerve_ui::style::DEFAULT_REM_SIZE;
+use nerve_ui::style::{DEFAULT_REM_SIZE, radius};
 
 pub use self::nav::{Page, Root, Work};
 use super::{MenuKind, Workspace};
@@ -517,13 +517,12 @@ impl Workspace {
             .absolute()
             .right_4()
             .bottom_4()
-            .rounded_full()
+            .rounded(radius::MD)
             .shadow_lg()
             // The list below must not take the tap too.
             .occlude()
             .child(
                 Button::new("phone-new", "New")
-                    .round(true)
                     .icon(IconName::Plus)
                     .style(ButtonStyle::Solid)
                     .size(ControlSize::Large)
@@ -660,36 +659,35 @@ impl Workspace {
             .project(id, cx)
             .map(|p| (p.name.clone(), p.directory.clone()))
             .unwrap_or_default();
-        let label = crate::projects::short_label(&directory, hub.index.read(cx).home());
+        let label = crate::projects::tilde_path(&directory, hub.index.read(cx).home());
         let (branch, changes) = self.phone_git(cx);
         let detail = match branch {
             Some(branch) => format!("{branch} \u{b7} {label}"),
             None => label,
         };
         let header = self.phone_header(name.into(), Some(detail.into()), Vec::new(), cx);
-        let work = Page::Work(id.to_string(), Work::Changes);
-        let row = crate::views::phone::nav_row(
-            "phone-work",
-            Icon::new(IconName::Diff)
-                .color(if changes > 0 {
-                    TextColor::Status(Tone::Warning)
-                } else {
-                    TextColor::Muted
-                })
-                .into_any_element(),
-            "Changes, files, PRs and launches".into(),
-            Some(changes_label(changes).into()),
-            cx,
-        )
-        .on_click(
-            cx.listener(move |this, _, window, cx| this.phone_open(work.clone(), window, cx)),
-        );
+        let tiles = WORK.map(|(part, id_, label)| {
+            let page = Page::Work(id.to_string(), part);
+            let badge = (part == Work::Changes && changes > 0).then_some(changes);
+            work_tile(id_, part, label, badge, cx).on_click(
+                cx.listener(move |this, _, window, cx| this.phone_open(page.clone(), window, cx)),
+            )
+        });
         let list = cached_fill(self.conversations_panel.clone(), window);
         let body = v_flex()
             .relative()
             .size_full()
-            .child(row)
-            .child(div().flex_1().min_h_0().px_2().child(list))
+            .child(
+                h_flex()
+                    .flex_none()
+                    .w_full()
+                    .px_4()
+                    .pt_3()
+                    .pb_1()
+                    .gap_2()
+                    .children(tiles),
+            )
+            .child(div().flex_1().min_h_0().px_3().child(list))
             .child(self.phone_new_button(Some(id.to_string()), cx))
             .into_any_element();
         (header, body, None)
@@ -718,6 +716,7 @@ impl Workspace {
             .find(|(work, ..)| *work == part)
             .map(|(_, id, _)| *id);
         let parts = SegmentedControl::new("phone-work-parts", "Show")
+            .full_width()
             .size(ControlSize::Medium)
             .options(WORK.map(|(_, id, label)| SegmentOption::new(id, label)))
             .selected(selected)
@@ -736,7 +735,7 @@ impl Workspace {
             .map(|panel| cached_view(panel.view(), StyleRefinement::default().size_full(), window));
         let body = v_flex()
             .size_full()
-            .child(h_flex().flex_none().justify_center().py_2().child(parts))
+            .child(div().flex_none().w_full().px_4().py_2().child(parts))
             .child(div().flex_1().min_h_0().px_2().children(panel))
             .into_any_element();
         (header, body, None)
@@ -846,6 +845,58 @@ impl Workspace {
             .when(place != Some(true), |el| el.child(self.composer.clone()))
             .into_any_element()
     }
+}
+
+/// A way into one part of a project's work.
+fn work_tile(
+    id: &'static str,
+    part: Work,
+    label: &'static str,
+    badge: Option<u64>,
+    cx: &App,
+) -> gpui::Stateful<gpui::Div> {
+    let c = &cx.theme().colors;
+    let pressed = c.surface.elevated;
+    let name = match badge {
+        Some(changes) => changes_label(changes).into(),
+        None => SharedString::from(label),
+    };
+    let icon = match part {
+        Work::Changes => IconName::Diff,
+        Work::Files => IconName::FolderTree,
+        Work::PullRequests => IconName::GitPullRequest,
+        Work::Launches => IconName::Terminal,
+    };
+    v_flex()
+        .id(SharedString::from(format!("phone-tile-{id}")))
+        .role(gpui::Role::Button)
+        .aria_label(name)
+        .flex_1()
+        .min_w_0()
+        .py_2p5()
+        .gap_1()
+        .items_center()
+        .rounded(radius::LG)
+        .border_1()
+        .border_color(c.border.variant)
+        .bg(c.surface.card)
+        .cursor_pointer()
+        .active(move |s| s.bg(pressed))
+        .child(
+            h_flex()
+                .h(rems(1.25))
+                .gap_1()
+                .child(Icon::new(icon).size(IconSize::Large).color(match badge {
+                    Some(_) => TextColor::Status(Tone::Warning),
+                    None => TextColor::Muted,
+                }))
+                .children(badge.map(|changes| {
+                    Label::new(changes.to_string())
+                        .role(TextRole::Caption)
+                        .color(Tone::Warning)
+                })),
+        )
+        .child(Label::new(label).role(TextRole::Caption))
 }
 
 fn changes_label(changes: u64) -> String {

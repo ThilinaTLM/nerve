@@ -6,7 +6,8 @@
 //! `GitRepoTree.svelte` and `GitChangesArea.svelte`. Rules live in
 //! [`model`] (changes), [`repos`] (list) and [`remote`] (actions, menus);
 //! the daemon operations in [`ops`]; the rows in [`list`]; the branch
-//! section in [`branch`]; the dialogs in [`dialogs`].
+//! section in [`branch`]; the dialogs in [`dialogs`]. A phone shows the same
+//! state as one list ([`phone`]).
 
 mod branch;
 mod dialogs;
@@ -14,6 +15,7 @@ mod list;
 mod model;
 pub use self::model::GitKey;
 mod ops;
+mod phone;
 mod remote;
 mod repos;
 
@@ -183,6 +185,7 @@ pub struct GitPanel {
     expanded_pr: Option<u64>,
     interests: Vec<Interest>,
     visible: bool,
+    phone: phone::PhoneChanges,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -318,6 +321,7 @@ impl GitPanel {
             expanded_pr: None,
             interests: Vec::new(),
             visible: false,
+            phone: Default::default(),
             _subscriptions: subscriptions,
         };
         this.follow_project(cx);
@@ -643,6 +647,7 @@ impl GitPanel {
             })
         });
         self.seen_revision = revision;
+        self.phone.invalidate();
         cx.notify();
     }
 
@@ -1049,10 +1054,7 @@ impl GitPanel {
             if let Some(meta) = meta {
                 changes = changes.count(meta);
             }
-            // A phone's Changes page is for them.
-            if !nerve_ui::phone::touch_sizes() {
-                changes = changes.default_collapsed();
-            }
+            changes = changes.default_collapsed();
             sections = sections.section(branch).section(
                 changes
                     .min_height(6.)
@@ -1072,38 +1074,50 @@ impl GitPanel {
             .into_any_element()
     }
 
-    fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// What the panel shows while it has no repository to show.
+    fn no_repositories(&self, cx: &App) -> Option<AnyElement> {
         if self.hub.read(cx).selected_project(cx).is_none() {
-            return EmptyState::new(
-                "No project selected.",
-                "Use the projects button in the title bar to get started.",
-            )
-            .into_any_element();
+            return Some(
+                EmptyState::new(
+                    "No project selected.",
+                    "Use the projects button in the title bar to get started.",
+                )
+                .into_any_element(),
+            );
         }
         let (loaded, is_repo) = self
             .git
             .read(cx)
             .snapshot()
             .map_or((false, false), |s| (s.loaded, s.project_is_repo));
-        let repos = self.repos(cx);
-        if repos.is_empty() {
-            if !not_a_repository(loaded, is_repo, repos.len()) {
-                return h_flex()
-                    .flex_1()
-                    .justify_center()
-                    .items_center()
-                    .gap_2()
-                    .child(Spinner::new())
-                    .child(Label::new("Loading Git repositories…").color(TextColor::Muted))
-                    .into_any_element();
-            }
-            return EmptyState::new(
+        let repos = self.repos(cx).len();
+        if repos > 0 {
+            return None;
+        }
+        Some(if not_a_repository(loaded, is_repo, repos) {
+            EmptyState::new(
                 "Not a Git repository",
                 "This project's folder has no repository.",
             )
             .icon(IconName::GitBranch)
-            .into_any_element();
+            .into_any_element()
+        } else {
+            h_flex()
+                .flex_1()
+                .justify_center()
+                .items_center()
+                .gap_2()
+                .child(Spinner::new())
+                .child(Label::new("Loading Git repositories…").color(TextColor::Muted))
+                .into_any_element()
+        })
+    }
+
+    fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(instead) = self.no_repositories(cx) {
+            return instead;
         }
+        let repos = self.repos(cx);
         self.sections(&repos, window, cx)
     }
 
@@ -1157,6 +1171,15 @@ impl GitPanel {
                 menu.push(MenuEntry::Separator);
                 continue;
             };
+            // These act on the computer the client runs on, not on the phone.
+            if nerve_ui::phone::touch_sizes()
+                && matches!(
+                    kind,
+                    MenuKind::OpenWithDefault | MenuKind::ShowInFileManager
+                )
+            {
+                continue;
+            }
             let keys = keys.clone();
             let paths = paths.clone();
             let directory = directory.clone();
@@ -1245,6 +1268,9 @@ impl GitPanel {
                 entry
             });
         }
+        while matches!(menu.last(), Some(MenuEntry::Separator)) {
+            menu.pop();
+        }
         if menu.is_empty() {
             return None;
         }
@@ -1305,9 +1331,14 @@ impl Render for GitPanel {
                 let keys = this.selection(cx);
                 this.request(Op::Discard, keys, window, cx)
             }))
-            .child(self.header(cx))
-            .when(show_filter, |el| el.child(self.filter_bar(counts, cx)))
-            .child(div().flex_1().min_h_0().child(self.body(window, cx)))
+            .map(|el| {
+                if nerve_ui::phone::touch_sizes() {
+                    return el.child(self.phone_body(window, cx));
+                }
+                el.child(self.header(cx))
+                    .when(show_filter, |el| el.child(self.filter_bar(counts, cx)))
+                    .child(div().flex_1().min_h_0().child(self.body(window, cx)))
+            })
             .children(self.menu_overlay(cx))
             .child(self.pr_menu.clone())
     }

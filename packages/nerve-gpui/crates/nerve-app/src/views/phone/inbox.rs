@@ -3,18 +3,18 @@
 
 use std::rc::Rc;
 
+use chrono::Local;
 use gpui::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
-    Render, SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window,
-    div, prelude::FluentBuilder, px,
+    AnyElement, Context, Entity, IntoElement, ParentElement, Pixels, Point, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, px,
 };
 use nerve_client::contracts::ConversationSummary;
 use nerve_ui::prelude::*;
 
-use super::{LOGO, nav_row, row, section, waits};
+use super::{LOGO, card, chevron, list, nav_card, section, waiting_card, waits};
 use crate::activity::Indicator;
 use crate::conversation_item::ConversationItem;
-use crate::conversation_list::{last_prompt_at, plain_title};
+use crate::conversation_list::{SectionKey, date_section, last_prompt_at, plain_title};
 use crate::hub::Hub;
 use crate::project_index::ConversationsChanged;
 use crate::shell::workspace::Workspace;
@@ -29,7 +29,8 @@ pub struct Inbox {
     workspace: WeakEntity<Workspace>,
     waiting: Vec<Entry>,
     running: Vec<Entry>,
-    recent: Vec<Entry>,
+    /// By day.
+    recent: Vec<(SectionKey, Vec<Entry>)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -92,26 +93,34 @@ impl Inbox {
         let recent = others
             .into_iter()
             .filter(|c| c.completed_at.is_none())
-            .take(RECENT)
-            .map(entry)
-            .collect();
+            .take(RECENT);
+        let today = Local::now().date_naive();
+        let mut days: Vec<(SectionKey, Vec<Entry>)> = Vec::new();
+        for conversation in recent {
+            let day = date_section(conversation, today);
+            match days.last_mut() {
+                Some((last, entries)) if *last == day => entries.push(entry(conversation)),
+                _ => days.push((day, vec![entry(conversation)])),
+            }
+        }
         self.waiting = waiting;
         self.running = running;
-        self.recent = recent;
+        self.recent = days;
         cx.notify();
     }
 
     fn conversation(&self, entry: &Entry, cx: &mut Context<Self>) -> AnyElement {
         let conv = &entry.conversation;
-        let tint = cx.theme().colors.warning.fg.opacity(0.08);
         let (open, menu) = (conv.id.clone(), conv.id.clone());
-        row(
+        let mut card = card(
             format!("inbox-{}", conv.id),
             plain_title(&conv.title).into(),
             cx,
-        )
-        .when(waits(conv), |el| el.bg(tint))
-        .on_click(cx.listener(move |this, _, _, cx| {
+        );
+        if waits(conv) {
+            card = waiting_card(card, cx);
+        }
+        card.on_click(cx.listener(move |this, _, _, cx| {
             this.hub
                 .update(cx, |hub, cx| hub.open_conversation(open.clone(), cx))
         }))
@@ -128,7 +137,11 @@ impl Inbox {
                     entry.project.to_string(),
                     LOGO,
                 ))
-                .tags([div().child(entry.project.clone()).into_any_element()]),
+                .tags([Label::new(entry.project.clone())
+                    .role(TextRole::Caption)
+                    .color(TextColor::Muted)
+                    .truncate()
+                    .into_any_element()]),
         )
         .into_any_element()
     }
@@ -163,9 +176,7 @@ impl Render for Inbox {
         if self.waiting.is_empty() {
             rows.push(
                 h_flex()
-                    .px_4()
                     .pt_4()
-                    .pb_1()
                     .gap_2()
                     .child(
                         Icon::new(IconName::CircleCheck)
@@ -188,7 +199,7 @@ impl Render for Inbox {
             rows.push(section("Running", Some(running)));
             rows.extend(self.running.iter().map(|e| self.conversation(e, cx)));
             rows.extend(launches.into_iter().map(|(id, project, title, detail)| {
-                nav_row(
+                nav_card(
                     format!("inbox-launch-{id}"),
                     Icon::new(IconName::Terminal)
                         .size(IconSize::Small)
@@ -198,6 +209,7 @@ impl Render for Inbox {
                     Some(detail.into()),
                     cx,
                 )
+                .child(chevron())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.hub.update(cx, |hub, cx| {
                         if let Some(project) = &project {
@@ -209,16 +221,11 @@ impl Render for Inbox {
                 .into_any_element()
             }));
         }
-        if !self.recent.is_empty() {
-            rows.push(section("Recent", None));
-            rows.extend(self.recent.iter().map(|e| self.conversation(e, cx)));
+        for (day, entries) in &self.recent {
+            rows.push(section(day.label(), None));
+            rows.extend(entries.iter().map(|e| self.conversation(e, cx)));
         }
-        div()
-            .id("phone-inbox-list")
-            .size_full()
-            .overflow_y_scroll()
-            // Room for the New button.
-            .pb(px(84.))
-            .children(rows)
+        // Room for the New button.
+        list("phone-inbox-list", rows).pb(px(84.))
     }
 }

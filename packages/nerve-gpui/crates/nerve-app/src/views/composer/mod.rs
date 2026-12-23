@@ -822,7 +822,6 @@ impl Composer {
                 IconName::Check,
                 "Stop and insert the text",
             )
-            .round(true)
             .style(ButtonStyle::Solid)
             .size(ControlSize::Large)
             .icon_size(IconSize::Large)
@@ -834,12 +833,11 @@ impl Composer {
         };
         h_flex()
             .w_full()
-            .px_1p5()
-            .pb_1p5()
-            .gap_2()
+            .px_4()
+            .pb_4()
+            .gap_3()
             .child(
                 IconButton::new("dictation-cancel", IconName::X, "Cancel dictation")
-                    .round(true)
                     .style(ButtonStyle::Filled)
                     .size(ControlSize::Large)
                     .icon_size(IconSize::Large)
@@ -928,10 +926,12 @@ impl Composer {
         let divider = || div().flex_none().mx_0p5().h(rems(1.)).w(px(1.)).bg(line);
         h_flex()
             .w_full()
-            .gap_0p5()
-            .px_1p5()
-            .pb_1p5()
             .items_center()
+            // Clear of a phone's rounded screen corners.
+            .map(|el| match is_phone_layout() {
+                true => el.gap_1p5().pl_3().pr_4().pb_4(),
+                false => el.gap_0p5().px_1p5().pb_1p5(),
+            })
             .children(attach)
             .when(!compact, |el| el.child(divider()))
             // The pickers give way (clipped) before the send button does.
@@ -951,7 +951,6 @@ impl Composer {
             .children(self.render_stop(stoppable, stopping, cx))
             .child(
                 IconButton::new("composer-send", IconName::ArrowUp, send_label)
-                    .round(is_phone_layout())
                     .style(ButtonStyle::Solid)
                     .size(ControlSize::Large)
                     .icon_size(IconSize::Large)
@@ -973,8 +972,8 @@ impl Composer {
         let enabled = self.controls(cx).editor;
         h_flex()
             .flex_none()
-            .pr_1p5()
-            .gap_0p5()
+            .pr_4()
+            .gap_2()
             .when(!viewing_agent, |el| {
                 el.child(self.editor.update(cx, |editor, cx| {
                     editor.render_mic("composer-mic", ControlSize::Large, enabled, cx)
@@ -1096,7 +1095,8 @@ impl Render for Composer {
                 let handle = self.editor.focus_handle(cx);
                 el.flex_row()
                     .items_center()
-                    .py_1()
+                    .pt_1p5()
+                    .pb_3()
                     // A tap beside the text means the text too.
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         if !window.default_prevented() {

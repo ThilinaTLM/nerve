@@ -140,7 +140,6 @@ pub struct ButtonLike {
     toggled: Option<bool>,
     disabled: bool,
     square: bool,
-    round: bool,
     full_width: bool,
     shrink: bool,
     center_content: bool,
@@ -172,7 +171,6 @@ impl ButtonLike {
             toggled: None,
             disabled: false,
             square: false,
-            round: false,
             full_width: false,
             shrink: false,
             center_content: false,
@@ -237,13 +235,6 @@ impl ButtonLike {
     /// Width equals height (icon buttons).
     pub fn square(mut self) -> Self {
         self.square = true;
-        self
-    }
-
-    /// Fully rounded ends: a circle when [`square`](Self::square). For a
-    /// phone's main actions.
-    pub fn round(mut self, round: bool) -> Self {
-        self.round = round;
         self
     }
 
@@ -396,7 +387,6 @@ impl RenderOnce for ButtonLike {
             })
             .when(self.full_width, |el| el.w_full())
             .rounded(radius::MD)
-            .when(self.round, |el| el.rounded_full())
             // A transparent border reserves the focus ring's space.
             .border_1()
             .border_color(if self.highlighted && !self.disabled {
@@ -475,11 +465,6 @@ impl Button {
     /// E.g. a chevron on a picker trigger.
     pub fn trailing_icon(mut self, icon: IconName) -> Self {
         self.trailing_icon = Some(icon);
-        self
-    }
-
-    pub fn round(mut self, round: bool) -> Self {
-        self.base = self.base.round(round);
         self
     }
 
@@ -565,11 +550,6 @@ impl IconButton {
             icon,
             icon_size: None,
         }
-    }
-
-    pub fn round(mut self, round: bool) -> Self {
-        self.base = self.base.round(round);
-        self
     }
 
     pub fn style(mut self, style: ButtonStyle) -> Self {

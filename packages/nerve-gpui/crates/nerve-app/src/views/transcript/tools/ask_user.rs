@@ -1072,8 +1072,10 @@ fn question_section(input: &QuestionInput, window: &mut Window, cx: &mut App) ->
         .w_full()
         .min_w_0()
         .gap_2()
-        .px_3()
-        .py_2p5()
+        .map(|el| match input.panel {
+            true => el.px_2p5().py_3().gap_3(),
+            false => el.px_3().py_2p5(),
+        })
         .when(status_label.is_some(), |el| el.opacity(0.7))
         .child(header)
         .children(context)
@@ -1113,6 +1115,7 @@ fn option_button(
         c.text.default
     };
     let hover_border = c.brand.border;
+    let recommended = || div().text_color(c.info.fg).child("Recommended");
     let label = option.label.clone();
     let name: SharedString = label.clone().unwrap_or_else(|| "Option".into()).into();
     let mut el = div()
@@ -1144,8 +1147,10 @@ fn option_button(
             el.w_full()
                 .min_h(phone::TOUCH_TARGET)
                 .px_3()
-                .py_2()
+                .py_2p5()
+                .rounded(radius::MD)
                 .content_center()
+                .when(is_chosen, |el| el.bg(c.brand.background))
         })
         .when(settled && !is_chosen, |el| el.opacity(0.5))
         .when(is_chosen, |el| {
@@ -1166,6 +1171,9 @@ fn option_button(
                 .self_center()
                 .into_any_element(),
         })
+        .when(option.recommended && input.panel, |el| {
+            el.child(recommended())
+        })
         .when_some(option.description.clone(), |el, description| {
             // Shrinks and wraps inside the option rather than pushing it
             // past the card's edge.
@@ -1173,12 +1181,14 @@ fn option_button(
                 div()
                     .min_w_0()
                     .flex_shrink(1.)
+                    // On a line of its own, under the label.
+                    .when(input.panel, |el| el.w_full())
                     .text_color(c.text.muted)
                     .child(description),
             )
         })
-        .when(option.recommended, |el| {
-            el.child(div().text_color(c.info.fg).child("Recommended"))
+        .when(option.recommended && !input.panel, |el| {
+            el.child(recommended())
         });
     if enabled && let (Some(form), Some(label)) = (input.form, label) {
         let form = form.clone();
@@ -1353,9 +1363,11 @@ fn footer_actions(
             cx.notify(view);
         }
     };
+    let touch = phone::touch_sizes();
     let dismiss_button = match step.filter(|step| *step > 0) {
         Some(step) => Button::new(ElementId::Name(format!("ask-back:{id}").into()), "Back")
             .style(ButtonStyle::Outlined)
+            .when(touch, |b| b.size(ControlSize::Large).full_width())
             .disabled(disabled)
             .on_click(go(step - 1))
             .into_any_element(),
@@ -1364,6 +1376,9 @@ fn footer_actions(
             "Dismiss",
         )
         .style(ButtonStyle::Outlined)
+        .when(touch, |b| {
+            b.size(ControlSize::Large).full_width().center_content()
+        })
         .disabled(disabled)
         .on_click(move |_, _, cx| dismiss(&dismiss_form, cx))
         .child(icon(
@@ -1381,6 +1396,7 @@ fn footer_actions(
     let send_button = match step.filter(|step| step + 1 < total) {
         Some(step) => Button::new(ElementId::Name(format!("ask-next:{id}").into()), "Next")
             .style(ButtonStyle::Solid)
+            .when(touch, |b| b.size(ControlSize::Large).full_width())
             .disabled(disabled)
             .on_click(go(step + 1))
             .into_any_element(),
@@ -1394,6 +1410,9 @@ fn footer_actions(
             ButtonStyle::Solid
         })
         .disabled(send_disabled)
+        .when(touch, |b| {
+            b.size(ControlSize::Large).full_width().center_content()
+        })
         .track_focus(&send_focus)
         .on_click(move |_, _, cx| press_send(&send_form, cx))
         .child(icon(
@@ -1408,9 +1427,11 @@ fn footer_actions(
         .child(div().font_weight(FontWeight::MEDIUM).child(send_label))
         .into_any_element(),
     };
+    let place = |button: AnyElement| div().when(touch, |el| el.flex_1()).child(button);
     h_flex()
+        .when(touch, |el| el.w_full())
         .gap_2()
-        .child(dismiss_button)
-        .child(send_button)
+        .child(place(dismiss_button))
+        .child(place(send_button))
         .into_any_element()
 }

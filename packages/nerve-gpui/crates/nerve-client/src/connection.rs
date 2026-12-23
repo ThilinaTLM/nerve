@@ -480,13 +480,12 @@ async fn session(
                 }
                 Some(Command::Request { method, params, reply }) => {
                     let id = message_id();
-                    let frame = envelope(
-                        &id,
-                        "request",
-                        &source,
-                        &target_peer,
-                        json!({ "method": method, "params": params, "timeoutMs": REQUEST_TIMEOUT.as_millis() as u64 }),
-                    );
+                    let mut body = json!({ "method": method, "timeoutMs": REQUEST_TIMEOUT.as_millis() as u64 });
+                    // An operation without params is refused when it gets null.
+                    if !params.is_null() {
+                        body["params"] = params;
+                    }
+                    let frame = envelope(&id, "request", &source, &target_peer, body);
                     if let Err(e) = sender.send(frame).await {
                         let _ = reply.send(Err(ClientError::Disconnected));
                         fail_pending(&mut pending);

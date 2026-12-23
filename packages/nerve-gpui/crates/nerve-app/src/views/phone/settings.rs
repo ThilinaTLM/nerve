@@ -2,15 +2,15 @@
 //! tools are set up on a computer.
 
 use gpui::{
-    Context, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, WeakEntity, Window, div,
+    Context, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    WeakEntity, Window, div, prelude::FluentBuilder, px,
 };
-use nerve_ui::components::{SegmentOption, SegmentedControl};
+use nerve_ui::ThemeId;
+use nerve_ui::components::{ChoiceCard, ChoiceCards};
 use nerve_ui::prelude::*;
-use nerve_ui::{ThemeId, set_theme};
 
-use super::{nav_row, row, section};
-use crate::local_storage::LocalStorage;
+use super::{chevron, list, nav_card, section};
+use crate::settings::{theme_card, theme_choice};
 use crate::shell::workspace::Workspace;
 
 const TEXT_SIZES: [(&str, &str, f32); 3] = [
@@ -38,27 +38,34 @@ impl Render for PhoneSettings {
             rows.push(section("Servers", None));
             for server in servers {
                 let name = SharedString::from(server.name().to_string());
+                let state = match server.current {
+                    true => "Connected",
+                    false => "Tap to switch",
+                };
                 rows.push(
-                    row(format!("server-{name}"), name.clone(), cx)
-                        .h_flex()
-                        .gap_3()
-                        .child(Icon::new(IconName::Server).color(TextColor::Muted))
-                        .child(div().flex_1().min_w_0().child(Label::new(name).truncate()))
-                        .children(
-                            server
-                                .current
-                                .then(|| Icon::new(IconName::Check).color(TextColor::Accent)),
-                        )
-                        .on_click(move |_, _, cx| {
-                            if !server.current {
-                                crate::servers::switch(&server.origin, cx);
-                            }
-                        })
-                        .into_any_element(),
+                    nav_card(
+                        format!("server-{name}"),
+                        Icon::new(IconName::Server)
+                            .color(TextColor::Muted)
+                            .into_any_element(),
+                        name,
+                        Some(state.into()),
+                        cx,
+                    )
+                    .when(server.current, |el| {
+                        el.border_color(cx.theme().colors.border.focused)
+                            .child(Icon::new(IconName::Check).color(TextColor::Accent))
+                    })
+                    .on_click(move |_, _, cx| {
+                        if !server.current {
+                            crate::servers::switch(&server.origin, cx);
+                        }
+                    })
+                    .into_any_element(),
                 );
             }
             rows.push(
-                nav_row(
+                nav_card(
                     "phone-add-server",
                     Icon::new(IconName::Plus)
                         .color(TextColor::Muted)
@@ -67,31 +74,18 @@ impl Render for PhoneSettings {
                     None,
                     cx,
                 )
+                .child(chevron())
                 .on_click(|_, _, cx| crate::servers::add(cx))
                 .into_any_element(),
             );
         }
         rows.push(section("Theme", None));
-        let current = cx.theme().id;
-        for theme in ThemeId::ALL {
-            let (label, _, icon) = crate::settings::theme_card_text(theme);
-            rows.push(
-                row(format!("theme-{}", theme.key()), label.into(), cx)
-                    .h_flex()
-                    .gap_3()
-                    .child(Icon::new(icon).color(TextColor::Muted))
-                    .child(div().flex_1().child(label))
-                    .children(
-                        (theme == current)
-                            .then(|| Icon::new(IconName::Check).color(TextColor::Accent)),
-                    )
-                    .on_click(move |_, _, cx| {
-                        LocalStorage::set(cx, crate::start::THEME_KEY, theme.key());
-                        set_theme(theme, cx);
-                    })
-                    .into_any_element(),
-            );
-        }
+        rows.push(
+            theme_choice(cx)
+                .columns(2)
+                .cards(ThemeId::ALL.map(theme_card))
+                .into_any_element(),
+        );
         rows.push(section("Text size", None));
         let size = f32::from(window.rem_size());
         let selected = TEXT_SIZES
@@ -100,28 +94,30 @@ impl Render for PhoneSettings {
             .map(|(id, ..)| *id);
         let workspace = self.workspace.clone();
         rows.push(
-            div()
-                .px_4()
-                .py_1()
-                .child(
-                    SegmentedControl::new("phone-text-size", "Text size")
-                        .size(ControlSize::Medium)
-                        .options(TEXT_SIZES.map(|(id, label, _)| SegmentOption::new(id, label)))
-                        .selected(selected)
-                        .on_select(move |picked, window, cx| {
-                            let size = TEXT_SIZES.iter().find(|(id, ..)| *id == picked.as_ref());
-                            if let Some((.., rem)) = size {
-                                let _ = workspace
-                                    .update(cx, |w, cx| w.set_phone_text_size(*rem, window, cx));
-                            }
-                        }),
-                )
+            ChoiceCards::new("phone-text-size", "Text size")
+                .columns(TEXT_SIZES.len())
+                .cards(TEXT_SIZES.map(|(id, label, rem)| {
+                    // In pixels: a sample must not grow with the choice.
+                    let sample = h_flex()
+                        .h(px(48.))
+                        .justify_center()
+                        .text_size(px(rem * 1.4))
+                        .child("Aa");
+                    ChoiceCard::new(id, label).preview(sample)
+                }))
+                .selected(selected)
+                .on_select(move |picked, window, cx| {
+                    let size = TEXT_SIZES.iter().find(|(id, ..)| *id == picked.as_ref());
+                    if let Some((.., rem)) = size {
+                        let _ =
+                            workspace.update(cx, |w, cx| w.set_phone_text_size(*rem, window, cx));
+                    }
+                })
                 .into_any_element(),
         );
         rows.push(section("Everything else", None));
         rows.push(
             div()
-                .px_4()
                 .child(
                     Label::new("Models, profiles and tools are set up on a computer.")
                         .role(TextRole::Caption)
@@ -129,11 +125,6 @@ impl Render for PhoneSettings {
                 )
                 .into_any_element(),
         );
-        div()
-            .id("phone-settings-list")
-            .size_full()
-            .overflow_y_scroll()
-            .pb_6()
-            .children(rows)
+        list("phone-settings-list", rows).pb_6()
     }
 }

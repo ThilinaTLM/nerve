@@ -97,9 +97,9 @@ impl VoiceRecorder {
             || self.shared.failed.lock().is_ok_and(|f| f.is_some())
     }
 
-    /// Ends capture and encodes the WAV. Errors if the device failed or
-    /// nothing was captured.
-    pub fn stop(mut self) -> Result<Recording> {
+    /// Ends capture and encodes the WAV; `None` without speech in it. Errors
+    /// if the device failed.
+    pub fn stop(mut self) -> Result<Option<Recording>> {
         self.shutdown();
         if let Some(error) = self.shared.failed.lock().ok().and_then(|f| f.clone()) {
             bail!("microphone error: {error}");
@@ -111,7 +111,7 @@ impl VoiceRecorder {
                 .lock()
                 .map_err(|_| anyhow!("poisoned"))?,
         );
-        wav::finish(&samples, self.sample_rate)
+        Ok(wav::finish(&samples, self.sample_rate))
     }
 
     /// Discards the recording.

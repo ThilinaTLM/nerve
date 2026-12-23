@@ -239,7 +239,7 @@ pub fn sheet(
                 .pr(size.width - visible.right())
                 .v_flex()
                 .bg(c.surface.elevated)
-                .rounded_t(px(18.))
+                .rounded_t(crate::style::radius::LG)
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(grabber(state, dismiss, cx))
                 .when_some(title, |el, title| {

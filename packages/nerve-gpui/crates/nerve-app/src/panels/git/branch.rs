@@ -483,15 +483,21 @@ impl GitPanel {
         let groups = self.groups(cx);
         let entries = match &target {
             Target::Bulk => self.bulk_menu(cx),
+            Target::Files(group) => self.phone_group_menu(*group, cx),
             Target::Branch(path) => {
                 let repo = self.repo(path, cx)?;
                 let group = groups.iter().find(|g| g.key == repo.worktree_group)?;
                 let url = self.repo_url(&repo, cx);
-                to_menu(
+                let mut entries = to_menu(
                     branch_menu(&repo, group, &facts, &self.cancelling, url.as_deref()),
                     &panel,
                     path,
-                )
+                );
+                if nerve_ui::phone::touch_sizes() {
+                    entries.push(MenuEntry::Separator);
+                    entries.extend(self.phone_branch_menu(cx));
+                }
+                entries
             }
             Target::Group(key) => {
                 let group = groups.iter().find(|g| &g.key == key)?;

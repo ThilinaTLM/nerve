@@ -3,26 +3,65 @@
 
 use std::time::Duration;
 
-use anyhow::{Result, bail};
-
 use super::Recording;
 
 pub const TARGET_SAMPLE_RATE: u32 = 16_000;
 /// The daemon rejects dictation longer than this.
 pub const MAX_DURATION: Duration = Duration::from_secs(8 * 60);
 
-/// The recording of mono `samples` captured at `sample_rate`.
-pub fn finish(samples: &[f32], sample_rate: u32) -> Result<Recording> {
-    if samples.is_empty() {
-        bail!("no audio was captured");
-    }
-    let mut mono = resample_linear(samples, sample_rate, TARGET_SAMPLE_RATE);
+/// Sound is looked for in windows of this length.
+const WINDOW: Duration = Duration::from_millis(20);
+/// The loudness (RMS) of a window with sound in it: -45 dBFS.
+const LOUD: f32 = 0.005_623;
+/// Shorter sounds are clicks.
+const MIN_RUN: Duration = Duration::from_millis(60);
+/// With less sound than this in all, nothing was said.
+const MIN_SOUND: Duration = Duration::from_millis(300);
+/// Kept around the sound.
+const PADDING: Duration = Duration::from_millis(200);
+
+/// The recording of mono `samples` captured at `sample_rate`, without the
+/// silence around it. `None` when it is too quiet to hold speech: a model
+/// would fail on it, or make words up.
+pub fn finish(samples: &[f32], sample_rate: u32) -> Option<Recording> {
+    let heard = trim_silence(samples, sample_rate)?;
+    let mut mono = resample_linear(heard, sample_rate, TARGET_SAMPLE_RATE);
     mono.truncate((MAX_DURATION.as_secs() as usize) * TARGET_SAMPLE_RATE as usize);
     let duration = Duration::from_secs_f64(mono.len() as f64 / f64::from(TARGET_SAMPLE_RATE));
-    Ok(Recording {
+    Some(Recording {
         wav: encode_wav(&mono, TARGET_SAMPLE_RATE),
         duration,
     })
+}
+
+/// From the first sound to the last, pauses included (same limits as the
+/// web's `audio-trimming.ts`).
+fn trim_silence(samples: &[f32], sample_rate: u32) -> Option<&[f32]> {
+    let count = |time: Duration| (time.as_secs_f64() * f64::from(sample_rate)).round() as usize;
+    let window = count(WINDOW).max(1);
+    let mut sound: Option<(usize, usize)> = None;
+    let mut total = 0;
+    let mut run: Option<usize> = None;
+    let mut end_run = |start: Option<usize>, end: usize| {
+        let Some(start) = start.filter(|start| end - start >= count(MIN_RUN)) else {
+            return;
+        };
+        total += end - start;
+        sound = Some((sound.map_or(start, |(first, _)| first), end));
+    };
+    for (ix, part) in samples.chunks(window).enumerate() {
+        let power = part.iter().map(|s| s * s).sum::<f32>() / part.len() as f32;
+        if power >= LOUD * LOUD {
+            run.get_or_insert(ix * window);
+        } else {
+            end_run(run.take(), ix * window);
+        }
+    }
+    end_run(run, samples.len());
+    let (first, last) = sound.filter(|_| total >= count(MIN_SOUND))?;
+    let from = first.saturating_sub(count(PADDING));
+    let to = (last + count(PADDING)).min(samples.len());
+    Some(&samples[from..to])
 }
 
 /// Linear-interpolation resampler (same algorithm as the web recorder).

@@ -113,6 +113,7 @@ icons! {
     FolderPlus => "folder-plus",
     FolderInput => "folder-input",
     FolderTree => "folder-tree",
+    FolderGit => "folder-git",
     Gauge => "gauge",
     GitBranch => "git-branch",
     GitBranchPlus => "git-branch-plus",

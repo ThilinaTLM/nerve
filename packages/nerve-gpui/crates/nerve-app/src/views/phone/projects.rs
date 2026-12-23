@@ -4,17 +4,19 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Render, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, px,
+    AnyElement, AppContext as _, Context, Entity, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, px,
 };
-use nerve_ui::components::SearchField;
+use nerve_ui::components::{Badge, SearchField};
 use nerve_ui::prelude::*;
 
-use super::{LOGO, nav_row, row, section, waits};
+use super::{LOGO, card, chevron, list, nav_card, section, waiting_card, waits};
+use crate::activity::Indicator;
 use crate::conversation_item::ConversationItem;
-use crate::conversation_list::{last_prompt_at, plain_title};
+use crate::conversation_list::{last_prompt_at, plain_title, relative_time};
 use crate::hub::Hub;
 use crate::project_index::ConversationsChanged;
+use crate::projects::tilde_path;
 use crate::shell::workspace::Workspace;
 use crate::shell::workspace::phone::Page;
 use crate::views::launchpad::ProjectAvatar;
@@ -80,7 +82,7 @@ impl Projects {
             .map(|(indicator, project, conv)| {
                 let id = conv.id.clone();
                 let logo = ProjectAvatar::new(conv.project_id.clone(), project.clone(), LOGO);
-                row(format!("found-{id}"), plain_title(&conv.title).into(), cx)
+                card(format!("found-{id}"), plain_title(&conv.title).into(), cx)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.hub
                             .update(cx, |hub, cx| hub.open_conversation(id.clone(), cx))
@@ -88,7 +90,11 @@ impl Projects {
                     .child(
                         ConversationItem::new(Rc::new(conv), indicator)
                             .avatar(logo)
-                            .tags([div().child(project).into_any_element()]),
+                            .tags([Label::new(project)
+                                .role(TextRole::Caption)
+                                .color(TextColor::Muted)
+                                .truncate()
+                                .into_any_element()]),
                     )
                     .into_any_element()
             })
@@ -113,47 +119,66 @@ impl Render for Projects {
                 .map(|item| {
                     let conversations = index.conversations(&item.project.id, cx);
                     let waiting = conversations.iter().filter(|c| waits(c)).count();
-                    let place = crate::projects::short_label(&item.project.directory, index.home());
-                    (item, waiting, place)
+                    let running = conversations
+                        .iter()
+                        .filter(|c| Indicator::of(c) == Indicator::Running)
+                        .count();
+                    let last = conversations.iter().map(last_prompt_at).max();
+                    let last = last.map(relative_time).unwrap_or_default();
+                    let place = tilde_path(&item.project.directory, index.home());
+                    (item, waiting, running, last, place)
                 })
                 .collect()
         };
         let mut rows = vec![
             div()
-                .px_4()
                 .pt_3()
                 .child(SearchField::new(&self.search))
                 .into_any_element(),
-            section("Projects", None),
         ];
-        for (item, waiting, place) in items {
+        if !items.is_empty() {
+            rows.push(section("Projects", None));
+        }
+        for (item, waiting, running, last, place) in items {
             let id = item.project.id.clone();
-            let detail = match waiting {
-                0 => place,
-                1 => "1 needs you".into(),
-                n => format!("{n} need you"),
+            let mut card = nav_card(
+                format!("project-{id}"),
+                ProjectAvatar::new(id.clone(), item.label.clone(), LOGO).into_any_element(),
+                item.label.into(),
+                Some(place.into()),
+                cx,
+            );
+            if waiting > 0 {
+                card = waiting_card(card, cx);
+            }
+            let state = match (waiting, running) {
+                (0, 0) => Label::new(last)
+                    .role(TextRole::Caption)
+                    .color(TextColor::Muted)
+                    .into_any_element(),
+                (0, running) => Badge::new(format!("{running} working"))
+                    .tone(Tone::Info)
+                    .into_any_element(),
+                (waiting, _) => Badge::new(waiting.to_string())
+                    .icon(IconName::Bell)
+                    .tone(Tone::Warning)
+                    .into_any_element(),
             };
             rows.push(
-                nav_row(
-                    format!("project-{id}"),
-                    ProjectAvatar::new(id.clone(), item.label.clone(), LOGO).into_any_element(),
-                    item.label.into(),
-                    Some(detail.into()),
-                    cx,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    let page = Page::Project(id.clone());
-                    let _ = this
-                        .workspace
-                        .update(cx, |w, cx| w.phone_open(page, window, cx));
-                }))
-                .into_any_element(),
+                card.child(div().flex_none().child(state))
+                    .child(chevron())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let page = Page::Project(id.clone());
+                        let _ = this
+                            .workspace
+                            .update(cx, |w, cx| w.phone_open(page, window, cx));
+                    }))
+                    .into_any_element(),
             );
         }
         if query.is_empty() {
-            rows.push(section("Add", None));
             rows.push(
-                nav_row(
+                nav_card(
                     "phone-open-folder",
                     Icon::new(IconName::FolderOpen)
                         .color(TextColor::Muted)
@@ -176,11 +201,6 @@ impl Render for Projects {
                 rows.extend(found);
             }
         }
-        div()
-            .id("phone-project-list")
-            .size_full()
-            .overflow_y_scroll()
-            .pb(px(84.))
-            .children(rows)
+        list("phone-project-list", rows).pb(px(84.))
     }
 }

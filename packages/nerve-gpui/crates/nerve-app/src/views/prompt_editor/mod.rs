@@ -441,21 +441,30 @@ impl Render for PromptEditor {
             .child(
                 div()
                     .id("composer-scroll")
-                    .px(rems(style.pad_x))
-                    .pt(rems(style.pad_top))
-                    .pb(rems(style.pad_bottom))
-                    .min_h(rems(style.min_height))
                     .max_h(max_height)
                     .cursor_text()
                     .on_click(cx.listener(|this, _, window, cx| {
                         window.focus(&this.input.focus_handle(cx), cx)
                     }))
-                    .editing_menu(&self.input)
                     .overflow_y_scroll()
                     .track_scroll(&self.input_scroll)
                     .text_role(TextRole::Body)
                     .text_color(c.text.default)
-                    .child(self.input.clone()),
+                    // The padding is inside: the menu's touch area covers it,
+                    // and a scroll area adds its own padding to what its
+                    // children cover.
+                    .child(
+                        div()
+                            .id("composer-text")
+                            .relative()
+                            .w_full()
+                            .px(rems(style.pad_x))
+                            .pt(rems(style.pad_top))
+                            .pb(rems(style.pad_bottom))
+                            .min_h(rems(style.min_height))
+                            .editing_menu(&self.input)
+                            .child(self.input.clone()),
+                    ),
             )
             .child(Scrollbar::new(
                 "composer-scrollbar",

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Window, div, point, px, rems,
+    ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Window, div, point, px,
 };
 use nerve_ui::phone::{TOUCH_TARGET, keyboard_open, visible};
 use nerve_ui::prelude::*;
@@ -128,7 +128,7 @@ impl AnswerPanel {
             .flex_none()
             .w_full()
             .h(TOUCH_TARGET)
-            .px_3()
+            .px_4()
             .gap_2()
             .cursor_pointer()
             .child(
@@ -236,6 +236,8 @@ impl Render for AnswerPanel {
                     .w_full()
                     .min_h_0()
                     .max_h(most)
+                    .border_t_1()
+                    .border_color(c.border.variant)
                     .v_flex()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
@@ -243,7 +245,7 @@ impl Render for AnswerPanel {
                         waiting
                             .sections
                             .into_iter()
-                            .map(|section| div().flex_none().w_full().child(section)),
+                            .map(|section| div().flex_none().w_full().px_1p5().child(section)),
                     ),
             )
             .child(
@@ -251,9 +253,10 @@ impl Render for AnswerPanel {
                     .flex_none()
                     .w_full()
                     .justify_end()
-                    .px_3()
+                    .px_4()
                     .pt_2()
-                    .pb(rems(0.65))
+                    // Clear of the rounded screen corners.
+                    .pb_4()
                     .child(waiting.actions),
             )
     }

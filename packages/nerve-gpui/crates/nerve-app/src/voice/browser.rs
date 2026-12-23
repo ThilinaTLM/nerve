@@ -123,9 +123,9 @@ impl VoiceRecorder {
         self.capture.borrow().failed.is_some() || self.elapsed() >= MAX_DURATION
     }
 
-    /// Ends capture and encodes the WAV. Errors if the microphone could not be
-    /// used or nothing was captured.
-    pub fn stop(self) -> Result<Recording> {
+    /// Ends capture and encodes the WAV; `None` without speech in it. Errors
+    /// if the microphone could not be used.
+    pub fn stop(self) -> Result<Option<Recording>> {
         let (samples, failed) = {
             let mut capture = self.capture.borrow_mut();
             (std::mem::take(&mut capture.samples), capture.failed.take())
@@ -133,7 +133,7 @@ impl VoiceRecorder {
         if let Some(error) = failed {
             bail!("{error}");
         }
-        wav::finish(&samples, self.context.sample_rate() as u32)
+        Ok(wav::finish(&samples, self.context.sample_rate() as u32))
     }
 
     /// Discards the recording.

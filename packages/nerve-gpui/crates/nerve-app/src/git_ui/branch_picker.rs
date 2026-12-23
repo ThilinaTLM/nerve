@@ -24,6 +24,7 @@ use gpui::{
     prelude::FluentBuilder, rems,
 };
 use nerve_ui::components::{PickerEvent, PickerItem, PickerMode, PickerSection};
+use nerve_ui::phone::{TOUCH_TARGET, touch_sizes};
 use nerve_ui::prelude::*;
 
 use super::branch_dialog::{BranchDialog, DialogView};
@@ -357,6 +358,7 @@ impl Render for BranchPicker {
             .px(rems(0.125))
             .rounded(nerve_ui::style::radius::SM)
             .text_role(TextRole::Ui)
+            .when(touch_sizes(), |el| el.min_h(TOUCH_TARGET))
             .when(enabled, |el| {
                 el.cursor_pointer()
                     .hover(move |st| st.bg(hover))

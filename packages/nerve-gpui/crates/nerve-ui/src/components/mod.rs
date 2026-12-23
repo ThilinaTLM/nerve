@@ -4,6 +4,7 @@ mod button;
 mod cached_view;
 mod callout;
 mod checkbox;
+mod choice_cards;
 mod code_block;
 mod context_menu;
 mod copy_button;
@@ -47,6 +48,7 @@ pub use button::{BUTTON_GROUP, Button, ButtonLike, ButtonStyle, Disclosure, Divi
 pub use cached_view::{cached_fill, cached_view};
 pub use callout::Callout;
 pub use checkbox::{Checkbox, Radio};
+pub use choice_cards::{ChoiceCard, ChoiceCards};
 pub use code_block::{CodeBlock, SyntaxRole, SyntaxSpans, code_runs};
 pub use context_menu::{ContextMenu, MenuCheck, MenuEntry};
 pub use copy_button::{COPIED_DURATION, CopyButton};

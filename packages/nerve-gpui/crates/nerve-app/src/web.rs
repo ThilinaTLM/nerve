@@ -115,13 +115,16 @@ fn follow_history(cx: &mut App) {
     on_back.forget();
 }
 
-/// Leaves the app for the page's connection form.
+/// Leaves the app for the page's list of servers. That is a history entry of
+/// its own, so Back returns to the app. Its state tells `nerve-web/boot.js`
+/// that the app opened it, which a link to `#connect` cannot claim.
 pub fn change_server(cx: &mut App) {
     LocalStorage::flush_now(cx);
     if let Some(window) = web_sys::window() {
-        let location = window.location();
-        let _ = location.set_hash("connect");
-        let _ = location.reload();
+        if let Ok(history) = window.history() {
+            let _ = history.push_state_with_url(&"connect".into(), "", Some("#connect"));
+        }
+        let _ = window.location().reload();
     }
 }
 

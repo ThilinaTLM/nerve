@@ -25,6 +25,8 @@ pub(super) enum Target {
     Branch(String),
     /// The header's all-repositories menu.
     Bulk,
+    /// A group of files on the phone's page.
+    Files(super::phone::FileGroup),
 }
 
 pub(super) fn remote_icon(repo: &GitRepo, active: bool) -> AnyElement {
@@ -227,7 +229,7 @@ impl GitPanel {
             .collapsed
             .get(id)
             .copied()
-            .unwrap_or(id == "changes" && !nerve_ui::phone::touch_sizes())
+            .unwrap_or(id == "changes")
         {
             self.layout = self.layout.with_collapsed(id, false);
             self.save_layout(cx);

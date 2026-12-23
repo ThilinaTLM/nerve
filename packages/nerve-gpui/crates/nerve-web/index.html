@@ -11,7 +11,8 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./pwa-192x192.png" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <meta name="theme-color" content="#1c1a17" />
+    <!-- `--background` below as sRGB, also in the manifest. -->
+    <meta name="theme-color" content="#2a241b" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
@@ -19,129 +20,535 @@
       content="black-translucent"
     />
     <style>
+      /* Nerve Dark, derived as in `nerve-ui/src/theme.rs`. The client is not loaded yet, so they are repeated. */
+      :root {
+        color-scheme: dark;
+        --background: oklch(0.264 0.018 80);
+        --foreground: oklch(0.9 0.012 95);
+        --primary: oklch(0.6724 0.1308 38.8);
+        --on-primary: oklch(0.22 0.04 38.8);
+        --destructive: oklch(0.8 0.114 25.5);
+        --card: oklch(0.294 0.018 80);
+        --well: oklch(0.234 0.018 80);
+        --muted: color-mix(in oklab, var(--foreground) 83%, var(--background));
+        --placeholder: color-mix(
+          in oklab,
+          var(--foreground) 55%,
+          var(--background)
+        );
+        --border: color-mix(in oklab, var(--foreground) 19%, var(--background));
+        --input: color-mix(in oklab, var(--foreground) 28%, var(--background));
+        --hover: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+        --active: color-mix(in oklab, var(--foreground) 8%, transparent);
+        --radius: 0.25rem;
+        --radius-card: 0.375rem;
+        --touch: 44px;
+      }
+      /* The client's text size and layout below this width. */
+      @media (max-width: 639.98px) {
+        :root {
+          font-size: 17px;
+        }
+      }
       html,
       body {
         height: 100%;
         margin: 0;
         overflow: hidden;
-        background: #1c1a17;
+        background: #2a241b;
       }
-      #status {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-items: center;
+      body {
         font:
-          14px system-ui,
+          1rem/1.5 system-ui,
           sans-serif;
-        color: #a8a29a;
-        background: #1c1a17;
+        color: var(--foreground);
+        -webkit-text-size-adjust: 100%;
+        -webkit-tap-highlight-color: transparent;
       }
-      /* GPUI's own message when no graphics backend starts. */
-      body > p {
-        margin: 24px;
-        font:
-          14px system-ui,
-          sans-serif;
-        color: #a8a29a;
-      }
-      #connect {
-        box-sizing: border-box;
-        display: grid;
-        gap: 12px;
-        width: min(360px, 100%);
-        margin: 0 auto;
-        max-height: 100%;
-        overflow-y: auto;
-        padding: max(14vh, env(safe-area-inset-top))
-          max(24px, env(safe-area-inset-right))
-          max(24px, env(safe-area-inset-bottom))
-          max(24px, env(safe-area-inset-left));
-        font:
-          16px system-ui,
-          sans-serif;
-        color: #e7e2da;
-      }
-      #connect h1 {
-        margin: 0 0 8px;
-        font-size: 22px;
-      }
-      #connect p {
-        margin: 0;
-        font-size: 14px;
-        line-height: 1.5;
-        color: #a8a29a;
-      }
-      #connect input,
-      #connect button {
-        padding: 10px 12px;
-        font: inherit;
-        color: inherit;
-        background: #2a2620;
-        border: 1px solid #7a7063;
-        border-radius: 6px;
-      }
-      #connect button {
-        color: #1c1a17;
-        background: #e08a5f;
-        border-color: #e08a5f;
-      }
-      #connect :focus-visible {
-        outline: 2px solid #e7e2da;
-        outline-offset: 2px;
-      }
-      #problem {
-        color: #f0a08c;
-      }
-      #problem:empty {
-        display: none;
+      ::selection {
+        color: var(--foreground);
+        background: color-mix(in oklab, var(--primary) 40%, transparent);
       }
       [hidden] {
         display: none !important;
       }
+      /* GPUI's own message when no graphics backend starts. */
+      body > p {
+        margin: 24px;
+        color: var(--muted);
+      }
+
+      button,
+      input {
+        box-sizing: border-box;
+        min-height: var(--touch);
+        margin: 0;
+        font: inherit;
+        color: inherit;
+        border: 1px solid transparent;
+        border-radius: var(--radius);
+      }
+      button {
+        padding: 0 1rem;
+        background: none;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      button:active {
+        background: var(--active);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+      .outlined {
+        border-color: var(--border);
+      }
+      .icon {
+        flex: none;
+        width: 1.25rem;
+        height: 1.25rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      #status {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        padding: 1.5rem;
+        text-align: center;
+        color: var(--muted);
+        background: var(--background);
+      }
+      #status p {
+        max-width: 26rem;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .logo {
+        display: block;
+        width: 4rem;
+        height: 4rem;
+      }
+
+      /* `boot.js` shrinks it to what the on-screen keyboard leaves. */
+      #connect {
+        position: fixed;
+        inset: 0;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--border) transparent;
+        padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right))
+          max(1.5rem, env(safe-area-inset-bottom))
+          max(1rem, env(safe-area-inset-left));
+        background: var(--background);
+      }
+      #connect > main {
+        box-sizing: border-box;
+        width: min(26rem, 100%);
+        margin: 0 auto;
+        padding-top: 2.5rem;
+      }
+      #connect.can-go-back > main {
+        padding-top: 0.25rem;
+      }
+      @media (min-width: 640px) {
+        #connect > main,
+        #connect.can-go-back > main {
+          margin: auto;
+          padding-top: 2rem;
+        }
+      }
+      #back {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        margin: 0 0 0.75rem -0.5rem;
+        padding: 0 0.75rem 0 0.375rem;
+        color: var(--muted);
+      }
+      h1,
+      h2,
+      #connect p {
+        margin: 0;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+      }
+      header .logo {
+        width: 2.5rem;
+        height: 2.5rem;
+        /* The image has an empty edge. */
+        margin-left: -0.15rem;
+      }
+      .first-run header {
+        display: block;
+      }
+      .first-run .logo {
+        width: 4.5rem;
+        height: 4.5rem;
+        margin: 0 0 0.75rem -0.28rem;
+      }
+      h1 {
+        font-size: 1.375rem;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+      h2 {
+        margin-bottom: 0.5rem;
+        font-size: 1rem;
+        font-weight: 400;
+        color: var(--muted);
+      }
+      #connect p {
+        font-size: 0.875rem;
+        color: var(--muted);
+      }
+      #connect #intro {
+        margin-top: 0.375rem;
+        font-size: 1rem;
+      }
+      #install {
+        margin-top: 0.75rem !important;
+      }
+      #paired,
+      form {
+        margin-top: 1.75rem;
+      }
+
+      ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        background: var(--card);
+        border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+        border-radius: var(--radius-card);
+      }
+      li + li {
+        margin-top: 0.5rem;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        min-height: 4rem;
+      }
+      .open {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 0.875rem;
+        align-self: stretch;
+        min-width: 0;
+        padding: 0.625rem 0 0.625rem 0.875rem;
+        text-align: start;
+        border-radius: var(--radius-card);
+      }
+      .open > .icon {
+        color: var(--muted);
+      }
+      .text {
+        flex: 1;
+        min-width: 0;
+      }
+      .title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 0.5rem;
+        font-weight: 500;
+        line-height: 1.375;
+      }
+      .name,
+      .detail,
+      .removed span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .badge {
+        padding: 0 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 400;
+        line-height: 1.25rem;
+        color: var(--primary);
+        background: color-mix(in oklab, var(--primary) 10%, transparent);
+        border-radius: var(--radius);
+      }
+      .detail {
+        display: block;
+        font-size: 0.8125rem;
+        line-height: 1.375;
+        color: var(--muted);
+      }
+      .remove {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 3rem;
+        height: 3rem;
+        margin: 0 0.25rem;
+        padding: 0;
+        color: var(--muted);
+      }
+      .spinner {
+        flex: none;
+        box-sizing: border-box;
+        width: 1.25rem;
+        height: 1.25rem;
+        border: 2px solid var(--border);
+        border-top-color: var(--primary);
+        border-radius: 50%;
+        animation: turn 0.8s linear infinite;
+      }
+      @keyframes turn {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spinner {
+          animation-duration: 4s;
+        }
+      }
+      .failure {
+        padding: 0 0.875rem 0.875rem 3rem;
+      }
+      #connect .problem {
+        color: var(--destructive);
+        overflow-wrap: anywhere;
+      }
+      .failure button {
+        margin-top: 0.625rem;
+      }
+      .removed {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 4rem;
+        padding: 0 0.5rem 0 0.875rem;
+        font-size: 0.875rem;
+        color: var(--muted);
+      }
+      .removed span {
+        flex: 1;
+      }
+      .removed button {
+        color: var(--primary);
+      }
+
+      form {
+        display: grid;
+        gap: 1rem;
+      }
+      #connect form h2,
+      form > p {
+        margin-bottom: -0.25rem;
+      }
+      .field {
+        display: grid;
+        gap: 0.375rem;
+      }
+      label {
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      input {
+        width: 100%;
+        min-height: 3rem;
+        padding: 0 0.75rem;
+        background: var(--well);
+        border-color: var(--input);
+        outline: none;
+        scroll-margin: 2rem;
+      }
+      input::placeholder {
+        color: var(--placeholder);
+        opacity: 1;
+      }
+      input:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 2px
+          color-mix(in oklab, var(--primary) 50%, transparent);
+      }
+      input[aria-invalid="true"]:not(:focus) {
+        border-color: color-mix(in oklab, var(--destructive) 40%, transparent);
+      }
+      #code {
+        font-family: ui-monospace, monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .problem:empty {
+        display: none;
+      }
+      #submit {
+        min-height: 3rem;
+        font-weight: 500;
+        color: var(--on-primary);
+        background: var(--primary);
+      }
+      #submit:active {
+        opacity: 0.78;
+      }
+      #submit:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      code {
+        display: block;
+        margin-top: 0.375rem;
+        padding: 0.5rem 0.75rem;
+        font-family: ui-monospace, monospace;
+        font-size: 0.8125rem;
+        color: var(--foreground);
+        overflow-wrap: anywhere;
+        user-select: all;
+        background: var(--well);
+        border-radius: var(--radius);
+      }
+
+      @media (hover: hover) {
+        .outlined:hover,
+        #back:hover,
+        .open:hover,
+        .removed button:hover {
+          background: var(--hover);
+        }
+        .remove:hover {
+          color: var(--destructive);
+          background: color-mix(in oklab, var(--destructive) 8%, transparent);
+        }
+        #submit:enabled:hover {
+          opacity: 0.88;
+        }
+      }
     </style>
   </head>
   <body>
-    <div id="status" role="status">Loading Nerve…</div>
-    <form id="connect" hidden>
-      <h1>Connect to Nerve</h1>
-      <p id="install" hidden>
-        To use Nerve as an app, add it to the Home Screen first (Share → Add to
-        Home Screen) and pair it there: the app does not share what Safari
-        stores.
-      </p>
-      <label for="server">Nerve server</label>
-      <input
-        id="server"
-        name="server"
-        required
-        inputmode="url"
-        autocomplete="off"
-        autocapitalize="none"
-        spellcheck="false"
-        list="servers"
-      />
-      <datalist id="servers"></datalist>
-      <label for="code">Pairing code</label>
-      <input
-        id="code"
-        name="code"
-        maxlength="32"
-        autocomplete="one-time-code"
-        autocapitalize="characters"
-        spellcheck="false"
-        placeholder="XXXX-XXXX"
-        aria-describedby="code-help problem"
-      />
-      <p id="code-help">
-        In Nerve on the server's computer, open Settings → Remote access and
-        choose Pair a device, or run
-        <code>npx @nervekit/web@latest pair</code> there. Leave this empty if
-        this browser is already paired.
-      </p>
-      <div id="problem" role="alert"></div>
-      <button>Connect</button>
-    </form>
+    <div id="status">
+      <img class="logo" src="./pwa-192x192.png" alt="" />
+      <p id="status-text" role="status">Loading Nerve…</p>
+      <button id="reload" class="outlined" type="button" hidden>
+        Reload Nerve
+      </button>
+    </div>
+    <div id="connect" hidden>
+      <main>
+        <button id="back" type="button" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          <span id="back-label">Back</span>
+        </button>
+        <header>
+          <img class="logo" src="./pwa-192x192.png" alt="" />
+          <h1 id="title">Connect to Nerve</h1>
+        </header>
+        <p id="intro"></p>
+        <p id="install" hidden>
+          To use Nerve as an app, add it to the Home Screen first (Share → Add
+          to Home Screen) and pair it there: the app does not share what Safari
+          stores.
+        </p>
+        <section id="paired" aria-labelledby="paired-title" hidden>
+          <h2 id="paired-title">Your servers</h2>
+          <ul id="servers"></ul>
+        </section>
+        <form id="add" aria-labelledby="form-title" novalidate>
+          <h2 id="form-title">Add a server</h2>
+          <p id="form-note" hidden></p>
+          <div class="field">
+            <label for="server">Server address</label>
+            <input
+              id="server"
+              name="server"
+              inputmode="url"
+              autocomplete="off"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="next"
+              placeholder="my-computer.tailnet.ts.net"
+              aria-describedby="server-problem"
+            />
+            <p id="server-problem" class="problem" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="code">Pairing code</label>
+            <input
+              id="code"
+              name="code"
+              maxlength="32"
+              autocomplete="one-time-code"
+              autocapitalize="characters"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="go"
+              placeholder="XXXX-XXXX"
+              aria-describedby="code-problem code-help"
+            />
+            <p id="code-problem" class="problem" role="alert"></p>
+          </div>
+          <button id="submit">Connect</button>
+          <p id="code-help">
+            To get a code, open Settings → Remote access in Nerve on the
+            server's computer and choose Pair a device, or run this there:
+            <code>npx @nervekit/web@latest pair</code>
+          </p>
+        </form>
+      </main>
+    </div>
+    <template id="server-row">
+      <li>
+        <div class="row">
+          <button class="open" type="button">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect width="20" height="8" x="2" y="2" rx="2" />
+              <rect width="20" height="8" x="2" y="14" rx="2" />
+              <path d="M6 6h.01M6 18h.01" />
+            </svg>
+            <span class="spinner" hidden></span>
+            <span class="text">
+              <span class="title">
+                <span class="name"></span>
+                <span class="badge" hidden>Last used</span>
+              </span>
+              <span class="detail" role="status"></span>
+            </span>
+          </button>
+          <button class="remove" type="button">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+              />
+            </svg>
+          </button>
+        </div>
+        <div class="failure" hidden>
+          <p class="problem" role="alert"></p>
+          <button class="retry outlined" type="button">Try again</button>
+        </div>
+        <div class="removed" hidden>
+          <span role="status"></span>
+          <button class="undo" type="button">Undo</button>
+        </div>
+      </li>
+    </template>
     <script type="module" src="./boot.js"></script>
   </body>
 </html>

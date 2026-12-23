@@ -19,6 +19,7 @@ use gpui::{
 };
 use nerve_client::contracts::{ConversationSummary, ConversationUpdateParamsPatch};
 use nerve_ui::components::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
+use nerve_ui::phone::touch_sizes;
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 use nerve_ui::text_area::{NavKey, TextArea, TextAreaEvent};
@@ -735,8 +736,9 @@ impl Render for ConversationsPanel {
             .child(
                 PanelHeader::new("Conversations")
                     .when_some(self.count(cx), |h, count| h.count(count))
-                    .actions([
-                        self.settings_button(cx),
+                    .actions([self.settings_button(cx)])
+                    // A phone has its own button.
+                    .actions((!touch_sizes()).then(|| {
                         IconButton::new("new-conversation", IconName::Plus, "New chat")
                             .tooltip(hint(&NewConversation, cx))
                             .size(ControlSize::Medium)
@@ -744,8 +746,8 @@ impl Render for ConversationsPanel {
                             .on_click(|_, window, cx| {
                                 window.dispatch_action(Box::new(NewConversation), cx)
                             })
-                            .into_any_element(),
-                    ]),
+                            .into_any_element()
+                    })),
             )
             .child(self.search_field())
             .child(body)
@@ -828,12 +830,33 @@ impl RowView {
             .role(Role::ListItem)
             .aria_label(SharedString::from(tooltip.join(", ")))
             .aria_selected(self.active)
-            .px_2p5()
-            .py_2()
-            .rounded(radius::MD)
             .cursor_pointer()
-            .when(self.active, |el| el.bg(c.ghost.selected))
-            .when(!self.active, |el| el.hover(move |s| s.bg(hover)))
+            .map(|el| {
+                if touch_sizes() {
+                    let pressed = c.surface.elevated;
+                    let waits = indicator == Indicator::NeedsUser;
+                    return el
+                        .p_3()
+                        .rounded(radius::LG)
+                        .border_1()
+                        .border_color(if waits {
+                            c.warning.border
+                        } else {
+                            c.border.variant
+                        })
+                        .bg(if waits {
+                            c.warning.background
+                        } else {
+                            c.surface.card
+                        })
+                        .active(move |s| s.bg(pressed));
+                }
+                el.px_2p5()
+                    .py_2()
+                    .rounded(radius::MD)
+                    .when(self.active, |el| el.bg(c.ghost.selected))
+                    .when(!self.active, |el| el.hover(move |s| s.bg(hover)))
+            })
             .when(!self.menu_open, |el| {
                 el.tooltip(Tooltip::text(tooltip.join("\n")))
             })
@@ -871,6 +894,12 @@ impl RowView {
                 )
             })
             .child(item);
-        div().py_0p5().child(row).into_any_element()
+        div()
+            .map(|el| match touch_sizes() {
+                true => el.py_1(),
+                false => el.py_0p5(),
+            })
+            .child(row)
+            .into_any_element()
     }
 }

@@ -22,3 +22,29 @@ fn wav_header_and_clamping() {
         .collect();
     assert_eq!(pcm, [0, 32767, -32768, 32767]);
 }
+
+/// `ms` of a tone at 16 kHz.
+fn tone(ms: usize, amplitude: f32) -> Vec<f32> {
+    (0..ms * 16)
+        .map(|i| amplitude * (i as f32 * 0.3).sin())
+        .collect()
+}
+
+#[test]
+fn a_recording_without_speech_is_none() {
+    assert!(finish(&[], 16_000).is_none());
+    // Hiss, however long.
+    assert!(finish(&tone(20_000, 0.003), 16_000).is_none());
+    // A few clicks, and one short knock.
+    let click = [tone(400, 0.), tone(20, 0.9)].concat();
+    assert!(finish(&click.repeat(30), 16_000).is_none());
+    assert!(finish(&[tone(500, 0.), tone(100, 0.9)].concat(), 16_000).is_none());
+}
+
+#[test]
+fn silence_around_speech_is_cut_and_pauses_are_kept() {
+    let spoken = [tone(400, 0.05), tone(1_000, 0.), tone(400, 0.05)].concat();
+    let samples = [tone(3_000, 0.), spoken, tone(5_000, 0.)].concat();
+    let recording = finish(&samples, 16_000).unwrap();
+    assert_eq!(recording.duration, Duration::from_millis(1_800 + 400));
+}
