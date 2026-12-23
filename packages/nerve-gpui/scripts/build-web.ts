@@ -84,6 +84,9 @@ export async function buildWeb(
       "--target",
       "web",
       "--no-typescript",
+      // Function names are a fifth of the module; `web-dev` keeps them for
+      // readable stack traces.
+      ...(profile === "release" ? ["--remove-name-section"] : []),
       "--out-dir",
       generated,
       join(GPUI, "target", TARGET, profile, "nerve_web.wasm"),
