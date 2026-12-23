@@ -2,6 +2,8 @@
 //! toolbar (attach · profile · model · permissions · skills · sub-agents ·
 //! context · mic · stop · send), prompt suggestions and the activity chips
 //! above it, queued prompts, slash commands and `@` mention completion.
+//! A narrow composer keeps the model, context, mic, stop and send, and puts
+//! the other pickers behind one settings button.
 
 mod chips;
 mod context;
@@ -43,6 +45,9 @@ use crate::tabs::{PreviewSection, TabKey};
 use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent, ToolbarState};
 use crate::views::transcript::LatestLink;
 
+/// Narrower than this (in rems), the composer has the compact toolbar.
+const COMPACT_WIDTH: f32 = 30.;
+
 /// The floating panel that is open, if any.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Panel {
@@ -51,6 +56,8 @@ enum Panel {
     Permission,
     Skills,
     Agents,
+    /// The compact toolbar's list of the pickers it has no room for.
+    Settings,
     Context,
     /// An island list (agents, commands) or the suggestions overflow.
     Activity(Section),
@@ -65,6 +72,8 @@ pub struct Composer {
     context: Rc<RefCell<PromptContext>>,
     pickers: Pickers,
     panel: Option<Panel>,
+    /// The composer is narrower than [`COMPACT_WIDTH`].
+    compact: bool,
     error: Option<String>,
     target: Option<Target>,
     was_busy: bool,
@@ -204,6 +213,7 @@ impl Composer {
             context,
             pickers,
             panel: None,
+            compact: false,
             error: None,
             target: None,
             was_busy: false,
@@ -631,6 +641,18 @@ impl Composer {
         cx.notify();
     }
 
+    /// Follows the composer's width; a panel anchored to a control that just
+    /// went away closes.
+    fn set_compact(&mut self, compact: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !assign(&mut self.compact, compact) {
+            return;
+        }
+        if self.panel == Some(Panel::Settings) || self.panel.is_some_and(Panel::in_settings) {
+            self.close_panel(window, cx);
+        }
+        cx.notify();
+    }
+
     fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.panel = None;
         window.focus(&self.editor.focus_handle(cx), cx);
@@ -666,6 +688,7 @@ impl Composer {
             .is_some_and(|t| t.read(cx).stopping);
         let can_edit = self.can_edit(cx);
         let controls = self.controls(cx);
+        let compact = self.compact;
         let recording = self.editor.read(cx).is_recording();
         let transcribing = self.editor.read(cx).is_transcribing();
         let uploading = self.editor.read(cx).uploading();
@@ -682,16 +705,11 @@ impl Composer {
             "Send prompt"
         };
 
-        let line = cx.theme().colors.border.default;
-        let divider = || div().flex_none().mx_0p5().h(rems(1.)).w(px(1.)).bg(line);
-        h_flex()
-            .w_full()
-            .gap_0p5()
-            .px_1p5()
-            .pb_1p5()
-            .items_center()
-            .child(if uploading > 0 {
-                // In place of the button, so the composer keeps its height.
+        // Paste and drop still attach when the button is left out. While
+        // files upload a spinner takes its place, so the composer keeps its
+        // height.
+        let attach = if uploading > 0 {
+            Some(
                 div()
                     .id("composer-attaching")
                     .flex_none()
@@ -705,8 +723,12 @@ impl Composer {
                             .size(IconSize::Medium)
                             .color(TextColor::Muted),
                     )
-                    .into_any_element()
-            } else {
+                    .into_any_element(),
+            )
+        } else if compact {
+            None
+        } else {
+            Some(
                 IconButton::new(
                     "composer-attach",
                     IconName::Paperclip,
@@ -716,11 +738,21 @@ impl Composer {
                 .icon_size(IconSize::Large)
                 .disabled(!controls.editor)
                 .on_click(cx.listener(|this, _, _, cx| this.attach(cx)))
-                .into_any_element()
-            })
-            .child(divider())
-            // The pickers give way (clipped) before the send button does on
-            // narrow panes; the web's compact toolbar is not built yet.
+                .into_any_element(),
+            )
+        };
+
+        let line = cx.theme().colors.border.default;
+        let divider = || div().flex_none().mx_0p5().h(rems(1.)).w(px(1.)).bg(line);
+        h_flex()
+            .w_full()
+            .gap_0p5()
+            .px_1p5()
+            .pb_1p5()
+            .items_center()
+            .children(attach)
+            .when(!compact, |el| el.child(divider()))
+            // The pickers give way (clipped) before the send button does.
             .child(
                 h_flex()
                     .flex_1()
@@ -730,7 +762,7 @@ impl Composer {
                     .children(self.render_pickers(can_edit, window, cx)),
             )
             .children(self.render_context_badge(window, cx))
-            .child(divider())
+            .when(!compact, |el| el.child(divider()))
             .child(self.editor.update(cx, |editor, cx| {
                 editor.render_mic("composer-mic", ControlSize::Large, controls.editor, cx)
             }))
@@ -793,7 +825,14 @@ impl Render for Composer {
             None => c.border.default,
         };
         let error = self.error.clone().or(send_error);
+        let composer = self.weak(cx);
+        let probe = width_probe(move |width, window, cx| {
+            let compact = width < window.rem_size() * COMPACT_WIDTH;
+            let _ = composer.update(cx, |this, cx| this.set_compact(compact, window, cx));
+        });
         let surface = PromptEditor::with_drops(v_flex().id("composer-surface"), &self.editor, cx)
+            .relative()
+            .child(probe)
             .w_full()
             .rounded_lg()
             .border_1()

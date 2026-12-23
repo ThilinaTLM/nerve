@@ -3,7 +3,8 @@
 //! [`ComposerState`] for the current target; changes go back through it.
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, IntoElement, SharedString, Subscription, WeakEntity,
+    AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity,
     Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_ui::prelude::*;
@@ -20,6 +21,8 @@ pub(super) struct Pickers {
     permission: Entity<Picker>,
     skills: Entity<Picker>,
     agents: Entity<Picker>,
+    /// The first row of the settings panel, focused when that opens.
+    settings: FocusHandle,
 }
 
 impl Pickers {
@@ -30,6 +33,7 @@ impl Pickers {
     ) -> Self {
         let footer_composer = composer.clone();
         Self {
+            settings: cx.focus_handle().tab_stop(true),
             profile: cx.new(|cx| {
                 Picker::new("profile-picker", PickerMode::Single, window, cx)
                     .radio()
@@ -282,6 +286,44 @@ fn next_after<T: Clone>(values: &[T], current: impl Fn(&T) -> bool) -> Option<T>
     values.get(next).filter(|v| !current(v)).cloned()
 }
 
+impl Panel {
+    /// Whether the compact toolbar opens it from its settings panel.
+    pub(super) fn in_settings(self) -> bool {
+        matches!(
+            self,
+            Panel::Profile | Panel::Permission | Panel::Skills | Panel::Agents
+        )
+    }
+}
+
+/// A picker of the toolbar: its own button, or a row of the settings panel.
+struct Control {
+    panel: Panel,
+    id: &'static str,
+    name: &'static str,
+    icon: IconName,
+    /// The current choice, or how many are on.
+    value: String,
+    /// Changed for this conversation.
+    changed: bool,
+    key: Option<SharedString>,
+}
+
+impl Control {
+    fn trigger(&self) -> PickerTrigger {
+        if matches!(self.panel, Panel::Skills | Panel::Agents) {
+            let name = SharedString::from(format!("{} ({})", self.name, self.value));
+            return PickerTrigger::new(self.id, name)
+                .icon(self.icon)
+                .dot(self.changed);
+        }
+        PickerTrigger::new(self.id, self.name)
+            .icon(self.icon)
+            .label(self.value.clone())
+            .tooltip(self.name, self.key.clone())
+    }
+}
+
 impl Composer {
     fn agent_view(&self, cx: &gpui::App) -> Option<AgentView> {
         self.state.read(cx).view(self.target.as_ref()?).cloned()
@@ -298,8 +340,20 @@ impl Composer {
             return;
         };
         self.fill_picker(panel, cx);
-        picker.update(cx, |p, cx| p.reset(cx));
+        let back = self.compact && panel.in_settings();
+        picker.update(cx, |p, cx| {
+            p.set_back(back, cx);
+            p.reset(cx);
+        });
         picker.update(cx, |p, cx| p.focus(window, cx));
+    }
+
+    /// The compact toolbar's settings list, also as the way back from one of
+    /// its pickers.
+    fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panel = Some(Panel::Settings);
+        window.focus(&self.pickers.settings, cx);
+        cx.notify();
     }
 
     pub(super) fn refresh_open_picker(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
@@ -510,6 +564,7 @@ impl Composer {
         };
         match event {
             PickerEvent::Dismiss => self.close_panel(window, cx),
+            PickerEvent::Back => self.open_settings(window, cx),
             PickerEvent::Confirm(id) => self.confirm(panel, &target, id, cx),
             PickerEvent::Toggle { id, checked } => {
                 let project = self.project_id(cx).unwrap_or_default();
@@ -645,6 +700,9 @@ impl Composer {
                        cx: &mut Context<Self>| {
             let open = this.panel == Some(panel);
             let picker = this.pickers.get(panel).cloned();
+            // The ones with a label truncate it before anything is cut off.
+            let labelled = !matches!(panel, Panel::Skills | Panel::Agents);
+            let trigger = trigger.when(labelled, PickerTrigger::shrink);
             Popover::new(
                 SharedString::from(format!("{panel:?}-popover")),
                 trigger.open(open).disabled(!enabled).on_click(
@@ -653,24 +711,56 @@ impl Composer {
             )
             .placement(PopoverPlacement::AboveStart)
             .arrow(true)
+            .when(labelled, Popover::shrink)
             .when(open, |p| p.when_some(picker, |p, picker| p.content(picker)))
             .on_dismiss(this.dismiss_handler(cx))
             .into_any_element()
         };
         let hint = |action: &dyn gpui::Action, cx: &gpui::App| crate::actions::hint(action, cx);
-        let profile_key = hint(&CycleProfile, cx);
         let model_key = hint(&CycleModel, cx);
-        let permission_key = hint(&CyclePermissions, cx);
-        if !profile_name.is_empty() {
-            out.push(popover(
-                self,
-                Panel::Profile,
-                PickerTrigger::new("composer-profile", "Agent profile")
-                    .icon(profile_icon(&profile_name))
-                    .label(profile_label)
-                    .tooltip("Agent profile", profile_key),
-                cx,
-            ));
+        let profile = (!profile_name.is_empty()).then(|| Control {
+            panel: Panel::Profile,
+            id: "composer-profile",
+            name: "Agent profile",
+            icon: profile_icon(&profile_name),
+            value: profile_label,
+            changed: false,
+            key: hint(&CycleProfile, cx),
+        });
+        let mut rest = vec![
+            Control {
+                panel: Panel::Permission,
+                id: "composer-permission",
+                name: "Permissions",
+                icon: permission_icon(&permission),
+                value: permission_label,
+                changed: view.overrides.get("permissionRuleSetId").is_some(),
+                key: hint(&CyclePermissions, cx),
+            },
+            Control {
+                panel: Panel::Skills,
+                id: "composer-skills",
+                name: "Skills",
+                icon: IconName::BookOpen,
+                value: format!("{enabled_skills}/{total_skills}"),
+                changed: skills_overridden,
+                key: None,
+            },
+        ];
+        if total_subagents > 0 {
+            rest.push(Control {
+                panel: Panel::Agents,
+                id: "composer-agents",
+                name: "Sub-agents",
+                icon: IconName::Users,
+                value: format!("{available_subagents}/{total_subagents}"),
+                changed: agents_overridden,
+                key: None,
+            });
+        }
+        let compact = self.compact;
+        if !compact && let Some(profile) = &profile {
+            out.push(popover(self, Panel::Profile, profile.trigger(), cx));
         }
         let model_icon = model
             .as_ref()
@@ -691,41 +781,110 @@ impl Composer {
                     .into_any_element(),
             );
         }
-        out.push(popover(
-            self,
-            Panel::Permission,
-            PickerTrigger::new("composer-permission", "Permissions")
-                .icon(permission_icon(&permission))
-                .label(permission_label)
-                .tooltip("Permissions", permission_key),
-            cx,
-        ));
-        out.push(popover(
-            self,
-            Panel::Skills,
-            PickerTrigger::new(
-                "composer-skills",
-                SharedString::from(format!("Skills ({enabled_skills}/{total_skills})")),
-            )
-            .icon(IconName::BookOpen)
-            .dot(skills_overridden),
-            cx,
-        ));
-        if total_subagents > 0 {
-            out.push(popover(
-                self,
-                Panel::Agents,
-                PickerTrigger::new(
-                    "composer-agents",
-                    SharedString::from(format!(
-                        "Sub-agents ({available_subagents}/{total_subagents})"
-                    )),
-                )
-                .icon(IconName::Users)
-                .dot(agents_overridden),
-                cx,
-            ));
+        if compact {
+            let controls: Vec<Control> = profile.into_iter().chain(rest).collect();
+            out.push(self.render_settings(controls, enabled, cx));
+        } else {
+            for control in &rest {
+                out.push(popover(self, control.panel, control.trigger(), cx));
+            }
         }
         out
+    }
+
+    /// The compact toolbar's settings button. Its popover lists `controls`
+    /// and shows the picker of the one that was chosen.
+    fn render_settings(
+        &mut self,
+        controls: Vec<Control>,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let changed = controls.iter().any(|c| c.changed);
+        let open = self
+            .panel
+            .filter(|p| *p == Panel::Settings || p.in_settings());
+        let content = open.map(|panel| match self.pickers.get(panel) {
+            Some(picker) => picker.clone().into_any_element(),
+            None => self.render_settings_list(&controls, cx),
+        });
+        let trigger = PickerTrigger::new("composer-settings", "Conversation settings")
+            .icon(IconName::SlidersHorizontal)
+            .dot(changed)
+            .open(open.is_some())
+            .disabled(!enabled)
+            .on_click(cx.listener(|this, _, window, cx| {
+                let open = this
+                    .panel
+                    .is_some_and(|p| p == Panel::Settings || p.in_settings());
+                if open {
+                    this.close_panel(window, cx);
+                } else {
+                    this.open_settings(window, cx);
+                }
+            }));
+        Popover::new("composer-settings-popover", trigger)
+            .placement(PopoverPlacement::AboveStart)
+            .arrow(true)
+            .list_navigation()
+            .when_some(content, |p, content| p.content(content))
+            .on_dismiss(self.dismiss_handler(cx))
+            .into_any_element()
+    }
+
+    fn render_settings_list(&self, controls: &[Control], cx: &mut Context<Self>) -> AnyElement {
+        let rows = controls.iter().enumerate().map(|(ix, control)| {
+            let panel = control.panel;
+            let mut name = format!("{}: {}", control.name, control.value);
+            if control.changed {
+                name.push_str(", changed for this conversation");
+            }
+            ButtonLike::new(
+                SharedString::from(format!("{}-row", control.id)),
+                SharedString::from(name),
+            )
+            .role(gpui::Role::MenuItem)
+            .when(ix == 0, |b| b.track_focus(&self.pickers.settings))
+            .size(ControlSize::Large)
+            .full_width()
+            .on_click(cx.listener(move |this, _, window, cx| this.toggle_panel(panel, window, cx)))
+            .child(
+                h_flex()
+                    .w_full()
+                    .gap_2()
+                    .child(
+                        Icon::new(control.icon)
+                            .size(IconSize::Medium)
+                            .color(TextColor::Muted),
+                    )
+                    .child(div().flex_none().child(control.name))
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .justify_end()
+                            .gap_1p5()
+                            .when(control.changed, |el| el.child(StatusDot::new(Tone::Brand)))
+                            .child(
+                                Label::new(control.value.clone())
+                                    .color(TextColor::Muted)
+                                    .truncate(),
+                            ),
+                    )
+                    .child(
+                        Icon::new(IconName::ChevronRight)
+                            .size(IconSize::Small)
+                            .color(TextColor::Muted),
+                    ),
+            )
+        });
+        v_flex()
+            .id("composer-settings-panel")
+            .role(gpui::Role::Menu)
+            .aria_label("Conversation settings")
+            .w(rems(20.))
+            .child(PanelHeader::new("Conversation settings").popover())
+            .child(v_flex().px_2().pb_2().gap_0p5().children(rows))
+            .into_any_element()
     }
 }

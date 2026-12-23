@@ -77,6 +77,7 @@ pub struct Popover {
     placement: PopoverPlacement,
     arrow: bool,
     list_navigation: bool,
+    shrink: bool,
     on_dismiss: Option<DismissHandler>,
 }
 
@@ -89,6 +90,7 @@ impl Popover {
             placement: PopoverPlacement::default(),
             arrow: false,
             list_navigation: false,
+            shrink: false,
             on_dismiss: None,
         }
     }
@@ -98,6 +100,12 @@ impl Popover {
     /// leaving the panel.
     pub fn list_navigation(mut self) -> Self {
         self.list_navigation = true;
+        self
+    }
+
+    /// Lets the trigger get narrower than its content when space is short.
+    pub fn shrink(mut self) -> Self {
+        self.shrink = true;
         self
     }
 
@@ -210,7 +218,12 @@ impl RenderOnce for Popover {
                     let on_trigger = trigger_bounds
                         .get()
                         .is_some_and(|bounds| bounds.contains(&event.position));
-                    if !on_trigger && let Some(dismiss) = &dismiss {
+                    // A field's editing menu may reach past the panel.
+                    let on_menu = crate::text_area::menu_contains(event.position);
+                    if !on_trigger
+                        && !on_menu
+                        && let Some(dismiss) = &dismiss
+                    {
                         dismiss(window, cx);
                     }
                 })
@@ -246,7 +259,13 @@ impl RenderOnce for Popover {
 
         div()
             .relative()
-            .flex_none()
+            .map(|el| {
+                if self.shrink {
+                    el.flex().min_w_0().flex_initial()
+                } else {
+                    el.flex_none()
+                }
+            })
             .on_children_prepainted(move |bounds, _, _| record.set(bounds.first().copied()))
             .child(self.trigger)
             .when_some(panel, |el, panel| el.child(panel))

@@ -16,6 +16,7 @@ use crate::style::{ControlSize, h_flex};
 #[derive(IntoElement)]
 pub struct PanelHeader {
     title: SharedString,
+    leading: Option<AnyElement>,
     count: Option<SharedString>,
     actions: Vec<AnyElement>,
     popover: bool,
@@ -25,10 +26,17 @@ impl PanelHeader {
     pub fn new(title: impl Into<SharedString>) -> Self {
         Self {
             title: title.into(),
+            leading: None,
             count: None,
             actions: Vec::new(),
             popover: false,
         }
+    }
+
+    /// A control before the title (a way back), in the popover variant.
+    pub fn leading(mut self, leading: Option<AnyElement>) -> Self {
+        self.leading = leading;
+        self
     }
 
     pub fn count(mut self, count: impl Into<SharedString>) -> Self {
@@ -58,7 +66,10 @@ impl RenderOnce for PanelHeader {
             h_flex()
                 .min_h(rems(2.))
                 .gap_3()
-                .pl_2p5()
+                .map(|el| match self.leading {
+                    Some(leading) => el.pl_1p5().gap_1p5().child(leading),
+                    None => el.pl_2p5(),
+                })
                 .when(has_actions, |el| el.pr_1p5())
                 .when(!has_actions, |el| el.pr_2p5())
                 .py_1()

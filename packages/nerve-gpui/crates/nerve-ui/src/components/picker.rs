@@ -16,8 +16,8 @@ use gpui::{
 };
 
 use crate::components::{
-    BUTTON_GROUP, Badge, ButtonLike, Checkbox, GroupLabel, PanelHeader, Radio, Scrollbar,
-    SearchField, StatusDot, Switch,
+    BUTTON_GROUP, Badge, ButtonLike, Checkbox, GroupLabel, IconButton, PanelHeader, Radio,
+    Scrollbar, SearchField, StatusDot, Switch,
 };
 use crate::icon::{Icon, IconName};
 use crate::label::{Label, TextColor};
@@ -284,6 +284,8 @@ pub enum PickerEvent {
     /// Escape, or a row was chosen in a single-mode picker that closes on
     /// confirm: close the popover.
     Dismiss,
+    /// The back button of a picker opened from another panel ([`Picker::set_back`]).
+    Back,
     /// The search text changed (the owner may add rows for it, e.g. "Open <path>").
     QueryChanged(String),
 }
@@ -387,6 +389,7 @@ pub struct Picker {
     search: Option<Entity<TextArea>>,
     query: String,
     title: Option<SharedString>,
+    back: bool,
     header_actions: Option<RenderSlot>,
     footer: Option<RenderSlot>,
     show_count: bool,
@@ -425,6 +428,7 @@ impl Picker {
             search: None,
             query: String::new(),
             title: None,
+            back: false,
             header_actions: None,
             footer: None,
             show_count: false,
@@ -543,6 +547,15 @@ impl Picker {
         cx.notify();
     }
 
+    /// Shows a back button before the title, for a picker opened from
+    /// another panel; it emits [`PickerEvent::Back`]. Needs a title.
+    pub fn set_back(&mut self, back: bool, cx: &mut Context<Self>) {
+        if self.back != back {
+            self.back = back;
+            cx.notify();
+        }
+    }
+
     /// The text shown when nothing matches.
     pub fn set_empty_text(&mut self, text: impl Into<SharedString>) {
         self.empty_text = text.into();
@@ -559,7 +572,7 @@ impl Picker {
         self.query.clear();
         self.keyboard_highlight = false;
         if let Some(search) = &self.search {
-            search.update(cx, |field, cx| field.clear(cx));
+            search.update(cx, |field, cx| field.load_document("", cx));
         }
         self.refilter(true);
         cx.notify();
@@ -1069,6 +1082,15 @@ impl Render for Picker {
         };
         let header_actions = self.header_actions.clone().map(|render| render(window, cx));
         let footer = self.footer.clone().map(|render| render(window, cx));
+        let back = self.back.then(|| {
+            IconButton::new(
+                SharedString::from(format!("{}-back", self.id)),
+                IconName::ArrowLeft,
+                "Back",
+            )
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(PickerEvent::Back)))
+            .into_any_element()
+        });
         let has_header = self.title.is_some();
         let list_max = self.max_list_height.unwrap_or_else(|| {
             let chrome = if has_header { HEADER_HEIGHT } else { 0. }
@@ -1096,6 +1118,7 @@ impl Render for Picker {
                 el.child(
                     PanelHeader::new(title)
                         .popover()
+                        .leading(back)
                         .when(self.show_count, |h| h.count(item_count.to_string()))
                         .actions(header_actions),
                 )
@@ -1264,6 +1287,12 @@ impl PickerTrigger {
         self
     }
 
+    /// Truncates the label when space is short.
+    pub fn shrink(mut self) -> Self {
+        self.base = self.base.shrink();
+        self
+    }
+
     /// A tooltip with the key that changes the value without opening it.
     pub fn tooltip(
         mut self,
@@ -1323,13 +1352,7 @@ impl RenderOnce for PickerTrigger {
             )
         })
         .when_some(self.label, |el, label| {
-            el.child(
-                div()
-                    .min_w_0()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .child(label),
-            )
+            el.child(div().min_w_0().truncate().child(label))
         })
         .when_some(self.suffix, |el, suffix| {
             el.child(
