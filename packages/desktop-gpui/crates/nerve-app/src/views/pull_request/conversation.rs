@@ -1,27 +1,36 @@
-//! The Conversation tab: description, activity timeline, and the details
-//! (reviewers, labels, linked conversations). A port of
-//! `PrConversationTab.svelte` and `PrDetails.svelte`, with the details
-//! always in the collapsible form the web uses at narrow widths.
+//! The Conversation tab: the description and activity, beside a sidebar with
+//! the Status card, reviewers, labels and the Nerve conversations that
+//! mention the PR. A narrow pane has the Status card above the description
+//! and the rest collapsed into one line.
 
 use gpui::{
     AnyElement, Context, ElementId, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{
-    ConversationSummaryReferencesItemRelationship as Relationship, GithubPrCore,
+    ConversationSummaryReferencesItemRelationship as Relationship, GithubPrConversation,
+    GithubPrCore, GithubPrOverviewLabelsItem,
 };
-use nerve_ui::components::{Button, ButtonStyle, IconButton, ScrollbarExt};
+use nerve_ui::components::{
+    Avatar, Badge, Button, ButtonLike, DetailRow, GroupLabel, IconButton, PageList, ScrollbarExt,
+};
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
-use super::{PrTab, PullRequestPane, avatar};
+use super::{PrTab, PullRequestPane};
+use crate::conversation_list::plain_title;
+use crate::git_ui::pr_card::run_glyph;
 use crate::github::detail::{
     Entry, Reviewer, ReviewerState, Tone as ReviewTone, date_time, relative_age, resource_key,
     review_label, reviewers, timeline,
 };
+use crate::github::status::{self, Mark};
 use crate::relative_time::now_ms;
 
 const VISIBLE_LINKED: usize = 3;
+/// The reading column is never wider.
+const MAIN_WIDTH: f32 = 48.;
+const SIDEBAR_WIDTH: f32 = 18.;
 
 fn review_color(tone: ReviewTone) -> TextColor {
     match tone {
@@ -60,86 +69,142 @@ impl PullRequestPane {
         else {
             return div().into_any_element();
         };
-        let c = cx.theme().colors.clone();
-        let people = reviewers(
-            Some(&conversation),
-            self.overview.data.as_ref(),
-            core.author.as_deref(),
-        );
-        let labels = self
-            .overview
-            .data
-            .as_ref()
-            .map(|o| o.labels.clone())
-            .unwrap_or_default();
-        let linked = self.linked_conversations(&core, cx);
-        let has_details = !people.is_empty() || !labels.is_empty() || !linked.is_empty();
-        let now = now_ms();
-        let entries = timeline(&conversation);
-
-        let description = match self.docs.get("body") {
-            Some(_) if !conversation.body.trim().is_empty() => div()
-                .text_role(TextRole::Body)
-                .child(self.docs["body"].render(cx)),
-            _ => div()
-                .text_color(c.text.muted)
-                .child("No description provided."),
+        let details = Details {
+            people: reviewers(
+                Some(&conversation),
+                self.overview.data.as_ref(),
+                core.author.as_deref(),
+            ),
+            labels: self
+                .overview
+                .data
+                .as_ref()
+                .map(|o| o.labels.clone())
+                .unwrap_or_default(),
+            linked: self.linked_conversations(&core, cx),
         };
-
-        let activity = if entries.is_empty() {
-            div()
-                .text_color(c.text.muted)
-                .child("No comments yet.")
-                .into_any_element()
-        } else {
-            v_flex()
-                .children(
-                    entries
-                        .iter()
-                        .map(|entry| self.timeline_entry(entry, now, cx)),
+        let status = self.status_card(&core, cx);
+        let main = v_flex()
+            .flex_1()
+            .min_w_0()
+            .max_w(rems(MAIN_WIDTH))
+            .gap_8()
+            .child(self.description(&conversation, cx))
+            .child(self.activity(&conversation, cx));
+        if self.wide {
+            return h_flex()
+                .items_start()
+                .gap_8()
+                .px_4()
+                .pt_4()
+                .pb_10()
+                .child(main)
+                .child(
+                    v_flex()
+                        .id("pr-sidebar")
+                        .role(gpui::Role::Complementary)
+                        .aria_label("Details")
+                        .flex_none()
+                        .w(rems(SIDEBAR_WIDTH))
+                        .gap_5()
+                        .child(status)
+                        .children(self.details(&details, cx)),
                 )
-                .into_any_element()
-        };
-
+                .into_any_element();
+        }
         v_flex()
-            .max_w(rems(52.))
+            .gap_4()
             .px_4()
-            .pt_2()
+            .pt_4()
             .pb_10()
-            .when(has_details, |el| {
-                el.child(self.details(&people, &labels, &linked, cx))
-            })
             .child(
                 v_flex()
-                    .py_4()
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .mb_3()
-                            .text_color(c.text.muted)
-                            .child(avatar(core.author.as_deref(), true, cx))
-                            .child(
-                                div().text_color(c.text.default).child(
-                                    core.author
-                                        .clone()
-                                        .unwrap_or_else(|| "Unknown author".into()),
-                                ),
-                            )
-                            .child(format!(
-                                "opened {}",
-                                relative_age(Some(&core.created_at), now)
-                            )),
-                    )
-                    .child(description)
-                    .child(
-                        v_flex()
-                            .mt_8()
-                            .gap_4()
-                            .child(div().text_color(c.text.muted).child("Activity"))
-                            .child(activity),
-                    ),
+                    .max_w(rems(MAIN_WIDTH))
+                    .gap_2()
+                    .child(status)
+                    .children(self.collapsed_details(&details, cx)),
+            )
+            .child(main)
+            .into_any_element()
+    }
+
+    fn description(&self, conversation: &GithubPrConversation, cx: &Context<Self>) -> AnyElement {
+        match self.docs.get("body") {
+            Some(doc) if !conversation.body.trim().is_empty() => div()
+                .text_role(TextRole::Body)
+                .child(doc.render(cx))
+                .into_any_element(),
+            _ => Label::new("No description provided.")
+                .color(TextColor::Muted)
+                .into_any_element(),
+        }
+    }
+
+    fn activity(&self, conversation: &GithubPrConversation, cx: &mut Context<Self>) -> AnyElement {
+        let entries = timeline(conversation);
+        if entries.is_empty() {
+            return Label::new("No comments or reviews yet.")
+                .color(TextColor::Muted)
+                .into_any_element();
+        }
+        let now = now_ms();
+        v_flex()
+            .gap_1p5()
+            .child(GroupLabel::new("Activity").flush())
+            .children(
+                entries
+                    .iter()
+                    .map(|entry| self.timeline_entry(entry, now, cx)),
             )
             .into_any_element()
+    }
+
+    /// What keeps an open PR from merging, or how it ended.
+    fn status_card(&self, core: &GithubPrCore, cx: &Context<Self>) -> AnyElement {
+        let overview = self.overview.data.as_ref();
+        let checks = self.checks_data(cx);
+        let mut heading = GroupLabel::new("Status").flush();
+        if let Some((verdict, tone)) = status::verdict(core, overview, checks.as_ref()) {
+            heading = heading.trailing(
+                Label::new(verdict)
+                    .role(TextRole::Caption)
+                    .color(TextColor::from(tone)),
+            );
+        }
+        let lines = status::lines(
+            core,
+            overview,
+            checks.as_ref(),
+            self.overview.failed,
+            now_ms(),
+        );
+        let rows = lines.into_iter().enumerate().map(|(ix, line)| {
+            let opens = line.is_checks();
+            let mark = match line.mark {
+                Mark::Icon(icon, tone) => Icon::new(icon)
+                    .size(IconSize::Medium)
+                    .color(if tone == Tone::Neutral {
+                        TextColor::Muted
+                    } else {
+                        tone.into()
+                    })
+                    .into_any_element(),
+                Mark::Checks(group) => run_glyph(group, IconSize::Medium),
+            };
+            let label = format!("{}. Show checks", line.title);
+            let mut row = DetailRow::new(format!("pr-status-{ix}"), line.title).leading(mark);
+            if let Some(detail) = line.detail {
+                row = row.detail(detail);
+            }
+            if opens {
+                let pane = cx.entity().downgrade();
+                row = row.trailing(chevron()).on_open(label, move |_, cx| {
+                    let _ = pane.update(cx, |this, cx| this.select_tab(PrTab::Checks, cx));
+                });
+            }
+            row
+        });
+        section(heading, PageList::new("pr-status", "Status").rows(rows))
     }
 
     fn timeline_entry(&self, entry: &Entry, now: i64, cx: &mut Context<Self>) -> AnyElement {
@@ -159,7 +224,7 @@ impl PullRequestPane {
             .items_start()
             .gap_2()
             .py_2()
-            .child(div().mt_1().child(avatar(entry.author(), true, cx)))
+            .child(div().mt_1().child(Avatar::new(entry.author()).large()))
             .child(
                 v_flex()
                     .flex_1()
@@ -231,7 +296,7 @@ impl PullRequestPane {
                 Some((
                     Linked {
                         id: conversation.id.clone(),
-                        title: conversation.title.clone(),
+                        title: plain_title(&conversation.title),
                         created,
                     },
                     conversation
@@ -246,201 +311,193 @@ impl PullRequestPane {
         linked.into_iter().map(|(l, _)| l).collect()
     }
 
-    fn details(
-        &self,
-        people: &[Reviewer],
-        labels: &[nerve_client::contracts::GithubPrOverviewLabelsItem],
-        linked: &[Linked],
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let c = cx.theme().colors.clone();
-        let open = self.details_open;
-        let section = |title: &'static str| div().text_color(c.text.muted).pb_1p5().child(title);
-        let boxed = || {
-            v_flex()
-                .rounded(radius::MD)
-                .border_1()
-                .border_color(c.border.variant)
-                .bg(c.surface.card)
-                .overflow_hidden()
-        };
-        let body = open.then(|| {
-            v_flex()
-                .gap_5()
-                .py_3()
-                .when(!people.is_empty(), |el| {
-                    el.child(v_flex().child(section("Reviewers")).child(boxed().children(
-                        people.iter().enumerate().map(|(ix, reviewer)| {
-                            let (icon, tone) = match reviewer.state {
-                                ReviewerState::Approved => {
-                                    (IconName::Check, TextColor::from(Tone::Success))
-                                }
-                                ReviewerState::Changes => {
-                                    (IconName::TriangleAlert, Tone::Warning.into())
-                                }
-                                ReviewerState::Requested => (IconName::Clock, TextColor::Muted),
-                                ReviewerState::Commented => {
-                                    (IconName::MessageSquare, TextColor::Muted)
-                                }
-                            };
-                            h_flex()
-                                .gap_2()
-                                .px_3()
-                                .py_1p5()
-                                .when(ix > 0, |el| el.border_t_1().border_color(c.border.variant))
-                                .child(avatar(Some(&reviewer.login), false, cx))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .child(reviewer.login.clone()),
-                                )
-                                .child(
-                                    h_flex()
-                                        .flex_none()
-                                        .gap_1()
-                                        .child(Icon::new(icon).size(IconSize::Small).color(tone))
-                                        .child(Label::new(reviewer.state.label()).color(tone)),
-                                )
-                        }),
-                    )))
-                })
-                .when(!labels.is_empty(), |el| {
-                    el.child(
-                        v_flex().child(section("Labels")).child(
-                            boxed()
-                                .flex_row()
-                                .flex_wrap()
-                                .gap_1p5()
-                                .px_3()
-                                .py_2()
-                                .children(labels.iter().map(|label| {
-                                    let dot = label
-                                        .color
-                                        .as_deref()
-                                        .filter(|c| c.len() == 6)
-                                        .and_then(|c| u32::from_str_radix(c, 16).ok())
-                                        .map(|c| gpui::Hsla::from(gpui::rgb(c)));
-                                    h_flex()
-                                        .gap_1()
-                                        .h(ControlSize::Compact.height())
-                                        .px_1p5()
-                                        .rounded(radius::MD)
-                                        .bg(c.element.background)
-                                        .text_role(TextRole::Caption)
-                                        .text_color(c.text.muted)
-                                        .when_some(dot, |el, color| {
-                                            el.child(div().size(rems(0.5)).rounded_full().bg(color))
-                                        })
-                                        .child(label.name.clone())
-                                })),
-                        ),
-                    )
-                })
-                .when(!linked.is_empty(), |el| {
-                    el.child(self.linked_list(linked, cx))
-                })
-        });
-        v_flex()
-            .border_b_1()
-            .border_color(c.border.variant)
-            .child(
+    /// The sections under the Status card; empty ones are left out.
+    fn details(&self, details: &Details, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut sections = Vec::new();
+        if !details.people.is_empty() {
+            sections.push(section(
+                GroupLabel::new("Reviewers").flush(),
+                PageList::new("pr-reviewers", "Reviewers")
+                    .rows(details.people.iter().map(reviewer_row)),
+            ));
+        }
+        if !details.labels.is_empty() {
+            sections.push(section(
+                GroupLabel::new("Labels").flush(),
                 h_flex()
-                    .id("pr-details-toggle")
+                    .flex_wrap()
                     .gap_1p5()
-                    .py_2()
-                    .cursor_pointer()
-                    .text_role(TextRole::Ui)
-                    .text_color(c.text.muted)
-                    .hover(move |s| s.text_color(c.text.default))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.details_open = !this.details_open;
-                        cx.notify();
-                    }))
-                    .child(
-                        Icon::new(if open {
-                            IconName::ChevronDown
-                        } else {
-                            IconName::ChevronRight
-                        })
-                        .size(IconSize::Small),
-                    )
-                    .child("Details"),
-            )
-            .children(body)
-            .into_any_element()
+                    .children(details.labels.iter().map(label_chip)),
+            ));
+        }
+        if !details.linked.is_empty() {
+            sections.push(self.linked_list(&details.linked, cx));
+        }
+        sections
+    }
+
+    /// The details as one line that opens them.
+    fn collapsed_details(&self, details: &Details, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let summary = details.summary()?;
+        let open = self.details_open;
+        Some(
+            v_flex()
+                .gap_3()
+                .child(
+                    h_flex().child(
+                        ButtonLike::new("pr-details-toggle", format!("Details: {summary}"))
+                            .muted()
+                            .expanded(open)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.details_open = !this.details_open;
+                                cx.notify();
+                            }))
+                            .child(
+                                Icon::new(if open {
+                                    IconName::ChevronDown
+                                } else {
+                                    IconName::ChevronRight
+                                })
+                                .size(IconSize::Small)
+                                .color(TextColor::Muted),
+                            )
+                            .child(summary),
+                    ),
+                )
+                .when(open, |el| el.children(self.details(details, cx)))
+                .into_any_element(),
+        )
     }
 
     fn linked_list(&self, linked: &[Linked], cx: &mut Context<Self>) -> AnyElement {
-        let c = cx.theme().colors.clone();
         let shown = if self.linked_all {
             linked.len()
         } else {
             linked.len().min(VISIBLE_LINKED)
         };
+        let rows = linked.iter().take(shown).map(|item| {
+            let (hub, id) = (self.hub.clone(), item.id.clone());
+            DetailRow::new(format!("pr-linked-{}", item.id), item.title.clone())
+                .truncate()
+                .leading(
+                    Icon::new(IconName::MessageSquare)
+                        .size(IconSize::Medium)
+                        .color(TextColor::Muted),
+                )
+                .map(|row| {
+                    if item.created {
+                        row.trailing(Label::new("created").color(TextColor::Muted))
+                    } else {
+                        row
+                    }
+                })
+                .on_open(format!("Open {}", item.title), move |_, cx| {
+                    hub.update(cx, |hub, cx| hub.open_conversation(id.clone(), cx))
+                })
+        });
         v_flex()
-            .child(
-                div()
-                    .text_color(c.text.muted)
-                    .pb_1p5()
-                    .child("Conversations"),
-            )
-            .child(
-                v_flex()
-                    .rounded(radius::MD)
-                    .border_1()
-                    .border_color(c.border.variant)
-                    .bg(c.surface.card)
-                    .overflow_hidden()
-                    .children(linked.iter().take(shown).enumerate().map(|(ix, item)| {
-                        let (hub, id) = (self.hub.clone(), item.id.clone());
-                        h_flex()
-                            .id(ElementId::Name(format!("pr-linked-{}", item.id).into()))
-                            .gap_2()
-                            .px_3()
-                            .py_1p5()
-                            .cursor_pointer()
-                            .hover(|s| s.bg(c.ghost.hover))
-                            .when(ix > 0, |el| el.border_t_1().border_color(c.border.variant))
-                            .on_click(move |_, _, cx| {
-                                hub.update(cx, |s, cx| s.open_conversation(id.clone(), cx))
-                            })
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .child(item.title.clone()),
-                            )
-                            .when(item.created, |el| {
-                                el.child(Label::new("created").color(TextColor::Muted))
-                            })
-                    })),
-            )
+            .gap_1p5()
+            .child(GroupLabel::new("Nerve conversations").flush())
+            .child(PageList::new("pr-linked", "Nerve conversations").rows(rows))
             .when(linked.len() > VISIBLE_LINKED, |el| {
                 el.child(
-                    Button::new(
-                        "pr-linked-more",
-                        if self.linked_all {
-                            "Show fewer".to_string()
-                        } else {
-                            format!("Show {} more", linked.len() - VISIBLE_LINKED)
-                        },
-                    )
-                    .style(ButtonStyle::Ghost)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.linked_all = !this.linked_all;
-                        cx.notify();
-                    })),
+                    h_flex().child(
+                        Button::new(
+                            "pr-linked-more",
+                            if self.linked_all {
+                                "Show fewer".to_string()
+                            } else {
+                                format!("Show {} more", linked.len() - VISIBLE_LINKED)
+                            },
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.linked_all = !this.linked_all;
+                            cx.notify();
+                        })),
+                    ),
                 )
             })
             .into_any_element()
     }
 }
 
+/// A caption above its content.
+fn section(heading: GroupLabel, content: impl IntoElement) -> AnyElement {
+    v_flex()
+        .gap_1p5()
+        .child(heading)
+        .child(content)
+        .into_any_element()
+}
+
+fn chevron() -> Icon {
+    Icon::new(IconName::ChevronRight)
+        .size(IconSize::Small)
+        .color(TextColor::Muted)
+}
+
+fn reviewer_row(reviewer: &Reviewer) -> DetailRow {
+    let (icon, tone) = match reviewer.state {
+        ReviewerState::Approved => (IconName::Check, TextColor::from(Tone::Success)),
+        ReviewerState::Changes => (IconName::TriangleAlert, Tone::Warning.into()),
+        ReviewerState::Requested => (IconName::Clock, TextColor::Muted),
+        ReviewerState::Commented => (IconName::MessageSquare, TextColor::Muted),
+    };
+    DetailRow::new(
+        format!("pr-reviewer-{}", reviewer.login),
+        reviewer.login.clone(),
+    )
+    .truncate()
+    .leading(Avatar::new(Some(&reviewer.login)))
+    .trailing(
+        h_flex()
+            .gap_1()
+            .child(Icon::new(icon).size(IconSize::Small).color(tone))
+            .child(Label::new(reviewer.state.label()).color(tone)),
+    )
+}
+
+/// A label with its GitHub colour as a dot.
+fn label_chip(label: &GithubPrOverviewLabelsItem) -> AnyElement {
+    let dot = label
+        .color
+        .as_deref()
+        .filter(|c| c.len() == 6)
+        .and_then(|c| u32::from_str_radix(c, 16).ok())
+        .map(|c| gpui::Hsla::from(gpui::rgb(c)));
+    Badge::new(label.name.clone())
+        .map(|badge| match dot {
+            Some(color) => badge.dot(color),
+            None => badge,
+        })
+        .into_any_element()
+}
+
+/// What the sidebar lists under the Status card.
+struct Details {
+    people: Vec<Reviewer>,
+    labels: Vec<GithubPrOverviewLabelsItem>,
+    linked: Vec<Linked>,
+}
+
+impl Details {
+    /// "2 reviewers · 1 label · 1 conversation"; `None` without any.
+    fn summary(&self) -> Option<String> {
+        let parts: Vec<String> = [
+            (self.people.len(), "reviewer"),
+            (self.labels.len(), "label"),
+            (self.linked.len(), "conversation"),
+        ]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, noun)| format!("{count} {noun}{}", if count == 1 { "" } else { "s" }))
+        .collect();
+        (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
+    }
+}
+
 /// A conversation that created or referenced the PR.
-pub(super) struct Linked {
+struct Linked {
     id: String,
     title: String,
     created: bool,

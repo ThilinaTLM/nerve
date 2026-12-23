@@ -8,7 +8,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{GithubPrFile, GithubPrFileStatus};
-use nerve_ui::components::ScrollbarExt;
+use nerve_ui::components::{DiffStat, ScrollbarExt};
 use nerve_ui::prelude::*;
 use nerve_ui::{FileIcon, IconSize};
 
@@ -156,16 +156,7 @@ impl PullRequestPane {
                 h_flex()
                     .flex_none()
                     .gap_1()
-                    .child(
-                        div()
-                            .text_color(c.success.fg)
-                            .child(format!("+{}", file.additions)),
-                    )
-                    .child(
-                        div()
-                            .text_color(c.destructive.fg)
-                            .child(format!("\u{2212}{}", file.deletions)),
-                    )
+                    .child(DiffStat::new(file.additions, file.deletions))
                     .child(
                         div()
                             .w(rems(0.75))

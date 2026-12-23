@@ -51,6 +51,7 @@ pub struct CopyButton {
     id: ElementId,
     text: SharedString,
     label: SharedString,
+    icon: IconName,
     size: ControlSize,
     reveal_group: Option<SharedString>,
     children: Vec<gpui::AnyElement>,
@@ -64,6 +65,7 @@ impl CopyButton {
             id: id.into(),
             text: text.into(),
             label: "Copy".into(),
+            icon: IconName::Copy,
             size: ControlSize::Small,
             reveal_group: None,
             children: Vec::new(),
@@ -72,6 +74,12 @@ impl CopyButton {
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
+        self
+    }
+
+    /// The idle icon, when it says better what is copied (a link).
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = icon;
         self
     }
 
@@ -109,17 +117,13 @@ impl RenderOnce for CopyButton {
             ControlSize::Compact => IconSize::XSmall,
             _ => IconSize::Small,
         };
-        let icon = Icon::new(if copied {
-            IconName::Check
-        } else {
-            IconName::Copy
-        })
-        .size(icon_size)
-        .color(if copied {
-            TextColor::Status(Tone::Success)
-        } else {
-            TextColor::Muted
-        });
+        let icon = Icon::new(if copied { IconName::Check } else { self.icon })
+            .size(icon_size)
+            .color(if copied {
+                TextColor::Status(Tone::Success)
+            } else {
+                TextColor::Muted
+            });
 
         let text = self.text;
         let on_click = move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {

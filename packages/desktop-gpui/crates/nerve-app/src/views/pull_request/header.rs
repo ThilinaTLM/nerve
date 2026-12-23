@@ -1,18 +1,19 @@
-//! The tab's header: title, author and branches, size, and the actions
-//! (check out, merge, ready for review). A port of `PrHeader.svelte` and
+//! The tab's header: the title with its number, then the state, author and
+//! branches beside the actions (check out, merge, ready for review). A port of `PrHeader.svelte` and
 //! `PrActions.svelte`.
 
 use gpui::{
-    AnyElement, App, ClipboardItem, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+    AnyElement, App, Context, HighlightStyle, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, StyledText, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{GithubPr, GithubPrCore};
 use nerve_ui::components::{
-    Button, ButtonStyle, Confirm, ConfirmDialog, IconButton, MenuEntry, SplitButton,
+    Avatar, Badge, Button, ButtonStyle, Confirm, ConfirmDialog, CopyButton, IconButton, MenuEntry,
+    SplitButton,
 };
 use nerve_ui::prelude::*;
 
-use super::{PullRequestPane, avatar};
+use super::PullRequestPane;
 use crate::git_ui::pr_card::state_glyph;
 use crate::git_ui::pr_merge_dialog::PrMergeDialog;
 use crate::github::detail::{date_time, relative_age};
@@ -49,6 +50,7 @@ impl PullRequestPane {
             ),
             (None, None) => (None, "OPEN".into(), false, None, None, None),
         };
+        let known = title.is_some();
         let (icon, tone, label) = state_glyph(&state, is_draft);
         let url = self.url(cx);
         let checked_out = head.as_ref().is_some_and(|head| {
@@ -59,43 +61,38 @@ impl PullRequestPane {
         });
         let (copy_url, open_url) = (url.clone(), url.clone());
         let created = core.map(|c| c.created_at.clone());
+        // One run of text, so that the number wraps with the title.
+        let mut heading = title.unwrap_or_else(|| "Loading pull request".into());
+        let number_at = heading.len();
+        heading.push_str(&format!(" #{number}"));
+        let number_style = HighlightStyle {
+            color: Some(c.text.muted),
+            ..Default::default()
+        };
         let title_row = h_flex()
             .items_start()
             .gap_2()
             .child(
                 div()
-                    .id("pr-state")
-                    .mt_1()
-                    .flex_none()
-                    .role(gpui::Role::Image)
-                    .aria_label(label)
-                    .child(Icon::new(icon).size(IconSize::Large).color(tone)),
-            )
-            .child(
-                div()
+                    .id("pr-title")
+                    .role(gpui::Role::Heading)
+                    .aria_label(heading.clone())
                     .flex_1()
                     .min_w_0()
                     .text_role(TextRole::Heading)
                     .text_color(c.text.default)
-                    .child(title.unwrap_or_else(|| "Loading pull request".into()))
                     .child(
-                        div()
-                            .ml_1()
-                            .text_color(c.text.muted)
-                            .child(format!("#{number}")),
+                        StyledText::new(heading.clone())
+                            .with_highlights([(number_at..heading.len(), number_style)]),
                     ),
             )
             .child(
                 h_flex()
                     .flex_none()
                     .child(
-                        IconButton::new("pr-copy-link", IconName::Link, "Copy link").on_click(
-                            move |_, _, cx| {
-                                if let Some(url) = &copy_url {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
-                                }
-                            },
-                        ),
+                        CopyButton::new("pr-copy-link", copy_url.unwrap_or_default())
+                            .label("Copy link")
+                            .icon(IconName::Link),
                     )
                     .child(
                         IconButton::new(
@@ -116,12 +113,17 @@ impl PullRequestPane {
                     ),
             );
         let meta = h_flex()
-            .min_w_0()
+            .flex_1()
+            // Below this the actions wrap onto their own line.
+            .min_w(rems(22.))
             .gap_1p5()
             .text_role(TextRole::Ui)
             .text_color(c.text.muted)
+            .when(known, |el| {
+                el.child(Badge::new(label).icon(icon).tone(tone))
+            })
             .when_some(author, |el, author| {
-                el.child(avatar(Some(&author), false, cx))
+                el.child(Avatar::new(Some(&author)))
                     .child(div().flex_none().child(author))
                     .child("\u{b7}")
             })
@@ -136,12 +138,18 @@ impl PullRequestPane {
                 )
                 .child("\u{b7}")
             })
-            .when_some(head, |el, head| {
-                el.child(div().min_w_0().truncate().font_mono().child(head))
-            })
-            .child(Icon::new(IconName::ArrowRight).size(IconSize::XSmall))
-            .when_some(base, |el, base| {
-                el.child(div().flex_none().font_mono().child(base))
+            .when_some(head.zip(base), |el, (head, base)| {
+                el.child(
+                    div()
+                        .id("pr-head")
+                        .min_w_0()
+                        .truncate()
+                        .font_mono()
+                        .tooltip(Tooltip::text(head.clone()))
+                        .child(head),
+                )
+                .child(Icon::new(IconName::ArrowRight).size(IconSize::XSmall))
+                .child(div().flex_none().font_mono().child(base))
             })
             .when(checked_out, |el| {
                 el.child(
@@ -151,54 +159,22 @@ impl PullRequestPane {
                         .child(Icon::new(IconName::MonitorCheck).size(IconSize::Small)),
                 )
             });
-        let stats = h_flex()
-            .flex_1()
-            .min_w_0()
-            .gap_2()
-            .text_role(TextRole::Ui)
-            .text_color(c.text.muted)
-            .when_some(core, |el, core| {
-                el.child(format!(
-                    "{} {}",
-                    core.changed_files,
-                    if core.changed_files == 1 {
-                        "file"
-                    } else {
-                        "files"
-                    }
-                ))
-                .child(
-                    div()
-                        .text_color(c.success.fg)
-                        .child(format!("+{}", core.additions)),
-                )
-                .child(
-                    div()
-                        .text_color(c.destructive.fg)
-                        .child(format!("\u{2212}{}", core.deletions)),
-                )
-            });
         v_flex()
             .flex_none()
-            .child(
-                v_flex()
-                    .gap_1()
-                    .px_4()
-                    .pt_3()
-                    .pb_2()
-                    .child(title_row)
-                    .child(meta),
-            )
+            .gap_1p5()
+            .px_4()
+            .pt_3()
+            .pb_2()
+            .border_b_1()
+            .border_color(c.border.variant)
+            .child(title_row)
             .child(
                 h_flex()
                     .flex_wrap()
+                    .min_h(ControlSize::Medium.height())
                     .gap_x_3()
                     .gap_y_2()
-                    .px_4()
-                    .pb_2()
-                    .border_b_1()
-                    .border_color(c.border.variant)
-                    .child(stats)
+                    .child(meta)
                     .when_some(core, |el, core| el.child(self.actions(core, cx))),
             )
             .into_any_element()

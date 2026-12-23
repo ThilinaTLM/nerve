@@ -7,7 +7,7 @@
 //! `pr-store.svelte.ts`, `pr-panel-state.svelte.ts` and `pr-merge.svelte.ts`.
 //!
 //! The pure parts are GPUI-free and unit-tested: [`filters`], [`checks`],
-//! [`merge`], [`detail`], [`overview`] and [`watch`].
+//! [`merge`], [`detail`], [`overview`], [`status`] and [`watch`].
 //!
 //! A failed operation is logged; the daemon reports checkout and merge
 //! failures itself, as activities in the header notifications.
@@ -17,6 +17,7 @@ pub mod detail;
 pub mod filters;
 pub mod merge;
 pub mod overview;
+pub mod status;
 pub mod watch;
 
 use std::collections::{BTreeMap, HashMap, HashSet};

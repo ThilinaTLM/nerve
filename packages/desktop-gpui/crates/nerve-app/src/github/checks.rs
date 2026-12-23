@@ -122,6 +122,12 @@ impl Summary {
         self.counts[group.index()]
     }
 
+    /// The group that says how the whole set stands: the first in
+    /// [`GROUP_ORDER`] with a run, so a failure outranks running checks.
+    pub fn lead(&self) -> Option<Group> {
+        GROUP_ORDER.into_iter().find(|g| self.count(*g) > 0)
+    }
+
     pub fn waiting(&self) -> usize {
         self.count(Group::Running) + self.count(Group::Queued)
     }

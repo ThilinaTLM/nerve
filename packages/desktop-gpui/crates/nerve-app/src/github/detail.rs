@@ -4,7 +4,8 @@
 use chrono::{DateTime, Local, TimeZone};
 use nerve_client::contracts::{
     GithubPrCommit, GithubPrConversation, GithubPrConversationCommentsItem as Comment,
-    GithubPrConversationReviewsItem as Review, GithubPrFileStatus, GithubPrOverview,
+    GithubPrConversationReviewsItem as Review, GithubPrCore, GithubPrFile,
+    GithubPrFileDiffGetParams, GithubPrFileStatus, GithubPrOverview,
 };
 
 pub enum Entry<'a> {
@@ -236,6 +237,28 @@ pub fn file_status_title(status: GithubPrFileStatus) -> &'static str {
         GithubPrFileStatus::Copied => "Copied",
         _ => "Modified",
     }
+}
+
+/// The request for one file's diff at the PR's current commits. Optional
+/// fields are left out when unset: the contract does not accept `null`.
+pub fn file_diff_params(
+    project: &str,
+    repo: &str,
+    number: u64,
+    core: &GithubPrCore,
+    file: &GithubPrFile,
+) -> Option<GithubPrFileDiffGetParams> {
+    Some(GithubPrFileDiffGetParams {
+        project_id: project.to_string(),
+        repo: repo.to_string(),
+        number: number.try_into().ok()?,
+        path: file.path.clone(),
+        previous_path: file.previous_path.clone(),
+        status: serde_json::from_value(serde_json::to_value(file.status).ok()?).ok()?,
+        expected_base_ref_oid: core.base_ref_oid.clone(),
+        expected_head_ref_oid: core.head_ref_oid.clone(),
+        expected_head_repository: core.head_repository.clone(),
+    })
 }
 
 /// `host/owner/repo#number` (lowercased) of a pull request URL: how

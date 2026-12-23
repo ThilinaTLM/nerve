@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Window, div,
+    Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nerve_client::contracts::operations::{
     GithubPrChecksGet, GithubPrCommitsGet, GithubPrConversationGet, GithubPrFileDiffGet,
@@ -27,19 +27,25 @@ use nerve_client::contracts::operations::{
 };
 use nerve_client::contracts::{
     GithubChecksSummary, GithubPrCommitsGetResult, GithubPrConversation, GithubPrCore,
-    GithubPrFileDiff, GithubPrFileDiffGetParams, GithubPrFilesGetResult, GithubPrInitialGetParams,
-    GithubPrOverview, Operation,
+    GithubPrFileDiff, GithubPrFilesGetResult, GithubPrInitialGetParams, GithubPrOverview,
+    Operation,
 };
-use nerve_ui::components::{Button, ButtonStyle, EmptyState};
+use nerve_ui::components::{Button, ButtonStyle, DiffStat, EmptyState, SectionTab, width_probe};
 use nerve_ui::prelude::*;
-use serde_json::json;
 
 use crate::diff_view::{DiffContent, DiffInput, DiffState, DiffView, DiffViewEvent};
+use crate::git_ui::pr_card::run_glyph;
+use crate::github::checks::summarize;
+use crate::github::detail::file_diff_params;
 use crate::github::merge::Method;
 use crate::github::{PrEvent, PrModel};
 use crate::hub::Hub;
 use crate::markdown::MarkdownDoc;
+use crate::model::assign;
 use crate::tabs::PullRequestTab;
+
+/// From this pane width in rem, the Conversation tab has a sidebar.
+const WIDE_PANE: f32 = 50.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PrTab {
@@ -116,7 +122,10 @@ pub struct PullRequestPane {
     refreshing: bool,
     /// Rendered Markdown by entry id (`body` for the description).
     docs: HashMap<String, MarkdownDoc>,
+    /// The narrow layout's collapsed details are open.
     details_open: bool,
+    /// The pane has room for the sidebar, by the width last painted.
+    wide: bool,
     linked_all: bool,
     diff_view: Entity<DiffView>,
     scroll: HashMap<PrTab, ScrollHandle>,
@@ -181,6 +190,7 @@ impl PullRequestPane {
             refreshing: false,
             docs: HashMap::new(),
             details_open: false,
+            wide: true,
             linked_all: false,
             diff_view,
             scroll: HashMap::new(),
@@ -382,18 +392,9 @@ impl PullRequestPane {
         ) else {
             return;
         };
-        let params = json!({
-            "projectId": self.project,
-            "repo": self.tab.repo,
-            "number": self.tab.number,
-            "path": file.path,
-            "previousPath": file.previous_path,
-            "status": file.status,
-            "expectedBaseRefOid": core.base_ref_oid,
-            "expectedHeadRefOid": core.head_ref_oid,
-            "expectedHeadRepository": core.head_repository,
-        });
-        let Ok(params) = serde_json::from_value::<GithubPrFileDiffGetParams>(params) else {
+        let Some(params) =
+            file_diff_params(&self.project, &self.tab.repo, self.tab.number, core, file)
+        else {
             return;
         };
         let generation = self
@@ -539,80 +540,54 @@ impl PullRequestPane {
 
     // ---------- rendering ----------
 
-    fn tab_button(
-        &self,
-        tab: PrTab,
-        label: &str,
-        count: Option<usize>,
-        glyph: Option<AnyElement>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let id = format!("pr-tab-{tab:?}");
-        let text = match count {
-            Some(count) => format!("{label} {count}"),
-            None => label.to_string(),
-        };
-        h_flex()
-            .gap_1()
-            .child(
-                Button::new(SharedString::from(id), text)
-                    .style(ButtonStyle::Ghost)
-                    .selected(self.current == tab)
-                    .on_click(cx.listener(move |this, _, _, cx| this.select_tab(tab, cx))),
-            )
-            .children(glyph)
-            .into_any_element()
+    fn tab(&self, tab: PrTab, label: &'static str, cx: &mut Context<Self>) -> SectionTab {
+        SectionTab::new(SharedString::from(format!("pr-tab-{tab:?}")), label)
+            .selected(self.current == tab)
+            .on_click(cx.listener(move |this, _, _, cx| this.select_tab(tab, cx)))
     }
 
     fn tabs_strip(&self, cx: &mut Context<Self>) -> AnyElement {
-        let conversation = self
+        let comments = self
             .conversation
             .data
             .as_ref()
-            .map(|c| c.comments.len() + c.reviews.len());
-        let commits = self.commits.data.as_ref().map(|c| c.commits.len());
-        let checks = self.checks_data(cx);
-        let summary = checks
-            .as_ref()
-            .map(|c| crate::github::checks::summarize(&c.runs));
-        let glyph = summary.as_ref().and_then(|s| {
-            if s.waiting() > 0 {
-                Some(
-                    Spinner::new()
-                        .size(IconSize::XSmall)
-                        .color(Tone::Warning)
-                        .into_any_element(),
-                )
-            } else if s.count(crate::github::checks::Group::Failed) > 0 {
-                Some(
-                    Icon::new(IconName::CircleX)
-                        .size(IconSize::XSmall)
-                        .color(Tone::Destructive)
-                        .into_any_element(),
-                )
-            } else {
-                None
-            }
-        });
-        let files = self.core.data.as_ref().map(|c| c.changed_files as usize);
+            .map_or(0, |c| c.comments.len() + c.reviews.len());
+        let commits = self.commits.data.as_ref().map_or(0, |c| c.commits.len());
+        let checks = self.checks_data(cx).map(|c| summarize(&c.runs));
+        let core = self.core.data.as_ref();
         let c = cx.theme().colors.clone();
         h_flex()
+            .id("pr-tabs")
+            .role(gpui::Role::TabList)
+            .aria_label("Pull request sections")
             .flex_none()
+            .flex_wrap()
             .gap_1()
-            .px_3()
+            .px_2()
             .py_1()
             .border_b_1()
             .border_color(c.border.variant)
-            .child(self.tab_button(PrTab::Conversation, "Conversation", conversation, None, cx))
-            .child(self.tab_button(PrTab::Commits, "Commits", commits, None, cx))
-            .child(self.tab_button(
-                PrTab::Checks,
-                "Checks",
-                checks.as_ref().map(|c| c.total as usize),
-                glyph,
-                cx,
-            ))
-            .child(self.tab_button(PrTab::Files, "Files changed", files, None, cx))
+            .child(
+                self.tab(PrTab::Conversation, "Conversation", cx)
+                    .count(comments),
+            )
+            .child(self.tab(PrTab::Commits, "Commits", cx).count(commits))
+            .child(
+                self.tab(PrTab::Checks, "Checks", cx)
+                    .count(checks.as_ref().map_or(0, |c| c.total))
+                    .map(|tab| match checks.as_ref().and_then(|c| c.lead()) {
+                        Some(group) => tab.mark(group.label(), run_glyph(group, IconSize::XSmall)),
+                        None => tab,
+                    }),
+            )
+            .child(
+                self.tab(PrTab::Files, "Files changed", cx)
+                    .count(core.map_or(0, |c| c.changed_files as usize))
+                    .map(|tab| match core {
+                        Some(core) => tab.trailing(DiffStat::new(core.additions, core.deletions)),
+                        None => tab,
+                    }),
+            )
             .into_any_element()
     }
 
@@ -677,13 +652,23 @@ impl Render for PullRequestPane {
             .read(cx)
             .pr(&self.tab.repo, self.tab.number)
             .cloned();
+        let pane = cx.entity().downgrade();
         let root = v_flex()
             .id("pull-request-pane")
             .key_context("PullRequestPane")
             .track_focus(&self.focus)
+            .relative()
             .size_full()
             .min_w_0()
-            .bg(c.surface.editor);
+            .bg(c.surface.editor)
+            .child(width_probe(move |width, window, cx| {
+                let wide = width >= window.rem_size() * WIDE_PANE;
+                let _ = pane.update(cx, |this, cx| {
+                    if assign(&mut this.wide, wide) {
+                        cx.notify();
+                    }
+                });
+            }));
         if self.core.data.is_none() {
             if self.core.failed && !self.core.loading {
                 return root
@@ -754,33 +739,4 @@ fn diff_input(diff: &GithubPrFileDiff) -> DiffInput {
         content,
         empty: "The file metadata changed without a text difference.".into(),
     }
-}
-
-/// A letter avatar, as the web's `PrAvatar`.
-pub(crate) fn avatar(name: Option<&str>, large: bool, cx: &App) -> AnyElement {
-    let c = &cx.theme().colors;
-    let letter: String = name
-        .and_then(|n| n.chars().next())
-        .map_or("?".into(), |ch| ch.to_uppercase().collect());
-    let size = if large {
-        gpui::rems(1.5)
-    } else {
-        gpui::rems(1.)
-    };
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(size)
-        .rounded_full()
-        .bg(c.element.background)
-        .text_color(c.text.muted)
-        .text_role(if large {
-            TextRole::Ui
-        } else {
-            TextRole::Caption
-        })
-        .child(letter)
-        .into_any_element()
 }

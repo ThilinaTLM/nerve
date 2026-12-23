@@ -4,11 +4,11 @@ use gpui::{
     AnyElement, Context, ElementId, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rems,
 };
-use nerve_ui::components::ScrollbarExt;
+use nerve_ui::components::{Avatar, DiffStat, ScrollbarExt};
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
-use super::{PrTab, PullRequestPane, avatar};
+use super::{PrTab, PullRequestPane};
 use crate::github::detail::{commits_by_day, date_time, relative_age};
 use crate::relative_time::now_ms;
 
@@ -79,7 +79,7 @@ impl PullRequestPane {
                                                                 h_flex()
                                                                     .gap_1p5()
                                                                     .text_color(c.text.muted)
-                                                                    .child(avatar(author.as_deref(), false, cx))
+                                                                    .child(Avatar::new(author.as_deref()))
                                                                     .child(
                                                                         author
                                                                             .clone()
@@ -104,21 +104,7 @@ impl PullRequestPane {
                                                     .when_some(
                                                         commit.additions.zip(commit.deletions),
                                                         |el, (add, del)| {
-                                                            el.child(
-                                                                h_flex()
-                                                                    .flex_none()
-                                                                    .gap_1p5()
-                                                                    .child(
-                                                                        div()
-                                                                            .text_color(c.success.fg)
-                                                                            .child(format!("+{add}")),
-                                                                    )
-                                                                    .child(
-                                                                        div()
-                                                                            .text_color(c.destructive.fg)
-                                                                            .child(format!("\u{2212}{del}")),
-                                                                    ),
-                                                            )
+                                                            el.child(DiffStat::new(add, del))
                                                         },
                                                     )
                                                     .child(Badge::new(commit.abbrev.clone()).mono(true))
