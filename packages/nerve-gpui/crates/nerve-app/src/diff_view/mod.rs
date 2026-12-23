@@ -313,7 +313,7 @@ impl DiffView {
         cx.notify();
     }
 
-    /// Parses both texts once, off the UI thread, then repaints with colours.
+    /// Parses both texts once, in the background, then repaints with colours.
     fn highlight(
         &mut self,
         lang: Option<&'static str>,
@@ -326,13 +326,10 @@ impl DiffView {
             return;
         };
         self.highlight_task = Some(cx.spawn(async move |this, cx| {
-            let executor = cx.background_executor().clone();
-            let spans = cx
-                .background_spawn(async move {
-                    let parse = async |text: String| spans_of(lang, &text, &executor).await;
-                    [parse(original).await, parse(modified).await]
-                })
-                .await;
+            let spans = [
+                spans_of(lang, original, cx).await,
+                spans_of(lang, modified, cx).await,
+            ];
             let _ = this.update(cx, |this, cx| {
                 if let Shown::Diff(loaded) = &mut this.shown {
                     loaded.spans = spans;

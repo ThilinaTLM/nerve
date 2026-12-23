@@ -28,6 +28,8 @@ mod web;
 use native as platform;
 #[cfg(target_family = "wasm")]
 use web as platform;
+#[cfg(target_family = "wasm")]
+pub use web::sleep;
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);

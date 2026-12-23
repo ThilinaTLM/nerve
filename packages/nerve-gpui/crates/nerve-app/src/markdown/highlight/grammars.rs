@@ -241,10 +241,23 @@ fn build(lang: Lang) -> Option<HighlightConfiguration> {
     Some(config)
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn config(lang: Lang) -> Option<&'static HighlightConfiguration> {
     static CONFIGS: [OnceLock<Option<HighlightConfiguration>>; LANGS.len()] =
         [const { OnceLock::new() }; LANGS.len()];
     CONFIGS[lang.index()].get_or_init(|| build(lang)).as_ref()
+}
+
+/// Grammars cannot be shared between threads in a browser build, which has one.
+#[cfg(target_family = "wasm")]
+fn config(lang: Lang) -> Option<&'static HighlightConfiguration> {
+    thread_local! {
+        static CONFIGS: [OnceLock<Option<&'static HighlightConfiguration>>; LANGS.len()] =
+            const { [const { OnceLock::new() }; LANGS.len()] };
+    }
+    CONFIGS.with(|configs| {
+        *configs[lang.index()].get_or_init(|| build(lang).map(|c| &*Box::leak(Box::new(c))))
+    })
 }
 
 pub(super) fn compute(lang: Lang, code: &str) -> Option<SyntaxSpans> {

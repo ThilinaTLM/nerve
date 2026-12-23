@@ -22,6 +22,8 @@ mod version;
 #[cfg(target_family = "wasm")]
 mod web;
 
+#[cfg(target_family = "wasm")]
+pub use connection::sleep;
 pub use connection::{Channel, Client, ClientError, ClientEvent, StreamCursor, StreamEvent};
 pub use credentials::encrypt_secret;
 #[cfg(not(target_family = "wasm"))]

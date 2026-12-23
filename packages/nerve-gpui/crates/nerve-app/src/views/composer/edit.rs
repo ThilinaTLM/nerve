@@ -85,7 +85,7 @@ impl Composer {
     }
 
     /// Puts the saved draft of the current target back in the editor.
-    fn restore_draft(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn restore_draft(&mut self, cx: &mut Context<Self>) {
         let text = self
             .target
             .as_ref()

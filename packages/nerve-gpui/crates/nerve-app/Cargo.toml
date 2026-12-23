@@ -53,13 +53,9 @@ similar = "2.7.0"
 # The window icon (decoded once; gpui already builds `image`).
 image = { version = "0.25", default-features = false, features = ["png"] }
 qrcode = { version = "0.14", default-features = false }
-
-# What a browser cannot build or run; `src/unavailable/` stands in there.
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
-gpui_platform.workspace = true
-cpal = "0.18.2"
 # Syntax highlighting (one `tree-sitter` for all grammars; they only share
-# `tree-sitter-language`).
+# `tree-sitter-language`). C, which a browser build compiles with clang through
+# `wasm-cc/`.
 tree-sitter = "0.27"
 tree-sitter-highlight = "0.27"
 tree-sitter-bash = "0.25"
@@ -76,6 +72,11 @@ tree-sitter-toml-ng = "0.7"
 tree-sitter-typescript = "0.23"
 tree-sitter-xml = "0.7"
 tree-sitter-yaml = "0.7"
+
+# What a browser cannot build or run; `src/unavailable/` stands in there.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+gpui_platform.workspace = true
+cpal = "0.18.2"
 # PDF rendering (pure Rust, CPU) and the system font lookup for the fonts a PDF
 # does not embed (CJK).
 hayro = "=0.10.0"
@@ -102,10 +103,16 @@ getrandom = "0.3"
 [target.'cfg(target_family = "wasm")'.dependencies]
 gpui_platform = { version = "=0.3.0", default-features = false }
 gpui_platform_web = { version = "=0.3.0", default-features = false }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
+  "Document",
+  "Event",
+  "EventTarget",
   "Location",
   "Navigator",
   "Storage",
+  "StorageEvent",
   "Window",
 ] }
 

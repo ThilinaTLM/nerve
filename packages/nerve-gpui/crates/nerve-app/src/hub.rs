@@ -328,7 +328,7 @@ impl Hub {
             commands: cx.new(|_| BackgroundCommands::default()),
             pending_close_focus: None,
             file_readout: cx.new(|_| None),
-            pending_tabs: LocalStorage::get(cx, TABS_KEY),
+            pending_tabs: LocalStorage::get_own(cx, TABS_KEY),
             conversations: Vec::new(),
             send_state,
             workbench,
@@ -801,17 +801,19 @@ impl Hub {
     /// Saves the tab sessions, once the persisted ones have been restored.
     fn persist_tabs(&self, cx: &mut gpui::App) {
         if self.pending_tabs.is_none() {
-            LocalStorage::set(cx, TABS_KEY, &self.tabs(cx).snapshot());
+            LocalStorage::set_own(cx, TABS_KEY, &self.tabs(cx).snapshot());
+            LocalStorage::set_open_drafts(cx, self.tabs(cx).draft_ids());
         }
     }
 
     /// Brings back the persisted tab sessions, minus projects, conversations
-    /// and drafts that no longer exist.
+    /// and drafts that no longer exist, and drafts another browser tab has open.
     fn restore_tabs(&mut self, cx: &mut Context<Self>) {
         let Some(saved) = self.pending_tabs.take() else {
             return;
         };
         let drafts = crate::composer::drafts::all(cx);
+        let elsewhere = LocalStorage::drafts_open_elsewhere(cx);
         let index = self.index.read(cx);
         let projects: HashSet<String> = index.projects().iter().map(|p| p.id.clone()).collect();
         let conversations: HashSet<(String, String)> = index
@@ -823,9 +825,10 @@ impl Hub {
                 saved,
                 |p| projects.contains(p),
                 |p, id| conversations.contains(&(p.to_string(), id.to_string())),
-                |id| drafts.contains_key(&format!("draft:{id}")),
+                |id| drafts.contains_key(&format!("draft:{id}")) && !elsewhere.contains(id),
             )
         });
+        LocalStorage::set_open_drafts(cx, self.tabs(cx).draft_ids());
         self.show_session(cx);
     }
 
@@ -871,8 +874,9 @@ impl Hub {
             return;
         };
         let saved = crate::composer::drafts::all(cx);
+        let elsewhere = LocalStorage::drafts_open_elsewhere(cx);
         let restored = crate::composer::drafts::restorable(&saved, &project_id, |id| {
-            self.tabs(cx).draft(id).is_some()
+            self.tabs(cx).draft(id).is_some() || elsewhere.contains(id)
         });
         let has_text = restored.is_some();
         self.update_tabs(cx, |tabs| tabs.select_project(&project_id));

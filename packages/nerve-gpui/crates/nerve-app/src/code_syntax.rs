@@ -3,7 +3,8 @@
 //! at 8,000 characters). It shares that module's grammars, highlight queries
 //! and capture-to-role table, so colors match transcript code blocks.
 //!
-//! Small documents parse on the spot; large ones parse on a thread while the
+//! Small documents parse on the spot; large ones parse on a thread (in a
+//! browser, which has none here, in short slices between frames) while the
 //! editor shows plain text, then repaint. Edits reparse incrementally from
 //! the previous tree. Highlights are queried per visible range, and fold
 //! ranges come from the tree's multi-line block nodes.
@@ -11,9 +12,15 @@
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use gpui::{AppContext as _, AsyncApp};
 use nerve_ui::code_editor::{CodeSyntax, Rope, SyntaxFactory, TextEdit, row_of};
 use nerve_ui::components::{SyntaxRole, SyntaxSpans};
+#[cfg(target_family = "wasm")]
+use std::ops::ControlFlow;
+#[cfg(target_family = "wasm")]
+use tree_sitter::ParseState;
 use tree_sitter::{
     InputEdit, Language, Node, ParseOptions, Parser, Point, Query, QueryCursor, StreamingIterator,
     Tree,
@@ -22,27 +29,33 @@ use tree_sitter::{
 use crate::markdown::highlight::{capture_role, grammar};
 
 /// Documents up to this size parse synchronously.
-const SYNC_PARSE_BYTES: usize = 256 * 1024;
+const SYNC_PARSE_BYTES: usize = if cfg!(target_family = "wasm") {
+    32 * 1024
+} else {
+    256 * 1024
+};
 
 /// The factory the editor takes: a highlighter per language name.
 pub fn factory() -> SyntaxFactory {
     std::rc::Rc::new(|name| TreeSitterSyntax::new(name).map(|s| Box::new(s) as Box<dyn CodeSyntax>))
 }
 
-/// The syntax spans of `text`, waiting for a background parse to finish.
-pub async fn spans_of(
-    lang: &str,
-    text: &str,
-    executor: &gpui::BackgroundExecutor,
-) -> Option<SyntaxSpans> {
-    let mut syntax = TreeSitterSyntax::new(lang)?;
-    let rope = Rope::from(text);
-    syntax.reset(&rope);
-    let busy = syntax.busy();
-    while busy.load(Ordering::Acquire) {
-        executor.timer(std::time::Duration::from_millis(10)).await;
-    }
-    Some(syntax.runs(0..text.len()).into())
+/// The syntax spans of `text`, computed off the UI thread, or between frames
+/// in a browser.
+pub async fn spans_of(lang: &'static str, text: String, cx: &AsyncApp) -> Option<SyntaxSpans> {
+    let executor = cx.background_executor().clone();
+    let spans = async move {
+        let mut syntax = TreeSitterSyntax::new(lang)?;
+        syntax.reset(&Rope::from(text.as_str()));
+        let busy = syntax.busy();
+        while busy.load(Ordering::Acquire) {
+            executor.timer(Duration::from_millis(10)).await;
+        }
+        Some(syntax.runs(0..text.len()).into())
+    };
+    #[cfg(not(target_family = "wasm"))]
+    let spans = cx.background_spawn(spans);
+    spans.await
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,6 +119,50 @@ impl TreeSitterSyntax {
         })
     }
 
+    #[cfg(target_family = "wasm")]
+    fn parse_in_background(&self) {
+        /// Leaves room for a frame at 60 Hz.
+        const SLICE: Duration = Duration::from_millis(8);
+        let mut parser = Parser::new();
+        if parser.set_language(&self.language).is_err() {
+            return;
+        }
+        self.busy.store(true, Ordering::Release);
+        let shared = Arc::downgrade(&self.shared);
+        let busy = self.busy.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let mut parsing = None;
+            // Ends early when the document is closed.
+            while let Some(shared) = shared.upgrade() {
+                let (generation, text) = {
+                    let shared = shared.lock().unwrap();
+                    (shared.generation, shared.latest.clone())
+                };
+                // Without a reset, the parser goes on where it stopped.
+                if parsing.replace(generation) != Some(generation) {
+                    parser.reset();
+                }
+                let start = web_time::Instant::now();
+                let mut progress = |_: &ParseState| {
+                    if start.elapsed() < SLICE {
+                        ControlFlow::Continue(())
+                    } else {
+                        ControlFlow::Break(())
+                    }
+                };
+                let options = ParseOptions::new().progress_callback(&mut progress);
+                if let Some(tree) = parse(&mut parser, &text, None, Some(options)) {
+                    shared.lock().unwrap().tree = Some(tree);
+                    break;
+                }
+                drop(shared);
+                nerve_client::sleep(Duration::from_millis(1)).await;
+            }
+            busy.store(false, Ordering::Release);
+        });
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     fn parse_in_background(&self) {
         self.busy.store(true, Ordering::Release);
         let shared = self.shared.clone();
@@ -122,7 +179,7 @@ impl TreeSitterSyntax {
                     let shared = shared.lock().unwrap();
                     (shared.generation, shared.latest.clone())
                 };
-                let tree = parse(&mut parser, &text, None);
+                let tree = parse(&mut parser, &text, None, None);
                 let mut shared = shared.lock().unwrap();
                 if shared.generation == generation {
                     shared.tree = tree;
@@ -138,7 +195,12 @@ impl TreeSitterSyntax {
     }
 }
 
-fn parse(parser: &mut Parser, text: &Rope, old: Option<&Tree>) -> Option<Tree> {
+fn parse(
+    parser: &mut Parser,
+    text: &Rope,
+    old: Option<&Tree>,
+    options: Option<ParseOptions>,
+) -> Option<Tree> {
     let len = text.len();
     let mut read = |byte: usize, _: Point| -> &str {
         if byte >= len {
@@ -148,7 +210,7 @@ fn parse(parser: &mut Parser, text: &Rope, old: Option<&Tree>) -> Option<Tree> {
             &chunk[byte - start..]
         }
     };
-    parser.parse_with_options(&mut read, old, None::<ParseOptions>)
+    parser.parse_with_options(&mut read, old, options)
 }
 
 impl CodeSyntax for TreeSitterSyntax {
@@ -165,7 +227,7 @@ impl CodeSyntax for TreeSitterSyntax {
         } else if text.len() > SYNC_PARSE_BYTES {
             self.parse_in_background();
         } else {
-            let tree = parse(&mut self.parser, text, None);
+            let tree = parse(&mut self.parser, text, None, None);
             self.shared.lock().unwrap().tree = tree;
         }
     }
@@ -192,7 +254,7 @@ impl CodeSyntax for TreeSitterSyntax {
             old_end_position: point(edit.old_end),
             new_end_position: point(edit.new_end),
         });
-        shared.tree = parse(&mut self.parser, text, Some(&tree));
+        shared.tree = parse(&mut self.parser, text, Some(&tree), None);
     }
 
     fn busy(&self) -> Arc<AtomicBool> {
@@ -347,17 +409,23 @@ fn is_fold_kind(kind: &str) -> bool {
 /// captures overlap, the one from the later query pattern wins (as in
 /// `tree-sitter-highlight`), then the narrower one. Plain text has no run.
 fn flatten(
-    found: Vec<(usize, usize, usize, Option<SyntaxRole>)>,
+    mut found: Vec<(usize, usize, usize, Option<SyntaxRole>)>,
 ) -> Vec<(Range<usize>, SyntaxRole)> {
     let mut cuts: Vec<usize> = found.iter().flat_map(|c| [c.0, c.1]).collect();
     cuts.sort_unstable();
     cuts.dedup();
+    found.sort_by_key(|c| c.0);
+    let mut upcoming = found.into_iter().peekable();
+    let mut open: Vec<(usize, usize, usize, Option<SyntaxRole>)> = Vec::new();
     let mut runs: Vec<(Range<usize>, SyntaxRole)> = Vec::new();
     for pair in cuts.windows(2) {
         let (s, e) = (pair[0], pair[1]);
-        let winner = found
+        open.retain(|c| c.1 > s);
+        while let Some(capture) = upcoming.next_if(|c| c.0 <= s) {
+            open.push(capture);
+        }
+        let winner = open
             .iter()
-            .filter(|c| c.0 <= s && e <= c.1)
             .max_by_key(|c| (c.2, std::cmp::Reverse(c.1 - c.0)));
         let Some((_, _, _, Some(role))) = winner else {
             continue;

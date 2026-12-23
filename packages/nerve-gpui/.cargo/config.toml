@@ -1,0 +1,4 @@
+# The tree-sitter grammars are C. Browsers have no C library, so these builds
+# compile them through a wrapper that brings the few headers they need.
+[env]
+CC_wasm32_unknown_unknown = { value = "wasm-cc/clang", relative = true }

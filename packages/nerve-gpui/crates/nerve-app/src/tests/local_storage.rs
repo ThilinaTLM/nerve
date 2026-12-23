@@ -1,5 +1,4 @@
-use super::file::write_atomic;
-use super::*;
+use super::file::{parse, write_atomic};
 
 #[test]
 fn unreadable_storage_starts_empty() {

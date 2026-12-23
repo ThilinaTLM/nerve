@@ -14,11 +14,9 @@ use std::sync::{Mutex, OnceLock};
 use gpui::{App, AppContext as _};
 use nerve_ui::components::SyntaxSpans;
 
-#[cfg_attr(target_family = "wasm", path = "../unavailable/grammars.rs")]
 mod grammars;
 
 use grammars::compute;
-#[cfg(not(target_family = "wasm"))]
 pub use grammars::{capture_role, grammar};
 
 /// Same limits as `highlight-policy.ts`.

@@ -63,7 +63,8 @@ impl Drop for Timer {
     }
 }
 
-pub(super) async fn sleep(duration: Duration) {
+/// Waits with the page's own timer.
+pub async fn sleep(duration: Duration) {
     let Ok(window) = window() else { return };
     let (done, wait) = oneshot::channel::<()>();
     let wake = Closure::once(move || {

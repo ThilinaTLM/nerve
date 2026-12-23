@@ -9,7 +9,7 @@ use gpui::App;
 use serde::{Deserialize, Serialize};
 
 use super::state::Target;
-use crate::local_storage::LocalStorage;
+use crate::local_storage::{ChangedElsewhere, LocalStorage};
 
 /// The drafts' key in [`LocalStorage`].
 const STORAGE_KEY: &str = "composer.drafts";
@@ -92,6 +92,12 @@ pub fn save(target: &Target, text: &str, cx: &mut App) {
         chrono::Utc::now().timestamp_millis(),
     );
     LocalStorage::set(cx, STORAGE_KEY, &drafts);
+}
+
+/// Whether another browser tab just changed the draft of `target`.
+pub fn changed_elsewhere(target: &Target, cx: &App) -> bool {
+    cx.try_global::<ChangedElsewhere>()
+        .is_some_and(|c| c.key == STORAGE_KEY && c.entries.contains(&key(target)))
 }
 
 /// Moves `from`'s text to `to` (a draft that became a conversation).

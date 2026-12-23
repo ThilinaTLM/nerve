@@ -2,7 +2,10 @@
 //! (`NERVE_GPUI_STORAGE` overrides the path), so dev slots and the real home
 //! keep separate state, as Electron's per-profile `localStorage` does.
 
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
 
 pub struct Store(PathBuf);
 
@@ -11,12 +14,42 @@ impl Store {
         Self(storage_path(home))
     }
 
-    pub fn read(&self) -> Option<Vec<u8>> {
-        std::fs::read(&self.0).ok()
+    pub fn read(&mut self) -> Map<String, Value> {
+        std::fs::read(&self.0).map_or_else(|_| Map::new(), |bytes| parse(&bytes))
     }
 
-    pub fn write(&self, bytes: &[u8]) -> Result<(), String> {
-        write_atomic(&self.0, bytes).map_err(|e| format!("{}: {e}", self.0.display()))
+    pub fn write(
+        &mut self,
+        values: &mut Map<String, Value>,
+        _changed: &BTreeSet<String>,
+    ) -> Result<(), String> {
+        let bytes = serde_json::to_vec_pretty(values).map_err(|e| e.to_string())?;
+        write_atomic(&self.0, &bytes).map_err(|e| format!("{}: {e}", self.0.display()))
+    }
+
+    // One app uses the file, so nothing below is shared with another.
+
+    pub fn read_own(&self, _key: &str) -> Option<Value> {
+        None
+    }
+
+    pub fn write_own(&self, _key: &str, _value: &Value) {}
+
+    pub fn set_open_drafts(&self, _drafts: Vec<String>) {}
+
+    pub fn drafts_open_elsewhere(&self) -> HashSet<String> {
+        HashSet::new()
+    }
+}
+
+/// The stored object, or an empty one when the file is unreadable.
+pub(super) fn parse(bytes: &[u8]) -> Map<String, Value> {
+    match serde_json::from_slice::<Value>(bytes) {
+        Ok(Value::Object(values)) => values,
+        Ok(_) | Err(_) => {
+            log::warn!("local storage is not a JSON object; starting empty");
+            Map::new()
+        }
     }
 }
 

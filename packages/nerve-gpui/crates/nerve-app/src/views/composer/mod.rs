@@ -36,6 +36,7 @@ use crate::composer::completion::{SlashCommand, parse_slash, slash_rows};
 use crate::composer::drafts;
 use crate::composer::state::{ComposerState, ComposerStateEvent, Target};
 use crate::hub::{Hub, HubEvent};
+use crate::local_storage::ChangedElsewhere;
 use crate::model::assign;
 use crate::project_index::ConversationsChanged;
 use crate::tabs::{PreviewSection, TabKey};
@@ -163,6 +164,14 @@ impl Composer {
                 this.state.update(cx, |s, cx| s.invalidate_suggestions(cx))
             }),
             cx.observe(&hub.read(cx).send_state.clone(), |_, _, cx| cx.notify()),
+            // The same draft edited or sent in another browser tab.
+            cx.observe_global::<ChangedElsewhere>(|this, cx| {
+                let changed =
+                    (this.target.as_ref()).is_some_and(|t| drafts::changed_elsewhere(t, cx));
+                if changed && this.edit.is_none() {
+                    this.restore_draft(cx);
+                }
+            }),
             cx.subscribe(&hub, |this, _, event, cx| {
                 // A draft's first message went out; its text is spent.
                 if let HubEvent::DraftSent { conversation_id } = event

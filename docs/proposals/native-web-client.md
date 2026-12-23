@@ -39,7 +39,7 @@ An experiment outside the repository built `nerve-ui` with the tree preview (`ne
 | `nerve-client/http.rs`                                  | Blocking `ureq` calls, made from background tasks in about 40 places in `nerve-app`.                                                                                    |
 | `nerve-client/discovery.rs`                             | The address and token come from files in the Nerve home.                                                                                                                |
 | `nerve-client/{daemon,supervisor}.rs`                   | Start and watch a daemon process. Desktop only by nature.                                                                                                               |
-| `code_syntax.rs`                                        | The tree-sitter grammars are C and need a libc for wasm (`stdlib.h` not found). Parsing also starts threads.                                                            |
+| `code_syntax.rs`                                        | The tree-sitter grammars are C, and browsers have no C library. Solved by a clang wrapper with the few headers they need (`wasm-cc/`). Parsing also started threads.    |
 | `media/`, `voice.rs`, `attention/sounds.rs`             | ffmpeg processes, `cpal`/`rodio`, threads, a loopback relay.                                                                                                            |
 | `pdf/hayro_engine.rs`                                   | Worker threads.                                                                                                                                                         |
 | `local_storage.rs`, `files/local.rs`, `files/import.rs` | The local file system.                                                                                                                                                  |
@@ -87,8 +87,8 @@ The binary keeps the name `nerve-gpui`, so packaging, the launcher and the `gpui
 | Service                     | Desktop                     | Web, first version                        |
 | --------------------------- | --------------------------- | ----------------------------------------- |
 | Client transport            | Tokio WebSocket, `ureq`     | Browser `WebSocket`, `fetch`              |
-| Local storage               | JSON file in the Nerve home | `localStorage`                            |
-| Syntax highlighting         | tree-sitter                 | None: plain text                          |
+| Local storage               | JSON file in the Nerve home | `localStorage`, shared by all tabs        |
+| Syntax highlighting         | tree-sitter                 | tree-sitter, in slices between frames     |
 | Audio, video, voice, sounds | As today                    | Unavailable                               |
 | PDF                         | `hayro` on threads          | Unavailable                               |
 | System notifications        | As today                    | Unavailable                               |
@@ -135,7 +135,7 @@ Each milestone ends with a working desktop app and can be merged alone.
 3. **First web version.** `nerve-web`, the dev script, then list, read, stream and send. Measure (see Acceptance) and decide whether to go on.
 4. **Ship it as a preview.** Access from other devices (see above) and `@nervekit/web` in the release workflow. Done, not released yet.
 5. **Rename the package** to `packages/nerve-gpui`. Done.
-6. **Fill in features**, each on its own: syntax highlighting, files and diffs, settings, PDF, audio and video, voice, notifications.
+6. **Fill in features**, each on its own: files and diffs, settings, PDF, audio and video, voice, notifications.
 
 ## Acceptance
 
@@ -158,16 +158,11 @@ Decided 2026-12-23: the Svelte app and the Electron app stay until the GPUI clie
 
 **Before Svelte is removed**
 
-- Opening a project from a browser, with a picker for the server's folders.
-- HTTPS and access from other devices, with pairing links and the Tailscale tunnel leading to the web client.
-- The storage upgrade report, and recovery from a failed upgrade.
-- Syntax highlighting on the web.
-- Draft saving that is safe with several tabs open.
 - The desktop client run on real macOS and Windows machines.
 
 **Later:** a phone layout, Scratch Notes, push notifications, search in files, go to file, conversation history, application logs, compaction settings, and PDF, audio, video and dictation on the web.
 
-**Dropped:** extension UI and themes, Discover and the guided tour, HTML preview, installing the web app and its offline mode, and passkeys. Nerve is meant for this machine, a trusted network or Tailscale, where pairing codes are enough.
+**Dropped:** extension UI and themes, Discover and the guided tour, HTML preview, the web app's offline mode, and passkeys. Nerve is meant for this machine, a trusted network or Tailscale, where pairing codes are enough.
 
 **Unsolved:** accessibility. GPUI draws to a canvas: in the experiment the browser's accessibility tree held one canvas and one text box. Screen readers, find in page and browser translation do not work. Fixing this probably depends on GPUI.
 

@@ -15,7 +15,6 @@ mod audio;
 mod backend;
 mod background_commands;
 mod capabilities;
-#[cfg_attr(target_family = "wasm", path = "unavailable/code_syntax.rs")]
 mod code_syntax;
 mod command_output;
 mod composer;

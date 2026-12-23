@@ -703,6 +703,18 @@ impl Tabs {
         self.sessions.values().find_map(|s| s.draft(id))
     }
 
+    /// The drafts open in any project.
+    pub fn draft_ids(&self) -> Vec<String> {
+        self.sessions
+            .values()
+            .flat_map(|s| &s.items)
+            .filter_map(|t| match t {
+                Tab::Draft(d) => Some(d.id.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn draft_mut(&mut self, id: &str) -> Option<&mut DraftTab> {
         self.sessions
             .values_mut()
