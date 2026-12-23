@@ -27,7 +27,7 @@ use nerve_ui::components::{PickerEvent, PickerItem, PickerMode, PickerSection};
 use nerve_ui::prelude::*;
 
 use super::branch_dialog::{BranchDialog, DialogView};
-use super::branch_model::{BranchRow, PrHeads, group_branches, split_branch_name};
+use super::branch_model::{BranchRow, PrHeads, group_branches};
 use super::branches::{Branches, BranchesEvent};
 use crate::hub::Hub;
 use crate::relative_time::now_ms;
@@ -328,23 +328,14 @@ impl Render for BranchPicker {
         );
         let enabled = self.enabled.get();
         let label = match &current {
-            Some(name) => {
-                // Trimmed in the middle only: the start may shrink, the end stays.
-                let (head, tail) = split_branch_name(name);
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .min_w(rems(2.5))
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .overflow_hidden()
-                            .child(head),
-                    )
-                    .child(div().flex_none().whitespace_nowrap().child(tail))
-                    .into_any_element()
-            }
+            Some(name) => div()
+                .flex_1()
+                .min_w_0()
+                .whitespace_nowrap()
+                .text_ellipsis_middle()
+                .overflow_hidden()
+                .child(name.to_string())
+                .into_any_element(),
             None => div()
                 .flex_1()
                 .min_w_0()

@@ -16,7 +16,6 @@ use super::repos::{
     sync_state,
 };
 use super::*;
-use crate::git_ui::branch_model::split_branch_name;
 
 /// The row height, in rems.
 pub(super) const ROW_REMS: f32 = 1.5;
@@ -189,23 +188,18 @@ fn branch_name(
             .child("detached")
             .tooltip(Tooltip::text(repo.abs_dir.clone()))
             .into_any_element(),
-        Some(name) => {
-            let (head, tail) = split_branch_name(name);
-            h_flex()
-                .id(SharedString::from(format!("branch-{}", repo.relative_path)))
-                .min_w_0()
-                .overflow_hidden()
-                .tooltip(Tooltip::text(title))
-                .when(emphasised, |el| el.text_color(default))
-                .child(
-                    div()
-                        .min_w(rems(if tail.is_empty() { 0. } else { 3. }))
-                        .truncate()
-                        .child(head),
-                )
-                .child(div().flex_none().child(tail))
-                .into_any_element()
-        }
+        // One text element: separate ones are each rounded up to whole pixels,
+        // which shows as a gap inside the name.
+        Some(name) => div()
+            .id(SharedString::from(format!("branch-{}", repo.relative_path)))
+            .min_w_0()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis_middle()
+            .tooltip(Tooltip::text(title))
+            .when(emphasised, |el| el.text_color(default))
+            .child(name.to_string())
+            .into_any_element(),
     }
 }
 

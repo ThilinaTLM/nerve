@@ -171,20 +171,6 @@ pub fn is_plausible_branch_name(name: &str) -> bool {
         && !name.contains("..")
 }
 
-const KEEP_LEADING: usize = 12;
-const KEEP_TRAILING: usize = 10;
-
-/// Splits a branch name for the trigger: the head may shrink with an
-/// ellipsis, the tail never does. Short names stay whole.
-pub fn split_branch_name(name: &str) -> (String, String) {
-    let chars: Vec<char> = name.chars().collect();
-    if chars.len() <= KEEP_LEADING + KEEP_TRAILING {
-        return (name.to_string(), String::new());
-    }
-    let at = chars.len() - KEEP_TRAILING;
-    (chars[..at].iter().collect(), chars[at..].iter().collect())
-}
-
 /// The last path segment of a worktree; worktrees are identified by it.
 pub fn worktree_folder(repo: &GitRepo) -> String {
     repo.abs_dir

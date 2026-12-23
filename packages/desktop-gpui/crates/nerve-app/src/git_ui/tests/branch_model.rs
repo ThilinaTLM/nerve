@@ -164,20 +164,6 @@ fn plausible_branch_names() {
     }
 }
 
-#[test]
-fn splits_long_names_keeping_the_tail() {
-    assert_eq!(split_branch_name("main"), ("main".into(), String::new()));
-    let short = "a".repeat(22);
-    assert_eq!(split_branch_name(&short), (short.clone(), String::new()));
-    let (head, tail) = split_branch_name("feature/some-long-branch-name-here");
-    assert_eq!(tail, "-name-here");
-    assert_eq!(head, "feature/some-long-branch");
-    assert_eq!(
-        format!("{head}{tail}"),
-        "feature/some-long-branch-name-here"
-    );
-}
-
 fn repo(path: &str, group: &str, dir: &str, branch: Option<&str>) -> GitRepo {
     GitRepo {
         abs_dir: dir.into(),
