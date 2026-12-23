@@ -42,11 +42,35 @@ use crate::local_storage::ChangedElsewhere;
 use crate::model::assign;
 use crate::project_index::ConversationsChanged;
 use crate::tabs::{PreviewSection, TabKey};
-use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent, ToolbarState};
+use crate::views::prompt_editor::{
+    EditorStyle, PromptContext, PromptEditor, PromptEditorEvent, ToolbarState,
+};
 use crate::views::transcript::LatestLink;
 
 /// Narrower than this (in rems), the composer has the compact toolbar.
 const COMPACT_WIDTH: f32 = 30.;
+/// A phone's composer while nothing is written: one line.
+const RESTING_EDITOR: EditorStyle = EditorStyle {
+    min_height: 2.75,
+    max_height: 2.75,
+    max_window_fraction: None,
+    pad_x: 0.75,
+    pad_top: 0.7,
+    pad_bottom: 0.3,
+};
+/// A phone's composer in use: it grows with the text and leaves room for the
+/// transcript above the keyboard.
+const PHONE_EDITOR: EditorStyle = EditorStyle {
+    min_height: 2.75,
+    max_height: 9.,
+    max_window_fraction: Some(0.2),
+    ..RESTING_EDITOR
+};
+
+/// The phone layout is on (the workspace follows the window's width).
+fn is_phone_layout() -> bool {
+    nerve_ui::phone::touch_sizes()
+}
 
 /// The floating panel that is open, if any.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +98,10 @@ pub struct Composer {
     panel: Option<Panel>,
     /// The composer is narrower than [`COMPACT_WIDTH`].
     compact: bool,
+    /// On a phone, until the user turns to it: one line without the pickers.
+    resting: bool,
+    /// The editor had the focus when the open panel took it.
+    return_focus: bool,
     error: Option<String>,
     target: Option<Target>,
     was_busy: bool,
@@ -214,6 +242,8 @@ impl Composer {
             pickers,
             panel: None,
             compact: false,
+            resting: false,
+            return_focus: false,
             error: None,
             target: None,
             was_busy: false,
@@ -467,7 +497,12 @@ impl Composer {
     /// What the composer allows on the conversation on screen.
     fn controls(&self, cx: &App) -> ComposerControls {
         let viewing_agent = self.hub.read(cx).viewing_agent(cx).is_some();
-        ComposerControls::of(viewing_agent, self.can_edit(cx))
+        let mut controls = ComposerControls::of(viewing_agent, self.can_edit(cx));
+        // On a phone a request arriving meanwhile does not interrupt typing.
+        if is_phone_layout() && self.blocked_for_review(cx) {
+            controls.editor = !viewing_agent;
+        }
+        controls
     }
 
     // --- actions -------------------------------------------------------------
@@ -630,6 +665,9 @@ impl Composer {
             self.close_panel(window, cx);
             return;
         }
+        if self.panel.is_none() {
+            self.return_focus = self.editor_focused(window, cx);
+        }
         self.panel = Some(panel);
         self.show_folded = false;
         if panel == Panel::Context
@@ -655,8 +693,49 @@ impl Composer {
 
     fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.panel = None;
-        window.focus(&self.editor.focus_handle(cx), cx);
+        // On a phone the focus opens the keyboard.
+        if !is_phone_layout() || self.return_focus {
+            window.focus(&self.editor.focus_handle(cx), cx);
+        }
         cx.notify();
+    }
+
+    fn editor_focused(&self, window: &Window, cx: &App) -> bool {
+        self.editor.focus_handle(cx).contains_focused(window, cx)
+    }
+
+    /// The user is writing here: a request that arrives waits its turn.
+    pub fn typing(&self, window: &Window, cx: &App) -> bool {
+        self.editor_focused(window, cx)
+    }
+
+    /// Follows whether the composer is in use; called when it renders. The
+    /// cached parts change with the next frame.
+    fn follow_rest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let resting = is_phone_layout()
+            && self.panel.is_none()
+            && self.edit.is_none()
+            && !self.editor_focused(window, cx)
+            && !self.editor.read(cx).is_recording()
+            && !self.editor.read(cx).is_transcribing()
+            && self.editor.read(cx).uploading() == 0
+            && self.editor.read(cx).text(cx).trim().is_empty();
+        if resting == self.resting {
+            return;
+        }
+        cx.defer_in(window, move |this, _, cx| {
+            this.resting = resting;
+            let style = if resting {
+                RESTING_EDITOR
+            } else if is_phone_layout() {
+                PHONE_EDITOR
+            } else {
+                EditorStyle::default()
+            };
+            this.editor
+                .update(cx, |editor, cx| editor.set_style(style, cx));
+            cx.notify();
+        });
     }
 
     /// A dismiss callback for [`Popover::on_dismiss`].
@@ -778,8 +857,31 @@ impl Composer {
             .into_any_element()
     }
 
+    /// Beside the one line of a resting composer: Dictate, and Stop while the
+    /// agent works.
+    fn resting_buttons(&mut self, viewing_agent: bool, cx: &mut Context<Self>) -> AnyElement {
+        let hub = self.hub.read(cx);
+        let stoppable = self.conversation_id().is_some() && hub.has_stoppable_work(cx);
+        let stopping = self
+            .conversation_id()
+            .and_then(|id| hub.conversation(id, cx))
+            .is_some_and(|c| c.read(cx).stopping);
+        let enabled = self.controls(cx).editor;
+        h_flex()
+            .flex_none()
+            .pr_1p5()
+            .gap_0p5()
+            .when(!viewing_agent, |el| {
+                el.child(self.editor.update(cx, |editor, cx| {
+                    editor.render_mic("composer-mic", ControlSize::Large, enabled, cx)
+                }))
+            })
+            .children(self.render_stop(stoppable, stopping, cx))
+            .into_any_element()
+    }
+
     fn header_region(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let suggestions = self.controls(cx).suggestions;
+        let suggestions = self.controls(cx).suggestions && !self.resting;
         self.render_header(suggestions, window, cx)
     }
 }
@@ -789,6 +891,8 @@ impl Composer {
 impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
+        self.follow_rest(window, cx);
+        let resting = self.resting;
         let c = cx.theme().colors.clone();
         let hub = self.hub.read(cx);
         let connected = hub.is_connected(cx);
@@ -843,6 +947,7 @@ impl Render for Composer {
             .child(
                 div()
                     .relative()
+                    .when(resting, |el| el.flex_1().min_w_0())
                     // A sub-agent takes prompts only from its lead.
                     .child(
                         div()
@@ -868,7 +973,31 @@ impl Render for Composer {
                         )
                     }),
             )
-            .child(self.toolbar_fit.element(window));
+            .when(!resting, |el| {
+                el.child(
+                    div()
+                        .w_full()
+                        // Its buttons leave the focus, and so a phone's
+                        // keyboard, with the text.
+                        .when(is_phone_layout(), |el| {
+                            el.capture_any_mouse_down(|_, window, _| window.prevent_default())
+                        })
+                        .child(self.toolbar_fit.element(window)),
+                )
+            })
+            .when(resting, |el| {
+                let handle = self.editor.focus_handle(cx);
+                el.flex_row()
+                    .items_center()
+                    // A tap beside the text means the text too.
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        if !window.default_prevented() {
+                            window.focus(&handle, cx);
+                            window.prevent_default();
+                        }
+                    })
+                    .child(self.resting_buttons(viewing_agent, cx))
+            });
 
         // The web's composer: `padding-block: 0.65rem` and a 0.55rem gap
         // between the header row (empty or not) and the card. With the

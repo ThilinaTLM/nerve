@@ -17,7 +17,7 @@ mod card;
 mod details;
 mod extension;
 mod image;
-mod interactive;
+pub(super) mod interactive;
 mod output;
 mod plan;
 pub mod presentation;

@@ -299,6 +299,11 @@ impl PromptEditor {
             .update(cx, |input, cx| input.set_disabled(disabled, cx));
     }
 
+    pub fn set_style(&mut self, style: EditorStyle, cx: &mut Context<Self>) {
+        self.style = style;
+        cx.notify();
+    }
+
     /// No-op when unchanged, so it can be called from render.
     pub fn set_placeholder(
         &mut self,

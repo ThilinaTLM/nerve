@@ -11,8 +11,8 @@ mod nav;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, FontWeight,
     InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, SharedString,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, div, prelude::FluentBuilder, px,
-    rems,
+    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder, px, rems,
 };
 use nerve_client::contracts::ConversationUpdateParamsPatch;
 use nerve_ui::components::{ModalLayer, ModalOptions, SegmentOption, SegmentedControl};
@@ -29,6 +29,7 @@ use crate::panels::{ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, Pul
 use crate::shell::panel::Panel as _;
 use crate::tabs::TabKey;
 use crate::views::phone::{Inbox, PhoneSettings, Projects};
+use crate::views::transcript::answer::AnswerPanel;
 
 /// The interface is drawn this much larger, for reading at arm's length and
 /// tapping.
@@ -55,6 +56,10 @@ pub struct Phone {
     inbox: Option<Entity<Inbox>>,
     projects: Option<Entity<Projects>>,
     settings: Option<Entity<PhoneSettings>>,
+    /// Of the conversation on screen.
+    answer: Option<(Entity<AnswerPanel>, Subscription)>,
+    /// The keyboard has been open since the composer was focused.
+    keyboard: bool,
 }
 
 impl Phone {
@@ -768,8 +773,40 @@ impl Workspace {
         let header = self.phone_header(title.into(), Some(detail), buttons, cx);
         let (content, composer) = self.tab_content(window, cx);
         let body = v_flex().size_full().child(content).into_any_element();
-        let footer = composer.then(|| self.composer.clone().into_any_element());
+        let footer = composer.then(|| self.phone_dock(window, cx));
         (header, body, footer)
+    }
+
+    /// The composer, or what the conversation on screen waits for.
+    fn phone_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // Android closes the keyboard without taking the focus away.
+        let focused = self.composer.read(cx).typing(window, cx);
+        self.phone.keyboard = focused && (self.phone.keyboard || keyboard_open(window));
+        let typing = focused && (!self.phone.keyboard || keyboard_open(window));
+
+        let hub = self.hub.read(cx);
+        let conversation = hub
+            .viewed_conversation(cx)
+            .and_then(|id| hub.conversation(id, cx));
+        let Some(conversation) = conversation else {
+            self.phone.answer = None;
+            return self.composer.clone().into_any_element();
+        };
+        let kept = (self.phone.answer.take())
+            .filter(|(panel, _)| panel.read(cx).conversation() == &conversation);
+        let (panel, observe) = kept.unwrap_or_else(|| {
+            let panel = cx.new(|cx| AnswerPanel::new(conversation, cx));
+            let observe = cx.observe(&panel, |_, _, cx| cx.notify());
+            (panel, observe)
+        });
+        let place = panel.update(cx, |panel, _| panel.place(typing));
+        self.phone.answer = Some((panel.clone(), observe));
+        v_flex()
+            .w_full()
+            .flex_none()
+            .children(place.map(|_| panel))
+            .when(place != Some(true), |el| el.child(self.composer.clone()))
+            .into_any_element()
     }
 }
 

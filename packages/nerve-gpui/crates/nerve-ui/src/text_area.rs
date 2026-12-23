@@ -793,7 +793,9 @@ impl TextArea {
         if self.intercept(NavKey::Enter, cx) {
             return;
         }
-        if self.submit_on_enter || self.single_line {
+        // An on-screen keyboard has no Shift+Enter for a new line.
+        let newline = crate::phone::touch_sizes() && !self.single_line;
+        if (self.submit_on_enter && !newline) || self.single_line {
             cx.emit(TextAreaEvent::Submit);
         } else {
             self.newline(&Newline, window, cx);

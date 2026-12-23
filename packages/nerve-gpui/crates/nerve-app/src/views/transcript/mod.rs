@@ -3,6 +3,7 @@
 //! exactly those to the `ListState` and keeps per-row state in a `RowCache`.
 
 mod activity;
+pub mod answer;
 mod cache;
 mod fold;
 mod latest;
