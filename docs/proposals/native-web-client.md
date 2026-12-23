@@ -26,7 +26,9 @@ An experiment outside the repository built `nerve-ui` with the tree preview (`ne
 - Layout, bundled fonts, icons, theme, clicks, keyboard navigation and delayed loading. Chrome had no usable WebGPU adapter, so GPUI fell back to WebGL2.
 - Size: 19.6 MB, 5.9 MB gzipped, for `nerve-ui` and the preview, in a plain release build.
 
-**Not tested:** WebGPU, Firefox, Safari, touch, IME, clipboard, long sessions, frame times.
+**WebGPU, tested later:** on Linux with an NVIDIA GPU, Chrome 159 can lose the WebGPU device at the first frame, even on a small page without GPUI, and the canvas stays black. The page therefore uses WebGL2 on Linux, and elsewhere reloads into WebGL2 when WebGPU is lost. `?renderer=webgpu|webgl` overrides the choice.
+
+**Not tested:** Firefox, Safari, touch, IME, clipboard, long sessions, frame times.
 
 **Blocks the full app**
 

@@ -12,7 +12,7 @@
         overflow: hidden;
         background: #1c1a17;
       }
-      #loading {
+      #status {
         position: fixed;
         inset: 0;
         display: grid;
@@ -21,22 +21,83 @@
           14px system-ui,
           sans-serif;
         color: #a8a29a;
+        background: #1c1a17;
       }
-      canvas ~ #loading,
-      body:has(canvas) #loading {
+      /* GPUI's own message when no graphics backend starts. */
+      body > p {
+        margin: 24px;
+        font:
+          14px system-ui,
+          sans-serif;
+        color: #a8a29a;
+      }
+      #status[hidden] {
         display: none;
       }
     </style>
   </head>
   <body>
-    <div id="loading" role="status">Loading Nerve…</div>
+    <div id="status" role="status">Loading Nerve…</div>
     <script type="module">
-      import init from "./nerve_web.js";
-      init().catch((error) => {
-        console.error(error);
-        const status = document.getElementById("loading");
-        if (status) status.textContent = `Nerve could not start: ${error}`;
-      });
+      import init, { start } from "./nerve_web.js";
+
+      const status = document.getElementById("status");
+      const show = (text) => {
+        status.textContent = text;
+        status.hidden = false;
+      };
+
+      // WebGL2 on Linux: Chrome there can lose the WebGPU device at the first
+      // frame (seen with an NVIDIA GPU, on a page without GPUI too), and GPUI
+      // then leaves the canvas black. `?renderer=webgpu|webgl` overrides.
+      const FALLBACK = "nerve.gpui.webgl";
+      const asked = new URLSearchParams(location.search).get("renderer");
+      const linux =
+        /Linux/.test(navigator.userAgent) &&
+        !/Android/.test(navigator.userAgent);
+      const webgl2 = !!document.createElement("canvas").getContext("webgl2");
+      const webgpu =
+        asked === "webgpu" ||
+        (asked !== "webgl" &&
+          !(webgl2 && (linux || sessionStorage.getItem(FALLBACK))));
+
+      // GPUI stops drawing when it loses the graphics device.
+      const lost = (what, detail) => {
+        console.error(`${what} was lost: ${detail}`);
+        if (what === "WebGPU" && webgl2 && asked !== "webgpu") {
+          sessionStorage.setItem(FALLBACK, "1");
+          location.reload();
+          return;
+        }
+        show("The browser stopped drawing Nerve. Reload the page to continue.");
+      };
+      if (webgpu && globalThis.GPUAdapter) {
+        const { requestDevice } = GPUAdapter.prototype;
+        GPUAdapter.prototype.requestDevice = async function (...args) {
+          const device = await requestDevice.apply(this, args);
+          device.lost.then(({ reason, message }) => {
+            if (reason !== "destroyed") lost("WebGPU", message);
+          });
+          return device;
+        };
+      }
+      addEventListener(
+        "webglcontextlost",
+        (event) => lost("WebGL", event.statusMessage),
+        true,
+      );
+
+      new MutationObserver((_, observer) => {
+        if (!document.querySelector("canvas")) return;
+        observer.disconnect();
+        status.hidden = true;
+      }).observe(document.body, { childList: true });
+      init()
+        .then(() => start(webgpu))
+        .catch((error) => {
+          console.error(error);
+          show(`Nerve could not start: ${error}`);
+        });
     </script>
   </body>
 </html>

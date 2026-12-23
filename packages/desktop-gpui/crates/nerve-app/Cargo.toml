@@ -101,6 +101,7 @@ getrandom = "0.3"
 # GPUI's single-threaded web platform.
 [target.'cfg(target_family = "wasm")'.dependencies]
 gpui_platform = { version = "=0.3.0", default-features = false }
+gpui_platform_web = { version = "=0.3.0", default-features = false }
 web-sys = { version = "0.3", features = ["Navigator", "Storage", "Window"] }
 
 # System notifications that can be replaced and withdrawn (GPUI's own Linux

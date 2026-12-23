@@ -4842,6 +4842,7 @@ dependencies = [
  "getrandom 0.3.4",
  "gpui",
  "gpui_platform",
+ "gpui_platform_web",
  "hayro",
  "image",
  "indexmap",
