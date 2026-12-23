@@ -419,7 +419,7 @@ impl Notifications {
             }
             Some(Action::Open) | None => {}
         }
-        if item.rank() == 2 {
+        if item.is_dismissible() {
             let item = item.clone();
             entry = entry
                 .on_dismiss(move |_, cx| inbox.update(cx, |inbox, cx| inbox.dismiss(&item, cx)));

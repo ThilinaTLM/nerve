@@ -174,10 +174,10 @@ fn a_local_notice_becomes_an_unread_item_by_level() {
         ("local:3", Kind::Failed, true)
     );
     assert_eq!(error.detail, None);
-    assert_eq!(
-        notice(Level::Warning).item(4, 100, false).kind,
-        Kind::Attention
-    );
+    let warning = notice(Level::Warning).item(4, 100, false);
+    assert_eq!(warning.kind, Kind::Attention);
+    // It lists under "Needs attention", and only the user can remove it.
+    assert!(warning.is_dismissible());
     let mut with_detail = notice(Level::Info);
     with_detail.detail = "why".into();
     assert_eq!(with_detail.item(5, 1, false).detail.as_deref(), Some("why"));

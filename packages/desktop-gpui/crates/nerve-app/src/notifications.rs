@@ -104,6 +104,12 @@ impl NotificationItem {
         self.kind == Kind::Running
     }
 
+    /// Finished work, and any notice the client raised itself: nothing else
+    /// would remove that one.
+    pub fn is_dismissible(&self) -> bool {
+        self.rank() == 2 || self.id.starts_with(LOCAL_PREFIX)
+    }
+
     /// Settled work with nothing to say or do folds to one line.
     pub fn is_compact(&self) -> bool {
         self.rank() == 2
