@@ -40,6 +40,7 @@ use super::reorder::{ReorderConfig, ReorderKey, ReorderZone, zone_from_ratio};
 use crate::components::scrollbar::ScrollableHandle;
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::{Label, TextColor};
+use crate::phone::dense_row_height;
 use crate::style::{IconSize, ROW_HEIGHT, StyledExt, TextRole, h_flex, radius};
 use crate::text_area::{NavKey, TextArea, TextAreaEvent};
 use crate::theme::{ActiveTheme, Tone};
@@ -470,7 +471,7 @@ impl<K: TreeKey> TreeView<K> {
     }
 
     fn row_px(&self, window: &Window) -> Pixels {
-        self.row_height.to_pixels(window.rem_size())
+        dense_row_height(self.row_height).to_pixels(window.rem_size())
     }
 
     fn page_rows(&self, window: &Window) -> usize {
@@ -1111,7 +1112,7 @@ impl<K: TreeKey> TreeView<K> {
             return div().into_any_element();
         };
         let c = cx.theme().colors.clone();
-        let height = self.row_height;
+        let height = dense_row_height(self.row_height);
         let key = row.key.clone();
         let is_cursor = key.as_ref().is_some_and(|k| self.model.cursor() == Some(k));
         let marked = key.as_ref().is_some_and(|k| self.model.is_marked(k));

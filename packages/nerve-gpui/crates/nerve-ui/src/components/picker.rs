@@ -35,7 +35,13 @@ const SEARCH_HEIGHT: f32 = 2.25;
 const FOOTER_HEIGHT: f32 = 3.;
 /// A virtualized row (item, header or switch) in rems, plus the 1px gap
 /// the non-virtualized list puts between rows.
-const VIRTUAL_ROW_HEIGHT: f32 = 1.75;
+fn virtual_row_height() -> f32 {
+    if crate::phone::touch_sizes() {
+        crate::phone::row_height().0
+    } else {
+        1.75
+    }
+}
 
 type RenderSlot = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
 
@@ -810,7 +816,7 @@ impl Picker {
         };
         if self.virtualized {
             div()
-                .h(rems(VIRTUAL_ROW_HEIGHT + 1. / 16.))
+                .h(rems(virtual_row_height() + 1. / 16.))
                 .pb(px(1.))
                 .overflow_hidden()
                 .child(row)
@@ -1112,7 +1118,7 @@ impl Render for Picker {
             })
             .on_key_down(cx.listener(Self::on_key_down))
             .v_flex()
-            .w(self.width)
+            .w(crate::phone::panel_width(self.width))
             .text_role(TextRole::Ui)
             .when_some(self.title.clone(), |el, title| {
                 el.child(
@@ -1135,7 +1141,7 @@ impl Render for Picker {
             .child(if virtualized {
                 let height = virtual_list_height(
                     entries.len(),
-                    VIRTUAL_ROW_HEIGHT + 1. / 16.,
+                    virtual_row_height() + 1. / 16.,
                     list_max.0 - 0.5,
                 );
                 let list = uniform_list(

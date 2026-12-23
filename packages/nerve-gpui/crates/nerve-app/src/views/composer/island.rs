@@ -488,7 +488,7 @@ fn list_panel(
         .id(SharedString::from(format!("{title}-list")))
         .role(Role::List)
         .aria_label(title)
-        .w(width)
+        .w(nerve_ui::phone::panel_width(width))
         .text_role(TextRole::Ui)
         .child(
             h_flex()

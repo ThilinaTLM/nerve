@@ -286,11 +286,18 @@ impl TextArea {
     /// arrow keys and Enter reach the menu and not the text.
     pub(super) fn render_menu(
         &self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let menu = self.menu.as_ref()?;
         let this = cx.entity().downgrade();
+        if is_phone(window) {
+            let this = this.clone();
+            let close = move |window: &mut Window, cx: &mut gpui::App| {
+                let _ = this.update(cx, |this, cx| this.close_menu(window, cx));
+            };
+            crate::phone::register("text-area-menu-as-sheet", close, window, cx);
+        }
         let content = match menu.content {
             Content::Actions => {
                 let list = ContextMenu::new("text-area-menu", self.menu_entries(cx))

@@ -58,6 +58,8 @@ pub struct Phone {
     settings: Option<Entity<PhoneSettings>>,
     /// Of the conversation on screen.
     answer: Option<(Entity<AnswerPanel>, Subscription)>,
+    /// It has the composer's place.
+    answering: bool,
     /// The keyboard has been open since the composer was focused.
     keyboard: bool,
 }
@@ -334,6 +336,11 @@ impl Workspace {
             Some(Page::Work(id, part)) => self.phone_work(id, *part, window, cx),
             Some(Page::Tab(project, key)) => self.phone_tab(project, key, window, cx),
         };
+        let strip = match &page {
+            None => c.surface.chrome,
+            Some(Page::Tab(..)) if self.phone.answering => c.surface.card,
+            Some(_) => c.surface.editor,
+        };
         v_flex()
             .size_full()
             .min_h_0()
@@ -361,13 +368,17 @@ impl Workspace {
                     .pr(size.width - edges.right())
                     .child(body),
             )
-            .children(footer)
-            // Under the home indicator, or behind the keyboard.
-            .child(div().flex_none().w_full().h(below).bg(if page.is_none() {
-                c.surface.chrome
-            } else {
-                c.surface.editor
+            .children(footer.map(|footer| {
+                div()
+                    .flex_none()
+                    .w_full()
+                    .pl(edges.left())
+                    .pr(size.width - edges.right())
+                    .bg(strip)
+                    .child(footer)
             }))
+            // Under the home indicator, or behind the keyboard.
+            .child(div().flex_none().w_full().h(below).bg(strip))
             .into_any_element()
     }
 
@@ -433,7 +444,7 @@ impl Workspace {
                 ),
             )
             .children(server.map(|server| {
-                Button::new("phone-server", server.name().to_string())
+                Button::new("phone-server", short(server.name()))
                     .icon(IconName::Server)
                     .trailing_icon(IconName::ChevronDown)
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -484,6 +495,8 @@ impl Workspace {
             .bottom_4()
             .rounded_full()
             .shadow_lg()
+            // The list below must not take the tap too.
+            .occlude()
             .child(
                 Button::new("phone-new", "New")
                     .icon(IconName::Plus)
@@ -790,6 +803,7 @@ impl Workspace {
             .and_then(|id| hub.conversation(id, cx));
         let Some(conversation) = conversation else {
             self.phone.answer = None;
+            self.phone.answering = false;
             return self.composer.clone().into_any_element();
         };
         let kept = (self.phone.answer.take())
@@ -801,12 +815,23 @@ impl Workspace {
         });
         let place = panel.update(cx, |panel, _| panel.place(typing));
         self.phone.answer = Some((panel.clone(), observe));
+        self.phone.answering = place == Some(true);
         v_flex()
             .w_full()
             .flex_none()
             .children(place.map(|_| panel))
             .when(place != Some(true), |el| el.child(self.composer.clone()))
             .into_any_element()
+    }
+}
+
+/// A server's name in the header, which has room for about this much beside
+/// the title.
+fn short(name: &str) -> String {
+    const LETTERS: usize = 18;
+    match name.char_indices().nth(LETTERS) {
+        Some((end, _)) => format!("{}\u{2026}", &name[..end]),
+        None => name.to_string(),
     }
 }
 

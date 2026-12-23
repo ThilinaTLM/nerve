@@ -58,9 +58,19 @@ async function wasmBindgen(gpui: string): Promise<string> {
   return tool;
 }
 
+/** The app's icons, shared with the Svelte client. */
+const ICONS = join(GPUI, "..", "workbench-app", "public");
+const INSTALL_FILES = [
+  "apple-touch-icon.png",
+  "pwa-192x192.png",
+  "pwa-512x512.png",
+  "pwa-maskable-512x512.png",
+];
+
 /**
- * Returns the build's directory: `index.html`, and everything else in a
- * directory named after its contents, so browsers can keep those files.
+ * Returns the build's directory: `index.html` and what installing the page
+ * needs, and everything else in a directory named after its contents, so
+ * browsers can keep those files.
  */
 export async function buildWeb(
   profile: "release" | "web-dev",
@@ -120,6 +130,11 @@ export async function buildWeb(
     join(dist, "index.html"),
     html.replace("./boot.js", `./${version}/boot.js`),
   );
+  const manifest = "manifest.webmanifest";
+  await copyFile(join(page, manifest), join(dist, manifest));
+  for (const name of INSTALL_FILES) {
+    await copyFile(join(ICONS, name), join(dist, name));
+  }
   return dist;
 }
 

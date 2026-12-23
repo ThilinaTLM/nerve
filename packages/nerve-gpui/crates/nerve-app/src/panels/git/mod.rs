@@ -1049,9 +1049,12 @@ impl GitPanel {
             if let Some(meta) = meta {
                 changes = changes.count(meta);
             }
+            // A phone's Changes page is for them.
+            if !nerve_ui::phone::touch_sizes() {
+                changes = changes.default_collapsed();
+            }
             sections = sections.section(branch).section(
                 changes
-                    .default_collapsed()
                     .min_height(6.)
                     .actions(self.changes_actions(&repo, cx))
                     .body(self.changes_body(cx)),

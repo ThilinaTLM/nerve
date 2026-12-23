@@ -1,6 +1,6 @@
 # Phone and touch support for the GPUI web client
 
-**Status:** Design agreed 2026-12-23, not built · **Labels:** feature, web, mobile, touch, native, nerve-gpui
+**Status:** Built 2026-12-24, checked in an emulated phone browser, not yet on a real phone · **Labels:** feature, web, mobile, touch, native, nerve-gpui
 
 > Makes the GPUI web client usable from a phone: touch gestures, a phone layout for remote access, and installing it on the home screen. No daemon or database change expected.
 
@@ -18,9 +18,9 @@ Known problems to deal with:
 - **Uneven slow scrolling by finger:** [gpui#971](https://github.com/zed-industries/gpui/issues/971), open. Cosmetic.
 - **Size:** see Risks.
 
-## Current state
+## State before this work
 
-Read from the source; nothing here has been tried on a phone.
+Read from the source.
 
 - **GPUI 0.3 on the web** (`gpui_platform_web`, `gpui/src/gestures.rs`) turns a tap into a click and a swipe into scrolling with momentum. It offers `LongPressEvent` (after 500 ms) and `TouchDragEvent` to elements that claim them. Tapping a text field opens the on-screen keyboard. Only one finger is tracked at a time.
 - **Our code** handles neither event. Menus open on the right mouse button, and selection in `TextArea` and the transcript follows mouse drags.
@@ -64,13 +64,13 @@ Read from the source; nothing here has been tried on a phone.
 
 The agreed design is the clickable wireframe [`packages/nerve-gpui/docs/mobile-wireframe.html`](../../packages/nerve-gpui/docs/mobile-wireframe.html). Its transcript is a stand-in; everything else shows the intended layout and behaviour.
 
-- Used below 640 px window width, like the Svelte app.
+- Used below 640 px window width, like the Svelte app, and in browser windows lower than 480 px, so that a phone held sideways keeps it.
 - **Shared with the desktop:** models, the transcript with its tool cards and markdown, prompt editing, and the contents of menus and pickers. The transcript is made to fit narrow widths, not written twice.
 - **New for phones:** the shell with its page stack, page header, tab bar, list row, bottom sheet and answer panel. A menu or picker opens as a bottom sheet on a phone, so its entries are defined once.
 - **Two tabs:** Inbox (Needs you, Running including launches, Recent) and Projects. There is no Activity tab.
 - **Server switcher** in the header of both tabs. One server is connected at a time; it uses the per-server credentials the connect page already keeps.
 - **Chat header** is one row: back, title with project and branch, a button with the number of changed files, and the menu. That button opens a page with Changes, Files and Pull requests; the transcript has no tabs above it and no review card.
-- **Composer:** one line until focused, then it shows model, settings, attach and dictation. While a run is active, a line above it says what is running and opens the agents and commands.
+- **Composer:** one line until focused, then it shows model and settings. Enter starts a new line. There is no Attach button on a phone, and a browser has no dictation yet (`capabilities.rs`). While a run is active, a line above it says what is running and opens the agents and commands.
 - **Answer panel:** a question, approval or plan review replaces the composer. It can be folded to one line to read the transcript. Questions are answered one at a time, with full-width options.
 - **Pages:** project, chat, changes with diffs, files (read only), pull requests, plan, launch output, and a short Settings. Areas the phone does not offer show a page saying so, as in the Svelte app.
 - The browser's Back button and gesture close a sheet or go back one page. Scroll position and drafts survive.
@@ -78,7 +78,7 @@ The agreed design is the clickable wireframe [`packages/nerve-gpui/docs/mobile-w
 
 ### Screen edges and the on-screen keyboard
 
-GPUI reports both. When the keyboard opens, the canvas keeps its size and `window.fully_visible_bounds()` shrinks to the part that is neither under the keyboard nor in a safe area; GPUI redraws when that changes. `window.insets().safe_area` gives the safe areas alone.
+GPUI reports both. When the keyboard opens, the canvas keeps its size and `window.fully_visible_bounds()` shrinks to the part that is neither under the keyboard nor in a safe area; GPUI redraws when that changes. In a browser the keyboard shows only in `visual_viewport_bounds()`; `insets().ime` stays empty. `window.insets().safe_area` gives the safe areas alone.
 
 - **Page:** `nerve-web/index.html` adds `viewport-fit=cover`. Without it browsers report no safe areas.
 - **One owner:** the phone shell reads the bounds once per frame and lays out header, page and composer inside them. Pages never add their own padding for edges or keyboard.
@@ -97,6 +97,20 @@ GPUI reports both. When the keyboard opens, the canvas keeps its size and `windo
 - No service worker: without offline use or push, nothing needs one.
 - Installing needs HTTPS, which `nerve-web-serve --tailscale` provides.
 - On iOS an installed app may not share storage with Safari. The phone then has to be paired again after installing, so the connect page should say to install first.
+
+## What was built
+
+| Part                                               | Where                                                                                  |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Whether it is a phone, visible part, sheets, sizes | `nerve-ui/src/phone.rs`                                                                |
+| Long press for menus and selection                 | `nerve-ui/src/touch.rs`, `views/transcript/select/touch.rs`                            |
+| Header, page and dock; page stack and Back         | `shell/workspace/phone.rs`, `shell/workspace/phone/nav.rs`                             |
+| Inbox, Projects, Settings                          | `views/phone/`                                                                         |
+| Answer panel                                       | `views/transcript/answer.rs`; what each request shows is in `tools/interactive.rs`     |
+| Known servers and switching                        | `nerve-app/src/servers.rs`                                                             |
+| Manifest and icons                                 | `nerve-web/manifest.webmanifest`, copied with the Svelte app's icons by `build-web.ts` |
+
+Left out: the notice for areas a phone does not offer (its pages do not link to any), and draggable selection handles. `wasm-opt` was tried and dropped: it took 11 minutes and made the compressed download larger.
 
 ## Contract additions
 

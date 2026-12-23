@@ -3,9 +3,11 @@
 //! [`DiffView`](crate::diff_view::DiffView).
 
 use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, rems,
+    AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, relative,
+    rems,
 };
 use nerve_ui::components::panel_scroll_body;
+use nerve_ui::phone::touch_sizes;
 use nerve_ui::prelude::*;
 
 use super::{PrTab, PullRequestPane};
@@ -26,9 +28,12 @@ impl PullRequestPane {
             .and_then(|p| files.files.iter().find(|f| &f.path == p))
             .cloned();
         let handle = self.file_tree.read(cx).scroll_handle().clone();
+        // Side by side, or on a phone one above the other.
+        let phone = touch_sizes();
         h_flex()
             .size_full()
             .items_stretch()
+            .when(phone, |el| el.flex_col())
             .child(
                 v_flex()
                     .flex_none()
@@ -37,6 +42,9 @@ impl PullRequestPane {
                     .pt_1()
                     .border_r_1()
                     .border_color(c.border.variant)
+                    .when(phone, |el| {
+                        el.w_full().h(relative(0.35)).border_r_0().border_b_1()
+                    })
                     .bg(c.surface.chrome)
                     .child(panel_scroll_body(
                         "pr-files-scrollbar",
@@ -55,7 +63,8 @@ impl PullRequestPane {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .h_full()
+                    .min_h_0()
+                    .when(!phone, |el| el.h_full())
                     .when_some(current, |el, file| {
                         el.child(
                             h_flex()

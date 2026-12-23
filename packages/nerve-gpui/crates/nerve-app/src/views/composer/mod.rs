@@ -100,6 +100,8 @@ pub struct Composer {
     compact: bool,
     /// On a phone, until the user turns to it: one line without the pickers.
     resting: bool,
+    /// The editor has a phone's size.
+    phone_editor: bool,
     /// The editor had the focus when the open panel took it.
     return_focus: bool,
     error: Option<String>,
@@ -243,6 +245,7 @@ impl Composer {
             panel: None,
             compact: false,
             resting: false,
+            phone_editor: false,
             return_focus: false,
             error: None,
             target: None,
@@ -720,11 +723,12 @@ impl Composer {
             && !self.editor.read(cx).is_transcribing()
             && self.editor.read(cx).uploading() == 0
             && self.editor.read(cx).text(cx).trim().is_empty();
-        if resting == self.resting {
+        if resting == self.resting && self.phone_editor == is_phone_layout() {
             return;
         }
         cx.defer_in(window, move |this, _, cx| {
             this.resting = resting;
+            this.phone_editor = is_phone_layout();
             let style = if resting {
                 RESTING_EDITOR
             } else if is_phone_layout() {

@@ -161,6 +161,9 @@ function askForServer({ server, code, problem }) {
   fields.server.value = server;
   fields.code.value = code ?? "";
   message.textContent = problem ?? "";
+  // iOS keeps an installed app's storage apart from the browser's.
+  document.getElementById("install").hidden =
+    !/iPhone|iPad/.test(navigator.userAgent) || navigator.standalone === true;
   status.hidden = true;
   form.hidden = false;
   (code ? button : server ? fields.code : fields.server).focus();

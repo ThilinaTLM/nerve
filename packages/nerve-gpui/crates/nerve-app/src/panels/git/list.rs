@@ -227,7 +227,7 @@ impl GitPanel {
             .collapsed
             .get(id)
             .copied()
-            .unwrap_or(id == "changes")
+            .unwrap_or(id == "changes" && !nerve_ui::phone::touch_sizes())
         {
             self.layout = self.layout.with_collapsed(id, false);
             self.save_layout(cx);

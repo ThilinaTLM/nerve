@@ -132,7 +132,7 @@ impl ModalLayer {
         let phone = crate::phone::is_phone(window);
         let edge = if phone { px(8.) } else { px(16.) };
         if phone {
-            crate::phone::register_modal(window, cx);
+            crate::phone::register("modal-as-sheet", ModalLayer::close, window, cx);
         }
         let scrim = cx.theme().colors.scrim;
         let cycle = move |forward: bool, window: &mut Window, cx: &mut App| {

@@ -21,6 +21,8 @@ use crate::theme::ActiveTheme;
 
 /// Windows narrower than this have the phone layout.
 pub const PHONE_WIDTH: Pixels = px(640.);
+/// Browser windows lower than this have it too: a phone held sideways.
+const LANDSCAPE_HEIGHT: Pixels = px(480.);
 /// The smallest height of something to tap, in pixels.
 pub const TOUCH_TARGET: Pixels = px(44.);
 /// How far a sheet is dragged down before it closes.
@@ -39,7 +41,8 @@ thread_local! {
 }
 
 pub fn is_phone(window: &Window) -> bool {
-    window.viewport_size().width < PHONE_WIDTH
+    let size = window.viewport_size();
+    size.width < PHONE_WIDTH || (cfg!(target_family = "wasm") && size.height < LANDSCAPE_HEIGHT)
 }
 
 /// The part of the window outside the keyboard, the notch and the home
@@ -48,9 +51,13 @@ pub fn visible(window: &Window) -> Bounds<Pixels> {
     window.fully_visible_bounds()
 }
 
-/// Whether the on-screen keyboard takes part of the window.
+/// Whether the on-screen keyboard takes part of the window. A browser reports
+/// it only as a visible part that ends higher; less than any keyboard is the
+/// browser's own bars.
 pub fn keyboard_open(window: &Window) -> bool {
-    window.insets().ime.bottom > px(0.)
+    const LEAST: Pixels = px(120.);
+    let covered = window.viewport_size().height - window.visual_viewport_bounds().bottom();
+    window.insets().ime.bottom > px(0.) || covered > LEAST
 }
 
 /// Whether controls are drawn large enough for a finger, and what a mouse
@@ -161,12 +168,26 @@ impl Drop for Open {
     }
 }
 
-/// Counts the open dialog as a sheet, so that Back closes it.
-pub(crate) fn register_modal(window: &mut Window, cx: &mut App) {
-    let state = window.use_keyed_state("modal-as-sheet", cx, |_, _| Open::new());
-    state
-        .read(cx)
-        .register(Rc::new(crate::components::ModalLayer::close));
+/// Counts something open that is not a sheet as one, so that Back closes it.
+/// Call it wherever that is rendered, with its own `id`.
+pub(crate) fn register(
+    id: &'static str,
+    dismiss: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let state = window.use_keyed_state(id, cx, |_, _| Open::new());
+    state.read(cx).register(Rc::new(dismiss));
+}
+
+/// The width of a panel that opens from a button: a phone's sheet is as wide
+/// as the screen.
+pub fn panel_width(width: gpui::Rems) -> gpui::DefiniteLength {
+    if touch_sizes() {
+        gpui::relative(1.)
+    } else {
+        width.into()
+    }
 }
 
 /// A sheet as large as the window: `content` at the bottom of the visible
@@ -214,6 +235,8 @@ pub fn sheet(
                 .w_full()
                 .max_h(visible.size.height * 0.85 + covered)
                 .pb(covered + px(8.))
+                .pl(visible.left())
+                .pr(size.width - visible.right())
                 .v_flex()
                 .bg(c.surface.elevated)
                 .rounded_t(px(18.))
@@ -316,6 +339,12 @@ pub fn menu_margin(window: &Window) -> Pixels {
 /// The height of a row in a menu or list, larger for a finger.
 pub fn row_height() -> gpui::Rems {
     if touch_sizes() { rems(2.75) } else { rems(1.5) }
+}
+
+/// The height of a dense list's row, such as a file tree's, whose height on
+/// the desktop is `height`.
+pub fn dense_row_height(height: gpui::Rems) -> gpui::Rems {
+    if touch_sizes() { rems(2.6) } else { height }
 }
 
 #[cfg(test)]

@@ -18,3 +18,12 @@ fn only_plain_names_are_files() {
         assert_eq!(file_name(path), None, "{path}");
     }
 }
+
+#[test]
+fn what_installing_needs_has_its_type() {
+    assert_eq!(
+        content_type("manifest.webmanifest"),
+        "application/manifest+json"
+    );
+    assert_eq!(content_type("pwa-192x192.png"), "image/png");
+}

@@ -2,8 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
     <title>Nerve</title>
+    <!-- Installing: fixed names, because an installed app keeps them. -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./pwa-192x192.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="theme-color" content="#1c1a17" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
     <style>
       html,
       body {
@@ -37,7 +51,12 @@
         gap: 12px;
         width: min(360px, 100%);
         margin: 0 auto;
-        padding: 14vh 24px 24px;
+        max-height: 100%;
+        overflow-y: auto;
+        padding: max(14vh, env(safe-area-inset-top))
+          max(24px, env(safe-area-inset-right))
+          max(24px, env(safe-area-inset-bottom))
+          max(24px, env(safe-area-inset-left));
         font:
           16px system-ui,
           sans-serif;
@@ -86,6 +105,11 @@
     <div id="status" role="status">Loading Nerve…</div>
     <form id="connect" hidden>
       <h1>Connect to Nerve</h1>
+      <p id="install" hidden>
+        To use Nerve as an app, add it to the Home Screen first (Share → Add to
+        Home Screen) and pair it there: the app does not share what Safari
+        stores.
+      </p>
       <label for="server">Nerve server</label>
       <input
         id="server"

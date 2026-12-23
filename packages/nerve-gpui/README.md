@@ -42,6 +42,8 @@ The client also runs in a browser. `pnpm gpui:web --slot 3` builds it, serves it
 
 `nerve-web-serve` only hands out files and listens on this machine. `--tailscale` also publishes it to your tailnet, at `https://<machine>.<tailnet>.ts.net:8443` (`--tailscale-port` picks another), while it runs. The launcher's `--tailscale` does the same and turns on the server's private access. On the page (`crates/nerve-web/boot.js`) the user names a Nerve server and pairs with it; the browser then talks to that server directly and keeps one credential, and one set of UI state, per server. Tabs of one browser share that state: each writes only what it changed (`nerve-app/src/local_storage/browser.rs`). A server accepts pages from any address, given a paired credential; see [access](../../docs/architecture/access.md). Sign-in is by pairing code.
 
+On a phone (a window narrower than 640px, or a browser window lower than 480px) the client has a layout of its own: Inbox and Projects, one page at a time, menus and dialogs as bottom sheets, and requests answered in the composer's place. It can be installed from the browser's menu, which needs HTTPS (`--tailscale`). See [phone and touch support](../../docs/proposals/native-mobile-web.md).
+
 What a browser build lacks is listed in `nerve-app/src/capabilities.rs`, with stand-ins in `nerve-app/src/unavailable/`. It ships in `@nervekit/web`, Linux only for now; see [the GPUI web client](../../docs/proposals/native-web-client.md). `pnpm gpui:check-web` checks the browser build (once: `rustup target add wasm32-unknown-unknown` in this directory), and CI runs it. It also needs `clang`: the tree-sitter grammars are C, compiled through `wasm-cc/`.
 
 ## Contracts

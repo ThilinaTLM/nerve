@@ -882,7 +882,7 @@ impl Composer {
             .id("composer-settings-panel")
             .role(gpui::Role::Menu)
             .aria_label("Conversation settings")
-            .w(rems(20.))
+            .w(nerve_ui::phone::panel_width(rems(20.)))
             .child(PanelHeader::new("Conversation settings").popover())
             .child(v_flex().px_2().pb_2().gap_0p5().children(rows))
             .into_any_element()
