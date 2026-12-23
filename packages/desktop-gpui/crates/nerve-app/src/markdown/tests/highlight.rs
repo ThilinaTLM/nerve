@@ -1,3 +1,5 @@
+use nerve_ui::components::SyntaxRole;
+
 use super::*;
 
 fn roles(code: &str, lang: &str) -> Vec<(String, SyntaxRole)> {

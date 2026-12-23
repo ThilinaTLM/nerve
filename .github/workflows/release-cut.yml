@@ -199,7 +199,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build nerve-gpui
         working-directory: packages/desktop-gpui
-        run: cargo build --release --locked -p nerve-app --target ${{ matrix.target }}
+        run: cargo build --release --locked -p nerve-desktop --target ${{ matrix.target }}
       - name: Collect nerve-gpui
         shell: bash
         env:

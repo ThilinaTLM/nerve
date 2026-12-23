@@ -24,7 +24,8 @@ pub use tools::install_subagent_host;
 pub use tools::{find_urls, terminal_line, visible_text};
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FollowMode, Global,

@@ -1,7 +1,7 @@
 //! Which video frame to show at a given media time, and the wall clock used
 //! when there is no audio to follow.
 
-use std::time::Instant;
+use web_time::Instant;
 
 /// Index of the frame to show at `now` seconds: the latest one whose
 /// presentation time has passed. Earlier frames are late and get dropped.

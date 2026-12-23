@@ -54,13 +54,13 @@ ROOT = _repo_root()
 GPUI_ROOT = ROOT / "packages" / "desktop-gpui"
 STATE_DIR = GPUI_ROOT / "target" / "ui-driver"
 DEFAULT_BINARY = GPUI_ROOT / "target" / "debug" / "nerve-gpui"
-# `cargo build --profile profiling -p nerve-app --features perf`: release
+# `cargo build --profile profiling -p nerve-desktop --features perf`: release
 # speed, line tables for `perf cpu`, and the app's performance trace.
 PERF_BINARY = GPUI_ROOT / "target" / "profiling" / "nerve-gpui"
-PERF_BUILD = "cd packages/desktop-gpui && cargo build --profile profiling -p nerve-app --features perf"
+PERF_BUILD = "cd packages/desktop-gpui && cargo build --profile profiling -p nerve-desktop --features perf"
 # The app flushes its trace every 250 ms (nerve_ui::perf::FLUSH_INTERVAL).
 PERF_FLUSH = 0.35
-# The app's window title (nerve-app main.rs). The private display holds only
+# The app's window title (nerve-app desktop.rs). The private display holds only
 # this app, so the title alone identifies its window.
 WINDOW_TITLE = "Nerve"
 THEMES = ("nerve-dark", "nerve-light", "melange-dark", "melange-light", "graphite", "indigo")
@@ -445,7 +445,7 @@ class Session:
         binary = Path(binary)
         if not binary.exists():
             raise DriverError(f"{binary} missing; build it with `"
-                              + (PERF_BUILD if perf else "cd packages/desktop-gpui && cargo build -p nerve-app") + "`")
+                              + (PERF_BUILD if perf else "cd packages/desktop-gpui && cargo build -p nerve-desktop") + "`")
         daemon_home = Path(home).resolve()
         if not (daemon_home / "daemon.json").exists():
             raise DriverError(f"no daemon is running for {daemon_home} (no daemon.json); start one with "

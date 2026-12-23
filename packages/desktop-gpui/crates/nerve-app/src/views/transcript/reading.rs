@@ -4,7 +4,7 @@
 //! middle of the view.
 
 use std::ops::Range;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{App, Context, Entity, ListOffset, Subscription, Window, px};
 use nerve_ui::selection::Pos;

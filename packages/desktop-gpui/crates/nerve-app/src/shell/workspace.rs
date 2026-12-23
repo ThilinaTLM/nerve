@@ -25,6 +25,7 @@ use nerve_ui::window_frame::{CornersExt, FrameGeometry, window_frame};
 use crate::actions::hint;
 use crate::actions::*;
 use crate::activity::Indicator;
+use crate::capabilities::capabilities;
 use crate::command_output::{self, CommandOutputPane};
 use crate::files::guard::{GuardChoice, GuardDialog};
 use crate::files::kind::{self, DisplayMode};
@@ -212,7 +213,9 @@ impl Workspace {
                 hub.update(cx, |s, cx| s.open_diagram(&source, cx)).ok();
             })
         }));
-        crate::read_aloud::init(&hub, cx);
+        if capabilities().read_aloud {
+            crate::read_aloud::init(&hub, cx);
+        }
         crate::views::transcript::install_message_host(hub.clone(), composer.downgrade(), cx);
         crate::views::transcript::install_menu_host(hub.clone(), composer.downgrade(), cx);
         crate::views::composer::install_composer_host(composer.downgrade(), cx);

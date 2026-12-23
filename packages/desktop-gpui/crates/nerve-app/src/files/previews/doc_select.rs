@@ -7,7 +7,8 @@
 
 use std::ops::Range;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{Pixels, Point, ScrollHandle, Window, point, px};
 use nerve_ui::selection::{

@@ -13,6 +13,7 @@ pub mod island_model;
 pub mod policy;
 pub mod profile_diff;
 pub mod profiles;
+#[cfg_attr(target_family = "wasm", path = "../unavailable/sounds.rs")]
 mod sounds;
 mod system;
 

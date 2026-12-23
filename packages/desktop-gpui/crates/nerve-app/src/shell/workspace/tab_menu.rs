@@ -478,7 +478,7 @@ pub(super) fn entries(
             }
             TabMenuAction::KeepOpen => {
                 let key = key.clone();
-                let _ = hub.update(cx, |s, cx| s.keep_file(&key, cx));
+                hub.update(cx, |s, cx| s.keep_file(&key, cx));
             }
             TabMenuAction::ToggleWrap => {
                 let key = key.clone();

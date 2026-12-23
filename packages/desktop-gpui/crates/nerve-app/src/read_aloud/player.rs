@@ -9,14 +9,15 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use futures::channel::mpsc::{UnboundedReceiver, unbounded};
+use futures::channel::mpsc::UnboundedReceiver;
 use futures::{FutureExt as _, StreamExt as _, select_biased};
 use gpui::{AppContext as _, AsyncApp, Context, Entity, EntityId, Subscription, Task, WeakEntity};
+use nerve_client::SpeechChunk;
 use nerve_client::contracts::SpeechSynthesizeRequest;
-use nerve_client::{DaemonTarget, SpeechChunk};
 use serde_json::{Value, json};
 
 use super::pieces::{self, Piece, Start, skip_target};
+use super::speak::speak;
 use super::speakable::Reading;
 use super::timeline::{Spoken, Timeline};
 use crate::audio::{AudioOutput, unbounded_mono};
@@ -72,31 +73,13 @@ pub struct ReadingState {
     pub can_skip: bool,
 }
 
-type Chunks = UnboundedReceiver<Result<SpeechChunk, String>>;
+pub(super) type Chunks = UnboundedReceiver<Result<SpeechChunk, String>>;
 
 /// Where speech comes from and goes to; tests replace it.
 #[derive(Clone)]
 struct Backend {
     speak: Rc<dyn Fn(SpeechSynthesizeRequest) -> Chunks>,
     open: fn() -> Result<AudioOutput, String>,
-}
-
-/// Runs a request on its own thread: it blocks for as long as the text takes
-/// to synthesize. Dropping the receiver ends it at the next sentence.
-fn speak(target: DaemonTarget, request: SpeechSynthesizeRequest) -> Chunks {
-    let (tx, rx) = unbounded();
-    std::thread::spawn(move || {
-        let result = nerve_client::synthesize(&target, &request, |chunk| {
-            match tx.unbounded_send(Ok(chunk)) {
-                Ok(()) => std::ops::ControlFlow::Continue(()),
-                Err(_) => std::ops::ControlFlow::Break(()),
-            }
-        });
-        if let Err(e) = result {
-            let _ = tx.unbounded_send(Err(format!("{e:#}")));
-        }
-    });
-    rx
 }
 
 /// The settings a reading depends on.

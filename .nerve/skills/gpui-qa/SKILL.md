@@ -23,7 +23,7 @@ The tree comes from GPUI's AccessKit output: only elements with an `.id(..)` **a
 ## Procedure
 
 1. **Build the client** after any Rust change, or the session runs stale code:
-   `cd packages/desktop-gpui && cargo build -p nerve-app`
+   `cd packages/desktop-gpui && cargo build -p nerve-desktop`
 2. **Run a dev daemon** on a slot. If none is running, copy the user's data to a free slot and start it in the background: `pnpm storage:copy --slot N`, then `pnpm dev --slot N`. Stop it when you finish if you started it.
 3. **Read [learnings.md](learnings.md)**: confirmed quirks of the driver and of each view.
 4. **Start a session**: `$D start --slot N --profile laptop`, or `--home DIR` for another dev home.
@@ -62,7 +62,7 @@ Typing into the composer is safe. Pressing Enter or clicking `Send` creates a co
 
 **Screenshots:** save them under `.nerve/tmp/` (gitignored), not in the repository tree.
 
-**Recordings** are for motion (streaming text, spinners, hover feedback); a screenshot is cheaper for a static state. You cannot watch an MP4, so read the PNG from `record stop --strip` or `frames`; raise `--fps` and add `--crop` for a short transition on one element. A recording keeps the size it had at `record start`, so resize first. The window is X-focused, so it renders at up to 60 fps: check smoothness with `record start --fps 60` and `frames --rate --crop` on the animating element, at 1024×640 or smaller. Measure frame rates on a release build (`cargo build --release -p nerve-app`, `start --binary packages/desktop-gpui/target/release/nerve-gpui`): a debug build re-renders at about 30 fps. `--rate` skips frames that changed little, so eased tails and fades read low.
+**Recordings** are for motion (streaming text, spinners, hover feedback); a screenshot is cheaper for a static state. You cannot watch an MP4, so read the PNG from `record stop --strip` or `frames`; raise `--fps` and add `--crop` for a short transition on one element. A recording keeps the size it had at `record start`, so resize first. The window is X-focused, so it renders at up to 60 fps: check smoothness with `record start --fps 60` and `frames --rate --crop` on the animating element, at 1024×640 or smaller. Measure frame rates on a release build (`cargo build --release -p nerve-desktop`, `start --binary packages/desktop-gpui/target/release/nerve-gpui`): a debug build re-renders at about 30 fps. `--rate` skips frames that changed little, so eased tails and fades read low.
 
 **Comparing:** `diff` only lossless screenshots from `shot`. Frames taken from an MP4 carry compression noise and differ in a large share of pixels even when nothing moved. Live daemon data changes between runs (new conversations, relative dates), so diff two shots from one session rather than against an old baseline.
 

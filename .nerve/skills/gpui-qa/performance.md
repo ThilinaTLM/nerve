@@ -13,7 +13,7 @@ GPUI draws a frame only when a view calls `cx.notify()`, input arrives or an ani
 The trace exists only in the perf build. Rebuild it after any Rust change, and never judge speed from a debug build, which renders several times slower:
 
 ```sh
-cd packages/desktop-gpui && cargo build --profile profiling -p nerve-app --features perf
+cd packages/desktop-gpui && cargo build --profile profiling -p nerve-desktop --features perf
 $D start --slot N --perf --no-a11y   # uses target/profiling/nerve-gpui; prints the trace file
 ```
 
@@ -95,7 +95,7 @@ In both, `Workspace`, `Composer`, `TranscriptView` and `ActivityRow` render on e
 Load that only shows with real data (many conversations, sub-agents, background commands) is easier to record on the user's machine than to reproduce. Ask the user to run the perf build with a trace, use the app until it lags, and note roughly when. On a dev slot, `pnpm gpui:dev --slot N --perf` builds and runs it and prints the trace path and the summary command. Against their real daemon:
 
 ```sh
-cd packages/desktop-gpui && cargo build --profile profiling -p nerve-app --features perf
+cd packages/desktop-gpui && cargo build --profile profiling -p nerve-desktop --features perf
 NERVE_GPUI_PERF=/tmp/nerve-perf.jsonl target/profiling/nerve-gpui --attach
 ```
 

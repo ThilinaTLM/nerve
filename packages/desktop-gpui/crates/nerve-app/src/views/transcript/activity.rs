@@ -15,7 +15,8 @@
 //! end while the row grows or shrinks.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Hsla, InteractiveElement, IntoElement,

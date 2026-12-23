@@ -10,6 +10,8 @@ use std::path::Path;
 
 use gpui::App;
 
+use crate::capabilities::capabilities;
+
 /// Opens `path` with the system's default application.
 pub fn open_with_default_app(path: &Path, cx: &App) {
     cx.open_with_system(path);
@@ -21,10 +23,10 @@ pub fn show_in_file_manager(path: &Path, cx: &App) {
 }
 
 /// Whether the daemon runs on this machine, so project paths exist here.
-/// Until remote targets exist this is always true; `NERVE_GPUI_FORCE_REMOTE=1`
-/// says no, so the remote-daemon behaviour is exercised in development.
+/// Never in a browser, which cannot open local paths. On the desktop this is
+/// true until remote targets exist; `NERVE_GPUI_FORCE_REMOTE=1` says no, so the remote-daemon behaviour is exercised in development.
 pub fn daemon_is_local() -> bool {
-    std::env::var_os("NERVE_GPUI_FORCE_REMOTE").is_none()
+    capabilities().local_files && std::env::var_os("NERVE_GPUI_FORCE_REMOTE").is_none()
 }
 
 /// The per-session directory of downloaded copies; removed on quit.

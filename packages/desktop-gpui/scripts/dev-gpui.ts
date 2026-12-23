@@ -81,11 +81,11 @@ async function main(args: string[]): Promise<void> {
         "--profile",
         "profiling",
         "-p",
-        "nerve-app",
+        "nerve-desktop",
         "--features",
         "perf",
       ]
-    : ["build", ...(release ? ["--release"] : []), "-p", "nerve-app"];
+    : ["build", ...(release ? ["--release"] : []), "-p", "nerve-desktop"];
   const targetDir = perf ? "profiling" : release ? "release" : "debug";
   await runCommand("cargo", build, { ...options, cwd: gpui });
   const reused = await preflightSlot(slot);

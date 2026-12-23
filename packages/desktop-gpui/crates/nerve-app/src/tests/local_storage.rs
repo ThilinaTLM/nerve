@@ -1,3 +1,4 @@
+use super::file::write_atomic;
 use super::*;
 
 #[test]

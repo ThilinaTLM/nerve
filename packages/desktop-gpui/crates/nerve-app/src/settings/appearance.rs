@@ -137,7 +137,7 @@ impl SettingsView {
             .hover(|el| el.bg(c.ghost.hover))
             .focus_visible(|el| el.border_color(c.border.focused))
             .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
-                LocalStorage::set(cx, crate::THEME_KEY, theme.key());
+                LocalStorage::set(cx, crate::start::THEME_KEY, theme.key());
                 set_theme(theme, cx);
             }))
             .child(swatch(theme))

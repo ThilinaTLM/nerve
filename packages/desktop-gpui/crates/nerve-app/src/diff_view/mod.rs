@@ -38,7 +38,7 @@ use nerve_ui::selection::{
 use nerve_ui::style::TextRole;
 use nerve_ui::text_area::{TextArea, TextAreaEvent};
 
-use crate::code_syntax::TreeSitterSyntax;
+use crate::code_syntax::spans_of;
 use crate::local_storage::LocalStorage;
 use crate::markdown::highlight;
 
@@ -757,23 +757,6 @@ impl DiffView {
             })
             .collect()
     }
-}
-
-/// The syntax spans of `text`, waiting for a background parse to finish.
-async fn spans_of(
-    lang: &str,
-    text: &str,
-    executor: &gpui::BackgroundExecutor,
-) -> Option<SyntaxSpans> {
-    use nerve_ui::code_editor::{CodeSyntax, Rope};
-    let mut syntax = TreeSitterSyntax::new(lang)?;
-    let rope = Rope::from(text);
-    syntax.reset(&rope);
-    let busy = syntax.busy();
-    while busy.load(std::sync::atomic::Ordering::Acquire) {
-        executor.timer(std::time::Duration::from_millis(10)).await;
-    }
-    Some(syntax.runs(0..text.len()).into())
 }
 
 impl Render for DiffView {

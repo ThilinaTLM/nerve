@@ -29,7 +29,8 @@ mod subagent;
 
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, App, ElementId, EntityId, Global, IntoElement, ParentElement, SharedString, Task,

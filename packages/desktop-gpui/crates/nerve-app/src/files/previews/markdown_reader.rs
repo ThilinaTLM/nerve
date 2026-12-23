@@ -4,7 +4,8 @@
 //! until "Back to reading".
 
 use std::ops::Range;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{

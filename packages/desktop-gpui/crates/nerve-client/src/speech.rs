@@ -2,15 +2,21 @@
 //! (`contracts/src/domains/speech/speech-stream.ts`), a sequence of frames
 //! `[type: u8][length: u32 little-endian][payload]`.
 
+#[cfg(not(target_family = "wasm"))]
 use std::io::Read as _;
 use std::ops::{ControlFlow, Range};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
-use nerve_contracts::{SpeechStreamError, SpeechStreamHeader, SpeechSynthesizeRequest};
+use nerve_contracts::{SpeechStreamError, SpeechStreamHeader};
 
+#[cfg(not(target_family = "wasm"))]
+use nerve_contracts::SpeechSynthesizeRequest;
+
+#[cfg(not(target_family = "wasm"))]
 use crate::DaemonTarget;
 use crate::http::HttpError;
+#[cfg(not(target_family = "wasm"))]
 use crate::http::native::{agent, url};
 
 /// Longest text one request accepts, in UTF-16 units (`SPEECH_TEXT_MAX_CHARS`).
@@ -206,6 +212,7 @@ impl<'a> ChunkReader<'a> {
 /// Blocks until the text is spoken; `on_chunk` returning `Break` closes the
 /// connection, which stops the daemon. A refusal or a failure on the way is an
 /// [`HttpError`] with the daemon's code (`SPEECH_BUSY`, …).
+#[cfg(not(target_family = "wasm"))]
 pub fn synthesize(
     target: &DaemonTarget,
     request: &SpeechSynthesizeRequest,

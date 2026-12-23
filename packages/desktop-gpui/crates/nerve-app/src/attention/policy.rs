@@ -5,7 +5,8 @@
 //! has no toasts: a user elsewhere in the app gets the sound only.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use nerve_client::contracts::{
     ConversationSummary, ConversationSummaryPendingInputVariant0Kind as PendingKind,

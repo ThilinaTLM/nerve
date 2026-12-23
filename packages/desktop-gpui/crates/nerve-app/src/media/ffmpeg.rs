@@ -12,7 +12,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// `LocalStorage` key of the user's choice (a directory or the binary).
 pub const SETTING_KEY: &str = "media.ffmpegPath";

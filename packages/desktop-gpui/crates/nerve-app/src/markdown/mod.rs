@@ -13,6 +13,7 @@ pub mod highlight;
 pub mod links;
 pub mod parse;
 mod render;
+#[cfg(not(target_family = "wasm"))]
 pub mod sample;
 mod select;
 mod stream;

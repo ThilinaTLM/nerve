@@ -3,7 +3,8 @@
 //! starts.
 
 use std::ops::Range;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use nerve_ui::motion::ENTER;
 

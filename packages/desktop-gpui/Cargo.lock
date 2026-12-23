@@ -4836,7 +4836,6 @@ dependencies = [
  "anyhow",
  "chrono",
  "cpal",
- "env_logger",
  "fancy-regex",
  "fontdb 0.23.0",
  "futures",
@@ -4875,6 +4874,8 @@ dependencies = [
  "tree-sitter-xml",
  "tree-sitter-yaml",
  "url",
+ "web-sys",
+ "web-time",
  "zbus 6.6.0",
 ]
 
@@ -4933,6 +4934,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nerve-desktop"
+version = "0.44.1"
+dependencies = [
+ "anyhow",
+ "env_logger",
+ "nerve-app",
+ "nerve-client",
+ "nerve-ui",
+]
+
+[[package]]
 name = "nerve-ui"
 version = "0.44.1"
 dependencies = [
@@ -4945,6 +4957,14 @@ dependencies = [
  "serde_json",
  "unicode-segmentation",
  "web-time",
+]
+
+[[package]]
+name = "nerve-web"
+version = "0.44.1"
+dependencies = [
+ "nerve-app",
+ "wasm-bindgen",
 ]
 
 [[package]]

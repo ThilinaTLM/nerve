@@ -16,8 +16,9 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use futures::channel::mpsc;
 
+use crate::daemon_state::DaemonState;
 use crate::discovery::DaemonTarget;
-use crate::supervisor::{DaemonState, Supervisor};
+use crate::supervisor::Supervisor;
 
 const HEALTH_TIMEOUT: Duration = Duration::from_millis(1500);
 const DEFAULT_MAX_OLD_SPACE_MB: u32 = 4096;

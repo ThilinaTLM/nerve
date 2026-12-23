@@ -3,7 +3,9 @@
 //! (`nerve_ui::perf`, cargo feature `perf`). A no-op without the feature.
 
 #[cfg(feature = "perf")]
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(feature = "perf")]
+use web_time::Instant;
 
 #[cfg(feature = "perf")]
 pub struct LoadTiming {

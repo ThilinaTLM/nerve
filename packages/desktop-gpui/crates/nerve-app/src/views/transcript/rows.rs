@@ -1,7 +1,8 @@
 //! One renderer per row kind. Kinds owned by later work packages render a
 //! plain placeholder with the row's content.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, ElementId, Global, InteractiveElement, IntoElement, ParentElement, Styled,

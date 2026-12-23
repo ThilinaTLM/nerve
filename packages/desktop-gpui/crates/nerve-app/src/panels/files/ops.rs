@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{App, Context, Window};
 use nerve_ui::components::tree::{DropEffect, DropTarget, EditTarget};

@@ -33,8 +33,15 @@ web-time = "1.1"
 [profile.dev.package.nerve-app]
 debug = "line-tables-only"
 
+# `pnpm gpui:web`: an unoptimised wasm module is too slow and large to use.
+[profile.web-dev]
+inherits = "release"
+opt-level = 1
+codegen-units = 256
+incremental = true
+
 # Performance measurement build (`.nerve/skills/gpui-qa`, "Performance"):
-# `cargo build --profile profiling -p nerve-app --features perf`. Release
+# `cargo build --profile profiling -p nerve-desktop --features perf`. Release
 # speed plus line tables for `perf` stacks, in `target/profiling`.
 [profile.profiling]
 inherits = "release"

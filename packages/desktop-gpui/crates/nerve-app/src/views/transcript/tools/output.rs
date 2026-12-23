@@ -6,7 +6,7 @@
 //! syntax colours. Live output fades its appended text in.
 
 use std::ops::Range;
-use std::time::Instant;
+use web_time::Instant;
 
 use gpui::{
     App, ElementId, Font, FontStyle, FontWeight, Hsla, IntoElement, ParentElement, Rems,

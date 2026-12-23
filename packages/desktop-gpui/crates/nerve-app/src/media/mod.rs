@@ -7,6 +7,7 @@
 pub mod audio_decode;
 pub mod audio_view;
 pub mod clock;
+mod daemon_source;
 pub mod ffmpeg;
 pub mod ffmpeg_ui;
 pub mod pipeline;
@@ -17,6 +18,7 @@ pub mod transport;
 pub mod video_view;
 
 pub use audio_view::AudioView;
+pub use daemon_source::DaemonSource;
 pub use source::LocalFileSource;
 #[allow(unused_imports)]
 pub use source::RangeSource;

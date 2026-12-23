@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nerve_ui::code_editor::{CodeSyntax, Rope, SyntaxFactory, TextEdit, row_of};
-use nerve_ui::components::SyntaxRole;
+use nerve_ui::components::{SyntaxRole, SyntaxSpans};
 use tree_sitter::{
     InputEdit, Language, Node, ParseOptions, Parser, Point, Query, QueryCursor, StreamingIterator,
     Tree,
@@ -27,6 +27,22 @@ const SYNC_PARSE_BYTES: usize = 256 * 1024;
 /// The factory the editor takes: a highlighter per language name.
 pub fn factory() -> SyntaxFactory {
     std::rc::Rc::new(|name| TreeSitterSyntax::new(name).map(|s| Box::new(s) as Box<dyn CodeSyntax>))
+}
+
+/// The syntax spans of `text`, waiting for a background parse to finish.
+pub async fn spans_of(
+    lang: &str,
+    text: &str,
+    executor: &gpui::BackgroundExecutor,
+) -> Option<SyntaxSpans> {
+    let mut syntax = TreeSitterSyntax::new(lang)?;
+    let rope = Rope::from(text);
+    syntax.reset(&rope);
+    let busy = syntax.busy();
+    while busy.load(Ordering::Acquire) {
+        executor.timer(std::time::Duration::from_millis(10)).await;
+    }
+    Some(syntax.runs(0..text.len()).into())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

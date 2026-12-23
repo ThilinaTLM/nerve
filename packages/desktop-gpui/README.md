@@ -11,13 +11,13 @@ pnpm gpui:dev --slot 3 --release            # release build instead of the debug
 pnpm gpui:dev --slot 3 --perf               # performance build + trace (.nerve/skills/gpui-qa/performance.md)
 
 cd packages/desktop-gpui
-cargo run -p nerve-app -- --slot 3          # data/storage-3 on the slot's ports
-cargo run -p nerve-app -- --home ~/.nerve   # any Nerve home ($NERVE_HOME by default)
-cargo run -p nerve-app -- --attach          # only connect; never start a daemon
-cargo run -p nerve-app -- --theme graphite  # nerve-light, nerve-dark, melange-*, graphite, indigo
+cargo run -p nerve-desktop -- --slot 3          # data/storage-3 on the slot's ports
+cargo run -p nerve-desktop -- --home ~/.nerve   # any Nerve home ($NERVE_HOME by default)
+cargo run -p nerve-desktop -- --attach          # only connect; never start a daemon
+cargo run -p nerve-desktop -- --theme graphite  # nerve-light, nerve-dark, melange-*, graphite, indigo
 ```
 
-Code editor proof of concept (no daemon; [`nerve_ui::code_editor`](crates/nerve-ui/src/code_editor/mod.rs) on gpui-base): `NERVE_GPUI_EDITOR_PREVIEW=<file> cargo run --release -p nerve-app -- --theme nerve-dark --size 1100x700`. Ctrl/Cmd+S writes the file directly.
+Code editor proof of concept (no daemon; [`nerve_ui::code_editor`](crates/nerve-ui/src/code_editor/mod.rs) on gpui-base): `NERVE_GPUI_EDITOR_PREVIEW=<file> cargo run --release -p nerve-desktop -- --theme nerve-dark --size 1100x700`. Ctrl/Cmd+S writes the file directly.
 
 A started daemon needs a built `workbench-server` (`pnpm gpui:dev` builds it; `--server <main.js>` picks another) and `node` on `PATH` (`NERVE_NODE` overrides).
 
@@ -33,9 +33,11 @@ It is a separate Cargo workspace because GPUI tracks the newest stable Rust (`ru
 | `nerve-codegen`   | Library used by that build script: turns the exported JSON Schema into Rust types with typify.                                                                                                                                                                                                                                                    |
 | `nerve-client`    | Daemon discovery (`daemon.json`, `secrets/daemon-token`), starting an owned daemon when none is healthy, the `/ws/conversations` session (handshake, heartbeat, reconnect), typed RPC and stream/notice delivery. No GPUI; the API is executor-agnostic. Sockets, timers and HTTP are in `connection/{native,web}.rs` and `http/{native,web}.rs`. |
 | `nerve-ui`        | The design system (docs/design-system.md): semantic colour tokens derived from the ui-kit themes, rem-based sizes and type roles, Lucide icons, Outfit, `ButtonLike` and the components on it, `ContextMenu`, a multi-line `TextArea`.                                                                                                            |
-| `nerve-app`       | The `nerve-gpui` binary: app state, transcript model, Markdown, the shell (title bar, docks of movable panels, centre tabs, status bar), the panels and the thread and composer views.                                                                                                                                                            |
+| `nerve-desktop`   | The `nerve-gpui` binary: arguments and the daemon it owns.                                                                                                                                                                                                                                                                                        |
+| `nerve-web`       | The browser entry point and its page.                                                                                                                                                                                                                                                                                                             |
+| `nerve-app`       | The app as a library for both: app state, transcript model, Markdown, the shell (title bar, docks of movable panels, centre tabs, status bar), the panels and the thread and composer views.                                                                                                                                                      |
 
-`nerve-client` and `nerve-ui` also build for browsers, as the first step of [the GPUI web client](../../docs/proposals/native-web-client.md). `pnpm gpui:check-web` checks that (once: `rustup target add wasm32-unknown-unknown` in this directory), and CI runs it.
+The client also runs in a browser: `pnpm gpui:web --slot 3` builds it and serves it for that dev slot at port 5272 + N (`--release` for a small, fast build). What a browser build lacks is listed in `nerve-app/src/capabilities.rs`, with stand-ins in `nerve-app/src/unavailable/`. It is not shipped yet; see [the GPUI web client](../../docs/proposals/native-web-client.md). `pnpm gpui:check-web` checks the browser build (once: `rustup target add wasm32-unknown-unknown` in this directory), and CI runs it.
 
 ## Contracts
 

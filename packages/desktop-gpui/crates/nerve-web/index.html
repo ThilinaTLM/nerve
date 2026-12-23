@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nerve</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #1c1a17;
+      }
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font:
+          14px system-ui,
+          sans-serif;
+        color: #a8a29a;
+      }
+      canvas ~ #loading,
+      body:has(canvas) #loading {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loading" role="status">Loading Nerve…</div>
+    <script type="module">
+      import init from "./nerve_web.js";
+      init().catch((error) => {
+        console.error(error);
+        const status = document.getElementById("loading");
+        if (status) status.textContent = `Nerve could not start: ${error}`;
+      });
+    </script>
+  </body>
+</html>

@@ -3,6 +3,8 @@ use std::cell::RefCell;
 use futures::channel::mpsc::UnboundedSender;
 use gpui::TestAppContext;
 
+use futures::channel::mpsc::unbounded;
+
 use super::*;
 use crate::notifications::LocalNotice;
 use crate::settings::api::fake::{fake, hub};

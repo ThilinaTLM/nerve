@@ -32,10 +32,9 @@ use futures::channel::mpsc as fmpsc;
 use serde_json::json;
 
 use crate::daemon::{DaemonLaunch, HealthCheck, check_health, is_healthy, spawn, stop_scope};
+use crate::daemon_state::{DaemonState, MAX_RESTART_ATTEMPTS};
 use crate::discovery::DaemonTarget;
 
-/// Restarts in a row before giving up.
-pub const MAX_RESTART_ATTEMPTS: u32 = 5;
 const RESTART_BACKOFF_MS: [u64; 5] = [500, 1000, 2000, 5000, 10_000];
 /// Uptime after which a crash starts a fresh restart budget.
 const HEALTHY_RESET: Duration = Duration::from_secs(60);
@@ -51,25 +50,6 @@ const DIAGNOSTIC_TIMEOUT: Duration = Duration::from_secs(5);
 const DIAGNOSTIC_POLL: Duration = Duration::from_millis(100);
 /// Daemon output codes meaning another live process owns the home.
 const HOME_OWNED_ELSEWHERE_CODES: [&str; 2] = ["DAEMON_LEASE_CONFLICT", "STORAGE_HOME_LOCKED"];
-
-/// What the supervised daemon is doing.
-#[derive(Clone, Debug, PartialEq)]
-pub enum DaemonState {
-    /// Started; not answering yet.
-    Starting,
-    /// Answering `/api/health` (storage may still be upgrading).
-    Running,
-    /// It exited or a restart was requested; the next start is waiting
-    /// out its backoff.
-    Restarting { attempt: u32, reason: String },
-    /// Restarting gave up. [`Supervisor::restart`] tries again.
-    Failed {
-        reason: String,
-        crash_report: Option<PathBuf>,
-    },
-    /// Another process owns the home; this app no longer manages a daemon.
-    Adopted,
-}
 
 enum Command {
     Restart,

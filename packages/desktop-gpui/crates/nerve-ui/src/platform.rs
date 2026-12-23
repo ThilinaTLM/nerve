@@ -28,6 +28,12 @@ impl Platform {
         })
     }
 
+    /// Makes this the platform from now on. For a browser, where the build
+    /// target does not say whose keyboard it is.
+    pub fn assume(self) {
+        SIMULATED.set(Some(self));
+    }
+
     pub fn is_mac(self) -> bool {
         self == Platform::Mac
     }

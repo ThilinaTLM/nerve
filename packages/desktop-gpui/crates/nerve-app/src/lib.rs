@@ -1,0 +1,74 @@
+//! Nerve's client on GPUI: app state, models, views and the shell, shared by
+//! the desktop binary (`nerve-desktop`) and the browser build (`nerve-web`).
+//! An entry point calls [`desktop::run`] or `web::run`.
+
+// The desktop build reports what is unused. Here, code that only the desktop
+// or its dev previews call would be reported too.
+#![cfg_attr(target_family = "wasm", allow(dead_code, unused_imports))]
+
+mod actions;
+mod activity;
+mod agent_view;
+mod attention;
+#[cfg_attr(target_family = "wasm", path = "unavailable/audio.rs")]
+mod audio;
+mod backend;
+mod background_commands;
+mod capabilities;
+#[cfg_attr(target_family = "wasm", path = "unavailable/code_syntax.rs")]
+mod code_syntax;
+mod command_output;
+mod composer;
+mod connection;
+mod conversation;
+mod conversation_item;
+mod conversation_list;
+#[cfg(not(target_family = "wasm"))]
+mod desktop_identity;
+#[cfg(not(target_family = "wasm"))]
+mod dev;
+mod diff_view;
+mod files;
+mod git;
+mod git_diff;
+mod git_ui;
+mod github;
+mod hub;
+mod launch_output;
+mod launches;
+mod load_timing;
+mod local_storage;
+mod markdown;
+#[cfg_attr(target_family = "wasm", path = "unavailable/media.rs")]
+mod media;
+mod mermaid;
+mod model;
+mod notifications;
+mod open_tabs;
+mod panels;
+#[cfg_attr(target_family = "wasm", path = "unavailable/pdf.rs")]
+mod pdf;
+mod project_index;
+mod projects;
+mod read_aloud;
+mod relative_time;
+mod review;
+mod sections_storage;
+mod send_state;
+mod settings;
+mod settings_target;
+mod shell;
+mod start;
+mod tabs;
+mod transcript;
+mod trust;
+mod views;
+mod voice;
+
+#[cfg(not(target_family = "wasm"))]
+pub mod desktop;
+#[cfg(target_family = "wasm")]
+pub mod web;
+
+#[cfg(not(target_family = "wasm"))]
+pub use connection::OwnedDaemon;

@@ -6,7 +6,8 @@
 //! pure functions and small state machines, unit-tested in `tests/scroll.rs`.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{Global, ListOffset, ListState, Pixels, point, px};
 use nerve_ui::motion::ENTER;

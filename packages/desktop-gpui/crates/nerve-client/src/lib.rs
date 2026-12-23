@@ -10,10 +10,11 @@ mod connection;
 mod credentials;
 #[cfg(not(target_family = "wasm"))]
 mod daemon;
+mod daemon_state;
 mod discovery;
 mod envelope;
 mod http;
-#[cfg(not(target_family = "wasm"))]
+#[cfg_attr(target_family = "wasm", allow(dead_code))] // decoded only by `synthesize`
 mod speech;
 #[cfg(not(target_family = "wasm"))]
 mod supervisor;
@@ -24,6 +25,9 @@ pub use connection::{Channel, Client, ClientError, ClientEvent, StreamCursor, St
 pub use credentials::encrypt_secret;
 #[cfg(not(target_family = "wasm"))]
 pub use daemon::{Daemon, DaemonLaunch, checkout_server_main, ensure_daemon};
+#[cfg(target_family = "wasm")]
+pub use daemon_state::Supervisor;
+pub use daemon_state::{DaemonState, MAX_RESTART_ATTEMPTS};
 pub use discovery::DaemonTarget;
 #[cfg(not(target_family = "wasm"))]
 pub use discovery::default_home;
@@ -42,9 +46,10 @@ pub use http::{
 };
 pub use nerve_contracts as contracts;
 #[cfg(not(target_family = "wasm"))]
-pub use speech::{SPEECH_TEXT_MAX_CHARS, SpeechChunk, synthesize};
+pub use speech::synthesize;
+pub use speech::{SPEECH_TEXT_MAX_CHARS, SpeechChunk};
 #[cfg(not(target_family = "wasm"))]
-pub use supervisor::{DaemonState, MAX_RESTART_ATTEMPTS, Supervisor};
+pub use supervisor::Supervisor;
 
 /// Generates a prefixed id like the web app's `createId` (`conv_…`, `input_…`).
 pub fn create_id(prefix: &str) -> String {

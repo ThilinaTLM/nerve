@@ -20,13 +20,14 @@ use nerve_ui::components::{
 };
 
 use super::*;
-use crate::files::daemon_io::{DaemonLoader, DaemonSource};
+use crate::capabilities::capabilities;
+use crate::files::daemon_io::DaemonLoader;
 use crate::files::kind::default_display_mode;
 use crate::files::previews::{
     Chrome, ImageView, ImageViewEvent, MarkdownFileEvent, MarkdownFileView, MermaidFileView,
     ReadingWidth, SvgFileView,
 };
-use crate::media::{AudioView, MediaEvent, VideoView};
+use crate::media::{AudioView, DaemonSource, MediaEvent, VideoView};
 use crate::pdf::{PdfEvent, PdfView};
 
 /// A PDF over this size is only downloaded after the user agrees.
@@ -319,8 +320,11 @@ impl FilePane {
     pub(super) fn load_media(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
         let size = doc.response.size as u64;
+        let can = capabilities();
         match self.view {
             FileView::Image => self.load_image(window, cx),
+            FileView::Pdf if !can.pdf => self.not_here("PDFs", cx),
+            FileView::Audio | FileView::Video if !can.media => self.not_here("Audio and video", cx),
             FileView::Pdf if size > LARGE_PDF && !self.pdf_confirmed => {
                 self.media = Media::Confirm(size)
             }
@@ -328,6 +332,15 @@ impl FilePane {
             FileView::Audio | FileView::Video => self.start_stream(size, cx),
             _ => {}
         }
+    }
+
+    /// This build has no view for the file.
+    fn not_here(&mut self, what: &str, cx: &mut Context<Self>) {
+        self.media = Media::Failed {
+            title: format!("{what} can't be shown here yet").into(),
+            detail: "Open this file in the desktop app.".into(),
+        };
+        cx.notify();
     }
 
     fn load_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {

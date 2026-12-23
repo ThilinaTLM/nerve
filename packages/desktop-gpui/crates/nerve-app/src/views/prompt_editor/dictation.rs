@@ -14,6 +14,7 @@ use nerve_ui::prelude::*;
 
 use super::readiness::{MicStart, mic_start, setup_title};
 use super::{PromptEditor, PromptEditorEvent, ToggleDictation};
+use crate::capabilities::capabilities;
 use crate::settings_target::SettingsTarget;
 use crate::voice::{VoiceLease, VoiceLock, VoiceRecorder};
 
@@ -348,6 +349,9 @@ impl PromptEditor {
         enabled: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if !capabilities().dictation {
+            return gpui::Empty.into_any_element();
+        }
         let elsewhere = matches!(self.voice, Voice::Idle) && VoiceLock::busy(cx);
         let (icon, name, style) = match &self.voice {
             Voice::Idle if elsewhere => (

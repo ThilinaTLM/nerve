@@ -1,7 +1,8 @@
 //! The web's tests of `attention-policy.ts`, `conversation-attention.ts` and
 //! `presence-reporter.ts`, ported with the rules.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use serde_json::{Value, json};
 

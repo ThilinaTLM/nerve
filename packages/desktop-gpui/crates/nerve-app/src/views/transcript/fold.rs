@@ -14,7 +14,8 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, AnyView, App, AppContext, Bounds, Context, ElementId, FontWeight,

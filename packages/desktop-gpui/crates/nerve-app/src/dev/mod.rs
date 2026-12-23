@@ -10,7 +10,6 @@ pub mod fixture_messages;
 pub mod fixture_scripts;
 pub mod fixture_tools;
 pub mod island_preview;
-pub mod load_timing;
 pub mod log_preview;
 pub mod media_preview;
 pub mod motion_demo;

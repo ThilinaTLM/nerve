@@ -16,7 +16,8 @@ mod copy;
 
 use std::ops::Range;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{App, ClipboardItem, Context, Keystroke, Pixels, Point, Window, px};
 use nerve_ui::selection::{
