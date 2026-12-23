@@ -127,7 +127,7 @@ impl ConnectionState {
         let target = self.target.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
-                .background_spawn(async move { nerve_client::get_status(&target) })
+                .background_spawn(async move { nerve_client::get_status(&target).await })
                 .await;
             let _ = this.update(cx, |s, cx| match result {
                 Ok(status) => {
@@ -165,7 +165,9 @@ impl ConnectionState {
                 }
                 let target = target.clone();
                 let lifecycle = cx
-                    .background_spawn(async move { nerve_client::get_lifecycle(&target).ok() })
+                    .background_spawn(
+                        async move { nerve_client::get_lifecycle(&target).await.ok() },
+                    )
                     .await;
                 let updated = this.update(cx, |s, cx| {
                     // A late answer must not outlive the connection.

@@ -5,7 +5,8 @@
 //! `animating`. A change of target mid-way starts a new transition from the
 //! current value, as CSS retargets, so toggling never jumps.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use super::easing::CubicBezier;
 

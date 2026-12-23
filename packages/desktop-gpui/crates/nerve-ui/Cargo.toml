@@ -19,6 +19,7 @@ gpui.workspace = true
 gpui-base.workspace = true
 anyhow.workspace = true
 unicode-segmentation = "1"
+web-time.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, optional = true }
 log = { workspace = true, optional = true }

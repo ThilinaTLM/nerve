@@ -10,7 +10,8 @@ use anyhow::{Context as _, Result, bail};
 use nerve_contracts::{SpeechStreamError, SpeechStreamHeader, SpeechSynthesizeRequest};
 
 use crate::DaemonTarget;
-use crate::http::{HttpError, agent, url};
+use crate::http::HttpError;
+use crate::http::native::{agent, url};
 
 /// Longest text one request accepts, in UTF-16 units (`SPEECH_TEXT_MAX_CHARS`).
 pub const SPEECH_TEXT_MAX_CHARS: usize = 20_000;

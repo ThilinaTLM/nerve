@@ -49,7 +49,10 @@ pub enum Daemon {
 /// Uses the home's healthy daemon, or starts and supervises one.
 pub fn ensure_daemon(target: &DaemonTarget, launch: &DaemonLaunch) -> Result<Daemon> {
     if is_healthy(target)? {
-        log::info!("using the running daemon for {}", target.home.display());
+        log::info!(
+            "using the running daemon for {}",
+            target.local_home().display()
+        );
         return Ok(Daemon::Existing);
     }
     if !launch.server_main.exists() {
@@ -66,12 +69,12 @@ pub fn ensure_daemon(target: &DaemonTarget, launch: &DaemonLaunch) -> Result<Dae
 /// home's token. A missing file means no daemon; an unreadable one is an error,
 /// so a broken home never gets a second daemon.
 pub fn is_healthy(target: &DaemonTarget) -> Result<bool> {
-    if !target.home.join("daemon.json").exists() {
+    if !target.local_home().join("daemon.json").exists() {
         return Ok(false);
     }
     let daemon = target.read_daemon_file()?;
     // A copied home keeps the source's daemon.json: that daemon is not ours.
-    if !same_dir(Path::new(&daemon.data_dir), &target.home) {
+    if !same_dir(Path::new(&daemon.data_dir), target.local_home()) {
         return Ok(false);
     }
     Ok(check_health(target).healthy)
@@ -188,7 +191,7 @@ pub(crate) fn spawn(
     command
         .args(&contained.args)
         .envs(launch.env.iter().map(|(k, v)| (k, v)))
-        .env("NERVE_HOME", &target.home)
+        .env("NERVE_HOME", target.local_home())
         .env(SHUTDOWN_ON_STDIN_CLOSE_ENV, "1")
         .env("NODE_OPTIONS", node_options())
         .env_remove("NERVE_DAEMON_TOKEN")
@@ -207,7 +210,7 @@ pub(crate) fn spawn(
     log::info!(
         "started daemon {} for {} ({})",
         child.id(),
-        target.home.display(),
+        target.local_home().display(),
         launch.server_main.display()
     );
     Ok(Spawned {

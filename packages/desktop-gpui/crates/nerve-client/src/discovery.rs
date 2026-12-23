@@ -1,15 +1,38 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(target_family = "wasm"))]
+use std::path::PathBuf;
 
+#[cfg(not(target_family = "wasm"))]
 use anyhow::{Context, Result};
+#[cfg(not(target_family = "wasm"))]
 use serde::Deserialize;
 
-/// Where and how to reach a daemon: from `<home>/daemon.json` and the local
-/// token in `<home>/secrets/daemon-token`.
+/// Where and how to reach a daemon.
 #[derive(Clone, Debug)]
-pub struct DaemonTarget {
-    pub home: PathBuf,
+pub enum DaemonTarget {
+    /// The daemon of a Nerve home on this machine: its port from
+    /// `<home>/daemon.json` and the local token in
+    /// `<home>/secrets/daemon-token`.
+    #[cfg(not(target_family = "wasm"))]
+    Home(PathBuf),
+    /// The daemon that served this page. The browser sends the session cookie.
+    #[cfg(target_family = "wasm")]
+    SameOrigin,
 }
 
+impl DaemonTarget {
+    /// The daemon's home directory, when it is on this machine.
+    pub fn home(&self) -> Option<&Path> {
+        match self {
+            #[cfg(not(target_family = "wasm"))]
+            Self::Home(home) => Some(home),
+            #[cfg(target_family = "wasm")]
+            Self::SameOrigin => None,
+        }
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DaemonFile {
@@ -17,17 +40,23 @@ pub(crate) struct DaemonFile {
     pub data_dir: String,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl DaemonTarget {
     pub fn new(home: impl Into<PathBuf>) -> Self {
-        Self { home: home.into() }
+        Self::Home(home.into())
+    }
+
+    pub(crate) fn local_home(&self) -> &Path {
+        let Self::Home(home) = self;
+        home
     }
 
     pub(crate) fn read_daemon_file(&self) -> Result<DaemonFile> {
-        let path = self.home.join("daemon.json");
+        let path = self.local_home().join("daemon.json");
         let text = std::fs::read_to_string(&path).with_context(|| {
             format!(
                 "no daemon is running for {} (missing {})",
-                self.home.display(),
+                self.local_home().display(),
                 path.display()
             )
         })?;
@@ -36,13 +65,14 @@ impl DaemonTarget {
 
     /// Re-read on every connect: the daemon rotates the token.
     pub(crate) fn read_token(&self) -> Result<String> {
-        let path = self.home.join("secrets").join("daemon-token");
+        let path = self.local_home().join("secrets").join("daemon-token");
         let token = std::fs::read_to_string(&path)
             .with_context(|| format!("reading {}", path.display()))?;
         Ok(token.trim().to_string())
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// `$NERVE_HOME`, else `~/.nerve`.
 pub fn default_home() -> PathBuf {
     if let Some(home) = std::env::var_os("NERVE_HOME") {

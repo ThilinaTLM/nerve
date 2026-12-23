@@ -1,36 +1,49 @@
 //! A native client for the Nerve daemon's conversation channel
 //! (`/ws/conversations`, Nerve Protocol v1).
 //!
-//! The connection runs on its own Tokio thread. The public API is
-//! executor-agnostic (`futures` channels), so a GPUI app can await requests
-//! and read events from its own tasks.
+//! Builds for the desktop and for browsers (`wasm32-unknown-unknown`); the
+//! parts that own a daemon process or block a thread are desktop only. The
+//! public API is executor-agnostic (`futures` channels), so a GPUI app can
+//! await requests and read events from its own tasks.
 
 mod connection;
 mod credentials;
+#[cfg(not(target_family = "wasm"))]
 mod daemon;
 mod discovery;
 mod envelope;
 mod http;
+#[cfg(not(target_family = "wasm"))]
 mod speech;
+#[cfg(not(target_family = "wasm"))]
 mod supervisor;
+#[cfg(target_family = "wasm")]
+mod web;
 
 pub use connection::{Channel, Client, ClientError, ClientEvent, StreamCursor, StreamEvent};
 pub use credentials::encrypt_secret;
+#[cfg(not(target_family = "wasm"))]
 pub use daemon::{Daemon, DaemonLaunch, checkout_server_main, ensure_daemon};
-pub use discovery::{DaemonTarget, default_home};
+pub use discovery::DaemonTarget;
+#[cfg(not(target_family = "wasm"))]
+pub use discovery::default_home;
+#[cfg(not(target_family = "wasm"))]
+pub use http::media_range;
 pub use http::{
     ATTACHMENT_MAX_BYTES, ByteRange, HttpError, Lifecycle, LifecycleFailure, LifecycleProgress,
     LifecycleState, MediaRequest, MediaResponse, PROJECT_UPLOAD_MAX_FILE_BYTES,
     PROJECT_UPLOAD_MAX_FILES, PROJECT_UPLOAD_MAX_TOTAL_BYTES, ProjectUploadFile, SaveError,
     TranscriptionError, access_request, cancel_sign_in_flow, daemon_origin,
     delete_provider_credential, file_content, get_asset, get_credential_key, get_lifecycle,
-    get_project_icon, get_settings_health, get_sign_in_flow, get_status, media, media_range,
+    get_project_icon, get_settings_health, get_sign_in_flow, get_status, media,
     resolve_settings_health, respond_sign_in_flow, retry_lifecycle, save_file,
     set_provider_api_key, start_provider_sign_in, transcribe, upload_attachment,
     upload_project_files,
 };
 pub use nerve_contracts as contracts;
+#[cfg(not(target_family = "wasm"))]
 pub use speech::{SPEECH_TEXT_MAX_CHARS, SpeechChunk, synthesize};
+#[cfg(not(target_family = "wasm"))]
 pub use supervisor::{DaemonState, MAX_RESTART_ATTEMPTS, Supervisor};
 
 /// Generates a prefixed id like the web app's `createId` (`conv_…`, `input_…`).
@@ -42,3 +55,7 @@ pub fn create_id(prefix: &str) -> String {
 pub fn conversation_stream(conversation_id: &str) -> String {
     format!("conv/{conversation_id}")
 }
+
+#[cfg(test)]
+#[path = "tests/support.rs"]
+mod test_support;

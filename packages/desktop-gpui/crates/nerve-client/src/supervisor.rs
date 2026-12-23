@@ -256,7 +256,7 @@ impl Run {
                 Err(error) => {
                     let reason = format!("Failed to start the Nerve daemon: {error:#}");
                     let report = write_crash_report(
-                        &self.target.home,
+                        self.target.local_home(),
                         "startupError",
                         &reason,
                         json!({ "error": { "message": format!("{error:#}") } }),
@@ -337,7 +337,10 @@ impl Run {
                 );
                 let tail = process.output.tail();
                 if is_home_owned_elsewhere(&tail) {
-                    log::info!("another process owns {}", self.target.home.display());
+                    log::info!(
+                        "another process owns {}",
+                        self.target.local_home().display()
+                    );
                     self.report(DaemonState::Adopted);
                     return None;
                 }
@@ -413,7 +416,7 @@ impl Run {
             last.outcome
         );
         log::warn!("{reason}");
-        let diagnostic = request_diagnostic_report(process.child.id(), &self.target.home);
+        let diagnostic = request_diagnostic_report(process.child.id(), self.target.local_home());
         let checks: Vec<_> = health.failures.iter().map(HealthCheck::to_json).collect();
         let mut fields = json!({
             "pid": process.child.id(),
@@ -424,7 +427,7 @@ impl Run {
         if let Some(path) = diagnostic.get("path") {
             fields["context"]["diagnosticReport"] = path.clone();
         }
-        let report = write_crash_report(&self.target.home, "healthFailure", &reason, fields);
+        let report = write_crash_report(self.target.local_home(), "healthFailure", &reason, fields);
         // It may have recovered while the report was captured.
         let recovery = check_health(&self.target);
         if recovery.healthy {
@@ -471,7 +474,7 @@ impl Run {
             fields["exitCode"] = json!(status.code());
             fields["signal"] = json!(exit_signal(status));
         }
-        write_crash_report(&self.target.home, kind, message, fields)
+        write_crash_report(self.target.local_home(), kind, message, fields)
     }
 }
 

@@ -373,7 +373,7 @@ impl FilePane {
         let query = self.query();
         self.load_task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = cx
-                .background_spawn(async move { nerve_client::file_content(&target, &query) })
+                .background_spawn(async move { nerve_client::file_content(&target, &query).await })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| match result {
                 Ok(response) => this.apply_loaded(response, window, cx),
@@ -511,7 +511,7 @@ impl FilePane {
         };
         self.load_task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = cx
-                .background_spawn(async move { nerve_client::file_content(&target, &query) })
+                .background_spawn(async move { nerve_client::file_content(&target, &query).await })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 let Ok(response) = result else { return };
@@ -548,7 +548,7 @@ impl FilePane {
         };
         self.load_task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = cx
-                .background_spawn(async move { nerve_client::file_content(&target, &query) })
+                .background_spawn(async move { nerve_client::file_content(&target, &query).await })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| match result {
                 Ok(response) => {
@@ -761,6 +761,7 @@ impl FilePane {
                                 project_id: project_id.clone(),
                             },
                         )
+                        .await
                         .map_err(SaveError::Failed)?;
                         current.revision.unwrap_or(revision)
                     } else {
@@ -775,6 +776,7 @@ impl FilePane {
                             text,
                         },
                     )
+                    .await
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {

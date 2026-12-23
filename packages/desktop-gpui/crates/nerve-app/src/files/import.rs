@@ -2,7 +2,7 @@
 //! files copied in a file manager). The files are read on this machine and
 //! written by the daemon (`POST /api/filesystem/project/upload`), because the
 //! daemon may run elsewhere: the client never writes project paths itself.
-//! Blocking: run it on a background thread.
+//! Reads the files on the awaiting thread: await it from a background task.
 
 use std::collections::HashSet;
 use std::fs;
@@ -51,7 +51,7 @@ fn unique_names(sources: &[PathBuf], taken: &HashSet<String>) -> Result<Vec<Stri
 /// `taken` holds the names currently in that folder; colliding top-level
 /// names are renamed to `name copy`. Fails before sending anything when the
 /// web's limits (500 files, 50 MiB per file, 128 MiB in total) are exceeded.
-pub fn import(
+pub async fn import(
     daemon: &DaemonTarget,
     project_id: &str,
     directory: &str,
@@ -69,16 +69,18 @@ pub fn import(
             data,
         });
     }
-    upload_project_files(daemon, project_id, directory, &files).map_err(|e| {
-        let message = format!("{e:#}");
-        match e.downcast_ref::<HttpError>() {
-            // Names were free when planned, so something else created them since.
-            Some(http) if http.code.as_deref() == Some("PROJECT_ENTRY_EXISTS") => format!(
-                "Nothing was uploaded: {message} The folder changed while uploading; try again."
-            ),
-            _ => message,
-        }
-    })
+    upload_project_files(daemon, project_id, directory, &files)
+        .await
+        .map_err(|e| {
+            let message = format!("{e:#}");
+            match e.downcast_ref::<HttpError>() {
+                // Names were free when planned, so something else created them since.
+                Some(http) if http.code.as_deref() == Some("PROJECT_ENTRY_EXISTS") => format!(
+                    "Nothing was uploaded: {message} The folder changed while uploading; try again."
+                ),
+                _ => message,
+            }
+        })
 }
 
 /// Walks `sources` (named `names` in the destination) and checks the upload limits. Symlinks inside folders are

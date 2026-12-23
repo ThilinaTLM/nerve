@@ -1,4 +1,12 @@
+use std::io::{Read as _, Write as _};
+use std::net::TcpListener;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+
+use futures::executor::block_on;
+
 use super::*;
+use crate::test_support::TestHome;
 
 #[test]
 fn multipart_layout() {
@@ -71,4 +79,115 @@ fn content_range_and_query_encoding() {
         "bytes=5-"
     );
     assert_eq!(encode_query("a b/é.rs"), "a%20b/%C3%A9.rs");
+}
+
+/// A daemon that answers one request with `reply` and returns what it was sent.
+fn serve_once(reply: impl Into<String>) -> (TestHome, JoinHandle<String>) {
+    let reply = reply.into();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let home = TestHome::new(listener.local_addr().unwrap().port());
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let timeout = Some(Duration::from_secs(5));
+        stream.set_read_timeout(timeout).unwrap();
+        let (mut request, mut chunk) = (Vec::new(), [0u8; 4096]);
+        loop {
+            let n = stream.read(&mut chunk).unwrap();
+            assert!(n > 0, "the request ended early");
+            request.extend_from_slice(&chunk[..n]);
+            let text = String::from_utf8(request.clone()).unwrap();
+            let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                continue;
+            };
+            let length = head
+                .lines()
+                .find_map(|l| {
+                    l.to_lowercase()
+                        .strip_prefix("content-length: ")?
+                        .parse()
+                        .ok()
+                })
+                .unwrap_or(0);
+            if body.len() >= length {
+                stream.write_all(reply.as_bytes()).unwrap();
+                return text;
+            }
+        }
+    });
+    (home, server)
+}
+
+fn reply(status: &str, headers: &str, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n{headers}\r\n{body}",
+        body.len()
+    )
+}
+
+#[test]
+fn a_request_carries_the_token_and_its_json_body() {
+    let (home, server) = serve_once(reply("200 OK", "", r#"{"flow":{"id":"f1"}}"#));
+    let flow = block_on(start_provider_sign_in(&home.target(), "anthropic")).unwrap();
+    assert_eq!(flow["id"], "f1");
+    let request = server.join().unwrap();
+    assert!(request.starts_with("POST /api/auth/oauth/flows HTTP/1.1\r\n"));
+    let head = request.to_lowercase();
+    assert!(head.contains("authorization: bearer secret\r\n"));
+    assert_eq!(
+        head.matches("content-type: application/json\r\n").count(),
+        1
+    );
+    assert!(request.ends_with(r#"{"provider":"anthropic"}"#));
+}
+
+#[test]
+fn a_refusal_keeps_its_code_and_a_missing_daemon_its_reason() {
+    let body = r#"{"error":{"code":"NOT_FOUND","message":"No such provider."}}"#;
+    let (home, server) = serve_once(reply("404 Not Found", "", body));
+    let error = block_on(delete_provider_credential(&home.target(), "a b")).unwrap_err();
+    let http = error.downcast_ref::<HttpError>().unwrap();
+    assert_eq!(
+        (http.status, http.code.as_deref()),
+        (404, Some("NOT_FOUND"))
+    );
+    let request = server.join().unwrap();
+    assert!(request.starts_with("DELETE /api/auth/providers/a%20b HTTP/1.1\r\n"));
+
+    let nowhere = DaemonTarget::new("/nonexistent");
+    let error = block_on(get_lifecycle(&nowhere)).unwrap_err();
+    assert!(error.to_string().contains("daemon-token"), "{error:#}");
+}
+
+#[test]
+fn media_reports_progress_and_reads_ranges() {
+    let body = "x".repeat(200_000);
+    let headers = "content-type: application/pdf\r\netag: \"v1\"\r\n";
+    let (home, _server) = serve_once(reply("200 OK", headers, &body));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let progress = seen.clone();
+    let (target, request) = (home.target(), MediaRequest::default());
+    let read = media(&target, "p", "a.pdf", &request, move |done, total| {
+        progress.lock().unwrap().push((done, total));
+    });
+    let read = block_on(read).unwrap();
+    assert_eq!(read.bytes.len(), body.len());
+    assert_eq!(read.total_size, Some(200_000));
+    assert_eq!(read.etag.as_deref(), Some("\"v1\""));
+    let seen = seen.lock().unwrap();
+    assert!(seen.len() > 1);
+    assert_eq!(seen.last(), Some(&(200_000, Some(200_000))));
+
+    let headers = "content-range: bytes 2-4/10\r\n";
+    let (home, server) = serve_once(reply("206 Partial Content", headers, "cde"));
+    let range = ByteRange {
+        start: 2,
+        end: Some(4),
+    };
+    let read = media_range(&home.target(), "p", "a.mp3", range).unwrap();
+    assert_eq!(
+        (read.bytes.as_slice(), read.total_size),
+        (&b"cde"[..], Some(10))
+    );
+    let request = server.join().unwrap().to_lowercase();
+    assert!(request.contains("range: bytes=2-4\r\n"));
 }

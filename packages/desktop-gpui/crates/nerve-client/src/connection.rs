@@ -1,21 +1,33 @@
 //! The connection actor: connect, handshake, heartbeat, RPC correlation,
-//! stream delivery and reconnect with backoff.
+//! stream delivery and reconnect with backoff. The same on every platform;
+//! the socket, timers and where the actor runs come from `native.rs` or
+//! `web.rs`.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::pin::pin;
+use std::time::Duration;
 
 use futures::channel::{mpsc as fmpsc, oneshot};
-use futures::{SinkExt, StreamExt};
 use nerve_contracts::{
     ErrorData, EventBatchData, EventNotifyData, GoodbyeData, Operation, ResponseData,
     SubscriptionUpdatedData, WelcomeData,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
+use web_time::Instant;
 
 use crate::discovery::DaemonTarget;
 use crate::envelope::{client_peer, decode, envelope, message_id, now, peer_json};
+
+#[cfg(not(target_family = "wasm"))]
+mod native;
+#[cfg(target_family = "wasm")]
+mod web;
+
+#[cfg(not(target_family = "wasm"))]
+use native as platform;
+#[cfg(target_family = "wasm")]
+use web as platform;
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -113,24 +125,19 @@ pub struct Client {
 }
 
 impl Client {
-    /// Starts the connection on a background thread. Events (including
-    /// connection state) arrive on the returned receiver.
+    /// Starts the connection: on its own thread on the desktop, as a task in
+    /// a browser. Events (including connection state) arrive on the returned
+    /// receiver.
     pub fn connect(
         target: DaemonTarget,
         channel: Channel,
     ) -> (Client, fmpsc::UnboundedReceiver<ClientEvent>) {
         let (commands, command_rx) = mpsc::unbounded_channel();
         let (events, event_rx) = fmpsc::unbounded();
-        std::thread::Builder::new()
-            .name(format!("nerve-client{}", channel.path().replace('/', "-")))
-            .spawn(move || {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .expect("tokio runtime");
-                runtime.block_on(run(target, channel, command_rx, events));
-            })
-            .expect("spawn nerve-client thread");
+        platform::spawn(
+            format!("nerve-client{}", channel.path().replace('/', "-")),
+            move || run(target, channel, command_rx, events),
+        );
         (Client { commands }, event_rx)
     }
 
@@ -185,6 +192,12 @@ impl Client {
 type Reply = oneshot::Sender<Result<Value, ClientError>>;
 /// In-flight requests by message id: method, deadline, reply.
 type Pending = HashMap<String, (&'static str, Instant, Reply)>;
+
+enum ConnectError {
+    /// The daemon is not up (yet): retry at [`UNREACHABLE_POLL`].
+    Unreachable(String),
+    Failed(String),
+}
 
 enum SessionEnd {
     /// Every client handle was dropped.
@@ -246,8 +259,7 @@ async fn run(
                     reported = Some(reason);
                 }
                 // While waiting, answer requests at once instead of queueing them.
-                let deadline = tokio::time::sleep(delay);
-                tokio::pin!(deadline);
+                let mut deadline = pin!(platform::sleep(delay));
                 loop {
                     tokio::select! {
                         _ = &mut deadline => break,
@@ -282,17 +294,6 @@ fn unreachable(reason: impl Into<String>) -> SessionEnd {
     }
 }
 
-/// Refused or reset (no daemon on the port), or a daemon that is still
-/// starting (`/ws/*` answers 503 until storage is ready).
-fn is_unreachable(error: &tokio_tungstenite::tungstenite::Error) -> bool {
-    use tokio_tungstenite::tungstenite::Error;
-    match error {
-        Error::Io(_) => true,
-        Error::Http(response) => response.status().as_u16() == 503,
-        _ => false,
-    }
-}
-
 async fn session(
     target: &DaemonTarget,
     channel: Channel,
@@ -301,32 +302,11 @@ async fn session(
     commands: &mut mpsc::UnboundedReceiver<Command>,
     events: &fmpsc::UnboundedSender<ClientEvent>,
 ) -> SessionEnd {
-    let daemon = match target.read_daemon_file() {
-        Ok(daemon) => daemon,
-        Err(e) => return unreachable(format!("{e:#}")),
+    let (mut sender, mut receiver) = match platform::connect(target, channel.path()).await {
+        Ok(socket) => socket,
+        Err(ConnectError::Unreachable(reason)) => return unreachable(reason),
+        Err(ConnectError::Failed(reason)) => return lost(reason, false),
     };
-    let token = match target.read_token() {
-        Ok(token) => token,
-        Err(e) => return unreachable(format!("{e:#}")),
-    };
-    // Always loopback: the local token is only accepted from a loopback peer and Host.
-    let url = format!("ws://127.0.0.1:{}{}", daemon.port, channel.path());
-    let mut request = match url.as_str().into_client_request() {
-        Ok(request) => request,
-        Err(e) => return lost(e.to_string(), false),
-    };
-    match HeaderValue::from_str(&format!("Bearer {token}")) {
-        Ok(value) => {
-            request.headers_mut().insert("authorization", value);
-        }
-        Err(e) => return lost(e.to_string(), false),
-    }
-    let (socket, _) = match tokio_tungstenite::connect_async(request).await {
-        Ok(ok) => ok,
-        Err(e) if is_unreachable(&e) => return unreachable(format!("connecting to {url}: {e}")),
-        Err(e) => return lost(format!("connecting to {url}: {e}"), false),
-    };
-    let (mut sink, mut stream) = socket.split();
 
     let source = client_peer(client_id, instance_id);
     let mut capabilities: Vec<String> = ["encoding.json", "event.notify", "stream.subscription.v1"]
@@ -350,21 +330,14 @@ async fn session(
             "encodings": ["json"],
         }),
     );
-    if let Err(e) = sink.send(Message::text(hello)).await {
-        return lost(e.to_string(), false);
+    if let Err(e) = sender.send(hello).await {
+        return lost(e, false);
     }
 
     // Handshake: wait for `welcome`.
-    let welcome: WelcomeData = match tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
-        while let Some(frame) = stream.next().await {
-            let text = match frame {
-                Ok(Message::Text(text)) => text,
-                Ok(Message::Close(close)) => {
-                    return Err(format!("closed during handshake: {close:?}"));
-                }
-                Ok(_) => continue,
-                Err(e) => return Err(e.to_string()),
-            };
+    let handshake = async {
+        loop {
+            let text = receiver.next().await?;
             let message = decode(&text).map_err(|e| e.to_string())?;
             match message.kind.as_str() {
                 "welcome" => {
@@ -378,26 +351,24 @@ async fn session(
                 _ => {}
             }
         }
-        Err("closed during handshake".to_string())
-    })
-    .await
-    {
-        Ok(Ok(welcome)) => welcome,
-        Ok(Err(reason)) => return lost(reason, false),
-        Err(_) => return lost("handshake timed out", false),
+    };
+    let welcome: Result<WelcomeData, String> = tokio::select! {
+        welcome = handshake => welcome,
+        _ = platform::sleep(HANDSHAKE_TIMEOUT) => Err("handshake timed out".into()),
+    };
+    let welcome = match welcome {
+        Ok(welcome) => welcome,
+        Err(reason) => return lost(reason, false),
     };
 
     let target_peer = peer_json(&welcome.accepting_peer);
     let session_id = welcome.session_id.clone();
     let send = |kind: &str, data: Value| envelope(&message_id(), kind, &source, &target_peer, data);
-    if let Err(e) = sink
-        .send(Message::text(send(
-            "ready",
-            json!({ "sessionId": session_id }),
-        )))
+    if let Err(e) = sender
+        .send(send("ready", json!({ "sessionId": session_id })))
         .await
     {
-        return lost(e.to_string(), false);
+        return lost(e, false);
     }
     let _ = events.unbounded_send(ClientEvent::Connected {
         session_id: session_id.clone(),
@@ -405,11 +376,11 @@ async fn session(
 
     let heartbeat_interval = Duration::from_millis(welcome.heartbeat.interval_ms.get());
     let heartbeat_timeout = Duration::from_millis(welcome.heartbeat.timeout_ms.get());
-    let mut heartbeat = tokio::time::interval(
-        heartbeat_interval
-            .min(Duration::from_secs(5))
-            .max(Duration::from_secs(1)),
-    );
+    // How often heartbeats and request deadlines are checked.
+    let check_interval = heartbeat_interval
+        .min(Duration::from_secs(5))
+        .max(Duration::from_secs(1));
+    let mut check = pin!(platform::sleep(check_interval));
     let mut last_heartbeat_sent = Instant::now();
     let mut last_seen = Instant::now();
     let mut pending: Pending = HashMap::new();
@@ -421,21 +392,12 @@ async fn session(
 
     loop {
         tokio::select! {
-            frame = stream.next() => {
+            frame = receiver.next() => {
                 let text = match frame {
-                    Some(Ok(Message::Text(text))) => text,
-                    Some(Ok(Message::Close(close))) => {
+                    Ok(text) => text,
+                    Err(reason) => {
                         fail_pending(&mut pending);
-                        return lost(format!("daemon closed the connection: {close:?}"), true);
-                    }
-                    Some(Ok(_)) => continue,
-                    Some(Err(e)) => {
-                        fail_pending(&mut pending);
-                        return lost(e.to_string(), true);
-                    }
-                    None => {
-                        fail_pending(&mut pending);
-                        return lost("connection ended", true);
+                        return lost(reason, true);
                     }
                 };
                 last_seen = Instant::now();
@@ -510,8 +472,8 @@ async fn session(
             command = commands.recv() => match command {
                 None => {
                     let goodbye = send("goodbye", json!({ "sessionId": session_id, "reason": "client_closing" }));
-                    let _ = sink.send(Message::text(goodbye)).await;
-                    let _ = sink.close().await;
+                    let _ = sender.send(goodbye).await;
+                    sender.close().await;
                     return SessionEnd::Shutdown;
                 }
                 Some(Command::Request { method, params, reply }) => {
@@ -523,10 +485,10 @@ async fn session(
                         &target_peer,
                         json!({ "method": method, "params": params, "timeoutMs": REQUEST_TIMEOUT.as_millis() as u64 }),
                     );
-                    if let Err(e) = sink.send(Message::text(frame)).await {
+                    if let Err(e) = sender.send(frame).await {
                         let _ = reply.send(Err(ClientError::Disconnected));
                         fail_pending(&mut pending);
-                        return lost(e.to_string(), true);
+                        return lost(e, true);
                     }
                     pending.insert(id, (method, Instant::now() + REQUEST_TIMEOUT, reply));
                 }
@@ -539,13 +501,14 @@ async fn session(
                         "stream.subscription.set",
                         json!({ "sessionId": session_id, "subscriptionId": crate::create_id("sub"), "streams": streams }),
                     );
-                    if let Err(e) = sink.send(Message::text(frame)).await {
+                    if let Err(e) = sender.send(frame).await {
                         fail_pending(&mut pending);
-                        return lost(e.to_string(), true);
+                        return lost(e, true);
                     }
                 }
             },
-            _ = heartbeat.tick() => {
+            _ = &mut check => {
+                check.set(platform::sleep(check_interval));
                 let now_instant = Instant::now();
                 if now_instant.duration_since(last_seen) > heartbeat_timeout {
                     fail_pending(&mut pending);
@@ -554,9 +517,9 @@ async fn session(
                 if now_instant.duration_since(last_heartbeat_sent) >= heartbeat_interval {
                     last_heartbeat_sent = now_instant;
                     let frame = send("heartbeat", json!({ "sessionId": session_id, "sentAt": now() }));
-                    if let Err(e) = sink.send(Message::text(frame)).await {
+                    if let Err(e) = sender.send(frame).await {
                         fail_pending(&mut pending);
-                        return lost(e.to_string(), true);
+                        return lost(e, true);
                     }
                 }
                 let expired: Vec<String> = pending
@@ -573,3 +536,7 @@ async fn session(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/connection.rs"]
+mod tests;

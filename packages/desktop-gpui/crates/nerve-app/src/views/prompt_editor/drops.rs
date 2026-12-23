@@ -141,7 +141,7 @@ impl PromptEditor {
         self.uploading += 1;
         cx.notify();
         let task = cx.background_executor().spawn(async move {
-            nerve_client::upload_attachment(&daemon, name.as_deref(), &mime, &bytes)
+            nerve_client::upload_attachment(&daemon, name.as_deref(), &mime, &bytes).await
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;

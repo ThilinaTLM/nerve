@@ -2,8 +2,7 @@
 //! images of a rendered Markdown file and a [`RangeSource`] for audio and
 //! video. Both read `/api/filesystem/media` through `nerve-client`, which
 //! holds the token, so nothing here sees it and a remote daemon works the
-//! same. They block: the loader runs on the background executor and the
-//! source is read from the media views' own threads.
+//! same. The source blocks: the media views read it from their own threads.
 
 use std::io;
 use std::sync::Arc;
@@ -28,7 +27,8 @@ impl ResourceLoader for DaemonLoader {
         );
         cx.background_spawn(async move {
             let reply =
-                nerve_client::media(&target, &project, &path, &Default::default(), |_, _| {})?;
+                nerve_client::media(&target, &project, &path, &Default::default(), |_, _| {})
+                    .await?;
             Ok(Arc::from(reply.bytes))
         })
     }

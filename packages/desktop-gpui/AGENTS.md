@@ -17,6 +17,10 @@ Rust client on `gpui`. Cost must follow what changed on screen, so state is spli
 - `render` builds elements from ready data. Parse, measure, sort and filter when the data changes, and keep the result with its key.
 - A global that changes appearance calls `cx.refresh_windows()` when it changes, because cached views do not observe globals.
 
+**Browser build**
+
+- `nerve-client` and `nerve-ui` must also build for `wasm32-unknown-unknown`. Take clocks from `web_time`, not `std::time` (std's compile there but panic), and keep threads, files, processes and sockets in a module or dependency behind `cfg(not(target_family = "wasm"))`. After changing either crate, run `pnpm gpui:check-web`.
+
 **Checking**
 
 - Unit tests: `cargo test -p nerve-app -p nerve-ui` in this directory.

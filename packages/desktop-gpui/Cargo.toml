@@ -23,6 +23,8 @@ serde_json = "1"
 futures = "0.3"
 anyhow = "1"
 log = "0.4"
+# `std::time` on the desktop. In a browser std's clocks compile but panic.
+web-time = "1.1"
 
 # Full debug info for this large crate takes rustc past the 4 GiB a Nerve
 # launch may use, and the kernel kills it. Line tables keep file and line

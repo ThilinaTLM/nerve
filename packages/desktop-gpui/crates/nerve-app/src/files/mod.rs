@@ -897,7 +897,7 @@ impl FilesModel {
             let project = project_id.clone();
             let result = cx
                 .background_spawn(async move {
-                    import::import(&daemon, &project, &directory, &sources, &taken)
+                    import::import(&daemon, &project, &directory, &sources, &taken).await
                 })
                 .await;
             // Even a failed upload may have created folders on the daemon.

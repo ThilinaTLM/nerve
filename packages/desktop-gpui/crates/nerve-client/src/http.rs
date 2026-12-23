@@ -1,16 +1,30 @@
-//! Blocking HTTP helpers for the daemon's loopback REST routes.
+//! The daemon's REST routes.
 //!
-//! Call these from a background executor: they block the calling thread.
+//! Every function is async and can be awaited on any executor. Decoding a
+//! large reply takes time on the awaiting thread, so await those from a
+//! background task. How a request is sent differs per platform: `native.rs`
+//! and `web.rs`.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use base64::Engine as _;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::json;
 
 use crate::DaemonTarget;
+
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod native;
+#[cfg(target_family = "wasm")]
+mod web;
+
+#[cfg(not(target_family = "wasm"))]
+use native as platform;
+#[cfg(target_family = "wasm")]
+use web as platform;
 
 /// The daemon rejects attachments above this size (`ATTACHMENT_UPLOAD_MAX_BYTES`).
 pub const ATTACHMENT_MAX_BYTES: usize = 20 * 1024 * 1024;
@@ -24,17 +38,125 @@ const PROJECT_UPLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(180);
 
-pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
-        .http_status_as_error(false)
-        .build()
-        .into()
+/// Called with `(bytes read, expected bytes)` as a reply's body arrives.
+type Progress = Box<dyn FnMut(u64, Option<u64>) + Send>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Method {
+    Get,
+    Post,
+    Put,
+    Patch,
+    Delete,
 }
 
-pub(crate) fn url(target: &DaemonTarget, path: &str) -> Result<String> {
-    let port = target.read_daemon_file()?.port;
-    Ok(format!("http://127.0.0.1:{port}/api{path}"))
+impl Method {
+    fn as_str(self) -> &'static str {
+        match self {
+            Method::Get => "GET",
+            Method::Post => "POST",
+            Method::Put => "PUT",
+            Method::Patch => "PATCH",
+            Method::Delete => "DELETE",
+        }
+    }
+}
+
+/// One request to a daemon route. The platform adds the credentials.
+struct Request {
+    method: Method,
+    /// Below `/api`.
+    path: String,
+    headers: Vec<(&'static str, String)>,
+    body: Option<Vec<u8>>,
+    timeout: Duration,
+    /// What was being done, for the error when the daemon can't be reached.
+    context: &'static str,
+}
+
+impl Request {
+    fn new(
+        method: Method,
+        path: impl Into<String>,
+        timeout: Duration,
+        context: &'static str,
+    ) -> Self {
+        Self {
+            method,
+            path: path.into(),
+            headers: Vec::new(),
+            body: None,
+            timeout,
+            context,
+        }
+    }
+
+    fn header(mut self, name: &'static str, value: impl Into<String>) -> Self {
+        self.headers.push((name, value.into()));
+        self
+    }
+
+    fn json(self, body: Vec<u8>) -> Self {
+        self.body("application/json", body)
+    }
+
+    fn body(mut self, content_type: impl Into<String>, body: Vec<u8>) -> Self {
+        self.body = Some(body);
+        self.header("content-type", content_type)
+    }
+
+    async fn send(self, target: &DaemonTarget) -> Result<Response> {
+        platform::send(target, self, None).await
+    }
+}
+
+struct Response {
+    status: u16,
+    /// Lowercase names.
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Response {
+    fn is_success(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn content_length(&self) -> Option<u64> {
+        self.header("content-length")?.parse().ok()
+    }
+
+    fn text(&self) -> std::borrow::Cow<'_, str> {
+        String::from_utf8_lossy(&self.body)
+    }
+
+    /// The reply itself, or its refusal as an [`HttpError`].
+    fn success(self, fallback: &str) -> Result<Self> {
+        if self.is_success() {
+            Ok(self)
+        } else {
+            Err(HttpError::from_response(self.status, &self.text(), fallback).into())
+        }
+    }
+
+    fn json<T: DeserializeOwned>(self, fallback: &str) -> Result<T> {
+        Ok(serde_json::from_slice(&self.success(fallback)?.body)?)
+    }
+
+    fn bytes_and_type(self) -> (Vec<u8>, String) {
+        let mime = self
+            .header("content-type")
+            .unwrap_or("application/octet-stream")
+            .to_string();
+        (self.body, mime)
+    }
 }
 
 /// A non-success reply from a daemon route, with the structured error of its
@@ -82,7 +204,7 @@ fn parse_error_body(body: &str) -> (Option<String>, Option<String>) {
 /// absolute file path, which can be referenced in a prompt. `mime` decides the
 /// extension for known image types; otherwise `name`'s extension is used.
 /// Limit: [`ATTACHMENT_MAX_BYTES`].
-pub fn upload_attachment(
+pub async fn upload_attachment(
     target: &DaemonTarget,
     name: Option<&str>,
     mime: &str,
@@ -98,25 +220,21 @@ pub fn upload_attachment(
     if let Some(name) = name {
         body["name"] = name.into();
     }
-    let token = target.read_token()?;
-    let mut response = agent(UPLOAD_TIMEOUT)
-        .post(url(target, "/filesystem/attachment")?)
-        .header("authorization", format!("Bearer {token}"))
-        .content_type("application/json")
-        .send(body.to_string().as_bytes())
-        .context("uploading attachment")?;
-    let status = response.status();
-    let text = response.body_mut().read_to_string()?;
-    if !status.is_success() {
-        return Err(
-            HttpError::from_response(status.as_u16(), &text, "attachment upload failed").into(),
-        );
-    }
     #[derive(Deserialize)]
     struct Saved {
         path: String,
     }
-    Ok(PathBuf::from(serde_json::from_str::<Saved>(&text)?.path))
+    let saved: Saved = Request::new(
+        Method::Post,
+        "/filesystem/attachment",
+        UPLOAD_TIMEOUT,
+        "uploading attachment",
+    )
+    .json(body.to_string().into_bytes())
+    .send(target)
+    .await?
+    .json("attachment upload failed")?;
+    Ok(PathBuf::from(saved.path))
 }
 
 /// A file to upload into a project; `name` is relative to the target folder
@@ -130,13 +248,12 @@ pub struct ProjectUploadFile {
 /// daemon's machine (`POST /api/filesystem/project/upload`). Nothing is
 /// overwritten: an existing target fails the whole request. Returns the
 /// project-relative paths written.
-pub fn upload_project_files(
+pub async fn upload_project_files(
     target: &DaemonTarget,
     project_id: &str,
     path: &str,
     files: &[ProjectUploadFile],
 ) -> Result<Vec<String>> {
-    let token = target.read_token()?;
     let boundary = format!("----nerve{}", uuid::Uuid::new_v4().simple());
     let mut parts = vec![
         Part::text("projectId", project_id),
@@ -148,17 +265,6 @@ pub fn upload_project_files(
             .map(|f| Part::file("files", &f.name, "application/octet-stream", &f.data)),
     );
     let body = multipart_body(&boundary, &parts);
-    let mut response = agent(PROJECT_UPLOAD_TIMEOUT)
-        .post(url(target, "/filesystem/project/upload")?)
-        .header("authorization", format!("Bearer {token}"))
-        .content_type(format!("multipart/form-data; boundary={boundary}"))
-        .send(&body[..])
-        .context("uploading files")?;
-    let status = response.status();
-    let text = response.body_mut().read_to_string()?;
-    if !status.is_success() {
-        return Err(HttpError::from_response(status.as_u16(), &text, "upload failed").into());
-    }
     #[derive(Deserialize)]
     struct Uploaded {
         entries: Vec<Written>,
@@ -167,148 +273,139 @@ pub fn upload_project_files(
     struct Written {
         path: String,
     }
-    Ok(serde_json::from_str::<Uploaded>(&text)?
-        .entries
-        .into_iter()
-        .map(|e| e.path)
-        .collect())
+    let uploaded: Uploaded = Request::new(
+        Method::Post,
+        "/filesystem/project/upload",
+        PROJECT_UPLOAD_TIMEOUT,
+        "uploading files",
+    )
+    .body(format!("multipart/form-data; boundary={boundary}"), body)
+    .send(target)
+    .await?
+    .json("upload failed")?;
+    Ok(uploaded.entries.into_iter().map(|e| e.path).collect())
 }
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(60);
 
-enum AuthRequest<'a> {
-    Get,
-    Post(&'a serde_json::Value),
-    Put(&'a serde_json::Value),
-    Patch(&'a serde_json::Value),
-    Delete,
+/// One authenticated JSON request to an `/api` credential route.
+async fn auth_json<T: DeserializeOwned>(
+    target: &DaemonTarget,
+    method: Method,
+    path: impl Into<String>,
+    body: Option<&serde_json::Value>,
+) -> Result<T> {
+    auth(target, method, path, body)
+        .await?
+        .json("request failed")
 }
 
-/// One authenticated JSON request to an `/api` credential route.
-fn auth_json(target: &DaemonTarget, path: &str, request: AuthRequest) -> Result<String> {
-    let token = target.read_token()?;
-    let (url, bearer) = (url(target, path)?, format!("Bearer {token}"));
-    let agent = agent(AUTH_TIMEOUT);
-    let json = "application/json";
-    let mut response = match request {
-        AuthRequest::Get => agent.get(url).header("authorization", bearer).call(),
-        AuthRequest::Delete => agent.delete(url).header("authorization", bearer).call(),
-        AuthRequest::Post(body) => agent
-            .post(url)
-            .header("authorization", bearer)
-            .header("content-type", json)
-            .send(body.to_string()),
-        AuthRequest::Put(body) => agent
-            .put(url)
-            .header("authorization", bearer)
-            .header("content-type", json)
-            .send(body.to_string()),
-        AuthRequest::Patch(body) => agent
-            .patch(url)
-            .header("authorization", bearer)
-            .header("content-type", json)
-            .send(body.to_string()),
+async fn auth(
+    target: &DaemonTarget,
+    method: Method,
+    path: impl Into<String>,
+    body: Option<&serde_json::Value>,
+) -> Result<Response> {
+    let mut request = Request::new(method, path, AUTH_TIMEOUT, "contacting the daemon");
+    if let Some(body) = body {
+        request = request.json(body.to_string().into_bytes());
     }
-    .context("contacting the daemon")?;
-    let status = response.status();
-    let text = response.body_mut().read_to_string()?;
-    if !status.is_success() {
-        return Err(HttpError::from_response(status.as_u16(), &text, "request failed").into());
-    }
-    Ok(text)
+    request.send(target).await?.success("request failed")
 }
 
 /// One request to an `/api/access` route (devices, pairing codes, passkeys,
 /// the access log). `verb` is `GET`, `POST`, `PATCH` or `DELETE`; a refusal
 /// is an [`HttpError`] with the route's error code.
-pub fn access_request(
+pub async fn access_request(
     target: &DaemonTarget,
     verb: &str,
     path: &str,
     body: &serde_json::Value,
 ) -> Result<serde_json::Value> {
-    let request = match verb {
-        "GET" => AuthRequest::Get,
-        "POST" => AuthRequest::Post(body),
-        "PATCH" => AuthRequest::Patch(body),
-        "DELETE" => AuthRequest::Delete,
-        _ => anyhow::bail!("unsupported access request"),
+    let (method, body) = match verb {
+        "GET" => (Method::Get, None),
+        "POST" => (Method::Post, Some(body)),
+        "PATCH" => (Method::Patch, Some(body)),
+        "DELETE" => (Method::Delete, None),
+        _ => bail!("unsupported access request"),
     };
-    let text = auth_json(target, &format!("/access{path}"), request)?;
-    Ok(serde_json::from_str(&text)?)
+    auth_json(target, method, format!("/access{path}"), body).await
 }
 
 /// The address this computer reaches the daemon at.
 pub fn daemon_origin(target: &DaemonTarget) -> Result<String> {
-    Ok(format!(
-        "http://127.0.0.1:{}",
-        target.read_daemon_file()?.port
-    ))
+    platform::origin(target)
 }
 
 /// The key account secrets are encrypted with; new for each daemon process.
-pub fn get_credential_key(target: &DaemonTarget) -> Result<nerve_contracts::CredentialKey> {
-    let text = auth_json(target, "/auth/credential-key", AuthRequest::Get)?;
-    Ok(serde_json::from_str(&text)?)
+pub async fn get_credential_key(target: &DaemonTarget) -> Result<nerve_contracts::CredentialKey> {
+    auth_json(target, Method::Get, "/auth/credential-key", None).await
 }
 
-fn flow(text: &str) -> Result<serde_json::Value> {
-    let mut reply: serde_json::Value = serde_json::from_str(text)?;
+async fn flow(
+    target: &DaemonTarget,
+    method: Method,
+    path: String,
+    body: Option<&serde_json::Value>,
+) -> Result<serde_json::Value> {
+    let mut reply: serde_json::Value = auth_json(target, method, path, body).await?;
     Ok(reply["flow"].take())
 }
 
 /// The state of one sign-in flow, as `OAuthFlowInfo`.
-pub fn get_sign_in_flow(target: &DaemonTarget, flow_id: &str) -> Result<serde_json::Value> {
-    flow(&auth_json(
-        target,
-        &format!("/auth/oauth/flows/{flow_id}"),
-        AuthRequest::Get,
-    )?)
+pub async fn get_sign_in_flow(target: &DaemonTarget, flow_id: &str) -> Result<serde_json::Value> {
+    let path = format!("/auth/oauth/flows/{flow_id}");
+    flow(target, Method::Get, path, None).await
 }
 
 /// Answers what a sign-in flow asks. The answer may be a secret: it is sent
 /// and not kept.
-pub fn respond_sign_in_flow(
+pub async fn respond_sign_in_flow(
     target: &DaemonTarget,
     flow_id: &str,
     response: &serde_json::Value,
 ) -> Result<serde_json::Value> {
-    flow(&auth_json(
-        target,
-        &format!("/auth/oauth/flows/{flow_id}/respond"),
-        AuthRequest::Post(response),
-    )?)
+    let path = format!("/auth/oauth/flows/{flow_id}/respond");
+    flow(target, Method::Post, path, Some(response)).await
 }
 
-pub fn cancel_sign_in_flow(target: &DaemonTarget, flow_id: &str) -> Result<serde_json::Value> {
-    flow(&auth_json(
-        target,
-        &format!("/auth/oauth/flows/{flow_id}/cancel"),
-        AuthRequest::Post(&json!({})),
-    )?)
+pub async fn cancel_sign_in_flow(
+    target: &DaemonTarget,
+    flow_id: &str,
+) -> Result<serde_json::Value> {
+    let path = format!("/auth/oauth/flows/{flow_id}/cancel");
+    flow(target, Method::Post, path, Some(&json!({}))).await
 }
 
 /// Starts a model provider's subscription sign-in; returns the flow.
-pub fn start_provider_sign_in(target: &DaemonTarget, provider: &str) -> Result<serde_json::Value> {
-    flow(&auth_json(
+pub async fn start_provider_sign_in(
+    target: &DaemonTarget,
+    provider: &str,
+) -> Result<serde_json::Value> {
+    let body = json!({ "provider": provider });
+    flow(
         target,
-        "/auth/oauth/flows",
-        AuthRequest::Post(&json!({ "provider": provider })),
-    )?)
+        Method::Post,
+        "/auth/oauth/flows".into(),
+        Some(&body),
+    )
+    .await
 }
 
 /// Stores a provider's API key, already encrypted for this daemon.
-pub fn set_provider_api_key(
+pub async fn set_provider_api_key(
     target: &DaemonTarget,
     provider: &str,
     envelope: &serde_json::Value,
 ) -> Result<()> {
     let body = json!({ "provider": provider, "encryptedApiKey": envelope });
-    auth_json(target, "/provider-keys", AuthRequest::Put(&body)).map(drop)
+    auth(target, Method::Put, "/provider-keys", Some(&body))
+        .await
+        .map(drop)
 }
 
 /// Forgets a provider's stored key or subscription sign-in.
-pub fn delete_provider_credential(target: &DaemonTarget, provider: &str) -> Result<()> {
+pub async fn delete_provider_credential(target: &DaemonTarget, provider: &str) -> Result<()> {
     let provider: String = provider
         .bytes()
         .map(|b| match b {
@@ -317,83 +414,60 @@ pub fn delete_provider_credential(target: &DaemonTarget, provider: &str) -> Resu
         })
         .collect();
     let path = format!("/auth/providers/{provider}");
-    auth_json(target, &path, AuthRequest::Delete).map(drop)
+    auth(target, Method::Delete, path, None).await.map(drop)
 }
 
 const ASSET_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Fetches a stored asset (`GET /api/assets/{id}`, as the web app does for
 /// images in tool results) and returns its bytes and content type.
-pub fn get_asset(target: &DaemonTarget, asset_id: &str) -> Result<(Vec<u8>, String)> {
-    let token = target.read_token()?;
-    let mut response = agent(ASSET_TIMEOUT)
-        .get(url(target, &format!("/assets/{asset_id}"))?)
-        .header("authorization", format!("Bearer {token}"))
-        .call()
-        .context("fetching asset")?;
-    let status = response.status();
-    if !status.is_success() {
-        bail!("asset request failed ({status})");
-    }
-    let mime = response
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream")
-        .to_string();
-    let bytes = response.body_mut().read_to_vec()?;
-    Ok((bytes, mime))
+pub async fn get_asset(target: &DaemonTarget, asset_id: &str) -> Result<(Vec<u8>, String)> {
+    let path = format!("/assets/{asset_id}");
+    Ok(
+        Request::new(Method::Get, path, ASSET_TIMEOUT, "fetching asset")
+            .send(target)
+            .await?
+            .success("asset request failed")?
+            .bytes_and_type(),
+    )
 }
 
 /// Fetches a project's icon (`GET /api/projects/{id}/icon?v=2`): its bytes
 /// and content type, or `None` when the project has no icon (404).
-pub fn get_project_icon(
+pub async fn get_project_icon(
     target: &DaemonTarget,
     project_id: &str,
 ) -> Result<Option<(Vec<u8>, String)>> {
-    let token = target.read_token()?;
-    let mut response = agent(ASSET_TIMEOUT)
-        .get(url(target, &format!("/projects/{project_id}/icon?v=2"))?)
-        .header("authorization", format!("Bearer {token}"))
-        .call()
-        .context("fetching project icon")?;
-    let status = response.status();
-    if status.as_u16() == 404 {
+    let path = format!("/projects/{project_id}/icon?v=2");
+    let response = Request::new(Method::Get, path, ASSET_TIMEOUT, "fetching project icon")
+        .send(target)
+        .await?;
+    if response.status == 404 {
         return Ok(None);
     }
-    if !status.is_success() {
-        bail!("project icon request failed ({status})");
-    }
-    let mime = response
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream")
-        .to_string();
-    Ok(Some((response.body_mut().read_to_vec()?, mime)))
+    let response = response.success("project icon request failed")?;
+    Ok(Some(response.bytes_and_type()))
 }
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The daemon's status (`GET /api/client-config`'s `status`, as the web app
 /// reads it at startup): version, start time, storage and index health.
-pub fn get_status(target: &DaemonTarget) -> Result<nerve_contracts::StatusResponse> {
+pub async fn get_status(target: &DaemonTarget) -> Result<nerve_contracts::StatusResponse> {
     #[derive(Deserialize)]
     struct ClientConfig {
         status: nerve_contracts::StatusResponse,
     }
-    let token = target.read_token()?;
-    let mut response = agent(STATUS_TIMEOUT)
-        .get(url(target, "/client-config")?)
-        .header("authorization", format!("Bearer {token}"))
-        .call()
-        .context("fetching daemon status")?;
-    let status = response.status();
-    if !status.is_success() {
-        bail!("daemon status request failed ({status})");
-    }
-    let text = response.body_mut().read_to_string()?;
-    Ok(serde_json::from_str::<ClientConfig>(&text)?.status)
+    let config: ClientConfig = Request::new(
+        Method::Get,
+        "/client-config",
+        STATUS_TIMEOUT,
+        "fetching daemon status",
+    )
+    .send(target)
+    .await?
+    .json("daemon status request failed")?;
+    Ok(config.status)
 }
 
 const LIFECYCLE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -437,78 +511,64 @@ pub struct LifecycleFailure {
 }
 
 /// The server's lifecycle; fails while no daemon answers.
-pub fn get_lifecycle(target: &DaemonTarget) -> Result<Lifecycle> {
-    let token = target.read_token()?;
-    let mut response = agent(LIFECYCLE_TIMEOUT)
-        .get(url(target, "/lifecycle")?)
-        .header("authorization", format!("Bearer {token}"))
-        .call()
-        .context("fetching the server lifecycle")?;
-    let status = response.status();
-    if !status.is_success() {
-        bail!("lifecycle request failed ({status})");
-    }
-    let text = response.body_mut().read_to_string()?;
-    Ok(serde_json::from_str(&text)?)
+pub async fn get_lifecycle(target: &DaemonTarget) -> Result<Lifecycle> {
+    Request::new(
+        Method::Get,
+        "/lifecycle",
+        LIFECYCLE_TIMEOUT,
+        "fetching the server lifecycle",
+    )
+    .send(target)
+    .await?
+    .json("lifecycle request failed")
 }
 
 /// Retries a failed, retryable startup (`POST /api/lifecycle/retry`).
-pub fn retry_lifecycle(target: &DaemonTarget) -> Result<()> {
-    let token = target.read_token()?;
-    let mut response = agent(LIFECYCLE_TIMEOUT)
-        .post(url(target, "/lifecycle/retry")?)
-        .header("authorization", format!("Bearer {token}"))
-        .content_type("application/json")
-        .send(&b"{}"[..])
-        .context("retrying startup")?;
-    let status = response.status();
-    if !status.is_success() {
-        let text = response.body_mut().read_to_string().unwrap_or_default();
-        return Err(HttpError::from_response(status.as_u16(), &text, "retry failed").into());
-    }
-    Ok(())
+pub async fn retry_lifecycle(target: &DaemonTarget) -> Result<()> {
+    Request::new(
+        Method::Post,
+        "/lifecycle/retry",
+        LIFECYCLE_TIMEOUT,
+        "retrying startup",
+    )
+    .json(b"{}".to_vec())
+    .send(target)
+    .await?
+    .success("retry failed")
+    .map(drop)
 }
 
 /// The settings files that are invalid (`GET /api/settings/health`).
-pub fn get_settings_health(target: &DaemonTarget) -> Result<nerve_contracts::SettingsHealth> {
-    let token = target.read_token()?;
-    let response = agent(STATUS_TIMEOUT)
-        .get(url(target, "/settings/health")?)
-        .header("authorization", format!("Bearer {token}"))
-        .call()
-        .context("fetching settings health")?;
-    settings_health(response)
+pub async fn get_settings_health(target: &DaemonTarget) -> Result<nerve_contracts::SettingsHealth> {
+    Request::new(
+        Method::Get,
+        "/settings/health",
+        STATUS_TIMEOUT,
+        "fetching settings health",
+    )
+    .send(target)
+    .await?
+    .json("settings health failed")
 }
 
 /// Reloads an invalid settings file, or resets it to defaults
 /// (`POST /api/settings/health/resolve`); returns what is still invalid.
-pub fn resolve_settings_health(
+pub async fn resolve_settings_health(
     target: &DaemonTarget,
     id: &str,
     reset: bool,
 ) -> Result<nerve_contracts::SettingsHealth> {
-    let token = target.read_token()?;
-    let body = serde_json::json!({ "id": id, "action": if reset { "reset" } else { "reload" } });
-    let response = agent(STATUS_TIMEOUT)
-        .post(url(target, "/settings/health/resolve")?)
-        .header("authorization", format!("Bearer {token}"))
-        .content_type("application/json")
-        .send(body.to_string().as_bytes())
-        .context("repairing settings")?;
-    settings_health(response)
-}
-
-fn settings_health(
-    mut response: ureq::http::Response<ureq::Body>,
-) -> Result<nerve_contracts::SettingsHealth> {
-    let status = response.status();
-    let text = response.body_mut().read_to_string()?;
-    if !status.is_success() {
-        return Err(
-            HttpError::from_response(status.as_u16(), &text, "settings health failed").into(),
-        );
-    }
-    Ok(serde_json::from_str(&text)?)
+    let body = json!({ "id": id, "action": if reset { "reset" } else { "reload" } });
+    Request::new(
+        Method::Post,
+        "/settings/health/resolve",
+        STATUS_TIMEOUT,
+        "repairing settings",
+    )
+    .json(body.to_string().into_bytes())
+    .send(target)
+    .await?
+    .json("settings health failed")
 }
 
 // ---------- project files ----------
@@ -534,11 +594,10 @@ fn encode_query(value: &str) -> String {
 /// Reads a text file or types a media file (`GET /api/filesystem/file`).
 /// `query.line` asks for the window around that line when the file is
 /// truncated.
-pub fn file_content(
+pub async fn file_content(
     target: &DaemonTarget,
     query: &nerve_contracts::FilesystemFileQuery,
 ) -> Result<nerve_contracts::FilesystemFileResponse> {
-    let token = target.read_token()?;
     let mut path = format!(
         "/filesystem/file?projectId={}&path={}",
         encode_query(&query.project_id),
@@ -547,19 +606,10 @@ pub fn file_content(
     if let Some(line) = query.line {
         path.push_str(&format!("&line={line}"));
     }
-    let mut response = agent(FILE_TIMEOUT)
-        .get(url(target, &path)?)
-        .header("authorization", format!("Bearer {token}"))
-        .call()
-        .context("reading file")?;
-    let status = response.status();
-    let text = response.body_mut().read_to_string()?;
-    if !status.is_success() {
-        return Err(
-            HttpError::from_response(status.as_u16(), &text, "reading the file failed").into(),
-        );
-    }
-    Ok(serde_json::from_str(&text)?)
+    Request::new(Method::Get, path, FILE_TIMEOUT, "reading file")
+        .send(target)
+        .await?
+        .json("reading the file failed")
 }
 
 /// Why a save failed.
@@ -575,35 +625,26 @@ pub enum SaveError {
 
 /// Writes a text file if it still has `expected_revision`
 /// (`PUT /api/filesystem/file`); the reply is the file as saved.
-pub fn save_file(
+pub async fn save_file(
     target: &DaemonTarget,
     request: &nerve_contracts::FilesystemFileSaveRequest,
 ) -> Result<nerve_contracts::FilesystemFileResponse, SaveError> {
-    let run = || -> Result<(u16, String)> {
-        let token = target.read_token()?;
-        let mut response = agent(FILE_TIMEOUT)
-            .put(url(target, "/filesystem/file")?)
-            .header("authorization", format!("Bearer {token}"))
-            .content_type("application/json")
-            .send(serde_json::to_vec(request)?.as_slice())
-            .context("saving file")?;
-        let status = response.status().as_u16();
-        Ok((status, response.body_mut().read_to_string()?))
-    };
-    let (status, text) = run().map_err(SaveError::Failed)?;
-    if status == 409 {
+    let body = serde_json::to_vec(request).map_err(|e| SaveError::Failed(e.into()))?;
+    let response = Request::new(Method::Put, "/filesystem/file", FILE_TIMEOUT, "saving file")
+        .json(body)
+        .send(target)
+        .await
+        .map_err(SaveError::Failed)?;
+    if response.status == 409 {
         return Err(SaveError::Conflict(HttpError::from_response(
-            status,
-            &text,
+            response.status,
+            &response.text(),
             "The file changed on disk",
         )));
     }
-    if !(200..300).contains(&status) {
-        return Err(SaveError::Failed(
-            HttpError::from_response(status, &text, "saving the file failed").into(),
-        ));
-    }
-    serde_json::from_str(&text).map_err(|e| SaveError::Failed(e.into()))
+    response
+        .json("saving the file failed")
+        .map_err(SaveError::Failed)
 }
 
 /// An inclusive byte range of a media file (`Range: bytes=start-end`).
@@ -652,101 +693,81 @@ pub struct MediaResponse {
 /// Reads a project media file (`GET /api/filesystem/media`), reporting
 /// `(bytes read, expected bytes)` to `on_progress` as the body arrives.
 /// Supports `Range` and `If-None-Match`.
-pub fn media(
+pub async fn media(
     target: &DaemonTarget,
     project_id: &str,
     path: &str,
     request: &MediaRequest,
-    mut on_progress: impl FnMut(u64, Option<u64>),
+    on_progress: impl FnMut(u64, Option<u64>) + Send + 'static,
 ) -> Result<MediaResponse> {
-    use std::io::Read as _;
-    let token = target.read_token()?;
+    let call = media_call(project_id, path, request);
+    let response = platform::send(target, call, Some(Box::new(on_progress))).await?;
+    media_response(response, request)
+}
+
+fn media_call(project_id: &str, path: &str, request: &MediaRequest) -> Request {
     let query = format!(
         "/filesystem/media?projectId={}&path={}",
         encode_query(project_id),
         encode_query(path)
     );
-    let mut call = agent(MEDIA_TIMEOUT)
-        .get(url(target, &query)?)
-        .header("authorization", format!("Bearer {token}"));
+    let mut call = Request::new(Method::Get, query, MEDIA_TIMEOUT, "reading media");
     if let Some(range) = request.range {
         call = call.header("range", range.header());
     }
     if let Some(etag) = &request.if_none_match {
         call = call.header("if-none-match", etag);
     }
-    let mut response = call.call().context("reading media")?;
-    let status = response.status().as_u16();
-    let header = |name: &str| {
-        response
-            .headers()
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_string)
-    };
-    if status == 304 {
+    call
+}
+
+fn media_response(response: Response, request: &MediaRequest) -> Result<MediaResponse> {
+    let etag = response.header("etag").map(str::to_string);
+    let content_type = response.header("content-type").map(str::to_string);
+    if response.status == 304 {
         return Ok(MediaResponse {
-            status,
+            status: response.status,
             not_modified: true,
-            etag: header("etag").or_else(|| request.if_none_match.clone()),
-            content_type: header("content-type"),
+            etag: etag.or_else(|| request.if_none_match.clone()),
+            content_type,
             ..Default::default()
         });
     }
-    if !(200..300).contains(&status) {
-        let text = response.body_mut().read_to_string().unwrap_or_default();
-        return Err(HttpError::from_response(status, &text, "reading the file failed").into());
-    }
-    let content_type = header("content-type");
-    let etag = header("etag");
-    let content_length = header("content-length").and_then(|v| v.parse::<u64>().ok());
-    let (range, total) = match header("content-range")
-        .as_deref()
+    let response = response.success("reading the file failed")?;
+    let (range, total_size) = match response
+        .header("content-range")
         .and_then(parse_content_range)
     {
         Some((range, total)) => (Some(range), total),
-        None => (None, content_length),
+        None => (None, response.content_length()),
     };
-    let mut bytes = Vec::with_capacity(content_length.unwrap_or(0).min(256 << 20) as usize);
-    let mut reader = response.body_mut().as_reader();
-    let mut chunk = vec![0u8; 64 * 1024];
-    loop {
-        let n = reader.read(&mut chunk).context("reading media body")?;
-        if n == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&chunk[..n]);
-        on_progress(bytes.len() as u64, content_length);
-    }
     Ok(MediaResponse {
-        status,
+        status: response.status,
         not_modified: false,
-        bytes,
+        bytes: response.body,
         content_type,
         etag,
-        total_size: total,
+        total_size,
         range,
     })
 }
 
 /// Reads one byte range of a project media file, for streaming (audio and
-/// video relays read the file in ranges).
+/// video relays read the file in ranges). Blocks: the relays read from their
+/// own threads, which exist on the desktop only.
+#[cfg(not(target_family = "wasm"))]
 pub fn media_range(
     target: &DaemonTarget,
     project_id: &str,
     path: &str,
     range: ByteRange,
 ) -> Result<MediaResponse> {
-    media(
-        target,
-        project_id,
-        path,
-        &MediaRequest {
-            range: Some(range),
-            if_none_match: None,
-        },
-        |_, _| {},
-    )
+    let request = MediaRequest {
+        range: Some(range),
+        if_none_match: None,
+    };
+    let call = media_call(project_id, path, &request);
+    media_response(native::send_blocking(target, call, None)?, &request)
 }
 
 /// `bytes 0-99/1234` → (0..=99, Some(1234)).
@@ -802,16 +823,11 @@ impl TranscriptionError {
 
 /// Transcribes a 16 kHz mono 16-bit PCM WAV (what the web recorder sends).
 /// `duration` is the recording length (the daemon caps it at 8 minutes).
-pub fn transcribe(
+pub async fn transcribe(
     target: &DaemonTarget,
     wav: Vec<u8>,
     duration: Duration,
 ) -> Result<String, TranscriptionError> {
-    let token = target
-        .read_token()
-        .map_err(|e| TranscriptionError::transport(format!("{e:#}")))?;
-    let url = url(target, "/transcription/audio")
-        .map_err(|e| TranscriptionError::transport(format!("{e:#}")))?;
     let boundary = format!("----nerve{}", uuid::Uuid::new_v4().simple());
     let duration_ms = duration.as_millis().max(1).to_string();
     let body = multipart_body(
@@ -821,25 +837,27 @@ pub fn transcribe(
             Part::file("file", "composer-recording.wav", "audio/wav", &wav),
         ],
     );
-    let mut response = agent(TRANSCRIBE_TIMEOUT)
-        .post(url)
-        .header("authorization", format!("Bearer {token}"))
-        .content_type(format!("multipart/form-data; boundary={boundary}"))
-        .send(&body[..])
-        .map_err(|e| TranscriptionError::transport(format!("Transcription request failed: {e}")))?;
-    let status = response.status();
-    let text = response
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| TranscriptionError::transport(format!("Transcription failed: {e}")))?;
-    if !status.is_success() {
-        return Err(TranscriptionError::from_response(status.as_u16(), &text));
+    let response = Request::new(
+        Method::Post,
+        "/transcription/audio",
+        TRANSCRIBE_TIMEOUT,
+        "Transcription request failed",
+    )
+    .body(format!("multipart/form-data; boundary={boundary}"), body)
+    .send(target)
+    .await
+    .map_err(|e| TranscriptionError::transport(format!("{e:#}")))?;
+    if !response.is_success() {
+        return Err(TranscriptionError::from_response(
+            response.status,
+            &response.text(),
+        ));
     }
     #[derive(Deserialize)]
     struct Transcript {
         text: String,
     }
-    serde_json::from_str::<Transcript>(&text)
+    serde_json::from_slice::<Transcript>(&response.body)
         .map(|t| t.text)
         .map_err(|_| TranscriptionError::transport("Unexpected transcription response."))
 }

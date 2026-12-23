@@ -1,6 +1,6 @@
 # GPUI client in the browser
 
-**Status:** Proposed · **Labels:** feature, web, architecture, native, desktop-gpui
+**Status:** In progress (milestone 1) · **Labels:** feature, web, architecture, native, desktop-gpui
 
 > Runs the GPUI client (`packages/desktop-gpui`) in a browser through WebAssembly, from the same views as the desktop app. The desktop app stays the primary target. The Svelte app stays until the GPUI web app can replace it. The daemon gains a static route; its protocol and database do not change.
 

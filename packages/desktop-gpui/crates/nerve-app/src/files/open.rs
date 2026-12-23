@@ -56,7 +56,7 @@ pub fn open_copy(
     let name = path.rsplit('/').next().unwrap_or(&path).to_string();
     cx.spawn(async move |cx| {
         let bytes = cx
-            .background_spawn(async move { download(&target, &project_id, &path) })
+            .background_spawn(async move { download(&target, &project_id, &path).await })
             .await;
         cx.update(|cx| match bytes {
             Ok(bytes) => {
@@ -70,14 +70,16 @@ pub fn open_copy(
     .detach();
 }
 
-fn download(
+async fn download(
     target: &nerve_client::DaemonTarget,
     project_id: &str,
     path: &str,
 ) -> anyhow::Result<Vec<u8>> {
     if super::kind::media_kind(path).is_some() {
         return Ok(
-            nerve_client::media(target, project_id, path, &Default::default(), |_, _| {})?.bytes,
+            nerve_client::media(target, project_id, path, &Default::default(), |_, _| {})
+                .await?
+                .bytes,
         );
     }
     let file = nerve_client::file_content(
@@ -87,7 +89,8 @@ fn download(
             path: path.to_string(),
             project_id: project_id.to_string(),
         },
-    )?;
+    )
+    .await?;
     match file.text {
         Some(text) if !file.truncated => Ok(text.into_bytes()),
         _ => anyhow::bail!("{path} can't be downloaded"),

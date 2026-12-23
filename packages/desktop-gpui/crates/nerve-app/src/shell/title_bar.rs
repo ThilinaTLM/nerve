@@ -274,7 +274,7 @@ impl Workspace {
             .and_then(|id| hub.project(id, cx))
             .map(|p| project_key(&p.directory));
         let quick = quick_items(&items, active_key.as_deref(), quick_limit(window));
-        let slot = dev_slot(&hub.daemon.home);
+        let slot = hub.daemon.home().and_then(dev_slot);
         let controls = Controls::of(window, cx);
 
         let mark = div()

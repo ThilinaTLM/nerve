@@ -59,7 +59,8 @@ fn asset(id: &str, cx: &mut App) -> Asset {
     let id = id.to_string();
     let target = access.target.clone();
     let fetch_id = id.clone();
-    let task = cx.background_spawn(async move { nerve_client::get_asset(&target, &fetch_id) });
+    let task =
+        cx.background_spawn(async move { nerve_client::get_asset(&target, &fetch_id).await });
     cx.spawn(async move |cx| {
         let result: anyhow::Result<(Vec<u8>, String)> = task.await;
         let asset = match result {

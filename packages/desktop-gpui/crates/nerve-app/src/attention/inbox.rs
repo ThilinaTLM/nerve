@@ -122,9 +122,9 @@ impl Inbox {
                 .background_spawn(async move {
                     match repair {
                         Some((id, reset)) => {
-                            nerve_client::resolve_settings_health(&target, &id, reset)
+                            nerve_client::resolve_settings_health(&target, &id, reset).await
                         }
-                        None => nerve_client::get_settings_health(&target),
+                        None => nerve_client::get_settings_health(&target).await,
                     }
                 })
                 .await;

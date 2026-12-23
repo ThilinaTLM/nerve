@@ -340,7 +340,7 @@ impl FilePane {
         self.media_task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
-                    nerve_client::media(&target, &project, &path, &request, |_, _| {})
+                    nerve_client::media(&target, &project, &path, &request, |_, _| {}).await
                 })
                 .await;
             let _ = this.update(cx, |this, cx| match result {
@@ -399,6 +399,7 @@ impl FilePane {
                     let _ = tx.unbounded_send((done, total));
                 },
             )
+            .await
         });
         self.media_task = Some(cx.spawn_in(window, async move |this, cx| {
             let mut download = download.fuse();

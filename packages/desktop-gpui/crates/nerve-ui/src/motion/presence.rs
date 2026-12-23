@@ -8,7 +8,8 @@
 use std::collections::HashSet;
 use std::hash::Hash;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Div, ElementId, IntoElement, ParentElement, RenderOnce, StyleRefinement,

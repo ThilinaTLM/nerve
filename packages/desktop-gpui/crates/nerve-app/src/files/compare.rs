@@ -97,7 +97,7 @@ impl ComparePane {
         };
         self.load_task = Some(cx.spawn(async move |this, cx| {
             let result = cx
-                .background_spawn(async move { nerve_client::file_content(&target, &query) })
+                .background_spawn(async move { nerve_client::file_content(&target, &query).await })
                 .await;
             let _ = this.update(cx, |this, cx| match result {
                 Ok(response) => match response.text {

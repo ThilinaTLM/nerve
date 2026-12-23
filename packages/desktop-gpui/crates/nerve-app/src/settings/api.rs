@@ -136,28 +136,28 @@ struct DaemonApi {
 }
 
 impl DaemonApi {
-    /// A blocking HTTP route, off the UI thread.
-    fn http(
-        &self,
-        call: impl FnOnce(&DaemonTarget) -> anyhow::Result<Value> + Send + 'static,
-    ) -> Reply {
-        let daemon = self.daemon.clone();
-        let task = self
-            .background
-            .spawn(async move { call(&daemon).map_err(|e| e.to_string()) });
-        task.boxed_local()
+    /// An HTTP route, off the UI thread.
+    fn http<F>(&self, call: impl FnOnce(DaemonTarget) -> F) -> Reply
+    where
+        F: Future<Output = anyhow::Result<Value>> + Send + 'static,
+    {
+        let call = call(self.daemon.clone());
+        self.background
+            .spawn(async move { call.await.map_err(|e| e.to_string()) })
+            .boxed_local()
     }
 }
 
 /// An access route's refusal reads as the page's own words for its code.
-fn access(daemon: &DaemonTarget, params: &Value) -> anyhow::Result<Value> {
+async fn access(daemon: &DaemonTarget, params: &Value) -> anyhow::Result<Value> {
     let (verb, path) = (text(params, "verb"), text(params, "path"));
-    nerve_client::access_request(daemon, &verb, &path, &params["body"]).map_err(|error| {
-        match error.downcast_ref::<nerve_client::HttpError>() {
+    let reply = nerve_client::access_request(daemon, &verb, &path, &params["body"]).await;
+    reply.map_err(
+        |error| match error.downcast_ref::<nerve_client::HttpError>() {
             Some(http) => anyhow::anyhow!(describe_error(http.code.as_deref(), &http.message)),
             None => error,
-        }
-    })
+        },
+    )
 }
 
 fn text(params: &Value, key: &str) -> String {
@@ -234,17 +234,19 @@ impl SettingsApi for DaemonApi {
             Method::CustomProviderDelete => send::<ProviderCatalogCustomDelete>(workbench, params),
             Method::ModelSave => send::<ProviderCatalogModelUpsert>(workbench, params),
             Method::ModelDelete => send::<ProviderCatalogModelDelete>(workbench, params),
-            Method::ProviderSignIn => self.http(move |d| {
-                let flow = nerve_client::start_provider_sign_in(d, &text(&params, "provider"))?;
+            Method::ProviderSignIn => self.http(|d| async move {
+                let flow =
+                    nerve_client::start_provider_sign_in(&d, &text(&params, "provider")).await?;
                 Ok(serde_json::json!({ "flow": flow }))
             }),
-            Method::ProviderKeySet => self.http(move |d| {
+            Method::ProviderKeySet => self.http(|d| async move {
                 let provider = text(&params, "provider");
-                nerve_client::set_provider_api_key(d, &provider, &params["encryptedApiKey"])?;
+                nerve_client::set_provider_api_key(&d, &provider, &params["encryptedApiKey"])
+                    .await?;
                 Ok(Value::Null)
             }),
-            Method::ProviderForget => self.http(move |d| {
-                nerve_client::delete_provider_credential(d, &text(&params, "provider"))?;
+            Method::ProviderForget => self.http(|d| async move {
+                nerve_client::delete_provider_credential(&d, &text(&params, "provider")).await?;
                 Ok(Value::Null)
             }),
             Method::StorageUsage => send::<StorageUsageGet>(workbench, params),
@@ -257,12 +259,12 @@ impl SettingsApi for DaemonApi {
             Method::ApplicationConfigurationUpdate => {
                 send::<ApplicationConfigurationUpdate>(workbench, params)
             }
-            Method::Status => self.http(|daemon| {
-                let mut status = serde_json::to_value(nerve_client::get_status(daemon)?)?;
-                status["origin"] = nerve_client::daemon_origin(daemon)?.into();
+            Method::Status => self.http(|daemon| async move {
+                let mut status = serde_json::to_value(nerve_client::get_status(&daemon).await?)?;
+                status["origin"] = nerve_client::daemon_origin(&daemon)?.into();
                 Ok(status)
             }),
-            Method::Access => self.http(move |daemon| access(daemon, &params)),
+            Method::Access => self.http(|daemon| async move { access(&daemon, &params).await }),
             Method::JobsList => send::<BackgroundJobsList>(workbench, params),
             Method::JobsRun => send::<BackgroundJobsRunNow>(workbench, params),
             Method::LatestRelease => send::<StatusLatestReleaseGet>(workbench, params),
@@ -274,19 +276,24 @@ impl SettingsApi for DaemonApi {
             Method::TranscriptionUnload => send::<TranscriptionUnload>(workbench, params),
             Method::SpeechStatus => send::<SpeechStatus>(workbench, params),
             Method::SpeechUnload => send::<SpeechUnload>(workbench, params),
-            Method::CredentialKey => self.http(|daemon| {
-                let key = nerve_client::get_credential_key(daemon)?;
+            Method::CredentialKey => self.http(|daemon| async move {
+                let key = nerve_client::get_credential_key(&daemon).await?;
                 Ok(serde_json::to_value(key)?)
             }),
-            Method::FlowGet => {
-                self.http(move |d| nerve_client::get_sign_in_flow(d, &text(&params, "flowId")))
-            }
-            Method::FlowRespond => self.http(move |d| {
-                nerve_client::respond_sign_in_flow(d, &text(&params, "flowId"), &params["response"])
+            Method::FlowGet => self.http(|d| async move {
+                nerve_client::get_sign_in_flow(&d, &text(&params, "flowId")).await
             }),
-            Method::FlowCancel => {
-                self.http(move |d| nerve_client::cancel_sign_in_flow(d, &text(&params, "flowId")))
-            }
+            Method::FlowRespond => self.http(|d| async move {
+                nerve_client::respond_sign_in_flow(
+                    &d,
+                    &text(&params, "flowId"),
+                    &params["response"],
+                )
+                .await
+            }),
+            Method::FlowCancel => self.http(|d| async move {
+                nerve_client::cancel_sign_in_flow(&d, &text(&params, "flowId")).await
+            }),
         }
     }
 }

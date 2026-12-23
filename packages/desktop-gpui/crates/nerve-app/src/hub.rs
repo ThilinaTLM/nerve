@@ -357,7 +357,9 @@ impl Hub {
                 let target = self.daemon.clone();
                 cx.spawn(async move |this, cx| {
                     let result = cx
-                        .background_spawn(async move { nerve_client::retry_lifecycle(&target) })
+                        .background_spawn(
+                            async move { nerve_client::retry_lifecycle(&target).await },
+                        )
                         .await;
                     if let Err(e) = result {
                         let _ = this.update(cx, |s, cx| {

@@ -15,6 +15,7 @@
 
 mod usage;
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -681,7 +682,7 @@ impl StatusBar {
         let health = connection.health();
         let (tone, summary) = (health.tone(), health.summary());
         let owned = connection.owns_daemon();
-        let daemon_home = hub.daemon.home.clone();
+        let daemon_home = hub.daemon.home().map(Path::to_path_buf);
         let open = self.open == Some(Pop::Daemon);
         let daemon_status = open.then(|| connection.status().cloned()).flatten();
         let trigger = div()
@@ -768,12 +769,13 @@ impl StatusBar {
     fn daemon_actions(
         &self,
         owned: bool,
-        home: std::path::PathBuf,
+        home: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let logs = home.join("logs");
-        let crashes = home.join("crashes");
-        let has_crashes = crashes.is_dir();
+        let logs = home.as_ref().map(|home| home.join("logs"));
+        let crashes = home
+            .map(|home| home.join("crashes"))
+            .filter(|dir| dir.is_dir());
         h_flex()
             .px_1p5()
             .pt_1()
@@ -792,13 +794,15 @@ impl StatusBar {
                         })),
                 )
             })
-            .child(
-                Button::new("status-daemon-logs", "Logs")
-                    .size(ControlSize::Compact)
-                    .style(ButtonStyle::Outlined)
-                    .on_click(move |_, _, cx| cx.open_with_system(&logs)),
-            )
-            .when(has_crashes, |el| {
+            .when_some(logs, |el, logs| {
+                el.child(
+                    Button::new("status-daemon-logs", "Logs")
+                        .size(ControlSize::Compact)
+                        .style(ButtonStyle::Outlined)
+                        .on_click(move |_, _, cx| cx.open_with_system(&logs)),
+                )
+            })
+            .when_some(crashes, |el, crashes| {
                 el.child(
                     Button::new("status-daemon-crashes", "Crash reports")
                         .size(ControlSize::Compact)

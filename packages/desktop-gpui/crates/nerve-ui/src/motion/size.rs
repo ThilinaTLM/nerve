@@ -18,7 +18,8 @@
 //! to the target and reports settled at once.
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use gpui::{
     AnyElement, App, Div, ElementId, IntoElement, ParentElement, RenderOnce, StyleRefinement,

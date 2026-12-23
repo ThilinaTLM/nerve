@@ -621,8 +621,8 @@ fn project_icon(project_id: &str, cx: &mut App) -> IconState {
     let id = project_id.to_string();
     let target = access.target.clone();
     let fetch_id = id.clone();
-    let task =
-        cx.background_spawn(async move { nerve_client::get_project_icon(&target, &fetch_id) });
+    let task = cx
+        .background_spawn(async move { nerve_client::get_project_icon(&target, &fetch_id).await });
     cx.spawn(async move |cx| {
         let icon = match task.await {
             Ok(Some((bytes, mime))) => match image_format(&mime) {

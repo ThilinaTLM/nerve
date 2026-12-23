@@ -140,7 +140,7 @@ fn failure_actions(hub: &Entity<Hub>, health: &Health, cx: &App) -> AnyElement {
     let Health::Failed { report, retry, .. } = health else {
         return div().into_any_element();
     };
-    let logs = hub.read(cx).daemon.home.join("logs");
+    let logs = hub.read(cx).daemon.home().map(|home| home.join("logs"));
     h_flex()
         .gap_2()
         .pt_1()
@@ -160,10 +160,12 @@ fn failure_actions(hub: &Entity<Hub>, health: &Health, cx: &App) -> AnyElement {
                     .on_click(move |_, _, cx| cx.open_with_system(&report)),
             )
         })
-        .child(
-            Button::new("backend-logs", "Open logs")
-                .style(ButtonStyle::Outlined)
-                .on_click(move |_, _, cx| cx.open_with_system(&logs)),
-        )
+        .when_some(logs, |el, logs| {
+            el.child(
+                Button::new("backend-logs", "Open logs")
+                    .style(ButtonStyle::Outlined)
+                    .on_click(move |_, _, cx| cx.open_with_system(&logs)),
+            )
+        })
         .into_any_element()
 }
