@@ -156,15 +156,14 @@ describe("server host guard and static cookie", () => {
     assert.equal(bad.status, 200);
   });
 
-  it("refuses to redeem a legacy link over plaintext from a LAN peer", async () => {
+  it("does not redeem a legacy link from another machine", async () => {
     const { app: server, token } = await app();
     const lan = withPeer(server, "192.168.1.20");
     const response = await lan.request(`/?token=${token}`, {
       headers: { host: "127.0.0.1:43967" },
     });
-    assert.equal(response.status, 403);
+    assert.equal(response.status, 200);
     assert.equal(response.headers.get("set-cookie"), null);
-    assert.match(await response.text(), /HTTPS pairing/);
   });
 });
 

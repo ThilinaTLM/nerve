@@ -6,7 +6,6 @@ import {
 } from "@nervekit/ui-kit/components/composites/page";
 import NotebookPen from "@lucide/svelte/icons/notebook-pen";
 import QrCodeIcon from "@lucide/svelte/icons/qr-code";
-import ShieldAlert from "@lucide/svelte/icons/shield-alert";
 import Trash2 from "@lucide/svelte/icons/trash-2";
 import type { DeviceView } from "@nervekit/contracts/access";
 import { Badge } from "@nervekit/ui-kit/components/ui/badge";
@@ -46,16 +45,6 @@ const now = Date.now();
 
 {#if controller.errorMessage}
   <Callout layout="block" tone="destructive" text={controller.errorMessage} />
-{/if}
-
-{#if controller.legacyBearerSeen}
-  <Callout
-    layout="block"
-    tone="warning"
-    icon={ShieldAlert}
-    title="A remote client used the daemon token"
-    text="Using the daemon token from another machine is deprecated and will stop working. Pair that client as a device instead, then rotate the local token."
-  />
 {/if}
 
 <SettingsSection

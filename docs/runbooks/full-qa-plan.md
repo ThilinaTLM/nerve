@@ -177,7 +177,7 @@ Send wrong pairing codes quickly: 5 wrong guesses kill that code (`PAIRING_CODE_
 
 ### SEC-11 Local token is loopback-only (Wave 4)
 
-Bearer daemon-token from non-loopback peer, or loopback with `X-Forwarded-For` present → refused (or accepted once with warning + Devices banner if the one-release grace is implemented).
+Bearer daemon-token from non-loopback peer, or loopback with `X-Forwarded-For` present → 401.
 
 - [ ] SEC-11
 
@@ -225,7 +225,7 @@ Launch desktop with `--connect https://host --pair-code CODE` → connects (conv
 
 ### AUTH-5 Devices list
 
-Shows all paired devices with name, kind, created, last seen, method (`pairing`/`legacy-token`); "this device" marked; rename dialog works; lastSeen updates after use; expired devices show an Expired badge with dismiss. Recent activity list shows audit events. legacyBearerSeen banner appears after a non-loopback request with the daemon token as bearer.
+Shows all paired devices with name, kind, created, last seen, method (`pairing`/`legacy-token`); "this device" marked; rename dialog works; lastSeen updates after use; expired devices show an Expired badge with dismiss. Recent activity list shows audit events.
 
 - [ ] AUTH-5
 
@@ -237,7 +237,7 @@ Revoke a device → its open tab drops to the pairing screen within ~2 s (WS clo
 
 ### AUTH-7 Legacy token link conversion
 
-Open an old `?token=$TOKEN` link / bookmarked QR over HTTPS or loopback → redirects to clean URL, cookie set, new device "Legacy link" appears in Devices, revocable. Over plain HTTP LAN → "switch to HTTPS pairing" page, no cookie.
+Open an old `?token=$TOKEN` link on the host (loopback) → redirects to clean URL, cookie set, new device "Legacy link" appears in Devices, revocable. From another device → the pairing screen, no cookie.
 
 - [ ] AUTH-7
 

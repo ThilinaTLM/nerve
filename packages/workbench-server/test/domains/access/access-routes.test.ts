@@ -229,16 +229,14 @@ describe("access routes", () => {
 
   it("restricts the local token to loopback and lets only the local owner rotate it", async () => {
     const { app, access } = await fixture();
-    // Local bearer from the LAN is the deprecated remote path: accepted, flagged, never "local".
     const lan = withPeer(app, "192.168.1.20");
-    const legacy = await lan.request(`${SECURE}/api/ping`, { headers: local });
-    assert.equal(legacy.status, 200);
-    assert.equal(access.legacyBearerSeen, true);
+    const remote = await lan.request(`${SECURE}/api/ping`, { headers: local });
+    assert.equal(remote.status, 401);
     const rotateRemote = await lan.request(
       `${SECURE}/api/access/local-token/rotate`,
       { method: "POST", headers: local },
     );
-    assert.equal(rotateRemote.status, 403);
+    assert.equal(rotateRemote.status, 401);
     // The cookie form is loopback-only.
     const cookie = await lan.request(`${SECURE}/api/ping`, {
       headers: { cookie: `nerve_token=${TOKEN}` },
@@ -252,7 +250,7 @@ describe("access routes", () => {
         headers: { ...local, "x-forwarded-for": "1.2.3.4" },
       },
     );
-    assert.equal(proxied.status, 403);
+    assert.equal(proxied.status, 401);
 
     const rotate = await withPeer(app).request(
       "/api/access/local-token/rotate",
@@ -342,8 +340,8 @@ describe("access routes", () => {
     web.route("/", app);
     const peer = withPeer(web);
     const page = {
-      origin: "http://127.0.0.1:3750",
-      "sec-fetch-site": "same-site",
+      origin: "https://pc.tail1234.ts.net:8443",
+      "sec-fetch-site": "cross-site",
     };
     const { code } = await pairCode(app, "browser");
     const redeem = await peer.request("/api/access/pair", {
@@ -358,7 +356,7 @@ describe("access routes", () => {
     });
     assert.equal(
       redeem.headers.get("access-control-allow-origin"),
-      "http://127.0.0.1:3750",
+      page.origin,
     );
     assert.equal(redeem.headers.get("access-control-allow-credentials"), null);
     const { credential, device } = (await redeem.json()) as {
@@ -371,16 +369,16 @@ describe("access routes", () => {
       await ping({ ...page, authorization: `Bearer ${credential}` }),
       200,
     );
-    // The browser attaches these to any page on this machine.
+    // The browser may attach these to any page.
     assert.equal(
       await ping({ ...page, cookie: `nerve_session=${credential}` }),
       401,
     );
     assert.equal(await ping({ ...page, cookie: `nerve_token=${TOKEN}` }), 401);
     assert.equal(await ping({ ...page, ...local }), 403);
-    const elsewhere = { origin: "https://evil.example" };
+    const opaque = { origin: "null" };
     assert.equal(
-      await ping({ ...elsewhere, authorization: `Bearer ${credential}` }),
+      await ping({ ...opaque, authorization: `Bearer ${credential}` }),
       403,
     );
 
@@ -408,7 +406,7 @@ describe("access routes", () => {
     const first = await ticket();
     assert.equal(await open(first, page), true);
     assert.equal(await open(first, page), false);
-    assert.equal(await open(await ticket(), elsewhere), false);
+    assert.equal(await open(await ticket(), opaque), false);
     const late = await ticket();
     await access.store.revoke(device.id);
     assert.equal(await open(late, page), false);
@@ -596,14 +594,13 @@ describe("private tunnel requests", () => {
     return app;
   }
 
-  it("refuses the legacy daemon-token bearer, however it is presented", async () => {
+  it("refuses the local token, however it is presented", async () => {
     const { app, access } = await fixture();
     access.tunnelOrigin = new URL(`https://${HOST}`);
     const response = await fromTunnel(app).request(`https://${HOST}/api/ping`, {
       headers: { ...local, "x-forwarded-for": "100.64.0.9" },
     });
     assert.equal(response.status, 401);
-    assert.equal(access.legacyBearerSeen, false);
   });
 
   it("refuses requests marked as Funnel traffic", async () => {

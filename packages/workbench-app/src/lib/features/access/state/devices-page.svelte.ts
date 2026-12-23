@@ -19,7 +19,6 @@ import { describeAccessError } from "./access-errors";
 export class DevicesPageController {
   devices = $state<DeviceView[]>([]);
   session = $state<AccessSession | undefined>();
-  legacyBearerSeen = $state(false);
   loading = $state(true);
   errorMessage = $state<string | undefined>();
   pairing = $state<PairingCode | undefined>();
@@ -47,7 +46,6 @@ export class DevicesPageController {
       ]);
       if (!isCurrent()) return;
       this.devices = devices.devices;
-      this.legacyBearerSeen = devices.legacyBearerSeen;
       this.session = session;
       this.errorMessage = undefined;
     } catch (error) {

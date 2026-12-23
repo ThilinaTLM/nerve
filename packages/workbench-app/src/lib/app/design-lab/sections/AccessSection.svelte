@@ -15,7 +15,6 @@ const blocked: AccessSession = {
   secureTransport: false,
   pairingAvailable: false,
   pairingBlockedReason: "plaintext_transport",
-  legacyBearerSeen: false,
 };
 </script>
 

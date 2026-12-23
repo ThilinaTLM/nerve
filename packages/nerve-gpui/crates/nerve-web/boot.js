@@ -57,7 +57,12 @@ new MutationObserver((_, observer) => {
 // (`nerve-client/src/web.rs` reads and replaces those).
 const SERVER = "nerve.server";
 const CREDENTIAL = "nerve.credential ";
-const DEFAULT_SERVER = "http://127.0.0.1:3747";
+// A page opened from another device has no Nerve server on its own machine.
+const DEFAULT_SERVER = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(
+  location.hostname,
+)
+  ? "http://127.0.0.1:3747"
+  : "";
 
 /** One `/api/access` request, never with the browser's cookies. */
 async function api(server, path, body) {
@@ -76,7 +81,7 @@ async function api(server, path, body) {
   } catch {
     // A browser does not say whether the server is down or refused this page.
     throw new Error(
-      `Can't reach ${server}. Check the address, that Nerve runs there, and that it allows this page (${location.origin}).`,
+      `Can't reach ${server}. Check the address, that Nerve runs there, and that this device can open it (Tailscale is on).`,
     );
   }
   const rotated = reply.headers.get("x-nerve-credential");
@@ -158,7 +163,7 @@ function askForServer({ server, code, problem }) {
   message.textContent = problem ?? "";
   status.hidden = true;
   form.hidden = false;
-  (code ? button : fields.code).focus();
+  (code ? button : server ? fields.code : fields.server).focus();
   return new Promise((resolve) => {
     form.addEventListener("submit", async (event) => {
       event.preventDefault();

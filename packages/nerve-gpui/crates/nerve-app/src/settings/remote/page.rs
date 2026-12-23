@@ -40,7 +40,6 @@ const PHONE_CODE_SECONDS: u32 = 300;
 struct Devices {
     devices: Vec<Value>,
     session: Value,
-    legacy_bearer: bool,
 }
 
 /// The "Connect your phone" code, for one tunnel address.
@@ -183,7 +182,6 @@ impl RemoteAccessPage {
                                 .unwrap_or_default()
                         };
                         this.devices = Some(Devices {
-                            legacy_bearer: devices["legacyBearerSeen"] == true,
                             devices: list(&mut devices, "devices"),
                             session,
                         });
@@ -785,19 +783,6 @@ impl RemoteAccessPage {
             blocks.push((
                 "",
                 Callout::new("remote-error", Tone::Destructive, error.clone()).into_any_element(),
-            ));
-        }
-        if self.devices.as_ref().is_some_and(|d| d.legacy_bearer) {
-            blocks.push((
-                "",
-                Callout::new(
-                    "remote-legacy",
-                    Tone::Warning,
-                    "A remote client used the daemon token",
-                )
-                .icon(IconName::ShieldAlert)
-                .text("Using the daemon token from another machine is deprecated and will stop working. Pair that client as a device instead, then rotate the local token.")
-                .into_any_element(),
             ));
         }
         blocks.push(("devices", self.devices_section(cx)));

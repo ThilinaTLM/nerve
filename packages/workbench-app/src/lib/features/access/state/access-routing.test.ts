@@ -9,7 +9,6 @@ function session(overrides: Partial<AccessSession> = {}): AccessSession {
     principal: "none",
     secureTransport: true,
     pairingAvailable: true,
-    legacyBearerSeen: false,
     ...overrides,
   };
 }

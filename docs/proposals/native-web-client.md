@@ -110,9 +110,10 @@ The binary keeps the name `nerve-gpui`, so packaging, the launcher and the `gpui
 
 - **`nerve-web-serve`** is one Rust program with the browser build embedded. It only serves files and is not tied to a daemon.
 - **Connecting** is plain HTML on the page, shown before the client is downloaded. The user names a server and types a pairing code; `#server=…&pair=…` links fill in the form but never connect by themselves. The browser then talks to the server directly with a device credential of its own, kept in `localStorage` per server.
-- **On the daemon**, [access rules](../architecture/access.md) let such pages in from the visitor's own machine and from `NERVE_ALLOWED_ORIGINS`, without cookies or the local token.
+- **On the daemon**, [access rules](../architecture/access.md) let such pages in from any address, but only with a paired device's own credential, never with cookies or the local token.
 - **Files:** everything but `index.html` is in a directory named after its contents and cached for good. Release builds are embedded Brotli-compressed only.
-- **Not designed yet:** opening the page itself from other devices (HTTPS for `nerve-web-serve`), and pairing links and QR codes that open the page.
+- **From other devices** both programs are reached through Tailscale: the server with its private access setting, the page with `nerve-web-serve --tailscale`. Tailscale's certificates give both HTTPS, which the page needs for the clipboard, with nothing to install on the device. Other networks are not a goal. The daemon will not serve the web client; it keeps only its API and pages such as OAuth callbacks once Svelte is gone.
+- **Deferred:** pairing links and QR codes that open the page. The user types the server's address and a pairing code.
 
 ### Threads
 

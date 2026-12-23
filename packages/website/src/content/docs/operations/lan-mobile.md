@@ -41,7 +41,7 @@ Every phone or browser gets its own revocable **device credential**; the daemon 
 
 The phone must trust the local CA before the HTTPS link works. For a phone that does not trust it yet, switch the dialog to **First time on this device**: the QR code then opens the HTTP bootstrap page `http://<lan-ip>:3747/mobile-setup#pair=ABCD-EFGH`, which installs the CA and then pairs. The page holds no secret, stays on the network you opened it through, and copies any `#pair=` fragment onto its "Open secure Nerve" link. Devices expire 180 days after pairing, or after 30 days without use, and must then be paired again. Revoke a device from **Settings → Devices**; its open connections are closed immediately.
 
-Old `?token=` share links still work once per link: opening one over HTTPS mints a "Legacy link" device you can see and revoke, then redirects to the clean URL. Over plain HTTP the link is refused. Direct `Authorization: Bearer <daemon-token>` calls from non-loopback clients are still accepted for one more release (with a warning in the daemon log) and then removed.
+The daemon token works only on the daemon's own machine. Old `?token=` links and `Authorization: Bearer <daemon-token>` calls from other devices no longer work: pair the device or script to get its own credential.
 
 The daemon also checks the `Host` header on every request and WebSocket upgrade (protection against DNS rebinding). Loopback names, the bound address, this machine's interface addresses (when bound to `0.0.0.0`), the mobile HTTPS hosts and the `network.publicUrl` host are accepted. To reach Nerve through another DNS name, list it in `NERVE_ALLOWED_HOSTS` (comma separated); other hosts get `421`.
 

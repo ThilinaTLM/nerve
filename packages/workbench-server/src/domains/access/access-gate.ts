@@ -25,11 +25,7 @@ import type { FailureLimiter } from "./failure-limiter.js";
 export type { ClientInfo, GateRequest } from "./client-info.js";
 
 export type Principal =
-  | {
-      kind: "local";
-      /** Daemon token used as a bearer from a non-loopback peer (accepted for one release). */
-      legacyRemote?: boolean;
-    }
+  | { kind: "local" }
   | { kind: "device"; deviceId: string; via: "cookie" | "bearer" };
 
 export type GateFailure = {
@@ -68,7 +64,6 @@ export interface AccessGateDeps {
   /** Whose single-use WebSocket ticket this is, while still paired. */
   redeemTicket?: (ticket: string) => Promise<Principal | undefined>;
   onFailure?: (client: ClientInfo, reason: string, req: GateRequest) => void;
-  onLegacyBearer?: (client: ClientInfo, req: GateRequest) => void;
 }
 
 export interface GateOptions {
@@ -92,7 +87,7 @@ function bearerOf(headers: Headers): string | undefined {
 /**
  * The single resolver for HTTP and WebSocket credentials, so the rules cannot
  * diverge. Rule order: browser isolation → local token on this machine →
- * throttle → credential (local, device) → transport. Host validation happens
+ * throttle → device credential → transport. Host validation happens
  * earlier in `hostGuard` / the upgrade handler.
  */
 export class AccessGate {
@@ -171,10 +166,15 @@ export class AccessGate {
 
     // Before the throttle: every client on this machine shares one address, so
     // a browser tab with a stale cookie would lock out the desktop app and CLI.
-    const owner = client.localEligible
-      ? this.#localToken(bearer, localCookie, client, request)
-      : undefined;
-    if (owner) return { ok: true, principal: owner, client };
+    const token = this.deps.localToken();
+    if (
+      client.localEligible &&
+      [bearer, localCookie].some(
+        (value) => value !== undefined && tokensEqual(value, token),
+      )
+    ) {
+      return { ok: true, principal: { kind: "local" }, client };
+    }
 
     const decision = this.deps.limiter.check(client.ip);
     if (!decision.allowed) {
@@ -186,9 +186,6 @@ export class AccessGate {
         retryAfterSeconds: decision.retryAfterSeconds,
       };
     }
-
-    const local = this.#localToken(bearer, localCookie, client, request);
-    if (local) return { ok: true, principal: local, client };
 
     const seen = {
       ip: client.ip,
@@ -270,30 +267,6 @@ export class AccessGate {
       return fail(401, "UNAUTHORIZED", "Missing or invalid credential.");
     }
     return { ok: true, principal: undefined, client };
-  }
-
-  #localToken(
-    bearer: string | undefined,
-    cookie: string | undefined,
-    client: ClientInfo,
-    request: GateRequest,
-  ): Principal | undefined {
-    const token = this.deps.localToken();
-    if (bearer !== undefined && tokensEqual(bearer, token)) {
-      if (client.localEligible) return { kind: "local" };
-      // The tunnel is a new surface: no legacy bearer there, ever.
-      if (client.viaTunnel) return undefined;
-      this.deps.onLegacyBearer?.(client, request);
-      return { kind: "local", legacyRemote: true };
-    }
-    if (
-      cookie !== undefined &&
-      client.localEligible &&
-      tokensEqual(cookie, token)
-    ) {
-      return { kind: "local" };
-    }
-    return undefined;
   }
 }
 

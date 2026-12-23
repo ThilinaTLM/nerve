@@ -139,8 +139,6 @@ export const accessSessionSchema = z.object({
   /** Why pairing is unavailable here, when it is. */
   pairingBlockedReason: z.enum(["plaintext_transport"]).optional(),
   publicUrl: z.string().optional(),
-  /** A non-loopback peer used the daemon token as bearer (accepted for one release). */
-  legacyBearerSeen: z.boolean(),
 });
 export type AccessSession = z.infer<typeof accessSessionSchema>;
 
@@ -154,7 +152,6 @@ export type SocketTicket = z.infer<typeof socketTicketSchema>;
 
 export const listDevicesResponseSchema = z.object({
   devices: z.array(deviceViewSchema),
-  legacyBearerSeen: z.boolean(),
 });
 export type ListDevicesResponse = z.infer<typeof listDevicesResponseSchema>;
 
@@ -186,9 +183,10 @@ export const accessAuditEventTypeSchema = z.enum([
   "revoked",
   "rotated",
   "local_token_rotated",
-  "legacy_bearer",
   "cleared",
-  // Read only: written by releases that had passkey sign-in.
+  // Read only: written by releases that had passkey sign-in, or took the
+  // local token from other machines.
+  "legacy_bearer",
   "login",
   "passkey_registered",
   "passkey_removed",

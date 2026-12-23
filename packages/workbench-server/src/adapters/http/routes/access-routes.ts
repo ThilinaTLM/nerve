@@ -42,7 +42,7 @@ function requireSession(c: Context): Principal {
 
 function requireLocal(c: Context): void {
   const principal = requireSession(c);
-  if (principal.kind !== "local" || principal.legacyRemote) {
+  if (principal.kind !== "local") {
     throw new AccessError(
       403,
       "LOCAL_ONLY",
@@ -153,7 +153,6 @@ export function createAccessRoutes(access: AccessService): Hono {
         devices: await access.listDevices(
           principal.kind === "device" ? principal.deviceId : undefined,
         ),
-        legacyBearerSeen: access.legacyBearerSeen,
       });
     }),
   );

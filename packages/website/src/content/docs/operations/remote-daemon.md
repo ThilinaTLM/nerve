@@ -17,7 +17,7 @@ To reach a daemon from a phone or another browser instead of a desktop shell, se
 
 Create the one-time code on the daemon's side: **Settings → Devices → Pair a device** in a signed-in client, or `nerve pair --purpose desktop` on the host. The desktop redeems it once and stores a device credential for that origin, encrypted with the operating system's keychain (Electron `safeStorage`). Later launches only need `--connect <url>`. If the device is revoked or expires, the desktop asks for a new code.
 
-`--connect` accepts an HTTP(S) origin; WebSocket URLs are rejected and paths are normalized to the origin. The older `--token <token>` flag and `NERVE_DAEMON_TOKEN` still work, but are deprecated: the desktop exchanges the token for a device credential when it can. Use `--pair-code` instead.
+`--connect` accepts an HTTP(S) origin; WebSocket URLs are rejected and paths are normalized to the origin. The older `--token <token>` flag and `NERVE_DAEMON_TOKEN` are deprecated and work only when the address is on this computer, such as an SSH port forward: a daemon refuses its token from other machines. Use `--pair-code` instead.
 
 Remote mode is **monitor-only**. The desktop shell health-checks and reconnects but never spawns, restarts, or stops the remote daemon. Local legacy-home migration is skipped because the shell is not taking ownership of remote storage.
 

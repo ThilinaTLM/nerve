@@ -107,11 +107,9 @@ export class AccessService {
 
   readonly #now: () => number;
   readonly #legacyLinkLimiter: FailureLimiter;
-  readonly #legacyWarned = new Set<string>();
   #localToken: string;
   #publicUrl: URL | undefined;
   #trustedPeers: PeerMatcher;
-  #legacyBearerSeen = false;
 
   constructor(private readonly options: AccessServiceOptions) {
     this.logger = options.logger;
@@ -162,8 +160,6 @@ export class AccessService {
           detail: reason,
         });
       },
-      onLegacyBearer: (client, request) =>
-        this.#noteLegacyBearer(client, request),
     });
   }
 
@@ -175,10 +171,6 @@ export class AccessService {
     return this.#localToken;
   }
 
-  get legacyBearerSeen(): boolean {
-    return this.#legacyBearerSeen;
-  }
-
   /** Hosts the Host allowlist must accept in addition to loopback and bound addresses. */
   get publicHost(): string | undefined {
     return this.#publicUrl?.host;
@@ -186,20 +178,6 @@ export class AccessService {
 
   get tunnelHost(): string | undefined {
     return this.tunnelOrigin?.host;
-  }
-
-  #noteLegacyBearer(client: ClientInfo, request: { headers: Headers }): void {
-    this.#legacyBearerSeen = true;
-    if (this.#legacyWarned.has(client.ip)) return;
-    this.#legacyWarned.add(client.ip);
-    this.logger?.warn(
-      `Accepted the daemon token as a bearer credential from ${client.ip}. This is deprecated and will be removed: pair that client to get its own device credential.`,
-    );
-    void this.audit.record({
-      type: "legacy_bearer",
-      ip: client.ip,
-      userAgent: request.headers.get("user-agent") ?? undefined,
-    });
   }
 
   // ---- session -----------------------------------------------------------
@@ -222,7 +200,6 @@ export class AccessService {
         ? undefined
         : "plaintext_transport",
       publicUrl: this.#publicUrl?.origin,
-      legacyBearerSeen: this.#legacyBearerSeen,
     };
   }
 
@@ -434,7 +411,6 @@ export class AccessService {
     this.#localToken = token;
     this.onLocalTokenRotated?.(token);
     this.sockets.closeLocal();
-    this.#legacyBearerSeen = false;
     await this.audit.record({
       type: "local_token_rotated",
       ip: meta?.client.ip,
@@ -451,9 +427,10 @@ export class AccessService {
     | ({ ok: true } & IssuedGrant)
     | {
         ok: false;
-        reason: "invalid" | "plaintext" | "rate_limited";
+        reason: "invalid" | "remote" | "rate_limited";
       }
   > {
+    if (!meta.client.localEligible) return { ok: false, reason: "remote" };
     const decision = this.#legacyLinkLimiter.check(meta.client.ip);
     if (!decision.allowed) return { ok: false, reason: "rate_limited" };
     if (!tokensEqual(token, this.#localToken)) {
@@ -461,7 +438,6 @@ export class AccessService {
       await this.#failed(meta, "legacy_token");
       return { ok: false, reason: "invalid" };
     }
-    if (!meta.client.transportOk) return { ok: false, reason: "plaintext" };
     const issued = await this.#issue(
       {
         name: "Legacy link",
