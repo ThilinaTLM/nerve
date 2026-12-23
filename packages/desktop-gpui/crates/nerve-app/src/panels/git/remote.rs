@@ -480,7 +480,7 @@ pub fn branch_menu(
     out.push(item(
         Act::NewWorktree,
         "New worktree",
-        IconName::FolderPlus,
+        IconName::GitBranchPlus,
         false,
     ));
     // The primary worktree is the repository itself: never removable.
@@ -488,7 +488,7 @@ pub fn branch_menu(
         out.push(Entry::Item {
             act: Act::RemoveWorktree,
             label: "Remove worktree".into(),
-            icon: IconName::FolderMinus,
+            icon: IconName::Trash2,
             disabled: false,
             destructive: true,
         });
@@ -538,7 +538,7 @@ pub fn repository_menu(
         item(
             Act::NewWorktree,
             "New worktree",
-            IconName::FolderPlus,
+            IconName::GitBranchPlus,
             false,
         ),
         Entry::Separator,
