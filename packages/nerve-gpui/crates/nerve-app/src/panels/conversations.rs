@@ -13,10 +13,9 @@ use std::rc::Rc;
 use chrono::Local;
 use gpui::{
     AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity, FocusHandle,
-    InteractiveElement, IntoElement, ListAlignment, ListOffset, ListState, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Point, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, Window, anchored, deferred, div, list,
-    prelude::FluentBuilder, px, rems,
+    InteractiveElement, IntoElement, ListAlignment, ListOffset, ListState, ParentElement, Pixels,
+    Point, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    Window, anchored, deferred, div, list, prelude::FluentBuilder, px, rems,
 };
 use nerve_client::contracts::{ConversationSummary, ConversationUpdateParamsPatch};
 use nerve_ui::components::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
@@ -837,10 +836,10 @@ impl RowView {
                         .update(cx, |s, cx| s.open_conversation(id.clone(), cx))
                 });
             })
-            .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
+            .on_menu_gesture(move |at: &Point<Pixels>, window, cx| {
                 cx.stop_propagation();
                 let _ = menu_panel.update(cx, |p, cx| {
-                    p.menu = Some((menu_conv.clone(), e.position));
+                    p.menu = Some((menu_conv.clone(), *at));
                     window.focus(&p.menu_focus, cx);
                     cx.notify();
                 });

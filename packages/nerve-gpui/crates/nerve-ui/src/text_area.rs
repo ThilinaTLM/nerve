@@ -35,8 +35,8 @@ use crate::text_atoms::{self, Atom, AtomRecognizer, DisplayMap, ICON_SLOT};
 use crate::text_units::{line_end, line_start, word_range_at};
 use crate::theme::ActiveTheme;
 
+pub use self::menu::EditingMenu;
 pub(crate) use self::menu::menu_contains;
-pub use self::menu::open_menu_on_right_click;
 
 actions!(
     text_area,
@@ -260,6 +260,8 @@ pub struct TextArea {
     /// The accessible name, when the placeholder does not say it.
     name: Option<SharedString>,
     is_selecting: bool,
+    /// The word a long press selected, while the finger is down.
+    long_press: Option<Range<usize>>,
     layout: Option<Layout>,
     undo_stack: Vec<Snapshot>,
     redo_stack: Vec<Snapshot>,
@@ -297,6 +299,7 @@ impl TextArea {
             masked: false,
             name: None,
             is_selecting: false,
+            long_press: None,
             layout: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
@@ -1412,7 +1415,7 @@ impl Render for TextArea {
             .on_action(cx.listener(Self::undo))
             .on_action(cx.listener(Self::redo))
             .on_action(cx.listener(Self::open_menu))
-            .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_click))
+            .editing_menu(&cx.entity())
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))

@@ -1183,12 +1183,9 @@ impl Workspace {
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.update_layout(cx, |l| l.dock_mut(side).active = Some(id.to_string()));
             }))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                    this.open_menu(MenuKind::PanelTab(id), e.position, window, cx)
-                }),
-            )
+            .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, window, cx| {
+                this.open_menu(MenuKind::PanelTab(id), *at, window, cx)
+            }))
             .on_drag(dragged, {
                 let this = cx.entity().downgrade();
                 move |d, _, _, cx| {
@@ -1646,18 +1643,10 @@ impl Workspace {
                 this.hub.update(cx, |s, cx| s.keep_file(&open_key, cx));
             }
         }))
-        .on_mouse_down(
-            MouseButton::Right,
-            cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                cx.stop_propagation();
-                this.open_menu(
-                    MenuKind::CentreTab(right_key.clone()),
-                    e.position,
-                    window,
-                    cx,
-                );
-            }),
-        )
+        .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, window, cx| {
+            cx.stop_propagation();
+            this.open_menu(MenuKind::CentreTab(right_key.clone()), *at, window, cx);
+        }))
         .on_mouse_down(
             MouseButton::Middle,
             cx.listener(move |this, _, _, cx| {

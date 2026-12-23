@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Context, InteractiveElement, IntoElement, KeyBinding, MouseButton,
-    ParentElement, SharedString, Styled, Task, div, prelude::FluentBuilder, px,
+    AnyElement, App, Context, InteractiveElement, IntoElement, KeyBinding, ParentElement,
+    SharedString, Styled, Task, div, prelude::FluentBuilder, px,
 };
 use nerve_ui::Atom;
 use nerve_ui::platform::Platform;
@@ -384,10 +384,7 @@ impl PromptEditor {
         h_flex()
             .id(SharedString::from(format!("{id}-wrap")))
             .relative()
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _, _, cx| this.cancel_recording(cx)),
-            )
+            .on_menu_gesture(cx.listener(|this, _, _, cx| this.cancel_recording(cx)))
             .child(
                 IconButton::new(id, icon, name)
                     .tooltip(

@@ -7,10 +7,11 @@
 use std::rc::Rc;
 
 use super::host::Host;
+use crate::touch::claim;
 use gpui::{
     AnyElement, App, Bounds, DispatchPhase, Element, ElementId, GlobalElementId, Hitbox,
-    HitboxBehavior, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, Window,
+    HitboxBehavior, InspectorElementId, IntoElement, LayoutId, LongPressEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Window,
 };
 
 /// What the layer reports.
@@ -35,10 +36,15 @@ pub enum Pointer {
 /// Returns whether the event is consumed (no other listener sees it).
 pub type PointerHandler = Rc<dyn Fn(Pointer, &mut Window, &mut App) -> bool>;
 
+/// Whether the long press is taken from everything else. The flag tells
+/// whether it is on the layer.
+pub type LongPressHandler = Rc<dyn Fn(&LongPressEvent, bool, &mut Window, &mut App) -> bool>;
+
 pub struct PointerLayer {
     child: AnyElement,
     handler: PointerHandler,
     host: Option<Rc<Host>>,
+    long_press: Option<LongPressHandler>,
 }
 
 impl PointerLayer {
@@ -47,6 +53,7 @@ impl PointerLayer {
             child: child.into_any_element(),
             handler,
             host: None,
+            long_press: None,
         }
     }
 
@@ -54,6 +61,12 @@ impl PointerLayer {
     /// paints, before its child does.
     pub fn host(mut self, host: Rc<Host>) -> Self {
         self.host = Some(host);
+        self
+    }
+
+    /// Asked about every long press before anything on the layer is.
+    pub fn long_press(mut self, handler: LongPressHandler) -> Self {
+        self.long_press = Some(handler);
         self
     }
 }
@@ -110,6 +123,7 @@ impl Element for PointerLayer {
             host.begin_frame();
         }
         let (handler, hitbox) = (self.handler.clone(), hitbox.clone());
+        let touch_hitbox = hitbox.clone();
         window.on_mouse_event({
             let handler = handler.clone();
             move |event: &MouseDownEvent, phase, window, cx| {
@@ -156,6 +170,15 @@ impl Element for PointerLayer {
                 cx.stop_propagation();
             }
         });
+        if let Some(handler) = self.long_press.clone() {
+            window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture
+                    && handler(event, touch_hitbox.is_hovered(window), window, cx)
+                {
+                    claim(window, cx);
+                }
+            });
+        }
         self.child.paint(window, cx);
     }
 }

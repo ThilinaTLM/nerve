@@ -205,3 +205,30 @@ fn menu_commands_follow_the_field(cx: &mut gpui::TestAppContext) {
         assert!(!can.undo && !can.cut && !can.paste);
     });
 }
+
+fn long_press(phase: gpui::TouchPhase, at: Point<Pixels>, cx: &mut gpui::VisualTestContext) {
+    cx.simulate_event(gpui::LongPressEvent {
+        phase,
+        start_position: at,
+        position: at,
+    });
+}
+
+#[gpui::test]
+fn long_press_selects_by_word_and_opens_the_menu(cx: &mut gpui::TestAppContext) {
+    let (area, cx) = field(cx, "hello big world");
+    let (first, last) = (point(px(2.), px(4.)), point(px(300.), px(4.)));
+    long_press(gpui::TouchPhase::Started, first, cx);
+    area.read_with(cx, |a, _| {
+        assert_eq!(a.selected_range(), 0..5);
+        assert!(a.menu.is_none());
+    });
+    long_press(gpui::TouchPhase::Moved, last, cx);
+    area.read_with(cx, |a, _| assert_eq!(a.selected_range(), 0..15));
+    long_press(gpui::TouchPhase::Moved, first, cx);
+    long_press(gpui::TouchPhase::Ended, first, cx);
+    area.read_with(cx, |a, _| {
+        assert_eq!(a.selected_range(), 0..5);
+        assert!(a.menu.is_some());
+    });
+}

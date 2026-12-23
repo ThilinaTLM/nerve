@@ -1056,14 +1056,11 @@ impl Render for PdfView {
                 window.focus(&this.focus, cx);
             }),
         )
-        .on_mouse_down(
-            gpui::MouseButton::Right,
-            cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
-                window.focus(&this.focus, cx);
-                this.menu = Some(event.position);
-                cx.notify();
-            }),
-        )
+        .on_menu_gesture(cx.listener(|this, at: &Point<Pixels>, window, cx| {
+            window.focus(&this.focus, cx);
+            this.menu = Some(*at);
+            cx.notify();
+        }))
         .child(
             div()
                 .size_full()

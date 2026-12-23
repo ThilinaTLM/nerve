@@ -10,8 +10,7 @@ use std::rc::Rc;
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent,
-    MouseButton, MouseDownEvent, Pixels, Point, Render, SharedString, Subscription, Window,
-    anchored, deferred, div, point, px,
+    Pixels, Point, Render, SharedString, Subscription, Window, anchored, deferred, div, point, px,
 };
 
 use super::{CodeEditor, CodeEditorEvent, EditAction, SearchOptions, SyntaxFactory};
@@ -24,6 +23,7 @@ use crate::icon::IconName;
 use crate::platform::shortcut_hint;
 use crate::text_area::{TextArea, TextAreaEvent};
 use crate::theme::Tone;
+use crate::touch::MenuGesture;
 use crate::{ControlSize, StyledExt};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -901,12 +901,9 @@ impl Render for CodeEditorPane {
             .child(
                 div()
                     .size_full()
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                            this.open_menu(Menu::Context(event.position), false, window, cx);
-                        }),
-                    )
+                    .on_menu_gesture(cx.listener(|this, at: &Point<Pixels>, window, cx| {
+                        this.open_menu(Menu::Context(*at), false, window, cx);
+                    }))
                     .child(self.editor.clone()),
             )
             .child(layer)

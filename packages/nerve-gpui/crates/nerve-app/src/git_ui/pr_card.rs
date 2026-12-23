@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, ElementId, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce, Role, SharedString,
+    IntoElement, ParentElement, Pixels, Point, Render, RenderOnce, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{GithubChecksSummary, GithubChecksSummaryStatus, GithubPr};
@@ -456,10 +456,10 @@ impl RenderOnce for PrCard {
                     open(window, cx);
                 }
             })
-            .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+            .on_menu_gesture(move |at: &Point<Pixels>, window, cx| {
                 if let Some(menu) = &on_menu {
                     cx.stop_propagation();
-                    menu(event.position, window, cx);
+                    menu(*at, window, cx);
                 }
             })
             .on_drag(drag, move |_, _, _, cx| {

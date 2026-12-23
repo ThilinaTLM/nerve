@@ -1,5 +1,5 @@
 //! The editing menu of a [`TextArea`]: undo, clipboard and select all, on a
-//! right-click, Shift+F10 or the Menu key.
+//! right-click, a long press, Shift+F10 or the Menu key.
 //!
 //! A right-click leaves the focus in the field, so a field that closes when
 //! it loses the focus (renaming a tab) stays open. From the keyboard the menu
@@ -8,8 +8,9 @@
 use std::cell::Cell;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Edges, Entity, MouseDownEvent, Pixels, Point, Role,
-    SharedString, Window, anchored, deferred, div, point, prelude::*, px, rems,
+    AnyElement, Bounds, Context, Edges, Entity, LongPressEvent, MouseButton, MouseDownEvent,
+    Pixels, Point, Role, SharedString, TouchPhase, Window, anchored, deferred, div, point,
+    prelude::*, px, rems,
 };
 
 use super::{Copy, Cut, OpenMenu, Redo, SelectAll, TextArea, Undo};
@@ -18,6 +19,8 @@ use crate::components::{ContextMenu, MenuEntry};
 use crate::icon::IconName;
 use crate::platform::{Platform, shortcut_hint};
 use crate::style::{Elevation, StyledExt, TextRole};
+use crate::text_units::word_range_at;
+use crate::touch::{claim, long_press_area};
 
 thread_local! {
     /// Where the open menu is drawn. It may reach past the popover its field
@@ -63,16 +66,24 @@ pub(super) struct Available {
     pub select_all: bool,
 }
 
-/// A right-mouse-down handler for the box around a field, so that its
-/// padding opens the editing menu as well.
-pub fn open_menu_on_right_click(
-    input: &Entity<TextArea>,
-) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
-    let input = input.downgrade();
-    move |event, window, cx| {
-        let _ = input.update(cx, |input, cx| input.on_right_click(event, window, cx));
+/// Opens a field's editing menu on a right-click or long press; for the field
+/// and for the box around it, whose padding belongs to it.
+pub trait EditingMenu: InteractiveElement + ParentElement + Sized {
+    fn editing_menu(self, input: &Entity<TextArea>) -> Self {
+        let on_mouse = input.downgrade();
+        let on_touch = input.downgrade();
+        self.on_mouse_down(MouseButton::Right, move |event, window, cx| {
+            let _ = on_mouse.update(cx, |input, cx| input.on_right_click(event, window, cx));
+        })
+        .child(long_press_area(move |event, hovered, window, cx| {
+            let _ = on_touch.update(cx, |input, cx| {
+                input.on_long_press(event, hovered, window, cx)
+            });
+        }))
     }
 }
+
+impl<T: InteractiveElement + ParentElement> EditingMenu for T {}
 
 impl TextArea {
     pub(super) fn available(&self) -> Available {
@@ -107,6 +118,44 @@ impl TextArea {
             self.move_to(offset, cx);
         }
         self.show_menu(event.position, Content::Actions, false, cx);
+    }
+
+    /// Selects the word under the finger, extends the selection by words while
+    /// it moves, and opens the menu when it lifts.
+    fn on_long_press(
+        &mut self,
+        event: &LongPressEvent,
+        hovered: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if event.phase == TouchPhase::Started {
+            self.long_press = None;
+            if !hovered {
+                return;
+            }
+            window.focus(&self.focus_handle, cx);
+        } else if self.long_press.is_none() {
+            return;
+        }
+        claim(window, cx);
+        if matches!(event.phase, TouchPhase::Started | TouchPhase::Moved) {
+            let offset = self.offset_for_mouse(event.position);
+            let word = self.snap_out(word_range_at(&self.content, offset));
+            let origin = self.long_press.get_or_insert_with(|| word.clone());
+            self.selection_reversed = word.start < origin.start;
+            self.selected_range = word.start.min(origin.start)..word.end.max(origin.end);
+            self.menu = None;
+            self.goal_x = None;
+            self.coalesce_typing = false;
+            self.report_cursor(cx);
+            cx.notify();
+        } else {
+            self.long_press = None;
+            if event.phase == TouchPhase::Ended {
+                self.show_menu(event.position, Content::Actions, false, cx);
+            }
+        }
     }
 
     /// Below the caret, for the keyboard.

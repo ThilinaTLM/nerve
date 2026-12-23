@@ -29,9 +29,8 @@ use web_time::Instant;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, KeyBinding, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render,
-    SharedString, Styled, Subscription, Window, actions, anchored, deferred, div,
-    prelude::FluentBuilder, rems,
+    IntoElement, KeyBinding, ParentElement, Pixels, Point, Render, SharedString, Styled,
+    Subscription, Window, actions, anchored, deferred, div, prelude::FluentBuilder, rems,
 };
 use nerve_ui::components::tree::{
     DropEffect, DropTarget, EditTarget, Placeholder, TreeEvent, TreeView,
@@ -865,15 +864,15 @@ impl FilesPanel {
         let files = self.files.read(cx);
         let root = files.cache().and_then(|c| c.directory(""));
         let has_project = files.active_project().is_some();
-        let empty_menu = cx.listener(|this, e: &MouseDownEvent, window, cx| {
-            this.open_menu(None, &[], e.position, window, cx)
+        let empty_menu = cx.listener(|this, at: &Point<Pixels>, window, cx| {
+            this.open_menu(None, &[], *at, window, cx)
         });
         let centered = |child: AnyElement| {
             div()
                 .id("files-empty")
                 .flex_1()
                 .min_h_0()
-                .on_mouse_down(MouseButton::Right, empty_menu)
+                .on_menu_gesture(empty_menu)
                 .child(child)
                 .into_any_element()
         };

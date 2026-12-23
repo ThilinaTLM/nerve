@@ -493,6 +493,13 @@ impl Render for TranscriptView {
             }));
         }
         let view = cx.weak_entity();
+        let touched = view.clone();
+        let long_press: nerve_ui::selection::LongPressHandler =
+            Rc::new(move |event, hovered, window, cx| {
+                touched
+                    .update(cx, |this, cx| this.long_press(event, hovered, window, cx))
+                    .unwrap_or(false)
+            });
         let pointer: nerve_ui::selection::PointerHandler = Rc::new(move |event, _window, cx| {
             view.update(cx, |this, cx| this.pointer(event, cx))
                 .unwrap_or(false)
@@ -552,7 +559,8 @@ impl Render for TranscriptView {
                     .pb(LIST_PADDING_END),
                     pointer,
                 )
-                .host(self.select.host.clone()),
+                .host(self.select.host.clone())
+                .long_press(long_press),
             )
             .when(frame.top_fade > 0., |el| {
                 el.child(

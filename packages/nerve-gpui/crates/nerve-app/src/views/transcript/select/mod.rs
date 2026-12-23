@@ -17,6 +17,7 @@
 mod cards;
 mod copy;
 pub(super) mod slots;
+mod touch;
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -54,6 +55,7 @@ pub struct SelectState {
     dragging: bool,
     /// The press extended the selection (Shift+click): its release keeps it.
     extended: bool,
+    touch: touch::Touch,
     mouse: Point<Pixels>,
     scrolled_at: Option<Instant>,
 }
@@ -70,6 +72,7 @@ impl SelectState {
             gesture: Gesture::default(),
             dragging: false,
             extended: false,
+            touch: touch::Touch::default(),
             mouse: Point::default(),
             scrolled_at: None,
         }
@@ -101,6 +104,7 @@ impl TranscriptView {
     }
 
     pub(super) fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        self.select.touch.selecting = false;
         if self.select.selection.take().is_some() {
             cx.notify();
         }
@@ -137,6 +141,10 @@ impl TranscriptView {
                 clicks,
                 shift,
             } => {
+                // The tap that closes the menu leaves the selection.
+                if self.menu.is_open() && self.selecting_by_touch() {
+                    return false;
+                }
                 self.select.mouse = position;
                 self.select.gesture.press(position, clicks);
                 self.select.press = None;

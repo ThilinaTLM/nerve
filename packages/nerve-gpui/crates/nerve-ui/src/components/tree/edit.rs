@@ -9,7 +9,7 @@ use gpui::{
 
 use crate::focus::focus_on_mouse_down;
 use crate::style::{Elevation, StyledExt, TextRole, radius};
-use crate::text_area::{TextArea, open_menu_on_right_click};
+use crate::text_area::{EditingMenu, TextArea};
 use crate::theme::ActiveTheme;
 
 /// The edit a row shows, handed to the consumer's `render_row` as
@@ -58,10 +58,7 @@ impl RenderOnce for EditField {
             .text_role(TextRole::Ui)
             .text_color(c.text.default)
             .on_mouse_down(MouseButton::Left, focus_on_mouse_down(handle))
-            .on_mouse_down(
-                MouseButton::Right,
-                open_menu_on_right_click(&self.edit.field),
-            )
+            .editing_menu(&self.edit.field)
             .child(div().size_full().overflow_hidden().child(self.edit.field))
             .when_some(self.edit.error, |el, error| {
                 // Over the rows below, which paint after this one.

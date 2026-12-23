@@ -9,9 +9,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, canvas, div, prelude::FluentBuilder, rems,
+    AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, ParentElement, Pixels,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
+    prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::ConversationSummaryStatus;
 use nerve_client::contracts::{AsyncBash, AsyncBashStatus, ConversationSummary};
@@ -442,9 +442,7 @@ fn suggestion_chip(
         .flex_none()
         .max_w_full()
         .tooltip(Tooltip::text(tooltip))
-        .on_mouse_down(MouseButton::Right, move |_, window, cx| {
-            draft(draft_prompt.clone(), window, cx)
-        })
+        .on_menu_gesture(move |_, window, cx| draft(draft_prompt.clone(), window, cx))
         .on_key_down(move |event, window, cx| {
             if crate::views::transcript::is_menu_key(&event.keystroke) {
                 key_draft(key_prompt.clone(), window, cx);
