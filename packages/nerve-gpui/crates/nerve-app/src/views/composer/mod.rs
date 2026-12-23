@@ -15,6 +15,7 @@ pub use self::edit::EditTarget;
 pub use self::pickers::CycleValue;
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -49,6 +50,8 @@ use crate::views::transcript::LatestLink;
 
 /// Narrower than this (in rems), the composer has the compact toolbar.
 const COMPACT_WIDTH: f32 = 30.;
+/// How many input levels a phone shows while recording: about four seconds.
+const WAVEFORM_BARS: usize = 36;
 /// A phone's composer while nothing is written: one line.
 const RESTING_EDITOR: EditorStyle = EditorStyle {
     min_height: 2.75,
@@ -126,6 +129,8 @@ pub struct Composer {
     /// Bumped when the target changes, so a late preview result is ignored.
     preview_generation: u64,
     editor_state: ToolbarState,
+    /// The input levels of the recording, latest last, for a phone's waveform.
+    levels: VecDeque<f32>,
     header_fit: FitHeight,
     editor_fit: FitHeight,
     toolbar_fit: FitHeight,
@@ -182,6 +187,7 @@ impl Composer {
             // Voice and upload state show in the toolbar.
             cx.observe(&editor, |this, editor, cx| {
                 let toolbar = editor.read(cx).toolbar_state(cx);
+                this.record_level(toolbar.level());
                 if assign(&mut this.editor_state, toolbar) {
                     cx.notify();
                 }
@@ -261,6 +267,7 @@ impl Composer {
             preview_busy: None,
             preview_generation: 0,
             editor_state: ToolbarState::default(),
+            levels: VecDeque::new(),
             header_fit: FitHeight::new(&header, cx),
             editor_fit,
             toolbar_fit: FitHeight::new(&toolbar, cx),
@@ -758,8 +765,98 @@ impl Focusable for Composer {
 }
 
 impl Composer {
+    fn record_level(&mut self, level: Option<f32>) {
+        let Some(level) = level else {
+            self.levels.clear();
+            return;
+        };
+        self.levels.push_back(level);
+        if self.levels.len() > WAVEFORM_BARS {
+            self.levels.pop_front();
+        }
+    }
+
+    /// A phone's toolbar while dictating. Done is where Dictate was, so that a
+    /// second tap there does not send.
+    fn dictation_toolbar(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let transcribing = self.editor.read(cx).is_transcribing();
+        let c = cx.theme().colors.clone();
+        let bars = self.levels.iter().map(|level| {
+            // Speech is quiet next to the loudest possible sound.
+            let height = 0.15 + 1.35 * level.sqrt().min(1.);
+            div()
+                .flex_none()
+                .w(px(3.))
+                .h(rems(height))
+                .rounded_full()
+                .bg(c.destructive.fg)
+        });
+        let middle = if transcribing {
+            Label::new("Transcribing\u{2026}")
+                .role(TextRole::Ui)
+                .color(TextColor::Muted)
+                .into_any_element()
+        } else {
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .h(rems(1.5))
+                .overflow_hidden()
+                .justify_end()
+                .gap(px(3.))
+                .children(bars)
+                .into_any_element()
+        };
+        let done = if transcribing {
+            div()
+                .flex_none()
+                .size(ControlSize::Large.height())
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Spinner::new().size(IconSize::Large))
+                .into_any_element()
+        } else {
+            IconButton::new(
+                "dictation-done",
+                IconName::Check,
+                "Stop and insert the text",
+            )
+            .style(ButtonStyle::Solid)
+            .size(ControlSize::Large)
+            .icon_size(IconSize::Large)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.editor
+                    .update(cx, |editor, cx| editor.toggle_recording(cx))
+            }))
+            .into_any_element()
+        };
+        h_flex()
+            .w_full()
+            .px_1p5()
+            .pb_1p5()
+            .gap_2()
+            .child(
+                IconButton::new("dictation-cancel", IconName::X, "Cancel dictation")
+                    .style(ButtonStyle::Filled)
+                    .size(ControlSize::Large)
+                    .icon_size(IconSize::Large)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.editor
+                            .update(cx, |editor, cx| editor.cancel_recording(cx))
+                    })),
+            )
+            .child(h_flex().flex_1().min_w_0().justify_center().child(middle))
+            .child(done)
+            .into_any_element()
+    }
+
     /// The attach button, the pickers, the context badge and the send cluster.
     fn render_toolbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let editor = self.editor.read(cx);
+        if is_phone_layout() && (editor.is_recording() || editor.is_transcribing()) {
+            return self.dictation_toolbar(cx);
+        }
         let hub = self.hub.read(cx);
         let busy = hub.is_busy(cx);
         // Also while the conversation waits on sub-agents or background

@@ -2,8 +2,6 @@
 //! the code behind an absent one is a stand-in from `unavailable/`.
 
 pub struct Capabilities {
-    /// Recording the microphone.
-    pub dictation: bool,
     /// Opening files and folders of this machine.
     pub local_files: bool,
     /// Playing audio and video files.
@@ -15,7 +13,6 @@ pub struct Capabilities {
 pub const fn capabilities() -> Capabilities {
     let desktop = cfg!(not(target_family = "wasm"));
     Capabilities {
-        dictation: desktop,
         local_files: desktop,
         media: desktop,
         pdf: desktop,
