@@ -3,11 +3,14 @@
 //! mention the PR. A narrow pane has the Status card above the description
 //! and the rest collapsed into one line.
 
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, Context, ElementId, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, Context, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{
+    ConversationSummary, ConversationSummaryReferencesItem as Reference,
     ConversationSummaryReferencesItemRelationship as Relationship, GithubPrConversation,
     GithubPrCore, GithubPrOverviewLabelsItem,
 };
@@ -18,13 +21,16 @@ use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
 use super::{PrTab, PullRequestPane};
-use crate::conversation_list::plain_title;
+use crate::activity::Indicator;
+use crate::conversation_item::{ConversationItem, reference_tag, tooltip_lines};
+use crate::conversation_list as model;
 use crate::git_ui::pr_card::run_glyph;
 use crate::github::detail::{
     Entry, Reviewer, ReviewerState, Tone as ReviewTone, date_time, relative_age, resource_key,
     review_label, reviewers, timeline,
 };
 use crate::github::status::{self, Mark};
+use crate::model::assign;
 use crate::relative_time::now_ms;
 
 const VISIBLE_LINKED: usize = 3;
@@ -81,7 +87,7 @@ impl PullRequestPane {
                 .as_ref()
                 .map(|o| o.labels.clone())
                 .unwrap_or_default(),
-            linked: self.linked_conversations(&core, cx),
+            linked: self.linked.len(),
         };
         let status = self.status_card(&core, cx);
         let main = v_flex()
@@ -272,43 +278,30 @@ impl PullRequestPane {
             .into_any_element()
     }
 
-    /// Conversations that created or referenced this PR, creators first.
-    fn linked_conversations(&self, core: &GithubPrCore, cx: &Context<Self>) -> Vec<Linked> {
-        let Some(key) = resource_key(&core.url) else {
-            return Vec::new();
-        };
+    /// Follows the project's conversations; repaints only when what the
+    /// sidebar shows of them changed.
+    pub(super) fn sync_linked(&mut self, cx: &mut Context<Self>) {
+        let key = self
+            .core
+            .data
+            .as_ref()
+            .and_then(|core| resource_key(&core.url));
         let hub = self.hub.read(cx);
-        let mut linked: Vec<(Linked, String)> = hub
-            .conversations(&self.project, cx)
-            .iter()
-            .filter_map(|conversation| {
-                let matches: Vec<_> = conversation
-                    .references
-                    .iter()
-                    .filter(|r| r.resource_key == key)
-                    .collect();
-                if matches.is_empty() {
-                    return None;
-                }
-                let created = matches
-                    .iter()
-                    .any(|r| r.relationship == Relationship::Created);
-                Some((
-                    Linked {
-                        id: conversation.id.clone(),
-                        title: plain_title(&conversation.title),
-                        created,
-                    },
-                    conversation
-                        .last_user_message_at
-                        .clone()
-                        .unwrap_or_else(|| conversation.created_at.clone()),
-                ))
-            })
-            .collect();
-        linked
-            .sort_by(|(a, a_at), (b, b_at)| b.created.cmp(&a.created).then_with(|| b_at.cmp(a_at)));
-        linked.into_iter().map(|(l, _)| l).collect()
+        let open = hub.tabs(cx).conversations_of(&self.project);
+        let linked = key.map_or_else(Vec::new, |key| {
+            model::linked(hub.conversations(&self.project, cx), &key)
+                .into_iter()
+                .map(|(conversation, reference)| Linked {
+                    indicator: hub.indicator(conversation, cx),
+                    open: open.contains(&conversation.id),
+                    conversation: Rc::new(conversation.clone()),
+                    reference: reference.clone(),
+                })
+                .collect()
+        });
+        if assign(&mut self.linked, linked) {
+            cx.notify();
+        }
     }
 
     /// The sections under the Status card; empty ones are left out.
@@ -330,8 +323,8 @@ impl PullRequestPane {
                     .children(details.labels.iter().map(label_chip)),
             ));
         }
-        if !details.linked.is_empty() {
-            sections.push(self.linked_list(&details.linked, cx));
+        if !self.linked.is_empty() {
+            sections.push(self.linked_list(cx));
         }
         sections
     }
@@ -369,32 +362,52 @@ impl PullRequestPane {
         )
     }
 
-    fn linked_list(&self, linked: &[Linked], cx: &mut Context<Self>) -> AnyElement {
+    fn linked_list(&self, cx: &mut Context<Self>) -> AnyElement {
+        let linked = &self.linked;
         let shown = if self.linked_all {
             linked.len()
         } else {
             linked.len().min(VISIBLE_LINKED)
         };
-        let rows = linked.iter().take(shown).map(|item| {
-            let (hub, id) = (self.hub.clone(), item.id.clone());
-            DetailRow::new(format!("pr-linked-{}", item.id), item.title.clone())
-                .truncate()
-                .leading(
-                    Icon::new(IconName::MessageSquare)
-                        .size(IconSize::Medium)
-                        .color(TextColor::Muted),
-                )
-                .map(|row| {
-                    if item.created {
-                        row.trailing(Label::new("created").color(TextColor::Muted))
-                    } else {
-                        row
-                    }
-                })
-                .on_open(format!("Open {}", item.title), move |_, cx| {
-                    hub.update(cx, |hub, cx| hub.open_conversation(id.clone(), cx))
-                })
-        });
+        let hover = cx.theme().colors.ghost.hover;
+        let rows: Vec<AnyElement> = linked
+            .iter()
+            .take(shown)
+            .map(|item| {
+                let conversation = &item.conversation;
+                let (hub, id) = (self.hub.clone(), conversation.id.clone());
+                let relationship = match item.reference.relationship {
+                    Relationship::Created => "Created",
+                    Relationship::Referenced => "Referenced",
+                };
+                let tooltip = tooltip_lines(conversation, item.indicator);
+                div()
+                    .id(SharedString::from(format!("pr-linked-{id}")))
+                    .role(gpui::Role::Button)
+                    .aria_label(format!("{relationship} in {}", tooltip.join(", ")))
+                    .tab_index(0)
+                    .px_3()
+                    .py_2()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .focus_visible(move |s| s.bg(hover))
+                    .tooltip(Tooltip::text(tooltip.join("\n")))
+                    .on_click(move |_, _, cx| {
+                        hub.update(cx, |hub, cx| hub.open_conversation(id.clone(), cx))
+                    })
+                    .child(
+                        ConversationItem::new(conversation.clone(), item.indicator)
+                            .open(item.open)
+                            .tags([reference_tag(
+                                relationship.into(),
+                                &item.reference,
+                                false,
+                                cx,
+                            )]),
+                    )
+                    .into_any_element()
+            })
+            .collect();
         v_flex()
             .gap_1p5()
             .child(GroupLabel::new("Nerve conversations").flush())
@@ -477,7 +490,7 @@ fn label_chip(label: &GithubPrOverviewLabelsItem) -> AnyElement {
 struct Details {
     people: Vec<Reviewer>,
     labels: Vec<GithubPrOverviewLabelsItem>,
-    linked: Vec<Linked>,
+    linked: usize,
 }
 
 impl Details {
@@ -486,7 +499,7 @@ impl Details {
         let parts: Vec<String> = [
             (self.people.len(), "reviewer"),
             (self.labels.len(), "label"),
-            (self.linked.len(), "conversation"),
+            (self.linked, "conversation"),
         ]
         .into_iter()
         .filter(|(count, _)| *count > 0)
@@ -496,9 +509,12 @@ impl Details {
     }
 }
 
-/// A conversation that created or referenced the PR.
-struct Linked {
-    id: String,
-    title: String,
-    created: bool,
+/// A conversation that created or mentioned the PR.
+#[derive(PartialEq)]
+pub(super) struct Linked {
+    conversation: Rc<ConversationSummary>,
+    reference: Reference,
+    indicator: Indicator,
+    /// It has a tab.
+    open: bool,
 }

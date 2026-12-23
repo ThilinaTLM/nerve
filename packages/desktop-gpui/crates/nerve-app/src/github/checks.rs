@@ -151,7 +151,12 @@ pub fn summarize(runs: &[Run]) -> Summary {
     } else if failed > 0 {
         format!("{failed} {} failing", noun(failed))
     } else if waiting > 0 {
-        format!("{waiting} {} running", noun(waiting))
+        let state = if counts[Group::Running.index()] > 0 {
+            "running"
+        } else {
+            "queued"
+        };
+        format!("{waiting} {} {state}", noun(waiting))
     } else {
         "All checks passed".to_string()
     };

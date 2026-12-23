@@ -206,3 +206,26 @@ fn prune_candidates_follow_the_strategy() {
     );
     assert_eq!(prune_candidates(&list, Prune::Completed), ["mid"]);
 }
+
+#[test]
+fn linked_conversations_put_creators_first_then_the_newest() {
+    let at = |day: u32| format!("2026-01-0{day}T00:00:00.000Z");
+    let with = |id: &str, day, refs: Vec<serde_json::Value>| {
+        conv(
+            id,
+            id,
+            serde_json::json!({"lastUserMessageAt": at(day), "references": refs}),
+        )
+    };
+    let list = [
+        with("other", 9, vec![reference("o/r", "8", "created")]),
+        with("old", 1, vec![reference("o/r", "7", "referenced")]),
+        with("new", 5, vec![reference("o/r", "7", "referenced")]),
+        with("creator", 2, vec![reference("o/r", "7", "created")]),
+    ];
+    let ids: Vec<&str> = linked(&list, "github.com/o/r#7")
+        .into_iter()
+        .map(|(c, _)| c.id.as_str())
+        .collect();
+    assert_eq!(ids, ["creator", "new", "old"]);
+}

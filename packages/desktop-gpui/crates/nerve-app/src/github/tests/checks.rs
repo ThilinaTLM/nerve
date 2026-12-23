@@ -72,3 +72,13 @@ fn durations_format_and_clamp() {
         .timestamp_millis();
     assert_eq!(run_seconds(&r, start + 30_000), Some(30));
 }
+
+#[test]
+fn checks_that_only_wait_for_a_runner_are_not_called_running() {
+    let headline = |states: &[&str]| {
+        let runs: Vec<Run> = states.iter().map(|s| run(s, false)).collect();
+        summarize(&runs).headline
+    };
+    assert_eq!(headline(&["queued", "success"]), "1 check queued");
+    assert_eq!(headline(&["queued", "in_progress"]), "2 checks running");
+}

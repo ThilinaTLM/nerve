@@ -11,6 +11,7 @@
 mod checks;
 mod commits;
 mod conversation;
+mod file_tree;
 mod files;
 mod header;
 
@@ -30,6 +31,7 @@ use nerve_client::contracts::{
     GithubPrFileDiff, GithubPrFilesGetResult, GithubPrInitialGetParams, GithubPrOverview,
     Operation,
 };
+use nerve_ui::components::tree::{TreeEvent, TreeView};
 use nerve_ui::components::{Button, ButtonStyle, DiffStat, EmptyState, SectionTab, width_probe};
 use nerve_ui::prelude::*;
 
@@ -42,7 +44,11 @@ use crate::github::{PrEvent, PrModel};
 use crate::hub::Hub;
 use crate::markdown::MarkdownDoc;
 use crate::model::assign;
+use crate::project_index::ConversationsChanged;
 use crate::tabs::PullRequestTab;
+
+use conversation::Linked;
+use file_tree::{FileKey, FileRows};
 
 /// From this pane width in rem, the Conversation tab has a sidebar.
 const WIDE_PANE: f32 = 50.;
@@ -126,10 +132,13 @@ pub struct PullRequestPane {
     details_open: bool,
     /// The pane has room for the sidebar, by the width last painted.
     wide: bool,
+    /// Conversations that created or mentioned the PR.
+    linked: Vec<Linked>,
     linked_all: bool,
     diff_view: Entity<DiffView>,
     scroll: HashMap<PrTab, ScrollHandle>,
-    files_scroll: ScrollHandle,
+    file_tree: Entity<TreeView<FileKey>>,
+    file_rows: FileRows,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -143,6 +152,12 @@ impl PullRequestPane {
     ) -> Self {
         let model = hub.read(cx).prs.clone();
         let diff_view = cx.new(|cx| DiffView::new("pr-file-diff", cx));
+        let file_rows = FileRows::default();
+        let file_tree = file_tree::view(file_rows.clone(), cx);
+        let (index, open) = {
+            let hub = hub.read(cx);
+            (hub.index.clone(), hub.open.clone())
+        };
         let subscriptions = vec![
             cx.observe(&model, |this, _, cx| {
                 this.sync_open_file(cx);
@@ -152,6 +167,19 @@ impl PullRequestPane {
                 let PrEvent::Changed { repo, numbers } = event;
                 if *repo == this.tab.repo && numbers.contains(&this.tab.number) {
                     this.reload(cx);
+                }
+            }),
+            cx.subscribe(&index, |this, _, changed: &ConversationsChanged, cx| {
+                if changed.project_id == this.project {
+                    this.sync_linked(cx);
+                }
+            }),
+            cx.observe(&open, |this, _, cx| this.sync_linked(cx)),
+            cx.subscribe(&file_tree, |this, _, event: &TreeEvent<FileKey>, cx| {
+                if let TreeEvent::Activate(FileKey::File(path))
+                | TreeEvent::Secondary(FileKey::File(path)) = event
+                {
+                    this.select_file(path.clone(), cx);
                 }
             }),
             cx.subscribe(
@@ -191,10 +219,12 @@ impl PullRequestPane {
             docs: HashMap::new(),
             details_open: false,
             wide: true,
+            linked: Vec::new(),
             linked_all: false,
             diff_view,
             scroll: HashMap::new(),
-            files_scroll: ScrollHandle::new(),
+            file_tree,
+            file_rows,
             focus: cx.focus_handle(),
             _subscriptions: subscriptions,
         }
@@ -255,6 +285,7 @@ impl PullRequestPane {
             match result {
                 Ok(initial) => {
                     this.apply_core(generations.0, Ok(initial.core), cx);
+                    this.sync_linked(cx);
                     this.apply_conversation(generations.1, Ok(initial.conversation));
                     this.overview.finish(generations.2, Ok(initial.overview));
                 }
@@ -345,13 +376,19 @@ impl PullRequestPane {
             if this.files.finish(generation, result)
                 && let Some(files) = &this.files.data
             {
+                let first = file_tree::show(&this.file_tree, &this.file_rows, &files.files, cx);
                 // The first file shows until the user picks another.
                 let keep = this
                     .selected_file
                     .as_ref()
                     .is_some_and(|p| files.files.iter().any(|f| &f.path == p));
                 if !keep {
-                    this.selected_file = files.files.first().map(|f| f.path.clone());
+                    this.selected_file = first;
+                    if let Some(path) = this.selected_file.clone() {
+                        this.file_tree.update(cx, |tree, cx| {
+                            tree.update_model(cx, |model| model.select(&FileKey::File(path)))
+                        });
+                    }
                 }
                 if let Some(path) = this.selected_file.clone() {
                     this.load_diff(&path, true, cx);
