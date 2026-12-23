@@ -505,8 +505,7 @@
         padding: 10px 12px;
         border-radius: 8px;
         background: var(--panel);
-        font:
-          13px/19px var(--mono);
+        font: 13px/19px var(--mono);
         white-space: pre;
         overflow-x: auto;
       }
@@ -809,8 +808,7 @@
 
       /* Code */
       .diff {
-        font:
-          13px/20px var(--mono);
+        font: 13px/20px var(--mono);
         padding: 8px 0;
       }
       .diff div {
@@ -869,8 +867,9 @@
       <div id="why"></div>
       <h2>Try</h2>
       <div class="cap">
-        Press and hold a conversation or a message for its menu. Send a prompt to
-        see a run. Use the browser's Back button. Drag a sheet down to close it.
+        Press and hold a conversation or a message for its menu. Send a prompt
+        to see a run. Use the browser's Back button. Drag a sheet down to close
+        it.
       </div>
     </aside>
     <main id="phone">
@@ -881,52 +880,270 @@
         <div id="sheet" role="dialog" aria-modal="true"></div>
       </div>
     </main>
-    <svg style="display: none"><defs><g id="i-arrow-down"><path d="M12 5v14" /> <path d="m19 12-7 7-7-7" /></g>
-<g id="i-arrow-up"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></g>
-<g id="i-at-sign"><circle cx="12" cy="12" r="4" /> <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></g>
-<g id="i-bot"><path d="M12 8V4H8" /> <rect width="16" height="12" x="4" y="8" rx="2" /> <path d="M2 14h2" /> <path d="M20 14h2" /> <path d="M15 13v2" /> <path d="M9 13v2" /></g>
-<g id="i-brain"><path d="M12 18V5" /> <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" /> <path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" /> <path d="M17.997 5.125a4 4 0 0 1 2.526 5.77" /> <path d="M18 18a4 4 0 0 0 2-7.464" /> <path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" /> <path d="M6 18a4 4 0 0 1-2-7.464" /> <path d="M6.003 5.125a4 4 0 0 0-2.526 5.77" /></g>
-<g id="i-check"><path d="M20 6 9 17l-5-5" /></g>
-<g id="i-chevron-down"><path d="m6 9 6 6 6-6" /></g>
-<g id="i-chevron-left"><path d="m15 18-6-6 6-6" /></g>
-<g id="i-chevron-right"><path d="m9 18 6-6-6-6" /></g>
-<g id="i-chevron-up"><path d="m18 15-6-6-6 6" /></g>
-<g id="i-circle-check"><circle cx="12" cy="12" r="10" /> <path d="m9 12 2 2 4-4" /></g>
-<g id="i-copy"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></g>
-<g id="i-diff"><path d="M12 3v14" /> <path d="M5 10h14" /> <path d="M5 21h14" /></g>
-<g id="i-ellipsis-vertical"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></g>
-<g id="i-file"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /></g>
-<g id="i-folder"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></g>
-<g id="i-folder-open"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></g>
-<g id="i-folder-tree"><path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z" /> <path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z" /> <path d="M3 5a2 2 0 0 0 2 2h3" /> <path d="M3 3v13a2 2 0 0 0 2 2h3" /></g>
-<g id="i-git-fork"><circle cx="12" cy="18" r="3" /> <circle cx="6" cy="6" r="3" /> <circle cx="18" cy="6" r="3" /> <path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9" /> <path d="M12 12v3" /></g>
-<g id="i-git-pull-request"><circle cx="18" cy="18" r="3" /> <circle cx="6" cy="6" r="3" /> <path d="M13 6h3a2 2 0 0 1 2 2v7" /> <line x1="6" x2="6" y1="9" y2="21" /></g>
-<g id="i-history"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></g>
-<g id="i-image"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></g>
-<g id="i-inbox"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></g>
-<g id="i-layers"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></g>
-<g id="i-list-checks"><path d="M13 5h8" /> <path d="M13 12h8" /> <path d="M13 19h8" /> <path d="m3 17 2 2 4-4" /> <path d="m3 7 2 2 4-4" /></g>
-<g id="i-loader-circle"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></g>
-<g id="i-message-circle-question-mark"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /> <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /> <path d="M12 17h.01" /></g>
-<g id="i-mic"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></g>
-<g id="i-notebook-pen"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></g>
-<g id="i-pencil"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></g>
-<g id="i-pin"><path d="M12 17v5" /> <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></g>
-<g id="i-plus"><path d="M5 12h14" /> <path d="M12 5v14" /></g>
-<g id="i-refresh-cw"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></g>
-<g id="i-search"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></g>
-<g id="i-settings"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></g>
-<g id="i-shield-alert"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="M12 8v4" /> <path d="M12 16h.01" /></g>
-<g id="i-shield-check"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></g>
-<g id="i-sliders-horizontal"><path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /></g>
-<g id="i-sparkles"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /></g>
-<g id="i-square"><rect width="18" height="18" x="3" y="3" rx="2" /></g>
-<g id="i-terminal"><path d="M12 19h8" /> <path d="m4 17 6-6-6-6" /></g>
-<g id="i-text-quote"><path d="M17 5H3" /> <path d="M21 12H8" /> <path d="M21 19H8" /> <path d="M3 12v7" /></g>
-<g id="i-text-select"><path d="M14 21h1" /> <path d="M14 3h1" /> <path d="M19 3a2 2 0 0 1 2 2" /> <path d="M21 14v1" /> <path d="M21 19a2 2 0 0 1-2 2" /> <path d="M21 9v1" /> <path d="M3 14v1" /> <path d="M3 9v1" /> <path d="M5 21a2 2 0 0 1-2-2" /> <path d="M5 3a2 2 0 0 0-2 2" /> <path d="M7 12h10" /> <path d="M7 16h6" /> <path d="M7 8h8" /> <path d="M9 21h1" /> <path d="M9 3h1" /></g>
-<g id="i-trash-2"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></g>
-<g id="i-undo-2"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></g>
-<g id="i-users"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></g></defs></svg>
+    <svg style="display: none">
+      <defs>
+        <g id="i-arrow-down">
+          <path d="M12 5v14" />
+          <path d="m19 12-7 7-7-7" />
+        </g>
+        <g id="i-arrow-up">
+          <path d="m5 12 7-7 7 7" />
+          <path d="M12 19V5" />
+        </g>
+        <g id="i-at-sign">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+        </g>
+        <g id="i-bot">
+          <path d="M12 8V4H8" />
+          <rect width="16" height="12" x="4" y="8" rx="2" />
+          <path d="M2 14h2" />
+          <path d="M20 14h2" />
+          <path d="M15 13v2" />
+          <path d="M9 13v2" />
+        </g>
+        <g id="i-brain">
+          <path d="M12 18V5" />
+          <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" />
+          <path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" />
+          <path d="M17.997 5.125a4 4 0 0 1 2.526 5.77" />
+          <path d="M18 18a4 4 0 0 0 2-7.464" />
+          <path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" />
+          <path d="M6 18a4 4 0 0 1-2-7.464" />
+          <path d="M6.003 5.125a4 4 0 0 0-2.526 5.77" />
+        </g>
+        <g id="i-check"><path d="M20 6 9 17l-5-5" /></g>
+        <g id="i-chevron-down"><path d="m6 9 6 6 6-6" /></g>
+        <g id="i-chevron-left"><path d="m15 18-6-6 6-6" /></g>
+        <g id="i-chevron-right"><path d="m9 18 6-6-6-6" /></g>
+        <g id="i-chevron-up"><path d="m18 15-6-6-6 6" /></g>
+        <g id="i-circle-check">
+          <circle cx="12" cy="12" r="10" />
+          <path d="m9 12 2 2 4-4" />
+        </g>
+        <g id="i-copy">
+          <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+          <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+        </g>
+        <g id="i-diff">
+          <path d="M12 3v14" />
+          <path d="M5 10h14" />
+          <path d="M5 21h14" />
+        </g>
+        <g id="i-ellipsis-vertical">
+          <circle cx="12" cy="12" r="1" />
+          <circle cx="12" cy="5" r="1" />
+          <circle cx="12" cy="19" r="1" />
+        </g>
+        <g id="i-file">
+          <path
+            d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+          />
+          <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+        </g>
+        <g id="i-folder">
+          <path
+            d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+          />
+        </g>
+        <g id="i-folder-open">
+          <path
+            d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"
+          />
+        </g>
+        <g id="i-folder-tree">
+          <path
+            d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"
+          />
+          <path
+            d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"
+          />
+          <path d="M3 5a2 2 0 0 0 2 2h3" />
+          <path d="M3 3v13a2 2 0 0 0 2 2h3" />
+        </g>
+        <g id="i-git-fork">
+          <circle cx="12" cy="18" r="3" />
+          <circle cx="6" cy="6" r="3" />
+          <circle cx="18" cy="6" r="3" />
+          <path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9" />
+          <path d="M12 12v3" />
+        </g>
+        <g id="i-git-pull-request">
+          <circle cx="18" cy="18" r="3" />
+          <circle cx="6" cy="6" r="3" />
+          <path d="M13 6h3a2 2 0 0 1 2 2v7" />
+          <line x1="6" x2="6" y1="9" y2="21" />
+        </g>
+        <g id="i-history">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M12 7v5l4 2" />
+        </g>
+        <g id="i-image">
+          <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+          <circle cx="9" cy="9" r="2" />
+          <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+        </g>
+        <g id="i-inbox">
+          <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+          <path
+            d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
+          />
+        </g>
+        <g id="i-layers">
+          <path
+            d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+          />
+          <path
+            d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
+          />
+          <path
+            d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
+          />
+        </g>
+        <g id="i-list-checks">
+          <path d="M13 5h8" />
+          <path d="M13 12h8" />
+          <path d="M13 19h8" />
+          <path d="m3 17 2 2 4-4" />
+          <path d="m3 7 2 2 4-4" />
+        </g>
+        <g id="i-loader-circle"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></g>
+        <g id="i-message-circle-question-mark">
+          <path
+            d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
+          />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <path d="M12 17h.01" />
+        </g>
+        <g id="i-mic">
+          <path d="M12 19v3" />
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+          <rect x="9" y="2" width="6" height="13" rx="3" />
+        </g>
+        <g id="i-notebook-pen">
+          <path
+            d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"
+          />
+          <path d="M2 6h4" />
+          <path d="M2 10h4" />
+          <path d="M2 14h4" />
+          <path d="M2 18h4" />
+          <path
+            d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"
+          />
+        </g>
+        <g id="i-pencil">
+          <path
+            d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
+          />
+          <path d="m15 5 4 4" />
+        </g>
+        <g id="i-pin">
+          <path d="M12 17v5" />
+          <path
+            d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
+          />
+        </g>
+        <g id="i-plus">
+          <path d="M5 12h14" />
+          <path d="M12 5v14" />
+        </g>
+        <g id="i-refresh-cw">
+          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+          <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+          <path d="M8 16H3v5" />
+        </g>
+        <g id="i-search">
+          <path d="m21 21-4.34-4.34" />
+          <circle cx="11" cy="11" r="8" />
+        </g>
+        <g id="i-settings">
+          <path
+            d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
+          />
+          <circle cx="12" cy="12" r="3" />
+        </g>
+        <g id="i-shield-alert">
+          <path
+            d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+          />
+          <path d="M12 8v4" />
+          <path d="M12 16h.01" />
+        </g>
+        <g id="i-shield-check">
+          <path
+            d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+          />
+          <path d="m9 12 2 2 4-4" />
+        </g>
+        <g id="i-sliders-horizontal">
+          <path d="M10 5H3" />
+          <path d="M12 19H3" />
+          <path d="M14 3v4" />
+          <path d="M16 17v4" />
+          <path d="M21 12h-9" />
+          <path d="M21 19h-5" />
+          <path d="M21 5h-7" />
+          <path d="M8 10v4" />
+          <path d="M8 12H3" />
+        </g>
+        <g id="i-sparkles">
+          <path
+            d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"
+          />
+          <path d="M20 2v4" />
+          <path d="M22 4h-4" />
+          <circle cx="4" cy="20" r="2" />
+        </g>
+        <g id="i-square"><rect width="18" height="18" x="3" y="3" rx="2" /></g>
+        <g id="i-terminal">
+          <path d="M12 19h8" />
+          <path d="m4 17 6-6-6-6" />
+        </g>
+        <g id="i-text-quote">
+          <path d="M17 5H3" />
+          <path d="M21 12H8" />
+          <path d="M21 19H8" />
+          <path d="M3 12v7" />
+        </g>
+        <g id="i-text-select">
+          <path d="M14 21h1" />
+          <path d="M14 3h1" />
+          <path d="M19 3a2 2 0 0 1 2 2" />
+          <path d="M21 14v1" />
+          <path d="M21 19a2 2 0 0 1-2 2" />
+          <path d="M21 9v1" />
+          <path d="M3 14v1" />
+          <path d="M3 9v1" />
+          <path d="M5 21a2 2 0 0 1-2-2" />
+          <path d="M5 3a2 2 0 0 0-2 2" />
+          <path d="M7 12h10" />
+          <path d="M7 16h6" />
+          <path d="M7 8h8" />
+          <path d="M9 21h1" />
+          <path d="M9 3h1" />
+        </g>
+        <g id="i-trash-2">
+          <path d="M10 11v6" />
+          <path d="M14 11v6" />
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+          <path d="M3 6h18" />
+          <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+        </g>
+        <g id="i-undo-2">
+          <path d="M9 14 4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+        </g>
+        <g id="i-users">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <circle cx="9" cy="7" r="4" />
+        </g>
+      </defs>
+    </svg>
     <script>
       const $ = (s, r = document) => r.querySelector(s);
       const esc = (s) =>
@@ -938,12 +1155,35 @@
       const servers = [
         { id: "desk", name: "studio-desktop", detail: "Desktop app", on: true },
         { id: "home", name: "home-server", detail: "Server", on: true },
-        { id: "lap", name: "laptop", detail: "Last seen 2 days ago", on: false },
+        {
+          id: "lap",
+          name: "laptop",
+          detail: "Last seen 2 days ago",
+          on: false,
+        },
       ];
       const projects = [
-        { id: "aurora", s: "desk", name: "Aurora", dir: "~/Projects/aurora", branch: "main" },
-        { id: "north", s: "desk", name: "Northstar", dir: "~/Projects/northstar", branch: "beds" },
-        { id: "relay", s: "home", name: "Relayboard", dir: "/srv/relayboard", branch: "main" },
+        {
+          id: "aurora",
+          s: "desk",
+          name: "Aurora",
+          dir: "~/Projects/aurora",
+          branch: "main",
+        },
+        {
+          id: "north",
+          s: "desk",
+          name: "Northstar",
+          dir: "~/Projects/northstar",
+          branch: "beds",
+        },
+        {
+          id: "relay",
+          s: "home",
+          name: "Relayboard",
+          dir: "/srv/relayboard",
+          branch: "main",
+        },
       ];
       const reply = (t) => ({ k: "text", t });
       const said = (t) => ({ k: "user", t });
@@ -960,69 +1200,208 @@
       };
       const convs = [
         {
-          id: "roll", p: "aurora", title: "Choose the booking limiter rollout", state: "question", age: "2m",
+          id: "roll",
+          p: "aurora",
+          title: "Choose the booking limiter rollout",
+          state: "question",
+          age: "2m",
           items: [
             said("The limiter is ready. Help me get it to production safely."),
             fold(3, "18s", [readRun, testRun]),
-            reply("The limiter passes its tests. Before I write the rollout, I need two decisions from you: how to start, and what should trigger a rollback."),
+            reply(
+              "The limiter passes its tests. Before I write the rollout, I need two decisions from you: how to start, and what should trigger a rollback.",
+            ),
           ],
           qs: [
-            { q: "How should we roll out the booking limiter?", o: [["Staging first", "Verify rejected requests and burst capacity before production.", 1], ["One production replica", "Start with a small canary and watch booking errors."], ["Prepare a rollout plan", "Review monitoring and rollback steps before deploying."]] },
-            { q: "What should trigger a rollback?", o: [["Any rise in booking errors", "Safest, but may react to noise.", 1], ["Error rate above 1%", "Tolerates short spikes."]] },
+            {
+              q: "How should we roll out the booking limiter?",
+              o: [
+                [
+                  "Staging first",
+                  "Verify rejected requests and burst capacity before production.",
+                  1,
+                ],
+                [
+                  "One production replica",
+                  "Start with a small canary and watch booking errors.",
+                ],
+                [
+                  "Prepare a rollout plan",
+                  "Review monitoring and rollback steps before deploying.",
+                ],
+              ],
+            },
+            {
+              q: "What should trigger a rollback?",
+              o: [
+                [
+                  "Any rise in booking errors",
+                  "Safest, but may react to noise.",
+                  1,
+                ],
+                ["Error rate above 1%", "Tolerates short spikes."],
+              ],
+            },
           ],
         },
         {
-          id: "push", p: "aurora", title: "Backfill the venue availability cache", state: "approval", age: "4m",
+          id: "push",
+          p: "aurora",
+          title: "Backfill the venue availability cache",
+          state: "approval",
+          age: "4m",
           items: [
-            said("Backfill the availability cache for the festival venues, then push the branch."),
+            said(
+              "Backfill the availability cache for the festival venues, then push the branch.",
+            ),
             fold(6, "1:12", [testRun]),
-            reply("The backfill script fills 214 venues and all tests pass. I committed it and want to push the branch."),
+            reply(
+              "The backfill script fills 214 venues and all tests pass. I committed it and want to push the branch.",
+            ),
           ],
-          ask: { cmd: "git push origin cache-backfill", why: "Publishes 1 commit to a shared remote." },
+          ask: {
+            cmd: "git push origin cache-backfill",
+            why: "Publishes 1 commit to a shared remote.",
+          },
         },
         {
-          id: "plan", p: "north", title: "Rework the seasonal bed planner", state: "plan", age: "11m",
+          id: "plan",
+          p: "north",
+          title: "Rework the seasonal bed planner",
+          state: "plan",
+          age: "11m",
           items: [
-            said("Plan how to rework the bed planner so beds can overlap seasons."),
+            said(
+              "Plan how to rework the bed planner so beds can overlap seasons.",
+            ),
             fold(9, "2:40", [readRun]),
-            reply("The plan is ready. It has four steps, and the data migration is the only risky one."),
+            reply(
+              "The plan is ready. It has four steps, and the data migration is the only risky one.",
+            ),
           ],
         },
         {
-          id: "notes", p: "aurora", title: "Draft the Aurora 2.4 release notes", state: "running", age: "1:20",
+          id: "notes",
+          p: "aurora",
+          title: "Draft the Aurora 2.4 release notes",
+          state: "running",
+          age: "1:20",
           items: [
             said("Draft the 2.4 release notes from the merged pull requests."),
             fold(4, "35s", [readRun]),
-            reply("There are 23 merged pull requests since 2.3. I'm grouping them by what customers will notice."),
+            reply(
+              "There are 23 merged pull requests since 2.3. I'm grouping them by what customers will notice.",
+            ),
           ],
           doing: "Reading pull requests",
         },
         {
-          id: "rate", p: "aurora", title: "Add rate limiting to the booking API", state: "idle", age: "1h",
+          id: "rate",
+          p: "aurora",
+          title: "Add rate limiting to the booking API",
+          state: "idle",
+          age: "1h",
           items: [
-            said("Add rate limiting to the booking endpoint. Keep bursts possible for on-sales."),
-            { k: "think", t: "There is already a rate-limit middleware skeleton in aurora-api, so this may only need a burst option and wiring." },
+            said(
+              "Add rate limiting to the booking endpoint. Keep bursts possible for on-sales.",
+            ),
+            {
+              k: "think",
+              t: "There is already a rate-limit middleware skeleton in aurora-api, so this may only need a burst option and wiring.",
+            },
             fold(5, "1:30", [readRun, testRun]),
-            reply("Rate limiting is on for the booking endpoint: a 60 second sliding window, 120 sustained requests per client key, and a burst allowance of 160."),
-            reply("The limiter is in-process, so it counts per API replica rather than across the fleet. If festival on-sales need a fleet-wide cap, that needs shared state and is worth a separate change."),
+            reply(
+              "Rate limiting is on for the booking endpoint: a 60 second sliding window, 120 sustained requests per client key, and a burst allowance of 160.",
+            ),
+            reply(
+              "The limiter is in-process, so it counts per API replica rather than across the fleet. If festival on-sales need a fleet-wide cap, that needs shared state and is worth a separate change.",
+            ),
           ],
         },
-        { id: "env", p: "aurora", title: "Add an Environments panel for QA and production", state: "idle", age: "3h", items: [said("Add an Environments panel."), reply("The panel lists QA and production with their current version and last deploy.")] },
-        { id: "crop", p: "north", title: "Finish the seasonal crop summary", state: "idle", age: "13h", items: [said("Finish the crop summary."), reply("The summary now covers all four seasons.")] },
-        { id: "sort", p: "relay", title: "Nightly handoff export", state: "running", age: "6:02", doing: "Exporting 1,204 items", items: [said("Run the handoff export and check the result."), fold(2, "5:40", [testRun])] },
-        { id: "prio", p: "relay", title: "Sort handoff items by priority", state: "idle", age: "1d", items: [said("Sort handoff items by priority."), reply("Done. Urgent items now come first.")] },
+        {
+          id: "env",
+          p: "aurora",
+          title: "Add an Environments panel for QA and production",
+          state: "idle",
+          age: "3h",
+          items: [
+            said("Add an Environments panel."),
+            reply(
+              "The panel lists QA and production with their current version and last deploy.",
+            ),
+          ],
+        },
+        {
+          id: "crop",
+          p: "north",
+          title: "Finish the seasonal crop summary",
+          state: "idle",
+          age: "13h",
+          items: [
+            said("Finish the crop summary."),
+            reply("The summary now covers all four seasons."),
+          ],
+        },
+        {
+          id: "sort",
+          p: "relay",
+          title: "Nightly handoff export",
+          state: "running",
+          age: "6:02",
+          doing: "Exporting 1,204 items",
+          items: [
+            said("Run the handoff export and check the result."),
+            fold(2, "5:40", [testRun]),
+          ],
+        },
+        {
+          id: "prio",
+          p: "relay",
+          title: "Sort handoff items by priority",
+          state: "idle",
+          age: "1d",
+          items: [
+            said("Sort handoff items by priority."),
+            reply("Done. Urgent items now come first."),
+          ],
+        },
       ];
       const launches = [
-        { id: "l1", s: "desk", p: "aurora", title: "aurora-web dev server", detail: "Ready · port 5173" },
-        { id: "l2", s: "home", p: "relay", title: "relayboard API", detail: "Ready · port 8080" },
+        {
+          id: "l1",
+          s: "desk",
+          p: "aurora",
+          title: "aurora-web dev server",
+          detail: "Ready · port 5173",
+        },
+        {
+          id: "l2",
+          s: "home",
+          p: "relay",
+          title: "relayboard API",
+          detail: "Ready · port 8080",
+        },
       ];
       const files = [
         { f: "rate-limit.ts", d: "src/middleware", add: 14, del: 3 },
         { f: "bookings.ts", d: "src/routes", add: 2, del: 0 },
       ];
-      const S = { server: "desk", model: "Claude Opus 5.5", level: "Medium", perm: "Supervise", drafts: {}, changes: true };
+      const S = {
+        server: "desk",
+        model: "Claude Opus 5.5",
+        level: "Medium",
+        perm: "Supervise",
+        drafts: {},
+        changes: true,
+      };
       const needs = ["question", "approval", "plan"];
-      const label = { question: "Question", approval: "Approval", plan: "Plan ready", running: "Running", idle: "" };
+      const label = {
+        question: "Question",
+        approval: "Approval",
+        plan: "Plan ready",
+        running: "Running",
+        idle: "",
+      };
       const conv = (id) => convs.find((c) => c.id === id);
       const proj = (id) => projects.find((p) => p.id === id);
       const srv = () => servers.find((s) => s.id === S.server);
@@ -1049,7 +1428,11 @@
         const before = topKey();
         nav = next;
         const key = topKey();
-        const live = new Set(["inbox", "projects", ...nav.stack.map((r) => r.join(":"))]);
+        const live = new Set([
+          "inbox",
+          "projects",
+          ...nav.stack.map((r) => r.join(":")),
+        ]);
         for (const [k, el] of pages)
           if (!live.has(k)) (el.remove(), pages.delete(k));
         let el = pages.get(key);
@@ -1076,7 +1459,8 @@
         if (!el) return;
         const old = $(".body", el);
         const top = old?.scrollTop ?? 0;
-        const atEnd = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 60;
+        const atEnd =
+          !old || old.scrollHeight - old.scrollTop - old.clientHeight < 60;
         const [kind, ...args] = key.split(":");
         el.innerHTML = views[kind](...args);
         const body = $(".body", el);
@@ -1089,7 +1473,8 @@
           c.jump = false;
           const latest = $(".latest", el);
           body.onscroll = () =>
-            (latest.hidden = body.scrollHeight - body.scrollTop - body.clientHeight < 120);
+            (latest.hidden =
+              body.scrollHeight - body.scrollTop - body.clientHeight < 120);
         } else body.scrollTop = top;
       }
 
@@ -1103,17 +1488,25 @@
       const convRow = (c, withProject = true) => {
         const wait = needs.includes(c.state);
         const tone = c.state === "running" ? "info" : wait ? "warning" : "";
-        const line = [withProject && proj(c.p).name, c.state === "running" ? c.doing : label[c.state]].filter(Boolean).join(" · ");
+        const line = [
+          withProject && proj(c.p).name,
+          c.state === "running" ? c.doing : label[c.state],
+        ]
+          .filter(Boolean)
+          .join(" · ");
         return `<button class="row ${wait ? "needs" : ""}" ${act("open", c.id)} data-hold="conv|${c.id}">
           <i class="dot ${tone}"></i><span class="grow"><span class="cut" style="display:block">${esc(c.title)}</span>
           <span class="cap cut" style="display:block">${esc(line)}</span></span><span class="cap">${c.age}</span></button>`;
       };
       const launchRow = (l) =>
         `<button class="row" ${act("push", "launch", l.id)}>${ic("terminal", "s t-success")}<span class="grow"><span class="cut" style="display:block">${l.title}</span><span class="cap">${proj(l.p).name} · ${l.detail}</span></span>${ic("chevron-right", "s")}</button>`;
-      const root = (title) => `<header class="head root"><h2 class="grow">${title}</h2>
+      const root = (
+        title,
+      ) => `<header class="head root"><h2 class="grow">${title}</h2>
           <button class="chip" ${act("sheet", "server")} aria-label="Server: ${srv().name}"><i class="dot success" style="width:8px;height:8px"></i>${srv().name}${ic("chevron-down", "s")}</button>
           <button class="ib" aria-label="Settings" ${act("push", "settings")}>${ic("settings")}</button></header>`;
-      const fab = (p = "") => `<button class="fab" ${p ? act("new", p) : act("sheet", "new")}>${ic("plus")}New</button>`;
+      const fab = (p = "") =>
+        `<button class="fab" ${p ? act("new", p) : act("sheet", "new")}>${ic("plus")}New</button>`;
       const menuRow = (icon, text, a, right = "", tone = "") =>
         `<button class="row ${tone}" ${a}>${ic(icon)}<span class="grow">${esc(text)}</span>${right}</button>`;
       const pick = (on) => (on ? ic("check", "t-primary") : "");
@@ -1128,14 +1521,22 @@
           return `${root("Inbox")}<div class="body" style="padding-bottom:84px">
             ${wait.length ? sec("Needs you", wait.length) + wait.map((c) => convRow(c)).join("") : `<div class="sec t-success">${ic("circle-check", "s")}Nothing needs you</div>`}
             ${run.length + bg.length ? sec("Running", run.length + bg.length) + run.map((c) => convRow(c)).join("") + bg.map(launchRow).join("") : ""}
-            ${sec("Recent")}${list.filter((c) => c.state === "idle").map((c) => convRow(c)).join("")}</div>${fab()}`;
+            ${sec("Recent")}${list
+              .filter((c) => c.state === "idle")
+              .map((c) => convRow(c))
+              .join("")}</div>${fab()}`;
         },
         projects() {
           return `${root("Projects")}<div class="body" style="padding-bottom:84px"><label class="search">${ic("search", "s")}<input placeholder="Search projects and conversations"></label>
-            ${sec("Recent")}${projects.filter((p) => p.s === S.server).map((p) => {
-              const n = convs.filter((c) => c.p === p.id && needs.includes(c.state)).length;
-              return `<button class="row" style="--indent:64px" ${act("push", "project", p.id)}><span class="tile">${p.name[0]}</span><span class="grow">${p.name}<span class="cap cut" style="display:block">${n ? `<span class="t-warning">${n} need${n > 1 ? "" : "s"} you</span>` : p.dir}</span></span>${ic("chevron-right", "s")}</button>`;
-            }).join("")}
+            ${sec("Recent")}${projects
+              .filter((p) => p.s === S.server)
+              .map((p) => {
+                const n = convs.filter(
+                  (c) => c.p === p.id && needs.includes(c.state),
+                ).length;
+                return `<button class="row" style="--indent:64px" ${act("push", "project", p.id)}><span class="tile">${p.name[0]}</span><span class="grow">${p.name}<span class="cap cut" style="display:block">${n ? `<span class="t-warning">${n} need${n > 1 ? "" : "s"} you</span>` : p.dir}</span></span>${ic("chevron-right", "s")}</button>`;
+              })
+              .join("")}
             ${sec("Add")}<button class="row" ${act("toast", "Opens the server's folder browser")}>${ic("folder-open")}<span class="grow">Open folder on ${srv().name}</span></button></div>${fab()}`;
         },
         project(id) {
@@ -1150,7 +1551,10 @@
         chat(id) {
           const c = conv(id);
           const p = proj(c.p);
-          const n = S.changes && c.p === "aurora" ? `<button class="chip" ${act("push", "work", c.p, "changes", id)} aria-label="2 files changed">${ic("diff", "s t-warning")}2</button>` : "";
+          const n =
+            S.changes && c.p === "aurora"
+              ? `<button class="chip" ${act("push", "work", c.p, "changes", id)} aria-label="2 files changed">${ic("diff", "s t-warning")}2</button>`
+              : "";
           return `${head(c.title, `${p.name} · ${p.branch}`, `${n}<button class="ib" aria-label="Conversation menu" ${act("sheet", "conv", id)}>${ic("ellipsis-vertical")}</button>`)}
             <div style="position:relative;flex:1;min-height:0;display:flex"><div class="body"><div class="log ${c.select ? "" : "nosel"}">
             ${c.items.length ? c.items.map((m, i) => item(m, i, c)).join("") : `<div class="empty">New conversation in<br><b style="color:var(--fg);font-weight:500">${p.name}</b> on ${srv().name}</div>`}
@@ -1159,14 +1563,26 @@
         },
         work(pid, seg, from = "") {
           const p = proj(pid);
-          const tab = (k, t) => `<button aria-pressed="${seg === k}" ${act("seg", pid, k, from)}>${t}</button>`;
+          const tab = (k, t) =>
+            `<button aria-pressed="${seg === k}" ${act("seg", pid, k, from)}>${t}</button>`;
           let body;
           if (seg === "changes")
             body = S.changes
-              ? sec("Uncommitted", files.length) + files.map((f, i) => `<button class="row" ${act("push", "diff", i)}>${ic("file", "s")}<span class="grow">${f.f}<span class="cap" style="display:block">${f.d}</span></span><span class="mono cap"><span class="t-success">+${f.add}</span> <span class="t-danger">−${f.del}</span></span></button>`).join("")
+              ? sec("Uncommitted", files.length) +
+                files
+                  .map(
+                    (f, i) =>
+                      `<button class="row" ${act("push", "diff", i)}>${ic("file", "s")}<span class="grow">${f.f}<span class="cap" style="display:block">${f.d}</span></span><span class="mono cap"><span class="t-success">+${f.add}</span> <span class="t-danger">−${f.del}</span></span></button>`,
+                  )
+                  .join("")
               : `<div class="empty">No changes</div>`;
           else if (seg === "files")
-            body = ["aurora-api", "aurora-infra", "aurora-mobile", "aurora-web"].map((f) => `<button class="row" ${act("toast", "Opens the folder")}>${ic("folder")}<span class="grow">${f}</span>${ic("chevron-right", "s")}</button>`).join("");
+            body = ["aurora-api", "aurora-infra", "aurora-mobile", "aurora-web"]
+              .map(
+                (f) =>
+                  `<button class="row" ${act("toast", "Opens the folder")}>${ic("folder")}<span class="grow">${f}</span>${ic("chevron-right", "s")}</button>`,
+              )
+              .join("");
           else
             body = `<button class="row" ${act("toast", "Opens the pull request")}>${ic("git-pull-request", "t-success")}<span class="grow">Rate limit the booking API<span class="cap" style="display:block">#42 · Checks passed · 1 approval</span></span>${ic("chevron-right", "s")}</button>`;
           return `${head(p.name, p.branch)}<div class="seg">${tab("changes", "Changes")}${tab("files", "Files")}${tab("pr", "Pull requests")}</div><div class="body">${body}</div>
@@ -1174,9 +1590,43 @@
         },
         diff(i) {
           const f = files[i];
-          const lines = i === "0"
-            ? [["h", "", "@@ rateLimit"], ["", 12, "const WINDOW_MS = 60_000;"], ["d", 13, "const LIMIT = 100;"], ["a", 13, "const LIMIT = 120;"], ["a", 14, "const BURST = 160;"], ["", 15, ""], ["", 16, "export function rateLimit(options = {}) {"], ["d", 17, "  const limit = options.limit ?? LIMIT;"], ["a", 17, "  const limit = options.limit ?? LIMIT;"], ["a", 18, "  const burst = Math.max(options.burst ?? BURST, limit);"], ["", 19, "  return async (c, next) => {"], ["a", 20, '    if (hits(c) > burst) return c.json({ error: "rate_limited" }, 429);'], ["", 21, "    await next();"], ["", 22, "  };"], ["", 23, "}"]]
-            : [["h", "", "@@ routes"], ["a", 3, 'import { rateLimit } from "../middleware/rate-limit";'], ["", 4, ""], ["a", 9, 'app.use("/bookings", rateLimit());']];
+          const lines =
+            i === "0"
+              ? [
+                  ["h", "", "@@ rateLimit"],
+                  ["", 12, "const WINDOW_MS = 60_000;"],
+                  ["d", 13, "const LIMIT = 100;"],
+                  ["a", 13, "const LIMIT = 120;"],
+                  ["a", 14, "const BURST = 160;"],
+                  ["", 15, ""],
+                  ["", 16, "export function rateLimit(options = {}) {"],
+                  ["d", 17, "  const limit = options.limit ?? LIMIT;"],
+                  ["a", 17, "  const limit = options.limit ?? LIMIT;"],
+                  [
+                    "a",
+                    18,
+                    "  const burst = Math.max(options.burst ?? BURST, limit);",
+                  ],
+                  ["", 19, "  return async (c, next) => {"],
+                  [
+                    "a",
+                    20,
+                    '    if (hits(c) > burst) return c.json({ error: "rate_limited" }, 429);',
+                  ],
+                  ["", 21, "    await next();"],
+                  ["", 22, "  };"],
+                  ["", 23, "}"],
+                ]
+              : [
+                  ["h", "", "@@ routes"],
+                  [
+                    "a",
+                    3,
+                    'import { rateLimit } from "../middleware/rate-limit";',
+                  ],
+                  ["", 4, ""],
+                  ["a", 9, 'app.use("/bookings", rateLimit());'],
+                ];
           const o = i === "0" ? 1 : 0;
           return `${head(f.f, f.d, `<button class="chip" ${act("swap", "diff", o)}>${+i + 1} of 2${ic("chevron-right", "s")}</button>`)}<div class="body"><div class="diff">${lines.map(([k, n, t]) => `<div class="${k}">${k === "h" ? "" : `<b>${n}</b>`}<span>${esc(t) || " "}</span></div>`).join("")}</div></div>`;
         },
@@ -1210,24 +1660,42 @@
 
       function item(m, i, c) {
         const hold = `data-hold="msg|${c.id}|${i}"`;
-        if (m.k === "user") return `<div class="user ${m.queued ? "queued" : ""}" ${hold}>${esc(m.t)}${m.queued ? `<div class="cap">Queued</div>` : ""}</div>`;
+        if (m.k === "user")
+          return `<div class="user ${m.queued ? "queued" : ""}" ${hold}>${esc(m.t)}${m.queued ? `<div class="cap">Queued</div>` : ""}</div>`;
         if (m.k === "text") return `<p ${hold}>${esc(m.t)}</p>`;
-        if (m.k === "think") return `<div class="fold"><button ${act("fold", c.id, i)}>${ic("brain", "s")}<span class="cap">Thought</span></button>${m.open ? `<div class="cap" style="padding:0 8px" ${hold}>${esc(m.t)}</div>` : ""}</div>`;
+        if (m.k === "think")
+          return `<div class="fold"><button ${act("fold", c.id, i)}>${ic("brain", "s")}<span class="cap">Thought</span></button>${m.open ? `<div class="cap" style="padding:0 8px" ${hold}>${esc(m.t)}</div>` : ""}</div>`;
         return `<div class="fold"><button ${act("fold", c.id, i)}>${m.live ? ic("loader-circle", "s spin t-info") : ic("layers", "s")}${m.n} tool call${m.n > 1 ? "s" : ""} <span class="cap">· ${m.time}</span></button>${m.open ? m.calls.map((t, j) => `<button ${act("call", c.id, i, j)}>${ic("circle-check", "s t-success")}<b class="mono" style="font-weight:500">${t.name}</b><span class="mono cap cut">${t.arg}</span></button>${m.shown === j ? `<div class="out" ${hold}>${esc(t.out)}</div>` : ""}`).join("") : ""}</div>`;
       }
 
       /* The dock holds one thing: what the agent waits for, or the composer. */
       function dock(c) {
         if (needs.includes(c.state)) {
-          const icon = { question: "message-circle-question-mark", approval: "shield-alert", plan: "list-checks" }[c.state];
-          const text = { question: c.qs?.length > 1 ? `Question ${(c.qi ?? 0) + 1} of ${c.qs.length}` : "Question", approval: "Approval needed", plan: "Plan ready" }[c.state];
+          const icon = {
+            question: "message-circle-question-mark",
+            approval: "shield-alert",
+            plan: "list-checks",
+          }[c.state];
+          const text = {
+            question:
+              c.qs?.length > 1
+                ? `Question ${(c.qi ?? 0) + 1} of ${c.qs.length}`
+                : "Question",
+            approval: "Approval needed",
+            plan: "Plan ready",
+          }[c.state];
           const top = `<button class="anshead" ${act("collapse", c.id)} aria-expanded="${!c.small}">${ic(icon, "s")}<span class="grow">${text}</span>${ic(c.small ? "chevron-up" : "chevron-down", "s")}</button>`;
           return c.small ? top : top + answer[c.state](c);
         }
         const busy = c.state === "running";
-        const live = busy ? `<button class="live" ${act("sheet", "activity", c.id)}>${ic("loader-circle", "s spin t-info")}<span class="grow cut">${esc(c.doing ?? "Working")}</span>${c.id === "notes" ? `<span class="cap">2 agents</span>` : ""}${ic("chevron-up", "s")}</button>` : "";
+        const live = busy
+          ? `<button class="live" ${act("sheet", "activity", c.id)}>${ic("loader-circle", "s spin t-info")}<span class="grow cut">${esc(c.doing ?? "Working")}</span>${c.id === "notes" ? `<span class="cap">2 agents</span>` : ""}${ic("chevron-up", "s")}</button>`
+          : "";
         const draft = S.drafts[c.id] ?? "";
-        const sugg = !busy && !draft && c.wide && S.changes && c.p === "aurora" ? `<div class="sugg"><button class="chip" ${act("fill", c.id, "Commit the changes")}>Commit the changes</button><button class="chip" ${act("fill", c.id, "Run the tests again")}>Run the tests again</button></div>` : "";
+        const sugg =
+          !busy && !draft && c.wide && S.changes && c.p === "aurora"
+            ? `<div class="sugg"><button class="chip" ${act("fill", c.id, "Commit the changes")}>Commit the changes</button><button class="chip" ${act("fill", c.id, "Run the tests again")}>Run the tests again</button></div>`
+            : "";
         return `${live}${sugg}<div class="comp ${c.wide || draft ? "open" : ""}">
           <button class="round" aria-label="Attach" ${act("sheet", "attach")}>${ic("plus")}</button>
           <textarea rows="1" aria-label="Message" placeholder="${busy ? "Queue a message" : "Message"}">${esc(draft)}</textarea>
@@ -1237,7 +1705,8 @@
           ${busy ? `<button class="round t-danger" aria-label="Stop" ${act("stop", c.id)}>${ic("square")}</button>` : ""}
           <button class="round solid send" aria-label="Send" ${act("send", c.id)} ${draft ? "" : "disabled"} ${busy && !draft ? "hidden" : ""} style="${busy && !draft ? "display:none" : ""}">${ic("arrow-up")}</button></div>`;
       }
-      const planButtons = (id) => `<div class="btns"><button class="btn" ${act("answer", id, "Plan rejected.")}>Reject</button><button class="btn solid" style="flex:1.4" ${act("answer", id, "Accepted the plan. Implement it.")}>Accept & implement</button></div>`;
+      const planButtons = (id) =>
+        `<div class="btns"><button class="btn" ${act("answer", id, "Plan rejected.")}>Reject</button><button class="btn solid" style="flex:1.4" ${act("answer", id, "Accepted the plan. Implement it.")}>Accept & implement</button></div>`;
       const answer = {
         question(c) {
           const q = c.qs[c.qi ?? 0];
@@ -1257,19 +1726,186 @@
 
       /* ---------- sheets ---------- */
       const sheets = {
-        server: () => ["Servers", servers.map((s) => `<button class="row" ${s.on ? act("server", s.id) : act("toast", s.name + " is offline")} style="${s.on ? "" : "opacity:.55"}"><i class="dot ${s.on ? "success" : ""}"></i><span class="grow">${s.name}<span class="cap" style="display:block">${s.detail}</span></span>${pick(s.id === S.server)}</button>`).join("") + "<hr>" + menuRow("plus", "Add server", act("toast", "Asks for an address and a pairing code"))],
-        new: () => ["New conversation in", projects.filter((p) => p.s === S.server).map((p) => `<button class="row" ${act("new", p.id)}><span class="tile">${p.name[0]}</span><span class="grow">${p.name}<span class="cap" style="display:block">${p.branch}</span></span></button>`).join("") + "<hr>" + menuRow("folder-open", "Open folder", act("toast", "Opens the server's folder browser"))],
-        conv: (id) => [conv(id).title, menuRow("folder", `Go to ${proj(conv(id).p).name}`, act("push", "project", conv(id).p)) + menuRow("history", "History", act("toast", "Opens the conversation's history")) + "<hr>" + menuRow("circle-check", "Mark done", act("toast", "Marked done")) + menuRow("pin", "Pin", act("toast", "Pinned")) + menuRow("notebook-pen", "Rename", act("toast", "Rename")) + "<hr>" + menuRow("trash-2", "Delete", act("toast", "Asks before deleting"), "", "t-danger")],
+        server: () => [
+          "Servers",
+          servers
+            .map(
+              (s) =>
+                `<button class="row" ${s.on ? act("server", s.id) : act("toast", s.name + " is offline")} style="${s.on ? "" : "opacity:.55"}"><i class="dot ${s.on ? "success" : ""}"></i><span class="grow">${s.name}<span class="cap" style="display:block">${s.detail}</span></span>${pick(s.id === S.server)}</button>`,
+            )
+            .join("") +
+            "<hr>" +
+            menuRow(
+              "plus",
+              "Add server",
+              act("toast", "Asks for an address and a pairing code"),
+            ),
+        ],
+        new: () => [
+          "New conversation in",
+          projects
+            .filter((p) => p.s === S.server)
+            .map(
+              (p) =>
+                `<button class="row" ${act("new", p.id)}><span class="tile">${p.name[0]}</span><span class="grow">${p.name}<span class="cap" style="display:block">${p.branch}</span></span></button>`,
+            )
+            .join("") +
+            "<hr>" +
+            menuRow(
+              "folder-open",
+              "Open folder",
+              act("toast", "Opens the server's folder browser"),
+            ),
+        ],
+        conv: (id) => [
+          conv(id).title,
+          menuRow(
+            "folder",
+            `Go to ${proj(conv(id).p).name}`,
+            act("push", "project", conv(id).p),
+          ) +
+            menuRow(
+              "history",
+              "History",
+              act("toast", "Opens the conversation's history"),
+            ) +
+            "<hr>" +
+            menuRow("circle-check", "Mark done", act("toast", "Marked done")) +
+            menuRow("pin", "Pin", act("toast", "Pinned")) +
+            menuRow("notebook-pen", "Rename", act("toast", "Rename")) +
+            "<hr>" +
+            menuRow(
+              "trash-2",
+              "Delete",
+              act("toast", "Asks before deleting"),
+              "",
+              "t-danger",
+            ),
+        ],
         msg: (id, i) => {
           const m = conv(id).items[i];
-          return [m.k === "user" ? "Your message" : m.k === "text" ? "Reply" : "Output", menuRow("copy", "Copy", act("toast", "Copied")) + menuRow("text-select", "Select text", act("select", id)) + menuRow("text-quote", "Quote in message", act("quote", id, i)) + (m.k === "user" ? menuRow("pencil", "Edit message", act("fill", id, m.t)) : "") + "<hr>" + menuRow("undo-2", "Rewind to here", act("toast", "Rewinds the conversation")) + menuRow("git-fork", "Fork from here", act("toast", "Opens a fork"))];
+          return [
+            m.k === "user"
+              ? "Your message"
+              : m.k === "text"
+                ? "Reply"
+                : "Output",
+            menuRow("copy", "Copy", act("toast", "Copied")) +
+              menuRow("text-select", "Select text", act("select", id)) +
+              menuRow("text-quote", "Quote in message", act("quote", id, i)) +
+              (m.k === "user"
+                ? menuRow("pencil", "Edit message", act("fill", id, m.t))
+                : "") +
+              "<hr>" +
+              menuRow(
+                "undo-2",
+                "Rewind to here",
+                act("toast", "Rewinds the conversation"),
+              ) +
+              menuRow(
+                "git-fork",
+                "Fork from here",
+                act("toast", "Opens a fork"),
+              ),
+          ];
         },
-        model: () => ["Model", ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5"].map((m) => `<button class="row" ${act("set", "model", m)}><span class="grow">${m}</span>${pick(m === S.model)}</button>`).join("") + `<div class="sec">Reasoning</div><div class="seg" style="margin-top:0">${["Low", "Medium", "High", "Max"].map((l) => `<button aria-pressed="${l === S.level}" ${act("set", "level", l)}>${l}</button>`).join("")}</div>`],
-        setup: () => ["Conversation settings", menuRow("bot", "Agent profile", act("toast", "Opens the profile list"), `<span class="cap">Coding</span>`) + menuRow("shield-check", "Permissions", act("sheet", "perm"), `<span class="cap t-warning">${S.perm}</span>`) + menuRow("sparkles", "Skills", act("toast", "Opens the skill list"), `<span class="cap">All</span>`) + menuRow("users", "Sub-agents", act("toast", "Opens the sub-agent list"), `<span class="cap">2 of 3</span>`) + `<hr><button class="row" ${act("toast", "Opens usage and compaction")}><span class="ring"></span><span class="grow">Context</span><span class="cap">34% used</span></button>`],
-        perm: () => ["Permissions", ["Read-only", "Supervise", "Autonomous"].map((m) => `<button class="row" ${act("set", "perm", m)}><span class="grow">${m}</span>${pick(m === S.perm)}</button>`).join("")],
-        attach: () => ["Attach", menuRow("image", "Photo or camera", act("toast", "Opens the phone's picker")) + menuRow("file", "File from this phone", act("toast", "Opens the phone's picker")) + menuRow("at-sign", "Mention a project file", act("toast", "Searches the project"))],
-        grant: (id) => ["Approve", menuRow("check", "Approve once", act("answer", id, "")) + menuRow("shield-check", "Always approve this command", act("answer", id, ""))],
-        activity: (id) => ["Running now", (id === "notes" ? `<div class="sec">Agents</div>` + ["PR summary", "Screenshot check"].map((a) => menuRow("loader-circle", a, act("toast", "Opens the agent's transcript"), ic("chevron-right", "s"))).join("") : "") + `<div class="sec">Commands</div>` + menuRow("terminal", conv(id).doing ?? "Working", act("toast", "Opens the output"), ic("chevron-right", "s"))],
+        model: () => [
+          "Model",
+          ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5"]
+            .map(
+              (m) =>
+                `<button class="row" ${act("set", "model", m)}><span class="grow">${m}</span>${pick(m === S.model)}</button>`,
+            )
+            .join("") +
+            `<div class="sec">Reasoning</div><div class="seg" style="margin-top:0">${["Low", "Medium", "High", "Max"].map((l) => `<button aria-pressed="${l === S.level}" ${act("set", "level", l)}>${l}</button>`).join("")}</div>`,
+        ],
+        setup: () => [
+          "Conversation settings",
+          menuRow(
+            "bot",
+            "Agent profile",
+            act("toast", "Opens the profile list"),
+            `<span class="cap">Coding</span>`,
+          ) +
+            menuRow(
+              "shield-check",
+              "Permissions",
+              act("sheet", "perm"),
+              `<span class="cap t-warning">${S.perm}</span>`,
+            ) +
+            menuRow(
+              "sparkles",
+              "Skills",
+              act("toast", "Opens the skill list"),
+              `<span class="cap">All</span>`,
+            ) +
+            menuRow(
+              "users",
+              "Sub-agents",
+              act("toast", "Opens the sub-agent list"),
+              `<span class="cap">2 of 3</span>`,
+            ) +
+            `<hr><button class="row" ${act("toast", "Opens usage and compaction")}><span class="ring"></span><span class="grow">Context</span><span class="cap">34% used</span></button>`,
+        ],
+        perm: () => [
+          "Permissions",
+          ["Read-only", "Supervise", "Autonomous"]
+            .map(
+              (m) =>
+                `<button class="row" ${act("set", "perm", m)}><span class="grow">${m}</span>${pick(m === S.perm)}</button>`,
+            )
+            .join(""),
+        ],
+        attach: () => [
+          "Attach",
+          menuRow(
+            "image",
+            "Photo or camera",
+            act("toast", "Opens the phone's picker"),
+          ) +
+            menuRow(
+              "file",
+              "File from this phone",
+              act("toast", "Opens the phone's picker"),
+            ) +
+            menuRow(
+              "at-sign",
+              "Mention a project file",
+              act("toast", "Searches the project"),
+            ),
+        ],
+        grant: (id) => [
+          "Approve",
+          menuRow("check", "Approve once", act("answer", id, "")) +
+            menuRow(
+              "shield-check",
+              "Always approve this command",
+              act("answer", id, ""),
+            ),
+        ],
+        activity: (id) => [
+          "Running now",
+          (id === "notes"
+            ? `<div class="sec">Agents</div>` +
+              ["PR summary", "Screenshot check"]
+                .map((a) =>
+                  menuRow(
+                    "loader-circle",
+                    a,
+                    act("toast", "Opens the agent's transcript"),
+                    ic("chevron-right", "s"),
+                  ),
+                )
+                .join("")
+            : "") +
+            `<div class="sec">Commands</div>` +
+            menuRow(
+              "terminal",
+              conv(id).doing ?? "Working",
+              act("toast", "Opens the output"),
+              ic("chevron-right", "s"),
+            ),
+        ],
       };
       function drawSheet() {
         const veil = $("#veil");
@@ -1287,8 +1923,15 @@
       function drawTabs() {
         const n = mine().filter((c) => needs.includes(c.state)).length;
         $("#tabs").hidden = nav.stack.length > 0;
-        $("#tabs").innerHTML = [["inbox", "Inbox", "inbox"], ["projects", "Projects", "folder-tree"]]
-          .map(([k, t, i]) => `<button ${act("tab", k)} ${nav.tab === k ? 'aria-current="page"' : ""}>${ic(i)}${t}${k === "inbox" && n ? `<span class="badge">${n}</span>` : ""}</button>`).join("");
+        $("#tabs").innerHTML = [
+          ["inbox", "Inbox", "inbox"],
+          ["projects", "Projects", "folder-tree"],
+        ]
+          .map(
+            ([k, t, i]) =>
+              `<button ${act("tab", k)} ${nav.tab === k ? 'aria-current="page"' : ""}>${ic(i)}${t}${k === "inbox" && n ? `<span class="badge">${n}</span>` : ""}</button>`,
+          )
+          .join("");
       }
 
       /* ---------- behaviour ---------- */
@@ -1304,15 +1947,22 @@
         c.state = "running";
         c.doing = "Thinking";
         c.age = "now";
-        const words = (text ?? "On it. I'll make the change, run the tests and tell you what I find. You can close the app; the run goes on without it.").split(" ");
+        const words = (
+          text ??
+          "On it. I'll make the change, run the tests and tell you what I find. You can close the app; the run goes on without it."
+        ).split(" ");
         const f = fold(1, "2s", [testRun]);
         f.live = true;
         let n = -5;
         c.timer = setInterval(() => {
           n++;
           if (n === -3) (c.items.push(f), (c.doing = "Running tests"));
-          if (n === 0) ((f.live = false), c.items.push(reply("")), (c.doing = "Writing"));
-          if (n > 0) c.items.findLast((m) => m.k === "text").t = words.slice(0, n).join(" ");
+          if (n === 0)
+            ((f.live = false), c.items.push(reply("")), (c.doing = "Writing"));
+          if (n > 0)
+            c.items.findLast((m) => m.k === "text").t = words
+              .slice(0, n)
+              .join(" ");
           if (n >= words.length) {
             clearInterval(c.timer);
             c.state = "idle";
@@ -1324,7 +1974,9 @@
               run(c, "Done with that one too.");
             }
           }
-          const typing = document.activeElement?.closest?.(".comp") && topKey() === `chat:${c.id}`;
+          const typing =
+            document.activeElement?.closest?.(".comp") &&
+            topKey() === `chat:${c.id}`;
           typing ? patch(c) : redraw(c.id);
           if (n >= words.length && !nav.stack.length) (draw(), drawTabs());
         }, 90);
@@ -1360,7 +2012,8 @@
           send.hidden = false;
           send.style.display = "";
           const body = $(".body", pages.get(`chat:${id}`));
-          const end = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
+          const end =
+            body.scrollHeight - body.scrollTop - body.clientHeight < 60;
           size();
           if (end) body.scrollTop = 1e6;
         };
@@ -1373,7 +2026,8 @@
         sheet,
         toast: (t) => later(() => toast(t)),
         tab: (t) => go((n) => (n.tab = t), true),
-        seg: (p, k, from) => go((n) => n.stack.splice(-1, 1, ["work", p, k, from]), true),
+        seg: (p, k, from) =>
+          go((n) => n.stack.splice(-1, 1, ["work", p, k, from]), true),
         swap: (...r) => go((n) => n.stack.splice(-1, 1, r), true),
         open: (id) => push("chat", id),
         server: (id) => {
@@ -1384,7 +2038,15 @@
         },
         new: (p) => {
           const id = "n" + Date.now();
-          convs.unshift({ id, p, title: "New conversation", state: "idle", age: "now", items: [], wide: true });
+          convs.unshift({
+            id,
+            p,
+            title: "New conversation",
+            state: "idle",
+            age: "now",
+            items: [],
+            wide: true,
+          });
           push("chat", id);
         },
         fold: (id, i) => {
@@ -1417,7 +2079,14 @@
             c.qi = (c.qi ?? 0) + 1;
             return redraw(id);
           }
-          acts.answer(id, c.qs.map((q) => [q.a != null && q.o[q.a][0], q.own].filter(Boolean).join(": ")).join(". "));
+          acts.answer(
+            id,
+            c.qs
+              .map((q) =>
+                [q.a != null && q.o[q.a][0], q.own].filter(Boolean).join(": "),
+              )
+              .join(". "),
+          );
         },
         answer: (id, text) =>
           later(() => {
@@ -1435,7 +2104,11 @@
           c.jump = true;
           document.activeElement?.blur();
           if (c.title === "New conversation") c.title = text.slice(0, 48);
-          c.items.push(c.state === "running" ? { ...said(text), queued: true } : said(text));
+          c.items.push(
+            c.state === "running"
+              ? { ...said(text), queued: true }
+              : said(text),
+          );
           if (c.state === "running") redraw(id);
           else run(c);
         },
@@ -1459,12 +2132,17 @@
           later(() => {
             conv(id).select = true;
             patch(conv(id));
-            pages.get(`chat:${id}`).querySelector(".log").classList.remove("nosel");
+            pages
+              .get(`chat:${id}`)
+              .querySelector(".log")
+              .classList.remove("nosel");
             toast("Now press and hold a word");
           }),
         commit: (id) => {
           S.drafts[id] = "Commit the changes in clear, separate commits.";
-          const inStack = nav.stack.findIndex((r) => r[0] === "chat" && r[1] === id);
+          const inStack = nav.stack.findIndex(
+            (r) => r[0] === "chat" && r[1] === id,
+          );
           if (inStack >= 0) back();
           else push("chat", id);
           setTimeout(() => redraw(id), 60);
@@ -1494,7 +2172,8 @@
         const c = conv(id);
         const q = c.qs[c.qi ?? 0];
         q.own = e.target.value;
-        $("[data-send]", pages.get(`chat:${id}`)).disabled = q.a == null && !q.own;
+        $("[data-send]", pages.get(`chat:${id}`)).disabled =
+          q.a == null && !q.own;
       });
       /* Press and hold, or right-click. */
       let timer, from;
@@ -1511,9 +2190,11 @@
         timer = setTimeout(() => hold(el), 450);
       });
       document.addEventListener("pointermove", (e) => {
-        if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 8) clearTimeout(timer);
+        if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 8)
+          clearTimeout(timer);
       });
-      for (const t of ["pointerup", "pointercancel"]) document.addEventListener(t, () => clearTimeout(timer));
+      for (const t of ["pointerup", "pointercancel"])
+        document.addEventListener(t, () => clearTimeout(timer));
       document.addEventListener("contextmenu", (e) => {
         const el = e.target.closest?.("[data-hold]");
         if (!el || el.closest(".log:not(.nosel)")) return;
@@ -1528,7 +2209,9 @@
         $("#sheet").setPointerCapture(e.pointerId);
       });
       $("#sheet").addEventListener("pointermove", (e) => {
-        if (y0 != null) $("#sheet").style.transform = `translateY(${Math.max(0, e.clientY - y0)}px)`;
+        if (y0 != null)
+          $("#sheet").style.transform =
+            `translateY(${Math.max(0, e.clientY - y0)}px)`;
       });
       for (const t of ["pointerup", "pointercancel"])
         $("#sheet").addEventListener(t, (e) => {
@@ -1541,27 +2224,63 @@
       addEventListener("keydown", (e) => e.key === "Escape" && closeSheet());
 
       /* ---------- notes ---------- */
-      const jumps = [["Inbox"], ["Question", "chat", "roll"], ["Approval", "chat", "push"], ["Plan", "chat", "plan"], ["Running", "chat", "notes"], ["Finished", "chat", "rate"], ["Changes", "work", "aurora", "changes"], ["Diff", "diff", "0"], ["Project", "project", "aurora"], ["Settings", "settings"]];
-      $("#jump").innerHTML = jumps.map(([t, ...r]) => `<button data-jump="${r.join("|")}">${t}</button>`).join("");
+      const jumps = [
+        ["Inbox"],
+        ["Question", "chat", "roll"],
+        ["Approval", "chat", "push"],
+        ["Plan", "chat", "plan"],
+        ["Running", "chat", "notes"],
+        ["Finished", "chat", "rate"],
+        ["Changes", "work", "aurora", "changes"],
+        ["Diff", "diff", "0"],
+        ["Project", "project", "aurora"],
+        ["Settings", "settings"],
+      ];
+      $("#jump").innerHTML = jumps
+        .map(([t, ...r]) => `<button data-jump="${r.join("|")}">${t}</button>`)
+        .join("");
       $("#jump").onclick = (e) => {
         const j = e.target.dataset.jump;
         if (j == null) return;
-        go((n) => ((n.sheet = null), (n.tab = "inbox"), (n.stack = j ? [j.split("|")] : [])));
+        go(
+          (n) => (
+            (n.sheet = null),
+            (n.tab = "inbox"),
+            (n.stack = j ? [j.split("|")] : [])
+          ),
+        );
       };
       const why = {
-        inbox: ["What waits for you comes first, then everything running, launches included. This replaces the separate Activity tab.", "The header names the server, because a phone may reach several. One is connected at a time."],
+        inbox: [
+          "What waits for you comes first, then everything running, launches included. This replaces the separate Activity tab.",
+          "The header names the server, because a phone may reach several. One is connected at a time.",
+        ],
         projects: ["Projects of the connected server."],
-        project: ["Conversations first. Changes, files and pull requests share one entry."],
-        chat: ["Shared with the desktop: the transcript. New for phones: the header, and the dock below it.", "The dock shows either the composer or what the agent waits for, never both. An answer can be folded away to read the transcript.", "The composer is one line until you use it. Changed files appear once, in the header."],
-        work: ["A page of its own instead of tabs above the transcript, so reading gets that space back."],
+        project: [
+          "Conversations first. Changes, files and pull requests share one entry.",
+        ],
+        chat: [
+          "Shared with the desktop: the transcript. New for phones: the header, and the dock below it.",
+          "The dock shows either the composer or what the agent waits for, never both. An answer can be folded away to read the transcript.",
+          "The composer is one line until you use it. Changed files appear once, in the header.",
+        ],
+        work: [
+          "A page of its own instead of tabs above the transcript, so reading gets that space back.",
+        ],
         diff: ["Long lines wrap. The button at the top goes to the next file."],
         plan: ["The whole plan with its decision buttons in reach."],
         launch: ["Output, with Restart and Stop."],
-        settings: ["Only what belongs to this phone. Everything else is done on a computer."],
+        settings: [
+          "Only what belongs to this phone. Everything else is done on a computer.",
+        ],
       };
       function drawWhy() {
         const k = topKey().split(":")[0];
-        $("#why").innerHTML = why[k].map((t) => `<p>${t}</p>`).join("") + (nav.sheet ? "<p>Menus and pickers are the desktop's, shown as a sheet.</p>" : "");
+        $("#why").innerHTML =
+          why[k].map((t) => `<p>${t}</p>`).join("") +
+          (nav.sheet
+            ? "<p>Menus and pickers are the desktop's, shown as a sheet.</p>"
+            : "");
       }
       show(nav, "in");
     </script>
