@@ -13,7 +13,7 @@ Nerve has two UIs: the GPUI desktop client and the Svelte app. Each feature is b
 - The desktop app is the primary focus. Web work must not make it slower or remove features.
 - Download size does not decide whether the web app is built.
 - The Svelte app stays for now and may be removed once the GPUI web app is ready.
-- Mobile comes after the web app.
+- Mobile comes after the web app: [native-mobile-web.md](native-mobile-web.md).
 - The code lives in `packages/nerve-gpui`, which builds the clients for Linux, macOS and Windows and `nerve-web-serve`.
 
 ## Current state
@@ -59,9 +59,9 @@ An experiment outside the repository built `nerve-ui` with the tree preview (`ne
 
 ## Non-goals
 
-- Mobile layouts and native mobile apps.
+- Mobile layouts and installing as a PWA, which are in [native-mobile-web.md](native-mobile-web.md), and native mobile apps.
 - Removing the Svelte app. That is a later decision; see [Replacing the Svelte app](#replacing-the-svelte-app).
-- Web Push, installing as a PWA, or offline use of the GPUI web app.
+- Web Push or offline use of the GPUI web app.
 - Web workers in the first version.
 
 ## Design
@@ -160,7 +160,7 @@ Decided 2026-12-23: the Svelte app and the Electron app stay until the GPUI clie
 
 - The desktop client run on real macOS and Windows machines.
 
-**Later:** a phone layout, Scratch Notes, push notifications, search in files, go to file, conversation history, application logs, compaction settings, and PDF, audio, video and dictation on the web.
+**Later:** a phone layout and installing the web app ([native-mobile-web.md](native-mobile-web.md)), Scratch Notes, push notifications, search in files, go to file, conversation history, application logs, compaction settings, and PDF, audio, video and dictation on the web.
 
 **Dropped:** extension UI and themes, Discover and the guided tour, HTML preview, the web app's offline mode, and passkeys. Nerve is meant for this machine, a trusted network or Tailscale, where pairing codes are enough.
 
