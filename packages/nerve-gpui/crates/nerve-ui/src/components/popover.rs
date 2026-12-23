@@ -178,12 +178,14 @@ impl RenderOnce for Popover {
                 });
             }
         }
+        let phone = crate::phone::is_phone(window);
+        let sheet_id = self.id.clone();
         let (anchor, corner, direction) = self.placement.corners();
         let rem = window.rem_size();
         let gap = rems(if self.arrow { ARROW_GAP } else { GAP }).to_pixels(rem) * direction;
         let record = trigger_bounds.clone();
         let above = self.placement.above();
-        let arrow = (self.arrow && self.content.is_some())
+        let arrow = (self.arrow && !phone && self.content.is_some())
             .then(|| record.get())
             .flatten()
             .map(|bounds| {
@@ -208,13 +210,18 @@ impl RenderOnce for Popover {
         let panel = self.content.map(|content| {
             let dismiss = self.on_dismiss.clone();
             let escape = self.on_dismiss.clone();
+            let on_scrim = self.on_dismiss.clone();
             let surface = div()
                 .track_focus(&focus)
-                .elevation(Elevation::Elevated, cx)
+                .when(!phone, |el| el.elevation(Elevation::Elevated, cx))
                 .overflow_hidden()
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down_out(move |event, window, cx| {
+                    // A sheet closes by its scrim.
+                    if phone {
+                        return;
+                    }
                     let on_trigger = trigger_bounds
                         .get()
                         .is_some_and(|bounds| bounds.contains(&event.position));
@@ -247,6 +254,14 @@ impl RenderOnce for Popover {
                     }
                 })
                 .child(content);
+            if phone {
+                let close = move |window: &mut Window, cx: &mut App| {
+                    if let Some(dismiss) = &on_scrim {
+                        dismiss(window, cx);
+                    }
+                };
+                return crate::phone::floating_sheet(sheet_id, None, surface, close, window, cx);
+            }
             let mut panel = anchored().anchor(anchor).offset(point(Pixels::ZERO, gap));
             if self.arrow {
                 panel = panel.snap_to_window_with_margin(Edges::all(px(8.)));
@@ -254,7 +269,9 @@ impl RenderOnce for Popover {
             if let Some(bounds) = record.get() {
                 panel = panel.attach(bounds, corner);
             }
-            deferred(panel.child(surface)).with_priority(1)
+            deferred(panel.child(surface))
+                .with_priority(1)
+                .into_any_element()
         });
 
         div()

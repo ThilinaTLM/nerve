@@ -1353,10 +1353,10 @@ impl Focusable for TextArea {
 }
 
 impl Render for TextArea {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::perf_rendered!();
         let drop_target = cx.theme().colors.drop_target;
-        let menu = self.render_menu(cx);
+        let menu = self.render_menu(window, cx);
         let field = div()
             .id("text-area")
             .role(if self.masked {

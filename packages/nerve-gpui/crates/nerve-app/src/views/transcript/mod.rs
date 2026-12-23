@@ -588,7 +588,7 @@ impl Render for TranscriptView {
                 "transcript-scrollbar",
                 self.list_state.clone(),
             ))
-            .children(self.menu_overlay(cx))
+            .children(self.menu_overlay(window, cx))
             // The focus ring of the transcript itself, over its edges.
             .when(
                 self.focus.is_focused(window) && window.last_input_was_keyboard(),

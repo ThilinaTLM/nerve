@@ -287,7 +287,10 @@ impl ButtonLike {
     /// Hidden until `group` is hovered or the button has focus, so a
     /// keyboard user sees what they tabbed to (hover-revealed actions).
     pub fn visible_on_hover(mut self, group: impl Into<SharedString>) -> Self {
-        self.reveal_group = Some(group.into());
+        // A finger cannot hover.
+        if !crate::phone::touch_sizes() {
+            self.reveal_group = Some(group.into());
+        }
         self
     }
 

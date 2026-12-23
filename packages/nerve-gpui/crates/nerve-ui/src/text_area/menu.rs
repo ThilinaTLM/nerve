@@ -8,15 +8,16 @@
 use std::cell::Cell;
 
 use gpui::{
-    AnyElement, Bounds, Context, Edges, Entity, LongPressEvent, MouseButton, MouseDownEvent,
-    Pixels, Point, Role, SharedString, TouchPhase, Window, anchored, deferred, div, point,
-    prelude::*, px, rems,
+    Anchor, AnyElement, Bounds, Context, Edges, Entity, LongPressEvent, MouseButton,
+    MouseDownEvent, Pixels, Point, Role, SharedString, TouchPhase, Window, anchored, deferred, div,
+    point, prelude::*, px, rems,
 };
 
 use super::{Copy, Cut, OpenMenu, Redo, SelectAll, TextArea, Undo};
 use crate::components::modal::{Cancel, POPOVER_KEY_CONTEXT};
 use crate::components::{ContextMenu, MenuEntry};
 use crate::icon::IconName;
+use crate::phone::{is_phone, touch_sizes, visible};
 use crate::platform::{Platform, shortcut_hint};
 use crate::style::{Elevation, StyledExt, TextRole};
 use crate::text_units::word_range_at;
@@ -231,7 +232,7 @@ impl TextArea {
         } else {
             shortcut_hint("Y")
         };
-        vec![
+        let mut entries = vec![
             entry(
                 "Undo",
                 IconName::Undo2,
@@ -272,17 +273,28 @@ impl TextArea {
                 can.select_all,
                 |t, w, cx| t.select_all(&SelectAll, w, cx),
             ),
-        ]
+        ];
+        if touch_sizes() {
+            // Undo, Redo and the separators do not fit above a keyboard.
+            entries.drain(..3);
+            entries.retain(|entry| !matches!(entry, MenuEntry::Separator));
+        }
+        entries
     }
 
     /// The open menu. It is drawn outside the field's key context, so the
     /// arrow keys and Enter reach the menu and not the text.
-    pub(super) fn render_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn render_menu(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let menu = self.menu.as_ref()?;
         let this = cx.entity().downgrade();
         let content = match menu.content {
             Content::Actions => {
                 let list = ContextMenu::new("text-area-menu", self.menu_entries(cx))
+                    .compact()
                     .aria_label("Editing")
                     .on_dismiss(move |window, cx| {
                         let _ = this.update(cx, |this, cx| this.close_menu(window, cx));
@@ -322,10 +334,21 @@ impl TextArea {
             }))
             .on_children_prepainted(|bounds, _, _| OPEN_AT.set(bounds.first().copied()))
             .child(content);
+        // On a phone it opens away from the keyboard and the finger.
+        let phone = is_phone(window);
+        let low = phone && menu.at.y > visible(window).center().y;
+        let gap = if phone { px(20.) } else { px(0.) };
         Some(
             deferred(
                 anchored()
                     .position(menu.at)
+                    .when(phone, |el| {
+                        if low {
+                            el.anchor(Anchor::BottomLeft).offset(point(px(0.), -gap))
+                        } else {
+                            el.offset(point(px(0.), gap))
+                        }
+                    })
                     .snap_to_window_with_margin(Edges::all(px(8.)))
                     .child(surface),
             )

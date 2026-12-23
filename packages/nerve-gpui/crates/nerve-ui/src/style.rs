@@ -84,6 +84,14 @@ pub enum ControlSize {
 
 impl ControlSize {
     pub fn height(self) -> Rems {
+        if crate::phone::touch_sizes() {
+            return match self {
+                ControlSize::Large => rems(2.75),
+                ControlSize::Medium => rems(2.5),
+                ControlSize::Small => rems(2.25),
+                ControlSize::Compact => rems(1.75),
+            };
+        }
         match self {
             ControlSize::Large => rems(1.75),
             ControlSize::Medium => rems(1.5),

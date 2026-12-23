@@ -12,7 +12,7 @@ use gpui::{
     AnyElement, AnyView, App, AppContext, ElementId, Entity, FocusHandle, Focusable, FontWeight,
     Global, InteractiveElement, IntoElement, KeyBinding, MouseButton, ParentElement, Pixels,
     Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Window, actions, anchored, deferred, div, point, prelude::FluentBuilder, rems,
+    Window, actions, anchored, deferred, div, point, prelude::FluentBuilder, px, rems,
 };
 
 use crate::components::{IconButton, Scrollbar};
@@ -127,6 +127,13 @@ impl ModalLayer {
         let size = window.viewport_size();
         let width = size.width - frame.inset.left - frame.inset.right;
         let height = size.height - frame.inset.top - frame.inset.bottom;
+        // The dialog keeps clear of the notch and the keyboard.
+        let visible = crate::phone::visible(window);
+        let phone = crate::phone::is_phone(window);
+        let edge = if phone { px(8.) } else { px(16.) };
+        if phone {
+            crate::phone::register_modal(window, cx);
+        }
         let scrim = cx.theme().colors.scrim;
         let cycle = move |forward: bool, window: &mut Window, cx: &mut App| {
             // Step through the window's tab order until focus is back inside
@@ -159,7 +166,10 @@ impl ModalLayer {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .p(rems(1.))
+                            .pt(edge + visible.top())
+                            .pb(edge + size.height - visible.bottom())
+                            .pl(edge + visible.left())
+                            .pr(edge + size.width - visible.right())
                             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                 if dismiss_outside {
                                     ModalLayer::close(window, cx);
@@ -318,7 +328,8 @@ impl RenderOnce for DialogShell {
         let c = cx.theme().colors.clone();
         let confirm = self.size == DialogSize::Confirm;
         let hairline = c.border.default.opacity(0.6);
-        let max_h: Pixels = window.viewport_size().height - rems(2.).to_pixels(window.rem_size());
+        let max_h: Pixels =
+            crate::phone::visible(window).size.height - rems(2.).to_pixels(window.rem_size());
         let title = self.title.clone();
         let body_scroll = window
             .use_keyed_state("dialog-scroll", cx, |_, _| ScrollHandle::new())

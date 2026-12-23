@@ -20,6 +20,7 @@ use gpui::{
     WeakEntity, Window, anchored, deferred, div, px,
 };
 use nerve_ui::components::{ContextMenu, MenuEntry};
+use nerve_ui::phone::menu_margin;
 use nerve_ui::prelude::*;
 use serde_json::Value;
 
@@ -757,7 +758,11 @@ impl TranscriptView {
     }
 
     /// The open menu, anchored at the pointer.
-    pub(super) fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn menu_overlay(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let open = self.menu.open.as_ref()?;
         let conversation_id = self.conversation.read(cx).id.clone();
         let view = cx.weak_entity();
@@ -814,7 +819,7 @@ impl TranscriptView {
             deferred(
                 anchored()
                     .position(open.position)
-                    .snap_to_window_with_margin(gpui::Edges::all(px(8.)))
+                    .snap_to_window_with_margin(gpui::Edges::all(menu_margin(window)))
                     .child(
                         div()
                             .track_focus(&self.menu.focus)
