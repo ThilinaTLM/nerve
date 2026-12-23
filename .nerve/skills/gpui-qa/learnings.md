@@ -141,6 +141,14 @@ latest` appears there after a wheel up. The scrollbar lingers only 1 s,
   answer fields on a live conversation that awaits input.
   (confirmed 2026-12-18)
 
+## Pull request tab
+
+- **The Pull Requests panel lists only open PRs, and a PR link in a
+  transcript opens a browser.** To check a merged or closed one, export
+  `NERVE_GPUI_STORAGE=<file>`, open any PR of that repository, `stop`,
+  replace its number in the file and `start` again: the tab is restored
+  with the other PR. (confirmed 2026-12-23)
+
 ## Files panel
 
 - **Tree items select on a single click and open on a double click:**

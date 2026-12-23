@@ -498,6 +498,34 @@ pub fn reference_slots<'a>(
     (shown, references.len().saturating_sub(2))
 }
 
+/// The conversations that created or mentioned the pull request `key`, with
+/// that reference: creators first, then by the last prompt.
+pub fn linked<'a>(
+    conversations: &'a [ConversationSummary],
+    key: &str,
+) -> Vec<(&'a ConversationSummary, &'a Reference)> {
+    let created = |r: &Reference| r.relationship == Relationship::Created;
+    let mut linked: Vec<_> = conversations
+        .iter()
+        .filter_map(|c| {
+            let mut matches = c.references.iter().filter(|r| r.resource_key == key);
+            let first = matches.next()?;
+            let reference = if created(first) {
+                first
+            } else {
+                matches.find(|r| created(r)).unwrap_or(first)
+            };
+            Some((c, reference))
+        })
+        .collect();
+    linked.sort_by(|(a, a_ref), (b, b_ref)| {
+        created(b_ref)
+            .cmp(&created(a_ref))
+            .then_with(|| by_last_prompt_desc(a, b))
+    });
+    linked
+}
+
 /// Short names for the repositories `references` point at, keyed by
 /// [`repository_key`]: the repository name, or `owner/name` when two
 /// owners share a name.

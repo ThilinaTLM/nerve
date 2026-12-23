@@ -122,6 +122,12 @@ impl Summary {
         self.counts[group.index()]
     }
 
+    /// The group that says how the whole set stands: the first in
+    /// [`GROUP_ORDER`] with a run, so a failure outranks running checks.
+    pub fn lead(&self) -> Option<Group> {
+        GROUP_ORDER.into_iter().find(|g| self.count(*g) > 0)
+    }
+
     pub fn waiting(&self) -> usize {
         self.count(Group::Running) + self.count(Group::Queued)
     }
@@ -145,7 +151,12 @@ pub fn summarize(runs: &[Run]) -> Summary {
     } else if failed > 0 {
         format!("{failed} {} failing", noun(failed))
     } else if waiting > 0 {
-        format!("{waiting} {} running", noun(waiting))
+        let state = if counts[Group::Running.index()] > 0 {
+            "running"
+        } else {
+            "queued"
+        };
+        format!("{waiting} {} {state}", noun(waiting))
     } else {
         "All checks passed".to_string()
     };

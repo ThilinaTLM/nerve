@@ -14,7 +14,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{GithubChecksSummary, GithubChecksSummaryStatus, GithubPr};
-use nerve_ui::components::IconButton;
+use nerve_ui::components::{DiffStat, IconButton};
 use nerve_ui::prelude::*;
 use nerve_ui::style::{FONT_SANS, radius};
 use nerve_ui::{IconSize, Spinner};
@@ -79,12 +79,13 @@ pub fn checks_tone(checks: &GithubChecksSummary) -> Tone {
     }
 }
 
-/// The glyph of a check run: only one that is running spins.
-fn run_glyph(group: Group) -> AnyElement {
+/// The glyph of a check run, or of a set of runs by its
+/// [`checks::Summary::lead`]: only one that is running spins.
+pub fn run_glyph(group: Group, size: IconSize) -> AnyElement {
     let (icon, color) = match group {
         Group::Running => {
             return Spinner::new()
-                .size(IconSize::XSmall)
+                .size(size)
                 .color(Tone::Warning)
                 .into_any_element();
         }
@@ -93,10 +94,7 @@ fn run_glyph(group: Group) -> AnyElement {
         Group::Passed => (IconName::Check, Tone::Success.into()),
         Group::Skipped => (IconName::CircleMinus, TextColor::Muted),
     };
-    Icon::new(icon)
-        .size(IconSize::XSmall)
-        .color(color)
-        .into_any_element()
+    Icon::new(icon).size(size).color(color).into_any_element()
 }
 
 /// The most runs the checks tooltip lists; failing and running ones come
@@ -129,7 +127,7 @@ impl Render for ChecksTooltip {
                 h_flex()
                     .min_w_0()
                     .gap_1p5()
-                    .child(div().flex_none().child(run_glyph(group)))
+                    .child(div().flex_none().child(run_glyph(group, IconSize::XSmall)))
                     .child(div().min_w_0().truncate().child(run.name.clone()))
                     .child(div().flex_1())
                     .child(
@@ -390,21 +388,11 @@ impl RenderOnce for PrCard {
             })
             .child(div().flex_1())
             .child(
-                h_flex()
+                div()
                     .flex_none()
-                    .gap_1()
                     .font_mono()
                     .text_role(TextRole::Caption)
-                    .child(
-                        div()
-                            .text_color(c.success.fg)
-                            .child(format!("+{}", pr.additions)),
-                    )
-                    .child(
-                        div()
-                            .text_color(c.destructive.fg)
-                            .child(format!("\u{2212}{}", pr.deletions)),
-                    ),
+                    .child(DiffStat::new(pr.additions, pr.deletions)),
             );
 
         let runs = expanded.then(|| {
@@ -431,7 +419,7 @@ impl RenderOnce for PrCard {
                                 .w(rems(1.))
                                 .flex()
                                 .justify_center()
-                                .child(run_glyph(checks::group(run))),
+                                .child(run_glyph(checks::group(run), IconSize::XSmall)),
                         )
                 }))
         });

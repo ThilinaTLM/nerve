@@ -105,3 +105,26 @@ fn file_status_marks() {
     assert_eq!(file_status_letter(GithubPrFileStatus::Changed), "M");
     assert_eq!(file_status_letter(GithubPrFileStatus::Renamed), "R");
 }
+
+#[test]
+fn a_file_that_was_not_renamed_has_diff_params() {
+    let core = serde_json::from_value(json!({
+        "number": 7, "title": "t", "url": "u", "state": "OPEN", "isDraft": false,
+        "headRefName": "feat", "baseRefName": "main", "updatedAt": "x", "author": null,
+        "commentCount": 0, "additions": 0, "deletions": 0, "headSha": "abc", "createdAt": "x",
+        "changedFiles": 1, "headRefOid": "head", "baseRefOid": "base",
+    }))
+    .unwrap();
+    let file = serde_json::from_value(json!({
+        "path": "a.rs", "status": "modified", "additions": 1, "deletions": 0, "changes": 1,
+    }))
+    .unwrap();
+    let params = file_diff_params("proj_1", ".", 7, &core, &file).unwrap();
+    assert_eq!(
+        serde_json::to_value(params).unwrap(),
+        json!({
+            "projectId": "proj_1", "repo": ".", "number": 7, "path": "a.rs",
+            "status": "modified", "expectedBaseRefOid": "base", "expectedHeadRefOid": "head",
+        })
+    );
+}

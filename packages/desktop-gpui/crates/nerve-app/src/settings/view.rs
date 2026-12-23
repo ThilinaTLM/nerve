@@ -9,7 +9,7 @@ use gpui::{
     AnyElement, App, AppContext as _, ClickEvent, Context, Entity, EventEmitter, FocusHandle,
     Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render,
     Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
-    canvas, div, px, rems,
+    div, px, rems,
 };
 use nerve_ui::components::{PageItem, PageList, SettingsSection};
 use nerve_ui::prelude::*;
@@ -607,26 +607,17 @@ impl SettingsView {
 }
 
 /// Records an element's width; a change is applied after the frame.
-fn width_probe(
+fn record_width(
     view: Entity<SettingsView>,
     field: fn(&mut SettingsView) -> &mut Pixels,
 ) -> impl IntoElement {
-    canvas(
-        move |bounds, window, cx| {
-            let width = bounds.size.width;
-            let view = view.clone();
-            window.defer(cx, move |_, cx| {
-                view.update(cx, |this, cx| {
-                    if assign(field(this), width) {
-                        cx.notify();
-                    }
-                })
-            });
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .inset_0()
+    width_probe(move |width, _, cx| {
+        view.update(cx, |this, cx| {
+            if assign(field(this), width) {
+                cx.notify();
+            }
+        })
+    })
 }
 
 impl Render for SettingsView {
@@ -676,7 +667,7 @@ impl Render for SettingsView {
                         .min_w_0()
                         .max_w(rems(PAGE_WIDTH))
                         .when(ix == 0, |el| {
-                            el.child(width_probe(view.clone(), |v| &mut v.body))
+                            el.child(record_width(view.clone(), |v| &mut v.body))
                         })
                         .child(block),
                 )
@@ -711,7 +702,7 @@ impl Render for SettingsView {
             .bg(c.surface.editor)
             .text_role(TextRole::Ui)
             .text_color(c.text.default)
-            .child(width_probe(view.clone(), |v| &mut v.width))
+            .child(record_width(view.clone(), |v| &mut v.width))
             .child(self.nav(compact, cx))
             .child(scroll)
     }

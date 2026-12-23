@@ -12,16 +12,13 @@ use std::rc::Rc;
 
 use chrono::Local;
 use gpui::{
-    AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity, FocusHandle, HighlightStyle,
+    AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity, FocusHandle,
     InteractiveElement, IntoElement, ListAlignment, ListOffset, ListState, MouseButton,
     MouseDownEvent, ParentElement, Pixels, Point, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, Subscription, Task, Window, anchored, deferred,
-    div, list, prelude::FluentBuilder, px, rems,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, anchored, deferred, div, list,
+    prelude::FluentBuilder, px, rems,
 };
-use nerve_client::contracts::{
-    ConversationSummary, ConversationSummaryReferencesItem as Reference,
-    ConversationSummaryReferencesItemRelationship as Relationship, ConversationUpdateParamsPatch,
-};
+use nerve_client::contracts::{ConversationSummary, ConversationUpdateParamsPatch};
 use nerve_ui::components::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
@@ -29,7 +26,8 @@ use nerve_ui::text_area::{NavKey, TextArea, TextAreaEvent};
 
 use crate::actions::hint;
 use crate::actions::{Dismiss, NewConversation};
-use crate::activity::{Indicator, pending_input_title};
+use crate::activity::Indicator;
+use crate::conversation_item::{ConversationItem, reference_tag, tooltip_lines};
 use crate::conversation_list::{self as model, Row, SectionKey};
 use crate::hub::Hub;
 use crate::local_storage::LocalStorage;
@@ -788,73 +786,29 @@ impl RowView {
         let c = cx.theme().colors.clone();
         let conv = self.row.conversation.clone();
         let indicator = Indicator::of(&conv).with_unseen(self.unseen);
-        let title = model::plain_title(&conv.title);
-        let prompt_at = model::last_prompt_at(&conv).to_string();
-        let status = status_label(&conv, indicator);
         let (refs, overflow) =
             model::reference_slots(&conv.references, self.row.matched_reference.as_deref());
 
-        let mut tooltip = vec![title.clone()];
-        tooltip.extend(conv.references.iter().map(model::reference_description));
-        tooltip.push(match &conv.pending_input {
-            Some(p) => pending_input_title(&conv.id, p),
-            None => indicator.label().to_string(),
-        });
-        tooltip.push(format!("{} sub-agents", conv.child_count));
-        tooltip.push(model::exact_time(&prompt_at));
-        tooltip.push(conv.id.clone());
+        let tooltip = tooltip_lines(&conv, indicator);
 
-        let title_color = if self.faded && !self.active {
-            c.text.muted
-        } else {
-            c.text.default
-        };
-        let highlights = highlight_ranges(&title, &self.row.highlight)
-            .into_iter()
-            .map(|r| {
-                (
+        let mut item = ConversationItem::new(conv.clone(), indicator)
+            .open(self.open)
+            .faded(self.faded && !self.active)
+            .highlight(self.row.highlight)
+            .tags(refs.iter().map(|r| {
+                reference_tag(
+                    model::reference_label(r, &self.labels, self.current_repo.as_deref()),
                     r,
-                    HighlightStyle {
-                        background_color: Some(c.text.accent.opacity(0.3)),
-                        color: Some(c.text.default),
-                        ..Default::default()
-                    },
+                    self.row.matched_reference.as_deref() == Some(r.resource_key.as_str()),
+                    cx,
                 )
-            });
-        let title_el = div()
-            .flex_1()
-            .min_w_0()
-            .overflow_hidden()
-            .text_color(title_color)
-            .text_ellipsis()
-            // The web's `leading-4`: list titles wrap tighter than prose.
-            .line_height(rems(1.))
-            .line_clamp(2)
-            .child(StyledText::new(title.clone()).with_highlights(highlights));
-
-        let meta = (status.is_some() || !refs.is_empty()).then(|| {
-            h_flex()
-                .min_w_0()
-                .gap_2p5()
-                .text_role(TextRole::Caption)
-                .text_color(c.text.muted)
-                .children(status.map(|(text, color)| {
-                    div()
-                        .flex_none()
-                        .child(Label::new(text).role(TextRole::Caption).color(color))
-                }))
-                .children(refs.iter().map(|r| {
-                    reference_tag(
-                        model::reference_label(r, &self.labels, self.current_repo.as_deref()),
-                        r,
-                        self.row.matched_reference.as_deref() == Some(r.resource_key.as_str()),
-                        &c,
-                    )
-                }))
-                .when(overflow > 0, |el| {
-                    el.child(div().flex_none().child(format!("+{overflow}")))
-                })
-        });
+            }));
+        if overflow > 0 {
+            item = item.tags([div()
+                .flex_none()
+                .child(format!("+{overflow}"))
+                .into_any_element()]);
+        }
 
         let id = conv.id.clone();
         let weak_panel = self.panel.clone();
@@ -910,153 +864,7 @@ impl RowView {
                     .inset_0(),
                 )
             })
-            .child(
-                h_flex()
-                    .items_start()
-                    .gap_2()
-                    .text_role(TextRole::Ui)
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(rems(0.875))
-                            .h(rems(1.))
-                            .h_flex()
-                            .justify_center()
-                            .child(glyph(indicator, self.open, &c)),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_0p5()
-                            .child(
-                                h_flex().items_start().gap_2().child(title_el).child(
-                                    div().flex_none().child(
-                                        Label::new(model::relative_time(&prompt_at))
-                                            .role(TextRole::Caption)
-                                            .color(TextColor::Muted),
-                                    ),
-                                ),
-                            )
-                            .children(meta),
-                    ),
-            );
+            .child(item);
         div().py_0p5().child(row).into_any_element()
     }
-}
-
-/// The rail glyph: a ring when idle (filled while its tab is open), a dot
-/// while running, otherwise the state's icon.
-fn glyph(indicator: Indicator, open: bool, c: &nerve_ui::theme::Colors) -> AnyElement {
-    let dot = |size: f32, color: gpui::Hsla| {
-        div()
-            .size(rems(size))
-            .rounded_full()
-            .bg(color)
-            .into_any_element()
-    };
-    let icon = |name, color: TextColor| {
-        Icon::new(name)
-            .size(IconSize::XSmall)
-            .color(color)
-            .into_any_element()
-    };
-    match indicator {
-        Indicator::Idle if open => dot(0.625, c.text.muted),
-        Indicator::Idle => div()
-            .size(rems(0.75))
-            .rounded_full()
-            .border_1()
-            .border_color(c.text.muted)
-            .into_any_element(),
-        Indicator::Running => StatusDot::new(Tone::Info)
-            .size(rems(0.625))
-            .pulse(true)
-            .into_any_element(),
-        Indicator::ResultReady => dot(0.625, c.success.fg),
-        Indicator::NeedsUser => icon(IconName::Bell, Tone::Warning.into()),
-        Indicator::AwaitingAsync => icon(IconName::ClockAlert, Tone::Info.into()),
-        Indicator::Error => icon(IconName::TriangleAlert, Tone::Destructive.into()),
-        Indicator::Aborted => icon(IconName::CircleStop, TextColor::Muted),
-        Indicator::Completed => icon(IconName::CircleCheck, TextColor::Muted),
-    }
-}
-
-/// The second-line label for states the user must act on.
-fn status_label(conv: &ConversationSummary, indicator: Indicator) -> Option<(String, TextColor)> {
-    match indicator {
-        Indicator::NeedsUser => {
-            let text = conv
-                .pending_input
-                .as_ref()
-                .map(|p| pending_input_title(&conv.id, p))
-                .unwrap_or_default()
-                .to_lowercase();
-            let label = if text.ends_with("plan ready for review") {
-                "Plan"
-            } else if text.ends_with("question for you") {
-                "Question"
-            } else {
-                "Approval"
-            };
-            Some((label.into(), Tone::Warning.into()))
-        }
-        Indicator::Error => Some(("Failed".into(), Tone::Destructive.into())),
-        Indicator::Aborted => Some(("Stopped".into(), TextColor::Muted)),
-        _ => None,
-    }
-}
-
-fn reference_tag(
-    label: String,
-    r: &Reference,
-    matched: bool,
-    c: &nerve_ui::theme::Colors,
-) -> AnyElement {
-    let icon = match (r.kind.as_str(), &r.relationship) {
-        ("pull_request", Relationship::Created) => IconName::GitPullRequestCreateArrow,
-        ("pull_request", _) => IconName::GitPullRequest,
-        ("issue", Relationship::Created) => IconName::CirclePlus,
-        ("issue", _) => IconName::CircleDot,
-        _ => IconName::Hash,
-    };
-    h_flex()
-        .min_w_0()
-        .gap_1()
-        .rounded(radius::SM)
-        .when(matched, |el| {
-            el.px_0p5()
-                .bg(c.text.accent.opacity(0.3))
-                .text_color(c.text.default)
-        })
-        .child(
-            Icon::new(icon)
-                .size(IconSize::XSmall)
-                .color(TextColor::Muted),
-        )
-        .child(
-            div()
-                .min_w_0()
-                .overflow_hidden()
-                .text_ellipsis()
-                .whitespace_nowrap()
-                .child(label),
-        )
-        .into_any_element()
-}
-
-/// Character indexes to contiguous byte ranges of `text`.
-fn highlight_ranges(text: &str, indexes: &[usize]) -> Vec<std::ops::Range<usize>> {
-    let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
-    for (ci, (bi, ch)) in text.char_indices().enumerate() {
-        if indexes.binary_search(&ci).is_err() {
-            continue;
-        }
-        let end = bi + ch.len_utf8();
-        match ranges.last_mut() {
-            Some(last) if last.end == bi => last.end = end,
-            _ => ranges.push(bi..end),
-        }
-    }
-    ranges
 }

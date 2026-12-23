@@ -1,17 +1,17 @@
 //! `Badge`: the one tinted chip (the web's `badgeVariants`): a tone, optional
-//! monospace text, and an optional click that makes it a link-like control
+//! icon and monospace text, and an optional click that makes it a link-like control
 //! answering hover with a stronger tint of its own tone.
 
 use gpui::{
-    App, ClickEvent, Easing, ElementId, InteractiveElement, IntoElement, ParentElement, Rems,
+    App, ClickEvent, Easing, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Rems,
     RenderOnce, SharedString, StatefulInteractiveElement, Styled, TimedTransformation,
     Transformation, Window, div, prelude::FluentBuilder, rems, svg,
 };
 
-use crate::icon::IconName;
+use crate::icon::{Icon, IconName};
 use crate::motion::PULSE_PERIOD;
 
-use crate::style::{ControlSize, StyledExt, TextRole, radius};
+use crate::style::{ControlSize, IconSize, StyledExt, TextRole, radius};
 use crate::theme::{ActiveTheme, Tone};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -20,6 +20,8 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 #[derive(IntoElement)]
 pub struct Badge {
     label: SharedString,
+    icon: Option<IconName>,
+    dot: Option<Hsla>,
     tone: Tone,
     mono: bool,
     action: Option<(ElementId, ClickHandler)>,
@@ -29,6 +31,8 @@ impl Badge {
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
+            icon: None,
+            dot: None,
             tone: Tone::Neutral,
             mono: false,
             action: None,
@@ -37,6 +41,18 @@ impl Badge {
 
     pub fn tone(mut self, tone: Tone) -> Self {
         self.tone = tone;
+        self
+    }
+
+    /// An icon before the text, in the chip's tone.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// A dot before the text in a colour that is data (a GitHub label's).
+    pub fn dot(mut self, color: Hsla) -> Self {
+        self.dot = Some(color);
         self
     }
 
@@ -72,7 +88,15 @@ impl RenderOnce for Badge {
             .text_color(tone.fg)
             .text_role(TextRole::Caption)
             .whitespace_nowrap()
-            .when(self.mono, |el| el.font_mono());
+            .when(self.mono, |el| el.font_mono())
+            .when_some(self.icon, |el, icon| {
+                el.gap_1()
+                    .child(Icon::new(icon).size(IconSize::XSmall).color(tone.fg))
+            })
+            .when_some(self.dot, |el, color| {
+                el.gap_1()
+                    .child(div().flex_none().size(rems(0.5)).rounded_full().bg(color))
+            });
         let Some((id, handler)) = self.action else {
             return base.child(self.label).into_any_element();
         };

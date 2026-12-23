@@ -340,7 +340,7 @@ impl GitPanel {
                     let (this, path) = (this.clone(), path.clone());
                     row = row.child(action_icon(
                         "branch-merged",
-                        Some(IconName::GitMerge),
+                        Some(IconName::Trash2),
                         format!("Merged into {}. Remove this worktree", repo.base_branch),
                         Some(Tone::Info),
                         false,
