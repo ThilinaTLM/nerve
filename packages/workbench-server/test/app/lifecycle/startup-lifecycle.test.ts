@@ -48,12 +48,14 @@ function harness(storage: () => Promise<string>) {
     retry: () => sequence.retry(),
     rollback: () => undefined,
   };
-  const boot = createBootApp({
-    ...controls,
-    host: "127.0.0.1",
-    port: () => 1,
-    localToken: TOKEN,
-  });
+  const boot = withPeer(
+    createBootApp({
+      ...controls,
+      host: "127.0.0.1",
+      port: () => 1,
+      localToken: TOKEN,
+    }),
+  );
   return { holder, sequence, controls, boot, seen };
 }
 
@@ -115,17 +117,19 @@ describe("server startup lifecycle", () => {
       classify: () => failure,
       mount: async () => undefined,
     });
-    const boot = createBootApp({
-      holder,
-      retry: (discard) =>
-        sequence.retry(async () => {
-          prepared.push(...(discard ?? []));
-        }),
-      rollback: () => sequence.rollback(async () => void restored++),
-      host: "127.0.0.1",
-      port: () => 1,
-      localToken: TOKEN,
-    });
+    const boot = withPeer(
+      createBootApp({
+        holder,
+        retry: (discard) =>
+          sequence.retry(async () => {
+            prepared.push(...(discard ?? []));
+          }),
+        rollback: () => sequence.rollback(async () => void restored++),
+        host: "127.0.0.1",
+        port: () => 1,
+        localToken: TOKEN,
+      }),
+    );
     const post = (path: string, body?: unknown) =>
       boot.request(path, {
         method: "POST",
@@ -234,6 +238,7 @@ describe("server startup lifecycle", () => {
 
     const blocked = await app.fetch(
       new Request("http://localhost/api/projects", { headers: auth }),
+      { incoming: { socket: { remoteAddress: "127.0.0.1" } } },
     );
     assert.equal(blocked.status, 503);
     const body = (await blocked.json()) as {
