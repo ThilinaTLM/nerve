@@ -1257,6 +1257,16 @@ impl PickerTrigger {
         self
     }
 
+    /// A tooltip with the key that changes the value without opening it.
+    pub fn tooltip(
+        mut self,
+        text: impl Into<SharedString>,
+        shortcut: Option<SharedString>,
+    ) -> Self {
+        self.base = self.base.tooltip(text, shortcut);
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,

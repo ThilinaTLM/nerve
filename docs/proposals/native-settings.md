@@ -1,6 +1,6 @@
 # Native settings (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, settings, native, desktop-gpui
+**Status:** Built (all four milestones; see their notes) · **Labels:** feature, settings, native, desktop-gpui
 
 > A Settings tab for the GPUI client (`packages/desktop-gpui`) with the web app's settings experience: the same pages, the same User and Project layers, the same trust and review flow. The primitives are rebuilt for GPUI; the rules are not changed. Nothing here changes the daemon or the database.
 
@@ -54,7 +54,7 @@ The GPUI client has no settings. Users must open the web app to change a default
 
 ### Tab and binding
 
-- `Tab::Settings`: at most one per project workspace, like other per-project tabs. The gear and the shortcut open or focus it.
+- `Tab::Settings`: at most one per project workspace, like other per-project tabs. The title bar gear opens or focuses it (the web has no shortcut).
 - **The tab belongs to its project.** It is created with the workspace's project id and keeps it for its whole life. Switching projects shows the other workspace and its own tab. Settings never move to another project, so each save is routed by the tab's own scope. This is stricter than the web, where the tab follows the active project.
 - Without a project, the tab is User only: no column labels, no overrides switch, no markers.
 - Restored tabs keep their page, inner item and scroll position.
@@ -68,7 +68,7 @@ The GPUI client has no settings. Users must open the web app to change a default
 - **Page frame:**
   - A page has a header with its title, the registry's one-line description and page actions on the right, then a scrolling body of sections.
   - An inner page puts a breadcrumb in the same header (`Permissions › Read-only`). Escape returns to the list and restores its scroll position.
-- **Pages not ported yet** keep their nav item and show an empty state: "Not yet available in the native app".
+- **Pages not ported yet** kept their nav item with an empty state while the milestones were built; every page is ported now.
 - **Deep links:** the native client gets the web's `SettingsTarget` and redirect table, so notices and the review dialog's **Details** can open a page, an item or a section.
 
 ### Layer model (Rust port)
@@ -128,7 +128,7 @@ Layer-aware pieces go in `nerve-app/src/settings/ui/`:
   - Edits merge into one pending patch and are sent with `settings.update` after a short debounce; `immediate` sends at once.
   - The server's reply replaces the draft. On error the patch stays and a notification shows.
   - `settings.updated` refreshes the draft.
-  - The nav footer shows the save state (Saving…, Saved, Error).
+  - The nav footer shows a line only when a save failed or needs a restart; saving is automatic, so it is otherwise silent, as on the web.
 - **Agent configuration:**
   - Each scope's document comes from `agentConfiguration.get`.
   - Saves send `changes` and `resets` with the document's revision and digest.
@@ -202,8 +202,71 @@ Each milestone checks its pages against the web on the same dev slot, with and w
 - A project value set back to the user's value clears the override, and the override count updates.
 - Ported `layered.ts` and `layer-change.ts` tests pass.
 
+## Milestone 1 notes
+
+- **Width thresholds** (of the page body, in rem, so they follow the UI size): a row stacks its control below the title under 28 rem, the User and Project halves stack under 30 rem. The nav becomes a row above the page when the tab is narrower than 46 rem (the web's container query).
+- **Appearance** keeps the theme and UI size client-local. The native shell supports neither of the web's desktop options (header style, close to tray), so they are omitted.
+- **`LayerCells` and `ColumnLabels`** are not built yet; `LayerRow` draws its own column labels. They arrive with the on/off tables of milestone 2.
+- **Titles** was not built in milestones 1 to 4; its notes are under _Titles_ below.
+- **User settings autosave** is in place and tested, but no ported page writes `settings.update` yet.
+- **A failed write** stops the writes queued after it (the web continues).
+- **User `agent.json` trust:** General shows its waiting and declined states, as [Settings UI patterns](../ui/settings.md) requires. The state comes from the attention model and `configuration.review`, because `agentConfiguration.get` reports trust for project files only.
+
+## Milestone 2 notes
+
+Tools, Skills and Sub-agents:
+
+- **Sub-agents profile pages** were read-only until milestone 3 added the editors.
+- **Profiles added by hand** appear only after the daemon reloads them; this is daemon behavior, the same for the web app.
+- **Tools** omits the Python "In use" label: the native client has no source for that status.
+- **Skills:** an edit made outside the app does not invalidate the composer's cached skill list (unchanged behavior).
+- **Extensions** links (such as Add account) lead to the Extensions page, built in milestone 3.
+
+## Milestone 3 notes
+
+Agent profiles, Sub-agents and Suggestions:
+
+- **One module for both profile pages** (`settings/profiles`), as on the web.
+- **Change editor** is a dialog, where the web uses a popover. A tool's Configure replaces that dialog's content, because only one modal can be open.
+- **`EntityCard` is not built:** no web settings page uses it, only the conversation. `LevelMenu` and `EntityRow` are in `settings/ui`.
+- **Suggestion settings file:** the daemon reports no registry item and no notice for it, so the tab reads it for the nav badge.
+- **No success notice** after creating a suggestion (the web shows one).
+- **Not checked in the client:** choosing a model (the dev slot had no provider), a conflicting edit, and the light theme.
+
+Permissions and Extensions:
+
+- **Permission rules stay raw JSON** from the daemon to the editor and back, and an unknown condition is refused: a rule that loses a condition matches more calls.
+- **An extension's own settings page** says it is available in the web app.
+
+## Milestone 4 notes
+
+Providers, Accounts and Scoped models:
+
+- **One sign-in module** (`settings/sign_in`) serves accounts, subscriptions and extension pages.
+- **Test and Delete for accounts** are on the Accounts page, as on the web; the milestone 3 stand-ins in the extension's account dialog are gone.
+- **Custom provider and model sub-pages** put Add above the list, not in an untitled section header.
+- **Model JSON:** the validator uses the web's messages; a syntax error has the Rust parser's wording.
+
+App and System pages:
+
+- **Read aloud** governs only the browser and Electron apps: this client has no speech playback. The page says so and has no voice preview. Notifications acts in this client since [native-notifications.md](native-notifications.md) steps 1–2.
+- **Dictation** is real natively, and the mic opens Settings › Dictation while it cannot record, as the web's does. Until the daemon has answered, a click asks it first instead of recording.
+- **Storage cleanup:** the confirmation is a step inside the dialog that lists what will be deleted; the result shows on the page and in recent activity, not as a toast.
+- **Remote access:** passkeys can be listed and removed but not registered (needs browser WebAuthn), and there is no push setup. The tunnel port is saved without switching the tunnel on.
+- **Application configuration** has no revision on the daemon, so a save reads it again first and writes nothing when a setting being saved changed since the page showed it.
+- **Advanced:** startup timeout, heap limit and rendering options are labelled as the Electron app's; this client does not read them. Restart daemon shows only when this app started the daemon.
+- **Shortcuts** lists this client's own bindings, read from the live keymap.
+
+## Titles
+
+Built after milestone 4, which left it out:
+
+- **Every page and sub-page is now native**, so the not-yet-available state is gone.
+- **A test result** is dropped when the title settings change, also from another client, and a late reply for old settings is ignored.
+- **The sample prompt** is a copy of the contracts' `TITLE_TEST_PROMPT`, held to it by a test.
+
 ## Open questions
 
-- **Width thresholds:** where `FieldRow` and `LayerRow` stack in a docked or narrow tab. To be decided on screen in milestone 1.
 - **Native-only Appearance choices:** whether the theme and UI size stay client-local, as now, or become daemon settings shared with the web.
-- **Desktop options:** which of the web's desktop options (tray, header style) the native shell can support.
+- **Resource limits cannot be saved (both clients; daemon bug, older than the native pages).** Two causes, both checked by calling `writeSettings` on a temporary home, December 2026. `applySettingsPatch` (`workbench-server/src/infrastructure/storage-bootstrap/initialize.ts`) replaces `application.resources` with the patch instead of merging it, so a save of one limit fails validation. And the values have no place on disk: `configurationWithSettings` and `settingsFromConfiguration` (`infrastructure/configuration/home-configuration.ts`) leave `resources` out, so a patch with all four values is accepted and lost. The limits always follow the automatic recommendation or the environment. **Decided (December 2026):** both clients keep the controls, disabled, with a notice that the limits cannot be changed at the moment; the default stays automatic. Making them work means storing them in the daemon's configuration file (one optional group, no database change) and merging the patch; merging alone would turn an error into a silent loss.
+- **Hand-edited agent profiles.** The daemon does not watch configuration files, so an edited or added profile counts after a reload, a save or a restart, in both clients. **Recommendation:** keep it; validating on explicit reload keeps half-written files out.

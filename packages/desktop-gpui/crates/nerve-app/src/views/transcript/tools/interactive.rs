@@ -116,6 +116,7 @@ pub(super) fn finish(
     row: &ToolRow,
     pres: &ToolPresentation,
     id: &str,
+    conversation_id: &str,
     view: EntityId,
     cx: &mut App,
 ) -> ToolCard {
@@ -145,7 +146,7 @@ pub(super) fn finish(
             card = card.extra_actions(buttons);
         }
     }
-    if let Some(overlay) = approval::overlay(row, id, view, cx) {
+    if let Some(overlay) = approval::overlay(row, id, conversation_id, view, cx) {
         if let Some(sections) = overlay.sections {
             sheet = sections;
         }

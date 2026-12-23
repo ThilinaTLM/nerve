@@ -108,6 +108,12 @@ impl LaunchModel {
             HubEvent::WorkbenchConnected => {
                 let project = hub.read(cx).selected_project(cx).map(str::to_string);
                 this.refresh_launches(cx);
+                // Health events may have been missed for other projects too.
+                for other in this.health.keys().cloned().collect::<Vec<_>>() {
+                    if Some(&other) != project.as_ref() {
+                        this.load_health(&other, cx);
+                    }
+                }
                 this.follow(project, true, cx);
             }
             HubEvent::WorkbenchNotice { event_type, data } => {
@@ -618,14 +624,7 @@ impl LaunchModel {
         cx: &mut Context<Self>,
     ) -> Outcome {
         let workbench = self.workbench.clone();
-        let mut params = json!({
-            "projectId": issue.project_id,
-            "type": issue.kind,
-            "action": if reset { "reset" } else { "reload" },
-        });
-        if reset {
-            params["confirmed"] = true.into();
-        }
+        let params = issue.resolve_params(reset);
         self.resolving = true;
         cx.notify();
         let task = cx.spawn(async move |this, cx| {
@@ -641,6 +640,16 @@ impl LaunchModel {
             .unwrap_or(Ok(()))
         });
         self.finish("Could not update project configuration", task, cx)
+    }
+
+    /// Every known project's configuration issues, by project id.
+    pub fn configuration_issues(&self) -> Vec<&ConfigIssue> {
+        let mut projects: Vec<_> = self.health.iter().collect();
+        projects.sort_by(|a, b| a.0.cmp(b.0));
+        projects
+            .into_iter()
+            .flat_map(|(_, issues)| issues)
+            .collect()
     }
 
     /// A configuration action is in flight.

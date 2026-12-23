@@ -1,6 +1,7 @@
 //! Developer-only windows, opened by environment variables instead of the
 //! workspace.
 
+pub mod attention_preview;
 pub mod editor_preview;
 pub mod file_preview;
 pub mod fixture;

@@ -62,6 +62,11 @@ export class ProfilesStore {
     return this.agent.locked;
   }
 
+  /** The user's agent.json is not trusted: the User launch switches are locked. */
+  get userLaunchLocked(): boolean {
+    return this.agent.userLocked;
+  }
+
   rows(kind?: ProfileKind) {
     return groupProfiles({
       user: this.user?.profiles,

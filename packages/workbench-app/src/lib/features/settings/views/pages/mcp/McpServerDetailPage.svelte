@@ -201,7 +201,7 @@ function errorText(cause: unknown) {
     {#if row && layers && !layered && !pending}
       <Switch
         checked={layers.user}
-        disabled={busy}
+        disabled={busy || enablement.userLocked}
         aria-label={`Enable ${row.name}`}
         onCheckedChange={(next) =>
           void act(() => enablement.change(row, "user", next))}
@@ -222,6 +222,7 @@ function errorText(cause: unknown) {
           projectSet={layers.value.project !== undefined}
           projectOnly={row.scope === "project"}
           locked={enablement.locked}
+          userLocked={enablement.userLocked}
           inapplicable={row.shadowed}
           onChange={(layer, next) =>
             void act(() => enablement.change(row, layer, next))}
@@ -295,6 +296,7 @@ function errorText(cause: unknown) {
           <McpServerEditor
             {row}
             {target}
+            nameLocked={row.scope === "user" && enablement.userLocked}
             onSaved={(next) => void saved(next)}
           />
         {/key}

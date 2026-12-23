@@ -11,6 +11,7 @@ use gpui::{
     AnyElement, App, AppContext, ElementId, Entity, EntityId, Global, IntoElement, ParentElement,
     Styled, Window, div,
 };
+use nerve_client::contracts::{ConfigurationReviewTarget, ToolCallInteraction};
 use nerve_ui::prelude::*;
 use serde_json::Value;
 
@@ -19,7 +20,9 @@ use super::presentation::interactive::{
     ApprovalPrompt, PersistScope, approval_resolution, configuration_block,
 };
 use crate::hub::{DaemonAccess, InteractionOutcome};
+use crate::review::target::blocked_targets;
 use crate::transcript::rows::ToolRow;
+use crate::views::transcript::menu::MenuHost;
 
 /// Sends `resolution` for `tool_call_id` and hands the outcome to `done`,
 /// then re-renders `view`. The task is detached: a decision in flight
@@ -274,8 +277,61 @@ fn actions(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> Option<AnyE
     )
 }
 
+/// The items the blocked call waits for that the user can review.
+fn review_targets(
+    row: &ToolRow,
+    conversation_id: &str,
+    cx: &App,
+) -> Option<Vec<ConfigurationReviewTarget>> {
+    let Some(ToolCallInteraction::ConfigurationBlocked {
+        request,
+        resolution: None,
+        ..
+    }) = &row.interaction
+    else {
+        return None;
+    };
+    let request = serde_json::to_value(request).ok()?;
+    let hub = cx.try_global::<MenuHost>()?.hub.read(cx);
+    let project = hub
+        .summary(conversation_id, cx)
+        .map(|s| s.project_id.as_str())
+        .or_else(|| hub.selected_project(cx));
+    Some(blocked_targets(&request, project)).filter(|targets| !targets.is_empty())
+}
+
+fn review_button(
+    id: &str,
+    targets: Vec<ConfigurationReviewTarget>,
+    disabled: bool,
+    cx: &App,
+) -> ButtonLike {
+    decision_button(
+        format!("review:{id}"),
+        ("Review", "Review"),
+        IconName::ShieldCheck,
+        ButtonStyle::Solid,
+        false,
+        disabled,
+        cx,
+    )
+    .on_click(move |_, _, cx| {
+        let Some(hub) = cx.try_global::<MenuHost>().map(|h| h.hub.clone()) else {
+            return;
+        };
+        let targets = targets.clone();
+        hub.update(cx, |hub, cx| hub.open_review(targets, 0, cx));
+    })
+}
+
 /// The configuration-blocked sheet and its Retry / Cancel controls.
-fn blocked(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> Option<Overlay> {
+fn blocked(
+    row: &ToolRow,
+    id: &str,
+    conversation_id: &str,
+    view: EntityId,
+    cx: &mut App,
+) -> Option<Overlay> {
     let diagnostics = configuration_block(row)?;
     let tool_call_id = row.record_id.clone()?;
     let state = decision_state(&tool_call_id, cx);
@@ -284,13 +340,15 @@ fn blocked(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> Option<Over
         (s.busy, s.error.clone())
     };
     let needs_review = diagnostics.iter().any(|(code, _)| code == "needs-review");
+    let review = review_targets(row, conversation_id, cx);
+    let reviewable = review.is_some();
     let c = cx.theme().colors.clone();
     let mut sections = vec![
         section()
             .text_role(TextRole::Ui)
             .text_color(c.warning.fg)
             .child(if needs_review {
-                "Configuration blocked · A permission file changed outside Nerve and waits for your review. Review it in the web app, then retry or cancel this request."
+                "Configuration blocked · A permission file changed outside Nerve and waits for your review. Review it, then retry or cancel this request."
             } else {
                 "Configuration blocked · Repair the configuration, then retry or cancel this request."
             })
@@ -324,12 +382,17 @@ fn blocked(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> Option<Over
         .items_center()
         .gap_2()
         .children(error_line(error, cx))
+        .children(review.map(|targets| review_button(id, targets, disabled, cx)))
         .child(
             decision_button(
                 format!("retry:{id}"),
                 ("Retry", "Retry"),
                 IconName::RotateCcw,
-                ButtonStyle::Solid,
+                if reviewable {
+                    ButtonStyle::Outlined
+                } else {
+                    ButtonStyle::Solid
+                },
                 busy == Some(Decision::Retry),
                 disabled,
                 cx,
@@ -365,8 +428,14 @@ pub(super) struct Overlay {
 
 /// The approval or configuration-block controls of a call that waits for
 /// one, for any tool's card.
-pub(super) fn overlay(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> Option<Overlay> {
-    if let Some(overlay) = blocked(row, id, view, cx) {
+pub(super) fn overlay(
+    row: &ToolRow,
+    id: &str,
+    conversation_id: &str,
+    view: EntityId,
+    cx: &mut App,
+) -> Option<Overlay> {
+    if let Some(overlay) = blocked(row, id, conversation_id, view, cx) {
         return Some(overlay);
     }
     match actions(row, id, view, cx) {

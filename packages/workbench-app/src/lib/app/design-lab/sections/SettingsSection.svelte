@@ -72,14 +72,13 @@ import { defaultColorTheme } from "@nervekit/contracts/settings";
 import GalleryGroup from "../GalleryGroup.svelte";
 import GallerySpecimen from "../GallerySpecimen.svelte";
 
-const saveStatuses = ["idle", "dirty", "saving", "saved", "error"] as const;
-const saveText: Record<(typeof saveStatuses)[number], string> = {
-  idle: "No changes",
-  dirty: "Unsaved changes",
-  saving: "Saving…",
-  saved: "Auto save enabled",
-  error: "Could not save settings",
-};
+const saveNotices = [
+  { tone: "destructive", text: "Could not save settings" },
+  {
+    tone: "warning",
+    text: "Restart the daemon to apply server binding changes.",
+  },
+] as const;
 
 const longText =
   "/home/someone/Projects/a-monorepo-with-a-very-long-name/packages/workbench-app/src/lib/presentation/settings";
@@ -332,7 +331,7 @@ const samplePack: PackState = {
       <div class="h-160 w-250 max-w-full overflow-hidden rounded-md border">
         <SettingsShell {pages} {groups} bind:activePageId bind:activeSectionId>
           {#snippet sidebarFooter()}
-            <SettingsSidebarStatus status="saved" text={saveText.saved} />
+            <SettingsSidebarStatus {...saveNotices[1]} />
           {/snippet}
           {#snippet children(page)}
             {#if page.id === "workbench"}
@@ -767,12 +766,12 @@ const samplePack: PackState = {
       usage="1 file · shell"
       surface="panel"
       layout="stack"
-      description="Save-state footer used in the settings sidebar (13.5rem wide)."
+      description="Sidebar footer for a failed save or a needed restart (13.5rem wide)."
     >
-      <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-5">
-        {#each saveStatuses as status (status)}
+      <div class="grid gap-3 md:grid-cols-2">
+        {#each saveNotices as notice (notice.tone)}
           <div class="w-54 max-w-full">
-            <SettingsSidebarStatus {status} text={saveText[status]} />
+            <SettingsSidebarStatus {...notice} />
           </div>
         {/each}
       </div>

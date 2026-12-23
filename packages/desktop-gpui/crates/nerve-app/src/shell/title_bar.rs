@@ -23,8 +23,12 @@ use nerve_ui::style::TITLE_BAR_HEIGHT;
 use nerve_ui::window_frame::FrameGeometry;
 
 use super::workspace::{MenuKind, Workspace};
+use crate::actions::hint;
+use crate::actions::{NewConversationFromProject, OpenFolder};
 use crate::activity::Indicator;
 use crate::projects::{ProjectItem, project_key, quick_items, tilde_path};
+use crate::settings_target::SettingsTarget;
+use crate::tabs::TabKey;
 use crate::views::launchpad::ProjectAvatar;
 
 /// The prefix of the picker row that opens a typed path.
@@ -104,13 +108,15 @@ impl Workspace {
                 .width(rems(22.))
                 .max_list_height(rems(24.))
                 .empty_text("No projects match your search.")
-                .footer(move |_, _| {
+                .footer(move |_, cx| {
                     let this = this.clone();
+                    let open_key = hint(&OpenFolder, cx);
                     h_flex()
                         .child(
                             Button::new("projects-open-folder", "Open folder")
                                 .icon(IconName::FolderOpen)
                                 .size(ControlSize::Small)
+                                .tooltip("Open folder", open_key.clone())
                                 .on_click(move |_, _, cx| {
                                     let _ = this.update(cx, |w, cx| w.prompt_open_folder(cx));
                                 }),
@@ -291,6 +297,7 @@ impl Workspace {
             Popover::new(
                 "projects-popover",
                 IconButton::new("projects-button", IconName::LayoutGrid, "Switch project")
+                    .tooltip(hint(&NewConversationFromProject, cx))
                     .selected(self.projects_open)
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.toggle_projects(window, cx)
@@ -386,6 +393,18 @@ impl Workspace {
                 )
             })
             .child(self.notifications.clone())
+            .child(
+                IconButton::new("settings-button", IconName::Settings, "Settings")
+                    .selected(matches!(
+                        self.hub.read(cx).tabs(cx).active(),
+                        Some(TabKey::Settings(_))
+                    ))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.hub.update(cx, |hub, cx| {
+                            hub.open_settings(SettingsTarget::page(""), cx)
+                        })
+                    })),
+            )
             .when_some(trailing, |el, controls| el.child(divider()).child(controls))
             .into_any_element()
     }
@@ -606,10 +625,11 @@ fn linux_controls(
                             .group_hover(group, move |s| s.text_color(on_fill)),
                     ),
             )
-            .on_click(move |_, window, _| match button {
+            .on_click(move |_, window, cx| match button {
                 WindowButton::Minimize => window.minimize_window(),
                 WindowButton::Maximize => window.zoom_window(),
-                WindowButton::Close => window.remove_window(),
+                // Not `remove_window`, which skips the close guards.
+                WindowButton::Close => crate::shell::workspace::request_quit(cx),
             })
     };
     Some(

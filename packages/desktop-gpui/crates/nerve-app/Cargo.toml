@@ -27,6 +27,8 @@ gpui.workspace = true
 gpui_platform.workspace = true
 anyhow.workspace = true
 futures.workspace = true
+# Ordered maps for daemon objects whose key order is shown.
+indexmap = { version = "2", features = ["serde"] }
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -93,6 +95,12 @@ rodio = { version = "=0.23.0", default-features = false, features = [
 ] }
 # Random relay paths.
 getrandom = "0.3"
+qrcode = { version = "0.14", default-features = false }
+
+# System notifications that can be replaced and withdrawn (GPUI's own Linux
+# call cannot), over D-Bus; the version GPUI already builds.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+zbus = { version = "6.6", default-features = false, features = ["default-rt"] }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

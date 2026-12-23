@@ -303,7 +303,10 @@ pub(crate) fn stop_button(
         div()
             .id("composer-stop-tip")
             .flex_none()
-            .tooltip(Tooltip::text(label))
+            .tooltip(Tooltip::with_shortcut(
+                label,
+                crate::actions::hint(&crate::actions::StopRun, cx),
+            ))
             .child(
                 ButtonLike::new("composer-stop", label)
                     .style(ButtonStyle::Destructive)

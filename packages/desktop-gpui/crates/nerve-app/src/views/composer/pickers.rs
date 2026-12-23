@@ -3,16 +3,16 @@
 //! [`ComposerState`] for the current target; changes go back through it.
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
-    Subscription, WeakEntity, Window, div, prelude::FluentBuilder, rems,
+    AnyElement, AppContext, Context, Entity, IntoElement, SharedString, Subscription, WeakEntity,
+    Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_ui::prelude::*;
 
 use super::{Composer, Panel};
-use crate::composer::settings::{
-    ModelRef, ThinkingLevel, escape, provider_display_name, skill_kind,
-};
+use crate::actions::{CycleModel, CyclePermissions, CycleProfile};
+use crate::composer::settings::{ModelRef, ThinkingLevel, escape, skill_kind};
 use crate::composer::state::{AgentView, ComposerState, Target};
+use crate::views::model_picker::{model_name, model_of, model_sections, reasoning_footer};
 
 pub(super) struct Pickers {
     profile: Entity<Picker>,
@@ -47,7 +47,7 @@ impl Pickers {
                     .width(rems(20.))
                     .max_list_height(rems(20.))
                     .empty_text("No models are configured")
-                    .footer(move |_, cx| reasoning_footer(&footer_composer, cx))
+                    .footer(move |_, cx| composer_reasoning(&footer_composer, cx))
             }),
             permission: cx.new(|cx| {
                 let composer = composer.clone();
@@ -158,7 +158,7 @@ fn reset_action(
 }
 
 /// The reasoning-level control under the model list, for the selected model.
-fn reasoning_footer(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyElement {
+fn composer_reasoning(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyElement {
     let Some(this) = composer.upgrade() else {
         return div().into_any_element();
     };
@@ -190,49 +190,21 @@ fn reasoning_footer(composer: &WeakEntity<Composer>, cx: &mut gpui::App) -> AnyE
     if levels.len() <= 1 {
         return div().into_any_element();
     }
-    let locked = view.resolution.locked_by("/reasoningLevel");
-    let current = view.resolution.reasoning();
     let weak = composer.clone();
-    v_flex()
-        .gap_1()
-        .px_0p5()
-        .pb_0p5()
-        .child(
-            h_flex()
-                .gap_1()
-                .px_1p5()
-                .when(locked.is_some(), |el| {
-                    el.child(Icon::new(IconName::Lock).size(IconSize::XSmall))
-                })
-                .child(
-                    Label::new(match &locked {
-                        Some(profile) => format!("Reasoning · {model_label} · locked by {profile}"),
-                        None => format!("Reasoning · {model_label}"),
-                    })
-                    .color(TextColor::Muted)
-                    .truncate(),
-                ),
-        )
-        .child(
-            SegmentedControl::new("reasoning-level", "Reasoning level")
-                .chips()
-                .size(ControlSize::Small)
-                .options(levels.iter().map(|level| {
-                    SegmentOption::new(level.key(), level.label()).disabled(locked.is_some())
-                }))
-                .selected(Some(current.key()))
-                .on_select(move |id, _, cx| {
-                    let Some(level) = ThinkingLevel::from_key(id) else {
-                        return;
-                    };
-                    let target = target.clone();
-                    let _ = weak.update(cx, |this, cx| {
-                        this.state
-                            .update(cx, |s, cx| s.set_reasoning(&target, level, cx))
-                    });
-                }),
-        )
-        .into_any_element()
+    reasoning_footer(
+        &levels,
+        view.resolution.reasoning(),
+        &model_label,
+        view.resolution.locked_by("/reasoningLevel").as_deref(),
+        move |level, _, cx| {
+            let target = target.clone();
+            let _ = weak.update(cx, |this, cx| {
+                this.state
+                    .update(cx, |s, cx| s.set_reasoning(&target, level, cx))
+            });
+        },
+    )
+    .into_any_element()
 }
 
 /// The web composer's glyphs (`composer-icons.ts`).
@@ -253,27 +225,6 @@ pub(super) fn permission_icon(id: &str) -> IconName {
         "planning" => IconName::ShieldEllipsis,
         _ => IconName::ShieldCog,
     }
-}
-
-/// A model's display name: the provider is the section title, so `label`
-/// (which repeats it) is the fallback.
-fn model_name(m: &nerve_client::contracts::ModelInfo) -> String {
-    if m.name.is_empty() {
-        m.label.clone()
-    } else {
-        m.name.clone()
-    }
-}
-
-/// A context window as the web shows it: `1M`, `200K`.
-pub(super) fn compact_tokens(tokens: u64) -> String {
-    let (value, unit) = match tokens {
-        t if t >= 1_000_000 => (t as f64 / 1_000_000.0, "M"),
-        t if t >= 1_000 => (t as f64 / 1_000.0, "K"),
-        t => return t.to_string(),
-    };
-    let text = format!("{value:.1}");
-    format!("{}{unit}", text.trim_end_matches(".0"))
 }
 
 /// Profile groups (`composer-profile-items.ts`).
@@ -312,6 +263,25 @@ fn sections(items: Vec<(&'static str, PickerItem)>) -> Vec<PickerSection> {
         .collect()
 }
 
+/// A composer setting a shortcut steps through.
+#[derive(Clone, Copy, Debug)]
+pub enum CycleValue {
+    Profile,
+    Model,
+    Permissions,
+    Reasoning,
+}
+
+/// The value after the current one, wrapping (the first when none is
+/// current); `None` when there is no other to go to.
+fn next_after<T: Clone>(values: &[T], current: impl Fn(&T) -> bool) -> Option<T> {
+    let next = values
+        .iter()
+        .position(&current)
+        .map_or(0, |at| (at + 1) % values.len());
+    values.get(next).filter(|v| !current(v)).cloned()
+}
+
 impl Composer {
     fn agent_view(&self, cx: &gpui::App) -> Option<AgentView> {
         self.state.read(cx).view(self.target.as_ref()?).cloned()
@@ -342,6 +312,19 @@ impl Composer {
         let Some(picker) = self.pickers.get(panel).cloned() else {
             return;
         };
+        let (list, switch) = self.picker_rows(panel, cx);
+        picker.update(cx, |p, cx| {
+            p.set_sections(list, cx);
+            p.set_switch(switch, cx);
+        });
+    }
+
+    /// What a picker lists, and its switch.
+    fn picker_rows(
+        &self,
+        panel: Panel,
+        cx: &gpui::App,
+    ) -> (Vec<PickerSection>, Option<PickerSwitch>) {
         let project = self.project_id(cx).unwrap_or_default();
         let view = self.agent_view(cx).unwrap_or_default();
         let state = self.state.read(cx);
@@ -371,41 +354,11 @@ impl Composer {
                     .collect();
                 sections(items)
             }
-            Panel::Model => {
-                let current = view.resolution.model();
-                let locked = view.resolution.locked_by("/model");
-                let mut providers: Vec<(String, Vec<PickerItem>)> = Vec::new();
-                for m in state.models(Some(&project)) {
-                    let key = format!("{}/{}", m.provider, m.model_id);
-                    let checked = current
-                        .as_ref()
-                        .is_some_and(|c| c.provider == m.provider && c.model_id == m.model_id);
-                    let images = m.input.iter().any(|i| i.to_string() == "image");
-                    let item = PickerItem::new(key, model_name(m))
-                        .icon(provider_icon(&m.provider, &m.model_id))
-                        .keyword(m.model_id.clone())
-                        .trailing(compact_tokens(m.context_window))
-                        .badges(vec![
-                            images.then_some((IconName::Image, TextColor::Status(Tone::Info))),
-                            m.reasoning.then_some((IconName::Brain, TextColor::Accent)),
-                        ])
-                        .checked(checked)
-                        .disabled(locked.as_ref().map(|p| format!("Locked by {p}")));
-                    match providers.iter_mut().find(|(p, _)| *p == m.provider) {
-                        Some((_, list)) => list.push(item),
-                        None => providers.push((m.provider.clone(), vec![item])),
-                    }
-                }
-                let mut providers: Vec<_> = providers
-                    .into_iter()
-                    .map(|(provider, items)| (provider_display_name(&provider), items))
-                    .collect();
-                providers.sort_by(|a, b| a.0.cmp(&b.0));
-                providers
-                    .into_iter()
-                    .map(|(provider, items)| PickerSection::new(Some(provider), items))
-                    .collect()
-            }
+            Panel::Model => model_sections(
+                &state.models(Some(&project)),
+                view.resolution.model().as_ref(),
+                view.resolution.locked_by("/model").as_deref(),
+            ),
             Panel::Permission => {
                 let current = view.resolution.permission();
                 let locked = view.resolution.locked_by("/permissionRuleSetId");
@@ -498,10 +451,51 @@ impl Composer {
             }
             _ => Vec::new(),
         };
-        picker.update(cx, |p, cx| {
-            p.set_sections(list, cx);
-            p.set_switch(switch, cx);
-        });
+        (list, switch)
+    }
+
+    /// Selects the next value after the current one, as picking it would.
+    /// False when there is nothing to change: the pickers are off, the value
+    /// is locked by the profile or there is one choice.
+    pub fn cycle(&mut self, value: CycleValue, cx: &mut Context<Self>) -> bool {
+        let (Some(target), Some(view)) = (self.target.clone(), self.agent_view(cx)) else {
+            return false;
+        };
+        if !self.can_edit(cx) {
+            return false;
+        }
+        let panel = match value {
+            CycleValue::Profile => Panel::Profile,
+            CycleValue::Model => Panel::Model,
+            CycleValue::Permissions => Panel::Permission,
+            CycleValue::Reasoning => {
+                let r = &view.resolution;
+                let levels = r
+                    .model()
+                    .map(|m| self.state.read(cx).supported_levels(&m))
+                    .unwrap_or_default();
+                if r.locked_by("/reasoningLevel").is_some() {
+                    return false;
+                }
+                let Some(level) = next_after(&levels, |l| *l == r.reasoning()) else {
+                    return false;
+                };
+                self.state
+                    .update(cx, |s, cx| s.set_reasoning(&target, level, cx));
+                return true;
+            }
+        };
+        let mut choices: Vec<(SharedString, bool)> = Vec::new();
+        for item in self.picker_rows(panel, cx).0.iter().flat_map(|s| &s.items) {
+            if !item.disabled && !choices.iter().any(|(id, _)| *id == item.id) {
+                choices.push((item.id.clone(), item.checked));
+            }
+        }
+        let Some((id, _)) = next_after(&choices, |(_, checked)| *checked) else {
+            return false;
+        };
+        self.confirm(panel, &target, &id, cx);
+        true
     }
 
     fn on_picker_event(
@@ -552,15 +546,11 @@ impl Composer {
         self.state.update(cx, |s, cx| match panel {
             Panel::Profile => s.set_profile(target, id, cx),
             Panel::Model => {
-                if let Some((provider, model_id)) = id.split_once('/') {
+                if let Some(model) = model_of(id) {
                     let level = s
                         .view(target)
                         .map(|v| v.resolution.reasoning())
                         .unwrap_or(ThinkingLevel::Off);
-                    let model = ModelRef {
-                        provider: provider.to_string(),
-                        model_id: model_id.to_string(),
-                    };
                     s.set_model(target, model, level, cx);
                 }
             }
@@ -667,13 +657,18 @@ impl Composer {
             .on_dismiss(this.dismiss_handler(cx))
             .into_any_element()
         };
+        let hint = |action: &dyn gpui::Action, cx: &gpui::App| crate::actions::hint(action, cx);
+        let profile_key = hint(&CycleProfile, cx);
+        let model_key = hint(&CycleModel, cx);
+        let permission_key = hint(&CyclePermissions, cx);
         if !profile_name.is_empty() {
             out.push(popover(
                 self,
                 Panel::Profile,
                 PickerTrigger::new("composer-profile", "Agent profile")
                     .icon(profile_icon(&profile_name))
-                    .label(profile_label),
+                    .label(profile_label)
+                    .tooltip("Agent profile", profile_key),
                 cx,
             ));
         }
@@ -683,7 +678,8 @@ impl Composer {
             .unwrap_or(IconName::Boxes);
         let mut model_trigger = PickerTrigger::new("composer-model", "Model")
             .icon(model_icon)
-            .label(model_label);
+            .label(model_label)
+            .tooltip("Model", model_key);
         if let Some(suffix) = suffix {
             model_trigger = model_trigger.suffix(suffix);
         }
@@ -700,7 +696,8 @@ impl Composer {
             Panel::Permission,
             PickerTrigger::new("composer-permission", "Permissions")
                 .icon(permission_icon(&permission))
-                .label(permission_label),
+                .label(permission_label)
+                .tooltip("Permissions", permission_key),
             cx,
         ));
         out.push(popover(

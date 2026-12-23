@@ -1877,6 +1877,7 @@ PageItem
   switchLabel?: string | undefined
   title: string
   tourId?: string | undefined
+  wrapTitle?: boolean | undefined
 PageEmptyState
   actions?: Snippet<[]> | undefined
   class?: string | undefined

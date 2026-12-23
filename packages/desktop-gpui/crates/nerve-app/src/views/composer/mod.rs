@@ -10,6 +10,7 @@ mod island;
 mod pickers;
 
 pub use self::edit::EditTarget;
+pub use self::pickers::CycleValue;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -288,7 +289,8 @@ impl Composer {
                 | TabKey::File(_)
                 | TabKey::Compare(_)
                 | TabKey::PullRequest(_)
-                | TabKey::RequestPreview(_),
+                | TabKey::RequestPreview(_)
+                | TabKey::Settings(_),
             )
             | None => None,
         };
@@ -529,6 +531,18 @@ impl Composer {
     }
 
     /// Replaces the composer text (e.g. "Edit" on a queued prompt).
+    /// The stop shortcut: the Stop button, when that is enabled.
+    pub fn stop_shortcut(&mut self, cx: &mut Context<Self>) {
+        let stopping = self
+            .conversation_id()
+            .and_then(|id| self.hub.read(cx).conversation(id, cx))
+            .is_some_and(|c| c.read(cx).stopping);
+        if self.conversation_id().is_some() && self.hub.read(cx).has_stoppable_work(cx) && !stopping
+        {
+            self.stop(cx);
+        }
+    }
+
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.editor
             .update(cx, |editor, cx| editor.set_text(text, cx));
@@ -813,6 +827,7 @@ impl Render for Composer {
         // transcript's end padding this is the space below the last row.
         v_flex()
             .id("composer")
+            .key_context("Composer")
             .w_full()
             .flex_none()
             .px(CONTENT_INSET)
@@ -888,6 +903,21 @@ impl ComposerHost {
     pub fn state(cx: &App) -> Option<Entity<ComposerState>> {
         let host = cx.try_global::<ComposerHost>()?;
         host.0.upgrade().map(|c| c.read(cx).state.clone())
+    }
+
+    /// Adds `text` to the active composer unless it already holds it.
+    pub fn append_once(text: &str, window: &mut Window, cx: &mut App) {
+        let Some(composer) = cx
+            .try_global::<ComposerHost>()
+            .and_then(|host| host.0.upgrade())
+        else {
+            return;
+        };
+        composer.update(cx, |composer, cx| {
+            if !composer.editor.read(cx).text(cx).contains(text) {
+                composer.append_text(text, window, cx);
+            }
+        });
     }
 
     /// Mentions `path` in the active composer and focuses it. `false` when

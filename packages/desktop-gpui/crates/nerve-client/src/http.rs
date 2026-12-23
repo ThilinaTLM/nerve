@@ -174,6 +174,152 @@ pub fn upload_project_files(
         .collect())
 }
 
+const AUTH_TIMEOUT: Duration = Duration::from_secs(60);
+
+enum AuthRequest<'a> {
+    Get,
+    Post(&'a serde_json::Value),
+    Put(&'a serde_json::Value),
+    Patch(&'a serde_json::Value),
+    Delete,
+}
+
+/// One authenticated JSON request to an `/api` credential route.
+fn auth_json(target: &DaemonTarget, path: &str, request: AuthRequest) -> Result<String> {
+    let token = target.read_token()?;
+    let (url, bearer) = (url(target, path)?, format!("Bearer {token}"));
+    let agent = agent(AUTH_TIMEOUT);
+    let json = "application/json";
+    let mut response = match request {
+        AuthRequest::Get => agent.get(url).header("authorization", bearer).call(),
+        AuthRequest::Delete => agent.delete(url).header("authorization", bearer).call(),
+        AuthRequest::Post(body) => agent
+            .post(url)
+            .header("authorization", bearer)
+            .header("content-type", json)
+            .send(body.to_string()),
+        AuthRequest::Put(body) => agent
+            .put(url)
+            .header("authorization", bearer)
+            .header("content-type", json)
+            .send(body.to_string()),
+        AuthRequest::Patch(body) => agent
+            .patch(url)
+            .header("authorization", bearer)
+            .header("content-type", json)
+            .send(body.to_string()),
+    }
+    .context("contacting the daemon")?;
+    let status = response.status();
+    let text = response.body_mut().read_to_string()?;
+    if !status.is_success() {
+        return Err(HttpError::from_response(status.as_u16(), &text, "request failed").into());
+    }
+    Ok(text)
+}
+
+/// One request to an `/api/access` route (devices, pairing codes, passkeys,
+/// the access log). `verb` is `GET`, `POST`, `PATCH` or `DELETE`; a refusal
+/// is an [`HttpError`] with the route's error code.
+pub fn access_request(
+    target: &DaemonTarget,
+    verb: &str,
+    path: &str,
+    body: &serde_json::Value,
+) -> Result<serde_json::Value> {
+    let request = match verb {
+        "GET" => AuthRequest::Get,
+        "POST" => AuthRequest::Post(body),
+        "PATCH" => AuthRequest::Patch(body),
+        "DELETE" => AuthRequest::Delete,
+        _ => anyhow::bail!("unsupported access request"),
+    };
+    let text = auth_json(target, &format!("/access{path}"), request)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+/// The address this computer reaches the daemon at.
+pub fn daemon_origin(target: &DaemonTarget) -> Result<String> {
+    Ok(format!(
+        "http://127.0.0.1:{}",
+        target.read_daemon_file()?.port
+    ))
+}
+
+/// The key account secrets are encrypted with; new for each daemon process.
+pub fn get_credential_key(target: &DaemonTarget) -> Result<nerve_contracts::CredentialKey> {
+    let text = auth_json(target, "/auth/credential-key", AuthRequest::Get)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn flow(text: &str) -> Result<serde_json::Value> {
+    let mut reply: serde_json::Value = serde_json::from_str(text)?;
+    Ok(reply["flow"].take())
+}
+
+/// The state of one sign-in flow, as `OAuthFlowInfo`.
+pub fn get_sign_in_flow(target: &DaemonTarget, flow_id: &str) -> Result<serde_json::Value> {
+    flow(&auth_json(
+        target,
+        &format!("/auth/oauth/flows/{flow_id}"),
+        AuthRequest::Get,
+    )?)
+}
+
+/// Answers what a sign-in flow asks. The answer may be a secret: it is sent
+/// and not kept.
+pub fn respond_sign_in_flow(
+    target: &DaemonTarget,
+    flow_id: &str,
+    response: &serde_json::Value,
+) -> Result<serde_json::Value> {
+    flow(&auth_json(
+        target,
+        &format!("/auth/oauth/flows/{flow_id}/respond"),
+        AuthRequest::Post(response),
+    )?)
+}
+
+pub fn cancel_sign_in_flow(target: &DaemonTarget, flow_id: &str) -> Result<serde_json::Value> {
+    flow(&auth_json(
+        target,
+        &format!("/auth/oauth/flows/{flow_id}/cancel"),
+        AuthRequest::Post(&json!({})),
+    )?)
+}
+
+/// Starts a model provider's subscription sign-in; returns the flow.
+pub fn start_provider_sign_in(target: &DaemonTarget, provider: &str) -> Result<serde_json::Value> {
+    flow(&auth_json(
+        target,
+        "/auth/oauth/flows",
+        AuthRequest::Post(&json!({ "provider": provider })),
+    )?)
+}
+
+/// Stores a provider's API key, already encrypted for this daemon.
+pub fn set_provider_api_key(
+    target: &DaemonTarget,
+    provider: &str,
+    envelope: &serde_json::Value,
+) -> Result<()> {
+    let body = json!({ "provider": provider, "encryptedApiKey": envelope });
+    auth_json(target, "/provider-keys", AuthRequest::Put(&body)).map(drop)
+}
+
+/// Forgets a provider's stored key or subscription sign-in.
+pub fn delete_provider_credential(target: &DaemonTarget, provider: &str) -> Result<()> {
+    let provider: String = provider
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            b => format!("%{b:02X}"),
+        })
+        .collect();
+    let path = format!("/auth/providers/{provider}");
+    auth_json(target, &path, AuthRequest::Delete).map(drop)
+}
+
 const ASSET_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Fetches a stored asset (`GET /api/assets/{id}`, as the web app does for
@@ -321,6 +467,48 @@ pub fn retry_lifecycle(target: &DaemonTarget) -> Result<()> {
         return Err(HttpError::from_response(status.as_u16(), &text, "retry failed").into());
     }
     Ok(())
+}
+
+/// The settings files that are invalid (`GET /api/settings/health`).
+pub fn get_settings_health(target: &DaemonTarget) -> Result<nerve_contracts::SettingsHealth> {
+    let token = target.read_token()?;
+    let response = agent(STATUS_TIMEOUT)
+        .get(url(target, "/settings/health")?)
+        .header("authorization", format!("Bearer {token}"))
+        .call()
+        .context("fetching settings health")?;
+    settings_health(response)
+}
+
+/// Reloads an invalid settings file, or resets it to defaults
+/// (`POST /api/settings/health/resolve`); returns what is still invalid.
+pub fn resolve_settings_health(
+    target: &DaemonTarget,
+    id: &str,
+    reset: bool,
+) -> Result<nerve_contracts::SettingsHealth> {
+    let token = target.read_token()?;
+    let body = serde_json::json!({ "id": id, "action": if reset { "reset" } else { "reload" } });
+    let response = agent(STATUS_TIMEOUT)
+        .post(url(target, "/settings/health/resolve")?)
+        .header("authorization", format!("Bearer {token}"))
+        .content_type("application/json")
+        .send(body.to_string().as_bytes())
+        .context("repairing settings")?;
+    settings_health(response)
+}
+
+fn settings_health(
+    mut response: ureq::http::Response<ureq::Body>,
+) -> Result<nerve_contracts::SettingsHealth> {
+    let status = response.status();
+    let text = response.body_mut().read_to_string()?;
+    if !status.is_success() {
+        return Err(
+            HttpError::from_response(status.as_u16(), &text, "settings health failed").into(),
+        );
+    }
+    Ok(serde_json::from_str(&text)?)
 }
 
 // ---------- project files ----------

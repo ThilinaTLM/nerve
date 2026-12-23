@@ -464,7 +464,7 @@ async function remove() {
       <Button
         size="sm"
         variant="outline"
-        disabled={launchOverride.editor.saving}
+        disabled={launchOverride.editor.saving || !!launchOverride.editor.held}
         onclick={() =>
           swallow(() => store.clearLaunchModel(row, launchOverride.editor))}
         >Use profile model</Button
@@ -485,6 +485,7 @@ async function remove() {
       projectOnly={row.origin === "project"}
       pending={untrusted}
       locked={store.launchLocked}
+      userLocked={store.userLaunchLocked}
       onChange={(layer, next) =>
         swallow(() => store.setLaunch(row, layer, next))}
     />

@@ -35,6 +35,7 @@ import {
   resolveSettingsTarget,
   settingsScopeForPage,
 } from "$lib/features/settings/registry/settings-pages";
+import { mergeSettingsPatch } from "./settings-patch";
 import { workspaceState } from "$lib/application/workspace/workspace-state.svelte";
 export type SettingsSaveOptions = {
   immediate?: boolean;
@@ -44,6 +45,16 @@ let pendingSettingsPatch: UpdateSettingsRequest | undefined;
 const settingsSave = createDebouncedTask(() => void flushSettingsSave(), 600);
 let saveInFlight = false;
 let savedServerSettingsSinceLoad = false;
+
+/**
+ * Saving is automatic, so `settingsMessage` holds only what the user has to
+ * act on: a failed save, or this restart.
+ */
+function restartNotice(): string | undefined {
+  return savedServerSettingsSinceLoad
+    ? "Restart the daemon to apply server binding changes."
+    : undefined;
+}
 let skillsRequestId = 0;
 let coreSettingsLoadInFlight: Promise<void> | undefined;
 let settingsLoadInFlight: Promise<void> | undefined;
@@ -201,76 +212,6 @@ export function loadSettingsPanel(): Promise<void> {
   return settingsLoadInFlight;
 }
 
-/** Merges preserved settings patches without losing concurrent nested changes. */
-function mergeSettingsPatch(
-  base: UpdateSettingsRequest | undefined,
-  patch: UpdateSettingsRequest,
-): UpdateSettingsRequest {
-  const next: UpdateSettingsRequest = { ...(base ?? {}), ...patch };
-  if (base?.application || patch.application) {
-    next.application = {
-      ...(base?.application ?? {}),
-      ...(patch.application ?? {}),
-      ...(base?.application?.network || patch.application?.network
-        ? {
-            network: {
-              ...(base?.application?.network ?? {}),
-              ...(patch.application?.network ?? {}),
-            },
-          }
-        : {}),
-      ...(base?.application?.diagnostics || patch.application?.diagnostics
-        ? {
-            diagnostics: {
-              ...(base?.application?.diagnostics ?? {}),
-              ...(patch.application?.diagnostics ?? {}),
-            },
-          }
-        : {}),
-      ...(base?.application?.daemon || patch.application?.daemon
-        ? {
-            daemon: {
-              ...(base?.application?.daemon ?? {}),
-              ...(patch.application?.daemon ?? {}),
-            },
-          }
-        : {}),
-      ...(base?.application?.electron || patch.application?.electron
-        ? {
-            electron: {
-              ...(base?.application?.electron ?? {}),
-              ...(patch.application?.electron ?? {}),
-            },
-          }
-        : {}),
-    };
-  }
-  if (base?.ui || patch.ui) {
-    next.ui = { ...(base?.ui ?? {}), ...(patch.ui ?? {}) };
-  }
-  if (base?.speech || patch.speech) {
-    next.speech = { ...(base?.speech ?? {}), ...(patch.speech ?? {}) };
-  }
-  if (base?.desktop || patch.desktop) {
-    next.desktop = { ...(base?.desktop ?? {}), ...(patch.desktop ?? {}) };
-  }
-  if (base?.notifications || patch.notifications) {
-    next.notifications = {
-      ...(base?.notifications ?? {}),
-      ...(patch.notifications ?? {}),
-      ...(base?.notifications?.events || patch.notifications?.events
-        ? {
-            events: {
-              ...(base?.notifications?.events ?? {}),
-              ...(patch.notifications?.events ?? {}),
-            },
-          }
-        : {}),
-    };
-  }
-  return next;
-}
-
 function patchTouchesServer(patch: UpdateSettingsRequest | undefined): boolean {
   return Boolean(
     patch?.application && Object.keys(patch.application).length > 0,
@@ -287,7 +228,7 @@ export function queueSettingsSave(
 ) {
   pendingSettingsPatch = mergeSettingsPatch(pendingSettingsPatch, patch);
   settingsState.settingsSaveStatus = "dirty";
-  settingsState.settingsMessage = "Unsaved changes";
+  settingsState.settingsMessage = restartNotice();
   if (options.immediate) void flushSettingsSave();
   else settingsSave.schedule();
 }
@@ -300,7 +241,7 @@ export async function flushSettingsSave() {
   pendingSettingsPatch = undefined;
   saveInFlight = true;
   settingsState.settingsSaveStatus = "saving";
-  settingsState.settingsMessage = "Saving…";
+  settingsState.settingsMessage = restartNotice();
 
   try {
     const saved = await updateSettings(patch);
@@ -308,9 +249,7 @@ export async function flushSettingsSave() {
     if (!pendingSettingsPatch) {
       settingsState.settingsDraft = saved;
       settingsState.settingsSaveStatus = "saved";
-      settingsState.settingsMessage = savedServerSettingsSinceLoad
-        ? "Saved — restart the daemon to apply server binding changes."
-        : "Saved";
+      settingsState.settingsMessage = restartNotice();
     }
   } catch (caught) {
     const message = caught instanceof Error ? caught.message : String(caught);
@@ -333,14 +272,14 @@ export async function saveApplicationConfiguration(
   patch: UpdateApplicationConfigurationRequest,
 ): Promise<void> {
   settingsState.settingsSaveStatus = "saving";
-  settingsState.settingsMessage = "Saving…";
+  settingsState.settingsMessage = restartNotice();
   try {
     const snapshot = await updateApplicationConfiguration(patch);
     settingsState.applicationConfiguration = snapshot;
     const settings = await getSettings();
     settingsState.settingsDraft = settings;
     settingsState.settingsSaveStatus = "saved";
-    settingsState.settingsMessage = "Saved";
+    settingsState.settingsMessage = restartNotice();
   } catch (caught) {
     const message = caught instanceof Error ? caught.message : String(caught);
     settingsState.settingsSaveStatus = "error";
@@ -352,13 +291,12 @@ export async function saveApplicationConfiguration(
 export async function restartOwnedDaemon(): Promise<void> {
   if (settingsState.daemonRestarting) return;
   settingsState.daemonRestarting = true;
-  settingsState.settingsMessage = "Restarting daemon…";
   try {
     const restarted = await restartDesktopDaemon();
     if (!restarted) throw new Error("Daemon restart is not available here.");
     await loadCoreSettings();
     settingsState.settingsSaveStatus = "saved";
-    settingsState.settingsMessage = "Daemon restarted";
+    settingsState.settingsMessage = restartNotice();
   } catch (caught) {
     const message = caught instanceof Error ? caught.message : String(caught);
     settingsState.settingsSaveStatus = "error";

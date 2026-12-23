@@ -28,6 +28,7 @@ type Props = {
   projectSet?: boolean;
   projectOnly?: boolean;
   locked?: boolean;
+  userLocked?: boolean;
   /** Waiting for review: no switches until approved. */
   pending?: boolean;
   /** The project layer does not apply here (another item replaces it). */
@@ -45,6 +46,7 @@ let {
   projectSet = false,
   projectOnly = false,
   locked = false,
+  userLocked = false,
   pending = false,
   inapplicable = false,
   onChange,
@@ -68,6 +70,7 @@ let {
           {projectName}
           {projectOnly}
           {locked}
+          {userLocked}
           {pending}
           {inapplicable}
           {onChange}

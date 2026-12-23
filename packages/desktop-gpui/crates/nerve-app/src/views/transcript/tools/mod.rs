@@ -382,7 +382,17 @@ fn render_card(
         sheet.push(card::error_section(error.clone(), cx));
     }
     // Sheet and footer chips; interactive views and pending decisions.
-    card = interactive::finish(card, sheet, custom, row, pres, id, view, cx);
+    card = interactive::finish(
+        card,
+        sheet,
+        custom,
+        row,
+        pres,
+        id,
+        &ctx.conversation_id,
+        view,
+        cx,
+    );
     if pres.can_view_details {
         let row = row.clone();
         let pres = pres.clone();

@@ -28,6 +28,7 @@ type Props = {
   projectSet: boolean;
   /** The project's settings file is not trusted. */
   locked?: boolean;
+  userLocked?: boolean;
   onChange: (layer: SettingsLayer, next: boolean) => void;
   /** Opens the server's page. */
   onOpen: () => void;
@@ -42,6 +43,7 @@ let {
   project,
   projectSet,
   locked = false,
+  userLocked = false,
   onChange,
   onOpen,
   onReview,
@@ -93,6 +95,7 @@ const summary = $derived(
       {pending}
       inapplicable={row.shadowed}
       {locked}
+      {userLocked}
       {onChange}
     />
   {/snippet}

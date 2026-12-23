@@ -16,6 +16,8 @@ Entry of a `PageList` (an integration, a rule, a profile): an icon or mark, titl
   - The status line is the summary, or the problem with its fix. A problem
     replaces the summary, so every row keeps the same height.
   - Off is shown by the switch and a muted title and icon, never in the text.
+  - `wrapTitle` shows a title that must be read whole (what something may
+    reach) instead of cutting it off.
   - `compact` is for reference lists whose rows never have a second line
     (shortcuts): `min-h-10`, and `summary`/`problem` are not shown.
   Place items in a `PageList`.
@@ -42,6 +44,8 @@ type Props = {
   iconLabel?: string;
   /** Interactive control (e.g. a radio) in the icon's slot; takes precedence over `icon`. */
   select?: Snippet;
+  /** Wraps a long title in full instead of cutting it off. */
+  wrapTitle?: boolean;
   /** Turns title and icon muted without a switch (the owner is off). */
   muted?: boolean;
   /** How the item is set up, or what it does when it has no settings. One line. */
@@ -85,6 +89,7 @@ type Props = {
 
 let {
   title,
+  wrapTitle = false,
   icon: Icon,
   leading,
   iconLabel,
@@ -182,7 +187,7 @@ const hasSwitch = $derived(checked !== undefined && !always);
     <div class="flex min-w-0 items-center gap-1.5">
       <span
         class={cn(
-          "truncate text-ui",
+          wrapTitle ? "min-w-0 break-words text-ui" : "truncate text-ui",
           off ? "text-muted-foreground" : "text-foreground",
         )}>{title}</span
       >

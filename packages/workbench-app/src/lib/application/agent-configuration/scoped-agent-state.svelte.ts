@@ -12,6 +12,13 @@ import {
 } from "$lib/application/startup/conversation-connection";
 
 import { settingsOverrideView } from "./override-view";
+import {
+  HELD_USER_FILE_UNSAVED,
+  HELD_USER_FILE_UNSHOWN,
+  readHeldUserSettings,
+  type HeldUserSettings,
+} from "./held-user-settings";
+import { protocolReviewApi } from "$lib/application/configuration-review/configuration-review-queue.svelte";
 import { requestWorkbench } from "$lib/application/startup/workbench-connection";
 
 /** One loaded editor, with the exact source version displayed to its user. */
@@ -26,15 +33,23 @@ export class ScopedAgentState {
   }
   error = $state<string>();
   saving = $state(false);
+  /** User scope: the file on disk is not in effect, so it is neither shown nor saved. */
+  held = $state<HeldUserSettings>();
   scope: AgentScope | undefined;
   private generation = 0;
   constructor(
     private readonly clampThinking?: ResolutionOptions["clampThinking"],
+    /** A project whose inherited settings show the user's while the user file is held. */
+    private readonly userProjectId?: () => string | undefined,
   ) {}
 
   get overrides(): LeadSettingsOverrides {
     return settingsOverrideView(
-      this.document?.status === "available" ? this.document.overrides : {},
+      this.held
+        ? (this.held.settings ?? {})
+        : this.document?.status === "available"
+          ? this.document.overrides
+          : {},
       this.document?.status === "available"
         ? this.document.inherited
         : undefined,
@@ -45,6 +60,7 @@ export class ScopedAgentState {
     if (JSON.stringify(this.scope) !== JSON.stringify(scope)) {
       this.document = undefined;
       this.resolution = undefined;
+      this.held = undefined;
     }
     this.scope = scope;
     try {
@@ -52,6 +68,12 @@ export class ScopedAgentState {
         scope,
       });
       if (generation !== this.generation) return;
+      const held =
+        scope.scope === "user" && document.status === "available"
+          ? await this.readHeld(document.source.digest, this.userProjectId?.())
+          : undefined;
+      if (generation !== this.generation) return;
+      this.held = held;
       this.document = document;
       if (document.status !== "available")
         throw new Error(
@@ -80,11 +102,21 @@ export class ScopedAgentState {
           throw new Error(
             "User configuration unavailable. Project values cannot be resolved.",
           );
+        // A held user file: the project inherits the version in effect.
+        const userHeld =
+          user?.status === "available" &&
+          !!(await this.readHeld(user.source.digest, undefined));
+        if (generation !== this.generation) return;
+        if (held && !held.settings) throw new Error(HELD_USER_FILE_UNSHOWN);
         const layers =
           scope.scope === "user"
-            ? { user: document.overrides }
+            ? { user: held ? held.settings : document.overrides }
             : {
-                user: user?.status === "available" ? user.overrides : undefined,
+                user: userHeld
+                  ? document.inherited
+                  : user?.status === "available"
+                    ? user.overrides
+                    : undefined,
                 project: document.overrides,
               };
         this.resolution = resolveAgentConfiguration({
@@ -108,6 +140,22 @@ export class ScopedAgentState {
       }
     }
   }
+  private readHeld(digest: string, projectId: string | undefined) {
+    return readHeldUserSettings(digest, projectId, {
+      reviewState: async () =>
+        (
+          await protocolReviewApi.review({
+            kind: "agent-preferences",
+            scope: "user",
+            id: "agent.json",
+          })
+        ).state,
+      projectDocument: (id) =>
+        requestConversation("agentConfiguration.get", {
+          scope: { scope: "project", projectId: id },
+        }),
+    });
+  }
   /** Explicit health reload republishes disk state before fetching the displayed version. */
   async reload(): Promise<void> {
     const scope = this.scope;
@@ -129,6 +177,10 @@ export class ScopedAgentState {
     const scope = this.scope;
     const document = this.document;
     if (!scope || document?.status !== "available" || this.saving) return;
+    if (this.held) {
+      this.error = HELD_USER_FILE_UNSAVED;
+      return;
+    }
     this.saving = true;
     try {
       const result = await requestConversation("agentConfiguration.save", {

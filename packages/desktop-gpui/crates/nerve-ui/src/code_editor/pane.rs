@@ -676,7 +676,7 @@ impl CodeEditorPane {
 
 /// Shortcut hint for a secondary-modifier key (`S` → `⌘S` / `Ctrl+S`).
 fn shortcut_hint(key: &str) -> SharedString {
-    if cfg!(target_os = "macos") {
+    if crate::platform::Platform::current().is_mac() {
         format!("⌘{key}").into()
     } else {
         format!("Ctrl+{key}").into()

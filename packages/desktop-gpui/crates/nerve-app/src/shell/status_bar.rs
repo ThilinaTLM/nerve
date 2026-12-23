@@ -229,7 +229,8 @@ impl StatusBar {
             | TabKey::File(_)
             | TabKey::Compare(_)
             | TabKey::PullRequest(_)
-            | TabKey::RequestPreview(_) => return None,
+            | TabKey::RequestPreview(_)
+            | TabKey::Settings(_) => return None,
         };
         let state = workspace.read(cx).composer.read(cx).state().clone();
         let model = state.read(cx).view(&target)?.resolution.model()?;

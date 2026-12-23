@@ -122,3 +122,13 @@ fn empty_atom_is_a_chip_between_characters() {
     assert_eq!(map.to_buffer(2 + width), 2);
     assert_eq!(map.to_buffer(3 + width), 3);
 }
+
+#[test]
+fn a_masked_field_shows_a_bullet_per_character_and_maps_both_ways() {
+    let (display, map) = DisplayMap::masked("aé1");
+    assert_eq!(display, "•••");
+    for (text, shown) in [(0, 0), (1, 3), (3, 6), (4, 9)] {
+        assert_eq!(map.to_display(text), shown);
+        assert_eq!(map.to_buffer(shown), text);
+    }
+}

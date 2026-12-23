@@ -17,12 +17,7 @@ import {
   SettingsSection,
   SettingsSelectRow,
 } from "$lib/presentation/settings";
-import {
-  MAX_ACTIVE_PROCESSES,
-  MAX_CONCURRENT_MODEL_RUNS,
-  MAX_PARALLEL_TOOLS_PER_RUN,
-  MIN_DAEMON_MAX_OLD_SPACE_MB,
-} from "@nervekit/contracts/settings";
+import { MIN_DAEMON_MAX_OLD_SPACE_MB } from "@nervekit/contracts/settings";
 import SelectField from "@nervekit/ui-kit/components/composites/select-field";
 
 const ozoneOptions = [
@@ -130,24 +125,6 @@ const resourceStats = $derived<PageStat[]>(
         {
           label: "System memory",
           value: `${(configuration.context.resources.detected.totalMemoryMb / 1024).toFixed(1)} GB`,
-        },
-        {
-          label: "Model runs",
-          value: String(
-            configuration.context.resources.effective.maxConcurrentModelRuns,
-          ),
-        },
-        {
-          label: "Tools per conversation",
-          value: String(
-            configuration.context.resources.effective.maxParallelToolsPerRun,
-          ),
-        },
-        {
-          label: "Managed processes",
-          value: String(
-            configuration.context.resources.effective.maxActiveProcesses,
-          ),
         },
       ]
     : [],
@@ -260,6 +237,7 @@ const diagnostics = $derived<PageStat[]>([
         "Minimum severity written by the daemon logger.",
         configuration.application.diagnostics.level,
       )}
+      disabled={!configuration.application.diagnostics.level.editable}
     >
       {#snippet control(disabled)}
         <SelectField
@@ -286,6 +264,7 @@ const diagnostics = $derived<PageStat[]>([
         value={String(
           controlValue(configuration.application.diagnostics.retentionDays),
         )}
+        disabled={!configuration.application.diagnostics.retentionDays.editable}
         hint={describe(
           "How long application logs and crash or Node diagnostic reports are retained.",
           configuration.application.diagnostics.retentionDays,
@@ -303,6 +282,8 @@ const diagnostics = $derived<PageStat[]>([
         value={String(
           controlValue(configuration.application.diagnostics.maxBufferedLogs),
         )}
+        disabled={!configuration.application.diagnostics.maxBufferedLogs
+          .editable}
         hint={describe(
           "Maximum recent records kept available for the Logs view.",
           configuration.application.diagnostics.maxBufferedLogs,
@@ -318,8 +299,13 @@ const diagnostics = $derived<PageStat[]>([
   <SettingsSection
     id="resource-concurrency"
     title="Resource concurrency"
-    info="Nerve automatically chooses separate limits for model runs, tool batches, and managed processes. Manual overrides are intended for exceptional workloads."
+    info="Nerve automatically chooses separate limits for model runs, tool batches, and managed processes."
   >
+    <!-- The daemon has nowhere to store these values yet. -->
+    <Callout
+      tone="info"
+      text="Resource limits can't be changed at the moment. Nerve sets them automatically."
+    />
     <ToggleRow
       label="Automatic resource limits"
       description={describe(
@@ -327,13 +313,7 @@ const diagnostics = $derived<PageStat[]>([
         configuration.application.resources.mode,
       )}
       checked={automaticResources}
-      disabled={!configuration.application.resources.mode.editable}
-      onCheckedChange={(automatic) =>
-        save({
-          application: {
-            resources: { mode: automatic ? "automatic" : "manual" },
-          },
-        })}
+      disabled
     />
     <PageStatGrid items={resourceStats} />
     <div class="grid gap-3 sm:grid-cols-2">
@@ -341,65 +321,40 @@ const diagnostics = $derived<PageStat[]>([
         id="settings-model-concurrency"
         label="Concurrent model runs"
         type="number"
-        min={1}
-        max={MAX_CONCURRENT_MODEL_RUNS}
         value={String(
-          controlValue(
-            configuration.application.resources.maxConcurrentModelRuns,
-          ),
+          configuration.context.resources.effective.maxConcurrentModelRuns,
         )}
-        disabled={automaticResources ||
-          !configuration.application.resources.maxConcurrentModelRuns.editable}
+        disabled
         hint={describe(
           "Maximum primary conversation runs allowed to progress at once.",
           configuration.application.resources.maxConcurrentModelRuns,
         )}
-        onValueChange={(value) =>
-          saveNumber(value, 1, (maxConcurrentModelRuns) => ({
-            application: { resources: { maxConcurrentModelRuns } },
-          }))}
       />
       <SettingsFieldRow
         id="settings-tool-concurrency"
         label="Parallel tools per conversation"
         type="number"
-        min={1}
-        max={MAX_PARALLEL_TOOLS_PER_RUN}
         value={String(
-          controlValue(
-            configuration.application.resources.maxParallelToolsPerRun,
-          ),
+          configuration.context.resources.effective.maxParallelToolsPerRun,
         )}
-        disabled={automaticResources ||
-          !configuration.application.resources.maxParallelToolsPerRun.editable}
+        disabled
         hint={describe(
           "Maximum tools from one model-generated batch that may execute together.",
           configuration.application.resources.maxParallelToolsPerRun,
         )}
-        onValueChange={(value) =>
-          saveNumber(value, 1, (maxParallelToolsPerRun) => ({
-            application: { resources: { maxParallelToolsPerRun } },
-          }))}
       />
       <SettingsFieldRow
         id="settings-process-concurrency"
         label="Managed processes"
         type="number"
-        min={1}
-        max={MAX_ACTIVE_PROCESSES}
         value={String(
-          controlValue(configuration.application.resources.maxActiveProcesses),
+          configuration.context.resources.effective.maxActiveProcesses,
         )}
-        disabled={automaticResources ||
-          !configuration.application.resources.maxActiveProcesses.editable}
+        disabled
         hint={describe(
           "Global ceiling for active shell, Python, and task subprocesses.",
           configuration.application.resources.maxActiveProcesses,
         )}
-        onValueChange={(value) =>
-          saveNumber(value, 1, (maxActiveProcesses) => ({
-            application: { resources: { maxActiveProcesses } },
-          }))}
       />
     </div>
   </SettingsSection>

@@ -33,6 +33,9 @@ const PAGE_FRACTION: f32 = 0.9;
 
 // ---- Pure rules --------------------------------------------------------
 
+/// How far below the top a revealed row starts.
+pub const REVEAL_MARGIN: Pixels = px(40.);
+
 /// Whether the reader is at the end: following, or within the resume zone.
 pub fn at_end(following: bool, distance_from_end: f32) -> bool {
     following || distance_from_end <= RESUME_WITHIN
@@ -304,6 +307,19 @@ impl ScrollController {
             }),
             ScrollKey::End => self.list.set_follow_mode(gpui::FollowMode::Tail),
         }
+        self.resume_if_near_end();
+    }
+
+    /// Puts the row near the top, clear of the fade, for the message
+    /// shortcuts.
+    pub fn reveal(&mut self, ix: usize) {
+        self.jump = None;
+        self.list.pause_following_tail();
+        self.list.scroll_to(ListOffset {
+            item_ix: ix,
+            offset_in_item: px(0.),
+        });
+        self.list.scroll_by(-REVEAL_MARGIN);
         self.resume_if_near_end();
     }
 

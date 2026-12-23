@@ -6,7 +6,7 @@
 #[macro_export]
 macro_rules! secondary {
     ($keys:literal) => {
-        if cfg!(target_os = "macos") {
+        if $crate::platform::Platform::current().is_mac() {
             concat!("cmd-", $keys)
         } else {
             concat!("ctrl-", $keys)
@@ -26,6 +26,7 @@ pub mod label;
 pub mod media;
 pub mod motion;
 pub mod perf;
+pub mod platform;
 pub mod provider_icon;
 pub mod search;
 pub mod selection;

@@ -221,7 +221,7 @@ export class PromptSuggestionService {
         },
       );
     } else {
-      // A file Nerve creates is trusted, unless a decision about its path already exists.
+      // A file Nerve creates is trusted, unless its path was declined.
       const commit = await this.deps.captureUserTrust?.(path, undefined);
       const file = await open(path, "wx", 0o600).catch(
         (error: NodeJS.ErrnoException) => {

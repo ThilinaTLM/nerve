@@ -167,6 +167,32 @@ impl CompareTab {
     }
 }
 
+/// The Settings tab: at most one per project, bound to it for its whole
+/// life. A window without a project has a User-only one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SettingsTab {
+    pub project_id: Option<String>,
+    /// A page id of `settings::pages`.
+    pub page: String,
+    /// The open inner page's item.
+    pub item: Option<String>,
+    /// A linked section to scroll to; not saved.
+    pub section: Option<String>,
+    /// Counts the links that moved the tab, so its view follows each once.
+    pub seq: u64,
+}
+
+impl SettingsTab {
+    /// The tab key's id.
+    pub fn id_for(project_id: Option<&str>) -> String {
+        format!("settings:{}", project_id.unwrap_or_default())
+    }
+
+    pub fn id(&self) -> String {
+        Self::id_for(self.project_id.as_deref())
+    }
+}
+
 /// Which part of the next request a preview shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PreviewSection {
@@ -230,6 +256,7 @@ pub enum Tab {
     File(FileTab),
     Compare(CompareTab),
     RequestPreview(RequestPreviewTab),
+    Settings(SettingsTab),
 }
 
 /// Identifies a tab.
@@ -252,6 +279,8 @@ pub enum TabKey {
     Compare(String),
     /// See [`RequestPreviewTab::id`].
     RequestPreview(String),
+    /// See [`SettingsTab::id`].
+    Settings(String),
 }
 
 impl TabKey {
@@ -267,7 +296,8 @@ impl TabKey {
             | TabKey::PullRequest(id)
             | TabKey::File(id)
             | TabKey::Compare(id)
-            | TabKey::RequestPreview(id) => id,
+            | TabKey::RequestPreview(id)
+            | TabKey::Settings(id) => id,
         }
     }
 }
@@ -285,6 +315,7 @@ impl Tab {
             Tab::File(file) => TabKey::File(file.id()),
             Tab::Compare(compare) => TabKey::Compare(compare.id()),
             Tab::RequestPreview(preview) => TabKey::RequestPreview(preview.id()),
+            Tab::Settings(settings) => TabKey::Settings(settings.id()),
         }
     }
 }
@@ -559,11 +590,20 @@ pub enum SavedTab {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         display: Option<DisplayMode>,
     },
+    /// Its project is the session's.
+    Settings {
+        page: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<String>,
+    },
 }
 
 impl SavedTab {
-    fn key(&self) -> TabKey {
+    fn key(&self, project: &str) -> TabKey {
         match self {
+            SavedTab::Settings { .. } => TabKey::Settings(SettingsTab::id_for(
+                (!project.is_empty()).then_some(project),
+            )),
             SavedTab::Conversation { id } => TabKey::Conversation(id.clone()),
             SavedTab::Draft { id, .. } => TabKey::Draft(id.clone()),
             SavedTab::Diagram { id, .. } => TabKey::Diagram(id.clone()),
@@ -688,7 +728,8 @@ impl Tabs {
                     | Tab::PullRequest(_)
                     | Tab::File(_)
                     | Tab::Compare(_)
-                    | Tab::RequestPreview(_) => None,
+                    | Tab::RequestPreview(_)
+                    | Tab::Settings(_) => None,
                 })
                 .collect()
         })
@@ -750,6 +791,69 @@ impl Tabs {
             }
             _ => false,
         })
+    }
+
+    /// Opens or focuses the current project's Settings tab. `location`
+    /// (page, item, section) moves it there; without one it stays put.
+    pub fn open_settings(&mut self, location: Option<(String, Option<String>, Option<String>)>) {
+        let project_id = (!self.current.is_empty()).then(|| self.current.clone());
+        let key = TabKey::Settings(SettingsTab::id_for(project_id.as_deref()));
+        if self.position(&key).is_none() {
+            self.session_mut().items.push(Tab::Settings(SettingsTab {
+                project_id,
+                page: crate::settings::pages::DEFAULT_PAGE.to_string(),
+                ..Default::default()
+            }));
+        }
+        if let Some((page, item, section)) = location
+            && let Some(tab) = self.settings_mut(key.id())
+        {
+            (tab.page, tab.item, tab.section) = (page, item, section);
+            tab.seq += 1;
+        }
+        self.session_mut().activate(key);
+    }
+
+    /// The Settings tabs of every project.
+    /// The conversations with a tab, in any project (in project order, so
+    /// the list is stable).
+    pub fn all_conversations(&self) -> Vec<String> {
+        let mut projects: Vec<&String> = self.sessions.keys().collect();
+        projects.sort();
+        projects
+            .into_iter()
+            .flat_map(|project| self.conversations_of(project))
+            .collect()
+    }
+
+    pub fn all_settings(&self) -> impl Iterator<Item = &SettingsTab> {
+        self.sessions.values().flat_map(|s| {
+            s.items.iter().filter_map(|t| match t {
+                Tab::Settings(settings) => Some(settings),
+                _ => None,
+            })
+        })
+    }
+
+    pub fn settings(&self, id: &str) -> Option<&SettingsTab> {
+        self.all_settings().find(|s| s.id() == id)
+    }
+
+    fn settings_mut(&mut self, id: &str) -> Option<&mut SettingsTab> {
+        self.sessions
+            .values_mut()
+            .flat_map(|s| s.items.iter_mut())
+            .find_map(|t| match t {
+                Tab::Settings(settings) if settings.id() == id => Some(settings),
+                _ => None,
+            })
+    }
+
+    /// Records the page its view shows.
+    pub fn set_settings_location(&mut self, id: &str, page: &str, item: Option<String>) {
+        if let Some(tab) = self.settings_mut(id) {
+            (tab.page, tab.item, tab.section) = (page.to_string(), item, None);
+        }
     }
 
     /// The file tabs of every project.
@@ -1094,6 +1198,10 @@ impl Tabs {
                             path: d.path.clone(),
                             staged: d.staged,
                         },
+                        Tab::Settings(s) => SavedTab::Settings {
+                            page: s.page.clone(),
+                            item: s.item.clone(),
+                        },
                         Tab::Compare(_) | Tab::RequestPreview(_) => {
                             unreachable!("filtered out above")
                         }
@@ -1120,13 +1228,17 @@ impl Tabs {
         has_draft: impl Fn(&str) -> bool,
     ) {
         for (project, saved) in saved {
-            if !has_project(&project) || self.sessions.contains_key(&project) {
+            // The session without a project holds only its Settings tab.
+            let no_project = project.is_empty();
+            if (!no_project && !has_project(&project)) || self.sessions.contains_key(&project) {
                 continue;
             }
             let kept: Vec<&SavedTab> = saved
                 .tabs
                 .iter()
                 .filter(|t| match t {
+                    SavedTab::Settings { .. } => true,
+                    _ if no_project => false,
                     SavedTab::Conversation { id } => has_conversation(&project, id),
                     SavedTab::Draft { id, .. } => has_draft(id),
                     // A launch entry that is gone closes its tab once the
@@ -1140,13 +1252,23 @@ impl Tabs {
                 })
                 .collect();
             let mut seen = HashSet::new();
-            let kept: Vec<&SavedTab> = kept.into_iter().filter(|t| seen.insert(t.key())).collect();
+            let kept: Vec<&SavedTab> = kept
+                .into_iter()
+                .filter(|t| seen.insert(t.key(&project)))
+                .collect();
             if kept.is_empty() {
                 continue;
             }
             let mut session = Session::default();
             for tab in &kept {
                 session.items.push(match tab {
+                    SavedTab::Settings { page, item } => Tab::Settings(SettingsTab {
+                        project_id: (!no_project).then(|| project.clone()),
+                        page: page.clone(),
+                        item: item.clone(),
+                        section: None,
+                        seq: 0,
+                    }),
                     SavedTab::Conversation { id } => Tab::Conversation(id.clone()),
                     SavedTab::Draft { id, profile } => Tab::Draft(DraftTab {
                         id: id.clone(),
@@ -1192,7 +1314,7 @@ impl Tabs {
                     }),
                 });
             }
-            let saved_key = |ix: usize| saved.tabs.get(ix).map(SavedTab::key);
+            let saved_key = |ix: usize| saved.tabs.get(ix).map(|t| t.key(&project));
             for key in saved.mru.iter().filter_map(|&ix| saved_key(ix)) {
                 if session.position(&key).is_some() && !session.mru.contains(&key) {
                     session.mru.push(key);

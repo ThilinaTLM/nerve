@@ -36,14 +36,16 @@ impl GuardDialog {
         on_choice: impl Fn(GuardChoice, &mut Window, &mut gpui::App) + 'static,
         window: &mut Window,
         cx: &mut gpui::App,
-    ) {
+    ) -> gpui::WeakEntity<Self> {
         let view = gpui::AppContext::new(cx, |cx| Self {
             focus: cx.focus_handle(),
             names,
             quitting,
             on_choice: Rc::new(on_choice),
         });
+        let weak = view.downgrade();
         ModalLayer::open(view, Default::default(), window, cx);
+        weak
     }
 }
 

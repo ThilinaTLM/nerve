@@ -87,7 +87,7 @@ function categorySummary(category: StorageCategoryUsage): string {
   const files = `${category.fileCount.toLocaleString()} ${category.fileCount === 1 ? "file" : "files"}`;
   const conversations =
     category.key === "payloads" && usage
-      ? ` · ${usage.conversations.total.toLocaleString()} conversations`
+      ? ` · ${usage.conversations.total.toLocaleString()} ${usage.conversations.total === 1 ? "conversation" : "conversations"}`
       : "";
   return `${files}${conversations} · ${category.description}`;
 }

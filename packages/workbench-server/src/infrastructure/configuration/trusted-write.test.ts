@@ -93,7 +93,7 @@ void test("a user file that waits, was declined or changed outside Nerve keeps i
   }
 });
 
-void test("a user file Nerve creates is trusted, unless a decision about the path exists", async () => {
+void test("a user file Nerve creates is trusted, unless its path was declined", async () => {
   const created = await file();
   const fresh = setup();
   await trustedWrite(
@@ -116,6 +116,31 @@ void test("a user file Nerve creates is trusted, unless a decision about the pat
   );
   assert.equal(declined.record()?.status, "rejected");
   await created.cleanup();
+});
+
+void test("a trusted file deleted outside Nerve is trusted again when Nerve recreates it", async () => {
+  const f = await file();
+  const s = setup({
+    resourceKey: f.path,
+    contentDigest: digest("deleted"),
+    status: "trusted",
+  });
+  const input = {
+    kind: "agent_profile" as const,
+    projectId: null,
+    path: f.path,
+  };
+  // Bytes someone else puts there while Nerve writes are not approved.
+  await trustedWrite(s.storage, input, async () => {
+    await writeFile(f.path, "theirs");
+    return "ours";
+  });
+  assert.equal(s.record()?.contentDigest, digest("deleted"));
+  await rm(f.path);
+  await trustedWrite(s.storage, input, write(f.path, "new"));
+  assert.equal(s.record()?.contentDigest, digest("new"));
+  assert.equal(s.record()?.status, "trusted");
+  await f.cleanup();
 });
 
 void test("removing a file through Nerve forgets its decision", async () => {

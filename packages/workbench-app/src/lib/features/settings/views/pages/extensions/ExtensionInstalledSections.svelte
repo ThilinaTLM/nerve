@@ -84,6 +84,7 @@ const trusted = useItemReview(() =>
           title={item.text}
           icon={item.broad ? TriangleAlert : icons[item.kind]}
           compact
+          wrapTitle
         />
       {/each}
     </PageList>

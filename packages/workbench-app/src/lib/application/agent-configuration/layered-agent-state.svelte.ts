@@ -1,6 +1,7 @@
 import type { ResolutionOptions } from "@nervekit/contracts/agent-configuration";
 import type { Layer } from "@nervekit/contracts/core";
 import { workbenchStartupState } from "$lib/application/startup/workbench-startup-state.svelte";
+import { workspaceSelectors } from "$lib/application/workspace";
 import { isProjectLocked } from "./project-lock";
 import { ScopedAgentState } from "./scoped-agent-state.svelte";
 
@@ -17,7 +18,10 @@ export class LayeredAgentState {
     private readonly context: () => { projectId?: string; layered?: boolean },
     clampThinking?: ResolutionOptions["clampThinking"],
   ) {
-    this.user = new ScopedAgentState(clampThinking);
+    this.user = new ScopedAgentState(
+      clampThinking,
+      () => context().projectId ?? workspaceSelectors.projects[0]?.id,
+    );
     this.project = new ScopedAgentState(clampThinking);
   }
 
@@ -35,6 +39,11 @@ export class LayeredAgentState {
     return (
       !!this.user.resolution && (!this.layered || !!this.project.resolution)
     );
+  }
+
+  /** The user's file is not in effect: the User values are read-only. */
+  get userLocked(): boolean {
+    return !!this.user.held;
   }
 
   get error(): string | undefined {
@@ -55,6 +64,7 @@ export class LayeredAgentState {
     $effect(() => {
       if (!workbenchStartupState.progressiveActive) return;
       reloadOn?.();
+      void this.context().projectId;
       void this.user.load({ scope: "user" });
     });
     $effect(() => {

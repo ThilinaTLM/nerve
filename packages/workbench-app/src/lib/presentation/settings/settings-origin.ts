@@ -58,3 +58,7 @@ export function originTip(origin: SettingsOrigin, project?: string): string {
       return `Provided by ${origin.name}.`;
   }
 }
+
+/** Why the User controls are read-only while the user's settings file is not trusted. */
+export const lockedUserTip =
+  "In effect now. Your agent settings file is not trusted, so this can't be changed here.";

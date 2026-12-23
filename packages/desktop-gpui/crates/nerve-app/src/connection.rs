@@ -95,6 +95,11 @@ impl ConnectionState {
         self.supervisor.is_some()
     }
 
+    /// The state of the daemon this app started.
+    pub fn owned_daemon(&self) -> Option<&DaemonState> {
+        self.supervisor.as_ref().map(|(_, state)| state)
+    }
+
     /// Restarts the daemon this app started.
     pub fn restart_daemon(&self) {
         if let Some((supervisor, _)) = &self.supervisor {

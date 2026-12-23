@@ -2,6 +2,7 @@
 // daemon need, prepares the slot's home, then runs the client. The client
 // uses the slot's running daemon or starts its own (stopped when it exits),
 // like `pnpm desktop:dev`. Other arguments go to nerve-gpui (`--theme`, `--size`).
+// `--release` runs the release build instead of the debug one.
 // `--perf` runs the performance build instead and writes a new trace per
 // launch (see .nerve/skills/gpui-qa/performance.md).
 import { mkdir } from "node:fs/promises";
@@ -20,16 +21,24 @@ function splitArgs(args: string[]): {
   slotArgs: string[];
   appArgs: string[];
   perf: boolean;
+  release: boolean;
 } {
   const all = args.filter((arg) => arg !== "--");
   const perf = all.includes("--perf");
-  const rest = all.filter((arg) => arg !== "--perf");
+  const release = all.includes("--release");
+  if (perf && release) {
+    throw new Error(
+      "Use either --release or --perf; --perf already has release speed.",
+    );
+  }
+  const rest = all.filter((arg) => arg !== "--perf" && arg !== "--release");
   const index = rest.indexOf("--slot");
-  if (index < 0) return { slotArgs: [], appArgs: rest, perf };
+  if (index < 0) return { slotArgs: [], appArgs: rest, perf, release };
   return {
     slotArgs: rest.slice(index, index + 2),
     appArgs: [...rest.slice(0, index), ...rest.slice(index + 2)],
     perf,
+    release,
   };
 }
 
@@ -44,7 +53,7 @@ async function perfTrace(gpui: string, slot: number): Promise<string> {
 }
 
 async function main(args: string[]): Promise<void> {
-  const { slotArgs, appArgs, perf } = splitArgs(args);
+  const { slotArgs, appArgs, perf, release } = splitArgs(args);
   const slot = resolveStorageSlot(slotArgs);
   // The slot's home and ports reach the daemon the client starts.
   const env = developmentEnvironment(slot);
@@ -76,7 +85,8 @@ async function main(args: string[]): Promise<void> {
         "--features",
         "perf",
       ]
-    : ["build", "-p", "nerve-app"];
+    : ["build", ...(release ? ["--release"] : []), "-p", "nerve-app"];
+  const targetDir = perf ? "profiling" : release ? "release" : "debug";
   await runCommand("cargo", build, { ...options, cwd: gpui });
   const reused = await preflightSlot(slot);
   if (reused) {
@@ -110,7 +120,7 @@ async function main(args: string[]): Promise<void> {
   }
   // Run the binary itself, not `cargo run`, so stop signals reach the client.
   await runCommand(
-    join(gpui, "target", perf ? "profiling" : "debug", "nerve-gpui"),
+    join(gpui, "target", targetDir, "nerve-gpui"),
     ["--home", slot.home, ...appArgs],
     { ...options, env: appEnv, cwd: gpui },
   );

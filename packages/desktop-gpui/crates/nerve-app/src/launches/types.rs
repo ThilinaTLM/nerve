@@ -182,7 +182,11 @@ pub struct ConfigIssue {
     #[serde(default)]
     pub reset_description: String,
     pub path: String,
+    /// `migrated`, `corrupted`, `incompatible` or `legacy`.
     pub classification: String,
+    /// The old files of a `legacy` issue.
+    #[serde(default)]
+    pub files: Vec<String>,
     #[serde(default)]
     pub message: String,
     #[serde(default)]
@@ -193,6 +197,25 @@ impl ConfigIssue {
     /// The launch definitions file is unusable (not merely migrated).
     pub fn blocks_launches(&self) -> bool {
         self.kind == "launch-definitions" && self.classification != "migrated"
+    }
+
+    /// The `project.configuration.resolve` request that reloads the file, or
+    /// (the user confirmed) resets it; old files are moved away instead.
+    pub fn resolve_params(&self, reset: bool) -> serde_json::Value {
+        let legacy = reset && self.classification == "legacy";
+        let mut params = serde_json::json!({
+            "projectId": self.project_id,
+            "type": if legacy { "legacy-files" } else { self.kind.as_str() },
+            "action": match (reset, legacy) {
+                (false, _) => "reload",
+                (true, false) => "reset",
+                (true, true) => "remove-legacy",
+            },
+        });
+        if reset {
+            params["confirmed"] = true.into();
+        }
+        params
     }
 
     /// What the user sees (the web's `issueMessage`).

@@ -22,9 +22,12 @@ export const bytesDigest = (bytes: Buffer | string): string =>
  * The one capture of an edit Nerve makes on the user's behalf, for both scopes (`projectId` null is
  * the user's). It returns a commit only when the edit may keep trust: the original bytes were
  * trusted (`source` matches the approved digest), or Nerve creates the file (`source` undefined)
- * and no decision about the path exists. A file that needs review or was declined stays so, and so
- * does one that changed since `source` was read. The commit records the digest of the bytes the
- * caller wrote, never a re-read, and only if the file still holds exactly them.
+ * and the path was not declined. An approval left from a file that was deleted does not stand in
+ * the way: the new file holds only what Nerve writes for the user. So `source` may be undefined
+ * only when the file is missing, and the caller must build the output from `source`, not from
+ * another read. A file that needs review or was declined stays so, and so does one that changed
+ * since `source` was read. The commit records the digest of the bytes the caller wrote, never a
+ * re-read, and only if the file still holds exactly them.
  */
 export async function captureTrust(
   getStorage: TrustStorage,
@@ -38,7 +41,8 @@ export async function captureTrust(
   const { kind, projectId, path, source } = input;
   const storage = getStorage();
   const before = storage.trustedResources.find(kind, projectId, path);
-  if (source === undefined && before) return undefined;
+  if (source === undefined && before && before.status !== "trusted")
+    return undefined;
   if (
     source !== undefined &&
     (before?.status !== "trusted" ||
@@ -103,19 +107,22 @@ export function revokeTrust(
 
 /**
  * Runs a write of `path` that Nerve makes for the user: reads the original bytes, lets `write`
- * produce the new ones and carries trust to them when `captureTrust` allows. `write` returns the
- * bytes it wrote, or undefined when it wrote nothing.
+ * produce the new ones from them and carries trust when `captureTrust` allows. `write` gets
+ * undefined for a missing file and returns the bytes it wrote, or undefined when it wrote nothing.
  */
 export async function trustedWrite(
   getStorage: TrustStorage | undefined,
   input: { kind: TrustedResourceKind; projectId: string | null; path: string },
-  write: () => Promise<Buffer | string | undefined>,
+  write: (source: Buffer | undefined) => Promise<Buffer | string | undefined>,
 ): Promise<void> {
-  const source = await readFile(input.path).catch(() => undefined);
+  const source = await readFile(input.path).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  });
   const commit = getStorage
     ? await captureTrust(getStorage, { ...input, source })
     : undefined;
-  const output = await write();
+  const output = await write(source);
   if (commit && output !== undefined)
     await commit(input.path, Buffer.from(output));
 }

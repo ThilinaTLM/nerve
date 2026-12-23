@@ -288,7 +288,9 @@ let dialogLayer = $state<SettingsLayer>("user");
 function configure(row: ToolRowDef) {
   if (userEditor.saving || !userEditor.resolution) return;
   dialogTool = row;
-  dialogLayer = "user";
+  // A locked User layer can't be edited: start on the project, if it can.
+  if (agent.userLocked && (!layered || locked)) return;
+  dialogLayer = agent.userLocked ? "project" : "user";
   dialogOpen = true;
 }
 const dialogValue = $derived(payload(dialogLayer, dialogTool.id));
@@ -308,6 +310,12 @@ function save(next: ToolPayload) {
 const python = $derived(status?.runtime.python);
 </script>
 
+<ProjectCapabilityTrustNotice
+  document={userEditor.document?.status === "available"
+    ? userEditor.document
+    : undefined}
+  onReload={() => userEditor.reload()}
+/>
 {#if layered}<ProjectCapabilityTrustNotice
     document={projectEditor.document}
     scope={projectEditor.scope}
@@ -337,6 +345,7 @@ const python = $derived(status?.runtime.python);
     projectName={columns ? projectName : undefined}
     {pending}
     {locked}
+    userLocked={agent.userLocked}
     onChange={(layer, next) => toggle(id, layer, next)}
   />
 {/snippet}
@@ -509,7 +518,9 @@ const python = $derived(status?.runtime.python);
               if (next === "user" || next === "project") dialogLayer = next;
             }}
           >
-            <ToggleGroup.Item value="user">User</ToggleGroup.Item>
+            <ToggleGroup.Item value="user" disabled={agent.userLocked}
+              >User</ToggleGroup.Item
+            >
             <ToggleGroup.Item value="project" disabled={locked}
               >Project</ToggleGroup.Item
             >

@@ -37,6 +37,7 @@ use crate::conversation::{Conversation, TranscriptModel};
 use crate::transcript::RowChange;
 use crate::transcript::fold::FoldedRows;
 use crate::transcript::rows::RowKey;
+use crate::transcript::rows::RowKind;
 
 use cache::RowCache;
 use scroll::{EDGE_FADE_HEIGHT, RememberedScroll, ScrollController, ScrollKey};
@@ -347,6 +348,37 @@ impl TranscriptView {
             && let Some(position) = self.pending_restore.take()
         {
             self.scroll.restore(position);
+        }
+    }
+
+    /// Scrolls to your previous (-1) or next (1) message, counted from the
+    /// reading line below the top fade.
+    pub fn step_message(&mut self, direction: isize, cx: &mut Context<Self>) {
+        let line = self.list_state.viewport_bounds().top() + scroll::REVEAL_MARGIN;
+        let slack = gpui::px(4.);
+        // The row across the line, and where it starts.
+        let Some((at, top)) = (0..self.folded.len()).find_map(|ix| {
+            let row = self.list_state.bounds_for_item(ix)?;
+            (row.bottom() > line).then(|| (ix, row.top()))
+        }) else {
+            return;
+        };
+        let rows = self.transcript.read(cx).transcript().rows();
+        let yours = |ix: &usize| {
+            self.folded
+                .row(*ix, rows)
+                .is_some_and(|row| matches!(row.kind, RowKind::User { .. }))
+        };
+        let target = if direction < 0 {
+            let end = at + usize::from(top < line - slack);
+            (0..end).rev().find(yours)
+        } else {
+            let start = at + usize::from(top <= line + slack);
+            (start..self.folded.len()).find(yours)
+        };
+        if let Some(target) = target {
+            self.scroll.reveal(target);
+            cx.notify();
         }
     }
 

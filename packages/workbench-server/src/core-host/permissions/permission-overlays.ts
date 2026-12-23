@@ -107,35 +107,37 @@ export async function mutatePermissionOverlay(
       },
     );
   }
+  const schema = permissionOverlayDocumentForOriginSchema(origin);
   await writes.run(path, async () => {
     if (origin === "user") {
       assertHomeConfigurationPathWritable(path);
-      try {
-        await readJsonFile(
-          path,
-          permissionOverlayDocumentForOriginSchema(origin),
-        );
-      } catch (cause) {
-        throw new Error(
-          "Cannot save invalid permissions settings. Reset to defaults or fix the file and Reload first.",
-          { cause },
-        );
-      }
-    }
-    const document = await loadPermissionOverlay(origin, path);
-    mutate(document);
-    const parsed =
-      permissionOverlayDocumentForOriginSchema(origin).parse(document);
-    if (origin === "user")
       await trustedWrite(
         userTrust,
         { kind: "permissions", projectId: null, path },
-        async () => {
+        // The rules come from the bytes the trust check saw, so rules that
+        // appear meanwhile are never approved with the user's edit.
+        async (source) => {
+          let document: PermissionOverlayDocument;
+          try {
+            if (!source) throw new Error("The file is missing");
+            document = schema.parse(JSON.parse(source.toString("utf8")));
+          } catch (cause) {
+            throw new Error(
+              "Cannot save invalid permissions settings. Reset to defaults or fix the file and Reload first.",
+              { cause },
+            );
+          }
+          mutate(document);
+          const parsed = schema.parse(document);
           await atomicWriteJson(path, parsed, 0o600);
           return `${JSON.stringify(parsed, null, 2)}\n`;
         },
       );
-    else await atomicWriteJson(path, parsed, 0o600);
+      return;
+    }
+    const document = await loadPermissionOverlay(origin, path);
+    mutate(document);
+    await atomicWriteJson(path, schema.parse(document), 0o600);
   });
 }
 

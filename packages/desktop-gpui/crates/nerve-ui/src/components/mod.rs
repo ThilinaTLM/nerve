@@ -1,16 +1,19 @@
 mod badge;
 mod button;
 mod cached_view;
+mod callout;
 mod checkbox;
 mod code_block;
 mod context_menu;
 mod copy_button;
 mod empty_state;
+mod field_row;
 mod find_panel;
 mod floating;
 mod group_label;
 pub mod log_window;
 mod modal;
+mod page_list;
 mod panel_body;
 mod panel_header;
 mod panel_sections;
@@ -24,6 +27,7 @@ mod scrollbar;
 mod search_field;
 mod segmented_control;
 mod select;
+mod settings_section;
 mod slider;
 mod split_button;
 mod switch;
@@ -35,11 +39,13 @@ pub mod tree;
 pub use badge::{Badge, StatusDot};
 pub use button::{BUTTON_GROUP, Button, ButtonLike, ButtonStyle, Disclosure, Divider, IconButton};
 pub use cached_view::{cached_fill, cached_view};
+pub use callout::Callout;
 pub use checkbox::{Checkbox, Radio};
 pub use code_block::{CodeBlock, SyntaxRole, SyntaxSpans, code_runs};
 pub use context_menu::{ContextMenu, MenuCheck, MenuEntry};
 pub use copy_button::{COPIED_DURATION, CopyButton};
 pub use empty_state::EmptyState;
+pub use field_row::{CONTROL_WIDTH, FieldRow, RowGroup, RowText, ToggleRow};
 pub use find_panel::{FindPanel, FindToggle, ReplaceRow};
 pub use floating::{
     FLOATING_INSET, FloatingLayer, FloatingNotice, FloatingPanel, FloatingPanelSize,
@@ -50,6 +56,7 @@ pub use modal::{
     Confirm, ConfirmDialog, DialogShell, DialogSize, ModalLayer, ModalOptions,
     bind_keys as bind_modal_keys,
 };
+pub use page_list::{PageItem, PageList, TipBadge};
 pub use panel_body::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
 pub use panel_header::PanelHeader;
 pub use panel_sections::{PanelSections, Section};
@@ -66,6 +73,7 @@ pub use scrollbar::{ScrollAxis, ScrollableHandle, Scrollbar, ScrollbarExt};
 pub use search_field::SearchField;
 pub use segmented_control::{SegmentOption, SegmentedControl};
 pub use select::Select;
+pub use settings_section::SettingsSection;
 pub use slider::{Slider, slider_key_target};
 pub use split_button::SplitButton;
 pub use switch::Switch;
