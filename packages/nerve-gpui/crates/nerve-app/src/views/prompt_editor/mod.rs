@@ -67,7 +67,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, Task, Window, actions, div, px, rems,
 };
 use nerve_ui::prelude::*;
-use nerve_ui::text_area::Escape;
+use nerve_ui::text_area::{EditingMenu, Escape};
 use nerve_ui::{Atom, AtomRecognizer};
 
 use self::completion::CompletionPopup;
@@ -299,6 +299,11 @@ impl PromptEditor {
             .update(cx, |input, cx| input.set_disabled(disabled, cx));
     }
 
+    pub fn set_style(&mut self, style: EditorStyle, cx: &mut Context<Self>) {
+        self.style = style;
+        cx.notify();
+    }
+
     /// No-op when unchanged, so it can be called from render.
     pub fn set_placeholder(
         &mut self,
@@ -436,10 +441,6 @@ impl Render for PromptEditor {
             .child(
                 div()
                     .id("composer-scroll")
-                    .px(rems(style.pad_x))
-                    .pt(rems(style.pad_top))
-                    .pb(rems(style.pad_bottom))
-                    .min_h(rems(style.min_height))
                     .max_h(max_height)
                     .cursor_text()
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -449,7 +450,21 @@ impl Render for PromptEditor {
                     .track_scroll(&self.input_scroll)
                     .text_role(TextRole::Body)
                     .text_color(c.text.default)
-                    .child(self.input.clone()),
+                    // The padding is inside: the menu's touch area covers it,
+                    // and a scroll area adds its own padding to what its
+                    // children cover.
+                    .child(
+                        div()
+                            .id("composer-text")
+                            .relative()
+                            .w_full()
+                            .px(rems(style.pad_x))
+                            .pt(rems(style.pad_top))
+                            .pb(rems(style.pad_bottom))
+                            .min_h(rems(style.min_height))
+                            .editing_menu(&self.input)
+                            .child(self.input.clone()),
+                    ),
             )
             .child(Scrollbar::new(
                 "composer-scrollbar",

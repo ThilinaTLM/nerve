@@ -45,6 +45,7 @@ pub struct SegmentedControl {
     selected: Option<SharedString>,
     size: ControlSize,
     chips: bool,
+    full_width: bool,
     on_select: Option<SelectHandler>,
 }
 
@@ -58,6 +59,7 @@ impl SegmentedControl {
             selected: None,
             size: ControlSize::Compact,
             chips: false,
+            full_width: false,
             on_select: None,
         }
     }
@@ -87,6 +89,12 @@ impl SegmentedControl {
 
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = size;
+        self
+    }
+
+    /// Fills the width with equal segments: the parts of a phone's page.
+    pub fn full_width(mut self) -> Self {
+        self.full_width = true;
         self
     }
 
@@ -127,7 +135,12 @@ impl RenderOnce for SegmentedControl {
                 let id = option.id.clone();
                 button = button.on_click(move |_, window, cx| handler(&id, window, cx));
             }
-            button.child(Label::new(option.label).color(color))
+            let button = button.child(Label::new(option.label).color(color));
+            if self.full_width {
+                let button = button.full_width().center_content();
+                return div().flex_1().child(button).into_any_element();
+            }
+            button.into_any_element()
         });
         div()
             .id(self.id.clone())
@@ -135,6 +148,7 @@ impl RenderOnce for SegmentedControl {
             .aria_label(self.name)
             .h_flex()
             .flex_none()
+            .when(self.full_width, |el| el.w_full())
             .when(self.chips, |el| el.flex_wrap().gap_1())
             .when(!self.chips, |el| {
                 el.gap_0p5().p_0p5().rounded(radius::MD).bg(track)

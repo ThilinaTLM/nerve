@@ -100,6 +100,13 @@ impl InteractiveElement for Tab {
 
 impl StatefulInteractiveElement for Tab {}
 
+/// Children are laid out before the title; for gesture areas.
+impl ParentElement for Tab {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.base.extend(elements);
+    }
+}
+
 impl RenderOnce for Tab {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = &cx.theme().colors;

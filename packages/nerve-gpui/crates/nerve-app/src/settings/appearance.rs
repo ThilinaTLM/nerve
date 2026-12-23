@@ -3,10 +3,9 @@
 //! close to tray) are not offered: the native shell has neither.
 
 use gpui::{
-    AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
+    AnyElement, App, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, rems,
 };
-use nerve_ui::components::{FieldRow, RowText, SettingsSection};
+use nerve_ui::components::{ChoiceCard, ChoiceCards, FieldRow, RowText, SettingsSection};
 use nerve_ui::prelude::*;
 use nerve_ui::style::{DEFAULT_REM_SIZE, MAX_REM_SIZE, MIN_REM_SIZE};
 use nerve_ui::{Theme, ThemeId, set_theme};
@@ -105,69 +104,27 @@ fn swatch(theme: ThemeId) -> impl IntoElement {
         )
 }
 
-impl SettingsView {
-    fn theme_card(&self, theme: ThemeId, cx: &mut Context<Self>) -> AnyElement {
-        let (label, description, icon) = theme_card_text(theme);
-        let selected = cx.theme().id == theme;
-        let c = cx.theme().colors.clone();
-        div()
-            .id(SharedString::from(format!("theme-{}", theme.key())))
-            .role(Role::RadioButton)
-            .aria_label(label)
-            .aria_toggled(if selected {
-                gpui::accesskit::Toggled::True
-            } else {
-                gpui::accesskit::Toggled::False
-            })
-            .tab_index(0)
-            .cursor_pointer()
-            .w(rems(13.))
-            .flex_grow(1.)
-            .v_flex()
-            .gap_1p5()
-            .p_2()
-            .rounded(nerve_ui::style::radius::LG)
-            .border_1()
-            .border_color(if selected {
-                c.border.focused
-            } else {
-                c.border.default
-            })
-            .when(selected, |el| el.bg(c.ghost.selected))
-            .hover(|el| el.bg(c.ghost.hover))
-            .focus_visible(|el| el.border_color(c.border.focused))
-            .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+/// Picks the theme, kept on this device. The caller adds the cards.
+pub(crate) fn theme_choice(cx: &App) -> ChoiceCards {
+    ChoiceCards::new("themes", "Theme")
+        .selected(Some(cx.theme().id.key()))
+        .on_select(|key, _, cx| {
+            if let Some(theme) = ThemeId::ALL.into_iter().find(|t| t.key() == key.as_ref()) {
                 LocalStorage::set(cx, crate::start::THEME_KEY, theme.key());
                 set_theme(theme, cx);
-            }))
-            .child(swatch(theme))
-            .child(
-                h_flex()
-                    .gap_1p5()
-                    .child(Icon::new(icon).size(IconSize::Small))
-                    .child(div().flex_1().child(label))
-                    .when(selected, |el| {
-                        el.child(
-                            Icon::new(IconName::Check)
-                                .size(IconSize::Small)
-                                .color(TextColor::Accent),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .text_role(TextRole::Caption)
-                    .text_color(c.text.muted)
-                    .child(description),
-            )
-            .into_any_element()
-    }
+            }
+        })
+}
 
+pub(crate) fn theme_card(theme: ThemeId) -> ChoiceCard {
+    let (label, _, icon) = theme_card_text(theme);
+    ChoiceCard::new(theme.key(), label)
+        .icon(icon)
+        .preview(swatch(theme))
+}
+
+impl SettingsView {
     pub(super) fn appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let themes: Vec<_> = ThemeId::ALL
-            .iter()
-            .map(|theme| self.theme_card(*theme, cx))
-            .collect();
         let rem = f32::from(window.rem_size());
         let mut sizes: Vec<f32> = (MIN_REM_SIZE as u32..=MAX_REM_SIZE as u32)
             .map(|s| s as f32)
@@ -211,15 +168,10 @@ impl SettingsView {
                     .py_2p5()
                     .child("Theme")
                     .child(
-                        h_flex()
-                            .id("themes")
-                            .role(Role::RadioGroup)
-                            .aria_label("Theme")
-                            .w_full()
-                            .flex_wrap()
-                            .items_stretch()
-                            .gap_2()
-                            .children(themes),
+                        theme_choice(cx).cards(
+                            ThemeId::ALL
+                                .map(|theme| theme_card(theme).detail(theme_card_text(theme).1)),
+                        ),
                     ),
             )
             .row(

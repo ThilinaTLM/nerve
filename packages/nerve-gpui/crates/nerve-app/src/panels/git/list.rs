@@ -4,10 +4,7 @@
 
 use std::time::Duration;
 
-use gpui::{
-    AnyElement, App, ElementId, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point,
-    SharedString, div, px,
-};
+use gpui::{AnyElement, App, ElementId, KeyDownEvent, Pixels, Point, SharedString, div, px};
 use nerve_ui::components::panel_scroll_body;
 
 use super::remote::{Glyph, can_sync, failure_detail, idle_glyph, pr_glyph, sync_glyph};
@@ -28,6 +25,8 @@ pub(super) enum Target {
     Branch(String),
     /// The header's all-repositories menu.
     Bulk,
+    /// A group of files on the phone's page.
+    Files(super::phone::FileGroup),
 }
 
 pub(super) fn remote_icon(repo: &GitRepo, active: bool) -> AnyElement {
@@ -611,12 +610,9 @@ impl GitPanel {
                 p.toggle_group(&click_key, !open, cx)
             });
         })
-        .on_mouse_down(
-            MouseButton::Right,
-            cx.listener(move |this, e: &MouseDownEvent, _, cx| {
-                this.open_target_menu(Target::Group(menu_key.clone()), e.position, cx)
-            }),
-        )
+        .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, _, cx| {
+            this.open_target_menu(Target::Group(menu_key.clone()), *at, cx)
+        }))
         .into_any_element()
     }
 
@@ -714,12 +710,9 @@ impl GitPanel {
                     }
                 });
             })
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
-                    this.open_target_menu(Target::Branch(menu_path.clone()), e.position, cx)
-                }),
-            )
+            .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, _, cx| {
+                this.open_target_menu(Target::Branch(menu_path.clone()), *at, cx)
+            }))
             .into_any_element()
     }
 }

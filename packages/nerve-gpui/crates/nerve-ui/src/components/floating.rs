@@ -21,6 +21,7 @@ use crate::components::{ButtonLike, ButtonStyle, IconButton};
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::TextColor;
 use crate::motion::{EASE_IN, ENTER, MotionProfile};
+use crate::phone::touch_sizes;
 use crate::style::{
     ControlSize, Elevation, FONT_SANS, IconSize, StyledExt, TextRole, h_flex, radius, v_flex,
 };
@@ -328,7 +329,7 @@ impl RenderOnce for FloatingToolbar {
             .gap_0p5()
             .when(vertical, |el| el.flex_col())
             .when(self.fill, |el| el.w_full())
-            .when_some(self.reveal_group, |el, group| {
+            .when_some(self.reveal_group.filter(|_| !touch_sizes()), |el, group| {
                 // The bar occludes the pane, so the pane is not hovered while
                 // the pointer is on the bar.
                 el.opacity(0.)

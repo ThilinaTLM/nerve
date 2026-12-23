@@ -13,6 +13,7 @@ use gpui::{
 };
 use nerve_ui::prelude::*;
 
+use super::super::select::slots;
 use super::OutputBlock;
 use super::card::{Chip, section};
 use super::chip_tone;
@@ -115,7 +116,7 @@ pub(super) fn render(
                         section()
                             .text_role(TextRole::Ui)
                             .text_color(cx.theme().colors.text.muted)
-                            .child(header.clone().unwrap_or_default())
+                            .child(slots::text(header.clone().unwrap_or_default(), cx))
                             .into_any_element(),
                     );
                     if let Some(body) = body {
@@ -126,7 +127,8 @@ pub(super) fn render(
                                         ElementId::Name(format!("{id}:status-body").into()),
                                         body.clone(),
                                     )
-                                    .language(Some("markdown")),
+                                    .language(Some("markdown"))
+                                    .selectable(cx),
                                 )
                                 .into_any_element(),
                         );
@@ -307,7 +309,7 @@ fn entity_row(
                     .text_ellipsis()
                     .line_clamp(2)
                     .child(match body {
-                        Some(body) => clamp(&body, 2).into_any_element(),
+                        Some(body) => slots::text(clamp(&body, 2), cx),
                         None => bar(gpui::relative(0.75), rems(0.6), cx).into_any_element(),
                     }),
             )

@@ -107,7 +107,7 @@ fn local_date(timestamp: &str) -> Option<NaiveDate> {
         .map(|t| t.with_timezone(&Local).date_naive())
 }
 
-fn date_section(c: &ConversationSummary, today: NaiveDate) -> SectionKey {
+pub fn date_section(c: &ConversationSummary, today: NaiveDate) -> SectionKey {
     let Some(day) = local_date(last_prompt_at(c)) else {
         return SectionKey::Older;
     };

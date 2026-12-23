@@ -22,10 +22,9 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement,
-    Pixels, Point, Render, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
-    StyledText, Subscription, Task, UniformListScrollHandle, Window, canvas, div,
-    prelude::FluentBuilder, rems, uniform_list,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render,
+    ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription,
+    Task, UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder, rems, uniform_list,
 };
 use nerve_ui::components::{
     EmptyState, FloatingLayer, FloatingNotice, ScrollbarExt, SyntaxSpans, code_runs,
@@ -642,6 +641,7 @@ impl DiffView {
                             row,
                         },
                         slot: 0,
+                        tight: false,
                     },
                     TextKind::Code,
                     text.to_string(),
@@ -862,13 +862,10 @@ impl Render for DiffView {
                 .size_full()
                 .flex()
                 .flex_col()
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                        this.menu = Some(Menu::Context(event.position));
-                        cx.notify();
-                    }),
-                )
+                .on_menu_gesture(cx.listener(|this, at: &Point<Pixels>, _, cx| {
+                    this.menu = Some(Menu::Context(*at));
+                    cx.notify();
+                }))
                 .child(body),
         )
         .child(layer)

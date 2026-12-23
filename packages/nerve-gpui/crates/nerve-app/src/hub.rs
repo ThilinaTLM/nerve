@@ -117,6 +117,9 @@ pub struct Hub {
     pending_close_focus: Option<TabKey>,
     /// The active file tab's cursor and format, for the status bar.
     pub file_readout: Entity<Option<crate::files::pane::Readout>>,
+    /// The active tab is behind something else (the phone layout's Inbox):
+    /// what happens in it was not seen.
+    tab_covered: bool,
     _events: Task<()>,
     _workbench_events: Task<()>,
 }
@@ -139,6 +142,8 @@ pub enum HubEvent {
         key: TabKey,
         line: Option<u32>,
     },
+    /// `open_folder` selected this project.
+    FolderOpened(String),
     /// Tabs with unsaved changes were asked to close; the workspace asks
     /// the user, then calls [`Hub::close_tabs_now`].
     CloseGuard(Vec<TabKey>),
@@ -342,6 +347,7 @@ impl Hub {
             profile_updates,
             island,
             daemon: target,
+            tab_covered: false,
             _events: pump,
             _workbench_events: workbench_pump,
         }
@@ -472,6 +478,9 @@ impl Hub {
 
     /// Whether the active tab shows `root`: itself or one of its sub-agents.
     fn viewing(&self, root: &str, cx: &gpui::App) -> bool {
+        if self.tab_covered {
+            return false;
+        }
         [self.active_conversation(cx), self.viewed_conversation(cx)]
             .into_iter()
             .flatten()
@@ -838,7 +847,8 @@ impl Hub {
         let key = crate::projects::project_key(&directory);
         let known = self.index.read(cx).at_directory(&directory);
         if let Some(id) = known.map(|p| p.id.clone()) {
-            self.select_project(id, cx);
+            self.select_project(id.clone(), cx);
+            cx.emit(HubEvent::FolderOpened(id));
             return;
         }
         let client = self.client.clone();
@@ -856,7 +866,8 @@ impl Hub {
                     s.index
                         .update(cx, |index, cx| index.insert_project(project, cx));
                     s.conversation_list(&id, cx);
-                    s.select_project(id, cx);
+                    s.select_project(id.clone(), cx);
+                    cx.emit(HubEvent::FolderOpened(id));
                 }
                 Err(e) => {
                     s.fail(format!("Could not open {key}"), e, cx);
@@ -1160,8 +1171,19 @@ impl Hub {
         self.persist_tabs(cx);
     }
 
+    /// Whether something else is shown in place of the active tab.
+    pub fn set_tab_covered(&mut self, covered: bool, cx: &mut Context<Self>) {
+        if self.tab_covered != covered {
+            self.tab_covered = covered;
+            self.mark_active_seen(cx);
+        }
+    }
+
     /// Also when the user returns to the window.
     pub fn mark_active_seen(&self, cx: &mut Context<Self>) {
+        if self.tab_covered {
+            return;
+        }
         if let Some(id) = self.tabs(cx).active_conversation().map(str::to_string) {
             self.mark_seen(&id, cx);
         }

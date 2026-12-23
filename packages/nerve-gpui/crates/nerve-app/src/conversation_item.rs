@@ -6,18 +6,21 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, HighlightStyle, IntoElement, ParentElement, RenderOnce, Styled, StyledText,
-    Window, div, prelude::FluentBuilder, rems,
+    AnyElement, App, FontWeight, HighlightStyle, IntoElement, ParentElement, RenderOnce, Styled,
+    StyledText, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{
     ConversationSummary, ConversationSummaryReferencesItem as Reference,
     ConversationSummaryReferencesItemRelationship as Relationship,
 };
+use nerve_ui::components::Badge;
+use nerve_ui::phone::touch_sizes;
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
 use crate::activity::{Indicator, pending_input_title};
 use crate::conversation_list as model;
+use crate::views::launchpad::ProjectAvatar;
 
 #[derive(IntoElement)]
 pub struct ConversationItem {
@@ -27,6 +30,7 @@ pub struct ConversationItem {
     faded: bool,
     highlight: Vec<usize>,
     tags: Vec<AnyElement>,
+    avatar: Option<ProjectAvatar>,
 }
 
 impl ConversationItem {
@@ -38,6 +42,7 @@ impl ConversationItem {
             faded: false,
             highlight: Vec::new(),
             tags: Vec::new(),
+            avatar: None,
         }
     }
 
@@ -64,10 +69,108 @@ impl ConversationItem {
         self.tags.extend(tags);
         self
     }
+
+    /// Leads with the project's logo, in a phone's lists across projects.
+    pub fn avatar(mut self, avatar: ProjectAvatar) -> Self {
+        self.avatar = Some(avatar);
+        self
+    }
+}
+
+impl ConversationItem {
+    /// What a phone's card shows: the title with room to read, then the state
+    /// in words, the tags and the age.
+    fn card_content(self, cx: &App) -> AnyElement {
+        let c = &cx.theme().colors;
+        let conv = &self.conversation;
+        let title = model::plain_title(&conv.title);
+        let highlight = HighlightStyle {
+            background_color: Some(c.text.accent.opacity(0.3)),
+            ..Default::default()
+        };
+        let highlights = highlight_ranges(&title, &self.highlight)
+            .into_iter()
+            .map(|range| (range, highlight));
+        let badge = state_badge(conv, self.indicator);
+        let has_meta = badge.is_some() || !self.tags.is_empty();
+        let quiet = self.faded || conv.completed_at.is_some();
+        h_flex()
+            .w_full()
+            .min_w_0()
+            .items_start()
+            .gap_3()
+            .children(self.avatar)
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_1()
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_start()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .line_clamp(2)
+                                    .line_height(rems(1.3))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(if quiet { c.text.row } else { c.text.default })
+                                    .child(StyledText::new(title).with_highlights(highlights)),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_role(TextRole::Caption)
+                                    .line_height(rems(1.3))
+                                    .text_color(c.text.muted)
+                                    .child(model::relative_time(model::last_prompt_at(conv))),
+                            ),
+                    )
+                    .children(has_meta.then(|| {
+                        h_flex()
+                            .w_full()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .gap_2()
+                            .text_role(TextRole::Caption)
+                            .text_color(c.text.muted)
+                            .children(badge)
+                            .children(self.tags)
+                    })),
+            )
+            .into_any_element()
+    }
+}
+
+/// The state in words; an idle conversation has none to tell.
+fn state_badge(conv: &ConversationSummary, indicator: Indicator) -> Option<Badge> {
+    if let Some((label, _)) = status_label(conv, indicator) {
+        let badge = Badge::new(label);
+        return Some(match indicator {
+            Indicator::NeedsUser => badge.tone(Tone::Warning).icon(IconName::Bell),
+            Indicator::Error => badge.tone(Tone::Destructive),
+            _ => badge,
+        });
+    }
+    Some(match indicator {
+        Indicator::Running => Badge::new("Working").tone(Tone::Info),
+        Indicator::AwaitingAsync => Badge::new("Waiting").tone(Tone::Info),
+        Indicator::ResultReady => Badge::new("New reply").tone(Tone::Success),
+        Indicator::Completed => Badge::new("Done").icon(IconName::Check),
+        _ => return None,
+    })
 }
 
 impl RenderOnce for ConversationItem {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        if touch_sizes() {
+            return self.card_content(cx);
+        }
         let c = &cx.theme().colors;
         let conv = &self.conversation;
         let title = model::plain_title(&conv.title);
@@ -144,6 +247,7 @@ impl RenderOnce for ConversationItem {
                     )
                     .children(meta),
             )
+            .into_any_element()
     }
 }
 

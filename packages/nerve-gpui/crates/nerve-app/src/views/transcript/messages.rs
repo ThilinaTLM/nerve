@@ -13,6 +13,7 @@ use gpui::{
     relative, rems, svg,
 };
 use nerve_ui::motion::{Caret, ChunkFade, CrossfadeState, RevealPacer};
+use nerve_ui::phone::touch_sizes;
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
@@ -366,7 +367,11 @@ pub fn assistant_text(
                 .render_with(stream_options(streaming, false, Some(0)), cx)
         })
     });
-    let actions = !streaming && !text.trim().is_empty();
+    // On a phone they are in the message's menu; the row stays only for
+    // controlling the reading.
+    let actions = !streaming
+        && !text.trim().is_empty()
+        && (!touch_sizes() || MessageActions::new(key, conversation_id, String::new()).read(cx));
     let error = error.map(str::trim).filter(|e| !e.is_empty());
     v_flex()
         .w_full()
@@ -417,6 +422,11 @@ impl MessageActions {
             id: format!("message-actions:{}", key.id_string()).into(),
             text: text.into(),
         }
+    }
+
+    /// The message is being read aloud.
+    fn read(&self, cx: &App) -> bool {
+        read_aloud::player(cx).is_some_and(|p| p.read(cx).state(&self.source).is_some())
     }
 }
 
@@ -538,14 +548,14 @@ const REDACTED: &str = "Provider returned redacted thinking.";
 /// a tool call; as a member of a fold (`collapsible`) it sits behind a
 /// one-line header, `Thought` and the first sentence, that toggles the full
 /// text: open when it streamed in this session (so nothing jumps while it is
-/// read), collapsed in history.
+/// read), collapsed in history. Its steps are selectable from `first_slot` on.
 #[allow(clippy::too_many_arguments)]
 pub fn thinking_group(
     id: &str,
     parts: &[String],
     streaming: bool,
     redacted: bool,
-    select: bool,
+    first_slot: Option<u32>,
     collapsible: bool,
     state: &mut MessageState,
     settled: &super::rows::Settled,
@@ -588,7 +598,7 @@ pub fn thinking_group(
                 steps.push(redacted_step(is_live, cx));
                 continue;
             }
-            let slot = select.then_some(ix as u32);
+            let slot = first_slot.map(|first| first + ix as u32);
             let paced = if is_live {
                 streamed_markdown(&mut state.stream, part, true, true, slot, window, cx)
             } else {
@@ -833,7 +843,7 @@ pub fn user_bubble(
         )
         .child(div().relative().min_w_0().child(plain_text(text, cx)))
         .when_some(queued, |el, queued| {
-            el.child(queued_actions(group.clone(), queued, window, cx))
+            el.children((!touch_sizes()).then(|| queued_actions(group.clone(), queued, window, cx)))
         });
     h_flex()
         .w_full()

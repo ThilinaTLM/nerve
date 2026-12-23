@@ -223,6 +223,7 @@ impl ComposerState {
             HubEvent::DraftClosed(id) => this.forget_draft(id, cx),
             HubEvent::DraftSent { .. }
             | HubEvent::FileOpened { .. }
+            | HubEvent::FolderOpened(_)
             | HubEvent::CloseGuard(_)
             | HubEvent::OpenReview { .. } => {}
             HubEvent::AgentConfigurationChanged(notice) => {

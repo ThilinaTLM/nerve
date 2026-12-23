@@ -16,10 +16,11 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, Global,
-    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point,
-    Styled, WeakEntity, Window, anchored, deferred, div, px,
+    InteractiveElement, IntoElement, MouseDownEvent, ParentElement, Pixels, Point, Styled,
+    WeakEntity, Window, anchored, deferred, div, px,
 };
 use nerve_ui::components::{ContextMenu, MenuEntry};
+use nerve_ui::phone::menu_margin;
 use nerve_ui::prelude::*;
 use serde_json::Value;
 
@@ -84,6 +85,8 @@ pub enum MenuAction {
     ReadAloud(String, Start),
     /// Reads the selected Markdown.
     ReadSelection(String),
+    /// Selects the word a long press was on.
+    SelectText,
     StopReading,
     ToggleGroup,
     EditMessage {
@@ -449,7 +452,7 @@ fn result_text(value: &Value) -> String {
 
 /// A notice's facts as text: what happened, the summary, the error and the
 /// body sections.
-fn notice_content(notice: &Notice) -> Option<String> {
+pub fn notice_content(notice: &Notice) -> Option<String> {
     let mut parts = vec![
         Some(notice.status_label.as_str()),
         notice.summary.as_deref(),
@@ -577,7 +580,7 @@ impl Global for MemberTarget {}
 pub(super) fn member_menu(element: AnyElement, member: Rc<Row>) -> AnyElement {
     div()
         .w_full()
-        .on_mouse_down(MouseButton::Right, move |_, _, cx| {
+        .before_menu_gesture(move |_, _, cx| {
             cx.default_global::<MemberTarget>().0 = Some(member.clone());
         })
         .child(element)
@@ -609,6 +612,10 @@ impl MenuState {
             previous: None,
         }
     }
+
+    pub(super) fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
 }
 
 /// The handler a row runs on right-click: opens `view`'s menu for it.
@@ -636,8 +643,8 @@ pub(super) fn with_menu(element: AnyElement, row: Rc<Row>, open: &OpenMenu) -> A
                 measured.set(*first);
             }
         })
-        .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-            on_mouse(mouse_row.clone(), event.position, window, cx);
+        .on_menu_gesture(move |at: &Point<Pixels>, window, cx| {
+            on_mouse(mouse_row.clone(), *at, window, cx);
             cx.stop_propagation();
         })
         .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
@@ -656,11 +663,14 @@ pub(super) fn with_menu(element: AnyElement, row: Rc<Row>, open: &OpenMenu) -> A
 pub(crate) fn is_menu_key(keystroke: &gpui::Keystroke) -> bool {
     let m = &keystroke.modifiers;
     let plain = !m.control && !m.alt && !m.platform;
-    plain && ((keystroke.key == "f10" && m.shift) || keystroke.key == "menu")
+    plain
+        && ((keystroke.key == "f10" && m.shift)
+            // The Menu key, as the desktop and a browser call it.
+            || matches!(keystroke.key.as_str(), "menu" | "contextmenu"))
 }
 
 impl TranscriptView {
-    fn open_menu(
+    pub(super) fn open_menu(
         &mut self,
         row: &Row,
         position: Point<Pixels>,
@@ -696,11 +706,18 @@ impl TranscriptView {
                 .filter(|pos| pos.slot == 0 && self.folded.index_of(&row.key) == Some(pos.row))
                 .map(|pos| pos.at),
         };
-        let lines = with_selection(
-            menu_model(&target, ctx),
-            self.selected_text(cx),
-            self.reading.available(),
-        );
+        let mut lines = menu_model(&target, ctx);
+        if self.can_select_text() {
+            lines.insert(
+                0,
+                MenuLine::Item(item(
+                    "Select text",
+                    IconName::TextSelect,
+                    MenuAction::SelectText,
+                )),
+            );
+        }
+        let lines = with_selection(lines, self.selected_text(cx), self.reading.available());
         if lines.is_empty() {
             return;
         }
@@ -741,7 +758,11 @@ impl TranscriptView {
     }
 
     /// The open menu, anchored at the pointer.
-    pub(super) fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn menu_overlay(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let open = self.menu.open.as_ref()?;
         let conversation_id = self.conversation.read(cx).id.clone();
         let view = cx.weak_entity();
@@ -775,6 +796,9 @@ impl TranscriptView {
                             MenuAction::ReadSelection(text) => {
                                 read(Content::Selection(text.clone()), cx)
                             }
+                            MenuAction::SelectText => {
+                                view.update(cx, |view, cx| view.select_text(cx)).ok();
+                            }
                             MenuAction::StopReading => {
                                 view.update(cx, |view, cx| view.stop_reading(cx)).ok();
                             }
@@ -795,7 +819,7 @@ impl TranscriptView {
             deferred(
                 anchored()
                     .position(open.position)
-                    .snap_to_window_with_margin(gpui::Edges::all(px(8.)))
+                    .snap_to_window_with_margin(gpui::Edges::all(menu_margin(window)))
                     .child(
                         div()
                             .track_focus(&self.menu.focus)
@@ -833,6 +857,7 @@ fn perform(action: &MenuAction, conversation_id: &str, window: &mut Window, cx: 
         MenuAction::ToggleGroup
         | MenuAction::ReadAloud(..)
         | MenuAction::ReadSelection(_)
+        | MenuAction::SelectText
         | MenuAction::StopReading => {}
         MenuAction::ForcePushQueued => send(MessageIntent::ForcePushQueued, window, cx),
         MenuAction::EditQueued(input_id) => send(

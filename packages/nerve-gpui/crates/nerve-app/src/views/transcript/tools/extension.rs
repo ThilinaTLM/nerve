@@ -18,6 +18,7 @@ use gpui::{
 use nerve_ui::prelude::*;
 use serde_json::{Value, json};
 
+use super::super::select::slots;
 use super::artifacts;
 use super::card::{OpenTarget, caption, note, section};
 use super::output::{Direction, OutputBlock};
@@ -169,7 +170,8 @@ pub fn render(
                 .child(
                     OutputBlock::new(ElementId::Name(format!("{id}:ext-result").into()), text)
                         .direction(Direction::Head)
-                        .expanded(expanded),
+                        .expanded(expanded)
+                        .selectable(cx),
                 )
                 .into_any_element(),
         ),
@@ -251,7 +253,7 @@ fn render_section(
                                         .min_w_0()
                                         .truncate()
                                         .text_color(c.text.default)
-                                        .child(link.title.clone()),
+                                        .child(slots::line(0, link.title.clone(), true, cx)),
                                 )
                                 .child(
                                     div()
@@ -268,7 +270,7 @@ fn render_section(
                                     .text_role(TextRole::Ui)
                                     .text_color(c.text.muted)
                                     .line_clamp(2)
-                                    .child(snippet),
+                                    .child(slots::line(1, snippet, false, cx)),
                             )
                         })
                 }))
@@ -283,7 +285,10 @@ fn render_section(
             };
             labelled(section())
                 .text_role(TextRole::Body)
-                .child(MarkdownDoc::new(&table_markdown(&table, rows), false).render(cx))
+                .child(slots::markdown(
+                    &MarkdownDoc::new(&table_markdown(&table, rows), false),
+                    cx,
+                ))
                 .into_any_element()
         }
         "artifacts" => {
@@ -308,21 +313,23 @@ fn render_section(
             .child(
                 OutputBlock::new(key("live"), text.to_string())
                     .direction(Direction::Tail)
-                    .live(true),
+                    .live(true)
+                    .selectable(cx),
             )
             .into_any_element(),
         "markdown" if !text.is_empty() => {
             if expanded {
                 labelled(section().p_3())
                     .text_role(TextRole::Body)
-                    .child(MarkdownDoc::new(text, false).render(cx))
+                    .child(slots::markdown(&MarkdownDoc::new(text, false), cx))
                     .into_any_element()
             } else {
                 labelled(section())
                     .child(
                         OutputBlock::new(key("markdown"), text.to_string())
                             .language(Some("markdown"))
-                            .direction(Direction::Head),
+                            .direction(Direction::Head)
+                            .selectable(cx),
                     )
                     .into_any_element()
             }
@@ -331,7 +338,8 @@ fn render_section(
             .child(
                 OutputBlock::new(key("text"), text.to_string())
                     .direction(Direction::Head)
-                    .expanded(expanded),
+                    .expanded(expanded)
+                    .selectable(cx),
             )
             .into_any_element(),
         _ => return None,

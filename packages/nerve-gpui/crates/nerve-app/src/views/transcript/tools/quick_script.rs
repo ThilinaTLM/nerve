@@ -13,6 +13,7 @@ use gpui::{
 };
 use nerve_ui::prelude::*;
 
+use super::super::select::slots;
 use super::artifacts;
 use super::card::{caption, note, section};
 use super::output::OutputBlock;
@@ -100,7 +101,8 @@ pub fn render(
                 .child(caption("Output", cx))
                 .child(
                     OutputBlock::new(ElementId::Name(format!("{id}:qs-output").into()), text)
-                        .expanded(expanded),
+                        .expanded(expanded)
+                        .selectable(cx),
                 )
                 .into_any_element(),
         ),
@@ -108,7 +110,7 @@ pub fn render(
             section()
                 .text_role(TextRole::Ui)
                 .text_color(cx.theme().status(Tone::Destructive).fg)
-                .child(text)
+                .child(slots::text(text, cx))
                 .into_any_element(),
         ),
         ScriptEnd::NoOutput => out.push(note("No output.", cx)),
@@ -155,7 +157,7 @@ fn planned(id: &str, lines: &[String], cx: &App) -> AnyElement {
                 .text_role(TextRole::Ui)
                 .text_color(fg)
                 .tooltip(Tooltip::text(line.clone()))
-                .child(line.clone())
+                .child(slots::line(ix, line.clone(), false, cx))
         }))
         .into_any_element()
 }
@@ -279,12 +281,13 @@ fn call_row(
             .min_w_0()
             .truncate()
             .text_color(c.text.muted)
-            .child(
+            .child(slots::text(
                 call.error
                     .clone()
                     .or_else(|| call.summary.clone())
                     .unwrap_or_default(),
-            )
+                cx,
+            ))
             .into_any_element()
     };
 
@@ -439,7 +442,7 @@ fn edit_diff(
                         div()
                             .font_mono()
                             .text_color(c.text.muted)
-                            .child(file.path.clone()),
+                            .child(slots::text(file.path.clone(), cx)),
                     )
                 })
                 .when(!file.diff.is_empty(), |el| {
@@ -449,7 +452,8 @@ fn edit_diff(
                             file.diff.clone(),
                         )
                         .diff()
-                        .expanded(true),
+                        .expanded(true)
+                        .selectable(cx),
                     )
                 })
         }))

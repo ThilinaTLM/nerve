@@ -4,6 +4,8 @@
 //! the list recycling rows and streaming (which only appends). What is on
 //! screen comes from `nerve_ui::selection`: every selectable text registers
 //! itself while painting, and this controller resolves the mouse against it.
+//! Tool cards and notices take part with the text they show (`slots.rs`,
+//! `cards.rs`); their headers and buttons do not.
 //!
 //! Gestures: a press that moves a few pixels drags a selection, a double or
 //! triple click selects a word or a block and a drag then extends by that
@@ -12,7 +14,10 @@
 //! so links, buttons and the row's context menu work as before; only the move
 //! and release that end a drag are consumed (no click follows a selection).
 
+mod cards;
 mod copy;
+pub(super) mod slots;
+mod touch;
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -26,7 +31,9 @@ use nerve_ui::selection::{
 
 use super::TranscriptView;
 use crate::transcript::rows::{Row, RowKey, RowKind};
-use copy::Source;
+use cards::Cards;
+pub(super) use cards::is_card;
+use copy::{Source, SourceKind};
 
 /// How far above or below text a press still starts a selection.
 const PRESS_SLOP: Pixels = px(8.);
@@ -35,6 +42,7 @@ const MAX_SCROLL_STEP: Duration = Duration::from_millis(50);
 
 pub struct SelectState {
     pub host: Rc<Host>,
+    pub cards: Cards,
     selection: Option<Selection<RowKey>>,
     /// Where the press in progress started, until it becomes a drag.
     press: Option<Anchor<RowKey>>,
@@ -47,6 +55,7 @@ pub struct SelectState {
     dragging: bool,
     /// The press extended the selection (Shift+click): its release keeps it.
     extended: bool,
+    touch: touch::Touch,
     mouse: Point<Pixels>,
     scrolled_at: Option<Instant>,
 }
@@ -55,6 +64,7 @@ impl SelectState {
     pub fn new() -> Self {
         Self {
             host: Host::new(),
+            cards: Cards::default(),
             selection: None,
             press: None,
             origin: None,
@@ -62,6 +72,7 @@ impl SelectState {
             gesture: Gesture::default(),
             dragging: false,
             extended: false,
+            touch: touch::Touch::default(),
             mouse: Point::default(),
             scrolled_at: None,
         }
@@ -93,6 +104,7 @@ impl TranscriptView {
     }
 
     pub(super) fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        self.select.touch.selecting = false;
         if self.select.selection.take().is_some() {
             cx.notify();
         }
@@ -129,6 +141,10 @@ impl TranscriptView {
                 clicks,
                 shift,
             } => {
+                // The tap that closes the menu leaves the selection.
+                if self.menu.is_open() && self.selecting_by_touch() {
+                    return false;
+                }
                 self.select.mouse = position;
                 self.select.gesture.press(position, clicks);
                 self.select.press = None;
@@ -176,6 +192,12 @@ impl TranscriptView {
                 self.select.mouse = position;
                 match self.select.gesture.moved(position) {
                     Moved::Ignored => false,
+                    // The press was in a text field of a card.
+                    Moved::Started if nerve_ui::text_area::is_selecting() => {
+                        self.select.press = None;
+                        self.select.origin = None;
+                        false
+                    }
                     Moved::Started => {
                         if self.select.gesture.clicks() < 2
                             && let Some(press) = self.select.press.take()
@@ -254,6 +276,12 @@ impl TranscriptView {
             self.select.scrolled_at = None;
         }
         let range = self.selection_range();
+        let folded = &self.folded;
+        let selected = range.as_ref().map(|range| {
+            let rows = range.start.row..=range.end.row;
+            move |key: &RowKey| folded.index_of(key).is_some_and(|ix| rows.contains(&ix))
+        });
+        self.select.cards.end_frame(&self.select.host, selected);
         self.select.host.set_range(range);
     }
 
@@ -276,7 +304,12 @@ impl TranscriptView {
             row: rank,
             slot,
             text: text.to_string(),
-            markdown,
+            kind: if markdown {
+                SourceKind::Markdown
+            } else {
+                SourceKind::Plain
+            },
+            tight: false,
         };
         match &row.kind {
             RowKind::User { text, .. } => out.push(source(0, text, false)),
@@ -290,6 +323,12 @@ impl TranscriptView {
                         .enumerate()
                         .map(|(ix, part)| source(ix as u32, part, true)),
                 );
+            }
+            kind if is_card(kind) => {
+                let select = &self.select;
+                select
+                    .cards
+                    .sources(&select.host, rank, &row.key, kind, out);
             }
             _ => {}
         }

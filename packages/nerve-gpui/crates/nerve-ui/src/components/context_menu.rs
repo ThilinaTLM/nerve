@@ -117,6 +117,7 @@ pub struct ContextMenu {
     entries: Vec<MenuEntry>,
     on_dismiss: Option<MenuHandler>,
     focus_first: bool,
+    compact: bool,
 }
 
 /// The items' focus handles, kept while the menu is shown.
@@ -147,7 +148,14 @@ impl ContextMenu {
             entries,
             on_dismiss: None,
             focus_first: false,
+            compact: false,
         }
+    }
+
+    /// Stays a menu at its position on a phone, where others are sheets.
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self
     }
 
     /// The menu's accessible name.
@@ -172,6 +180,7 @@ impl ContextMenu {
 impl RenderOnce for ContextMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let dismiss = self.on_dismiss;
+        let sheet_dismiss = dismiss.clone();
         // One handle per enabled item: Up/Down move between them.
         let enabled = self
             .entries
@@ -308,19 +317,24 @@ impl RenderOnce for ContextMenu {
                             .gap_2()
                             .children(glyph)
                             .child(Label::new(label).color(color))
-                            .when_some(shortcut, |el, hint| {
-                                el.child(div().flex_1().min_w(rems(1.))).child(
-                                    Label::new(hint)
-                                        .role(TextRole::Caption)
-                                        .color(TextColor::Muted),
-                                )
-                            }),
+                            .when_some(
+                                shortcut.filter(|_| !crate::phone::touch_sizes()),
+                                |el, hint| {
+                                    el.child(div().flex_1().min_w(rems(1.))).child(
+                                        Label::new(hint)
+                                            .role(TextRole::Caption)
+                                            .color(TextColor::Muted),
+                                    )
+                                },
+                            ),
                     )
                     .into_any_element()
                 }
             })
             .collect();
-        div()
+        let as_sheet = !self.compact && crate::phone::is_phone(window);
+        let sheet_id = self.id.clone();
+        let menu = div()
             .id(self.id)
             .role(Role::Menu)
             .aria_label(self.name)
@@ -334,13 +348,25 @@ impl RenderOnce for ContextMenu {
                     cx.stop_propagation();
                 }
             })
-            .elevation(Elevation::Elevated, cx)
-            .min_w(rems(13.))
+            .when(!as_sheet, |el| {
+                el.elevation(Elevation::Elevated, cx)
+                    .min_w(rems(13.))
+                    // In a sheet this would keep the sheet from scrolling.
+                    .occlude()
+            })
             .p_1()
             .v_flex()
-            .occlude()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .children(rows)
+            .children(rows);
+        if !as_sheet {
+            return menu.into_any_element();
+        }
+        let close = move |window: &mut Window, cx: &mut App| {
+            if let Some(dismiss) = &sheet_dismiss {
+                dismiss(window, cx);
+            }
+        };
+        crate::phone::sheet(sheet_id, None, menu, close, window, cx)
     }
 }
 

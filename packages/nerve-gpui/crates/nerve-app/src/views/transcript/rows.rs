@@ -12,6 +12,7 @@ use nerve_ui::motion::{MotionBudget, MotionProfile, PresenceFrame, PresenceState
 use nerve_ui::style::CONTENT_INSET;
 
 use super::cache::RowState;
+use super::select::slots;
 use super::tools::{self, ToolContext};
 use super::{activity, messages, notices};
 use crate::transcript::rows::{Row, RowKind};
@@ -125,33 +126,33 @@ pub fn render_row(
             parts,
             *streaming,
             *redacted,
-            true,
+            Some(0),
             false,
             &mut state.message,
             &ctx.settled,
             window,
             cx,
         ),
-        RowKind::Tool(tool) => tools::render(
-            tool,
-            &ToolContext {
+        RowKind::Tool(tool) => {
+            let ctx = ToolContext {
                 id: row.key.id_string(),
                 version: row.version,
                 on_settled: Some(ctx.settled.clone()),
                 cwd: ctx.cwd.clone(),
                 conversation_id: ctx.conversation_id.clone(),
                 collapsible: false,
-            },
-            window,
-            cx,
-        ),
+            };
+            slots::card(cx, |cx| tools::render(tool, &ctx, window, cx))
+        }
         RowKind::Fold(fold) => {
             super::fold::render(row, &fold.members, &mut state.fold, ctx, window, cx)
         }
         RowKind::Compaction(n) | RowKind::RunStatus(n) | RowKind::Task(n) | RowKind::System(n) => {
-            notices::notice(&row.key.id_string(), n, cx)
+            slots::card(cx, |cx| notices::notice(&row.key.id_string(), n, cx))
         }
-        RowKind::ToolError(message) => notices::tool_error(&row.key.id_string(), message, cx),
+        RowKind::ToolError(message) => slots::card(cx, |cx| {
+            notices::tool_error(&row.key.id_string(), message, cx)
+        }),
         RowKind::Activity(activity) => activity::render(
             &mut state.activity,
             &row.key.id_string(),

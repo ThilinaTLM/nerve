@@ -18,12 +18,15 @@ use gpui::{
     Global, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
 };
+use nerve_ui::phone;
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 use serde_json::{Map, Value};
 
+use super::super::select::slots;
 use super::approval::submit;
 use super::card::error_section;
+use super::interactive::Waiting;
 use super::presentation::interactive::{
     Answer, AnswerDraft, AskPhase, AskQuestion, CONFIRM_TIMEOUT_MS, EnterAction, SendDecision,
     SendGate, StoredDrafts, StoredQuestion, arg_source, ask_user_view, draft_questions,
@@ -88,6 +91,8 @@ struct AskUserForm {
     tool_call_id: String,
     /// The questions as last rendered, in order.
     question_ids: Vec<String>,
+    /// The question the answer panel shows; cards show them all.
+    step: usize,
     pending: bool,
     drafts: HashMap<String, QuestionDraft>,
     submitting: Option<Submitting>,
@@ -201,6 +206,7 @@ fn form_for(
     let form = cx.new(|cx| AskUserForm {
         tool_call_id: tool_call_id.to_string(),
         question_ids: Vec::new(),
+        step: 0,
         pending: false,
         drafts: HashMap::new(),
         submitting: None,
@@ -343,7 +349,14 @@ fn answer_editor(
         state: ComposerHost::state(cx),
     });
     let editor = cx.new(|cx| {
-        let mut editor = PromptEditor::new(hub, placeholder, context, cx).with_style(FIELD_STYLE);
+        let mut editor = PromptEditor::new(hub, placeholder, context, cx).with_style(EditorStyle {
+            min_height: if phone::touch_sizes() {
+                4.25
+            } else {
+                FIELD_STYLE.min_height
+            },
+            ..FIELD_STYLE
+        });
         if !restored.is_empty() {
             // Before anyone subscribes: no change event, no save.
             editor.load_document(restored, cx);
@@ -427,6 +440,7 @@ fn enter(form: &Entity<AskUserForm>, question_id: &str, cx: &mut App) {
     match action {
         Some((EnterAction::FocusQuestion(next), ids)) => {
             let view = form.update(cx, |f, _| {
+                f.step = next;
                 let draft = f.drafts.entry(ids[next].clone()).or_default();
                 draft.detail_requested = true;
                 draft.focus_pending = true;
@@ -604,7 +618,7 @@ fn markdown(docs: &Entity<Docs>, key: String, text: &str, cx: &mut App) -> AnyEl
             docs.0.insert(key.clone(), MarkdownDoc::new(text, false));
         }
     });
-    docs.read(cx).0[&key].render(cx)
+    slots::markdown(&docs.read(cx).0[&key], cx)
 }
 
 /// The questions the card shows and whether the call was dismissed.
@@ -616,10 +630,12 @@ fn questions_of(row: &ToolRow) -> (Vec<AskQuestion>, bool) {
     (view.questions, view.dismissed)
 }
 
+/// `below`: the answer panel asks the questions, the card only lists them.
 pub(super) fn render(
     row: &ToolRow,
     id: &str,
     conversation_id: &str,
+    below: bool,
     view: EntityId,
     window: &mut Window,
     cx: &mut App,
@@ -657,7 +673,8 @@ pub(super) fn render(
             row.status,
             ToolStatus::Failed | ToolStatus::Denied | ToolStatus::Cancelled
         );
-    if let Some(form) = &form {
+    let below = below && pending;
+    if let Some(form) = form.as_ref().filter(|_| !below) {
         let ids: Vec<String> = questions.iter().map(|q| q.id.clone()).collect();
         form.update(cx, |f, _| {
             f.question_ids = ids;
@@ -691,7 +708,7 @@ pub(super) fn render(
         if answer.is_some() && !question.skipped {
             answered_count += 1;
         }
-        let phase = question_phase(pending, settled, dismissed, answer.as_ref());
+        let phase = question_phase(pending && !below, settled, dismissed, answer.as_ref());
         sections.push(question_section(
             &QuestionInput {
                 card: id,
@@ -703,17 +720,20 @@ pub(super) fn render(
                 busy: busy.is_some(),
                 form: form.as_ref(),
                 docs: &docs,
+                panel: false,
             },
             window,
             cx,
         ));
     }
-    if let Some(error) = error {
+    if let Some(error) = error.filter(|_| !below) {
         sections.push(error_section(error, cx));
     }
 
     let actions = match (&form, pending) {
-        (Some(form), true) => Some(footer_actions(form, id, total, busy, window, cx)),
+        (Some(form), true) if !below => {
+            Some(footer_actions(form, id, total, busy, None, window, cx))
+        }
         _ => None,
     };
     let answered = (total > 1 && row.status == ToolStatus::Completed).then(|| {
@@ -730,6 +750,69 @@ pub(super) fn render(
     }
 }
 
+/// The question the answer panel shows, one at a time.
+pub(super) fn panel(
+    row: &ToolRow,
+    id: &str,
+    conversation_id: &str,
+    view: EntityId,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Waiting> {
+    let questions = row
+        .interaction
+        .as_ref()
+        .and_then(questions_from_interaction)?;
+    let form = form_for(row.record_id.as_ref()?, conversation_id, view, cx);
+    let total = questions.len();
+    let (step, busy, error) = form.update(cx, |f, _| {
+        f.question_ids = questions.iter().map(|q| q.id.clone()).collect();
+        // Sent from here: its result is on the way.
+        f.pending = f.resolution.is_none();
+        f.view = view;
+        // Taking the focus would open the keyboard.
+        f.focused = true;
+        f.step = f.step.min(total.saturating_sub(1));
+        let sent = (!f.pending).then_some(Submitting::Answer);
+        (f.step, f.submitting.or(sent), f.error.clone())
+    });
+    let docs = window.use_keyed_state(
+        ElementId::Name(format!("ask-docs:{id}").into()),
+        cx,
+        |_, _| Docs::default(),
+    );
+    let mut sections = vec![question_section(
+        &QuestionInput {
+            card: id,
+            question: questions.get(step)?,
+            index: 0,
+            total: 1,
+            phase: AskPhase::Waiting,
+            answer: None,
+            busy: busy.is_some(),
+            form: Some(&form),
+            docs: &docs,
+            panel: true,
+        },
+        window,
+        cx,
+    )];
+    sections.extend(error.map(|error| error_section(error, cx)));
+    let title = if total > 1 {
+        format!("Question {} of {total}", step + 1)
+    } else {
+        "Question".into()
+    };
+    Some(Waiting {
+        icon: IconName::MessageCircleQuestion,
+        title: title.into(),
+        // Each question starts at its top.
+        part: step,
+        sections,
+        actions: footer_actions(&form, id, total, busy, Some(step), window, cx),
+    })
+}
+
 struct QuestionInput<'a> {
     card: &'a str,
     question: &'a AskQuestion,
@@ -740,6 +823,9 @@ struct QuestionInput<'a> {
     busy: bool,
     form: Option<&'a Entity<AskUserForm>>,
     docs: &'a Entity<Docs>,
+    /// In the answer panel: options as wide as the panel, and picking one
+    /// does not send it yet.
+    panel: bool,
 }
 
 /// The open answer field of a question, focused when it should take focus.
@@ -918,6 +1004,9 @@ fn question_section(input: &QuestionInput, window: &mut Window, cx: &mut App) ->
             .aria_label("Options")
             .flex_wrap()
             .gap_1p5()
+            .when(input.panel, |el| {
+                el.flex_col().flex_nowrap().items_stretch()
+            })
             .children(q.options.iter().enumerate().map(|(ix, option)| {
                 option_button(
                     input,
@@ -983,8 +1072,10 @@ fn question_section(input: &QuestionInput, window: &mut Window, cx: &mut App) ->
         .w_full()
         .min_w_0()
         .gap_2()
-        .px_3()
-        .py_2p5()
+        .map(|el| match input.panel {
+            true => el.px_2p5().py_3().gap_3(),
+            false => el.px_3().py_2p5(),
+        })
         .when(status_label.is_some(), |el| el.opacity(0.7))
         .child(header)
         .children(context)
@@ -1006,6 +1097,7 @@ fn option_button(
 ) -> AnyElement {
     let c = cx.theme().colors.clone();
     let settled = !interactive;
+    let sends = single && !input.panel;
     let is_chosen = option.label.is_some() && option.label.as_deref() == chosen;
     let enabled = interactive && !input.busy && option.label.is_some();
     let border = if is_chosen {
@@ -1023,6 +1115,7 @@ fn option_button(
         c.text.default
     };
     let hover_border = c.brand.border;
+    let recommended = || div().text_color(c.info.fg).child("Recommended");
     let label = option.label.clone();
     let name: SharedString = label.clone().unwrap_or_else(|| "Option".into()).into();
     let mut el = div()
@@ -1050,6 +1143,15 @@ fn option_button(
         .bg(c.surface.editor)
         .text_role(TextRole::Ui)
         .text_color(fg)
+        .when(input.panel, |el| {
+            el.w_full()
+                .min_h(phone::TOUCH_TARGET)
+                .px_3()
+                .py_2p5()
+                .rounded(radius::MD)
+                .content_center()
+                .when(is_chosen, |el| el.bg(c.brand.background))
+        })
         .when(settled && !is_chosen, |el| el.opacity(0.5))
         .when(is_chosen, |el| {
             el.child(
@@ -1069,6 +1171,9 @@ fn option_button(
                 .self_center()
                 .into_any_element(),
         })
+        .when(option.recommended && input.panel, |el| {
+            el.child(recommended())
+        })
         .when_some(option.description.clone(), |el, description| {
             // Shrinks and wraps inside the option rather than pushing it
             // past the card's edge.
@@ -1076,12 +1181,14 @@ fn option_button(
                 div()
                     .min_w_0()
                     .flex_shrink(1.)
+                    // On a line of its own, under the label.
+                    .when(input.panel, |el| el.w_full())
                     .text_color(c.text.muted)
                     .child(description),
             )
         })
-        .when(option.recommended, |el| {
-            el.child(div().text_color(c.info.fg).child("Recommended"))
+        .when(option.recommended && !input.panel, |el| {
+            el.child(recommended())
         });
     if enabled && let (Some(form), Some(label)) = (input.form, label) {
         let form = form.clone();
@@ -1092,7 +1199,7 @@ fn option_button(
             .cursor_pointer()
             .hover(move |st| st.border_color(hover_border))
             .focus_visible(move |st| st.border_color(focus))
-            .on_click(move |_, _, cx| pick(&form, &question_id, &label, single, cx));
+            .on_click(move |_, _, cx| pick(&form, &question_id, &label, sends, cx));
     }
     el.into_any_element()
 }
@@ -1173,6 +1280,8 @@ fn footer_actions(
     id: &str,
     total: usize,
     busy: Option<Submitting>,
+    // The question on screen, when they are shown one at a time.
+    step: Option<usize>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -1244,50 +1353,85 @@ fn footer_actions(
         c.text.default
     };
     let send_label = send_label(total, answered, confirming, sending, transcribing);
-    h_flex()
-        .gap_2()
-        .child(
-            ButtonLike::new(
-                ElementId::Name(format!("ask-dismiss:{id}").into()),
-                "Dismiss",
-            )
+    let go = |to: usize| {
+        let form = form.clone();
+        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            let view = form.update(cx, |f, _| {
+                f.step = to;
+                f.view
+            });
+            cx.notify(view);
+        }
+    };
+    let touch = phone::touch_sizes();
+    let dismiss_button = match step.filter(|step| *step > 0) {
+        Some(step) => Button::new(ElementId::Name(format!("ask-back:{id}").into()), "Back")
             .style(ButtonStyle::Outlined)
+            .when(touch, |b| b.size(ControlSize::Large).full_width())
             .disabled(disabled)
-            .on_click(move |_, _, cx| dismiss(&dismiss_form, cx))
-            .child(icon(
-                busy == Some(Submitting::Dismiss),
-                IconName::X,
-                dismiss_fg,
-            ))
-            .child(div().child(if busy == Some(Submitting::Dismiss) {
-                "Dismissing…"
-            } else {
-                "Dismiss"
-            })),
+            .on_click(go(step - 1))
+            .into_any_element(),
+        None => ButtonLike::new(
+            ElementId::Name(format!("ask-dismiss:{id}").into()),
+            "Dismiss",
         )
-        .child(
-            ButtonLike::new(
-                ElementId::Name(format!("ask-send:{id}").into()),
-                send_label.clone(),
-            )
-            .style(if confirming {
-                ButtonStyle::Tinted(Tone::Success)
-            } else {
-                ButtonStyle::Solid
-            })
-            .disabled(send_disabled)
-            .track_focus(&send_focus)
-            .on_click(move |_, _, cx| press_send(&send_form, cx))
-            .child(icon(
-                sending,
-                if confirming {
-                    IconName::Check
-                } else {
-                    IconName::Send
-                },
-                send_fg,
-            ))
-            .child(div().font_weight(FontWeight::MEDIUM).child(send_label)),
+        .style(ButtonStyle::Outlined)
+        .when(touch, |b| {
+            b.size(ControlSize::Large).full_width().center_content()
+        })
+        .disabled(disabled)
+        .on_click(move |_, _, cx| dismiss(&dismiss_form, cx))
+        .child(icon(
+            busy == Some(Submitting::Dismiss),
+            IconName::X,
+            dismiss_fg,
+        ))
+        .child(div().child(if busy == Some(Submitting::Dismiss) {
+            "Dismissing…"
+        } else {
+            "Dismiss"
+        }))
+        .into_any_element(),
+    };
+    let send_button = match step.filter(|step| step + 1 < total) {
+        Some(step) => Button::new(ElementId::Name(format!("ask-next:{id}").into()), "Next")
+            .style(ButtonStyle::Solid)
+            .when(touch, |b| b.size(ControlSize::Large).full_width())
+            .disabled(disabled)
+            .on_click(go(step + 1))
+            .into_any_element(),
+        None => ButtonLike::new(
+            ElementId::Name(format!("ask-send:{id}").into()),
+            send_label.clone(),
         )
+        .style(if confirming {
+            ButtonStyle::Tinted(Tone::Success)
+        } else {
+            ButtonStyle::Solid
+        })
+        .disabled(send_disabled)
+        .when(touch, |b| {
+            b.size(ControlSize::Large).full_width().center_content()
+        })
+        .track_focus(&send_focus)
+        .on_click(move |_, _, cx| press_send(&send_form, cx))
+        .child(icon(
+            sending,
+            if confirming {
+                IconName::Check
+            } else {
+                IconName::Send
+            },
+            send_fg,
+        ))
+        .child(div().font_weight(FontWeight::MEDIUM).child(send_label))
+        .into_any_element(),
+    };
+    let place = |button: AnyElement| div().when(touch, |el| el.flex_1()).child(button);
+    h_flex()
+        .when(touch, |el| el.w_full())
+        .gap_2()
+        .child(place(dismiss_button))
+        .child(place(send_button))
         .into_any_element()
 }

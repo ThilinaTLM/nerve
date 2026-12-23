@@ -26,6 +26,7 @@ pub mod label;
 pub mod media;
 pub mod motion;
 pub mod perf;
+pub mod phone;
 pub mod platform;
 pub mod provider_icon;
 pub mod search;
@@ -35,6 +36,7 @@ pub mod text_area;
 pub mod text_atoms;
 pub mod text_units;
 pub mod theme;
+pub mod touch;
 pub mod window_frame;
 
 pub use assets::{Assets, init_text_rendering_env, load_fonts};
@@ -46,14 +48,15 @@ pub use style::{ControlSize, Elevation, IconSize, StyledExt, TextRole, h_flex, v
 pub use text_area::{NavKey, TextArea, TextAreaEvent};
 pub use text_atoms::{Atom, AtomRecognizer};
 pub use theme::{ActiveTheme, Theme, ThemeId, Tone, set_theme};
+pub use touch::MenuGesture;
 
 /// Everything a view usually needs.
 pub mod prelude {
     pub use crate::components::*;
     pub use crate::{
-        ActiveTheme, ControlSize, Elevation, Icon, IconName, IconSize, Label, NavKey, Spinner,
-        StyledExt, TextArea, TextAreaEvent, TextColor, TextRole, Tone, h_flex, provider_icon,
-        v_flex,
+        ActiveTheme, ControlSize, Elevation, Icon, IconName, IconSize, Label, MenuGesture, NavKey,
+        Spinner, StyledExt, TextArea, TextAreaEvent, TextColor, TextRole, Tone, h_flex,
+        provider_icon, v_flex,
     };
 }
 

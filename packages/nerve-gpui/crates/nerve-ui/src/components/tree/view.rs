@@ -23,9 +23,9 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, Bounds, ClickEvent, Context, DragMoveEvent, ElementId, Entity,
     EventEmitter, ExternalPaths, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Rems, Render, Role,
-    ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    UniformListScrollHandle, Window, div, point, px, rems, size, uniform_list,
+    KeyDownEvent, ParentElement, Pixels, Point, Rems, Render, Role, ScrollStrategy, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Task, UniformListScrollHandle, Window, div,
+    point, px, rems, size, uniform_list,
 };
 
 use super::actions::*;
@@ -40,9 +40,11 @@ use super::reorder::{ReorderConfig, ReorderKey, ReorderZone, zone_from_ratio};
 use crate::components::scrollbar::ScrollableHandle;
 use crate::icon::{Icon, IconName, Spinner};
 use crate::label::{Label, TextColor};
+use crate::phone::dense_row_height;
 use crate::style::{IconSize, ROW_HEIGHT, StyledExt, TextRole, h_flex, radius};
 use crate::text_area::{NavKey, TextArea, TextAreaEvent};
 use crate::theme::{ActiveTheme, Tone};
+use crate::touch::MenuGesture;
 
 /// Indent per level, and the width of the disclosure column.
 const INDENT: Rems = rems(1.0);
@@ -469,7 +471,7 @@ impl<K: TreeKey> TreeView<K> {
     }
 
     fn row_px(&self, window: &Window) -> Pixels {
-        self.row_height.to_pixels(window.rem_size())
+        dense_row_height(self.row_height).to_pixels(window.rem_size())
     }
 
     fn page_rows(&self, window: &Window) -> usize {
@@ -1110,7 +1112,7 @@ impl<K: TreeKey> TreeView<K> {
             return div().into_any_element();
         };
         let c = cx.theme().colors.clone();
-        let height = self.row_height;
+        let height = dense_row_height(self.row_height);
         let key = row.key.clone();
         let is_cursor = key.as_ref().is_some_and(|k| self.model.cursor() == Some(k));
         let marked = key.as_ref().is_some_and(|k| self.model.is_marked(k));
@@ -1264,13 +1266,10 @@ impl<K: TreeKey> TreeView<K> {
                 .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                     this.click(&click_key, e, sticky, window, cx)
                 }))
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                        cx.stop_propagation();
-                        this.context_menu(Some(&menu_key), e.position, window, cx);
-                    }),
-                );
+                .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, window, cx| {
+                    cx.stop_propagation();
+                    this.context_menu(Some(&menu_key), *at, window, cx);
+                }));
             let reorder = self.reorder_config();
             let draggable = match &reorder {
                 Some(config) => {
@@ -1544,12 +1543,9 @@ impl<K: TreeKey> Render for TreeView<K> {
                     this.type_ahead(text, cx);
                 }
             }))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, e: &MouseDownEvent, window, cx| {
-                    this.context_menu(None, e.position, window, cx)
-                }),
-            )
+            .on_menu_gesture(cx.listener(|this, at: &Point<Pixels>, window, cx| {
+                this.context_menu(None, *at, window, cx)
+            }))
             .on_drag_move::<DraggedTreeItems<K>>(cx.listener(
                 |this, e: &DragMoveEvent<DraggedTreeItems<K>>, window, cx| {
                     let payload = e.drag(cx).clone();

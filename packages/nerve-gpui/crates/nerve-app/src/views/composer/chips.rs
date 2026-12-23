@@ -177,7 +177,9 @@ impl Composer {
         stopping: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        self.stop_mounted |= stoppable;
+        // Its exit only ends where it began: a phone's composer changes form
+        // or leaves meanwhile, and would keep an invisible button.
+        self.stop_mounted = stoppable || (self.stop_mounted && !super::is_phone_layout());
         if !self.stop_mounted {
             return None;
         }

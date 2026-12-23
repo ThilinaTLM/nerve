@@ -141,6 +141,7 @@ pub struct ButtonLike {
     disabled: bool,
     square: bool,
     full_width: bool,
+    shrink: bool,
     center_content: bool,
     auto_height: bool,
     muted: bool,
@@ -171,6 +172,7 @@ impl ButtonLike {
             disabled: false,
             square: false,
             full_width: false,
+            shrink: false,
             center_content: false,
             auto_height: false,
             muted: false,
@@ -236,6 +238,13 @@ impl ButtonLike {
         self
     }
 
+    /// Gets narrower than its content when space is short; the content has to
+    /// truncate.
+    pub fn shrink(mut self) -> Self {
+        self.shrink = true;
+        self
+    }
+
     pub fn full_width(mut self) -> Self {
         self.full_width = true;
         self
@@ -278,7 +287,10 @@ impl ButtonLike {
     /// Hidden until `group` is hovered or the button has focus, so a
     /// keyboard user sees what they tabbed to (hover-revealed actions).
     pub fn visible_on_hover(mut self, group: impl Into<SharedString>) -> Self {
-        self.reveal_group = Some(group.into());
+        // A finger cannot hover.
+        if !crate::phone::touch_sizes() {
+            self.reveal_group = Some(group.into());
+        }
         self
     }
 
@@ -357,7 +369,13 @@ impl RenderOnce for ButtonLike {
                 })
             })
             .h_flex()
-            .flex_none()
+            .map(|el| {
+                if self.shrink {
+                    el.min_w_0().flex_initial()
+                } else {
+                    el.flex_none()
+                }
+            })
             .gap_1()
             .when(self.auto_height, |el| el.min_h(height).py_1())
             .when(!self.auto_height, |el| el.h(height))

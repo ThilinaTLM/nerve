@@ -47,3 +47,12 @@ impl Platform {
         result
     }
 }
+
+/// How a key pressed with Ctrl (Cmd on macOS) is written: `S` → `⌘S`, `Ctrl+S`.
+pub(crate) fn shortcut_hint(key: &str) -> gpui::SharedString {
+    if Platform::current().is_mac() {
+        format!("⌘{key}").into()
+    } else {
+        format!("Ctrl+{key}").into()
+    }
+}

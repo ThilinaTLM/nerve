@@ -538,7 +538,7 @@ impl Composer {
             ));
 
         let panel = v_flex()
-            .w(rems(20.))
+            .w(nerve_ui::phone::panel_width(rems(20.)))
             .text_role(TextRole::Ui)
             .child(
                 h_flex()

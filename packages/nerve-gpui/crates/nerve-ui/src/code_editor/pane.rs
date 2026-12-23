@@ -10,8 +10,7 @@ use std::rc::Rc;
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyDownEvent,
-    MouseButton, MouseDownEvent, Pixels, Point, Render, SharedString, Subscription, Window,
-    anchored, deferred, div, point, px,
+    Pixels, Point, Render, SharedString, Subscription, Window, anchored, deferred, div, point, px,
 };
 
 use super::{CodeEditor, CodeEditorEvent, EditAction, SearchOptions, SyntaxFactory};
@@ -21,8 +20,10 @@ use crate::components::{
     FloatingToolbarText, MenuCheck, MenuEntry, ReplaceRow, TextInput,
 };
 use crate::icon::IconName;
+use crate::platform::shortcut_hint;
 use crate::text_area::{TextArea, TextAreaEvent};
 use crate::theme::Tone;
+use crate::touch::MenuGesture;
 use crate::{ControlSize, StyledExt};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -674,15 +675,6 @@ impl CodeEditorPane {
     }
 }
 
-/// Shortcut hint for a secondary-modifier key (`S` → `⌘S` / `Ctrl+S`).
-fn shortcut_hint(key: &str) -> SharedString {
-    if crate::platform::Platform::current().is_mac() {
-        format!("⌘{key}").into()
-    } else {
-        format!("Ctrl+{key}").into()
-    }
-}
-
 /// Appends owner groups to a menu, numbering the items across groups.
 /// `merge_first` continues the current section with a leading headerless
 /// group instead of separating it (the editor's View section).
@@ -730,7 +722,10 @@ fn push_more_groups(
 fn is_menu_key(keystroke: &gpui::Keystroke) -> bool {
     let m = &keystroke.modifiers;
     let plain = !m.control && !m.alt && !m.platform;
-    plain && ((keystroke.key == "f10" && m.shift) || keystroke.key == "menu")
+    plain
+        && ((keystroke.key == "f10" && m.shift)
+            // The Menu key, as the desktop and a browser call it.
+            || matches!(keystroke.key.as_str(), "menu" | "contextmenu"))
 }
 
 impl CodeEditorPane {
@@ -906,12 +901,9 @@ impl Render for CodeEditorPane {
             .child(
                 div()
                     .size_full()
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                            this.open_menu(Menu::Context(event.position), false, window, cx);
-                        }),
-                    )
+                    .on_menu_gesture(cx.listener(|this, at: &Point<Pixels>, window, cx| {
+                        this.open_menu(Menu::Context(*at), false, window, cx);
+                    }))
                     .child(self.editor.clone()),
             )
             .child(layer)

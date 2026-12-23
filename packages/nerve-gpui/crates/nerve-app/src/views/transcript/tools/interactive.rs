@@ -3,11 +3,15 @@
 //! a call that waits for approval or a configuration repair gets its
 //! decision controls in the footer, whatever the tool ([`finish`]).
 
-use gpui::{AnyElement, App, EntityId, Window};
+use gpui::{
+    AnyElement, App, EntityId, IntoElement, ParentElement, SharedString, Styled, Window, div,
+};
+use nerve_ui::prelude::*;
 
 use super::card::{CardAction, Chip, PrimaryArg, ToolCard};
 use super::presentation::activity::{LeadInput, LeadStage};
-use super::presentation::{ResultMode, ToolPresentation};
+use super::presentation::interactive::configuration_block;
+use super::presentation::{PresentCtx, ResultMode, ToolPresentation};
 use super::{ToolContext, approval, ask_user, card, card_chip, now_ms, plan, subagent};
 use crate::transcript::rows::{ToolRow, ToolStatus};
 
@@ -20,6 +24,106 @@ pub(super) struct Parts {
     chips: Option<Vec<Chip>>,
     actions: Vec<CardAction>,
     buttons: Option<AnyElement>,
+}
+
+/// A call that waits for the user, as the phone's answer panel shows it.
+pub struct Waiting {
+    pub icon: IconName,
+    pub title: SharedString,
+    /// Which part of the request this is: another one starts at its top.
+    pub part: usize,
+    pub sections: Vec<AnyElement>,
+    pub actions: AnyElement,
+}
+
+/// Whether the call waits for the user.
+pub fn is_waiting(row: &ToolRow) -> bool {
+    row.record_id.is_some()
+        && (matches!(
+            row.status,
+            ToolStatus::AwaitingApproval | ToolStatus::AwaitingInput
+        ) || configuration_block(row).is_some())
+}
+
+/// On a phone the answer panel has the controls of a waiting call, so its
+/// card has none.
+fn answered_below(row: &ToolRow) -> bool {
+    nerve_ui::phone::touch_sizes() && is_waiting(row)
+}
+
+/// What the answer panel shows for `row`; `None` if it waits for nothing the
+/// panel knows.
+pub fn waiting(
+    row: &ToolRow,
+    cwd: &str,
+    conversation_id: &str,
+    view: EntityId,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Waiting> {
+    let id = format!("answer:{}", row.record_id.as_deref()?);
+    if row.name == "ask_user" && row.status == ToolStatus::AwaitingInput {
+        return ask_user::panel(row, &id, conversation_id, view, window, cx);
+    }
+    if plan::owns(row)
+        && let Some(waiting) = plan::panel(row, &id, view, cx)
+    {
+        return Some(waiting);
+    }
+    let overlay = approval::overlay(row, &id, conversation_id, view, cx)?;
+    let blocked = overlay.sections.is_some();
+    let sections = overlay.sections.unwrap_or_else(|| {
+        let declared = (!super::presentation::arguments::is_core_tool(&row.name))
+            .then(|| super::extension::ExtensionTools::declared(&row.name, cx))
+            .flatten();
+        let pres = super::presentation::present(
+            row,
+            &PresentCtx {
+                cwd,
+                queued_visible: false,
+                extension: declared.as_deref(),
+            },
+        );
+        // The whole request: the user should see what they allow.
+        let mut sections: Vec<AnyElement> = pres
+            .body
+            .iter()
+            .take(usize::from(pres.sections.argument_visible))
+            .enumerate()
+            .flat_map(|(ix, section)| super::sections::render(&id, ix, section, true, cx))
+            .collect();
+        let what = pres.primary.filter(|_| sections.is_empty());
+        sections.insert(
+            0,
+            card::section()
+                .gap_1()
+                .child(Label::new(pres.name).weight(gpui::FontWeight::MEDIUM))
+                .children(what.map(|what| div().font_mono().child(what.text)))
+                .into_any_element(),
+        );
+        sections.extend(approval::reason(row).map(|reason| {
+            card::section()
+                .child(
+                    Label::new(reason)
+                        .role(TextRole::Ui)
+                        .color(TextColor::Muted),
+                )
+                .into_any_element()
+        }));
+        sections
+    });
+    Some(Waiting {
+        icon: IconName::ShieldAlert,
+        title: if blocked {
+            "Configuration blocked"
+        } else {
+            "Approval needed"
+        }
+        .into(),
+        part: 0,
+        sections,
+        actions: overlay.actions,
+    })
 }
 
 /// The parts of an interactive tool's card, or `None` for the shared card.
@@ -35,7 +139,15 @@ pub(super) fn parts(
     let now = now_ms();
     match row.name.as_str() {
         "ask_user" => {
-            let ask = ask_user::render(row, id, &ctx.conversation_id, view, window, cx);
+            let ask = ask_user::render(
+                row,
+                id,
+                &ctx.conversation_id,
+                answered_below(row),
+                view,
+                window,
+                cx,
+            );
             // ask_user always shows its footer: the lead chip reads
             // "dismissed" once the questions were dismissed.
             let mut chips = pres.footer_chips(now);
@@ -120,6 +232,7 @@ pub(super) fn finish(
     view: EntityId,
     cx: &mut App,
 ) -> ToolCard {
+    let below = answered_below(row);
     let mut meta: Option<Vec<Chip>> = pres.sections.footer_visible.then(|| {
         pres.footer_chips(now_ms())
             .into_iter()
@@ -142,7 +255,7 @@ pub(super) fn finish(
         for action in custom.actions {
             card = card.action(action);
         }
-        if let Some(buttons) = custom.buttons {
+        if let Some(buttons) = custom.buttons.filter(|_| !below) {
             card = card.extra_actions(buttons);
         }
     }
@@ -150,7 +263,9 @@ pub(super) fn finish(
         if let Some(sections) = overlay.sections {
             sheet = sections;
         }
-        card = card.extra_actions(overlay.actions);
+        if !below {
+            card = card.extra_actions(overlay.actions);
+        }
         if meta.is_none() {
             meta = Some(
                 pres.footer_chips(now_ms())
@@ -159,6 +274,13 @@ pub(super) fn finish(
                     .collect(),
             );
         }
+    }
+    if below {
+        card = card.extra_actions(
+            Label::new("Answer below")
+                .role(TextRole::Ui)
+                .color(TextColor::Muted),
+        );
     }
     card = card.sections(sheet);
     if let Some(meta) = meta {

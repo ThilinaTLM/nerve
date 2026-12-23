@@ -11,7 +11,7 @@ use crate::focus::focus_on_mouse_down;
 use crate::icon::{Icon, IconName};
 use crate::label::TextColor;
 use crate::style::{ControlSize, IconSize, StyledExt, TextRole, radius};
-use crate::text_area::TextArea;
+use crate::text_area::{EditingMenu, TextArea};
 use crate::theme::ActiveTheme;
 
 #[derive(IntoElement)]
@@ -48,6 +48,7 @@ impl RenderOnce for SearchField {
             .text_color(c.text.default)
             // A click anywhere in the box focuses the field.
             .on_mouse_down(MouseButton::Left, focus_on_mouse_down(handle))
+            .editing_menu(&self.input)
             .child(
                 Icon::new(IconName::Search)
                     .size(IconSize::Medium)

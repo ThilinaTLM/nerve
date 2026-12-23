@@ -2,6 +2,8 @@
 //! toolbar (attach · profile · model · permissions · skills · sub-agents ·
 //! context · mic · stop · send), prompt suggestions and the activity chips
 //! above it, queued prompts, slash commands and `@` mention completion.
+//! A narrow composer keeps the model, context, mic, stop and send, and puts
+//! the other pickers behind one settings button.
 
 mod chips;
 mod context;
@@ -13,6 +15,7 @@ pub use self::edit::EditTarget;
 pub use self::pickers::CycleValue;
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -40,8 +43,37 @@ use crate::local_storage::ChangedElsewhere;
 use crate::model::assign;
 use crate::project_index::ConversationsChanged;
 use crate::tabs::{PreviewSection, TabKey};
-use crate::views::prompt_editor::{PromptContext, PromptEditor, PromptEditorEvent, ToolbarState};
+use crate::views::prompt_editor::{
+    EditorStyle, PromptContext, PromptEditor, PromptEditorEvent, ToolbarState,
+};
 use crate::views::transcript::LatestLink;
+
+/// Narrower than this (in rems), the composer has the compact toolbar.
+const COMPACT_WIDTH: f32 = 30.;
+/// How many input levels a phone shows while recording: about four seconds.
+const WAVEFORM_BARS: usize = 36;
+/// A phone's composer while nothing is written: one line.
+const RESTING_EDITOR: EditorStyle = EditorStyle {
+    min_height: 2.75,
+    max_height: 2.75,
+    max_window_fraction: None,
+    pad_x: 1.25,
+    pad_top: 0.7,
+    pad_bottom: 0.3,
+};
+/// A phone's composer in use: it grows with the text and leaves room for the
+/// transcript above the keyboard.
+const PHONE_EDITOR: EditorStyle = EditorStyle {
+    min_height: 2.75,
+    max_height: 9.,
+    max_window_fraction: Some(0.2),
+    ..RESTING_EDITOR
+};
+
+/// The phone layout is on (the workspace follows the window's width).
+fn is_phone_layout() -> bool {
+    nerve_ui::phone::touch_sizes()
+}
 
 /// The floating panel that is open, if any.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +83,8 @@ enum Panel {
     Permission,
     Skills,
     Agents,
+    /// The compact toolbar's list of the pickers it has no room for.
+    Settings,
     Context,
     /// An island list (agents, commands) or the suggestions overflow.
     Activity(Section),
@@ -65,6 +99,14 @@ pub struct Composer {
     context: Rc<RefCell<PromptContext>>,
     pickers: Pickers,
     panel: Option<Panel>,
+    /// The composer is narrower than [`COMPACT_WIDTH`].
+    compact: bool,
+    /// On a phone, until the user turns to it: one line without the pickers.
+    resting: bool,
+    /// The editor has a phone's size.
+    phone_editor: bool,
+    /// The editor had the focus when the open panel took it.
+    return_focus: bool,
     error: Option<String>,
     target: Option<Target>,
     was_busy: bool,
@@ -87,6 +129,8 @@ pub struct Composer {
     /// Bumped when the target changes, so a late preview result is ignored.
     preview_generation: u64,
     editor_state: ToolbarState,
+    /// The input levels of the recording, latest last, for a phone's waveform.
+    levels: VecDeque<f32>,
     header_fit: FitHeight,
     editor_fit: FitHeight,
     toolbar_fit: FitHeight,
@@ -143,6 +187,7 @@ impl Composer {
             // Voice and upload state show in the toolbar.
             cx.observe(&editor, |this, editor, cx| {
                 let toolbar = editor.read(cx).toolbar_state(cx);
+                this.record_level(toolbar.level());
                 if assign(&mut this.editor_state, toolbar) {
                     cx.notify();
                 }
@@ -204,6 +249,10 @@ impl Composer {
             context,
             pickers,
             panel: None,
+            compact: false,
+            resting: false,
+            phone_editor: false,
+            return_focus: false,
             error: None,
             target: None,
             was_busy: false,
@@ -218,6 +267,7 @@ impl Composer {
             preview_busy: None,
             preview_generation: 0,
             editor_state: ToolbarState::default(),
+            levels: VecDeque::new(),
             header_fit: FitHeight::new(&header, cx),
             editor_fit,
             toolbar_fit: FitHeight::new(&toolbar, cx),
@@ -457,7 +507,12 @@ impl Composer {
     /// What the composer allows on the conversation on screen.
     fn controls(&self, cx: &App) -> ComposerControls {
         let viewing_agent = self.hub.read(cx).viewing_agent(cx).is_some();
-        ComposerControls::of(viewing_agent, self.can_edit(cx))
+        let mut controls = ComposerControls::of(viewing_agent, self.can_edit(cx));
+        // On a phone a request arriving meanwhile does not interrupt typing.
+        if is_phone_layout() && self.blocked_for_review(cx) {
+            controls.editor = !viewing_agent;
+        }
+        controls
     }
 
     // --- actions -------------------------------------------------------------
@@ -620,6 +675,9 @@ impl Composer {
             self.close_panel(window, cx);
             return;
         }
+        if self.panel.is_none() {
+            self.return_focus = self.editor_focused(window, cx);
+        }
         self.panel = Some(panel);
         self.show_folded = false;
         if panel == Panel::Context
@@ -631,10 +689,64 @@ impl Composer {
         cx.notify();
     }
 
+    /// Follows the composer's width; a panel anchored to a control that just
+    /// went away closes.
+    fn set_compact(&mut self, compact: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !assign(&mut self.compact, compact) {
+            return;
+        }
+        if self.panel == Some(Panel::Settings) || self.panel.is_some_and(Panel::in_settings) {
+            self.close_panel(window, cx);
+        }
+        cx.notify();
+    }
+
     fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.panel = None;
-        window.focus(&self.editor.focus_handle(cx), cx);
+        // On a phone the focus opens the keyboard.
+        if !is_phone_layout() || self.return_focus {
+            window.focus(&self.editor.focus_handle(cx), cx);
+        }
         cx.notify();
+    }
+
+    fn editor_focused(&self, window: &Window, cx: &App) -> bool {
+        self.editor.focus_handle(cx).contains_focused(window, cx)
+    }
+
+    /// The user is writing here: a request that arrives waits its turn.
+    pub fn typing(&self, window: &Window, cx: &App) -> bool {
+        self.editor_focused(window, cx)
+    }
+
+    /// Follows whether the composer is in use; called when it renders. The
+    /// cached parts change with the next frame.
+    fn follow_rest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let resting = is_phone_layout()
+            && self.panel.is_none()
+            && self.edit.is_none()
+            && !self.editor_focused(window, cx)
+            && !self.editor.read(cx).is_recording()
+            && !self.editor.read(cx).is_transcribing()
+            && self.editor.read(cx).uploading() == 0
+            && self.editor.read(cx).text(cx).trim().is_empty();
+        if resting == self.resting && self.phone_editor == is_phone_layout() {
+            return;
+        }
+        cx.defer_in(window, move |this, _, cx| {
+            this.resting = resting;
+            this.phone_editor = is_phone_layout();
+            let style = if resting {
+                RESTING_EDITOR
+            } else if is_phone_layout() {
+                PHONE_EDITOR
+            } else {
+                EditorStyle::default()
+            };
+            this.editor
+                .update(cx, |editor, cx| editor.set_style(style, cx));
+            cx.notify();
+        });
     }
 
     /// A dismiss callback for [`Popover::on_dismiss`].
@@ -653,8 +765,98 @@ impl Focusable for Composer {
 }
 
 impl Composer {
+    fn record_level(&mut self, level: Option<f32>) {
+        let Some(level) = level else {
+            self.levels.clear();
+            return;
+        };
+        self.levels.push_back(level);
+        if self.levels.len() > WAVEFORM_BARS {
+            self.levels.pop_front();
+        }
+    }
+
+    /// A phone's toolbar while dictating. Done is where Dictate was, so that a
+    /// second tap there does not send.
+    fn dictation_toolbar(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let transcribing = self.editor.read(cx).is_transcribing();
+        let c = cx.theme().colors.clone();
+        let bars = self.levels.iter().map(|level| {
+            // Speech is quiet next to the loudest possible sound.
+            let height = 0.15 + 1.35 * level.sqrt().min(1.);
+            div()
+                .flex_none()
+                .w(px(3.))
+                .h(rems(height))
+                .rounded_full()
+                .bg(c.destructive.fg)
+        });
+        let middle = if transcribing {
+            Label::new("Transcribing\u{2026}")
+                .role(TextRole::Ui)
+                .color(TextColor::Muted)
+                .into_any_element()
+        } else {
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .h(rems(1.5))
+                .overflow_hidden()
+                .justify_end()
+                .gap(px(3.))
+                .children(bars)
+                .into_any_element()
+        };
+        let done = if transcribing {
+            div()
+                .flex_none()
+                .size(ControlSize::Large.height())
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Spinner::new().size(IconSize::Large))
+                .into_any_element()
+        } else {
+            IconButton::new(
+                "dictation-done",
+                IconName::Check,
+                "Stop and insert the text",
+            )
+            .style(ButtonStyle::Solid)
+            .size(ControlSize::Large)
+            .icon_size(IconSize::Large)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.editor
+                    .update(cx, |editor, cx| editor.toggle_recording(cx))
+            }))
+            .into_any_element()
+        };
+        h_flex()
+            .w_full()
+            .px_4()
+            .pb_4()
+            .gap_3()
+            .child(
+                IconButton::new("dictation-cancel", IconName::X, "Cancel dictation")
+                    .style(ButtonStyle::Filled)
+                    .size(ControlSize::Large)
+                    .icon_size(IconSize::Large)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.editor
+                            .update(cx, |editor, cx| editor.cancel_recording(cx))
+                    })),
+            )
+            .child(h_flex().flex_1().min_w_0().justify_center().child(middle))
+            .child(done)
+            .into_any_element()
+    }
+
     /// The attach button, the pickers, the context badge and the send cluster.
     fn render_toolbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let editor = self.editor.read(cx);
+        if is_phone_layout() && (editor.is_recording() || editor.is_transcribing()) {
+            return self.dictation_toolbar(cx);
+        }
         let hub = self.hub.read(cx);
         let busy = hub.is_busy(cx);
         // Also while the conversation waits on sub-agents or background
@@ -666,6 +868,7 @@ impl Composer {
             .is_some_and(|t| t.read(cx).stopping);
         let can_edit = self.can_edit(cx);
         let controls = self.controls(cx);
+        let compact = self.compact;
         let recording = self.editor.read(cx).is_recording();
         let transcribing = self.editor.read(cx).is_transcribing();
         let uploading = self.editor.read(cx).uploading();
@@ -682,16 +885,11 @@ impl Composer {
             "Send prompt"
         };
 
-        let line = cx.theme().colors.border.default;
-        let divider = || div().flex_none().mx_0p5().h(rems(1.)).w(px(1.)).bg(line);
-        h_flex()
-            .w_full()
-            .gap_0p5()
-            .px_1p5()
-            .pb_1p5()
-            .items_center()
-            .child(if uploading > 0 {
-                // In place of the button, so the composer keeps its height.
+        // Paste and drop still attach when the button is left out. While
+        // files upload a spinner takes its place, so the composer keeps its
+        // height.
+        let attach = if uploading > 0 {
+            Some(
                 div()
                     .id("composer-attaching")
                     .flex_none()
@@ -705,8 +903,12 @@ impl Composer {
                             .size(IconSize::Medium)
                             .color(TextColor::Muted),
                     )
-                    .into_any_element()
-            } else {
+                    .into_any_element(),
+            )
+        } else if compact {
+            None
+        } else {
+            Some(
                 IconButton::new(
                     "composer-attach",
                     IconName::Paperclip,
@@ -716,11 +918,23 @@ impl Composer {
                 .icon_size(IconSize::Large)
                 .disabled(!controls.editor)
                 .on_click(cx.listener(|this, _, _, cx| this.attach(cx)))
-                .into_any_element()
+                .into_any_element(),
+            )
+        };
+
+        let line = cx.theme().colors.border.default;
+        let divider = || div().flex_none().mx_0p5().h(rems(1.)).w(px(1.)).bg(line);
+        h_flex()
+            .w_full()
+            .items_center()
+            // Clear of a phone's rounded screen corners.
+            .map(|el| match is_phone_layout() {
+                true => el.gap_1p5().pl_3().pr_4().pb_4(),
+                false => el.gap_0p5().px_1p5().pb_1p5(),
             })
-            .child(divider())
-            // The pickers give way (clipped) before the send button does on
-            // narrow panes; the web's compact toolbar is not built yet.
+            .children(attach)
+            .when(!compact, |el| el.child(divider()))
+            // The pickers give way (clipped) before the send button does.
             .child(
                 h_flex()
                     .flex_1()
@@ -730,7 +944,7 @@ impl Composer {
                     .children(self.render_pickers(can_edit, window, cx)),
             )
             .children(self.render_context_badge(window, cx))
-            .child(divider())
+            .when(!compact, |el| el.child(divider()))
             .child(self.editor.update(cx, |editor, cx| {
                 editor.render_mic("composer-mic", ControlSize::Large, controls.editor, cx)
             }))
@@ -746,8 +960,31 @@ impl Composer {
             .into_any_element()
     }
 
+    /// Beside the one line of a resting composer: Dictate, and Stop while the
+    /// agent works.
+    fn resting_buttons(&mut self, viewing_agent: bool, cx: &mut Context<Self>) -> AnyElement {
+        let hub = self.hub.read(cx);
+        let stoppable = self.conversation_id().is_some() && hub.has_stoppable_work(cx);
+        let stopping = self
+            .conversation_id()
+            .and_then(|id| hub.conversation(id, cx))
+            .is_some_and(|c| c.read(cx).stopping);
+        let enabled = self.controls(cx).editor;
+        h_flex()
+            .flex_none()
+            .pr_4()
+            .gap_2()
+            .when(!viewing_agent, |el| {
+                el.child(self.editor.update(cx, |editor, cx| {
+                    editor.render_mic("composer-mic", ControlSize::Large, enabled, cx)
+                }))
+            })
+            .children(self.render_stop(stoppable, stopping, cx))
+            .into_any_element()
+    }
+
     fn header_region(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let suggestions = self.controls(cx).suggestions;
+        let suggestions = self.controls(cx).suggestions && !self.resting;
         self.render_header(suggestions, window, cx)
     }
 }
@@ -757,6 +994,8 @@ impl Composer {
 impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
+        self.follow_rest(window, cx);
+        let resting = self.resting;
         let c = cx.theme().colors.clone();
         let hub = self.hub.read(cx);
         let connected = hub.is_connected(cx);
@@ -793,17 +1032,28 @@ impl Render for Composer {
             None => c.border.default,
         };
         let error = self.error.clone().or(send_error);
+        let docked = is_phone_layout();
+        let composer = self.weak(cx);
+        let probe = width_probe(move |width, window, cx| {
+            let compact = width < window.rem_size() * COMPACT_WIDTH;
+            let _ = composer.update(cx, |this, cx| this.set_compact(compact, window, cx));
+        });
         let surface = PromptEditor::with_drops(v_flex().id("composer-surface"), &self.editor, cx)
+            .relative()
+            .child(probe)
             .w_full()
-            .rounded_lg()
-            .border_1()
             .border_color(edge)
             .bg(c.surface.card)
-            .shadow_sm()
+            // A phone's composer is the bottom of the screen, not a card.
+            .map(|el| match docked {
+                true => el.border_t_1(),
+                false => el.rounded_lg().border_1().shadow_sm(),
+            })
             .children(self.render_edit_band(cx))
             .child(
                 div()
                     .relative()
+                    .when(resting, |el| el.flex_1().min_w_0())
                     // A sub-agent takes prompts only from its lead.
                     .child(
                         div()
@@ -829,7 +1079,33 @@ impl Render for Composer {
                         )
                     }),
             )
-            .child(self.toolbar_fit.element(window));
+            .when(!resting, |el| {
+                el.child(
+                    div()
+                        .w_full()
+                        // Its buttons leave the focus, and so a phone's
+                        // keyboard, with the text.
+                        .when(is_phone_layout(), |el| {
+                            el.capture_any_mouse_down(|_, window, _| window.prevent_default())
+                        })
+                        .child(self.toolbar_fit.element(window)),
+                )
+            })
+            .when(resting, |el| {
+                let handle = self.editor.focus_handle(cx);
+                el.flex_row()
+                    .items_center()
+                    .pt_1p5()
+                    .pb_3()
+                    // A tap beside the text means the text too.
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        if !window.default_prevented() {
+                            window.focus(&handle, cx);
+                            window.prevent_default();
+                        }
+                    })
+                    .child(self.resting_buttons(viewing_agent, cx))
+            });
 
         // The web's composer: `padding-block: 0.65rem` and a 0.55rem gap
         // between the header row (empty or not) and the card. With the
@@ -839,8 +1115,8 @@ impl Render for Composer {
             .key_context("Composer")
             .w_full()
             .flex_none()
-            .px(CONTENT_INSET)
-            .py(rems(0.65))
+            .pt(rems(0.65))
+            .when(!docked, |el| el.px(CONTENT_INSET).pb(rems(0.65)))
             .bg(c.surface.editor)
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
             // Escape the editor did not use leaves edit mode.
@@ -860,6 +1136,7 @@ impl Render for Composer {
                             h_flex()
                                 .gap_1()
                                 .items_start()
+                                .when(docked, |el| el.px(CONTENT_INSET))
                                 .child(
                                     div().flex_1().min_w_0().child(
                                         Label::new(error)
@@ -887,7 +1164,12 @@ impl Render for Composer {
                         v_flex()
                             .w_full()
                             .gap(rems(0.55))
-                            .child(self.header_fit.element(window))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .when(docked, |el| el.px(CONTENT_INSET))
+                                    .child(self.header_fit.element(window)),
+                            )
                             .child(surface),
                     ),
             )

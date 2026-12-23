@@ -159,7 +159,7 @@ impl RenderOnce for Select {
                         .min_w(rems(12.))
                         .max_w(rems(24.))
                         // A long list scrolls in a short window.
-                        .max_h(window.viewport_size().height * 0.75)
+                        .max_h(crate::phone::visible(window).size.height * 0.75)
                         .overflow_y_scroll()
                         .p_1()
                         .children(options.into_iter().enumerate().map(|(ix, (value, label))| {

@@ -14,8 +14,8 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Decorations, Entity, Focusable,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, PathPromptOptions,
-    Pixels, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, WindowButton,
-    WindowButtonLayout, WindowControlArea, div, px, rems, svg,
+    Pixels, Point, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window,
+    WindowButton, WindowButtonLayout, WindowControlArea, div, px, rems, svg,
 };
 use nerve_ui::components::{Picker, PickerEvent, PickerGlyph, PickerItem, PickerSection};
 use nerve_ui::prelude::*;
@@ -237,7 +237,7 @@ impl Workspace {
 
     /// Asks for a folder on the daemon's machine and opens it: with the
     /// system's dialog when that is this one.
-    pub(super) fn prompt_open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn prompt_open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_projects(window, cx);
         if !daemon_is_local() {
             FolderDialog::open(self.hub.clone(), window, cx);
@@ -469,12 +469,9 @@ impl Workspace {
                 let id = id.clone();
                 this.hub.update(cx, |s, cx| s.select_project(id, cx));
             }))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                    this.open_menu(MenuKind::Project(menu_id.clone()), e.position, window, cx)
-                }),
-            )
+            .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, window, cx| {
+                this.open_menu(MenuKind::Project(menu_id.clone()), *at, window, cx)
+            }))
             .into_any_element()
     }
 }

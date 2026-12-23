@@ -15,6 +15,13 @@ use super::map::SourceMap;
 use super::model::{TextKind, local_range};
 use crate::theme::ActiveTheme;
 
+/// The visual rows a box around the text shows; the rest is clipped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rows {
+    First(usize),
+    Last(usize),
+}
+
 pub struct Selectable {
     child: AnyElement,
     layout: TextLayout,
@@ -22,6 +29,8 @@ pub struct Selectable {
     kind: TextKind,
     text: SharedString,
     map: SourceMap,
+    cursor: CursorStyle,
+    rows: Option<Rows>,
 }
 
 impl Selectable {
@@ -42,7 +51,21 @@ impl Selectable {
             kind,
             text: text.into(),
             map,
+            cursor: CursorStyle::IBeam,
+            rows: None,
         }
+    }
+
+    /// The rows its box shows, so that the others are not copied.
+    pub fn rows(mut self, rows: Option<Rows>) -> Self {
+        self.rows = rows;
+        self
+    }
+
+    /// The mouse cursor over the text, e.g. the pointing hand on a link.
+    pub fn cursor(mut self, cursor: CursorStyle) -> Self {
+        self.cursor = cursor;
+        self
     }
 }
 
@@ -103,6 +126,10 @@ impl Element for Selectable {
             bounds: visible,
             text: self.text.clone(),
             map: self.map.clone(),
+            shown: self
+                .rows
+                .map_or(0..self.text.len(), |rows| shown(rows, &self.layout)),
+            tight: self.slot.tight,
         });
         let align = window.text_style().text_align;
         // Located also out of view, so the view can scroll there.
@@ -138,7 +165,7 @@ impl Element for Selectable {
                 }
             }
         }
-        window.set_cursor_style(CursorStyle::IBeam, hitbox);
+        window.set_cursor_style(self.cursor, hitbox);
         self.child.paint(window, cx);
     }
 }
@@ -159,6 +186,20 @@ pub fn visual_lines(layout: &TextLayout) -> Vec<Range<usize>> {
         base += line.len() + 1;
     }
     lines
+}
+
+/// The bytes in the `rows` of a layout.
+fn shown(rows: Rows, layout: &TextLayout) -> Range<usize> {
+    let lines = visual_lines(layout);
+    let range = match rows {
+        Rows::First(n) => 0..n.min(lines.len()),
+        Rows::Last(n) => lines.len().saturating_sub(n)..lines.len(),
+    };
+    match &lines[range] {
+        [] => 0..0,
+        [only] => only.clone(),
+        [first, .., last] => first.start..last.end,
+    }
 }
 
 /// One rectangle per visual line the rendered range `range` touches.

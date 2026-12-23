@@ -1,8 +1,9 @@
 //! The browser build: embedded in the program, or read from a directory while
 //! developing (`--dist`).
 //!
-//! `scripts/build-web.ts` puts everything but `index.html` in a directory named
-//! after its contents, so those files can be cached for good. A `.br` file is
+//! `scripts/build-web.ts` puts everything but `index.html`, the manifest and the
+//! icons in a directory named after its contents, so those files can be cached
+//! for good. A `.br` file is
 //! the Brotli form of the file without that suffix.
 
 use std::path::PathBuf;
@@ -81,6 +82,9 @@ fn content_type(name: &str) -> &'static str {
         Some("html") => "text/html; charset=utf-8",
         Some("js") => "text/javascript; charset=utf-8",
         Some("wasm") => "application/wasm",
+        Some("webmanifest") => "application/manifest+json",
+        Some("ttf") => "font/ttf",
+        Some("png") => "image/png",
         _ => "application/octet-stream",
     }
 }

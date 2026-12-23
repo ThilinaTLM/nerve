@@ -26,6 +26,7 @@ use gpui::{
 use nerve_ui::components::tree::{
     DropEffect, NodeSpec, ReorderConfig, ReorderZone, RowKind, TreeEvent, TreeRow, TreeView,
 };
+use nerve_ui::phone::dense_row_height;
 use nerve_ui::prelude::*;
 use nerve_ui::style::{FONT_MONO, ROW_HEIGHT};
 
@@ -1084,8 +1085,9 @@ impl LaunchesPanel {
         };
 
         let rem = f32::from(window.rem_size());
-        let rows_px =
-            |rows: usize| (ROW_HEIGHT.0 * rows as f32 + PANEL_BODY_BOTTOM_PADDING.0) * rem;
+        let rows_px = |rows: usize| {
+            (dense_row_height(ROW_HEIGHT).0 * rows as f32 + PANEL_BODY_BOTTOM_PADDING.0) * rem
+        };
         let mut saved = Section::new("saved", "Saved launches")
             .count(saved_count.to_string())
             .min_height(if tree_empty && !blocked {

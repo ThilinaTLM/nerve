@@ -10,10 +10,7 @@ use std::sync::Arc;
 
 use futures::channel::mpsc;
 use futures::{FutureExt as _, StreamExt as _, select_biased};
-use gpui::{
-    AnyElement, InteractiveElement as _, MouseButton, MouseDownEvent, Pixels, Point, anchored,
-    deferred,
-};
+use gpui::{AnyElement, InteractiveElement as _, Pixels, Point, anchored, deferred};
 use nerve_client::MediaRequest;
 use nerve_ui::components::{
     ContextMenu, FloatingToolbar, FloatingToolbarButton, FloatingToolbarGroup, MenuEntry,
@@ -832,16 +829,13 @@ impl FilePane {
         div()
             .relative()
             .size_full()
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                    this.menu = Some(PaneMenu {
-                        at: event.position,
-                        kind: PaneMenuKind::Rendered,
-                    });
-                    cx.notify();
-                }),
-            )
+            .on_menu_gesture(cx.listener(|this, at: &Point<Pixels>, _, cx| {
+                this.menu = Some(PaneMenu {
+                    at: *at,
+                    kind: PaneMenuKind::Rendered,
+                });
+                cx.notify();
+            }))
             .child(view)
             .child(notices)
             .children(menu)

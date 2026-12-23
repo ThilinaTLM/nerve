@@ -10,15 +10,17 @@ use std::collections::HashMap;
 
 use gpui::{
     AnyElement, App, AppContext, Context, ElementId, Entity, EntityId, FocusHandle, Focusable,
-    Global, IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Window, div,
-    prelude::FluentBuilder,
+    Global, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
+use super::super::select::slots;
 use super::approval::submit;
 use super::card::{CardAction, Chip, error_section, section};
 use super::chip_tone;
+use super::interactive::Waiting;
 use super::presentation::COLLAPSED_LINES;
 use super::presentation::interactive::{
     PlanConfirmation, PlanReview, PlanStatus, plan_accept_resolution, plan_preview, plan_review,
@@ -340,7 +342,7 @@ pub(super) fn render(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> O
                 .font_mono()
                 .text_role(TextRole::Ui)
                 .text_color(cx.theme().colors.text.default)
-                .child(preview)
+                .child(slots::text(preview, cx))
                 .into_any_element(),
         );
     }
@@ -370,6 +372,71 @@ pub(super) fn render(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> O
             cx,
         )),
     })
+}
+
+/// A plan that waits for its review: a way to read it, and the decision.
+pub(super) fn panel(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> Option<Waiting> {
+    let review = plan_review(row).filter(|review| review.confirmation.is_some())?;
+    let tool_call_id = row.record_id.clone()?;
+    let state = review_state(&tool_call_id, view, cx);
+    let error = state.read(cx).error.clone();
+    let handle = Review {
+        tool_call_id,
+        confirmation: review.confirmation.clone(),
+        state,
+    };
+    let c = cx.theme().colors.clone();
+    let title = review.name();
+    let actions = review_buttons(&handle, review.status, &format!("plan:{id}"), |_, _| {}, cx);
+    let open = h_flex()
+        .id(ElementId::Name(format!("plan-open:{id}").into()))
+        .role(gpui::Role::Button)
+        .aria_label("Open the plan")
+        .tab_index(0)
+        .mx_3()
+        .my_2()
+        .px_3()
+        .min_h(rems(3.25))
+        .gap_2()
+        .rounded(radius::MD)
+        .border_1()
+        .border_color(c.border.default)
+        .bg(c.surface.editor)
+        .cursor_pointer()
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(Label::new(title).truncate())
+                .child(
+                    Label::new("Read before accepting")
+                        .role(TextRole::Caption)
+                        .color(TextColor::Muted),
+                ),
+        )
+        .child(Icon::new(IconName::ChevronRight).size(IconSize::Small))
+        .on_click(move |_, window, cx| PlanSheet::open(review.clone(), handle.clone(), window, cx))
+        .into_any_element();
+    let mut sections = vec![open];
+    sections.extend(error.map(|error| error_section(error, cx)));
+    Some(Waiting {
+        icon: IconName::ListChecks,
+        title: "Plan ready".into(),
+        part: 0,
+        sections,
+        actions,
+    })
+}
+
+impl PlanReview {
+    /// Its title, or its file's name.
+    fn name(&self) -> SharedString {
+        self.title
+            .clone()
+            .or_else(|| self.path.as_deref().map(|p| basename(p).to_string()))
+            .unwrap_or_else(|| "Plan".into())
+            .into()
+    }
 }
 
 /// The whole plan as Markdown with the review actions.
@@ -407,13 +474,7 @@ impl Render for PlanSheet {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         let c = cx.theme().colors.clone();
-        let title: SharedString = self
-            .review
-            .title
-            .clone()
-            .or_else(|| self.review.path.as_deref().map(|p| basename(p).to_string()))
-            .unwrap_or_else(|| "Plan".into())
-            .into();
+        let title = self.review.name();
         let status = if self.handle.confirmation.is_some() {
             PlanStatus::Pending
         } else {

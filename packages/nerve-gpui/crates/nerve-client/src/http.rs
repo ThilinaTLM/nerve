@@ -832,6 +832,11 @@ impl TranscriptionError {
     pub fn is_busy(&self) -> bool {
         self.code.as_deref() == Some("DICTATION_BUSY")
     }
+
+    /// The recording held no words.
+    pub fn is_empty_transcript(&self) -> bool {
+        self.code.as_deref() == Some("EMPTY_TRANSCRIPTION")
+    }
 }
 
 /// Transcribes a 16 kHz mono 16-bit PCM WAV (what the web recorder sends).

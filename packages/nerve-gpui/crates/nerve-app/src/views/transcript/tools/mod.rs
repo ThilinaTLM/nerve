@@ -17,7 +17,7 @@ mod card;
 mod details;
 mod extension;
 mod image;
-mod interactive;
+pub(super) mod interactive;
 mod output;
 mod plan;
 pub mod presentation;
@@ -50,6 +50,7 @@ pub use subagent::install_subagent_host;
 
 use presentation::{Glyph, PresentCtx, ResultMode, ToolPresentation, ToolView, VisualStage};
 
+use super::select::slots;
 use crate::transcript::ToolStatus;
 use crate::transcript::rows::ToolRow;
 
@@ -325,7 +326,7 @@ fn render_card(
     let result_mode = pres.sections.result_mode;
     let argument_count = usize::from(pres.sections.argument_visible).min(pres.body.len());
     let mut sheet: Vec<AnyElement> = Vec::new();
-    let (view_replaces, view_parts) = view_result(row, pres, id, view, cx);
+    let (view_replaces, view_parts) = slots::below(1, cx, || view_result(row, pres, id, view, cx));
     for (ix, section) in pres.body.iter().enumerate() {
         let is_result = ix >= argument_count;
         if is_result && view_replaces {
@@ -381,7 +382,9 @@ fn render_card(
     if pres.sections.error_visible
         && let Some(error) = &pres.error
     {
-        sheet.push(card::error_section(error.clone(), cx));
+        sheet.push(slots::below(2, cx, || {
+            card::error_section(error.clone(), cx)
+        }));
     }
     // Sheet and footer chips; interactive views and pending decisions.
     card = interactive::finish(

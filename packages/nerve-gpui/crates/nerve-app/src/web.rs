@@ -1,15 +1,20 @@
 //! Running the app in a browser page (`nerve-web`), which has signed in to a
 //! Nerve server before it starts the app. GPUI adds the canvas to the page.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{App, WindowOptions};
 use gpui_platform_web::{WebBackendPreference, WebPlatform};
 use nerve_client::DaemonTarget;
 use nerve_ui::Assets;
+use nerve_ui::phone;
 use nerve_ui::platform::Platform;
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::{JsCast as _, JsValue};
 
 use crate::local_storage::LocalStorage;
+use crate::shell::workspace;
 use crate::start;
 
 /// Starts the app and returns; the browser's event loop runs it. The page
@@ -39,22 +44,112 @@ pub fn run(origin: String, webgpu: bool) {
             start::init(None, cx);
             let window = WindowOptions::default();
             start::open(DaemonTarget::Server(origin.into()), None, window, cx);
+            follow_history(cx);
         });
 }
 
-/// Leaves the app for the page's connection form.
-pub fn change_server(cx: &mut App) {
-    LocalStorage::flush_now(cx);
-    if let Some(window) = web_sys::window() {
-        let location = window.location();
-        let _ = location.set_hash("connect");
-        let _ = location.reload();
+thread_local! {
+    /// Set once the page is on its way out, see [`reload`].
+    static LEAVING: Cell<bool> = const { Cell::new(false) };
+}
+
+const SERVER_KEY: &str = "nerve.server";
+const CREDENTIAL_PREFIX: &str = "nerve.credential ";
+
+/// The servers this browser is paired with, sorted, and the one in use
+/// (`nerve-web/boot.js` keeps both).
+pub fn servers() -> (Vec<String>, Option<String>) {
+    let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+    let Some(storage) = storage else {
+        return Default::default();
+    };
+    let keys = (0..storage.length().unwrap_or(0)).filter_map(|ix| storage.key(ix).ok().flatten());
+    let mut servers: Vec<String> = keys
+        .filter_map(|key| key.strip_prefix(CREDENTIAL_PREFIX).map(str::to_string))
+        .collect();
+    servers.sort();
+    (servers, storage.get_item(SERVER_KEY).ok().flatten())
+}
+
+/// Loads the page again, connected to `origin`.
+pub fn switch_server(origin: &str, cx: &mut App) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = storage.set_item(SERVER_KEY, origin);
     }
+    reload(cx);
+}
+
+/// Makes the browser's Back close sheets and pages. Its history holds one
+/// entry per page and sheet, each with its depth as its state.
+fn follow_history(cx: &mut App) {
+    let Some(history) = web_sys::window().and_then(|w| w.history().ok()) else {
+        return;
+    };
+    let entry = |depth: usize| JsValue::from_f64(depth as f64);
+    let _ = history.replace_state(&entry(0), "");
+    // The depth the browser is at.
+    let at = Rc::new(Cell::new(0));
+    // Going back takes the browser a moment. An entry added meanwhile would be
+    // the one it leaves, so what else changed waits until it is done.
+    let going = Rc::new(Cell::new(false));
+    let follow = {
+        let (at, going) = (at.clone(), going.clone());
+        Rc::new(move || {
+            // The menu that asked for another page closes now. Going back for
+            // it would undo that.
+            if LEAVING.get() || going.get() {
+                return;
+            }
+            let depth = phone::depth();
+            if depth < at.get() {
+                going.set(true);
+                let _ = history.go_with_delta(depth as i32 - at.get() as i32);
+                return;
+            }
+            for next in at.get() + 1..=depth {
+                let _ = history.push_state(&entry(next), "");
+            }
+            at.set(depth);
+        })
+    };
+    let watcher = follow.clone();
+    phone::watch_depth(move || watcher());
+    let app = cx.to_async();
+    let on_back =
+        Closure::<dyn FnMut(web_sys::PopStateEvent)>::new(move |event: web_sys::PopStateEvent| {
+            let to = event.state().as_f64().unwrap_or(0.) as usize;
+            at.set(to);
+            if going.replace(false) {
+                follow();
+                return;
+            }
+            let depth = phone::depth();
+            if to < depth {
+                app.update(|cx| workspace::go_back(depth - to, cx));
+            }
+        });
+    if let Some(window) = web_sys::window() {
+        let _ =
+            window.add_event_listener_with_callback("popstate", on_back.as_ref().unchecked_ref());
+    }
+    // It listens for as long as the page lives.
+    on_back.forget();
+}
+
+/// Leaves the app for the page's list of servers. That is a history entry of
+/// its own, so Back returns to the app. Its state tells `nerve-web/boot.js`
+/// that the app opened it, which a link to `#connect` cannot claim.
+pub fn change_server(cx: &mut App) {
+    if let Some(history) = web_sys::window().and_then(|w| w.history().ok()) {
+        let _ = history.push_state_with_url(&"connect".into(), "", Some("#connect"));
+    }
+    reload(cx);
 }
 
 /// Loads the page again, with the client the web server has now.
 pub fn reload(cx: &mut App) {
     LocalStorage::flush_now(cx);
+    LEAVING.set(true);
     if let Some(window) = web_sys::window() {
         let _ = window.location().reload();
     }

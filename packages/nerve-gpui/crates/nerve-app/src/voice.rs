@@ -3,8 +3,9 @@
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-#[cfg_attr(target_family = "wasm", path = "unavailable/recorder.rs")]
+#[cfg_attr(target_family = "wasm", path = "voice/browser.rs")]
 mod recorder;
+mod wav;
 
 pub use recorder::VoiceRecorder;
 

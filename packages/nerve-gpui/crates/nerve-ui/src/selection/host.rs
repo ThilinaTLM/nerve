@@ -23,6 +23,10 @@ pub struct Piece {
     /// The rendered text.
     pub text: SharedString,
     pub map: SourceMap,
+    /// The part of the text its box has room for ([`Rows`](super::Rows)).
+    pub shown: Range<usize>,
+    /// See [`TextSlot::tight`].
+    pub tight: bool,
 }
 
 /// A pointer position resolved to a text.
@@ -59,6 +63,11 @@ impl Host {
 
     pub fn register(&self, piece: Piece) {
         self.pieces.borrow_mut().push(piece);
+    }
+
+    /// The texts painted in the last frame.
+    pub fn pieces(&self) -> std::cell::Ref<'_, Vec<Piece>> {
+        self.pieces.borrow()
     }
 
     pub fn piece_count(&self) -> usize {
@@ -199,6 +208,9 @@ pub fn current_row(cx: &App) -> Option<RowScope> {
 pub struct TextSlot {
     pub scope: RowScope,
     pub slot: u32,
+    /// The next line of a list (paths, matches): copied right below the text
+    /// before it instead of after a blank line.
+    pub tight: bool,
 }
 
 impl TextSlot {
@@ -207,6 +219,7 @@ impl TextSlot {
         Some(Self {
             scope: current_row(cx)?,
             slot,
+            tight: false,
         })
     }
 }

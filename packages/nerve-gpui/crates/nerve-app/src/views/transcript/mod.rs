@@ -3,6 +3,7 @@
 //! exactly those to the `ListState` and keeps per-row state in a `RowCache`.
 
 mod activity;
+pub mod answer;
 mod cache;
 mod fold;
 mod latest;
@@ -412,6 +413,9 @@ impl TranscriptView {
             cwd: self.conversation.read(cx).working_directory.clone().into(),
             conversation_id: self.conversation.read(cx).id.clone().into(),
         };
+        if select::is_card(&row.kind) {
+            self.select.cards.drew(ix, &row.key);
+        }
         let state = self.cache.state(&row);
         // Texts built while the row renders join the selection as this row.
         nerve_ui::selection::set_current_row(
@@ -490,6 +494,13 @@ impl Render for TranscriptView {
             }));
         }
         let view = cx.weak_entity();
+        let touched = view.clone();
+        let long_press: nerve_ui::selection::LongPressHandler =
+            Rc::new(move |event, hovered, window, cx| {
+                touched
+                    .update(cx, |this, cx| this.long_press(event, hovered, window, cx))
+                    .unwrap_or(false)
+            });
         let pointer: nerve_ui::selection::PointerHandler = Rc::new(move |event, _window, cx| {
             view.update(cx, |this, cx| this.pointer(event, cx))
                 .unwrap_or(false)
@@ -549,7 +560,8 @@ impl Render for TranscriptView {
                     .pb(LIST_PADDING_END),
                     pointer,
                 )
-                .host(self.select.host.clone()),
+                .host(self.select.host.clone())
+                .long_press(long_press),
             )
             .when(frame.top_fade > 0., |el| {
                 el.child(
@@ -577,7 +589,7 @@ impl Render for TranscriptView {
                 "transcript-scrollbar",
                 self.list_state.clone(),
             ))
-            .children(self.menu_overlay(cx))
+            .children(self.menu_overlay(window, cx))
             // The focus ring of the transcript itself, over its edges.
             .when(
                 self.focus.is_focused(window) && window.last_input_was_keyboard(),

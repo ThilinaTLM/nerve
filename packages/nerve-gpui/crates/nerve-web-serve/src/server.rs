@@ -18,7 +18,7 @@ type Body = Full<Bytes>;
 
 /// The page runs only its own scripts, and may connect to any Nerve server.
 const PAGE_POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; \
-     style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; \
+     style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; manifest-src 'self'; \
      connect-src 'self' http: https: ws: wss:; base-uri 'none'; form-action 'none'; \
      frame-ancestors 'none'";
 

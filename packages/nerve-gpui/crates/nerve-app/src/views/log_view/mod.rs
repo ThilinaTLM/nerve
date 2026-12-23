@@ -27,10 +27,10 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, InteractiveElement,
-    InteractiveText, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels,
-    Render, ScrollEvent, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
-    StyledText, Subscription, TextRun, UnderlineStyle, UniformListScrollHandle, WeakEntity, Window,
-    div, point, px, rems, uniform_list,
+    InteractiveText, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render, ScrollEvent,
+    ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription,
+    TextRun, UnderlineStyle, UniformListScrollHandle, WeakEntity, Window, div, point, px, rems,
+    uniform_list,
 };
 use nerve_ui::components::log_window::{LogLevel, LogLine};
 use nerve_ui::components::{
@@ -228,23 +228,15 @@ impl LogView {
                 let menu_view = view.clone();
                 base.text_color(c.text.default)
                     .child(format!("$ {text}"))
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        move |event: &MouseDownEvent, window, cx| {
-                            let text = text.clone();
-                            menu_view
-                                .update(cx, |this, cx| {
-                                    this.open_menu_at(
-                                        event.position,
-                                        menu::Target::Command { text },
-                                        window,
-                                        cx,
-                                    )
-                                })
-                                .ok();
-                            cx.stop_propagation();
-                        },
-                    )
+                    .on_menu_gesture(move |at: &Point<Pixels>, window, cx| {
+                        let text = text.clone();
+                        menu_view
+                            .update(cx, |this, cx| {
+                                this.open_menu_at(*at, menu::Target::Command { text }, window, cx)
+                            })
+                            .ok();
+                        cx.stop_propagation();
+                    })
                     .into_any_element()
             }
             Row::Empty => base
@@ -540,14 +532,11 @@ impl Render for LogView {
                     cx.stop_propagation();
                 }
             }))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                    let target = menu::target_at(this, event.position, cx);
-                    this.open_menu_at(event.position, target, window, cx);
-                    cx.stop_propagation();
-                }),
-            )
+            .on_menu_gesture(cx.listener(|this, at: &Point<Pixels>, window, cx| {
+                let target = menu::target_at(this, *at, cx);
+                this.open_menu_at(*at, target, window, cx);
+                cx.stop_propagation();
+            }))
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
                 if event.delta.pixel_delta(row_height).y > px(0.) && this.pinned {
                     this.pinned = false;

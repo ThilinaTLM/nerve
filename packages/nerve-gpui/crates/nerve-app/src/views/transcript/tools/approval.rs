@@ -418,6 +418,13 @@ fn blocked(
     })
 }
 
+/// Why a call needs approval, for the answer panel.
+pub(super) fn reason(row: &ToolRow) -> Option<String> {
+    ApprovalPrompt::of(row)
+        .map(|prompt| prompt.reason)
+        .filter(|reason| !reason.trim().is_empty())
+}
+
 /// What a waiting call adds to its card.
 pub(super) struct Overlay {
     /// Replaces the sheet (a configuration block explains itself).

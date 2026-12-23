@@ -4,6 +4,7 @@
 //! there, so the edit becomes a new branch; cancelling touches nothing. The
 //! draft is never written while editing, so it comes back afterwards.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, Context, Focusable, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div,
@@ -110,7 +111,7 @@ impl Composer {
                 .pl_3()
                 .pr_1p5()
                 .py_1()
-                .rounded_t_lg()
+                .when(!super::is_phone_layout(), |el| el.rounded_t_lg())
                 .border_b_1()
                 .border_color(c.border.variant)
                 .bg(c.info.background)

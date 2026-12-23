@@ -16,8 +16,8 @@ use gpui::{
 };
 
 use crate::components::{
-    BUTTON_GROUP, Badge, ButtonLike, Checkbox, GroupLabel, PanelHeader, Radio, Scrollbar,
-    SearchField, StatusDot, Switch,
+    BUTTON_GROUP, Badge, ButtonLike, Checkbox, GroupLabel, IconButton, PanelHeader, Radio,
+    Scrollbar, SearchField, StatusDot, Switch,
 };
 use crate::icon::{Icon, IconName};
 use crate::label::{Label, TextColor};
@@ -35,7 +35,13 @@ const SEARCH_HEIGHT: f32 = 2.25;
 const FOOTER_HEIGHT: f32 = 3.;
 /// A virtualized row (item, header or switch) in rems, plus the 1px gap
 /// the non-virtualized list puts between rows.
-const VIRTUAL_ROW_HEIGHT: f32 = 1.75;
+fn virtual_row_height() -> f32 {
+    if crate::phone::touch_sizes() {
+        crate::phone::row_height().0
+    } else {
+        1.75
+    }
+}
 
 type RenderSlot = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>;
 
@@ -284,6 +290,8 @@ pub enum PickerEvent {
     /// Escape, or a row was chosen in a single-mode picker that closes on
     /// confirm: close the popover.
     Dismiss,
+    /// The back button of a picker opened from another panel ([`Picker::set_back`]).
+    Back,
     /// The search text changed (the owner may add rows for it, e.g. "Open <path>").
     QueryChanged(String),
 }
@@ -387,6 +395,7 @@ pub struct Picker {
     search: Option<Entity<TextArea>>,
     query: String,
     title: Option<SharedString>,
+    back: bool,
     header_actions: Option<RenderSlot>,
     footer: Option<RenderSlot>,
     show_count: bool,
@@ -425,6 +434,7 @@ impl Picker {
             search: None,
             query: String::new(),
             title: None,
+            back: false,
             header_actions: None,
             footer: None,
             show_count: false,
@@ -543,6 +553,15 @@ impl Picker {
         cx.notify();
     }
 
+    /// Shows a back button before the title, for a picker opened from
+    /// another panel; it emits [`PickerEvent::Back`]. Needs a title.
+    pub fn set_back(&mut self, back: bool, cx: &mut Context<Self>) {
+        if self.back != back {
+            self.back = back;
+            cx.notify();
+        }
+    }
+
     /// The text shown when nothing matches.
     pub fn set_empty_text(&mut self, text: impl Into<SharedString>) {
         self.empty_text = text.into();
@@ -559,7 +578,7 @@ impl Picker {
         self.query.clear();
         self.keyboard_highlight = false;
         if let Some(search) = &self.search {
-            search.update(cx, |field, cx| field.clear(cx));
+            search.update(cx, |field, cx| field.load_document("", cx));
         }
         self.refilter(true);
         cx.notify();
@@ -797,7 +816,7 @@ impl Picker {
         };
         if self.virtualized {
             div()
-                .h(rems(VIRTUAL_ROW_HEIGHT + 1. / 16.))
+                .h(rems(virtual_row_height() + 1. / 16.))
                 .pb(px(1.))
                 .overflow_hidden()
                 .child(row)
@@ -1069,6 +1088,15 @@ impl Render for Picker {
         };
         let header_actions = self.header_actions.clone().map(|render| render(window, cx));
         let footer = self.footer.clone().map(|render| render(window, cx));
+        let back = self.back.then(|| {
+            IconButton::new(
+                SharedString::from(format!("{}-back", self.id)),
+                IconName::ArrowLeft,
+                "Back",
+            )
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(PickerEvent::Back)))
+            .into_any_element()
+        });
         let has_header = self.title.is_some();
         let list_max = self.max_list_height.unwrap_or_else(|| {
             let chrome = if has_header { HEADER_HEIGHT } else { 0. }
@@ -1090,12 +1118,13 @@ impl Render for Picker {
             })
             .on_key_down(cx.listener(Self::on_key_down))
             .v_flex()
-            .w(self.width)
+            .w(crate::phone::panel_width(self.width))
             .text_role(TextRole::Ui)
             .when_some(self.title.clone(), |el, title| {
                 el.child(
                     PanelHeader::new(title)
                         .popover()
+                        .leading(back)
                         .when(self.show_count, |h| h.count(item_count.to_string()))
                         .actions(header_actions),
                 )
@@ -1112,7 +1141,7 @@ impl Render for Picker {
             .child(if virtualized {
                 let height = virtual_list_height(
                     entries.len(),
-                    VIRTUAL_ROW_HEIGHT + 1. / 16.,
+                    virtual_row_height() + 1. / 16.,
                     list_max.0 - 0.5,
                 );
                 let list = uniform_list(
@@ -1264,6 +1293,12 @@ impl PickerTrigger {
         self
     }
 
+    /// Truncates the label when space is short.
+    pub fn shrink(mut self) -> Self {
+        self.base = self.base.shrink();
+        self
+    }
+
     /// A tooltip with the key that changes the value without opening it.
     pub fn tooltip(
         mut self,
@@ -1323,13 +1358,7 @@ impl RenderOnce for PickerTrigger {
             )
         })
         .when_some(self.label, |el, label| {
-            el.child(
-                div()
-                    .min_w_0()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .child(label),
-            )
+            el.child(div().min_w_0().truncate().child(label))
         })
         .when_some(self.suffix, |el, suffix| {
             el.child(

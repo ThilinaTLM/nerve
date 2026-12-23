@@ -10,8 +10,8 @@ use gpui::{
 use crate::focus::focus_on_mouse_down;
 use crate::icon::{Icon, IconName};
 use crate::label::TextColor;
-use crate::style::{IconSize, StyledExt, TextRole, radius};
-use crate::text_area::TextArea;
+use crate::style::{ControlSize, IconSize, StyledExt, TextRole, radius};
+use crate::text_area::{EditingMenu, TextArea};
 use crate::theme::ActiveTheme;
 
 #[derive(IntoElement)]
@@ -102,6 +102,12 @@ impl RenderOnce for TextInput {
             c.border.input
         };
         let line = TextRole::Ui.line_height();
+        // As high as a button beside it, for a finger.
+        let pad = if crate::phone::touch_sizes() {
+            rems((ControlSize::Medium.height().0 - line.0) / 2.)
+        } else {
+            rems(0.25)
+        };
         let handle = self.input.read(cx).focus_handle_ref().clone();
         div()
             .v_flex()
@@ -121,7 +127,7 @@ impl RenderOnce for TextInput {
                     .items_start()
                     .gap_1p5()
                     .px_2()
-                    .py(rems(0.25))
+                    .py(pad)
                     .min_h(rems(1.5))
                     .rounded(radius::MD)
                     .border_1()
@@ -133,6 +139,7 @@ impl RenderOnce for TextInput {
                     // under the text) focuses the field, and no focusable
                     // ancestor (a transcript, a list) takes focus after it.
                     .on_mouse_down(MouseButton::Left, focus_on_mouse_down(handle))
+                    .editing_menu(&self.input)
                     .when_some(self.icon, |el, icon| {
                         el.child(
                             div().h(line).h_flex().child(

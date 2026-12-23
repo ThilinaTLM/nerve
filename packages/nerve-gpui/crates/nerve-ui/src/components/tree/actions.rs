@@ -75,6 +75,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(secondary!("enter"), ConfirmSecondary, ctx),
         KeyBinding::new("shift-f10", ShowContextMenu, ctx),
         KeyBinding::new("menu", ShowContextMenu, ctx),
+        KeyBinding::new("contextmenu", ShowContextMenu, ctx),
     ]);
     // Later and more specific than the recursive expand above, which they
     // replace in a tree with reordering.

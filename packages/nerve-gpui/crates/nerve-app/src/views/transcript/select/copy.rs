@@ -1,11 +1,11 @@
 //! What copying a selection across rows produces: each text the range
 //! touches gives its part (Markdown for what is fully selected, plain text
-//! for the rest), and the parts are joined by blank lines, as the web's
+//! for the rest and for cards), and the parts are joined by blank lines, as the web's
 //! `selectionToMarkdown` joins them.
 
 use std::ops::Range;
 
-use nerve_ui::selection::{Pos, local_range};
+use nerve_ui::selection::{Pos, SourceMap, local_range};
 
 use crate::markdown::MarkdownDoc;
 
@@ -15,29 +15,58 @@ pub struct Source {
     pub row: usize,
     pub slot: u32,
     pub text: String,
-    /// The text is Markdown (assistant text, reasoning); otherwise it is
-    /// plain (a user's message).
-    pub markdown: bool,
+    pub kind: SourceKind,
+    /// Goes on the line below the text before it, without a blank line.
+    pub tight: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SourceKind {
+    /// Copied as it is (a user's message).
+    Plain,
+    /// Copied as Markdown (assistant text, reasoning).
+    Markdown,
+    /// Text of a card: the map leads from offsets in its source to it, and
+    /// only the range has room in the card.
+    Shown(SourceMap, Range<usize>),
 }
 
 /// The copy text of `range` over `sources` (in row and slot order).
 pub fn assemble(sources: &[Source], range: &Range<Pos>) -> String {
-    let parts: Vec<String> = sources
-        .iter()
-        .filter_map(|source| {
-            let local = local_range(range, source.row, source.slot)?;
-            let text = &source.text;
-            let end = floor_boundary(text, local.end.min(text.len()));
-            let start = floor_boundary(text, local.start.min(end));
-            let part = if source.markdown {
+    let mut out = String::new();
+    for source in sources {
+        let Some(local) = local_range(range, source.row, source.slot) else {
+            continue;
+        };
+        let text = &source.text;
+        let part = match &source.kind {
+            SourceKind::Shown(map, shown) => {
+                let local = map.text_range(local);
+                let end = local.end.min(shown.end);
+                slice(text, local.start.max(shown.start).min(end)..end).to_string()
+            }
+            SourceKind::Plain => slice(text, local).to_string(),
+            SourceKind::Markdown => {
+                let end = floor_boundary(text, local.end.min(text.len()));
+                let start = floor_boundary(text, local.start.min(end));
                 MarkdownDoc::new(text, false).selected_text(start..end)
-            } else {
-                text[start..end].to_string()
-            };
-            (!part.trim().is_empty()).then_some(part)
-        })
-        .collect();
-    trim_blank_lines(&parts.join("\n\n"))
+            }
+        };
+        if part.trim().is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push_str(if source.tight { "\n" } else { "\n\n" });
+        }
+        out.push_str(&part);
+    }
+    trim_blank_lines(&out)
+}
+
+/// The part of `text` in `range`, clamped to it.
+fn slice(text: &str, range: Range<usize>) -> &str {
+    let end = floor_boundary(text, range.end.min(text.len()));
+    &text[floor_boundary(text, range.start.min(end))..end]
 }
 
 fn floor_boundary(text: &str, mut at: usize) -> usize {

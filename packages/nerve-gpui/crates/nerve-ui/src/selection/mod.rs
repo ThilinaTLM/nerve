@@ -19,9 +19,9 @@ mod layer;
 mod map;
 mod model;
 
-pub use element::Selectable;
+pub use element::{Rows, Selectable};
 pub use gesture::{DRAG_THRESHOLD, Gesture, Moved, Released, edge_scroll};
 pub use host::{Hit, Host, Piece, RowScope, TextSlot, current_row, set_current_row};
-pub use layer::{Pointer, PointerHandler, PointerLayer};
+pub use layer::{LongPressHandler, Pointer, PointerHandler, PointerLayer};
 pub use map::{Bias, Run, SourceMap, SourceMapBuilder};
 pub use model::{Anchor, Pos, Selection, TextKind, Unit, extend_unit, local_range, unit_range};
