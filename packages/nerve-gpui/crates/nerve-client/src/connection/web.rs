@@ -136,17 +136,30 @@ fn open(target: &DaemonTarget, path: &str) -> Result<(Sender, Receiver), String>
 async fn why_refused(target: &DaemonTarget) -> ConnectError {
     match crate::get_lifecycle(target).await {
         Ok(lifecycle) if lifecycle.state == LifecycleState::Ready => {
+            let session = crate::access_request(target, "GET", "/session", &().into()).await;
+            if session.is_ok_and(|session| session["authenticated"] == false) {
+                return signed_out();
+            }
             ConnectError::Failed("the daemon refused the connection".into())
         }
         Ok(lifecycle) => ConnectError::Unreachable(lifecycle.message),
         Err(e) => match e.downcast_ref::<HttpError>() {
-            Some(http) if http.status == 401 => ConnectError::Failed("signed out".into()),
+            Some(http) if http.status == 401 => signed_out(),
             Some(http) if http.status == 503 => ConnectError::Unreachable(http.message.clone()),
             // Not `Unreachable`: this daemon may be across a network, where
             // retrying four times a second is too much.
             _ => ConnectError::Failed("the daemon can't be reached".into()),
         },
     }
+}
+
+/// Reloads the page, which then asks the user to sign in. Retrying with a
+/// credential the daemon refuses would get this address locked out.
+fn signed_out() -> ConnectError {
+    if let Ok(window) = window() {
+        let _ = window.location().reload();
+    }
+    ConnectError::Failed("signed out".into())
 }
 
 impl Sender {

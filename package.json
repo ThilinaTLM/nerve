@@ -32,6 +32,7 @@
     "gpui:check-web": "cd packages/nerve-gpui && CLIPPY_CONF_DIR=\"$PWD/web-lints\" cargo clippy --locked -p nerve-client -p nerve-ui -p nerve-app -p nerve-web --target wasm32-unknown-unknown -- -D warnings",
     "gpui:dev": "tsx packages/nerve-gpui/scripts/dev-gpui.ts",
     "gpui:web": "tsx packages/nerve-gpui/scripts/web-gpui.ts",
+    "gpui:web-serve": "tsx packages/nerve-gpui/scripts/build-web.ts",
     "storage:checksums": "tsx scripts/storage-migrations/run.ts checksums",
     "storage:copy": "tsx scripts/storage-migrations/run.ts copy",
     "storage:rehearse": "tsx scripts/storage-migrations/run.ts rehearse",

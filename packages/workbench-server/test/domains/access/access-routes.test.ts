@@ -207,6 +207,23 @@ describe("access routes", () => {
     );
   });
 
+  it("keeps the local token working while a stale browser is throttled", async () => {
+    const { app } = await fixture();
+    const peer = withPeer(app);
+    const stale = { cookie: "nerve_session=nd_dev_0.stale" };
+    let last = 0;
+    for (let i = 0; i < 25; i += 1) {
+      last = (await peer.request("/api/ping", { headers: stale })).status;
+    }
+    assert.equal(last, 429);
+    const owner = await peer.request("/api/ping", { headers: local });
+    assert.equal(owner.status, 200);
+    const guess = await peer.request("/api/ping", {
+      headers: { authorization: "Bearer nt_wrong" },
+    });
+    assert.equal(guess.status, 429);
+  });
+
   it("restricts the local token to loopback and lets only the local owner rotate it", async () => {
     const { app, access } = await fixture();
     // Local bearer from the LAN is the deprecated remote path: accepted, flagged, never "local".

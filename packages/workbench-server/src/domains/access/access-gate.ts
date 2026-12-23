@@ -96,8 +96,8 @@ function bearerOf(headers: Headers): string | undefined {
 
 /**
  * The single resolver for HTTP and WebSocket credentials, so the rules cannot
- * diverge. Rule order: browser isolation → enrollment gate → throttle →
- * credential (local, device) → transport. Host validation happens earlier in
+ * diverge. Rule order: browser isolation → enrollment gate → local token on
+ * this machine → throttle → credential (local, device) → transport. Host validation happens earlier in
  * `hostGuard` / the upgrade handler.
  */
 export class AccessGate {
@@ -161,6 +161,13 @@ export class AccessGate {
         ? { ok: true, principal: undefined, client }
         : fail(401, "UNAUTHORIZED", "Authentication required.");
     }
+
+    // Before the throttle: every client on this machine shares one address, so
+    // a browser tab with a stale cookie would lock out the desktop app and CLI.
+    const owner = client.localEligible
+      ? this.#localToken(bearer, client, request)
+      : undefined;
+    if (owner) return { ok: true, principal: owner, client };
 
     const decision = this.deps.limiter.check(client.ip);
     if (!decision.allowed) {

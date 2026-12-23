@@ -35,12 +35,13 @@ export default tseslint.config(
   {
     // Browser environment for app and component UI source trees.
     files: [
+      "packages/nerve-gpui/crates/nerve-web/**/*.js",
       "packages/workbench-app/src/**",
       "packages/ui-kit/src/**",
       "packages/website/src/**",
     ],
     languageOptions: {
-      globals: globals.browser,
+      globals: { ...globals.browser, GPUAdapter: "readonly" },
     },
   },
   {
@@ -49,6 +50,7 @@ export default tseslint.config(
     // flagged instead of silently merged.
     files: ["**/*.{js,mjs,cjs,ts,tsx,mts,cts}"],
     ignores: [
+      "packages/nerve-gpui/crates/nerve-web/**/*.js",
       "packages/workbench-app/src/**",
       "packages/ui-kit/src/**",
       "packages/website/src/**",

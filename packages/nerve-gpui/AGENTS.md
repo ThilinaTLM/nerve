@@ -19,7 +19,7 @@ Rust client on `gpui`. Cost must follow what changed on screen, so state is spli
 
 **Browser build**
 
-- Every crate except `nerve-desktop` must also build for `wasm32-unknown-unknown`. Take clocks from `web_time`, not `std::time` (std's compile there but panic). After changing Rust code, run `pnpm gpui:check-web`.
+- Every crate except `nerve-desktop` and `nerve-web-serve` must also build for `wasm32-unknown-unknown`. Take clocks from `web_time`, not `std::time` (std's compile there but panic). After changing Rust code, run `pnpm gpui:check-web`.
 - Threads, files, processes, sockets and C libraries go in a module of their own, with a stand-in of the same API in `crates/nerve-app/src/unavailable/` and its dependency behind `cfg(not(target_family = "wasm"))`.
 - Views contain no `cfg`. A view that offers something a browser lacks asks `capabilities()` and leaves the control out.
 

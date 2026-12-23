@@ -14,7 +14,7 @@ Nerve has two UIs: the GPUI desktop client and the Svelte app. Each feature is b
 - Download size does not decide whether the web app is built.
 - The Svelte app stays for now and may be removed once the GPUI web app is ready.
 - Mobile comes after the web app.
-- The code moves to `packages/gpui-app` after the first web version works, not before.
+- The code lives in `packages/nerve-gpui`, which builds the clients for Linux, macOS and Windows and `nerve-web-serve`.
 
 ## Current state
 
@@ -108,11 +108,10 @@ The binary keeps the name `nerve-gpui`, so packaging, the launcher and the `gpui
 
 ### Serving and sign-in
 
-- The daemon serves the build at `/gpui/`. The Svelte app stays at `/`.
-- Static responses need three changes: `application/wasm` for `.wasm`; `'wasm-unsafe-eval'` in the Content-Security-Policy, for `/gpui/` only; and hashed file names under `/gpui/` cached as immutable, as `/assets/` is. An unknown `/gpui/` path must not fall back to the Svelte `index.html`.
-- **The service worker** of the Svelte app answers every navigation it does not exclude with its own shell. `/gpui` must be added to the denylist in `workbench-app/src/sw.ts`, or anyone who has opened the Svelte app gets it at `/gpui/` too. This should ship before the route does, because installed workers update only when the user accepts.
-- **Compression:** serve precompressed files. Remote and tunnelled connections would otherwise download the full size.
-- **Sign-in is reused.** The session cookie is `HttpOnly`, `SameSite=Strict` and `Path=/`, and the access gate already accepts it for same-origin requests and WebSockets. A signed-out visitor to `/gpui/` is sent to the Svelte sign-in. Passkeys and pairing are not rebuilt.
+- **`nerve-web-serve`** is one Rust program with the browser build embedded. The daemon ships no GPUI files. It passes `/api` and `/ws` on to the home's daemon with the browser's own `Host`, `Origin`, cookies and forwarding headers, so the daemon's access rules apply unchanged. It never adds the local token.
+- **Sign-in** is plain HTML on the page, shown before the client is downloaded. It redeems a pairing code (typed, or from a `#pair=` link) for the daemon's `HttpOnly` session cookie. `nerve-web-serve` prints such a link when it starts.
+- **Files:** everything but `index.html` is in a directory named after its contents and cached for good. Release builds are embedded Brotli-compressed only.
+- **Not designed yet:** other devices. That needs HTTPS, the daemon's pairing links and Tailscale tunnel pointing at `nerve-web-serve`, its address as `publicUrl` for passkeys, and passkey sign-in on the page.
 
 ### Threads
 
@@ -120,7 +119,7 @@ The first version is single-threaded: GPUI's multithreaded web mode needs nightl
 
 ### Development
 
-`pnpm gpui:web --slot N` builds the wasm, serves it, and proxies `/api` and `/ws` to the slot's daemon with its token, as the Svelte dev server does. The `wasm-bindgen` tool must match the version in `Cargo.lock`, so the script checks it and prints the install command.
+`pnpm gpui:web --slot N` builds the wasm and serves it with `nerve-web-serve` for the slot's daemon. The `wasm-bindgen` tool must match the version in `Cargo.lock`, so the script installs that version under `target/`.
 
 CI gains a wasm `cargo check` from milestone 1, so shared code cannot drift back to desktop-only APIs.
 
@@ -131,8 +130,8 @@ Each milestone ends with a working desktop app and can be merged alone.
 1. **Portable client and UI.** Swap the clock types in `nerve-ui`; split transport from session logic; make HTTP async and update its callers; add the CI check for `nerve-ui` and `nerve-client`. The riskiest step for the desktop, because it touches every HTTP caller.
 2. **Split the app.** `nerve-app` becomes a library and `nerve-desktop` the binary. Add `Capabilities`, move platform code behind the services above, and extend the CI check to `nerve-app`. No visible change.
 3. **First web version.** `nerve-web`, the dev script, then list, read, stream and send. Measure (see Acceptance) and decide whether to go on.
-4. **Ship it as a preview.** The daemon route, headers, service worker exclusion, sign-in redirect, and the build in the release workflow.
-5. **Move to `packages/gpui-app`.** Path changes only, in one commit, with the workflow, scripts, skills and docs.
+4. **Ship it as a preview.** Access from other devices (see above) and `nerve-web-serve` in the release workflow.
+5. **Rename the package** to `packages/nerve-gpui`. Done.
 6. **Fill in features**, each on its own: syntax highlighting, files and diffs, settings, PDF, audio and video, voice, notifications.
 
 ## Acceptance
@@ -168,5 +167,4 @@ Removing it needs its own decision. It should not be proposed before the GPUI we
 ## Open questions
 
 1. **How is highlighting done on the web?** Compile the C grammars against a small libc, load prebuilt grammar modules, or ask the daemon. **Recommendation:** try the C build first, in milestone 6; it keeps one highlighter.
-2. **Is the preview on for everyone or behind a setting?** **Recommendation:** serve `/gpui/` without a setting but do not link to it until milestone 3's findings are fixed.
-3. **Is the wasm build in the main npm package?** It adds several MB to every install. **Recommendation:** yes while it is small enough not to matter, decided with the size measured in milestone 3.
+2. **How is `nerve-web-serve` shipped?** **Recommendation:** in the platform packages beside `nerve-gpui`, decided with the size measured in milestone 3.

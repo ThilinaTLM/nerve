@@ -1,9 +1,6 @@
 // `pnpm gpui:web [--slot N] [--release]`: builds the GPUI client for the
 // browser and serves it for a dev slot. Uses the slot's running daemon or
-// starts its own, stopped with this command. The first run installs the
-// `wasm-bindgen` tool the build needs into `target/web-tools`.
-import { execFileSync } from "node:child_process";
-import { copyFile, mkdir, readFile } from "node:fs/promises";
+// starts its own, stopped with this command. Sign in with the link it prints.
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { CliError, defineCli } from "../../../scripts/cli/main.ts";
@@ -22,40 +19,7 @@ import {
   runCommand,
   runOwned,
 } from "../../../scripts/development/owned-processes.ts";
-
-const TARGET = "wasm32-unknown-unknown";
-
-/** The tool must match the library version in Cargo.lock exactly. */
-async function wasmBindgen(gpui: string): Promise<string> {
-  const lock = await readFile(join(gpui, "Cargo.lock"), "utf8");
-  const version = /name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(lock)?.[1];
-  if (!version) throw new Error("Cargo.lock has no wasm-bindgen.");
-  const root = join(gpui, "target", "web-tools");
-  const tool = join(root, "bin", "wasm-bindgen");
-  let installed = "";
-  try {
-    installed = execFileSync(tool, ["--version"], { encoding: "utf8" });
-  } catch {
-    // Not installed yet.
-  }
-  if (installed.trim().split(" ")[1] !== version) {
-    console.log(`[nerve] Installing wasm-bindgen ${version} (once)`);
-    await runCommand(
-      "cargo",
-      [
-        "install",
-        "wasm-bindgen-cli",
-        "--version",
-        version,
-        "--locked",
-        "--root",
-        root,
-      ],
-      { cwd: gpui, env: process.env },
-    );
-  }
-  return tool;
-}
+import { buildWeb } from "./build-web.ts";
 
 async function main(args: string[]): Promise<void> {
   const release = args.includes("--release");
@@ -69,39 +33,16 @@ async function main(args: string[]): Promise<void> {
   await createSlotParent(slot);
   await assertPortFree(port);
 
-  const profile = release ? "release" : "web-dev";
-  await runCommand("rustup", ["target", "add", TARGET], {
+  const dist = await buildWeb(release ? "release" : "web-dev", env);
+  await runCommand("cargo", ["build", "-p", "nerve-web-serve"], {
     ...options,
     cwd: gpui,
   });
-  await runCommand(
-    "cargo",
-    ["build", "-p", "nerve-web", "--target", TARGET, "--profile", profile],
-    { ...options, cwd: gpui },
-  );
-  const out = join(gpui, "target", "web", profile);
-  await mkdir(out, { recursive: true });
-  await runCommand(
-    await wasmBindgen(gpui),
-    [
-      "--target",
-      "web",
-      "--no-typescript",
-      "--out-dir",
-      out,
-      join(gpui, "target", TARGET, profile, "nerve_web.wasm"),
-    ],
-    { ...options, cwd: gpui },
-  );
-  await copyFile(
-    join(gpui, "crates", "nerve-web", "index.html"),
-    join(out, "index.html"),
-  );
 
   const commands: OwnedCommand[] = [
     [
-      process.execPath,
-      [join(gpui, "scripts", "serve-web.ts"), slot.home, out, String(port)],
+      join(gpui, "target", "debug", "nerve-web-serve"),
+      ["--home", slot.home, "--port", String(port), "--dist", dist],
     ],
   ];
   if (await preflightSlot(slot)) {

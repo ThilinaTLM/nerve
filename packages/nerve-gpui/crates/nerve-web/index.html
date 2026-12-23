@@ -31,73 +31,79 @@
           sans-serif;
         color: #a8a29a;
       }
-      #status[hidden] {
+      #sign-in {
+        box-sizing: border-box;
+        display: grid;
+        gap: 12px;
+        width: min(360px, 100%);
+        margin: 0 auto;
+        padding: 20vh 24px 24px;
+        font:
+          16px system-ui,
+          sans-serif;
+        color: #e7e2da;
+      }
+      #sign-in h1 {
+        margin: 0;
+        font-size: 22px;
+      }
+      #sign-in p {
+        margin: 0 0 8px;
+        line-height: 1.5;
+        color: #a8a29a;
+      }
+      #sign-in input,
+      #sign-in button {
+        padding: 10px 12px;
+        font: inherit;
+        color: inherit;
+        background: #2a2620;
+        border: 1px solid #7a7063;
+        border-radius: 6px;
+      }
+      #sign-in button {
+        color: #1c1a17;
+        background: #e08a5f;
+        border-color: #e08a5f;
+      }
+      #sign-in :focus-visible {
+        outline: 2px solid #e7e2da;
+        outline-offset: 2px;
+      }
+      #problem {
+        color: #f0a08c;
+      }
+      #problem:empty {
         display: none;
+      }
+      [hidden] {
+        display: none !important;
       }
     </style>
   </head>
   <body>
     <div id="status" role="status">Loading Nerve…</div>
-    <script type="module">
-      import init, { start } from "./nerve_web.js";
-
-      const status = document.getElementById("status");
-      const show = (text) => {
-        status.textContent = text;
-        status.hidden = false;
-      };
-
-      // WebGL2 on Linux: Chrome there can lose the WebGPU device at the first
-      // frame (seen with an NVIDIA GPU, on a page without GPUI too), and GPUI
-      // then leaves the canvas black. `?renderer=webgpu|webgl` overrides.
-      const FALLBACK = "nerve.gpui.webgl";
-      const asked = new URLSearchParams(location.search).get("renderer");
-      const linux =
-        /Linux/.test(navigator.userAgent) &&
-        !/Android/.test(navigator.userAgent);
-      const webgl2 = !!document.createElement("canvas").getContext("webgl2");
-      const webgpu =
-        asked === "webgpu" ||
-        (asked !== "webgl" &&
-          !(webgl2 && (linux || sessionStorage.getItem(FALLBACK))));
-
-      // GPUI stops drawing when it loses the graphics device.
-      const lost = (what, detail) => {
-        console.error(`${what} was lost: ${detail}`);
-        if (what === "WebGPU" && webgl2 && asked !== "webgpu") {
-          sessionStorage.setItem(FALLBACK, "1");
-          location.reload();
-          return;
-        }
-        show("The browser stopped drawing Nerve. Reload the page to continue.");
-      };
-      if (webgpu && globalThis.GPUAdapter) {
-        const { requestDevice } = GPUAdapter.prototype;
-        GPUAdapter.prototype.requestDevice = async function (...args) {
-          const device = await requestDevice.apply(this, args);
-          device.lost.then(({ reason, message }) => {
-            if (reason !== "destroyed") lost("WebGPU", message);
-          });
-          return device;
-        };
-      }
-      addEventListener(
-        "webglcontextlost",
-        (event) => lost("WebGL", event.statusMessage),
-        true,
-      );
-
-      new MutationObserver((_, observer) => {
-        if (!document.querySelector("canvas")) return;
-        observer.disconnect();
-        status.hidden = true;
-      }).observe(document.body, { childList: true });
-      init()
-        .then(() => start(webgpu))
-        .catch((error) => {
-          console.error(error);
-          show(`Nerve could not start: ${error}`);
-        });
-    </script>
+    <form id="sign-in" hidden>
+      <h1>Sign in to Nerve</h1>
+      <p>
+        Run <code>nerve pair</code> on the computer that runs Nerve, then type
+        the code it shows.
+      </p>
+      <label for="code">Pairing code</label>
+      <input
+        id="code"
+        name="code"
+        required
+        maxlength="32"
+        autocomplete="one-time-code"
+        autocapitalize="characters"
+        spellcheck="false"
+        placeholder="XXXX-XXXX"
+        aria-describedby="problem"
+      />
+      <div id="problem" role="alert"></div>
+      <button>Sign in</button>
+    </form>
+    <script type="module" src="./boot.js"></script>
   </body>
 </html>
