@@ -224,12 +224,6 @@ pub fn describe_error(code: Option<&str>, message: &str) -> String {
         Some("TLS_REQUIRED") => {
             "This connection is not encrypted, so devices can't be paired over it. Open Nerve through its HTTPS address."
         }
-        Some("PASSKEY_LAST_REMAINING") => {
-            "This is your only passkey. Add another one before removing it."
-        }
-        Some("PUBLIC_URL_REQUIRED") => {
-            "Passkeys need a public HTTPS address. Set Nerve's public URL and open it from there."
-        }
         Some("LOCAL_ONLY") => "This action is only available on the computer running Nerve.",
         Some("DEVICE_NOT_FOUND") => "That device is no longer registered.",
         Some("UNAUTHORIZED") => "You're signed out.",

@@ -6,7 +6,7 @@ import { tunnelStatusSchema } from "./tunnel.js";
 const workbenchRoles = ["workbench_server"] as const;
 
 export const accessEventDefinitions = [
-  /** A device redeemed a pairing code or signed in with a passkey. */
+  /** A device redeemed a pairing code. */
   definePublicEvent(
     "access.device_paired",
     z.object({ device: deviceSchema }),
@@ -28,13 +28,5 @@ export const accessEventDefinitions = [
     "access.tunnel_changed",
     z.object({ status: tunnelStatusSchema }),
     { allowedSourceRoles: workbenchRoles },
-  ),
-  /** Passkey list or enrollment state changed. */
-  definePublicEvent(
-    "access.passkeys_changed",
-    z.object({ count: z.number().int() }),
-    {
-      allowedSourceRoles: workbenchRoles,
-    },
   ),
 ];

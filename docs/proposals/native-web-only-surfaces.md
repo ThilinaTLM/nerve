@@ -2,7 +2,7 @@
 
 **Status:** Proposed · **Labels:** feature, extensions, native, nerve-gpui
 
-> Two things the native client leaves to the web app. Extension pages, panels and previews open in the user's browser at the right place, and the report after a storage upgrade becomes plain native UI. No embedded webview. No daemon or database change. Adding a passkey is deferred: [native-passkeys.md](native-passkeys.md).
+> Two things the native client leaves to the web app. Extension pages, panels and previews open in the user's browser at the right place, and the report after a storage upgrade becomes plain native UI. No embedded webview. No daemon or database change.
 
 ## Problem
 
@@ -36,7 +36,6 @@ In the GPUI client an extension's pages are listed as "available in the web app"
 ## Non-goals
 
 - Running extension frames inside the native window.
-- Adding passkeys ([native-passkeys.md](native-passkeys.md)).
 - Using a browser against a remote daemon the native client cannot reach itself.
 
 ## Design

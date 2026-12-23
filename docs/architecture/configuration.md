@@ -169,7 +169,7 @@ The conversation-list summary cache is display-only: missing or invalid entries 
 
 ## Network and remote-access settings
 
-`application.network` lives in `config/daemon.json` and resolves like every other program-level setting (command line, then environment, then saved). `publicUrl` and `trustProxy.peers` are daemon-restart settings owned by [access and authentication](access.md#network-settings). Device credentials, pairing state and owner passkeys are not settings; they live in `secrets/devices.json`.
+`application.network` lives in `config/daemon.json` and resolves like every other program-level setting (command line, then environment, then saved). `publicUrl` and `trustProxy.peers` are daemon-restart settings owned by [access and authentication](access.md#network-settings). Device credentials and pairing state are not settings; they live in `secrets/devices.json`.
 
 ## Where it lives
 

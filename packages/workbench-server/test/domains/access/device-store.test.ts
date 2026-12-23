@@ -52,7 +52,7 @@ describe("DeviceStore", () => {
     const { credential } = await store.create({
       name: "Laptop",
       kind: "browser",
-      method: "passkey",
+      method: "pairing",
     });
     const result = await open().authenticate(credential);
     assert.equal(result.ok, true);
@@ -161,20 +161,6 @@ describe("DeviceStore", () => {
     );
     assert.equal((await store.authenticate(b.credential)).ok, true);
     assert.equal(await store.activeCount(), 1);
-  });
-
-  it("keeps passkeys beside devices and clears them on reset", async () => {
-    const { store, open } = await fixture();
-    await store.addPasskey({
-      id: "pk1",
-      publicKey: "k",
-      counter: 0,
-      name: "Key",
-      createdAt: 1,
-    });
-    assert.equal((await open().passkeys()).length, 1);
-    assert.equal(await store.clearPasskeys(), 1);
-    assert.equal((await open().passkeys()).length, 0);
   });
 
   it("treats a damaged file as empty rather than failing", async () => {

@@ -74,8 +74,8 @@ export async function legacyTokenRedirect(
     userAgent: c.req.header("user-agent") ?? undefined,
   });
   if (!result.ok) {
-    if (result.reason === "plaintext" || result.reason === "blocked") {
-      return new Response(legacyLinkHtml(result.reason), {
+    if (result.reason === "plaintext") {
+      return new Response(legacyLinkHtml(), {
         status: 403,
         headers: {
           "content-type": "text/html; charset=utf-8",
@@ -94,11 +94,9 @@ export async function legacyTokenRedirect(
   return new Response(null, { status: 302, headers });
 }
 
-function legacyLinkHtml(reason: "plaintext" | "blocked"): string {
+function legacyLinkHtml(): string {
   const message =
-    reason === "plaintext"
-      ? "This link carries a credential and cannot be used over an unencrypted connection. Ask the Nerve owner for a new pairing QR code and open it over HTTPS."
-      : "This server is not accepting sign-ins yet. Finish owner passkey setup on the host first.";
+    "This link carries a credential and cannot be used over an unencrypted connection. Ask the Nerve owner for a new pairing QR code and open it over HTTPS.";
   return `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Nerve</title></head><body><h1>Switch to HTTPS pairing</h1><p>${message}</p></body></html>`;
 }
 

@@ -6,10 +6,9 @@ type Props = {
   title: string;
   description?: string;
   children: Snippet;
-  footer?: Snippet;
 };
 
-let { title, description, children, footer }: Props = $props();
+let { title, description, children }: Props = $props();
 </script>
 
 <main
@@ -26,10 +25,5 @@ let { title, description, children, footer }: Props = $props();
       {/if}
     </div>
     {@render children()}
-    {#if footer}
-      <div class="grid gap-2 border-t border-border-subtle pt-4">
-        {@render footer()}
-      </div>
-    {/if}
   </div>
 </main>

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { removeTree } from "@nervekit/test-kit";
-import { mkdtemp } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
+import { DEVICE_ABSOLUTE_LIFETIME_MS } from "@nervekit/contracts/access";
 import { Hono } from "hono";
 import { createApiAuthMiddleware } from "../../../src/adapters/http/auth-middleware.js";
 import { webClientCors } from "../../../src/adapters/http/web-client-cors.js";
@@ -439,11 +441,12 @@ describe("access routes", () => {
   });
 });
 
-describe("passkey gate with publicUrl", () => {
+describe("publicUrl behind a trusted proxy", () => {
   const settings = {
     publicUrl: "https://nerve.example.com",
     trustProxyPeers: ["172.17.0.0/16"],
   };
+  const origin = "https://nerve.example.com";
   const proxied = (extra: Record<string, string> = {}) => ({
     host: "nerve.example.com",
     "x-forwarded-for": "203.0.113.7",
@@ -451,122 +454,119 @@ describe("passkey gate with publicUrl", () => {
     ...extra,
   });
 
-  it("accepts no remote request but enrollment until an owner passkey exists", async () => {
-    const { app, access } = await fixture(settings);
+  it("refuses a remote request without a credential", async () => {
+    const { app } = await fixture(settings);
     const proxy = withPeer(app, "172.17.0.2");
-    const blocked = await proxy.request("https://nerve.example.com/api/ping", {
-      headers: proxied(local),
+    const response = await proxy.request(`${origin}/api/ping`, {
+      headers: proxied(),
     });
-    assert.equal(blocked.status, 403);
-    assert.equal(
-      ((await blocked.json()) as { error: { code: string } }).error.code,
-      "PASSKEY_ENROLLMENT_REQUIRED",
-    );
-
-    const session = await proxy.request(
-      "https://nerve.example.com/api/access/session",
-      { headers: proxied() },
-    );
-    const body = (await session.json()) as {
-      passkey: {
-        required: boolean;
-        enrollmentOpen: boolean;
-        loginAvailable: boolean;
-      };
-    };
-    assert.deepEqual(body.passkey, {
-      required: true,
-      enrolled: false,
-      loginAvailable: false,
-      enrollmentOpen: true,
-    });
-
-    // Pairing codes for other devices cannot be minted yet, even by the local owner.
-    const mint = await withPeer(app).request("/api/access/pairing-codes", {
+    assert.equal(response.status, 401);
+    const mint = await proxy.request(`${origin}/api/access/pairing-codes`, {
       method: "POST",
-      headers: { ...local, ...json },
-      body: JSON.stringify({ purpose: "mobile" }),
+      headers: proxied(json),
+      body: JSON.stringify({ purpose: "browser" }),
     });
-    assert.equal(mint.status, 409);
+    assert.equal(mint.status, 401);
+  });
 
-    // A setup code is checked on registration; a wrong one is refused.
-    const wrong = await proxy.request(
-      "https://nerve.example.com/api/access/passkeys/register/options",
-      {
-        method: "POST",
-        headers: proxied(json),
-        body: JSON.stringify({ setupCode: "NOPE-NOPE" }),
-      },
-    );
-    assert.equal(wrong.status, 400);
-    const setup = access.createSetupCode();
-    assert.deepEqual(setup.links, [
+  it("lets a remote browser pair with an ordinary code", async () => {
+    const { app, access } = await fixture(settings);
+    const code = await access.createPairingCode("browser", 120);
+    assert.deepEqual(code.links, [
       {
         kind: "public",
         label: "Public URL",
-        url: `https://nerve.example.com/#pair=${setup.code}`,
+        url: `${origin}/#pair=${code.code}`,
       },
     ]);
-    const options = await proxy.request(
-      "https://nerve.example.com/api/access/passkeys/register/options",
-      {
-        method: "POST",
-        headers: proxied(json),
-        body: JSON.stringify({ setupCode: setup.code }),
-      },
-    );
-    assert.equal(options.status, 200);
-    const { options: creation } = (await options.json()) as {
-      options: { rp: { id: string }; challenge: string };
-    };
-    assert.equal(creation.rp.id, "nerve.example.com");
-    // Setup codes are not pairing codes.
-    const asPair = await proxy.request(
-      "https://nerve.example.com/api/access/pair",
-      {
-        method: "POST",
-        headers: proxied(json),
-        body: JSON.stringify({
-          code: setup.code,
-          deviceName: "x",
-          kind: "browser",
-        }),
-      },
-    );
-    assert.equal(asPair.status, 403);
-    // Login has nothing to log in with yet.
-    const login = await proxy.request(
-      "https://nerve.example.com/api/access/login/options",
-      { method: "POST", headers: proxied(json), body: "{}" },
-    );
-    assert.equal(login.status, 409);
-  });
-
-  it("keeps the local owner working on loopback while the gate is closed", async () => {
-    const { app } = await fixture(settings);
-    const own = await withPeer(app).request("/api/ping", {
-      headers: { ...local, host: "127.0.0.1:43967" },
+    const proxy = withPeer(app, "172.17.0.2");
+    const redeem = await proxy.request(`${origin}/api/access/pair`, {
+      method: "POST",
+      headers: proxied(json),
+      body: JSON.stringify({
+        code: code.code,
+        deviceName: "Laptop",
+        kind: "browser",
+      }),
     });
-    assert.equal(own.status, 200);
+    assert.equal(redeem.status, 200);
+    const cookie = (redeem.headers.get("set-cookie") ?? "").split(";")[0]!;
+    const ping = await proxy.request(`${origin}/api/ping`, {
+      headers: proxied({ cookie }),
+    });
+    assert.equal(ping.status, 200);
   });
 
-  it("refuses passkey routes without a publicUrl", async () => {
-    const { app } = await fixture();
-    const response = await withPeer(app).request(
-      "/api/access/passkeys/register/options",
-      {
-        method: "POST",
-        headers: { ...local, ...json },
-        body: "{}",
-      },
+  it("prints a browser pairing code on first start until a device exists", async (t) => {
+    const { access } = await fixture(settings);
+    t.mock.method(process.stdout, "write", () => true);
+    const code = await access.announceFirstRun({ remote: true });
+    assert.equal(code?.purpose, "browser");
+    assert.equal(code?.links[0]?.kind, "public");
+    await access.store.create({
+      name: "d",
+      kind: "browser",
+      method: "pairing",
+    });
+    assert.equal(await access.announceFirstRun({ remote: true }), undefined);
+  });
+});
+
+describe("devices.json written by a release with passkeys", () => {
+  it("loads and keeps a passkey device signed in", async () => {
+    const { app, paths } = await fixture();
+    const secret = "s".repeat(43);
+    const id = "dev_0123456789abcdef";
+    const now = Date.now();
+    await mkdir(dirname(paths.devicesPath), { recursive: true });
+    await writeFile(
+      paths.devicesPath,
+      JSON.stringify({
+        version: 1,
+        devices: [
+          {
+            device: {
+              id,
+              name: "Old browser",
+              kind: "browser",
+              createdAt: now,
+              lastSeenAt: now,
+              method: "passkey",
+              expiresAt: now + DEVICE_ABSOLUTE_LIFETIME_MS,
+            },
+            secretHash: createHash("sha256").update(secret).digest("hex"),
+            secretIssuedAt: now,
+          },
+        ],
+        owner: {
+          passkeys: [
+            {
+              id: "pk1",
+              publicKey: "k",
+              counter: 0,
+              name: "Key",
+              createdAt: now,
+            },
+          ],
+        },
+      }),
     );
-    assert.equal(response.status, 409);
-    assert.equal(
-      ((await response.json()) as { error: { code: string } }).error.code,
-      "PUBLIC_URL_REQUIRED",
+    const response = await withPeer(app, "192.168.1.20").request(
+      `${SECURE}/api/access/devices`,
+      { headers: { authorization: `Bearer nd_${id}.${secret}` } },
+    );
+    assert.equal(response.status, 200);
+    const { devices } = (await response.json()) as {
+      devices: Array<{ method: string; current: boolean }>;
+    };
+    assert.deepEqual(
+      devices.map((d) => [d.method, d.current]),
+      [["passkey", true]],
     );
   });
+});
 
+describe("web push routes", () => {
   it("serves push only to paired devices", async () => {
     const { app } = await fixture();
     const peer = withPeer(app);

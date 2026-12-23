@@ -12,16 +12,16 @@ describe("PairingCodes", () => {
     const { code } = codes.create("mobile", 120);
     assert.match(code, /^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
     assert.deepEqual(
-      codes.redeem(code.toLowerCase().replace("-", " "), "1.1.1.1", "pairing"),
+      codes.redeem(code.toLowerCase().replace("-", " "), "1.1.1.1"),
       { ok: true, purpose: "mobile" },
     );
-    assert.deepEqual(codes.redeem(code, "1.1.1.1", "pairing"), {
+    assert.deepEqual(codes.redeem(code, "1.1.1.1"), {
       ok: false,
       reason: "invalid",
     });
     const second = codes.create("browser", 30);
     clock.now = 30_000;
-    assert.deepEqual(codes.redeem(second.code, "1.1.1.1", "pairing"), {
+    assert.deepEqual(codes.redeem(second.code, "1.1.1.1"), {
       ok: false,
       reason: "invalid",
     });
@@ -31,12 +31,9 @@ describe("PairingCodes", () => {
     const codes = new PairingCodes();
     const { code } = codes.create("mobile", 120);
     for (let i = 0; i < 5; i += 1) {
-      assert.equal(
-        codes.redeem(`BAD${i}-0000`, `10.0.0.${i}`, "pairing").ok,
-        false,
-      );
+      assert.equal(codes.redeem(`BAD${i}-0000`, `10.0.0.${i}`).ok, false);
     }
-    assert.deepEqual(codes.redeem(code, "10.0.0.99", "pairing"), {
+    assert.deepEqual(codes.redeem(code, "10.0.0.99"), {
       ok: false,
       reason: "invalid",
     });
@@ -45,10 +42,9 @@ describe("PairingCodes", () => {
   it("limits failures per IP with backoff and a Retry-After", () => {
     const clock = { now: 0 };
     const codes = new PairingCodes({ now: () => clock.now });
-    for (let i = 0; i < 10; i += 1)
-      codes.redeem("NOPE-NOPE", "9.9.9.9", "pairing");
+    for (let i = 0; i < 10; i += 1) codes.redeem("NOPE-NOPE", "9.9.9.9");
     const { code } = codes.create("mobile", 120);
-    const blocked = codes.redeem(code, "9.9.9.9", "pairing");
+    const blocked = codes.redeem(code, "9.9.9.9");
     assert.equal(blocked.ok === false && blocked.reason, "rate_limited");
     assert.ok(
       blocked.ok === false &&
@@ -56,18 +52,7 @@ describe("PairingCodes", () => {
         blocked.retryAfterSeconds > 0,
     );
     // Another address is not blocked by the per-IP limit.
-    assert.equal(codes.redeem(code, "8.8.8.8", "pairing").ok, true);
-  });
-
-  it("keeps setup codes out of the pairing path and vice versa", () => {
-    const codes = new PairingCodes();
-    const setup = codes.create("setup", 600);
-    const pair = codes.create("mobile", 120);
-    assert.equal(codes.redeem(setup.code, "1.1.1.1", "pairing").ok, false);
-    assert.equal(codes.peek(pair.code, "1.1.1.1", "setup").ok, false);
-    assert.equal(codes.peek(setup.code, "1.1.1.1", "setup").ok, true);
-    assert.equal(codes.consume(setup.code), true);
-    assert.equal(codes.consume(setup.code), false);
+    assert.equal(codes.redeem(code, "8.8.8.8").ok, true);
   });
 });
 

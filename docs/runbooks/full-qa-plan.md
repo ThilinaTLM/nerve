@@ -30,7 +30,7 @@ Cleanup afterwards: delete `data/storage-N` (and `data/storage-N-projects`).
 
 ### Token and pairing
 
-Access API reference (Wave 4): routes under `/api/access/*` — `GET session`, `POST pair`, `POST pairing-codes`, `GET/PATCH/DELETE devices[/:id]`, `POST devices/revoke-all`, `POST logout`, `login/*`, `passkeys[/register/*]`, `GET audit`, `POST local-token/rotate` (local only), `POST reset` (local only). Cookies: `nerve_session` (`__Host-nerve_session` over HTTPS); native clients use `Authorization: Bearer nd_<id>.<secret>` and must store a rotated `x-nerve-credential` header. Audit log: `logs/access-audit.jsonl`; devices: `secrets/devices.json` (0600).
+Access API reference (Wave 4): routes under `/api/access/*` — `GET session`, `POST pair`, `POST pairing-codes`, `GET/PATCH/DELETE devices[/:id]`, `POST devices/revoke-all`, `POST logout`, `GET audit`, `POST local-token/rotate` (local only). Cookies: `nerve_session` (`__Host-nerve_session` over HTTPS); native clients use `Authorization: Bearer nd_<id>.<secret>` and must store a rotated `x-nerve-credential` header. Audit log: `logs/access-audit.jsonl`; devices: `secrets/devices.json` (0600).
 
 | Need                                       | How                                                                                                                                                                                                                                 |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -53,7 +53,7 @@ provider API key/model, a second project folder, and a throwaway project with a 
 | E2 Browser on localhost (`http://localhost:$PORT`)             | loopback       | UI, auth, DNS rebinding                |
 | E3 Phone on LAN via mobile HTTPS                               | LAN + local CA | mobile, PWA, plaintext-pairing refusal |
 | E4 Remote desktop → remote daemon                              | LAN/remote     | WS auth, pairing, revoke               |
-| E5 Reverse proxy (Caddy) → daemon on loopback, `publicUrl` set | public-like    | passkey login, trustProxy, audit       |
+| E5 Reverse proxy (Caddy) → daemon on loopback, `publicUrl` set | public-like    | pairing, trustProxy, audit             |
 
 Record the env per case in the results template (§19). Minimum pass: E1+E2 for everything; E3/E4/E5 for the cases flagged.
 
@@ -171,7 +171,7 @@ From another machine/phone: `curl -i http://$LAN_IP:$PORT/api/access/pair -H 'co
 
 ### SEC-10 Rate limits (Wave 4)
 
-Send wrong pairing codes quickly: 5 wrong guesses kill that code (`PAIRING_CODE_INVALID` afterwards even for the right code); >10 failures per IP in 10 min → 429 `RATE_LIMITED` with `Retry-After` (global cap 30/10 min); correct code still blocked during the lockout window; entries appear as `failed` in audit log; throttle clears after window. Also: a pairing code is single-use and expires (default 120 s, max 300 s); setup codes (passkey enrollment) last 10 min.
+Send wrong pairing codes quickly: 5 wrong guesses kill that code (`PAIRING_CODE_INVALID` afterwards even for the right code); >10 failures per IP in 10 min → 429 `RATE_LIMITED` with `Retry-After` (global cap 30/10 min); correct code still blocked during the lockout window; entries appear as `failed` in audit log; throttle clears after window. Also: a pairing code is single-use and expires (default 120 s, max 300 s).
 
 - [ ] SEC-10
 
@@ -225,7 +225,7 @@ Launch desktop with `--connect https://host --pair-code CODE` → connects (conv
 
 ### AUTH-5 Devices list
 
-Shows all paired devices with name, kind, created, last seen, method (`pairing`/`passkey`/`legacy-token`); "this device" marked; rename dialog works; lastSeen updates after use; expired devices show an Expired badge with dismiss. Passkeys section: list/add/remove; removing the last one with publicUrl set shows the PASSKEY_LAST_REMAINING message. Recent activity list shows audit events. legacyBearerSeen banner appears after a non-loopback request with the daemon token as bearer.
+Shows all paired devices with name, kind, created, last seen, method (`pairing`/`legacy-token`); "this device" marked; rename dialog works; lastSeen updates after use; expired devices show an Expired badge with dismiss. Recent activity list shows audit events. legacyBearerSeen banner appears after a non-loopback request with the daemon token as bearer.
 
 - [ ] AUTH-5
 
@@ -255,7 +255,7 @@ Open an old `?token=$TOKEN` link / bookmarked QR over HTTPS or loopback → redi
 
 ---
 
-## 6. Reverse proxy, passkey owner login, trustProxy **(Wave 4)** (E5)
+## 6. Reverse proxy, pairing, trustProxy **(Wave 4)** (E5)
 
 Caddy setup:
 
@@ -277,35 +277,23 @@ Through the proxy, `/health` and UI work with `Host: nerve.example.com`; direct 
 
 - [ ] PROXY-2
 
-### PROXY-3 Setup code + passkey enrollment
+### PROXY-3 First start and pairing through the proxy
 
-With no passkey: non-loopback requests are refused except setup/enroll endpoints, static, `/health`. Daemon stdout on first remote start / `node dist/main.js pair --enroll` prints a setup code (10 min). Visit site → enter code → register passkey (setup codes go to `/api/access/passkeys/register/*`; `/api/access/pair` rejects them). Pairing codes for other devices are unavailable until a passkey exists.
+Requests without a credential are refused (401) except pairing, the session probe, static files and `/health`. On the first start with no paired device the daemon prints a browser pairing code (10 min) with the public URL link; `node dist/main.js pair` prints another. Open the link → the device pairs, and its cookie is `Secure`.
 
 - [ ] PROXY-3
 
-### PROXY-4 Passkey login
-
-Sign out → login page → passkey → app loads; device recorded with method `passkey`; cookie `Secure`. Challenge expiry (2 min) → retry works. Second passkey registration nudge shows.
-
-- [ ] PROXY-4
-
-### PROXY-5 Recovery
-
-On server: `node dist/main.js access reset` → passkeys cleared, new setup code printed; old passkey no longer logs in.
-
-- [ ] PROXY-5
-
-### PROXY-6 trustProxy CIDR
+### PROXY-4 trustProxy CIDR
 
 `trustProxy.peers` default loopback: `X-Forwarded-For` from the proxy used as client IP in audit log. Set peers to a CIDR not containing the proxy → forwarded headers ignored (audit shows proxy IP, `X-Forwarded-Proto` not trusted → treated as non-TLS → device auth refused). Direct request from untrusted peer with spoofed `X-Forwarded-For: 127.0.0.1` cannot get `local` principal or evade throttling.
 
-- [ ] PROXY-6
+- [ ] PROXY-4
 
-### PROXY-7 WebSockets through proxy
+### PROXY-5 WebSockets through proxy
 
 Conversation streams over proxy; idle for >60 s stays connected (long idle timeout); revoke closes the socket.
 
-- [ ] PROXY-7
+- [ ] PROXY-5
 
 ---
 

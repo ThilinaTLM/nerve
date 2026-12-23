@@ -2,7 +2,6 @@ import type {
   AccessSession,
   DeviceView,
   PairingCode,
-  Passkey,
 } from "@nervekit/contracts/access";
 import { onEvent } from "$lib/application/events/workbench-event-bus";
 import { ControllerLifecycle } from "$lib/platform/lifecycle/controller-lifecycle";
@@ -10,19 +9,15 @@ import {
   createPairingCode,
   getAccessSession,
   listDevices,
-  listPasskeys,
-  removePasskey,
   renameDevice,
   revokeAllDevices,
   revokeDevice,
 } from "../api/access.api";
-import { addPasskey } from "./access-actions";
 import { describeAccessError } from "./access-errors";
 
-/** State behind the Devices and Passkeys sections of Settings → Remote access. */
+/** State behind the Devices section of Settings → Remote access. */
 export class DevicesPageController {
   devices = $state<DeviceView[]>([]);
-  passkeys = $state<Passkey[]>([]);
   session = $state<AccessSession | undefined>();
   legacyBearerSeen = $state(false);
   loading = $state(true);
@@ -36,7 +31,6 @@ export class DevicesPageController {
       const refresh = () => void this.load();
       scope.onDispose(onEvent("access.device_paired", refresh));
       scope.onDispose(onEvent("access.device_revoked", refresh));
-      scope.onDispose(onEvent("access.passkeys_changed", refresh));
     });
   }
 
@@ -47,15 +41,13 @@ export class DevicesPageController {
   async load(): Promise<void> {
     const isCurrent = this.#life.capture();
     try {
-      const [devices, passkeys, session] = await Promise.all([
+      const [devices, session] = await Promise.all([
         listDevices(),
-        listPasskeys(),
         getAccessSession(),
       ]);
       if (!isCurrent()) return;
       this.devices = devices.devices;
       this.legacyBearerSeen = devices.legacyBearerSeen;
-      this.passkeys = passkeys;
       this.session = session;
       this.errorMessage = undefined;
     } catch (error) {
@@ -89,14 +81,6 @@ export class DevicesPageController {
 
   revokeOthers(): Promise<boolean> {
     return this.#mutate(() => revokeAllDevices(true));
-  }
-
-  removePasskey(id: string): Promise<boolean> {
-    return this.#mutate(() => removePasskey(id));
-  }
-
-  addPasskey(name: string): Promise<boolean> {
-    return this.#mutate(() => addPasskey(name));
   }
 
   /** Throws so the pairing dialog can show the error inline. */

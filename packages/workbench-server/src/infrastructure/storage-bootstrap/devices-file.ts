@@ -6,19 +6,6 @@ import {
 import { z } from "zod";
 import { atomicWriteFile } from "./file-mutations.js";
 
-export const passkeyRecordSchema = z.object({
-  /** WebAuthn credential id, base64url. */
-  id: z.string().min(1),
-  /** COSE public key, base64url. */
-  publicKey: z.string().min(1),
-  counter: z.number().int().nonnegative(),
-  transports: z.array(z.string()).optional(),
-  name: z.string().min(1).max(80),
-  createdAt: z.number(),
-  lastUsedAt: z.number().optional(),
-});
-export type PasskeyRecord = z.infer<typeof passkeyRecordSchema>;
-
 export const deviceRecordSchema = z.object({
   device: deviceSchema,
   /** SHA-256 hex of the current secret. */
@@ -36,7 +23,6 @@ export type DeviceRecord = z.infer<typeof deviceRecordSchema>;
 export const devicesFileSchema = z.object({
   version: z.literal(1),
   devices: z.array(deviceRecordSchema),
-  owner: z.object({ passkeys: z.array(passkeyRecordSchema) }).optional(),
 });
 export type DevicesFile = z.infer<typeof devicesFileSchema>;
 

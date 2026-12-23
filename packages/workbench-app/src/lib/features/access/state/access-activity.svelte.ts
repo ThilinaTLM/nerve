@@ -28,7 +28,6 @@ export class AccessActivityController {
       const refresh = () => void this.load();
       scope.onDispose(onEvent("access.device_paired", refresh));
       scope.onDispose(onEvent("access.device_revoked", refresh));
-      scope.onDispose(onEvent("access.passkeys_changed", refresh));
     });
   }
 

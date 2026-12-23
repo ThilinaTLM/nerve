@@ -224,7 +224,7 @@ pub static PAGES: [Page; 21] = [
         &[Subpage {
             id: "activity",
             label: "Recent activity",
-            description: "Pairing, sign-ins, failed attempts and revocations.",
+            description: "Pairing, failed attempts and revocations.",
             icon: IconName::History,
         }],
     ),

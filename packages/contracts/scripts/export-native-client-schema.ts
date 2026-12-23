@@ -54,7 +54,6 @@ import {
   accessSessionSchema,
   listDevicesResponseSchema,
   pairingCodeSchema,
-  passkeySchema,
 } from "../src/domains/access/access.js";
 import { tunnelStatusSchema } from "../src/domains/access/tunnel.js";
 import { backgroundJobsChangedEventSchema } from "../src/domains/background-jobs/background-jobs.js";
@@ -413,7 +412,6 @@ const named: Record<string, z.ZodType> = {
   TunnelStatus: tunnelStatusSchema,
   ListDevicesResponse: listDevicesResponseSchema,
   PairingCode: pairingCodeSchema,
-  Passkey: passkeySchema,
   AccessSession: accessSessionSchema,
   AccessAuditEvent: accessAuditEventSchema,
   ApplicationConfigurationSnapshot: applicationConfigurationSnapshotSchema,

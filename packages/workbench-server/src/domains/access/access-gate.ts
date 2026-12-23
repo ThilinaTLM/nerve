@@ -35,12 +35,7 @@ export type Principal =
 export type GateFailure = {
   ok: false;
   status: 401 | 403 | 429;
-  code:
-    | "UNAUTHORIZED"
-    | "FORBIDDEN"
-    | "TLS_REQUIRED"
-    | "RATE_LIMITED"
-    | "PASSKEY_ENROLLMENT_REQUIRED";
+  code: "UNAUTHORIZED" | "FORBIDDEN" | "TLS_REQUIRED" | "RATE_LIMITED";
   message: string;
   retryAfterSeconds?: number;
   details?: unknown;
@@ -70,8 +65,6 @@ export interface AccessGateDeps {
   config: () => AccessGateConfig;
   /** Throttle for failed credential attempts, keyed by client IP. */
   limiter: FailureLimiter;
-  /** True while `publicUrl` is set and no owner passkey exists. */
-  enrollmentGateClosed: () => Promise<boolean>;
   /** Whose single-use WebSocket ticket this is, while still paired. */
   redeemTicket?: (ticket: string) => Promise<Principal | undefined>;
   onFailure?: (client: ClientInfo, reason: string, req: GateRequest) => void;
@@ -81,9 +74,8 @@ export interface AccessGateDeps {
 export interface GateOptions {
   websocket?: boolean;
   /**
-   * Route does its own authorization (pairing, passkey login, session probe):
-   * a missing/invalid credential yields no principal instead of a failure, and
-   * the passkey enrollment gate does not apply.
+   * Route does its own authorization (pairing, session probe): a
+   * missing/invalid credential yields no principal instead of a failure.
    */
   publicRoute?: boolean;
 }
@@ -99,9 +91,9 @@ function bearerOf(headers: Headers): string | undefined {
 
 /**
  * The single resolver for HTTP and WebSocket credentials, so the rules cannot
- * diverge. Rule order: browser isolation → enrollment gate → local token on
- * this machine → throttle → credential (local, device) → transport. Host validation happens earlier in
- * `hostGuard` / the upgrade handler.
+ * diverge. Rule order: browser isolation → local token on this machine →
+ * throttle → credential (local, device) → transport. Host validation happens
+ * earlier in `hostGuard` / the upgrade handler.
  */
 export class AccessGate {
   constructor(private readonly deps: AccessGateDeps) {}
@@ -171,17 +163,6 @@ export class AccessGate {
       sessionCookie !== undefined ||
       localCookie !== undefined;
 
-    if (
-      !options.publicRoute &&
-      !client.localEligible &&
-      (await this.deps.enrollmentGateClosed())
-    ) {
-      return fail(
-        403,
-        "PASSKEY_ENROLLMENT_REQUIRED",
-        "This server has no owner passkey yet. Enroll one with the setup code printed by the daemon (or `nerve pair --enroll`).",
-      );
-    }
     if (!presented) {
       return options.publicRoute
         ? { ok: true, principal: undefined, client }

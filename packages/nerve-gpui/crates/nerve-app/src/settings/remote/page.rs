@@ -1,5 +1,5 @@
-//! Settings › Remote access: Tailscale, the same network, paired devices and
-//! passkeys, and Recent activity (the web's `RemoteAccessSettingsPage`,
+//! Settings › Remote access: Tailscale, the same network, paired devices,
+//! and Recent activity (the web's `RemoteAccessSettingsPage`,
 //! `DevicesSettingsPage` and `AccessActivityPage`).
 
 use std::rc::Rc;
@@ -39,7 +39,6 @@ const PHONE_CODE_SECONDS: u32 = 300;
 #[derive(Default)]
 struct Devices {
     devices: Vec<Value>,
-    passkeys: Vec<Value>,
     session: Value,
     legacy_bearer: bool,
 }
@@ -114,9 +113,7 @@ impl RemoteAccessPage {
                         this.sync_phone(cx);
                         cx.notify();
                     }
-                    "access.device_paired"
-                    | "access.device_revoked"
-                    | "access.passkeys_changed" => this.load_devices(cx),
+                    "access.device_paired" | "access.device_revoked" => this.load_devices(cx),
                     _ => {}
                 },
                 _ => {}
@@ -169,16 +166,15 @@ impl RemoteAccessPage {
         let generation = self.generation;
         let api = self.api(cx);
         let devices = api::get(&*api, "/devices");
-        let passkeys = api::get(&*api, "/passkeys");
         let session = api::get(&*api, "/session");
         cx.spawn(async move |this, cx| {
-            let (devices, passkeys, session) = futures::join!(devices, passkeys, session);
+            let (devices, session) = futures::join!(devices, session);
             let _ = this.update(cx, |this, cx| {
                 if this.generation != generation {
                     return;
                 }
-                match (devices, passkeys, session) {
-                    (Ok(mut devices), Ok(mut passkeys), Ok(session)) => {
+                match (devices, session) {
+                    (Ok(mut devices), Ok(session)) => {
                         let list = |value: &mut Value, key: &str| {
                             value[key]
                                 .take()
@@ -189,12 +185,11 @@ impl RemoteAccessPage {
                         this.devices = Some(Devices {
                             legacy_bearer: devices["legacyBearerSeen"] == true,
                             devices: list(&mut devices, "devices"),
-                            passkeys: list(&mut passkeys, "passkeys"),
                             session,
                         });
                         this.error = None;
                     }
-                    (a, b, c) => this.error = a.and(b).and(c).err(),
+                    (a, b) => this.error = a.and(b).err(),
                 }
                 cx.notify();
             });
@@ -202,7 +197,7 @@ impl RemoteAccessPage {
         .detach();
     }
 
-    /// Runs a change to devices or passkeys, then reads them again.
+    /// Runs a change to devices, then reads them again.
     fn mutate(&mut self, verb: &str, path: String, body: Value, cx: &mut Context<Self>) {
         let reply = api::send(&*self.api(cx), verb, &path, body);
         cx.spawn(async move |this, cx| {
@@ -778,76 +773,6 @@ impl RemoteAccessPage {
         item
     }
 
-    fn passkeys_section(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let data = self.devices.as_ref()?;
-        let enabled = data.session["passkey"]["required"] == true || !data.passkeys.is_empty();
-        let description = if enabled {
-            "Passkeys sign devices in when Nerve is reachable at its public URL."
-        } else {
-            "Passkeys are used when Nerve has a public URL. You can enroll them ahead of time."
-        };
-        let section = SettingsSection::new("remote-passkeys", "Passkeys").description(format!(
-            "{description} Add one from Nerve in a web browser; this app can't create passkeys."
-        ));
-        let section = section.bare();
-        let section = if data.passkeys.is_empty() {
-            section.row(
-                EmptyState::new("No passkeys", "A passkey signs in without a pairing code.").card(),
-            )
-        } else {
-            let rows: Vec<PageItem> = data.passkeys.iter().map(|p| self.passkey(p, cx)).collect();
-            section.row(PageList::new("remote-passkey-list", "Passkeys").rows(rows))
-        };
-        Some(section.into_any_element())
-    }
-
-    fn passkey(&self, passkey: &Value, cx: &mut Context<Self>) -> PageItem {
-        let id = text(passkey, "id");
-        let name = text(passkey, "name");
-        let summary = match passkey["lastUsedAt"].as_i64() {
-            Some(at) => format!(
-                "Last used {}",
-                model::last_seen(at, chrono::Utc::now().timestamp_millis())
-            ),
-            None => format!(
-                "Added {}",
-                model::date(passkey["createdAt"].as_i64().unwrap_or(0))
-            ),
-        };
-        let weak = cx.weak_entity();
-        PageItem::new(SharedString::from(format!("passkey-{id}")), name.clone())
-            .summary(summary)
-            .no_chevron()
-            .action(
-                IconButton::new(
-                    SharedString::from(format!("passkey-{id}-remove")),
-                    IconName::Trash2,
-                    format!("Remove {name}"),
-                )
-                .style(ButtonStyle::GhostDestructive)
-                .on_click(move |_, window, cx| {
-                    let (weak, path) = (weak.clone(), format!("/passkeys/{}", api::segment(&id)));
-                    ConfirmDialog::open(
-                        Confirm {
-                            title: format!("Remove {name}?").into(),
-                            description: Some(
-                                "You can no longer sign in with it. The last passkey can't be removed while a public URL is set.".into(),
-                            ),
-                            confirm_label: "Remove".into(),
-                            destructive: true,
-                        },
-                        move |_, cx| {
-                            let _ = weak.update(cx, |this, cx| {
-                                this.mutate("DELETE", path.clone(), json!({}), cx)
-                            });
-                        },
-                        window,
-                        cx,
-                    );
-                }),
-            )
-    }
-
     fn overview(
         &mut self,
         window: &mut Window,
@@ -876,7 +801,6 @@ impl RemoteAccessPage {
             ));
         }
         blocks.push(("devices", self.devices_section(cx)));
-        blocks.extend(self.passkeys_section(cx).map(|s| ("passkeys", s)));
         blocks
     }
 

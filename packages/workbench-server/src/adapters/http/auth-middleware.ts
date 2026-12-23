@@ -21,14 +21,10 @@ declare module "hono" {
   }
 }
 
-/** Routes that authorize themselves (pairing, passkey login/enrollment, session probe). */
+/** Routes that authorize themselves (pairing, session probe). */
 const PUBLIC_ACCESS_ROUTES = new Set([
   "GET /api/access/session",
   "POST /api/access/pair",
-  "POST /api/access/login/options",
-  "POST /api/access/login/verify",
-  "POST /api/access/passkeys/register/options",
-  "POST /api/access/passkeys/register/verify",
 ]);
 
 export function isPublicAccessRoute(method: string, pathname: string): boolean {
@@ -42,7 +38,6 @@ export function createLocalOnlyGate(token: string): AccessGate {
     localToken: () => token,
     config: () => ({ trustedPeers: new PeerMatcher([]) }),
     limiter: new FailureLimiter({ perKey: 20, global: 100, windowMs: 600_000 }),
-    enrollmentGateClosed: async () => false,
   });
 }
 

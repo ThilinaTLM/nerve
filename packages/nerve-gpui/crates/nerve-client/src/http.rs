@@ -313,8 +313,8 @@ async fn auth(
     request.send(target).await?.success("request failed")
 }
 
-/// One request to an `/api/access` route (devices, pairing codes, passkeys,
-/// the access log). `verb` is `GET`, `POST`, `PATCH` or `DELETE`; a refusal
+/// One request to an `/api/access` route (devices, pairing codes, the access
+/// log). `verb` is `GET`, `POST`, `PATCH` or `DELETE`; a refusal
 /// is an [`HttpError`] with the route's error code.
 pub async fn access_request(
     target: &DaemonTarget,

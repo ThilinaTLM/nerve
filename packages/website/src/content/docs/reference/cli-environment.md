@@ -34,7 +34,7 @@ Pass app options after `--` when using `npx` or `pnpm dlx`.
 | `NERVE_ALLOW_REMOTE=1\|0`              | Enable/disable LAN access; enable implies wildcard host when none supplied                |
 | `NERVE_MOBILE_HTTPS=1\|0`              | Enable/disable mobile HTTPS                                                               |
 | `NERVE_DAEMON_TOKEN`                   | Deprecated token for `--connect`; secret                                                  |
-| `NERVE_PUBLIC_URL`                     | Public origin behind a reverse proxy; turns on passkey owner login                        |
+| `NERVE_PUBLIC_URL`                     | Public origin behind a reverse proxy; used in pairing links and the `Host` allowlist      |
 | `NERVE_TRUST_PROXY_PEERS`              | Proxy addresses or CIDR ranges allowed to set `X-Forwarded-*` headers                     |
 | `NERVE_ALLOWED_HOSTS`                  | Extra DNS names accepted in the `Host` header (comma separated)                           |
 | `NERVE_ALLOWED_ORIGINS`                | Origins whose web client may connect, besides pages on your own machine (comma separated) |

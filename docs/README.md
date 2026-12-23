@@ -16,7 +16,7 @@ Start with the codebase overview, then the conversation core.
 - [Startup and reconnection](architecture/startup.md) — daemon early bind, shell supervision, storage failure handoff and client reconnect.
 - [Storage architecture](architecture/storage.md) — `NERVE_HOME` areas and the home layout standard (`agent/`, `config/`, `data/`), SQLite versus files versus memory, the `account` table, restart behavior and settings health.
 - [Storage migrations](architecture/migrations.md) — home upgrades, damage isolation and rollback.
-- [Access and authentication](architecture/access.md) — principals, device credentials, pairing, owner passkeys, public URL and proxy trust, and the audit log.
+- [Access and authentication](architecture/access.md) — principals, device credentials, pairing, public URL and proxy trust, and the audit log.
 - [Scoped configuration](architecture/configuration.md) — user/project/conversation scopes, save guarantees and when changes take effect.
 - [Trust and consent](architecture/trust.md) — the `trusted_resource` table, trust kinds, what each approval covers and when it must be given again.
 

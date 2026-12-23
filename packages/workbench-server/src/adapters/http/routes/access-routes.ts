@@ -3,9 +3,6 @@ import {
   pushSubscriptionSchema,
   pairingCodeCreateRequestSchema,
   pairRedeemRequestSchema,
-  passkeyLoginVerifyRequestSchema,
-  passkeyRegisterOptionsRequestSchema,
-  passkeyRegisterVerifyRequestSchema,
   renameDeviceRequestSchema,
   revokeAllDevicesRequestSchema,
   type SocketTicket,
@@ -130,43 +127,6 @@ export function createAccessRoutes(access: AccessService): Hono {
       return grantResponse(c, await access.redeemPairing(input, meta(c)));
     }),
   );
-  app.post(
-    "/login/options",
-    handle(async (c) =>
-      c.json({ options: await access.loginOptions(meta(c)) }),
-    ),
-  );
-  app.post(
-    "/login/verify",
-    handle(async (c) => {
-      const input = passkeyLoginVerifyRequestSchema.parse(await body(c));
-      return grantResponse(c, await access.loginVerify(input, meta(c)));
-    }),
-  );
-  app.post(
-    "/passkeys/register/options",
-    handle(async (c) => {
-      const input = passkeyRegisterOptionsRequestSchema.parse(await body(c));
-      return c.json({
-        options: await access.registerOptions(input, principalOf(c), meta(c)),
-      });
-    }),
-  );
-  app.post(
-    "/passkeys/register/verify",
-    handle(async (c) => {
-      const input = passkeyRegisterVerifyRequestSchema.parse(await body(c));
-      const result = await access.registerVerify(
-        input,
-        principalOf(c),
-        meta(c),
-      );
-      if (result.issued?.cookie)
-        c.header("set-cookie", result.issued.cookie, { append: true });
-      return c.json({ passkey: result.passkey, grant: result.issued?.grant });
-    }),
-  );
-
   // ---- owner routes ------------------------------------------------------
   app.post(
     "/pairing-codes",
@@ -240,21 +200,6 @@ export function createAccessRoutes(access: AccessService): Hono {
     }),
   );
   app.get(
-    "/passkeys",
-    handle(async (c) => {
-      requireSession(c);
-      return c.json({ passkeys: await access.listPasskeys() });
-    }),
-  );
-  app.delete(
-    "/passkeys/:id",
-    handle(async (c) => {
-      requireSession(c);
-      await access.removePasskey(routeParam(c, "id"));
-      return c.json({ ok: true });
-    }),
-  );
-  app.get(
     "/audit",
     handle(async (c) => {
       requireSession(c);
@@ -310,20 +255,6 @@ export function createAccessRoutes(access: AccessService): Hono {
     handle(async (c) => {
       requireLocal(c);
       return c.json({ rotatedAt: await access.rotateLocalToken(meta(c)) });
-    }),
-  );
-  app.post(
-    "/setup-code",
-    handle((c) => {
-      requireLocal(c);
-      return c.json(access.createSetupCode());
-    }),
-  );
-  app.post(
-    "/reset",
-    handle(async (c) => {
-      requireLocal(c);
-      return c.json(await access.resetOwner(meta(c)));
     }),
   );
 

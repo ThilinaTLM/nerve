@@ -10,10 +10,7 @@ import {
 test("only credential loss counts as a lost session", () => {
   assert.equal(isSessionLostResponse(401, "UNAUTHORIZED"), true);
   assert.equal(isSessionLostResponse(401, undefined), true);
-  assert.equal(
-    isSessionLostResponse(401, "PASSKEY_VERIFICATION_FAILED"),
-    false,
-  );
+  assert.equal(isSessionLostResponse(401, "PROVIDER_AUTH_FAILED"), false);
   assert.equal(isSessionLostResponse(403, "TLS_REQUIRED"), false);
 });
 

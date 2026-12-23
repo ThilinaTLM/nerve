@@ -61,7 +61,6 @@
     "@nervekit/protocol": "workspace:*",
     "@nervekit/tools": "workspace:*",
     "@peculiar/x509": "^2.2.0",
-    "@simplewebauthn/server": "^14.0.3",
     "hono": "4.13.16",
     "parse5": "8.0.0",
     "reflect-metadata": "^0.2.2",

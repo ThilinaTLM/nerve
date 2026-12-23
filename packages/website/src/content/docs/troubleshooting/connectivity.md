@@ -17,7 +17,7 @@ Configuration precedence is CLI → environment → saved settings → defaults.
 
 ## Browser shows unauthorized
 
-A browser or phone that is not paired sees the pairing screen. Create a code in **Settings → Devices → Pair a device** on a signed-in client, or run `nerve pair` on the host, and enter it (or open the link with `#pair=CODE`). Codes are single use, expire after about two minutes, and are locked after five wrong guesses; `RATE_LIMITED` means wait and retry. Pairing over plain HTTP from another machine is refused (`TLS_REQUIRED`); use the mobile HTTPS address. If a device was revoked, expired (180 days, or 30 idle), or its cookies were cleared, pair it again. Behind a reverse proxy with a public URL, sign in with a passkey; if every passkey is lost, run `nerve access reset` on the server. A `421` response means the `Host` header is not allowed; use the machine's address or add the name to `NERVE_ALLOWED_HOSTS`.
+A browser or phone that is not paired sees the pairing screen. Create a code in **Settings → Devices → Pair a device** on a signed-in client, or run `nerve pair` on the host, and enter it (or open the link with `#pair=CODE`). Codes are single use, expire after about two minutes, and are locked after five wrong guesses; `RATE_LIMITED` means wait and retry. Pairing over plain HTTP from another machine is refused (`TLS_REQUIRED`); use the mobile HTTPS address. If a device was revoked, expired (180 days, or 30 idle), or its cookies were cleared, pair it again. If no paired device is left, run `nerve pair` on the host. A `421` response means the `Host` header is not allowed; use the machine's address or add the name to `NERVE_ALLOWED_HOSTS`.
 
 ## Mobile HTTPS fails
 
