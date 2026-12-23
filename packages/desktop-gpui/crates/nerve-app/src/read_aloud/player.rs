@@ -16,7 +16,7 @@ use nerve_client::contracts::SpeechSynthesizeRequest;
 use nerve_client::{DaemonTarget, SpeechChunk};
 use serde_json::{Value, json};
 
-use super::pieces::{self, Piece, skip_target};
+use super::pieces::{self, Piece, Start, skip_target};
 use super::speakable::Reading;
 use super::timeline::{Spoken, Timeline};
 use crate::audio::{AudioOutput, unbounded_mono};
@@ -47,9 +47,9 @@ pub enum Source {
 
 /// The text of a reading.
 pub enum Content {
-    /// A whole Markdown source, read from the top-level block `start`. What
-    /// is read is highlighted in it.
-    Markdown { text: String, start: usize },
+    /// A whole Markdown source, read from `start` on. What is read is
+    /// highlighted in it.
+    Markdown { text: String, start: Start },
     /// A part of one, which is not highlighted.
     Selection(String),
     /// Text that is already speakable.
@@ -143,6 +143,8 @@ struct Session {
     /// The open end of the audio; dropped once every piece is in.
     feed: Option<Sender<Vec<f32>>>,
     point: Option<ReadPoint>,
+    /// Where it was asked to start.
+    start: Start,
     /// The block being read (or about to be) and when it started.
     block: usize,
     block_since: f64,
@@ -235,12 +237,12 @@ impl SpeechPlayer {
         }
         let (text, start, whole) = match content {
             Content::Markdown { text, start } => (text, start, true),
-            Content::Selection(text) => (text, 0, false),
+            Content::Selection(text) => (text, Start::Block(0), false),
             Content::Plain(text) => {
                 return self.launch(
                     source,
                     Prepared::Ready(Arc::new(Reading::plain(text))),
-                    0,
+                    Start::Block(0),
                     cx,
                 );
             }
@@ -278,7 +280,7 @@ impl SpeechPlayer {
         };
         let elapsed = session.position() - session.block_since;
         if let Some(target) = skip_target(reading, session.block, forward, elapsed) {
-            self.restart(target, cx);
+            self.restart(Start::Block(target), cx);
         }
     }
 
@@ -318,27 +320,31 @@ impl SpeechPlayer {
         if !self.preferences.ready {
             self.session = None;
         } else if voice_changed && let Some(session) = &self.session {
-            let block = session.block;
-            self.restart(block, cx);
+            // The same sentence again: its block may be a long list.
+            let start = session
+                .point
+                .as_ref()
+                .map_or(session.start, |point| Start::Source(point.source.start));
+            self.restart(start, cx);
         }
         cx.notify();
     }
 
-    /// Reads on from `block`, with the current voice and speed.
-    fn restart(&mut self, block: usize, cx: &mut Context<Self>) {
+    /// Reads on from `start`, with the current voice and speed.
+    fn restart(&mut self, start: Start, cx: &mut Context<Self>) {
         // While the text is still being prepared nothing was requested yet.
         let Some(session) = &self.session else { return };
         let Some(reading) = session.reading.clone() else {
             return;
         };
         let (source, paused) = (session.source.clone(), session.paused);
-        self.launch(source, Prepared::Ready(reading), block, cx);
+        self.launch(source, Prepared::Ready(reading), start, cx);
         if let Some(session) = &mut self.session {
             session.paused = paused;
         }
     }
 
-    fn launch(&mut self, source: Source, prepared: Prepared, start: usize, cx: &mut Context<Self>) {
+    fn launch(&mut self, source: Source, prepared: Prepared, start: Start, cx: &mut Context<Self>) {
         // Releases the device and ends the requests of the old reading.
         self.session = None;
         let reading = match &prepared {
@@ -359,7 +365,8 @@ impl SpeechPlayer {
             output: None,
             feed: None,
             point: None,
-            block: start,
+            start,
+            block: 0,
             block_since: 0.,
             _task: task,
         });
@@ -479,7 +486,7 @@ fn gone<E>(_: E) -> Stop {
 async fn run(
     this: &WeakEntity<SpeechPlayer>,
     prepared: Prepared,
-    start: usize,
+    start: Start,
     cx: &mut AsyncApp,
 ) -> Result<(), Stop> {
     let reading = match prepared {

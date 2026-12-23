@@ -353,18 +353,26 @@ fn a_stored_reply_can_be_read_aloud() {
     let offered = |target: &Target, read_aloud| {
         let ctx = MenuContext {
             read_aloud,
+            at: Some(3),
             ..idle()
         };
         let lines = menu_model(target, ctx);
         (
             find(&lines, "Read aloud").is_some(),
             find(&lines, "Stop reading").is_some(),
+            find(&lines, "Read from here").is_some(),
         )
     };
     let stored = reply(entry);
-    assert_eq!(offered(&stored, ReadAloud::Read), (true, false));
-    assert_eq!(offered(&stored, ReadAloud::Stop), (false, true));
-    assert_eq!(offered(&stored, ReadAloud::Hidden), (false, false));
-    assert_eq!(offered(&reply(None), ReadAloud::Read), (false, false));
-    assert_eq!(offered(&user_target(), ReadAloud::Read), (false, false));
+    assert_eq!(offered(&stored, ReadAloud::Read), (true, false, true));
+    assert_eq!(offered(&stored, ReadAloud::Stop), (false, true, true));
+    assert_eq!(offered(&stored, ReadAloud::Hidden), (false, false, false));
+    assert_eq!(
+        offered(&reply(None), ReadAloud::Read),
+        (false, false, false)
+    );
+    assert_eq!(
+        offered(&user_target(), ReadAloud::Read),
+        (false, false, false)
+    );
 }

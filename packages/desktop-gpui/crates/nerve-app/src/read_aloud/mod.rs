@@ -14,6 +14,7 @@ mod timeline;
 
 use gpui::{App, AppContext as _, Entity, Global};
 
+pub use pieces::Start;
 pub use player::{Content, Phase, ReadingState, Source, SpeechPlayer};
 
 use crate::hub::Hub;

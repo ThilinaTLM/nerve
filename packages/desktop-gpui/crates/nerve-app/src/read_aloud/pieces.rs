@@ -39,9 +39,28 @@ struct Unit {
     segment: Option<Segment>,
 }
 
+/// Where a reading of a document starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// At a top-level block.
+    Block(usize),
+    /// At the sentence at this byte of the Markdown source, or the next one
+    /// that is read.
+    Source(usize),
+}
+
+impl Start {
+    fn reached(self, segment: &Segment) -> bool {
+        match self {
+            Self::Block(block) => segment.block >= block,
+            Self::Source(at) => segment.source.end >= at,
+        }
+    }
+}
+
 /// Units in groups that stay together when they fit: one group per top-level
 /// block, or one per line of plain text.
-fn groups(reading: &Reading, start_block: usize) -> Vec<Vec<Unit>> {
+fn groups(reading: &Reading, start: Start) -> Vec<Vec<Unit>> {
     let text = &reading.text;
     if reading.segments.is_empty() {
         return text
@@ -63,7 +82,7 @@ fn groups(reading: &Reading, start_block: usize) -> Vec<Vec<Unit>> {
     reading
         .segments
         .iter()
-        .filter(|s| s.block >= start_block)
+        .skip_while(|s| !start.reached(s))
         .collect::<Vec<_>>()
         .chunk_by(|a, b| a.block == b.block)
         .map(|block| {
@@ -125,10 +144,10 @@ fn cap(text: &str, unit: Unit, max: usize) -> Vec<Unit> {
     out
 }
 
-/// Splits a reading, from `start_block` on, into pieces at block boundaries.
+/// Splits a reading, from `start` on, into pieces at block boundaries.
 /// A block longer than a piece is cut between its sentences, never inside one;
 /// only a sentence over the daemon's request limit is cut itself.
-pub fn split(reading: &Reading, start_block: usize, limits: Limits) -> Vec<Piece> {
+pub fn split(reading: &Reading, start: Start, limits: Limits) -> Vec<Piece> {
     let text = &reading.text;
     let mut pieces: Vec<Piece> = Vec::new();
     let mut current: Vec<Unit> = Vec::new();
@@ -165,7 +184,7 @@ pub fn split(reading: &Reading, start_block: usize, limits: Limits) -> Vec<Piece
         };
         limit.min(SPEECH_TEXT_MAX_CHARS)
     };
-    for group in groups(reading, start_block) {
+    for group in groups(reading, start) {
         let group: Vec<Unit> = group
             .into_iter()
             .flat_map(|unit| cap(text, unit, SPEECH_TEXT_MAX_CHARS))

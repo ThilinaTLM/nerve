@@ -77,7 +77,7 @@ impl Harness {
     fn read(&self, source: Source, text: &str, cx: &mut TestAppContext) {
         let content = Content::Markdown {
             text: text.into(),
-            start: 0,
+            start: Start::Block(0),
         };
         self.player
             .update(cx, |player, cx| player.read(source, content, cx));

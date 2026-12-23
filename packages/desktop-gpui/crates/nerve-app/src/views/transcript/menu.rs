@@ -27,7 +27,7 @@ use super::TranscriptView;
 use super::messages::{MessageIntent, quote_markdown, send};
 use crate::actions::Dismiss;
 use crate::hub::Hub;
-use crate::read_aloud::Content;
+use crate::read_aloud::{Content, Start};
 use crate::transcript::Anchor;
 use crate::transcript::notice::Notice;
 use crate::transcript::rows::{Row, RowKey, RowKind, ToolRow, ToolStatus};
@@ -80,8 +80,8 @@ pub enum Target {
 pub enum MenuAction {
     CopyContent(String),
     Quote(String),
-    /// Reads the whole message.
-    ReadAloud(String),
+    /// Reads the message from a point on.
+    ReadAloud(String, Start),
     /// Reads the selected Markdown.
     ReadSelection(String),
     StopReading,
@@ -123,6 +123,8 @@ pub struct MenuContext {
     /// Rewind, Fork and Edit are offered (not for a read-only conversation).
     pub branching: bool,
     pub read_aloud: ReadAloud,
+    /// The source byte of the message's text at the pointer.
+    pub at: Option<usize>,
 }
 
 /// What the menu offers about reading the message.
@@ -183,7 +185,7 @@ pub fn menu_model(target: &Target, ctx: MenuContext) -> Vec<MenuLine> {
                 ..item(
                     "Read aloud",
                     IconName::Volume2,
-                    MenuAction::ReadAloud(text.clone()),
+                    MenuAction::ReadAloud(text.clone(), Start::Block(0)),
                 )
             }),
             ReadAloud::Stop => actions.push(item(
@@ -191,6 +193,16 @@ pub fn menu_model(target: &Target, ctx: MenuContext) -> Vec<MenuLine> {
                 IconName::Square,
                 MenuAction::StopReading,
             )),
+        }
+        if ctx.read_aloud != ReadAloud::Hidden
+            && !text.trim().is_empty()
+            && let Some(at) = ctx.at
+        {
+            actions.push(item(
+                "Read from here",
+                IconName::Volume2,
+                MenuAction::ReadAloud(text.clone(), Start::Source(at)),
+            ));
         }
     }
     if let Target::Group { open, .. } = target {
@@ -676,6 +688,13 @@ impl TranscriptView {
             } else {
                 ReadAloud::Hidden
             },
+            at: self
+                .select
+                .host
+                .hit(position)
+                .map(|hit| hit.pos)
+                .filter(|pos| pos.slot == 0 && self.folded.index_of(&row.key) == Some(pos.row))
+                .map(|pos| pos.at),
         };
         let lines = with_selection(
             menu_model(&target, ctx),
@@ -746,10 +765,10 @@ impl TranscriptView {
                                 view.update(cx, |view, cx| view.toggle_group(&key, window, cx))
                                     .ok();
                             }
-                            MenuAction::ReadAloud(text) => read(
+                            MenuAction::ReadAloud(text, start) => read(
                                 Content::Markdown {
                                     text: text.clone(),
-                                    start: 0,
+                                    start: *start,
                                 },
                                 cx,
                             ),
@@ -812,7 +831,7 @@ fn perform(action: &MenuAction, conversation_id: &str, window: &mut Window, cx: 
         MenuAction::Quote(quoted) => send(MessageIntent::Quote(quoted.clone()), window, cx),
         // Handled by the view, which owns the fold state and the reading.
         MenuAction::ToggleGroup
-        | MenuAction::ReadAloud(_)
+        | MenuAction::ReadAloud(..)
         | MenuAction::ReadSelection(_)
         | MenuAction::StopReading => {}
         MenuAction::ForcePushQueued => send(MessageIntent::ForcePushQueued, window, cx),

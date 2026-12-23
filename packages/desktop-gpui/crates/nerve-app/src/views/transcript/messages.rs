@@ -18,7 +18,7 @@ use nerve_ui::style::radius;
 
 use super::cache::RowState;
 use crate::markdown::{MarkdownDoc, RenderOptions, StreamDecor};
-use crate::read_aloud::{self, Content, Phase, Source};
+use crate::read_aloud::{self, Content, Phase, Source, Start};
 use crate::transcript::rows::{QueuedState, RowKey};
 
 /// What a row asks of the workspace: the composer and the hub live there.
@@ -458,7 +458,7 @@ impl MessageActions {
             let read = move |_: &mut Window, cx: &mut App| {
                 let content = Content::Markdown {
                     text: text.to_string(),
-                    start: 0,
+                    start: Start::Block(0),
                 };
                 player.update(cx, |p, cx| p.read(source.clone(), content, cx));
             };

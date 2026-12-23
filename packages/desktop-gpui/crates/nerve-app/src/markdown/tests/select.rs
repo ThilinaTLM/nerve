@@ -97,3 +97,13 @@ fn inline_code_and_entities_map_through_the_source() {
     let from = at(source, "a_b") + 1;
     assert_eq!(copy(source, from, source.len()), "_b & more");
 }
+
+#[test]
+fn an_item_with_a_nested_list_copies_its_own_line() {
+    let source = "1. one\n2. **two** x\n   - a\n   - b\n\nafter";
+    let from = at(source, "two");
+    let to = at(source, " x") + 2;
+    assert_eq!(copy(source, from, to), "2. **two** x");
+    let nested = at(source, "a\n");
+    assert_eq!(copy(source, nested, nested + 1), "- a");
+}

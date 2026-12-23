@@ -841,7 +841,6 @@ impl FilePane {
         }
         let from = view.clone();
         let mut entries = vec![
-            MenuEntry::Separator,
             MenuEntry::item("Read from here", move |_, cx| {
                 from.update(cx, |view, cx| view.read_from_position(at, cx))
             })
@@ -882,7 +881,8 @@ impl FilePane {
                 );
             }
             entries.extend(self.read_aloud_entries(at, cx));
-            let mut group = 0;
+            // The page's own actions are one section with the entries above.
+            let mut group = 1;
             for action in self.more_actions() {
                 let (next, header) = match action {
                     MoreAction::ToggleDisplay => continue,

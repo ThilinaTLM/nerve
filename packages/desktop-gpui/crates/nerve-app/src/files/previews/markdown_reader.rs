@@ -20,7 +20,7 @@ use nerve_ui::selection::Pos;
 use super::MarkdownFileView;
 use crate::markdown::BlockBounds;
 use crate::read_aloud::follow::{Follower, follow_distance, viewport_start_block};
-use crate::read_aloud::{self, Content, Phase, ReadingState, Source, SpeechPlayer};
+use crate::read_aloud::{self, Content, Phase, ReadingState, Source, SpeechPlayer, Start};
 
 const CHANGED_NOTICE: &str = "Stopped reading: the document changed.";
 const NOTICE_SHOWN: Duration = Duration::from_secs(6);
@@ -115,15 +115,16 @@ impl MarkdownFileView {
         cx.notify();
     }
 
-    fn read_from(&mut self, block: usize, cx: &mut Context<Self>) {
+    fn read_from(&mut self, start: Start, cx: &mut Context<Self>) {
         let content = Content::Markdown {
             text: self.body.clone(),
-            start: block,
+            start,
         };
         self.read(content, cx);
     }
 
-    /// Reads from the block at `position` (window coordinates).
+    /// Reads from the sentence at `position` (window coordinates), or from
+    /// its block when that has no text (a diagram).
     pub fn read_from_position(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         // Blocks have margins between them: the first that ends below.
         let block = self
@@ -131,8 +132,17 @@ impl MarkdownFileView {
             .blocks
             .borrow()
             .iter()
-            .position(|b| b.bottom() >= position.y);
-        self.read_from(block.unwrap_or(0), cx);
+            .position(|b| b.bottom() >= position.y)
+            .unwrap_or(0);
+        let range = self.doc.blocks().nth(block).map(|b| b.range.clone());
+        let start = self
+            .select
+            .host
+            .hit(position)
+            .map(|hit| hit.pos.at)
+            .filter(|at| range.is_some_and(|r| (r.start..=r.end).contains(at)))
+            .map_or(Start::Block(block), Start::Source);
+        self.read_from(start, cx);
     }
 
     /// Whether there is selected text to read.
@@ -254,7 +264,9 @@ impl MarkdownFileView {
         let bar = match shown.state {
             Some(state) => Some(self.playing_bar(state, cx)),
             None if self.can_read_aloud() && !self.body.trim().is_empty() => {
-                let read = cx.listener(|this, _, _, cx| this.read_from(this.start_block(), cx));
+                let read = cx.listener(|this, _, _, cx| {
+                    this.read_from(Start::Block(this.start_block()), cx)
+                });
                 Some(
                     FloatingToolbar::new("reader", "Preview controls")
                         .reveal_on_hover(group)
