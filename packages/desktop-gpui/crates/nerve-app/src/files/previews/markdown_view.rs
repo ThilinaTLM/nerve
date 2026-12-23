@@ -294,13 +294,19 @@ impl MarkdownFileView {
         }
     }
 
-    /// The selection, else the whole draft.
-    /// Copies the selection, else the whole text.
-    pub fn copy(&mut self, cx: &mut Context<Self>) {
-        let text = self
-            .select
-            .selected_text(&self.body, &self.doc)
-            .unwrap_or_else(|| self.draft.clone());
+    /// Copies the whole Markdown source.
+    pub fn copy_content(&mut self, cx: &mut Context<Self>) {
+        self.copy(self.draft.clone(), cx);
+    }
+
+    /// Copies the selected part, if any.
+    pub fn copy_selection(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = self.select.selected_text(&self.body, &self.doc) {
+            self.copy(text, cx);
+        }
+    }
+
+    fn copy(&mut self, text: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         self.copied = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(COPIED).await;
@@ -330,7 +336,7 @@ impl MarkdownFileView {
         if m.platform || m.control {
             return match key.key.as_str() {
                 "c" if !self.select.is_empty() => {
-                    self.copy(cx);
+                    self.copy_selection(cx);
                     true
                 }
                 "a" => {
