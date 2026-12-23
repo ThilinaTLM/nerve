@@ -11,7 +11,7 @@ use crate::focus::focus_on_mouse_down;
 use crate::icon::{Icon, IconName};
 use crate::label::TextColor;
 use crate::style::{IconSize, StyledExt, TextRole, radius};
-use crate::text_area::TextArea;
+use crate::text_area::{TextArea, open_menu_on_right_click};
 use crate::theme::ActiveTheme;
 
 #[derive(IntoElement)]
@@ -133,6 +133,7 @@ impl RenderOnce for TextInput {
                     // under the text) focuses the field, and no focusable
                     // ancestor (a transcript, a list) takes focus after it.
                     .on_mouse_down(MouseButton::Left, focus_on_mouse_down(handle))
+                    .on_mouse_down(MouseButton::Right, open_menu_on_right_click(&self.input))
                     .when_some(self.icon, |el, icon| {
                         el.child(
                             div().h(line).h_flex().child(

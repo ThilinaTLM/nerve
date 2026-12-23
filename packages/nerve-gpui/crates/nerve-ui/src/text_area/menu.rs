@@ -1,0 +1,287 @@
+//! The editing menu of a [`TextArea`]: undo, clipboard and select all, on a
+//! right-click, Shift+F10 or the Menu key.
+//!
+//! A right-click leaves the focus in the field, so a field that closes when
+//! it loses the focus (renaming a tab) stays open. From the keyboard the menu
+//! takes the focus and gives it back when it closes.
+
+use std::cell::Cell;
+
+use gpui::{
+    AnyElement, App, Bounds, Context, Edges, Entity, MouseDownEvent, Pixels, Point, Role,
+    SharedString, Window, anchored, deferred, div, point, prelude::*, px, rems,
+};
+
+use super::{Copy, Cut, OpenMenu, Redo, SelectAll, TextArea, Undo};
+use crate::components::modal::{Cancel, POPOVER_KEY_CONTEXT};
+use crate::components::{ContextMenu, MenuEntry};
+use crate::icon::IconName;
+use crate::platform::{Platform, shortcut_hint};
+use crate::style::{Elevation, StyledExt, TextRole};
+
+thread_local! {
+    /// Where the open menu is drawn. It may reach past the popover its field
+    /// is in, which must not take a click there for one outside.
+    static OPEN_AT: Cell<Option<Bounds<Pixels>>> = const { Cell::new(None) };
+}
+
+/// Whether `position` is on the open editing menu.
+pub(crate) fn menu_contains(position: Point<Pixels>) -> bool {
+    OPEN_AT
+        .get()
+        .is_some_and(|bounds| bounds.contains(&position))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Content {
+    Actions,
+    /// The browser did not let the page read the clipboard.
+    PasteRefused,
+}
+
+pub(super) struct Menu {
+    at: Point<Pixels>,
+    content: Content,
+    /// Opened from the keyboard: the menu has the focus.
+    takes_focus: bool,
+}
+
+impl Drop for Menu {
+    fn drop(&mut self) {
+        OPEN_AT.set(None);
+    }
+}
+
+/// Which commands of the menu can be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Available {
+    pub undo: bool,
+    pub redo: bool,
+    pub cut: bool,
+    pub copy: bool,
+    pub paste: bool,
+    pub select_all: bool,
+}
+
+/// A right-mouse-down handler for the box around a field, so that its
+/// padding opens the editing menu as well.
+pub fn open_menu_on_right_click(
+    input: &Entity<TextArea>,
+) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+    let input = input.downgrade();
+    move |event, window, cx| {
+        let _ = input.update(cx, |input, cx| input.on_right_click(event, window, cx));
+    }
+}
+
+impl TextArea {
+    pub(super) fn available(&self) -> Available {
+        let editable = !self.disabled;
+        let copy = !self.selected_range.is_empty() && !self.masked;
+        Available {
+            undo: editable && !self.undo_stack.is_empty(),
+            redo: editable && !self.redo_stack.is_empty(),
+            cut: editable && copy,
+            copy,
+            paste: editable,
+            select_all: !self.content.is_empty(),
+        }
+    }
+
+    /// Keeps the selection when the click is inside it, else moves the caret.
+    pub(super) fn on_right_click(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.focus(&self.focus_handle, cx);
+        window.prevent_default();
+        cx.stop_propagation();
+        self.is_selecting = false;
+        self.goal_x = None;
+        let offset = self.offset_for_mouse(event.position);
+        let selected = &self.selected_range;
+        let inside = !selected.is_empty() && selected.start <= offset && offset <= selected.end;
+        if !inside {
+            self.move_to(offset, cx);
+        }
+        self.show_menu(event.position, Content::Actions, false, cx);
+    }
+
+    /// Below the caret, for the keyboard.
+    pub(super) fn open_menu(&mut self, _: &OpenMenu, _: &mut Window, cx: &mut Context<Self>) {
+        let at = self
+            .caret_bounds()
+            .map_or_else(Point::default, |b| b.bottom_left() + point(px(0.), px(4.)));
+        self.show_menu(at, Content::Actions, true, cx);
+    }
+
+    fn show_menu(
+        &mut self,
+        at: Point<Pixels>,
+        content: Content,
+        takes_focus: bool,
+        cx: &mut Context<Self>,
+    ) {
+        // Dropping the previous one forgets its bounds.
+        self.menu = None;
+        self.menu = Some(Menu {
+            at,
+            content,
+            takes_focus,
+        });
+        cx.notify();
+    }
+
+    /// Returns whether a menu was open.
+    pub(super) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // A chosen command may have closed the menu already by moving the
+        // caret; the focus still has to go back.
+        let open = self.menu.take().is_some();
+        if self.menu_focus.contains_focused(window, cx) {
+            window.focus(&self.focus_handle, cx);
+        }
+        if open {
+            cx.notify();
+        }
+        open
+    }
+
+    /// Paste from the menu. A browser only lets a page read the clipboard
+    /// from a click, and answers later; elsewhere this is a plain paste.
+    fn paste_from_menu(&mut self, cx: &mut Context<Self>) {
+        let at = self.menu.as_ref().map(|m| m.at).unwrap_or_default();
+        let read = cx.read_from_clipboard_async();
+        cx.spawn(async move |this, cx| {
+            let result = read.await;
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(Some(item)) => this.paste_item(item, cx),
+                Ok(None) => {}
+                Err(_) => this.show_menu(at, Content::PasteRefused, false, cx),
+            });
+        })
+        .detach();
+    }
+
+    fn menu_entries(&self, cx: &Context<Self>) -> Vec<MenuEntry> {
+        type Run = fn(&mut TextArea, &mut Window, &mut Context<TextArea>);
+        let can = self.available();
+        let this = cx.entity().downgrade();
+        let entry = |label: &'static str, icon, hint: SharedString, enabled: bool, run: Run| {
+            let this = this.clone();
+            MenuEntry::item(label, move |window, cx| {
+                let _ = this.update(cx, |this, cx| run(this, window, cx));
+            })
+            .icon(icon)
+            .shortcut(hint)
+            .disabled(!enabled)
+        };
+        let redo_hint = if Platform::current().is_mac() {
+            "⇧⌘Z".into()
+        } else {
+            shortcut_hint("Y")
+        };
+        vec![
+            entry(
+                "Undo",
+                IconName::Undo2,
+                shortcut_hint("Z"),
+                can.undo,
+                |t, w, cx| t.undo(&Undo, w, cx),
+            ),
+            entry("Redo", IconName::Redo2, redo_hint, can.redo, |t, w, cx| {
+                t.redo(&Redo, w, cx)
+            }),
+            MenuEntry::Separator,
+            entry(
+                "Cut",
+                IconName::Scissors,
+                shortcut_hint("X"),
+                can.cut,
+                |t, w, cx| t.cut(&Cut, w, cx),
+            ),
+            entry(
+                "Copy",
+                IconName::Copy,
+                shortcut_hint("C"),
+                can.copy,
+                |t, w, cx| t.copy(&Copy, w, cx),
+            ),
+            entry(
+                "Paste",
+                IconName::ClipboardPaste,
+                shortcut_hint("V"),
+                can.paste,
+                |t, _, cx| t.paste_from_menu(cx),
+            ),
+            MenuEntry::Separator,
+            entry(
+                "Select all",
+                IconName::TextSelect,
+                shortcut_hint("A"),
+                can.select_all,
+                |t, w, cx| t.select_all(&SelectAll, w, cx),
+            ),
+        ]
+    }
+
+    /// The open menu. It is drawn outside the field's key context, so the
+    /// arrow keys and Enter reach the menu and not the text.
+    pub(super) fn render_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let menu = self.menu.as_ref()?;
+        let this = cx.entity().downgrade();
+        let content = match menu.content {
+            Content::Actions => {
+                let list = ContextMenu::new("text-area-menu", self.menu_entries(cx))
+                    .aria_label("Editing")
+                    .on_dismiss(move |window, cx| {
+                        let _ = this.update(cx, |this, cx| this.close_menu(window, cx));
+                    });
+                if menu.takes_focus {
+                    list.focus_first().into_any_element()
+                } else {
+                    list.into_any_element()
+                }
+            }
+            Content::PasteRefused => div()
+                .id("paste-refused")
+                .role(Role::Alert)
+                .elevation(Elevation::Elevated, cx)
+                .occlude()
+                .max_w(rems(18.))
+                .px_2p5()
+                .py_1p5()
+                .text_role(TextRole::Ui)
+                .child(format!(
+                    "The browser did not allow reading the clipboard. Press {} to paste.",
+                    shortcut_hint("V")
+                ))
+                .into_any_element(),
+        };
+        let surface = div()
+            .track_focus(&self.menu_focus)
+            .key_context(POPOVER_KEY_CONTEXT)
+            .cursor_default()
+            // A click must not take the focus from the field.
+            .capture_any_mouse_down(|_, window, _| window.prevent_default())
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                this.close_menu(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Cancel, window, cx| {
+                this.close_menu(window, cx);
+            }))
+            .on_children_prepainted(|bounds, _, _| OPEN_AT.set(bounds.first().copied()))
+            .child(content);
+        Some(
+            deferred(
+                anchored()
+                    .position(menu.at)
+                    .snap_to_window_with_margin(Edges::all(px(8.)))
+                    .child(surface),
+            )
+            .with_priority(3)
+            .into_any_element(),
+        )
+    }
+}

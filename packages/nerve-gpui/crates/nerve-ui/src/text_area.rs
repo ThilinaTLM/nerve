@@ -3,6 +3,8 @@
 //! subscribe to [`TextAreaEvent`]; Enter submits and Shift+Enter inserts a
 //! newline when `submit_on_enter` is set, and Mod+Enter always submits.
 //!
+//! A right-click opens the editing menu (`menu.rs`).
+//!
 //! For completion popups the owner can take over the navigation keys
 //! ([`TextArea::set_intercept_navigation`]), edit around the caret
 //! ([`TextArea::replace_range`]), anchor the popup on [`TextArea::caret_bounds`]
@@ -12,6 +14,8 @@
 //! sets an [`AtomRecognizer`], which runs over pasted, inserted and loaded
 //! text (not over typing, so a half-typed mention stays text). Atoms follow
 //! edits, come back with undo, and the caret and deletion skip them whole.
+
+mod menu;
 
 use std::ops::Range;
 use std::path::PathBuf;
@@ -30,6 +34,9 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::text_atoms::{self, Atom, AtomRecognizer, DisplayMap, ICON_SLOT};
 use crate::text_units::{line_end, line_start, word_range_at};
 use crate::theme::ActiveTheme;
+
+pub(crate) use self::menu::menu_contains;
+pub use self::menu::open_menu_on_right_click;
 
 actions!(
     text_area,
@@ -68,6 +75,8 @@ actions!(
         Copy,
         Undo,
         Redo,
+        /// Shift+F10 or the Menu key: opens the editing menu.
+        OpenMenu,
     ]
 );
 
@@ -136,6 +145,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(crate::secondary!("z"), Undo, ctx),
         KeyBinding::new(crate::secondary!("shift-z"), Redo, ctx),
         KeyBinding::new("ctrl-y", Redo, ctx),
+        KeyBinding::new("shift-f10", OpenMenu, ctx),
+        // The Menu key, as the desktop and a browser call it.
+        KeyBinding::new("menu", OpenMenu, ctx),
+        KeyBinding::new("contextmenu", OpenMenu, ctx),
     ]);
     if Platform::current().is_mac() {
         cx.bind_keys([
@@ -246,6 +259,8 @@ pub struct TextArea {
     inline_chip: Option<Atom>,
     /// The caret moved since the last paint; paint then emits `RevealCaret`.
     reveal_pending: bool,
+    menu: Option<menu::Menu>,
+    menu_focus: FocusHandle,
 }
 
 impl EventEmitter<TextAreaEvent> for TextArea {}
@@ -277,6 +292,8 @@ impl TextArea {
             coalesce_typing: false,
             inline_chip: None,
             reveal_pending: false,
+            menu: None,
+            menu_focus: cx.focus_handle(),
         }
     }
 
@@ -589,6 +606,8 @@ impl TextArea {
     /// Emits [`TextAreaEvent::CursorMoved`] if the caret moved since the last report.
     fn report_cursor(&mut self, cx: &mut Context<Self>) {
         self.reveal_pending = true;
+        // Any edit or movement ends the menu; its owner restores the focus.
+        self.menu = None;
         let cursor = self.cursor_offset();
         if cursor != self.reported_cursor {
             self.reported_cursor = cursor;
@@ -701,6 +720,9 @@ impl TextArea {
     }
 
     fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
+        if self.disabled {
+            return;
+        }
         if let Some(snapshot) = self.undo_stack.pop() {
             self.redo_stack.push(self.snapshot());
             self.restore(snapshot, cx);
@@ -708,6 +730,9 @@ impl TextArea {
     }
 
     fn redo(&mut self, _: &Redo, _: &mut Window, cx: &mut Context<Self>) {
+        if self.disabled {
+            return;
+        }
         if let Some(snapshot) = self.redo_stack.pop() {
             self.undo_stack.push(self.snapshot());
             self.restore(snapshot, cx);
@@ -771,7 +796,10 @@ impl TextArea {
         }
     }
 
-    fn escape(&mut self, _: &Escape, _: &mut Window, cx: &mut Context<Self>) {
+    fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.close_menu(window, cx) {
+            return;
+        }
         if !self.intercept(NavKey::Escape, cx) {
             cx.propagate();
         }
@@ -780,12 +808,15 @@ impl TextArea {
     /// Images on the clipboard become [`TextAreaEvent::PasteImage`]; text is
     /// inserted; copied files without text become [`TextAreaEvent::DropPaths`].
     fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(item) = cx.read_from_clipboard() {
+            self.paste_item(item, cx);
+        }
+    }
+
+    fn paste_item(&mut self, item: ClipboardItem, cx: &mut Context<Self>) {
         if self.disabled {
             return;
         }
-        let Some(item) = cx.read_from_clipboard() else {
-            return;
-        };
         let mut pasted_image = false;
         let mut text = String::new();
         let mut paths = Vec::new();
@@ -1307,7 +1338,8 @@ impl Render for TextArea {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::perf_rendered!();
         let drop_target = cx.theme().colors.drop_target;
-        div()
+        let menu = self.render_menu(cx);
+        let field = div()
             .id("text-area")
             .role(if self.masked {
                 Role::PasswordInput
@@ -1364,13 +1396,16 @@ impl Render for TextArea {
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::undo))
             .on_action(cx.listener(Self::redo))
+            .on_action(cx.listener(Self::open_menu))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_click))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(drop_target))
             .on_drop(cx.listener(Self::on_drop_paths))
-            .child(TextAreaElement { input: cx.entity() })
+            .child(TextAreaElement { input: cx.entity() });
+        div().w_full().child(field).children(menu)
     }
 }
 

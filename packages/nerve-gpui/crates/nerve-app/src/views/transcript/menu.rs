@@ -656,7 +656,10 @@ pub(super) fn with_menu(element: AnyElement, row: Rc<Row>, open: &OpenMenu) -> A
 pub(crate) fn is_menu_key(keystroke: &gpui::Keystroke) -> bool {
     let m = &keystroke.modifiers;
     let plain = !m.control && !m.alt && !m.platform;
-    plain && ((keystroke.key == "f10" && m.shift) || keystroke.key == "menu")
+    plain
+        && ((keystroke.key == "f10" && m.shift)
+            // The Menu key, as the desktop and a browser call it.
+            || matches!(keystroke.key.as_str(), "menu" | "contextmenu"))
 }
 
 impl TranscriptView {

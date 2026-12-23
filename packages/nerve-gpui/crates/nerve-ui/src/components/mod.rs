@@ -15,7 +15,7 @@ mod find_panel;
 mod floating;
 mod group_label;
 pub mod log_window;
-mod modal;
+pub(crate) mod modal;
 mod page_list;
 mod panel_body;
 mod panel_header;

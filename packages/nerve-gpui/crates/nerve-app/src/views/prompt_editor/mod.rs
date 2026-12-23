@@ -63,11 +63,11 @@ use std::rc::Rc;
 
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle,
-    InteractiveElement, IntoElement, ParentElement, Render, ScrollHandle,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, ScrollHandle,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, actions, div, px, rems,
 };
 use nerve_ui::prelude::*;
-use nerve_ui::text_area::Escape;
+use nerve_ui::text_area::{Escape, open_menu_on_right_click};
 use nerve_ui::{Atom, AtomRecognizer};
 
 use self::completion::CompletionPopup;
@@ -445,6 +445,7 @@ impl Render for PromptEditor {
                     .on_click(cx.listener(|this, _, window, cx| {
                         window.focus(&this.input.focus_handle(cx), cx)
                     }))
+                    .on_mouse_down(MouseButton::Right, open_menu_on_right_click(&self.input))
                     .overflow_y_scroll()
                     .track_scroll(&self.input_scroll)
                     .text_role(TextRole::Body)

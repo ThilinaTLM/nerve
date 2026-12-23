@@ -113,3 +113,95 @@ fn anchor_clamps_to_a_char_boundary() {
     assert_eq!(clamp_to_boundary("aé", 2), 1);
     assert_eq!(clamp_to_boundary("ab", 9), 2);
 }
+
+/// A window with one field, bound to the default keys.
+fn field<'a>(
+    cx: &'a mut gpui::TestAppContext,
+    text: &'static str,
+) -> (Entity<TextArea>, &'a mut gpui::VisualTestContext) {
+    cx.update(|cx| {
+        crate::theme::set_theme(crate::theme::ThemeId::ALL[0], cx);
+        bind_keys(cx);
+        crate::components::modal::bind_keys(cx);
+    });
+    let (area, cx) = cx.add_window_view(|_, cx| {
+        let mut area = TextArea::new(cx);
+        area.load_document(text, cx);
+        area
+    });
+    cx.update(|window, cx| window.focus(&area.focus_handle(cx), cx));
+    cx.run_until_parked();
+    (area, cx)
+}
+
+fn right_click(at: Point<Pixels>, cx: &mut gpui::VisualTestContext) {
+    cx.simulate_mouse_down(at, MouseButton::Right, gpui::Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, gpui::Modifiers::default());
+}
+
+#[gpui::test]
+fn right_click_keeps_a_selection_it_lands_in(cx: &mut gpui::TestAppContext) {
+    let (area, cx) = field(cx, "hello world");
+    area.update(cx, |a, cx| a.select_all_text(cx));
+    cx.run_until_parked();
+    right_click(point(px(2.), px(4.)), cx);
+    area.read_with(cx, |a, _| {
+        assert_eq!(a.selected_range(), 0..11);
+        assert!(a.menu.is_some());
+    });
+    // Typing ends the menu.
+    cx.simulate_input("x");
+    area.read_with(cx, |a, _| {
+        assert_eq!(a.text(), "x");
+        assert!(a.menu.is_none());
+    });
+    right_click(point(px(300.), px(4.)), cx);
+    area.read_with(cx, |a, _| assert_eq!(a.selected_range(), 1..1));
+}
+
+#[gpui::test]
+fn keyboard_menu_runs_a_command_and_gives_the_focus_back(cx: &mut gpui::TestAppContext) {
+    let (area, cx) = field(cx, "hello");
+    cx.simulate_keystrokes("shift-f10");
+    area.update_in(cx, |a, window, cx| {
+        assert!(a.menu.is_some());
+        assert!(a.menu_focus.contains_focused(window, cx));
+    });
+    // Paste is first (nothing to undo, cut or copy), then Select all.
+    cx.simulate_keystrokes("down enter");
+    // A button acts when the key goes up again.
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").unwrap(),
+    });
+    area.update_in(cx, |a, window, _| {
+        assert_eq!(a.selected_range(), 0..5);
+        assert!(a.menu.is_none());
+        assert!(a.focus_handle.is_focused(window));
+    });
+    cx.simulate_keystrokes("shift-f10 escape");
+    area.update_in(cx, |a, window, _| {
+        assert!(a.menu.is_none());
+        assert!(a.focus_handle.is_focused(window));
+    });
+}
+
+#[gpui::test]
+fn menu_commands_follow_the_field(cx: &mut gpui::TestAppContext) {
+    let (area, cx) = field(cx, "secret");
+    area.update(cx, |a, cx| {
+        a.select_all_text(cx);
+        let can = a.available();
+        assert!(can.cut && can.copy && can.paste && !can.undo);
+        a.set_masked(true, cx);
+        let can = a.available();
+        assert!(!can.cut && !can.copy && can.paste);
+        a.set_masked(false, cx);
+        a.insert_at_cursor("x", cx);
+        assert!(a.available().undo);
+        a.set_disabled(true, cx);
+        a.select_all_text(cx);
+        let can = a.available();
+        assert!(can.copy && can.select_all);
+        assert!(!can.undo && !can.cut && !can.paste);
+    });
+}

@@ -249,6 +249,7 @@ icons! {
     TextSelect => "text-select",
     Trash2 => "trash-2",
     TriangleAlert => "triangle-alert",
+    Redo2 => "redo-2",
     Undo2 => "undo-2",
     UnfoldVertical => "unfold-vertical",
     User => "user",
