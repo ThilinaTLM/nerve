@@ -21,6 +21,13 @@ that no longer matches what you see.
   it follows the tail and restarts after 8 s idle, so headers move between
   `tree` and `click`. Record expand/collapse on a real conversation of a
   dev slot instead. (confirmed 2026-12-19)
+- **Sessions have no audio device** until a PipeWire runs in the session's
+  temporary HOME. To hear-check playback, start `pipewire` and `wireplumber`
+  with `XDG_RUNTIME_DIR` and `HOME` set to that folder, a
+  `support.null-audio-sink` in `config/pipewire/pipewire.conf.d/` and
+  `wireplumber.profiles = { main = { hardware.audio = disabled } }`, so no
+  sound card is used; `pw-cli ls Node` shows `alsa_playback.nerve-gpui`
+  while the client plays, and `pw-record` captures it. (confirmed 2026-12-23)
 - **Disabled buttons and menu items show `not-focusable`**: that is correct;
   enabled controls take focus. (confirmed 2026-12-17)
 

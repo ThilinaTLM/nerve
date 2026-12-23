@@ -1,3 +1,5 @@
+//! Audio output shared by media playback and read aloud.
+//!
 //! Decoded audio on its way to the speakers: a bounded feed of interleaved
 //! `f32` chunks, the `rodio` source that plays it, and the output that owns
 //! the device. The number of frames the output has taken from the feed is
@@ -5,7 +7,7 @@
 
 use std::num::NonZero;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
+use std::sync::mpsc::{Receiver, Sender, SyncSender, TryRecvError, channel, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -33,6 +35,20 @@ pub fn pcm_channel(channels: u16, sample_rate: u32) -> (PcmSender, PcmFeed) {
         PcmFeed {
             rx,
             channels,
+            sample_rate,
+        },
+    )
+}
+
+/// A mono feed that never blocks its sender, for audio that arrives in short
+/// pieces the sender requests itself (read aloud).
+pub fn unbounded_mono(sample_rate: u32) -> (Sender<Vec<f32>>, PcmFeed) {
+    let (tx, rx) = channel();
+    (
+        tx,
+        PcmFeed {
+            rx,
+            channels: 1,
             sample_rate,
         },
     )
@@ -133,6 +149,7 @@ impl NullPlayer {
                 owed -= owed.floor();
                 for _ in 0..samples {
                     if source.next().is_none() {
+                        stop2.store(true, Ordering::Relaxed);
                         return;
                     }
                 }
@@ -176,18 +193,26 @@ impl AudioOutput {
     /// Opens the default output device; without one, falls back to the
     /// real-time stand-in ([`AudioOutput::has_device`] tells which).
     pub fn open() -> Self {
-        let device = match DeviceSinkBuilder::open_default_sink() {
-            Ok(mut sink) => {
-                sink.log_on_drop(false);
-                Some(sink)
-            }
-            Err(e) => {
-                log::warn!("no audio output ({e}); playing silently on the system clock");
-                None
-            }
-        };
+        Self::open_device().unwrap_or_else(|e| {
+            log::warn!("no audio output ({e}); playing silently on the system clock");
+            Self::silent()
+        })
+    }
+
+    /// Opens the default output device, or says why it cannot.
+    pub fn open_device() -> Result<Self, String> {
+        let mut device = DeviceSinkBuilder::open_default_sink().map_err(|e| e.to_string())?;
+        device.log_on_drop(false);
+        Ok(Self {
+            device: Some(device),
+            ..Self::silent()
+        })
+    }
+
+    /// The real-time stand-in, without a device.
+    pub fn silent() -> Self {
         Self {
-            device,
+            device: None,
             sink: None,
             consumed: Arc::new(AtomicU64::new(0)),
             sample_rate: 48_000,

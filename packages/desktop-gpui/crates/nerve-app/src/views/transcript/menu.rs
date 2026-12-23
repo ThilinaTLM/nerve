@@ -1,13 +1,12 @@
 //! The transcript's context menu (the web's `conversation-menu-model.ts` and
 //! `TranscriptContextMenu.svelte`): right-click a row for Copy content,
-//! Quote, Expand/Collapse group, Edit message, the queued prompt's actions,
+//! Quote, Read aloud, Expand/Collapse group, Edit message, the queued prompt's actions,
 //! Rewind to here, Fork from here and Copy ID. While text is selected, Copy
 //! selection and Quote selection come first. Rewinding, editing and forking
 //! are disabled while the conversation has stoppable work or a fork in
 //! flight (`rewindLocked`).
 //!
-//! Not here, by design: Read aloud (`native-read-aloud.md`) and History (no
-//! history view yet).
+//! Not here, by design: History (no history view yet).
 //!
 //! [`menu_model`] is pure: a [`Target`] (what was clicked, built by
 //! [`target_for`]) and a [`MenuContext`] give the items. The view keeps the
@@ -28,6 +27,7 @@ use super::TranscriptView;
 use super::messages::{MessageIntent, quote_markdown, send};
 use crate::actions::Dismiss;
 use crate::hub::Hub;
+use crate::read_aloud::{Content, Start};
 use crate::transcript::Anchor;
 use crate::transcript::notice::Notice;
 use crate::transcript::rows::{Row, RowKey, RowKind, ToolRow, ToolStatus};
@@ -80,6 +80,11 @@ pub enum Target {
 pub enum MenuAction {
     CopyContent(String),
     Quote(String),
+    /// Reads the message from a point on.
+    ReadAloud(String, Start),
+    /// Reads the selected Markdown.
+    ReadSelection(String),
+    StopReading,
     ToggleGroup,
     EditMessage {
         event_id: String,
@@ -117,6 +122,20 @@ pub struct MenuContext {
     pub rewind_locked: bool,
     /// Rewind, Fork and Edit are offered (not for a read-only conversation).
     pub branching: bool,
+    pub read_aloud: ReadAloud,
+    /// The source byte of the message's text at the pointer.
+    pub at: Option<usize>,
+}
+
+/// What the menu offers about reading the message.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReadAloud {
+    /// There is no player (the preview binaries).
+    #[default]
+    Hidden,
+    Read,
+    /// The message is being read.
+    Stop,
 }
 
 fn item(label: &'static str, icon: IconName, action: MenuAction) -> MenuItem {
@@ -152,6 +171,40 @@ pub fn menu_model(target: &Target, ctx: MenuContext) -> Vec<MenuLine> {
     }
 
     let mut actions = Vec::new();
+    // Only stored replies: a streaming one is incomplete.
+    if let Target::Message {
+        text,
+        entry: Some(_),
+        user: false,
+    } = target
+    {
+        match ctx.read_aloud {
+            ReadAloud::Hidden => {}
+            ReadAloud::Read => actions.push(MenuItem {
+                disabled: text.trim().is_empty(),
+                ..item(
+                    "Read aloud",
+                    IconName::Volume2,
+                    MenuAction::ReadAloud(text.clone(), Start::Block(0)),
+                )
+            }),
+            ReadAloud::Stop => actions.push(item(
+                "Stop reading",
+                IconName::Square,
+                MenuAction::StopReading,
+            )),
+        }
+        if ctx.read_aloud != ReadAloud::Hidden
+            && !text.trim().is_empty()
+            && let Some(at) = ctx.at
+        {
+            actions.push(item(
+                "Read from here",
+                IconName::Volume2,
+                MenuAction::ReadAloud(text.clone(), Start::Source(at)),
+            ));
+        }
+    }
     if let Target::Group { open, .. } = target {
         actions.push(if *open {
             item(
@@ -240,10 +293,14 @@ pub fn menu_model(target: &Target, ctx: MenuContext) -> Vec<MenuLine> {
     lines
 }
 
-/// `lines` with Copy selection and Quote selection in front, for the text
-/// selected in the transcript. Quote does what the whole-message Quote does,
-/// with the selection.
-pub fn with_selection(lines: Vec<MenuLine>, selection: Option<String>) -> Vec<MenuLine> {
+/// `lines` with Copy selection, Quote selection and, with `read`, Read
+/// selection in front, for the text selected in the transcript. Quote does
+/// what the whole-message Quote does, with the selection.
+pub fn with_selection(
+    lines: Vec<MenuLine>,
+    selection: Option<String>,
+    read: bool,
+) -> Vec<MenuLine> {
     let Some(text) = selection.filter(|t| !t.trim().is_empty()) else {
         return lines;
     };
@@ -259,6 +316,13 @@ pub fn with_selection(lines: Vec<MenuLine>, selection: Option<String>) -> Vec<Me
             MenuAction::Quote(quote_markdown(&text)),
         )),
     ];
+    if read {
+        out.push(MenuLine::Item(item(
+            "Read selection",
+            IconName::Volume2,
+            MenuAction::ReadSelection(text),
+        )));
+    }
     if !lines.is_empty() {
         out.push(MenuLine::Separator);
     }
@@ -617,8 +681,26 @@ impl TranscriptView {
         let ctx = MenuContext {
             rewind_locked: host.is_some_and(|h| h.hub.read(cx).rewind_locked(&conversation_id, cx)),
             branching: host.is_some(),
+            read_aloud: if self.reading.is_reading(&row.key) {
+                ReadAloud::Stop
+            } else if self.reading.available() {
+                ReadAloud::Read
+            } else {
+                ReadAloud::Hidden
+            },
+            at: self
+                .select
+                .host
+                .hit(position)
+                .map(|hit| hit.pos)
+                .filter(|pos| pos.slot == 0 && self.folded.index_of(&row.key) == Some(pos.row))
+                .map(|pos| pos.at),
         };
-        let lines = with_selection(menu_model(&target, ctx), self.selected_text(cx));
+        let lines = with_selection(
+            menu_model(&target, ctx),
+            self.selected_text(cx),
+            self.reading.available(),
+        );
         if lines.is_empty() {
             return;
         }
@@ -674,11 +756,29 @@ impl TranscriptView {
                     let key = open.key.clone();
                     let view = view.clone();
                     let entry = MenuEntry::item(item.label, move |window, cx| {
-                        if action == MenuAction::ToggleGroup {
-                            view.update(cx, |view, cx| view.toggle_group(&key, window, cx))
+                        let read = |content, cx: &mut App| {
+                            view.update(cx, |view, cx| view.read_aloud(key.clone(), content, cx))
                                 .ok();
-                        } else {
-                            perform(&action, &conversation, window, cx);
+                        };
+                        match &action {
+                            MenuAction::ToggleGroup => {
+                                view.update(cx, |view, cx| view.toggle_group(&key, window, cx))
+                                    .ok();
+                            }
+                            MenuAction::ReadAloud(text, start) => read(
+                                Content::Markdown {
+                                    text: text.clone(),
+                                    start: *start,
+                                },
+                                cx,
+                            ),
+                            MenuAction::ReadSelection(text) => {
+                                read(Content::Selection(text.clone()), cx)
+                            }
+                            MenuAction::StopReading => {
+                                view.update(cx, |view, cx| view.stop_reading(cx)).ok();
+                            }
+                            action => perform(action, &conversation, window, cx),
                         }
                     })
                     .icon(item.icon)
@@ -729,8 +829,11 @@ fn perform(action: &MenuAction, conversation_id: &str, window: &mut Window, cx: 
             cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
         }
         MenuAction::Quote(quoted) => send(MessageIntent::Quote(quoted.clone()), window, cx),
-        // Handled by the view, which owns the fold state.
-        MenuAction::ToggleGroup => {}
+        // Handled by the view, which owns the fold state and the reading.
+        MenuAction::ToggleGroup
+        | MenuAction::ReadAloud(..)
+        | MenuAction::ReadSelection(_)
+        | MenuAction::StopReading => {}
         MenuAction::ForcePushQueued => send(MessageIntent::ForcePushQueued, window, cx),
         MenuAction::EditQueued(input_id) => send(
             MessageIntent::EditQueued {

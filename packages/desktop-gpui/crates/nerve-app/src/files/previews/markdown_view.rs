@@ -8,6 +8,7 @@
 //!   web links open in the browser.
 //! - Text is selectable (the document is one row of `nerve_ui::selection`)
 //!   and Copy takes the selection, else the whole text.
+//! - Read aloud (`markdown_reader.rs`) highlights and follows its sentence.
 //! - Draft changes render after a short pause.
 
 use std::cell::RefCell;
@@ -36,6 +37,9 @@ use super::loader::SharedLoader;
 use super::paths::{file_link, resolve_relative, without_front_matter};
 use crate::local_storage::LocalStorage;
 use crate::markdown::{DocEnv, ImageState, MarkdownDoc, RenderOptions, links};
+
+#[path = "markdown_reader.rs"]
+mod reader;
 
 const DEBOUNCE: Duration = Duration::from_millis(150);
 const COPIED: Duration = Duration::from_millis(1500);
@@ -111,6 +115,7 @@ pub struct MarkdownFileView {
     width: ReadingWidth,
     pending: Option<Task<()>>,
     copied: Option<Task<()>>,
+    reader: reader::Reader,
 }
 
 impl EventEmitter<MarkdownFileEvent> for MarkdownFileView {}
@@ -178,6 +183,7 @@ impl MarkdownFileView {
             width: ReadingWidth::load(cx),
             pending: None,
             copied: None,
+            reader: reader::Reader::new(cx),
         };
         this.load_images(cx);
         this
@@ -213,7 +219,11 @@ impl MarkdownFileView {
     }
 
     fn apply(&mut self, text: String, cx: &mut Context<Self>) {
-        self.body = without_front_matter(&text).to_string();
+        let body = without_front_matter(&text).to_string();
+        if body != self.body {
+            self.stop_for_change(cx);
+        }
+        self.body = body;
         self.meta = fields(&text);
         self.draft = text;
         self.doc.update(&self.body, false);
@@ -231,8 +241,9 @@ impl MarkdownFileView {
         cx.notify();
     }
 
-    /// Frees the images' textures; call when the tab closes.
+    /// Stops its reading and frees the images' textures; call when the tab closes.
     pub fn release(&mut self, cx: &mut App) {
+        self.reader.stop(cx);
         for (_, state) in self.images.borrow_mut().drain() {
             if let ImageState::Ready { image, .. } = state {
                 cx.drop_image(image, None);
@@ -283,13 +294,19 @@ impl MarkdownFileView {
         }
     }
 
-    /// The selection, else the whole draft.
-    /// Copies the selection, else the whole text.
-    pub fn copy(&mut self, cx: &mut Context<Self>) {
-        let text = self
-            .select
-            .selected_text(&self.body, &self.doc)
-            .unwrap_or_else(|| self.draft.clone());
+    /// Copies the whole Markdown source.
+    pub fn copy_content(&mut self, cx: &mut Context<Self>) {
+        self.copy(self.draft.clone(), cx);
+    }
+
+    /// Copies the selected part, if any.
+    pub fn copy_selection(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = self.select.selected_text(&self.body, &self.doc) {
+            self.copy(text, cx);
+        }
+    }
+
+    fn copy(&mut self, text: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         self.copied = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(COPIED).await;
@@ -319,7 +336,7 @@ impl MarkdownFileView {
         if m.platform || m.control {
             return match key.key.as_str() {
                 "c" if !self.select.is_empty() => {
-                    self.copy(cx);
+                    self.copy_selection(cx);
                     true
                 }
                 "a" => {
@@ -362,6 +379,7 @@ impl Render for MarkdownFileView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         self.select.prepare(&self.scroll, window);
+        self.prepare_reading(window, cx);
         let colors = cx.theme().colors.clone();
         // Texts built now join the selection as row 0.
         set_current_row(
@@ -374,6 +392,7 @@ impl Render for MarkdownFileView {
         let document = self.doc.render_in(
             RenderOptions {
                 slot: Some(0),
+                blocks: Some(self.reader.blocks.clone()),
                 ..RenderOptions::default()
             },
             Some(&self.env),
@@ -406,8 +425,12 @@ impl Render for MarkdownFileView {
                     .when(!empty, |el| el.child(document)),
             );
 
+        let group: SharedString = format!("markdown-pane-{}", cx.entity_id()).into();
+        let reader = self.reader_layer(group.clone(), cx);
+
         div()
             .id(self.id.clone())
+            .group(group)
             .role(Role::Document)
             .aria_label("Rendered Markdown")
             .relative()
@@ -433,6 +456,7 @@ impl Render for MarkdownFileView {
                     cx,
                 ))
             })
+            .children(reader)
     }
 }
 

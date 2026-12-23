@@ -40,6 +40,8 @@ pulldown-cmark = { version = "0.13", default-features = false }
 env_logger = "0.11"
 # HTTP(S) links in log output (port of the web `ansiToHtml` linkifier).
 regex = "1"
+# The speech text rules look around their matches, which `regex` cannot.
+fancy-regex = "0.20"
 url = "2"
 cpal = "0.18.2"
 # Syntax highlighting (one `tree-sitter` for all grammars; they only share

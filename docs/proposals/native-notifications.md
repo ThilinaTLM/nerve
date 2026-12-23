@@ -69,7 +69,7 @@ A Rust port of the edge tracker, presence classification and delivery decision, 
 
 ### Sounds
 
-The web's twelve files are compiled into the binary and played with `rodio` on the default output. If [native-read-aloud.md](native-read-aloud.md) is built, both share one output owner. The Settings tone list gets the web's Play button on each entry (a small addition to `nerve-ui`'s `Select`).
+The web's twelve files are compiled into the binary and played with `rodio` on the default output. Read aloud plays through `nerve-app/src/audio.rs` (`AudioOutput`), which opens its own output per reading, so neither blocks the other. The Settings tone list gets the web's Play button on each entry (a small addition to `nerve-ui`'s `Select`).
 
 ### Count on the app icon
 

@@ -48,3 +48,19 @@ fn a_refused_action_saves_nothing_and_stays_until_dismissed(cx: &mut TestAppCont
         assert_eq!(catalog.packs.len(), 1);
     });
 }
+
+#[gpui::test]
+fn the_speech_status_is_read_out_of_its_reply(cx: &mut TestAppContext) {
+    let hub = hub(cx);
+    let api = fake();
+    api.answers.borrow_mut().push((
+        Method::SpeechStatus,
+        json!({ "status": { "state": "ready" } }),
+    ));
+    let store = cx.new(|cx| SettingsStore::new(hub.clone(), api.clone(), cx));
+    let catalog = cx.new(|cx| Catalog::new(Feature::ReadAloud, &hub, api, store, cx));
+    cx.run_until_parked();
+    catalog.read_with(cx, |catalog, _| {
+        assert_eq!(catalog.status, Some(json!({ "state": "ready" })));
+    });
+}

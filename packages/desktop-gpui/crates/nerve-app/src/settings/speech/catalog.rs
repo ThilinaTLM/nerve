@@ -97,8 +97,11 @@ impl Catalog {
         cx.spawn(async move |this, cx| {
             let result = reply.await;
             let _ = this.update(cx, |this, cx| match result {
-                Ok(status) if this.status_generation == generation => {
-                    this.status = Some(status);
+                Ok(mut reply) if this.status_generation == generation => {
+                    this.status = Some(match this.feature {
+                        Feature::Dictation => reply,
+                        Feature::ReadAloud => reply["status"].take(),
+                    });
                     cx.notify();
                 }
                 Ok(_) => {}

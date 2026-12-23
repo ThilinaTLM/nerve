@@ -71,18 +71,22 @@ impl Workspace {
         }))
     }
 
-    /// Escape that nothing else used: nothing to dismiss, so the composer
-    /// takes the focus. Views that dismiss on a key press stop it first.
+    /// Escape that nothing else used: nothing to dismiss, so it ends a
+    /// reading and the composer takes the focus. Views that dismiss on a key
+    /// press stop it first.
     pub(super) fn escape_unused(
         &mut self,
         event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event.keystroke.key == "escape"
-            && !event.keystroke.modifiers.modified()
-            && self.composer_shown(cx)
-        {
+        if event.keystroke.key != "escape" || event.keystroke.modifiers.modified() {
+            return;
+        }
+        if let Some(player) = crate::read_aloud::player(cx) {
+            player.update(cx, |player, cx| player.stop(cx));
+        }
+        if self.composer_shown(cx) {
             window.focus(&self.composer.focus_handle(cx), cx);
         }
     }

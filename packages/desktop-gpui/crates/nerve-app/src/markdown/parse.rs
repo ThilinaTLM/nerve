@@ -51,6 +51,8 @@ pub struct Segment {
 pub struct InlineImage {
     pub range: Range<usize>,
     pub src: String,
+    /// It was written with alt text; otherwise the text says "image".
+    pub has_alt: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -251,13 +253,18 @@ impl InlineBuilder {
                 });
             }
             Open::Image(start, src) => {
-                if start == end {
+                let has_alt = start != end;
+                if !has_alt {
                     self.text.push_str("image");
                     self.map.push_synthetic("image".len());
                 }
                 let range = start..self.text.len();
                 self.spans.push((range.clone(), Style::IMAGE));
-                self.images.push(InlineImage { range, src });
+                self.images.push(InlineImage {
+                    range,
+                    src,
+                    has_alt,
+                });
             }
         }
     }
@@ -270,6 +277,10 @@ struct Builder {
     code: Option<CodeBuilder>,
     html: Option<String>,
     table: Option<TableBuilder>,
+    /// Where the open list item starts, until its first block does.
+    item_start: Option<usize>,
+    /// Where the last piece of inline text ended.
+    text_end: usize,
 }
 
 struct CodeBuilder {
@@ -294,6 +305,8 @@ impl Builder {
             code: None,
             html: None,
             table: None,
+            item_start: None,
+            text_end: 0,
         }
     }
 
@@ -322,10 +335,13 @@ impl Builder {
         }
     }
 
-    /// Ends the text of a tight list item, which has no paragraph events.
+    /// Ends the text of a tight list item, which has no paragraph events, at
+    /// an event of `range`: the item's end, or a block nested below the text.
     fn flush_implicit(&mut self, range: Range<usize>) {
+        let start = self.item_start.take().unwrap_or(range.start);
         if matches!(self.inline, Some((Pending::Paragraph, _))) {
-            self.end_inline(range);
+            // The text is its own range, not that of the nested block.
+            self.end_inline(start..self.text_end.max(start));
         }
     }
 
@@ -417,6 +433,21 @@ impl Builder {
     }
 
     fn event(&mut self, event: Event, range: Range<usize>, fence: usize) {
+        if matches!(
+            event,
+            Event::Text(_)
+                | Event::Code(_)
+                | Event::InlineHtml(_)
+                | Event::End(
+                    TagEnd::Strong
+                        | TagEnd::Emphasis
+                        | TagEnd::Strikethrough
+                        | TagEnd::Link
+                        | TagEnd::Image
+                )
+        ) {
+            self.text_end = range.end;
+        }
         match event {
             Event::Start(tag) => self.start(tag, range),
             Event::End(tag) => self.end(tag, range),
@@ -505,10 +536,13 @@ impl Builder {
                     items: Vec::new(),
                 });
             }
-            Tag::Item => self.frames.push(Frame::Item(Item {
-                checked: None,
-                blocks: Vec::new(),
-            })),
+            Tag::Item => {
+                self.item_start = Some(range.start);
+                self.frames.push(Frame::Item(Item {
+                    checked: None,
+                    blocks: Vec::new(),
+                }))
+            }
             Tag::Table(aligns) => {
                 self.flush_implicit(range);
                 self.table = Some(TableBuilder {

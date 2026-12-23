@@ -12,8 +12,8 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Time;
 
-use super::pcm::{PcmFeed, PcmSender, pcm_channel};
 use super::source::{RangeReader, RangeSource};
+use crate::audio::{PcmFeed, PcmSender, pcm_channel};
 
 /// What the stream is, for the readout and the timeline.
 #[derive(Debug, Clone, PartialEq)]

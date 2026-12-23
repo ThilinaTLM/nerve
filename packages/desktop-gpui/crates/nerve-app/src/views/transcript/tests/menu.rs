@@ -24,6 +24,7 @@ fn idle() -> MenuContext {
     MenuContext {
         rewind_locked: false,
         branching: true,
+        ..MenuContext::default()
     }
 }
 
@@ -85,6 +86,7 @@ fn disables_rewind_and_edit_while_work_is_running() {
         MenuContext {
             rewind_locked: true,
             branching: true,
+            ..MenuContext::default()
         },
     );
     for label in ["Rewind to here", "Fork from here", "Edit message"] {
@@ -311,6 +313,7 @@ fn a_selection_adds_copy_and_quote_in_front() {
     let lines = with_selection(
         menu_model(&user_target(), idle()),
         Some("part of it\nsecond line".into()),
+        false,
     );
     assert_eq!(
         &labels(&lines)[..4],
@@ -329,6 +332,47 @@ fn a_selection_adds_copy_and_quote_in_front() {
 #[test]
 fn no_selection_leaves_the_menu_as_it_is() {
     let lines = menu_model(&user_target(), idle());
-    assert_eq!(with_selection(lines.clone(), None), lines);
-    assert_eq!(with_selection(lines.clone(), Some("  \n".into())), lines);
+    assert_eq!(with_selection(lines.clone(), None, true), lines);
+    assert_eq!(
+        with_selection(lines.clone(), Some("  \n".into()), true),
+        lines
+    );
+}
+
+#[test]
+fn a_stored_reply_can_be_read_aloud() {
+    let reply = |entry| Target::Message {
+        text: "Hello.".into(),
+        entry,
+        user: false,
+    };
+    let entry = Some(Anchor {
+        event_id: "e1".into(),
+        previous_event_id: None,
+    });
+    let offered = |target: &Target, read_aloud| {
+        let ctx = MenuContext {
+            read_aloud,
+            at: Some(3),
+            ..idle()
+        };
+        let lines = menu_model(target, ctx);
+        (
+            find(&lines, "Read aloud").is_some(),
+            find(&lines, "Stop reading").is_some(),
+            find(&lines, "Read from here").is_some(),
+        )
+    };
+    let stored = reply(entry);
+    assert_eq!(offered(&stored, ReadAloud::Read), (true, false, true));
+    assert_eq!(offered(&stored, ReadAloud::Stop), (false, true, true));
+    assert_eq!(offered(&stored, ReadAloud::Hidden), (false, false, false));
+    assert_eq!(
+        offered(&reply(None), ReadAloud::Read),
+        (false, false, false)
+    );
+    assert_eq!(
+        offered(&user_target(), ReadAloud::Read),
+        (false, false, false)
+    );
 }

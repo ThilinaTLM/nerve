@@ -10,7 +10,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 
 use super::ffmpeg::FfmpegTools;
-use super::pcm::{PcmFeed, pcm_channel};
+use crate::audio::{PcmFeed, pcm_channel};
 
 /// Frames decoded ahead of the clock.
 const QUEUE_FRAMES: usize = 6;

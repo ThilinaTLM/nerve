@@ -92,8 +92,8 @@ impl PaneMenu {
 pub(super) enum MoreAction {
     ToggleDisplay,
     Changes,
-    /// Copies the rendered Markdown's selection, else its text.
-    CopyText,
+    /// Copies the whole source of the rendered Markdown.
+    CopyContent,
     Width(ReadingWidth),
     AutoSave(AutoSaveMode),
     OpenExternally,
@@ -518,10 +518,13 @@ impl FilePane {
             actions.push(MoreAction::Changes);
         }
         if let (true, Preview::Markdown(_)) = (self.rendered(), &self.preview) {
-            actions.push(MoreAction::CopyText);
+            actions.push(MoreAction::CopyContent);
             actions.extend(ReadingWidth::ALL.map(MoreAction::Width));
         }
-        actions.extend(AutoSaveMode::ALL.iter().map(|m| MoreAction::AutoSave(*m)));
+        // Auto save is about editing, so only the code editor offers it.
+        if !self.rendered() {
+            actions.extend(AutoSaveMode::ALL.iter().map(|m| MoreAction::AutoSave(*m)));
+        }
         if self.can_open_externally() {
             actions.push(MoreAction::OpenExternally);
         }
@@ -539,7 +542,7 @@ impl FilePane {
         match action {
             MoreAction::ToggleDisplay => self.toggle_label().into(),
             MoreAction::Changes => "Changes".into(),
-            MoreAction::CopyText => "Copy".into(),
+            MoreAction::CopyContent => "Copy content".into(),
             MoreAction::Width(width) => width.label().into(),
             MoreAction::AutoSave(mode) => mode.label().to_string(),
             MoreAction::OpenExternally if local::daemon_is_local() => "Open in default app".into(),
@@ -559,9 +562,9 @@ impl FilePane {
         match action {
             MoreAction::ToggleDisplay => self.toggle_display_mode(window, cx),
             MoreAction::Changes => cx.emit(FileEvent::ChangesRequested),
-            MoreAction::CopyText => {
+            MoreAction::CopyContent => {
                 if let Preview::Markdown(view) = &self.preview {
-                    view.update(cx, |v, cx| v.copy(cx));
+                    view.update(cx, |v, cx| v.copy_content(cx));
                 }
             }
             MoreAction::Width(width) => {
@@ -593,7 +596,7 @@ impl FilePane {
             MoreAction::ToggleDisplay => IconName::BookOpenText,
             MoreAction::Changes => IconName::Diff,
             MoreAction::AutoSave(_) | MoreAction::Width(_) => return None,
-            MoreAction::CopyText => IconName::Copy,
+            MoreAction::CopyContent => IconName::Copy,
             MoreAction::OpenExternally | MoreAction::OpenInBrowser => IconName::ExternalLink,
             MoreAction::Reveal => IconName::FolderOpen,
             MoreAction::CopyPath => IconName::Copy,
@@ -625,7 +628,7 @@ impl FilePane {
                     self.action_label(action),
                     self.preview_width(cx) == Some(option),
                 )),
-                MoreAction::ToggleDisplay | MoreAction::Changes | MoreAction::CopyText => {
+                MoreAction::ToggleDisplay | MoreAction::Changes | MoreAction::CopyContent => {
                     view.push(self.more_item(action))
                 }
                 _ => file.push(self.more_item(action)),
@@ -831,6 +834,33 @@ impl FilePane {
             .into_any_element()
     }
 
+    /// Read from here and Read selection.
+    fn read_aloud_entries(&self, at: Point<Pixels>, cx: &gpui::App) -> Vec<MenuEntry> {
+        let Preview::Markdown(view) = &self.preview else {
+            return Vec::new();
+        };
+        if !view.read(cx).can_read_aloud() {
+            return Vec::new();
+        }
+        let from = view.clone();
+        let mut entries = vec![
+            MenuEntry::item("Read from here", move |_, cx| {
+                from.update(cx, |view, cx| view.read_from_position(at, cx))
+            })
+            .icon(IconName::Volume2),
+        ];
+        if view.read(cx).has_selection() {
+            let view = view.clone();
+            entries.push(
+                MenuEntry::item("Read selection", move |_, cx| {
+                    view.update(cx, |view, cx| view.read_selection(cx))
+                })
+                .icon(IconName::Volume2),
+            );
+        }
+        entries
+    }
+
     /// The rendered view's right-click menu: switch back to the source.
     fn rendered_menu(&self, at: Point<Pixels>, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity();
@@ -853,14 +883,26 @@ impl FilePane {
                     .icon(IconName::Save),
                 );
             }
-            let mut group = 0;
+            entries.extend(self.read_aloud_entries(at, cx));
+            if let Preview::Markdown(view) = &self.preview
+                && view.read(cx).has_selection()
+            {
+                let view = view.clone();
+                entries.push(
+                    MenuEntry::item("Copy selection", move |_, cx| {
+                        view.update(cx, |view, cx| view.copy_selection(cx))
+                    })
+                    .icon(IconName::Copy),
+                );
+            }
+            // The page's own actions are one section with the entries above.
+            let mut group = 1;
             for action in self.more_actions() {
                 let (next, header) = match action {
                     MoreAction::ToggleDisplay => continue,
-                    MoreAction::Changes | MoreAction::CopyText => (1, None),
+                    MoreAction::Changes | MoreAction::CopyContent => (1, None),
                     MoreAction::Width(_) => (2, Some("Reading width")),
-                    MoreAction::AutoSave(_) => (3, Some("Auto save")),
-                    _ => (4, Some("File")),
+                    _ => (3, Some("File")),
                 };
                 if next != group {
                     group = next;
@@ -873,7 +915,6 @@ impl FilePane {
                 });
                 entries.push(match action {
                     MoreAction::Width(w) => item.radio(self.preview_width(cx) == Some(w)),
-                    MoreAction::AutoSave(mode) => item.radio(mode == self.auto_save),
                     _ => match self.action_icon(action) {
                         Some(icon) => item.icon(icon),
                         None => item,

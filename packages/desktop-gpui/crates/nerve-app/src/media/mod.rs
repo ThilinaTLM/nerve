@@ -9,7 +9,6 @@ pub mod audio_view;
 pub mod clock;
 pub mod ffmpeg;
 pub mod ffmpeg_ui;
-pub mod pcm;
 pub mod pipeline;
 pub mod probe;
 pub mod relay;

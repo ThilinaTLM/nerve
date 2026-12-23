@@ -28,12 +28,12 @@ use super::MediaEvent;
 use super::clock::WallClock;
 use super::ffmpeg::FfmpegTools;
 use super::ffmpeg_ui::{FfmpegGate, GateEvent};
-use super::pcm::AudioOutput;
 use super::pipeline::{AudioPipeline, VideoPipeline, fit_size};
 use super::probe::{self, MediaInfo};
 use super::relay::{Relay, RelayHandle};
 use super::source::RangeSource;
 use super::transport::{TransportControls, TransportState, handle_key, transport_bar};
+use crate::audio::AudioOutput;
 
 /// The transport fades after this long without pointer or key activity.
 const IDLE_AFTER: Duration = Duration::from_millis(2500);

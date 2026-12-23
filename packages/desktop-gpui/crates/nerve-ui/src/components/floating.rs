@@ -328,7 +328,11 @@ impl RenderOnce for FloatingToolbar {
             .when(vertical, |el| el.flex_col())
             .when(self.fill, |el| el.w_full())
             .when_some(self.reveal_group, |el, group| {
-                el.opacity(0.).group_hover(group, |st| st.opacity(1.))
+                // The bar occludes the pane, so the pane is not hovered while
+                // the pointer is on the bar.
+                el.opacity(0.)
+                    .group_hover(group, |st| st.opacity(1.))
+                    .hover(|st| st.opacity(1.))
             })
             // Presses and the wheel stay on the bar, off the content below.
             .occlude()

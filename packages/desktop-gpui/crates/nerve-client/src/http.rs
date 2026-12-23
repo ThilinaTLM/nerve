@@ -24,7 +24,7 @@ const PROJECT_UPLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(180);
 
-fn agent(timeout: Duration) -> ureq::Agent {
+pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
@@ -32,7 +32,7 @@ fn agent(timeout: Duration) -> ureq::Agent {
         .into()
 }
 
-fn url(target: &DaemonTarget, path: &str) -> Result<String> {
+pub(crate) fn url(target: &DaemonTarget, path: &str) -> Result<String> {
     let port = target.read_daemon_file()?.port;
     Ok(format!("http://127.0.0.1:{port}/api{path}"))
 }
