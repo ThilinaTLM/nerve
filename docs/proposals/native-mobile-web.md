@@ -75,7 +75,7 @@ The agreed design is the clickable wireframe [`packages/nerve-gpui/docs/mobile-w
 - **Answer panel:** a question, approval or plan review replaces the composer. It can be folded to one line to read the transcript. Questions are answered one at a time, with full-width options.
 - **Pages:** project, chat, changes with diffs, files (read only), pull requests, plan, launch output, and a short Settings. Areas the phone does not offer show a page saying so, as in the Svelte app.
 - The browser's Back button and gesture close a sheet or go back one page. Scroll position and drafts survive.
-- Touch targets are at least 44 px high.
+- Density follows the desktop client, not Material: full-width rows are 34 px high, buttons that stand alone 38 to 42 px. Hierarchy comes from background colour, not from space or lines.
 
 ### Screen edges and the on-screen keyboard
 

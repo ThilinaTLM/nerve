@@ -27,3 +27,8 @@ fn what_installing_needs_has_its_type() {
     );
     assert_eq!(content_type("pwa-192x192.png"), "image/png");
 }
+
+#[test]
+fn the_pages_font_has_its_type() {
+    assert_eq!(content_type("ab12/Outfit-Regular.ttf"), "font/ttf");
+}

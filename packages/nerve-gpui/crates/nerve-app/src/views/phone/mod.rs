@@ -21,7 +21,7 @@ pub use settings::PhoneSettings;
 use crate::activity::Indicator;
 
 /// A project's logo in a phone's lists.
-pub const LOGO: gpui::Rems = gpui::rems(2.5);
+pub const LOGO: gpui::Rems = gpui::rems(2.25);
 
 /// Whether the conversation waits for an answer, an approval or a review.
 pub fn waits(conv: &ConversationSummary) -> bool {
@@ -39,7 +39,8 @@ pub fn card(id: impl Into<SharedString>, name: SharedString, cx: &App) -> Statef
         .flex_none()
         .w_full()
         .min_h(TOUCH_TARGET)
-        .p_3()
+        .px_3()
+        .py_2()
         .rounded(radius::LG)
         .border_1()
         .border_color(c.border.variant)
@@ -93,12 +94,12 @@ fn list(id: &'static str, items: Vec<AnyElement>) -> Stateful<Div> {
         .id(id)
         .size_full()
         .overflow_y_scroll()
-        .child(v_flex().w_full().px_4().gap_2().children(items))
+        .child(v_flex().w_full().px_4().gap_1p5().children(items))
 }
 
 fn section(label: impl Into<SharedString>, count: Option<usize>) -> AnyElement {
     div()
-        .pt_4()
+        .pt_3()
         .child(
             GroupLabel::new(label)
                 .flush()

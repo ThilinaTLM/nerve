@@ -231,6 +231,7 @@ impl Workspace {
             window,
             |this, _, event: &HubEvent, window, cx| match event {
                 HubEvent::FileOpened { key, line } => this.file_opened(key, *line, window, cx),
+                HubEvent::FolderOpened(id) => this.phone_folder_opened(id, window, cx),
                 HubEvent::CloseGuard(keys) => {
                     this.ask_close(keys.clone(), Closing::Tabs, window, cx)
                 }

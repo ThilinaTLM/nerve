@@ -86,10 +86,10 @@ impl ControlSize {
     pub fn height(self) -> Rems {
         if crate::phone::touch_sizes() {
             return match self {
-                ControlSize::Large => rems(2.75),
-                ControlSize::Medium => rems(2.5),
-                ControlSize::Small => rems(2.25),
-                ControlSize::Compact => rems(1.75),
+                ControlSize::Large => rems(2.5),
+                ControlSize::Medium => rems(2.25),
+                ControlSize::Small => rems(2.),
+                ControlSize::Compact => rems(1.625),
             };
         }
         match self {

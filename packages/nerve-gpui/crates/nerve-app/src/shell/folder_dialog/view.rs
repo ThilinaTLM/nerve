@@ -9,11 +9,11 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, FontWeight, MouseButton, Rems, Role, SharedString,
     Window, anchored, deferred, div, relative, rems, uniform_list,
 };
-use nerve_ui::phone::{is_phone, keyboard_open, touch_sizes, visible};
+use nerve_ui::phone::{is_phone, touch_sizes, visible};
 use nerve_ui::prelude::*;
 use nerve_ui::style::radius;
 
-use super::rows::{Item, Place};
+use super::rows::Item;
 use super::{Editing, FailureKind, FolderDialog, Reason};
 use crate::actions::FocusComposer;
 use crate::views::launchpad::ProjectAvatar;
@@ -23,7 +23,7 @@ const BODY_HEIGHT: f32 = 32.;
 const BODY_CHROME: f32 = 9.;
 
 /// What a phone's rows, places and buttons keep from the screen's sides.
-const PHONE_SIDE: Rems = rems(1.);
+const PHONE_SIDE: Rems = rems(0.75);
 
 impl FolderDialog {
     // ---------- the parts both layouts have ----------
@@ -42,7 +42,7 @@ impl FolderDialog {
                 )
                 .child(
                     IconButton::new("folder-search-cancel", IconName::X, "Close search")
-                        .size(ControlSize::Large)
+                        .size(beside_field())
                         .on_click(cx.listener(|this, _, window, cx| this.stop_editing(window, cx))),
                 )
                 .into_any_element();
@@ -78,7 +78,7 @@ impl FolderDialog {
                 .into_any_element();
         }
         let size = if phone {
-            ControlSize::Large
+            ControlSize::Small
         } else {
             ControlSize::Medium
         };
@@ -139,24 +139,27 @@ impl FolderDialog {
                     .children(crumbs),
             )
             .when(busy, |el| el.child(Spinner::new()))
-            .child(
-                IconButton::new("folder-search", IconName::Search, "Search in this folder")
-                    .size(size)
-                    .tooltip(None)
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.edit(Editing::Search, window, cx)),
-                    ),
-            )
-            .child(
-                IconButton::new("folder-more", IconName::Ellipsis, "More")
-                    .size(size)
-                    .tooltip(None)
-                    .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
-                        this.menu = Some(event.position());
-                        cx.notify();
-                    })),
-            )
+            .when(!phone, |el| el.children(self.tools(size, cx)))
             .into_any_element()
+    }
+
+    /// Search and the menu.
+    fn tools(&self, size: ControlSize, cx: &mut Context<Self>) -> [IconButton; 2] {
+        [
+            IconButton::new("folder-search", IconName::Search, "Search in this folder")
+                .size(size)
+                .tooltip(None)
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.edit(Editing::Search, window, cx)),
+                ),
+            IconButton::new("folder-more", IconName::Ellipsis, "More")
+                .size(size)
+                .tooltip(None)
+                .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                    this.menu = Some(event.position());
+                    cx.notify();
+                })),
+        ]
     }
 
     fn menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -181,18 +184,18 @@ impl FolderDialog {
             .checked(self.show_hidden),
         ];
         // A phone has no list of places beside the folders.
-        let top = self.places.iter().find(|place| is_top(place));
-        if let Some(top) = top.filter(|_| touch_sizes()) {
-            let path = top.path.clone();
-            let this = this.clone();
-            entries.push(MenuEntry::item(
-                format!("Go to {}", top.label),
-                move |window, cx| {
+        if touch_sizes() {
+            entries.push(MenuEntry::Separator);
+            entries.push(MenuEntry::Header("Go to".into()));
+            let current = self.path();
+            for place in (self.places.iter()).filter(|place| current != Some(place.path.as_str())) {
+                let (this, path) = (this.clone(), place.path.clone());
+                entries.push(MenuEntry::item(place.label.clone(), move |window, cx| {
                     let _ = this.update(cx, |this, cx| {
                         this.go(Some(path.clone()), Reason::Browse, window, cx)
                     });
-                },
-            ));
+                }));
+            }
         }
         let dismiss = this.clone();
         let menu = ContextMenu::new("folder-menu", entries).on_dismiss(move |_, cx| {
@@ -305,6 +308,26 @@ impl FolderDialog {
             && matches!(self.editing, None | Some(Editing::Search));
         let (hover, pressed, selected) = (c.ghost.hover, c.ghost.active, c.ghost.selected);
         let card = c.surface.card;
+        let follows = |ix: Option<usize>| {
+            matches!(ix.and_then(|ix| self.shown.get(ix)), Some(Item::Folder(_)))
+        };
+        // What one is here for: no need to go into it first.
+        let open = (phone && (row.git || row.project.is_some())).then(|| {
+            let path = row.path.clone();
+            let label = if row.project.is_some() {
+                "Go to"
+            } else {
+                "Open"
+            };
+            ButtonLike::new(("folder-row-open", ix), format!("{label} {}", row.name))
+                .size(ControlSize::Compact)
+                .style(ButtonStyle::Soft)
+                .child(label)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.open_path(path.clone(), window, cx)
+                }))
+        });
         let name = [
             Some(row.name.to_string()),
             row.project.as_ref().map(|_| "project".to_string()),
@@ -312,7 +335,7 @@ impl FolderDialog {
             Some(row.detail.to_string()).filter(|detail| !detail.is_empty()),
         ];
         let name: Vec<String> = name.into_iter().flatten().collect();
-        let logo = if phone { rems(1.5) } else { rems(1.25) };
+        let logo = rems(1.25);
         let logo = (row.project.as_ref())
             .map(|id| ProjectAvatar::new(id.clone(), row.name.to_string(), logo));
         let loading = self
@@ -325,7 +348,6 @@ impl FolderDialog {
                 .color(TextColor::Muted)
         };
         let path = row.path.clone();
-        let name_role = if phone { TextRole::Body } else { TextRole::Ui };
         let line = h_flex()
             .id(("folder-row", ix))
             .role(Role::ListItem)
@@ -333,11 +355,17 @@ impl FolderDialog {
             .aria_selected(highlighted)
             .w_full()
             .h_full()
-            .gap(if phone { rems(0.75) } else { rems(0.5) })
-            .px(if phone { rems(0.75) } else { rems(0.5) })
-            .rounded(radius::MD)
-            .when(phone, |el| el.bg(card))
-            .text_role(name_role)
+            .gap_2()
+            .px_2()
+            .map(|el| match phone {
+                // The rows of a group are one block.
+                true => el
+                    .bg(card)
+                    .when(!follows(ix.checked_sub(1)), |el| el.rounded_t(radius::MD))
+                    .when(!follows(Some(ix + 1)), |el| el.rounded_b(radius::MD)),
+                false => el.rounded(radius::MD),
+            })
+            .text_role(TextRole::Ui)
             .cursor_pointer()
             .when(highlighted, |el| el.bg(selected))
             .when(!highlighted, |el| el.hover(move |st| st.bg(hover)))
@@ -349,7 +377,7 @@ impl FolderDialog {
             .child(
                 div().flex_1().min_w_0().child(
                     Label::new(row.name.clone())
-                        .role(name_role)
+                        .role(TextRole::Ui)
                         .color(if row.hidden {
                             TextColor::Muted
                         } else {
@@ -361,15 +389,17 @@ impl FolderDialog {
             .when(!row.detail.is_empty(), |el| {
                 el.child(caption(row.detail.clone()))
             })
-            // Otherwise their group says so.
-            .when(searching && row.project.is_some(), |el| {
+            // Otherwise their group says so, or the button on a phone.
+            .when(!phone && searching && row.project.is_some(), |el| {
                 el.child(caption("In Nerve".into()))
             })
-            .when(searching && row.git && row.project.is_none(), |el| {
-                el.child(caption("Git".into()))
-            })
+            .when(
+                !phone && searching && row.git && row.project.is_none(),
+                |el| el.child(caption("Git".into())),
+            )
             .map(|el| match (loading, phone) {
                 (true, _) => el.child(Spinner::new()),
+                (false, true) if open.is_some() => el.children(open),
                 (false, true) => el.child(
                     Icon::new(IconName::ChevronRight)
                         .size(IconSize::Small)
@@ -380,8 +410,7 @@ impl FolderDialog {
         div()
             .w_full()
             .h(row_height(phone))
-            // The page shows between the filled rows.
-            .when(phone, |el| el.px(PHONE_SIDE).py(rems(0.125)))
+            .when(phone, |el| el.px(PHONE_SIDE))
             .child(line)
             .into_any_element()
     }
@@ -624,57 +653,13 @@ impl FolderDialog {
 
     // ---------- phone ----------
 
-    /// Places the path and the list do not already lead to. Inside the home
-    /// folder there is nothing to add.
-    fn place_strip(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let current = self.path()?;
-        let home = self.home()?;
-        if current != home && super::path::child_towards(current, home).is_some() {
-            return None;
-        }
-        let mut places: Vec<_> = (self.places.iter().enumerate())
-            .filter(|(_, place)| {
-                !is_top(place)
-                    && super::parent(&place.path).as_deref() != Some(current)
-                    && !self.crumbs.iter().any(|crumb| crumb.path == place.path)
-            })
-            .collect();
-        if places.is_empty() {
-            return None;
-        }
-        places.sort_by_key(|(_, place)| !place.projects);
-        Some(
-            h_flex()
-                .id("folder-places")
-                .role(Role::Navigation)
-                .aria_label("Places")
-                .flex_none()
-                .w_full()
-                .overflow_x_scroll()
-                .gap_2()
-                .px(PHONE_SIDE)
-                .pt_3()
-                .pb_1()
-                .children(places.into_iter().map(|(ix, place)| {
-                    let path = place.path.clone();
-                    Button::new(("folder-place", ix), place.label.clone())
-                        .style(ButtonStyle::Soft)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.go(Some(path.clone()), Reason::Browse, window, cx)
-                        }))
-                }))
-                .into_any_element(),
-        )
-    }
-
     fn page(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
         let edges = visible(window);
         let size = window.viewport_size();
         let (left, right) = (edges.left(), size.width - edges.right());
-        let typing = keyboard_open(window);
         let header = h_flex()
-            .h(rems(3.5))
+            .h(rems(3.))
             .w_full()
             .px_1()
             .gap_1()
@@ -695,20 +680,17 @@ impl FolderDialog {
                             .color(TextColor::Muted)
                             .truncate(),
                     ),
-            );
+            )
+            .children(self.tools(ControlSize::Large, cx));
+        let field = matches!(self.editing, Some(Editing::Path | Editing::Search));
         let actions = h_flex()
             .w_full()
             .gap_2()
             .px(PHONE_SIDE)
-            .py_3()
+            .py_2()
+            .justify_between()
             .child(self.new_folder_button(ControlSize::Large, cx))
-            .child(
-                h_flex().flex_1().min_w_0().child(
-                    self.open_button(ControlSize::Large, cx)
-                        .full_width()
-                        .center_content(),
-                ),
-            );
+            .child(self.open_button(ControlSize::Large, cx));
         v_flex()
             .id("folder-dialog")
             .track_focus(&self.focus)
@@ -729,14 +711,14 @@ impl FolderDialog {
                     .border_color(c.border.default)
                     .child(header)
                     .child(
-                        div()
-                            .px(match self.editing {
-                                Some(Editing::Path | Editing::Search) => PHONE_SIDE,
-                                // The first name lines up with the rows'.
-                                _ => rems(0.5),
-                            })
-                            .pb_1()
-                            .child(self.path_bar(true, cx)),
+                        div().px(PHONE_SIDE).pb_2().child(
+                            div()
+                                // The path, as if in a field.
+                                .when(!field, |el| {
+                                    el.px_1().rounded(radius::MD).bg(c.surface.well_chrome)
+                                })
+                                .child(self.path_bar(true, cx)),
+                        ),
                     ),
             )
             .child(
@@ -746,14 +728,6 @@ impl FolderDialog {
                     .w_full()
                     .pl(left)
                     .pr(right)
-                    // The keyboard leaves room for the list only. A search
-                    // keeps them away without it too: a tap on a result closes
-                    // the keyboard, and the result must not move from under it.
-                    .children(
-                        (!typing && self.editing != Some(Editing::Search))
-                            .then(|| self.place_strip(cx))
-                            .flatten(),
-                    )
                     .when(self.editing == Some(Editing::NewFolder), |el| {
                         el.child(
                             div()
@@ -783,14 +757,9 @@ impl FolderDialog {
     }
 }
 
-/// The top of the file system, which the menu offers instead.
-fn is_top(place: &Place) -> bool {
-    super::parent(&place.path).is_none()
-}
-
 /// Every line of the list has this height.
 fn row_height(phone: bool) -> Rems {
-    if phone { rems(2.5) } else { rems(1.875) }
+    if phone { rems(2.125) } else { rems(1.875) }
 }
 
 fn group_row(title: &'static str, count: usize, phone: bool) -> AnyElement {
@@ -799,7 +768,7 @@ fn group_row(title: &'static str, count: usize, phone: bool) -> AnyElement {
         .h(row_height(phone))
         .items_end()
         .px(if phone { PHONE_SIDE } else { rems(0.5) })
-        .pb(if phone { rems(0.5) } else { rems(0.25) })
+        .pb(rems(0.25))
         .child(GroupLabel::new(title).flush().count(count))
         .into_any_element()
 }

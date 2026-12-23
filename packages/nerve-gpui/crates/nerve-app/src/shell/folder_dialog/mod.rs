@@ -2,8 +2,9 @@
 //! in a browser: the system's folder dialog would show the wrong computer, so
 //! this one browses the server's folders.
 //!
-//! There is one rule: the main button opens the folder being shown, and
-//! everything else moves to another one. The search, the path and the name of
+//! Tapping a folder goes into it, and the main button opens the one being
+//! shown. On a phone, a repository or project also has a button of its own that
+//! opens it at once. The search, the path and the name of
 //! a new folder each have a field of their own, shown when it is asked for.
 
 mod path;
@@ -209,7 +210,10 @@ impl FolderDialog {
         };
         this.projects_changed(cx);
         this.load_locations(cx);
-        this.go(None, Reason::Browse, window, cx);
+        // The next project is most likely beside the others.
+        let start = this.places.iter().find(|place| place.projects);
+        let start = start.map(|place| place.path.clone());
+        this.go(start, Reason::Browse, window, cx);
         this
     }
 
@@ -258,6 +262,10 @@ impl FolderDialog {
                 this.loading = None;
                 match result {
                     Ok(listing) => this.arrived(listing, reason, window, cx),
+                    // The folder to start from is gone.
+                    Err(_) if this.listing.is_none() && params.path.is_some() => {
+                        this.go(None, reason, window, cx)
+                    }
                     Err(e) => this.refused(params.path, &e.to_string(), reason),
                 }
                 cx.notify();
@@ -558,9 +566,12 @@ impl FolderDialog {
         if self.loading.is_some() {
             return;
         }
-        let Some(path) = self.target().map(str::to_string) else {
-            return;
-        };
+        if let Some(path) = self.target().map(str::to_string) {
+            self.open_path(path, window, cx);
+        }
+    }
+
+    fn open_path(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         self.hub.update(cx, |hub, cx| hub.open_folder(path, cx));
         ModalLayer::close(window, cx);
     }

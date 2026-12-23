@@ -142,6 +142,8 @@ pub enum HubEvent {
         key: TabKey,
         line: Option<u32>,
     },
+    /// `open_folder` selected this project.
+    FolderOpened(String),
     /// Tabs with unsaved changes were asked to close; the workspace asks
     /// the user, then calls [`Hub::close_tabs_now`].
     CloseGuard(Vec<TabKey>),
@@ -845,7 +847,8 @@ impl Hub {
         let key = crate::projects::project_key(&directory);
         let known = self.index.read(cx).at_directory(&directory);
         if let Some(id) = known.map(|p| p.id.clone()) {
-            self.select_project(id, cx);
+            self.select_project(id.clone(), cx);
+            cx.emit(HubEvent::FolderOpened(id));
             return;
         }
         let client = self.client.clone();
@@ -863,7 +866,8 @@ impl Hub {
                     s.index
                         .update(cx, |index, cx| index.insert_project(project, cx));
                     s.conversation_list(&id, cx);
-                    s.select_project(id, cx);
+                    s.select_project(id.clone(), cx);
+                    cx.emit(HubEvent::FolderOpened(id));
                 }
                 Err(e) => {
                     s.fail(format!("Could not open {key}"), e, cx);

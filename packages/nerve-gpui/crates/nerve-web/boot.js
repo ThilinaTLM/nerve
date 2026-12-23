@@ -4,7 +4,12 @@
 
 const element = (id) => document.getElementById(id);
 const status = element("status");
+const progress = element("progress");
+let fading;
 const show = (text) => {
+  clearTimeout(fading);
+  status.classList.remove("leaving", "stopped");
+  element("reload").hidden = true;
   element("status-text").textContent = text;
   status.hidden = false;
 };
@@ -12,7 +17,20 @@ const show = (text) => {
  * installed app has no other control for. */
 const showStopped = (text) => {
   show(text);
+  status.classList.add("stopped");
   element("reload").hidden = false;
+};
+/** Uncovers the client. */
+const fadeOut = () => {
+  status.classList.add("leaving");
+  fading = setTimeout(() => (status.hidden = true), 200);
+};
+/** The colour of a phone's status bar, which continues what is below it:
+ * `--background` or `--chrome` of `index.html`, as sRGB. */
+const BACKGROUND = "#2a241b";
+const CHROME = "#221d14";
+const colourStatusBar = (colour) => {
+  document.querySelector("meta[name=theme-color]").content = colour;
 };
 element("reload").addEventListener("click", () => location.reload());
 
@@ -56,10 +74,18 @@ addEventListener(
 );
 
 new MutationObserver((_, observer) => {
-  if (!document.querySelector("canvas")) return;
-  observer.disconnect();
-  status.hidden = true;
+  // GPUI's own message when no graphics backend starts, which `status` covers.
+  const failed = document.querySelector("body > p");
+  if (failed) {
+    observer.disconnect();
+    failed.hidden = true;
+    showStopped(failed.textContent);
+  } else if (document.querySelector("canvas") && !fading) {
+    colourStatusBar(CHROME);
+    fadeOut();
+  }
 }).observe(document.body, { childList: true });
+
 // The server this page last used, and the credential it holds for each server
 // (`nerve-client/src/web.rs` reads and replaces those).
 const SERVER = "nerve.server";
@@ -220,7 +246,7 @@ function createChooser({ last, opened, onChosen }) {
         find(".removed").hidden = state !== "removed";
         find(".failure").hidden = state !== "failed";
         find(".failure .problem").textContent = message;
-        find(".open > .icon").toggleAttribute("hidden", state === "connecting");
+        find(".used").hidden = server !== last || state === "connecting";
         find(".spinner").hidden = state !== "connecting";
         find(".detail").textContent =
           { connecting: "Connecting…", unpaired: "Needs a new pairing code" }[
@@ -229,7 +255,6 @@ function createChooser({ last, opened, onChosen }) {
       },
     };
     find(".name").textContent = names.name;
-    find(".badge").hidden = server !== last;
     find(".remove").setAttribute(
       "aria-label",
       `Remove ${names.name} (${names.detail})`,
@@ -368,7 +393,8 @@ function createChooser({ last, opened, onChosen }) {
 
   function choose(server) {
     localStorage.setItem(SERVER, server);
-    show("Loading Nerve…");
+    show(`Connecting to ${serverNames(server).name}…`);
+    colourStatusBar(BACKGROUND);
     page.hidden = true;
     if (!opened) return finish(server);
     chosen = server;
@@ -419,7 +445,13 @@ function createChooser({ last, opened, onChosen }) {
     element("back").hidden = !back;
     page.classList.toggle("can-go-back", back);
     if (back)
-      element("back-label").textContent = `Back to ${serverNames(last).name}`;
+      element("back").setAttribute(
+        "aria-label",
+        `Back to ${serverNames(last).name}`,
+      );
+    element("caption").textContent = back
+      ? `Current server: ${serverNames(last).name}`
+      : "Choose a server or add one";
   }
 
   element("back").addEventListener("click", goBack);
@@ -441,12 +473,14 @@ function createChooser({ last, opened, onChosen }) {
   function reveal() {
     status.hidden = true;
     page.hidden = false;
+    colourStatusBar(first ? BACKGROUND : CHROME);
   }
 
   /** Connects to `server`, showing the page only when that fails or takes
    * long. */
   async function start(server) {
     show(`Connecting to ${serverNames(server).name}…`);
+    colourStatusBar(BACKGROUND);
     page.hidden = true;
     const waiting = setTimeout(reveal, PATIENCE_MS);
     await connect(server);
@@ -458,7 +492,10 @@ function createChooser({ last, opened, onChosen }) {
   page.classList.toggle("first-run", first);
   element("title").textContent = first
     ? "Welcome to Nerve"
-    : "Connect to Nerve";
+    : canGoBack()
+      ? "Servers"
+      : "Connect to Nerve";
+  element("caption").hidden = first;
   element("intro").textContent = first
     ? "Nerve runs on your own computer. Pair this device with it to start."
     : "";
@@ -548,14 +585,78 @@ function chooseServer() {
   });
 }
 
+/** How long loading may take before the page says what it is doing, and before
+ * it shows a download that the browser's cache should have saved. */
+const QUIET_MS = 400;
+const CACHED_MS = 2_500;
+/** The build this browser has downloaded. Unpacking it from the cache takes a
+ * phone a moment too, and would look like a download. */
+const DOWNLOADED = "nerve.downloaded";
+
+/** Loads and compiles the client, and shows how far the download is. */
+async function loadClient() {
+  let loading = true;
+  const cached = localStorage.getItem(DOWNLOADED) === import.meta.url;
+  const showDownload = () => {
+    if (!loading) return show("Starting Nerve");
+    show("Downloading Nerve");
+    progress.classList.add("shown");
+    progress.removeAttribute("aria-hidden");
+  };
+  const timers = [
+    setTimeout(
+      () => (cached ? show("Starting Nerve") : showDownload()),
+      QUIET_MS,
+    ),
+    cached && setTimeout(showDownload, CACHED_MS),
+  ];
+  // Of the unpacked client: a page cannot see how much of the compressed one
+  // has arrived.
+  const total = Number(progress.dataset.bytes);
+  let received = 0;
+  const count = async (body) => {
+    const reader = body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      const share = Math.min(received / total, 1);
+      element("progress-fill").style.transform = `scaleX(${share})`;
+      progress.setAttribute("aria-valuenow", Math.round(share * 100));
+    }
+    loading = false;
+    localStorage.setItem(DOWNLOADED, import.meta.url);
+    if (!progress.classList.contains("shown")) return;
+    progress.classList.add("starting");
+    show("Starting Nerve");
+  };
+  try {
+    const [client, response] = await Promise.all([
+      import("./nerve_web.js"),
+      fetch(new URL("./nerve_web_bg.wasm", import.meta.url)),
+    ]);
+    // Counts a copy: only the response of `fetch` itself lets the browser
+    // compile while it loads and keep the compiled code in its cache.
+    // `init` reports a download that fails.
+    const counted = response.ok && count(response.clone().body).catch(() => {});
+    await client.default({ module_or_path: response });
+    // Its last message must not cover the client once that is there.
+    await counted;
+    return client;
+  } catch (error) {
+    if (!loading) throw error;
+    throw new Error(
+      "the download failed. Check the connection and try again.",
+      { cause: error },
+    );
+  } finally {
+    timers.forEach(clearTimeout);
+  }
+}
+
 try {
   const server = await chooseServer();
-  show("Loading Nerve…");
-  const { default: init, start } = await import("./nerve_web.js");
-  await init();
-  // The status bar of an installed app continues the client's header
-  // (`surface.chrome`).
-  document.querySelector("meta[name=theme-color]").content = "#221d14";
+  const { start } = await loadClient();
   start(server, webgpu);
   watchForUpdates();
 } catch (error) {

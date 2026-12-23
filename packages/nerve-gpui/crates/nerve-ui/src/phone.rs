@@ -23,8 +23,10 @@ use crate::theme::ActiveTheme;
 pub const PHONE_WIDTH: Pixels = px(640.);
 /// Browser windows lower than this have it too: a phone held sideways.
 const LANDSCAPE_HEIGHT: Pixels = px(480.);
-/// The smallest height of something to tap, in pixels.
-pub const TOUCH_TARGET: Pixels = px(44.);
+/// The smallest height of something to tap that stands alone, in pixels. Rows
+/// as wide as the screen are lower, see [`dense_row_height`]: this is a tool
+/// for reading long lists, and a finger hits a wide row easily.
+pub const TOUCH_TARGET: Pixels = px(40.);
 /// How far a sheet is dragged down before it closes.
 const DRAG_TO_CLOSE: Pixels = px(80.);
 
@@ -338,13 +340,13 @@ pub fn menu_margin(window: &Window) -> Pixels {
 
 /// The height of a row in a menu or list, larger for a finger.
 pub fn row_height() -> gpui::Rems {
-    if touch_sizes() { rems(2.75) } else { rems(1.5) }
+    if touch_sizes() { rems(2.25) } else { rems(1.5) }
 }
 
 /// The height of a dense list's row, such as a file tree's, whose height on
 /// the desktop is `height`.
 pub fn dense_row_height(height: gpui::Rems) -> gpui::Rems {
-    if touch_sizes() { rems(2.6) } else { height }
+    if touch_sizes() { rems(2.) } else { height }
 }
 
 #[cfg(test)]

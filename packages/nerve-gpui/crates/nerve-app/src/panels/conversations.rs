@@ -836,7 +836,8 @@ impl RowView {
                     let pressed = c.surface.elevated;
                     let waits = indicator == Indicator::NeedsUser;
                     return el
-                        .p_3()
+                        .px_3()
+                        .py_2()
                         .rounded(radius::LG)
                         .border_1()
                         .border_color(if waits {
@@ -896,7 +897,7 @@ impl RowView {
             .child(item);
         div()
             .map(|el| match touch_sizes() {
-                true => el.py_1(),
+                true => el.py(px(3.)),
                 false => el.py_0p5(),
             })
             .child(row)

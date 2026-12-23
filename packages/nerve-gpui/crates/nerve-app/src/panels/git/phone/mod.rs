@@ -147,7 +147,7 @@ impl GitPanel {
             .px_2()
             .pt_1()
             .pb_2()
-            .gap_3()
+            .gap_2()
             .when(repos.len() > 1, |el| {
                 el.child(self.phone_repo_switch(&repo, &repos, cx))
             })
@@ -196,8 +196,8 @@ impl GitPanel {
         };
         let path = repo.relative_path.clone();
         card("git-phone-branch", cx)
-            .p_3()
-            .gap_1()
+            .px_3()
+            .py_1p5()
             .child(
                 h_flex()
                     .w_full()
@@ -223,14 +223,23 @@ impl GitPanel {
                     ),
             )
             .child(
-                div()
+                h_flex()
                     .w_full()
-                    .text_role(TextRole::Caption)
-                    .text_color(color.hsla(cx))
-                    .line_clamp(4)
-                    .child(line),
+                    .flex_wrap()
+                    .gap_2()
+                    .pb_1()
+                    .child(
+                        div()
+                            .flex_1()
+                            // With less room, the buttons go below it.
+                            .min_w(rems(7.))
+                            .text_role(TextRole::Caption)
+                            .text_color(color.hsla(cx))
+                            .line_clamp(4)
+                            .child(line),
+                    )
+                    .children(self.phone_sync_actions(repo, facts, cx)),
             )
-            .children(self.phone_sync_actions(repo, facts, cx))
             .into_any_element()
     }
 
@@ -265,9 +274,7 @@ impl GitPanel {
             let id = activity.id.clone();
             ButtonLike::new("git-phone-stop", label.clone())
                 .style(ButtonStyle::Filled)
-                .size(ControlSize::Large)
-                .full_width()
-                .center_content()
+                .size(ControlSize::Small)
                 .disabled(stopping || !activity.actions.cancel)
                 .child(Spinner::new().size(IconSize::Small))
                 .child(label)
@@ -282,8 +289,7 @@ impl GitPanel {
             )
             .icon(IconName::RotateCw)
             .style(style(true))
-            .size(ControlSize::Large)
-            .full_width()
+            .size(ControlSize::Small)
             .on_click(cx.listener(move |this, _, _, cx| this.retry_op(id.clone(), cx)))
             .into_any_element()
         } else {
@@ -298,8 +304,7 @@ impl GitPanel {
                     op_icon(action.op)
                 })
                 .style(style(waiting))
-                .size(ControlSize::Large)
-                .full_width()
+                .size(ControlSize::Small)
                 .disabled(state.disabled)
                 .on_click(cx.listener(move |this, _, _, cx| this.run_op(&target, action.op, cx)))
                 .into_any_element()
@@ -312,18 +317,16 @@ impl GitPanel {
                 Button::new("git-phone-base", format!("Back to {}", repo.base_branch))
                     .icon(op_icon(op))
                     .style(ButtonStyle::Filled)
-                    .size(ControlSize::Large)
-                    .full_width()
+                    .size(ControlSize::Small)
                     .disabled(state.disabled || state.activity.is_some())
                     .on_click(cx.listener(move |this, _, _, cx| this.run_op(&target, op, cx)))
             });
         Some(
             h_flex()
-                .w_full()
-                .pt_2()
+                .flex_none()
                 .gap_2()
-                .child(div().flex_1().min_w_0().child(main))
-                .children(back.map(|back| div().flex_1().min_w_0().child(back)))
+                .children(back)
+                .child(main)
                 .into_any_element(),
         )
     }
@@ -399,8 +402,10 @@ impl GitPanel {
         card("git-phone-pr", cx)
             .role(Role::Button)
             .aria_label(format!("Open pull request #{number}: {}", pr.title))
-            .p_3()
-            .gap_2()
+            .px_3()
+            .pt_1p5()
+            .pb_2p5()
+            .gap_1()
             .cursor_pointer()
             .active(move |s| s.bg(pressed))
             .on_click(cx.listener(move |this, _, _, cx| this.open_pull_request(&path, number, cx)))
@@ -695,7 +700,7 @@ impl GitPanel {
             .aria_label(format!("{name}, {state}. Open the diff"))
             .w_full()
             .min_w_0()
-            .min_h(rems(3.5))
+            .min_h(rems(2.75))
             .pl_2()
             .rounded(radius::LG)
             .cursor_pointer()

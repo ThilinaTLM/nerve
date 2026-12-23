@@ -83,6 +83,7 @@ fn content_type(name: &str) -> &'static str {
         Some("js") => "text/javascript; charset=utf-8",
         Some("wasm") => "application/wasm",
         Some("webmanifest") => "application/manifest+json",
+        Some("ttf") => "font/ttf",
         Some("png") => "image/png",
         _ => "application/octet-stream",
     }

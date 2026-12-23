@@ -183,6 +183,18 @@ impl Workspace {
         self.phone_moved(window, cx);
     }
 
+    /// Shows the project that a folder was opened as.
+    pub(super) fn phone_folder_opened(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.phone.on {
+            self.phone_open(Page::Project(id.to_string()), window, cx);
+        }
+    }
+
     /// Back by `pages`, closing tabs that are quick to open again.
     pub fn phone_back(&mut self, pages: usize, window: &mut Window, cx: &mut Context<Self>) {
         let mut close = Vec::new();
@@ -866,8 +878,7 @@ fn work_tile(
         .aria_label(name)
         .flex_1()
         .min_w_0()
-        .py_2p5()
-        .gap_1()
+        .py_1p5()
         .items_center()
         .rounded(radius::LG)
         .border_1()

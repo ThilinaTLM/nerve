@@ -89,30 +89,41 @@ fn follow_history(cx: &mut App) {
     let _ = history.replace_state(&entry(0), "");
     // The depth the browser is at.
     let at = Rc::new(Cell::new(0));
-    let seen = at.clone();
-    phone::watch_depth(move || {
-        // The menu that asked for another page closes now. Going back for it
-        // would undo that.
-        if LEAVING.get() {
-            return;
-        }
-        let depth = phone::depth();
-        for next in seen.get() + 1..=depth {
-            let _ = history.push_state(&entry(next), "");
-        }
-        if depth < seen.get() {
-            let _ = history.go_with_delta(depth as i32 - seen.get() as i32);
-        }
-        seen.set(depth);
-    });
+    // Going back takes the browser a moment. An entry added meanwhile would be
+    // the one it leaves, so what else changed waits until it is done.
+    let going = Rc::new(Cell::new(false));
+    let follow = {
+        let (at, going) = (at.clone(), going.clone());
+        Rc::new(move || {
+            // The menu that asked for another page closes now. Going back for
+            // it would undo that.
+            if LEAVING.get() || going.get() {
+                return;
+            }
+            let depth = phone::depth();
+            if depth < at.get() {
+                going.set(true);
+                let _ = history.go_with_delta(depth as i32 - at.get() as i32);
+                return;
+            }
+            for next in at.get() + 1..=depth {
+                let _ = history.push_state(&entry(next), "");
+            }
+            at.set(depth);
+        })
+    };
+    let watcher = follow.clone();
+    phone::watch_depth(move || watcher());
     let app = cx.to_async();
     let on_back =
         Closure::<dyn FnMut(web_sys::PopStateEvent)>::new(move |event: web_sys::PopStateEvent| {
             let to = event.state().as_f64().unwrap_or(0.) as usize;
-            let depth = phone::depth();
-            // Also reported after `go_with_delta` above, when nothing is left
-            // to do.
             at.set(to);
+            if going.replace(false) {
+                follow();
+                return;
+            }
+            let depth = phone::depth();
             if to < depth {
                 app.update(|cx| workspace::go_back(depth - to, cx));
             }

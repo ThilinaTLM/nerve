@@ -67,6 +67,16 @@ const INSTALL_FILES = [
   "pwa-maskable-512x512.png",
 ];
 
+/** The app's font in the weights `index.html` uses. */
+const FONTS = join(GPUI, "assets", "fonts");
+const PAGE_FONTS = ["Outfit-Regular.ttf", "Outfit-Medium.ttf"];
+
+/** Every `text` in the page replaced; the page must have it. */
+function fillIn(html: string, text: string, value: string): string {
+  if (!html.includes(text)) throw new Error(`index.html has no ${text}.`);
+  return html.replaceAll(text, value);
+}
+
 /**
  * Returns the build's directory: `index.html` and what installing the page
  * needs, and everything else in a directory named after its contents, so
@@ -107,6 +117,9 @@ export async function buildWeb(
   const page = join(GPUI, "crates", "nerve-web");
   const files = new Map<string, Buffer>();
   files.set("boot.js", await readFile(join(page, "boot.js")));
+  for (const name of PAGE_FONTS) {
+    files.set(name, await readFile(join(FONTS, name)));
+  }
   for (const name of (await readdir(generated)).sort()) {
     files.set(name, await readFile(join(generated, name)));
   }
@@ -122,14 +135,15 @@ export async function buildWeb(
       await writeFile(path, bytes);
     }
   }
-  const html = await readFile(join(page, "index.html"), "utf8");
-  if (!html.includes("./boot.js")) {
-    throw new Error("index.html does not load ./boot.js.");
+  const wasm = files.get("nerve_web_bg.wasm");
+  if (!wasm) throw new Error("wasm-bindgen wrote no nerve_web_bg.wasm.");
+  let html = await readFile(join(page, "index.html"), "utf8");
+  for (const name of ["boot.js", ...PAGE_FONTS]) {
+    html = fillIn(html, `"./${name}"`, `"./${version}/${name}"`);
   }
-  await writeFile(
-    join(dist, "index.html"),
-    html.replace("./boot.js", `./${version}/boot.js`),
-  );
+  // Browsers count a download unpacked, whatever its `Content-Length` says.
+  html = fillIn(html, 'data-bytes="0"', `data-bytes="${wasm.length}"`);
+  await writeFile(join(dist, "index.html"), html);
   const manifest = "manifest.webmanifest";
   await copyFile(join(page, manifest), join(dist, manifest));
   for (const name of INSTALL_FILES) {
