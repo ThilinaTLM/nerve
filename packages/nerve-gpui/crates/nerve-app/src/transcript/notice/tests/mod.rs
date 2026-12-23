@@ -376,7 +376,7 @@ fn a_checkpoint_that_stays_above_the_threshold_warns() {
             .expect("summary")
             .starts_with("Insufficient context reduction")
     );
-    assert_eq!(notice.arg.as_deref(), Some("manual"));
+    assert_eq!(notice.arg, None, "an unrecorded trigger is not manual");
 }
 
 #[test]

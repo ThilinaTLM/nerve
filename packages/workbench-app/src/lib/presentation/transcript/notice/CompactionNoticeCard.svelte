@@ -72,7 +72,7 @@ const summaryDetails = $derived.by(() => {
     ? {
         title: "Compaction summary",
         description: accounting
-          ? `${header.arg ?? ""} · Conversation estimate: ${formatTokens(accounting.summaryTokens)} summary + ${formatTokens(accounting.retainedTokens)} retained across ${accounting.retainedMessages} messages. Excludes system/tool/provider overhead.${accounting.retentionBudgetExceeded ? " Newest intact message/tool group exceeds the retention target." : ""}`
+          ? `${header.arg ? `${header.arg} · ` : ""}Conversation estimate: ${formatTokens(accounting.summaryTokens)} summary + ${formatTokens(accounting.retainedTokens)} retained across ${accounting.retainedMessages} messages. Excludes system/tool/provider overhead.${accounting.retentionBudgetExceeded ? " Newest intact message/tool group exceeds the retention target." : ""}`
           : header.arg,
         text: summary,
         language: "markdown",
