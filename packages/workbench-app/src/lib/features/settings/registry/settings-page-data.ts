@@ -218,14 +218,13 @@ const userPages: Record<string, PageData> = {
         { id: "tailscale", label: "Tailscale" },
         { id: "local-network", label: "Same network" },
         { id: "devices", label: "Devices" },
-        { id: "passkeys", label: "Passkeys" },
       ],
     },
     [
       {
         id: "activity",
         label: "Recent activity",
-        description: "Pairing, sign-ins, failed attempts and revocations.",
+        description: "Pairing, failed attempts and revocations.",
       },
     ],
   ),

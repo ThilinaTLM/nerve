@@ -14,10 +14,11 @@ flowchart LR
 
 ## Packages
 
-Ten public npm packages share Nerve's version and move together through the channels:
+Thirteen public npm packages share Nerve's version and move together through the channels:
 
 - `@nervekit/desktop`, the launcher. Its tarball bundles the private runtime workspaces (`contracts`, `native`, `protocol`, `harness`, `tools`, `workbench-server`, built workbench web assets) and pins the six platform packages as exact-version optional dependencies. Third-party dependencies such as Electron stay normal dependencies.
 - `@nervekit/native-<triple>` for `linux-x64-gnu`, `linux-arm64-gnu`, `darwin-x64`, `darwin-arm64`, `win32-x64-msvc` and `win32-arm64-msvc`.
+- `@nervekit/web`, the server and browser client for Linux machines without a desktop. It holds the launcher (`packages/workbench-server/src/cli/web.ts`) and the bundled daemon without `dist/web`, and pins the Linux native packages and `@nervekit/web-linux-x64` and `-arm64` exactly. Those two each hold a static `nerve-web-serve` with the client embedded, built by Release: Cut's `web-builds` job (`pnpm gpui:web-serve --npm`).
 - `@nervekit/extension-api`, `@nervekit/ui-kit` and `@nervekit/extension-sdk` for extension authors. `scripts/checks/check-lockstep-versions.ts` (part of `pnpm check`) fails when one differs from the root version, because the version tracks extension compatibility. When a release breaks extensions, add a section to `packages/extension-sdk/UPGRADING.md` before cutting it.
 
 Extensions that pin a caret range such as `^0.42.0` can resolve to a staging-only patch version. That is acceptable: patch versions are bug fixes and do not change the extension contract.
@@ -29,7 +30,7 @@ Extensions that pin a caret range such as `^0.42.0` can resolve to a staging-onl
 
 Users run `npx @nervekit/desktop@next-gpui`. Staging publishes put the track on the `next-gpui` dist-tag; stable publishes and Promote skip it.
 
-`scripts/release/release-artifacts.ts` is the single list of the seventeen tarballs, their track (`release` or `gpui`) and their publish order: platform packages, desktop, the GPUI track, `extension-api`, `ui-kit`, then `extension-sdk` (it depends on both at the exact version).
+`scripts/release/release-artifacts.ts` is the single list of the twenty tarballs, their track (`release` or `gpui`) and their publish order: platform packages, desktop, web, the GPUI track, `extension-api`, `ui-kit`, then `extension-sdk` (it depends on both at the exact version).
 
 Version numbers are plain SemVer (`0.42.1`) with no pre-release suffix; a staging version becomes stable unchanged. Minor versions bring features and improvements, patch versions bring bug fixes. Every staging version is a real release: the root `package.json` version is the latest release, staging or stable.
 
@@ -45,7 +46,7 @@ gh workflow run release-cut.yml --ref <branch> -f version=X.Y.Z -f dry_run=true
 1. **Prepare.** `pnpm release:prepare X.Y.Z` on the dispatched commit (`scripts/release/prepare-release.ts`) checks that the version is plain SemVer above the current version and that `vX.Y.Z` does not exist, then updates every workspace `package.json`, the native `Cargo.toml` and the `nerve-native` entry in `Cargo.lock`, stamps Discover announcements authored with `releasedIn: "next"`, marks every draft migration step released (`stage: "released"`, `releasedIn`, folder hash as checksum, a drifted draft label kept in `previousChecksums`, `rerunOnChange` dropped) and formats the changed steps. The migration lock check runs in the Test stage (`ci.yml`), because it needs built packages and the native addon.
 2. **Commit.** `scripts/release/commit-release.ts` creates `release/vX.Y.Z` at the base and commits the changes through the GraphQL `createCommitOnBranch` mutation. GitHub signs it, which satisfies the `main` ruleset's signature rule.
 3. **Test**, in parallel: `ci.yml` (called with the commit as `ref`; every job, no coverage report), native prebuilds and `nerve-gpui` release builds on architecture-matched runners for the six targets, build, smokes and packing on Ubuntu, package smokes on Windows and macOS that install and run the tarballs Ubuntu packed, and the extension packages (`pnpm pack` for the three, then the SDK end-to-end test against those tarballs).
-4. **Finalize**, only when everything passed and `dry_run` is false: fast-forward `main` to the release commit (fails when `main` moved during the run; rerun the cut), create the lightweight tag `vX.Y.Z` (it shows the GitHub-signed release commit as Verified) with the `nervekit-release` app token, and create a **draft** GitHub release with the seventeen tarballs and `SHA256SUMS`.
+4. **Finalize**, only when everything passed and `dry_run` is false: fast-forward `main` to the release commit (fails when `main` moved during the run; rerun the cut), create the lightweight tag `vX.Y.Z` (it shows the GitHub-signed release commit as Verified) with the `nervekit-release` app token, and create a **draft** GitHub release with the twenty tarballs and `SHA256SUMS`.
 5. **Clean up.** `release/vX.Y.Z` is deleted whether the run passed, failed or was a dry run.
 
 A dry run may start from any branch; it tests the release commit built on that branch and stops before finalize. Real cuts must start from `main`.
@@ -62,7 +63,7 @@ To preview the bump locally on a clean checkout: `pnpm release:prepare X.Y.Z --d
 gh workflow run release-publish.yml --ref vX.Y.Z -f channel=staging
 ```
 
-It refuses unless the tag has a draft GitHub release whose seventeen tarballs match `SHA256SUMS` and the tag's names and versions. It publishes the ten release packages with provenance under `next` (`staging`, the default) or `latest` (`stable`), and the seven GPUI packages under `next-gpui` for `staging` only, skipping versions already on npm so a partial failure can be rerun, then publishes the GitHub release: as a pre-release for `staging`, as the latest release for `stable`.
+It refuses unless the tag has a draft GitHub release whose twenty tarballs match `SHA256SUMS` and the tag's names and versions. It publishes the thirteen release packages with provenance under `next` (`staging`, the default) or `latest` (`stable`), and the seven GPUI packages under `next-gpui` for `staging` only, skipping versions already on npm so a partial failure can be rerun, then publishes the GitHub release: as a pre-release for `staging`, as the latest release for `stable`.
 
 Use `stable` only when a release should not wait, such as an urgent fix. Nothing is rebuilt.
 
@@ -72,7 +73,7 @@ Use `stable` only when a release should not wait, such as an urgent fix. Nothing
 gh workflow run release-promote.yml --ref main -f version=X.Y.Z
 ```
 
-Checks that the ten release packages (not the GPUI track) are published at `version` and that it is above the current `latest` (set `rollback` to move `latest` back deliberately), runs `npm dist-tag add <pkg>@X.Y.Z latest` for each, marks the GitHub release as latest and not a pre-release with notes regenerated from the previous stable release, and calls **Website: Deploy** with `ref: vX.Y.Z`. `next` keeps pointing at the newest staging version. There is no minimum time on staging.
+Checks that the thirteen release packages (not the GPUI track) are published at `version` and that it is above the current `latest` (set `rollback` to move `latest` back deliberately), runs `npm dist-tag add <pkg>@X.Y.Z latest` for each, marks the GitHub release as latest and not a pre-release with notes regenerated from the previous stable release, and calls **Website: Deploy** with `ref: vX.Y.Z`. `next` keeps pointing at the newest staging version. There is no minimum time on staging.
 
 Check the channels with `npm view @nervekit/desktop dist-tags`.
 
@@ -121,7 +122,7 @@ Requirements: Node.js 24+, pnpm 11.28.10, rustup with the toolchain pinned in `r
 - **Tag ruleset** on `refs/tags/v*` restricting creation, update and deletion, with the `nervekit-release` app as the only bypass actor (no repository admins), so release tags cannot be pushed by hand.
 - **`main` ruleset**: `GITHUB_TOKEN` must be able to fast-forward `main` (signed commits and linear history are satisfied by the API commit).
 - **`github-pages` environment**: allow deployments from `main` (workflows are dispatched from `main`).
-- **npm trusted publishers** (no npm token is stored). For each of the sixteen packages on npmjs.com (the ten release packages and the six `@nervekit/gpui-<triple>`), Settings → Trusted Publisher → GitHub Actions, repository `ThilinaTLM/nerve`:
+- **npm trusted publishers** (no npm token is stored). For each of the nineteen packages on npmjs.com (the thirteen release packages and the six `@nervekit/gpui-<triple>`), Settings → Trusted Publisher → GitHub Actions, repository `ThilinaTLM/nerve`:
   - workflow `release-publish.yml` with **npm publish** allowed;
   - workflow `release-promote.yml` with **npm dist-tag** allowed only (OIDC dist-tags need npm 11.21.0+; the workflow upgrades npm when needed).
 

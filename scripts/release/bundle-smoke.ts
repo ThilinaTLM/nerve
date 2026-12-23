@@ -87,7 +87,7 @@ export async function checkBundleImports(
   }
 }
 
-/** Starts the bundled daemon headless, checks health + index.html, stops it by PID. */
+/** Starts the bundled daemon headless, checks health and the web app if it has one, stops it by PID. */
 export async function smokeBundledDaemon(desktopRoot: string, version: string) {
   const home = await mkdtemp(join(os.tmpdir(), "nerve-bundle-smoke-"));
   const port = await availablePort();
@@ -142,23 +142,71 @@ export async function smokeBundledDaemon(desktopRoot: string, version: string) {
       throw new Error(
         `bundled daemon reports version ${config.status?.version}, expected ${version}.`,
       );
-    const page = await fetch(`${origin}/`);
-    const html = await page.text();
-    if (!page.ok || !/\bid=(["'])app\1/.test(html))
-      throw new Error(
-        `bundled daemon did not serve index.html (${page.status}).`,
-      );
-    const asset = html.match(/(?:src|href)="(\/assets\/[^"]+)"/)?.[1];
-    if (!asset || !(await fetch(`${origin}${asset}`)).ok)
-      throw new Error(`bundled daemon did not serve static asset ${asset}.`);
+    // `@nervekit/web` ships its client in `nerve-web-serve` instead.
+    if (existsSync(join(desktopRoot, "dist", "web"))) await smokeWebApp(origin);
     const oauthProviders = await smokeOAuthFlowLoading(origin, token);
     console.log(
-      `Bundled daemon (pid ${child.pid}) healthy on ${origin}; served index.html and ${asset}; loaded OAuth flows for ${oauthProviders.join(", ")}.`,
+      `Bundled daemon (pid ${child.pid}) healthy on ${origin}; loaded OAuth flows for ${oauthProviders.join(", ")}.`,
     );
   } finally {
     await stopChild(child);
     await rm(home, { recursive: true, force: true });
   }
+}
+
+async function smokeWebApp(origin: string) {
+  const page = await fetch(`${origin}/`);
+  const html = await page.text();
+  if (!page.ok || !/\bid=(["'])app\1/.test(html))
+    throw new Error(
+      `bundled daemon did not serve index.html (${page.status}).`,
+    );
+  const asset = html.match(/(?:src|href)="(\/assets\/[^"]+)"/)?.[1];
+  if (!asset || !(await fetch(`${origin}${asset}`)).ok)
+    throw new Error(`bundled daemon did not serve static asset ${asset}.`);
+}
+
+/** Runs the installed launcher: the page and the server answer, and stop with it. */
+export async function smokeWebLauncher(directory: string) {
+  const home = await mkdtemp(join(os.tmpdir(), "nerve-web-smoke-"));
+  const [port, page] = [await availablePort(), await availablePort()];
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of Object.keys(env))
+    if (key.startsWith("NERVE_")) delete env[key];
+  Object.assign(env, { NERVE_HOME: home, NERVE_PORT: String(port) });
+  const bin = join(directory, "node_modules/@nervekit/web/dist/bin.js");
+  let output = "";
+  const child = spawn(process.execPath, [bin, "--port", String(page)], {
+    cwd: home,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout!.on("data", (chunk) => (output += chunk));
+  child.stderr!.on("data", (chunk) => (output += chunk));
+  try {
+    await waitFor(
+      () => output.includes("Pairing code:"),
+      60_000,
+      () => `@nervekit/web printed no pairing code.\n${output}`,
+      child,
+    );
+    const html = await (await fetch(`http://127.0.0.1:${page}/`)).text();
+    if (!html.includes("Connect to Nerve"))
+      throw new Error("@nervekit/web did not serve its connect page.");
+    const pair = spawnSync(process.execPath, [bin, "pair"], {
+      env,
+      encoding: "utf8",
+    });
+    if (!pair.stdout.includes(`http://127.0.0.1:${port}`))
+      throw new Error(`@nervekit/web pair failed: ${pair.stderr}`);
+  } finally {
+    await stopChild(child);
+    await rm(home, { recursive: true, force: true });
+  }
+  for (const each of [port, page])
+    if (await fetch(`http://127.0.0.1:${each}/`).catch(() => undefined))
+      throw new Error(`@nervekit/web left port ${each} open after it stopped.`);
+  console.log("@nervekit/web served its page, paired and stopped.");
 }
 
 /**

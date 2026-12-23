@@ -1,8 +1,8 @@
 # Discover and the guided tour in the GPUI client
 
-**Status:** Proposed · **Labels:** feature, onboarding, native, desktop-gpui
+**Status:** Proposed · **Labels:** feature, onboarding, native, nerve-gpui
 
-> The web app's Discover page (release news, setup guides, tips) in the GPUI client (`packages/desktop-gpui`), from the same content files, and later the guided tour. No daemon or database change.
+> The web app's Discover page (release news, setup guides, tips) in the GPUI client (`packages/nerve-gpui`), from the same content files, and later the guided tour. No daemon or database change.
 
 ## Problem
 

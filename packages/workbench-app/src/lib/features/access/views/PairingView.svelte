@@ -13,11 +13,9 @@ type Props = {
   initialCode?: string;
   initialDeviceName: string;
   onPair: (input: { code: string; deviceName: string }) => Promise<void>;
-  /** Offered when passkey login is also possible here. */
-  onUsePasskey?: () => void;
 };
 
-let { initialCode, initialDeviceName, onPair, onUsePasskey }: Props = $props();
+let { initialCode, initialDeviceName, onPair }: Props = $props();
 
 // svelte-ignore state_referenced_locally
 let codeText = $state(initialCode ?? "");
@@ -71,11 +69,4 @@ function submit(event: SubmitEvent) {
       Pair device
     </Button>
   </form>
-  {#snippet footer()}
-    {#if onUsePasskey}
-      <Button variant="ghost" onclick={onUsePasskey}
-        >Sign in with a passkey</Button
-      >
-    {/if}
-  {/snippet}
 </AccessCard>

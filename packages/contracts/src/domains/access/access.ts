@@ -18,6 +18,7 @@ export type DeviceKind = z.infer<typeof deviceKindSchema>;
 
 export const deviceMethodSchema = z.enum([
   "pairing",
+  /** Read only: devices stored by releases that had passkey sign-in. */
   "passkey",
   "legacy-token",
 ]);
@@ -95,7 +96,7 @@ export const pairingCodeSchema = z.object({
   /** 8 chars Crockford base32, displayed `XXXX-XXXX`. */
   code: z.string(),
   expiresAt: z.number(),
-  purpose: z.union([pairingPurposeSchema, z.literal("setup")]),
+  purpose: pairingPurposeSchema,
   /**
    * Ways another device can reach this daemon, best first: `network.publicUrl`,
    * then the mobile HTTPS origin on each network (local, Tailscale, VPN).
@@ -133,32 +134,24 @@ export const accessSessionSchema = z.object({
   device: deviceSchema.optional(),
   /** TLS, loopback, or a trusted proxy reporting https. */
   secureTransport: z.boolean(),
-  /** Pairing/login can be completed from this connection. */
+  /** Pairing can be completed from this connection. */
   pairingAvailable: z.boolean(),
   /** Why pairing is unavailable here, when it is. */
   pairingBlockedReason: z.enum(["plaintext_transport"]).optional(),
-  passkey: z.object({
-    /** `network.publicUrl` is set: passkey login gates the server. */
-    required: z.boolean(),
-    enrolled: z.boolean(),
-    /** Owner can sign in with a passkey here. */
-    loginAvailable: z.boolean(),
-    /** A setup code can be redeemed here to enroll the first passkey. */
-    enrollmentOpen: z.boolean(),
-  }),
   publicUrl: z.string().optional(),
-  /** A non-loopback peer used the daemon token as bearer (accepted for one release). */
-  legacyBearerSeen: z.boolean(),
 });
 export type AccessSession = z.infer<typeof accessSessionSchema>;
 
 export const logoutResponseSchema = z.object({ ok: z.literal(true) });
 
+/** Opens one WebSocket (`?ticket=`) for a client that cannot send headers. */
+export const socketTicketSchema = z.object({ ticket: z.string() });
+export type SocketTicket = z.infer<typeof socketTicketSchema>;
+
 // ---- Devices -------------------------------------------------------------
 
 export const listDevicesResponseSchema = z.object({
   devices: z.array(deviceViewSchema),
-  legacyBearerSeen: z.boolean(),
 });
 export type ListDevicesResponse = z.infer<typeof listDevicesResponseSchema>;
 
@@ -182,83 +175,22 @@ export const rotateLocalTokenResponseSchema = z.object({
   rotatedAt: z.number(),
 });
 
-// ---- Passkeys ------------------------------------------------------------
-
-/** WebAuthn JSON payloads are opaque to the contract (validated by the server library). */
-export const webAuthnJsonSchema = z.record(z.string(), z.unknown());
-
-export const passkeySchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  createdAt: z.number(),
-  lastUsedAt: z.number().optional(),
-});
-export type Passkey = z.infer<typeof passkeySchema>;
-
-export const passkeyOptionsResponseSchema = z.object({
-  options: webAuthnJsonSchema,
-});
-
-export const passkeyLoginVerifyRequestSchema = z.object({
-  response: webAuthnJsonSchema,
-  deviceName: z.string().min(1).max(80),
-  kind: deviceKindSchema,
-  delivery: credentialDeliverySchema.default("cookie"),
-});
-export type PasskeyLoginVerifyRequest = z.input<
-  typeof passkeyLoginVerifyRequestSchema
->;
-
-/**
- * Registration is authorised either by a setup code (first enrollment, no
- * session yet) or by an existing session (adding another passkey).
- */
-export const passkeyRegisterOptionsRequestSchema = z.object({
-  setupCode: z.string().min(1).max(32).optional(),
-});
-export type PasskeyRegisterOptionsRequest = z.infer<
-  typeof passkeyRegisterOptionsRequestSchema
->;
-
-export const passkeyRegisterVerifyRequestSchema = z.object({
-  setupCode: z.string().min(1).max(32).optional(),
-  response: webAuthnJsonSchema,
-  passkeyName: z.string().trim().min(1).max(80),
-  /** Used when a setup code is redeemed: the enrolling browser becomes a device. */
-  deviceName: z.string().min(1).max(80).optional(),
-  kind: deviceKindSchema.default("browser"),
-  delivery: credentialDeliverySchema.default("cookie"),
-});
-export type PasskeyRegisterVerifyRequest = z.input<
-  typeof passkeyRegisterVerifyRequestSchema
->;
-export const passkeyRegisterVerifyResponseSchema = z.object({
-  passkey: passkeySchema,
-  /** Present when a setup code was redeemed (the browser is signed in). */
-  grant: deviceGrantSchema.optional(),
-});
-export type PasskeyRegisterVerifyResponse = z.infer<
-  typeof passkeyRegisterVerifyResponseSchema
->;
-
-export const listPasskeysResponseSchema = z.object({
-  passkeys: z.array(passkeySchema),
-});
-
 // ---- Audit ---------------------------------------------------------------
 
 export const accessAuditEventTypeSchema = z.enum([
   "pair",
-  "login",
   "failed",
   "revoked",
   "rotated",
+  "local_token_rotated",
+  "cleared",
+  // Read only: written by releases that had passkey sign-in, or took the
+  // local token from other machines.
+  "legacy_bearer",
+  "login",
   "passkey_registered",
   "passkey_removed",
   "reset",
-  "local_token_rotated",
-  "legacy_bearer",
-  "cleared",
 ]);
 export type AccessAuditEventType = z.infer<typeof accessAuditEventTypeSchema>;
 
@@ -288,11 +220,6 @@ export const accessErrorCodeSchema = z.enum([
   "TLS_REQUIRED",
   "RATE_LIMITED",
   "PAIRING_CODE_INVALID",
-  "PASSKEY_ENROLLMENT_REQUIRED",
-  "PASSKEY_NOT_ENROLLED",
-  "PASSKEY_VERIFICATION_FAILED",
-  "PASSKEY_LAST_REMAINING",
-  "PUBLIC_URL_REQUIRED",
   "LOCAL_ONLY",
   "DEVICE_NOT_FOUND",
 ]);

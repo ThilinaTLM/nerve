@@ -13,7 +13,6 @@ import {
   writeDevicesFile,
   type DeviceRecord,
   type DevicesFile,
-  type PasskeyRecord,
 } from "../../infrastructure/storage-bootstrap/devices-file.js";
 
 const ROTATE_AFTER_MS = 24 * 60 * 60_000;
@@ -72,7 +71,7 @@ function truncate(value: string | undefined, max: number): string | undefined {
 }
 
 /**
- * Device credentials and owner passkeys, persisted in `secrets/devices.json`.
+ * Device credentials, persisted in `secrets/devices.json`.
  * Secrets exist only as SHA-256 hashes. Loaded lazily; writes are atomic and
  * serialized; `lastSeenAt` is flushed at most every five minutes.
  */
@@ -316,46 +315,5 @@ export class DeviceStore {
           ]
         : [],
     );
-  }
-
-  // ---- owner passkeys ----------------------------------------------------
-
-  async passkeys(): Promise<PasskeyRecord[]> {
-    const file = await this.#load();
-    return structuredClone(file.owner?.passkeys ?? []);
-  }
-
-  async addPasskey(record: PasskeyRecord): Promise<void> {
-    const file = await this.#load();
-    file.owner ??= { passkeys: [] };
-    file.owner.passkeys.push(record);
-    await this.#persist();
-  }
-
-  async updatePasskeyUse(id: string, counter: number): Promise<void> {
-    const file = await this.#load();
-    const record = file.owner?.passkeys.find((entry) => entry.id === id);
-    if (!record) return;
-    record.counter = counter;
-    record.lastUsedAt = this.#now();
-    await this.#persist();
-  }
-
-  async removePasskey(id: string): Promise<boolean> {
-    const file = await this.#load();
-    const passkeys = file.owner?.passkeys ?? [];
-    const index = passkeys.findIndex((entry) => entry.id === id);
-    if (index < 0) return false;
-    passkeys.splice(index, 1);
-    await this.#persist();
-    return true;
-  }
-
-  async clearPasskeys(): Promise<number> {
-    const file = await this.#load();
-    const count = file.owner?.passkeys.length ?? 0;
-    file.owner = undefined;
-    if (count > 0) await this.#persist();
-    return count;
   }
 }

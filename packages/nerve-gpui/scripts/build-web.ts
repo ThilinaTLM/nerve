@@ -1,0 +1,172 @@
+// Builds the browser client into a directory `nerve-web-serve` can serve or
+// embed. `pnpm gpui:web-serve` runs this file and builds the self-contained
+// program around the release build (`--npm`: the two Linux ones for npm). The first run installs the `wasm-bindgen`
+// tool the build needs into `target/web-tools`.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { brotliCompress, constants } from "node:zlib";
+import { CliError, defineCli } from "../../../scripts/cli/main.ts";
+import { runCommand } from "../../../scripts/development/owned-processes.ts";
+import {
+  webBinariesDirectory,
+  webPlatformPackages,
+} from "../../../scripts/release/web-builds.ts";
+
+const GPUI = dirname(dirname(fileURLToPath(import.meta.url)));
+const TARGET = "wasm32-unknown-unknown";
+
+/** The tool must match the library version in Cargo.lock exactly. */
+async function wasmBindgen(gpui: string): Promise<string> {
+  const lock = await readFile(join(gpui, "Cargo.lock"), "utf8");
+  const version = /name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(lock)?.[1];
+  if (!version) throw new Error("Cargo.lock has no wasm-bindgen.");
+  const root = join(gpui, "target", "web-tools");
+  const tool = join(root, "bin", "wasm-bindgen");
+  let installed = "";
+  try {
+    installed = execFileSync(tool, ["--version"], { encoding: "utf8" });
+  } catch {
+    // Not installed yet.
+  }
+  if (installed.trim().split(" ")[1] !== version) {
+    console.log(`[nerve] Installing wasm-bindgen ${version} (once)`);
+    await runCommand(
+      "cargo",
+      [
+        "install",
+        "wasm-bindgen-cli",
+        "--version",
+        version,
+        "--locked",
+        "--root",
+        root,
+      ],
+      { cwd: gpui, env: process.env },
+    );
+  }
+  return tool;
+}
+
+/**
+ * Returns the build's directory: `index.html`, and everything else in a
+ * directory named after its contents, so browsers can keep those files.
+ */
+export async function buildWeb(
+  profile: "release" | "web-dev",
+  env: NodeJS.ProcessEnv,
+): Promise<string> {
+  const options = { cwd: GPUI, env };
+  await runCommand("rustup", ["target", "add", TARGET], options);
+  await runCommand(
+    "cargo",
+    ["build", "-p", "nerve-web", "--target", TARGET, "--profile", profile],
+    options,
+  );
+  const out = join(GPUI, "target", "web", profile);
+  const generated = join(out, "generated");
+  const dist = join(out, "dist");
+  await rm(out, { recursive: true, force: true });
+  await mkdir(generated, { recursive: true });
+  await runCommand(
+    await wasmBindgen(GPUI),
+    [
+      "--target",
+      "web",
+      "--no-typescript",
+      "--out-dir",
+      generated,
+      join(GPUI, "target", TARGET, profile, "nerve_web.wasm"),
+    ],
+    options,
+  );
+
+  const page = join(GPUI, "crates", "nerve-web");
+  const files = new Map<string, Buffer>();
+  files.set("boot.js", await readFile(join(page, "boot.js")));
+  for (const name of (await readdir(generated)).sort()) {
+    files.set(name, await readFile(join(generated, name)));
+  }
+  const hash = createHash("sha256");
+  for (const [name, bytes] of files) hash.update(name).update(bytes);
+  const version = hash.digest("hex").slice(0, 16);
+  await mkdir(join(dist, version), { recursive: true });
+  for (const [name, bytes] of files) {
+    const path = join(dist, version, name);
+    if (profile === "release") {
+      await writeFile(`${path}.br`, await compress(bytes));
+    } else {
+      await writeFile(path, bytes);
+    }
+  }
+  const html = await readFile(join(page, "index.html"), "utf8");
+  if (!html.includes("./boot.js")) {
+    throw new Error("index.html does not load ./boot.js.");
+  }
+  await writeFile(
+    join(dist, "index.html"),
+    html.replace("./boot.js", `./${version}/boot.js`),
+  );
+  return dist;
+}
+
+function compress(bytes: Buffer): Promise<Buffer> {
+  return promisify(brotliCompress)(bytes, {
+    params: {
+      [constants.BROTLI_PARAM_QUALITY]: 11,
+      [constants.BROTLI_PARAM_LGWIN]: constants.BROTLI_MAX_WINDOW_BITS,
+      [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
+    },
+  });
+}
+
+/** `--npm`: the static builds `@nervekit/web` ships, for both architectures. */
+async function buildForNpm(env: NodeJS.ProcessEnv): Promise<void> {
+  await rm(webBinariesDirectory, { recursive: true, force: true });
+  await mkdir(webBinariesDirectory, { recursive: true });
+  for (const { rustTarget, artifact, binary } of webPlatformPackages) {
+    await runCommand("rustup", ["target", "add", rustTarget], {
+      cwd: GPUI,
+      env,
+    });
+    const variable = rustTarget.toUpperCase().replaceAll("-", "_");
+    await runCommand("cargo", [...BUILD_SERVE, "--target", rustTarget], {
+      cwd: GPUI,
+      // Rust brings its own linker and C library for these.
+      env: { ...env, [`CARGO_TARGET_${variable}_LINKER`]: "rust-lld" },
+    });
+    await copyFile(
+      join(GPUI, "target", rustTarget, "release", binary),
+      join(webBinariesDirectory, artifact),
+    );
+  }
+  console.log(`[nerve] Built the npm programs in ${webBinariesDirectory}`);
+}
+
+const BUILD_SERVE = ["build", "--locked", "--release", "-p", "nerve-web-serve"];
+
+await defineCli(import.meta.url, async (args) => {
+  try {
+    const dist = await buildWeb("release", process.env);
+    const env = { ...process.env, NERVE_WEB_DIST: dist };
+    if (args.includes("--npm")) return await buildForNpm(env);
+    await runCommand("cargo", BUILD_SERVE, { cwd: GPUI, env });
+    console.log(
+      `[nerve] Built ${join(GPUI, "target", "release", "nerve-web-serve")}`,
+    );
+  } catch (error) {
+    throw new CliError(`[nerve] ${(error as Error).message}`, {
+      cause: error,
+    });
+  }
+});

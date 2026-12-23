@@ -13,6 +13,7 @@ import {
 import {
   electronBundle,
   gpuiBundle,
+  webBundle,
   type DesktopBundle,
 } from "./bundle-desktop.ts";
 import {
@@ -20,11 +21,14 @@ import {
   gpuiAssetLicenses,
   gpuiTarballFilename,
   gpuiVersion,
-  type GpuiPlatformPackage,
+  type BinaryPlatformPackage,
 } from "./gpui-builds.ts";
+import { webPlatformPackages } from "./web-builds.ts";
+import { packTarballFilename } from "./release-artifacts.ts";
 import {
   checkBundleImports,
   smokeBundledDaemon,
+  smokeWebLauncher,
   smokeWorkerEntrypoints,
 } from "./bundle-smoke.ts";
 import { externalRuntimeDependencies } from "./npm-manifests.ts";
@@ -63,7 +67,7 @@ export async function verifyNpmTarballs(
     platformPackages.map((platformPackage) => platformPackage.name),
   );
   verifyContents(entries, expectedFilename);
-  verifyDesktopBin(tarball, expectedFilename);
+  verifyBin(tarball, expectedFilename);
 
   const platformTarballs = new Map<string, string>();
   for (const platformPackage of platformPackages) {
@@ -79,11 +83,12 @@ export async function verifyNpmTarballs(
     platformTarballs.set(platformPackage.name, platformTarball);
   }
   await isolatedInstallSmoke({
+    packageName: "desktop",
     tarball,
     version: rootVersion,
     runtimeVersion: rootVersion,
     platformTarballs,
-    platformPrefixes: ["native"],
+    hostPackages: [`@nervekit/native-${hostTriple()}`],
     externals: externalRuntimeDependencies,
     helpIncludes: ["npx @nervekit/desktop@latest", "--connect <url>"],
   });
@@ -91,6 +96,7 @@ export async function verifyNpmTarballs(
     `Verified ${publicPackage[0]}@${rootVersion}, ${platformPackages.length} native platform tarballs and isolated runtime resolution.`,
   );
   await verifyGpuiTarballs(packDirectory, rootVersion, platformTarballs);
+  await verifyWebTarballs(packDirectory, rootVersion, platformTarballs);
 }
 
 /**
@@ -114,22 +120,30 @@ async function verifyGpuiTarballs(
     gpuiPackages.map((gpuiPackage) => gpuiPackage.name),
   );
   verifyContents(tarEntries(tarball), filename, gpuiBundle);
-  verifyDesktopBin(tarball, filename);
+  verifyBin(tarball, filename);
 
   const platformTarballs = new Map(nativeTarballs);
   for (const gpuiPackage of gpuiPackages) {
     const gpuiFilename = gpuiTarballFilename(gpuiPackage, rootVersion);
     const gpuiTarball = join(packDirectory, gpuiFilename);
-    verifyGpuiPlatformTarball(gpuiTarball, gpuiPackage, version, gpuiFilename);
+    verifyBinaryPlatformTarball(
+      gpuiTarball,
+      gpuiPackage,
+      version,
+      gpuiFilename,
+    );
     platformTarballs.set(gpuiPackage.name, gpuiTarball);
   }
   await isolatedInstallSmoke(
     {
+      packageName: "desktop",
       tarball,
       version,
       runtimeVersion: rootVersion,
       platformTarballs,
-      platformPrefixes: ["native", "gpui"],
+      hostPackages: ["native", "gpui"].map(
+        (prefix) => `@nervekit/${prefix}-${hostTriple()}`,
+      ),
       externals: [],
       helpIncludes: ["npx @nervekit/desktop@next-gpui", "--attach"],
     },
@@ -152,6 +166,65 @@ async function verifyGpuiTarballs(
   );
   console.log(
     `Verified @nervekit/desktop@${version}, ${gpuiPackages.length} GPUI platform tarballs and isolated runtime resolution.`,
+  );
+}
+
+/** `@nervekit/web` and its platform packages; installed on Linux only. */
+async function verifyWebTarballs(
+  packDirectory: string,
+  version: string,
+  nativeTarballs: Map<string, string>,
+) {
+  const filename = packTarballFilename("@nervekit/web", version);
+  const tarball = join(packDirectory, filename);
+  const manifest = extractJson(tarball, "package/package.json");
+  if (manifest.name !== "@nervekit/web" || manifest.version !== version)
+    throw new Error(
+      `${filename}: expected @nervekit/web@${version}, found ${manifest.name}@${manifest.version}.`,
+    );
+  const platformTarballs = new Map(
+    [...nativeTarballs].filter(([name]) =>
+      name.startsWith("@nervekit/native-linux-"),
+    ),
+  );
+  for (const webPackage of webPlatformPackages) {
+    const webFilename = packTarballFilename(webPackage.name, version);
+    const webTarball = join(packDirectory, webFilename);
+    verifyBinaryPlatformTarball(webTarball, webPackage, version, webFilename);
+    platformTarballs.set(webPackage.name, webTarball);
+  }
+  const pinned = Object.entries(manifest.optionalDependencies ?? {});
+  if (
+    manifest.dependencies !== undefined ||
+    pinned.length !== platformTarballs.size ||
+    pinned.some(
+      ([name, range]) => range !== version || !platformTarballs.has(name),
+    )
+  )
+    throw new Error(
+      `${filename}: must pin exactly ${[...platformTarballs.keys()].join(", ")} at ${version}.`,
+    );
+  verifyContents(tarEntries(tarball), filename, webBundle);
+  verifyBin(tarball, filename);
+  if (process.platform === "linux")
+    await isolatedInstallSmoke(
+      {
+        packageName: "web",
+        tarball,
+        version,
+        runtimeVersion: version,
+        platformTarballs,
+        hostPackages: [
+          `@nervekit/native-${hostTriple()}`,
+          `@nervekit/web-linux-${process.arch}`,
+        ],
+        externals: [],
+        helpIncludes: ["npx @nervekit/web@latest", "--no-daemon", "pair"],
+      },
+      smokeWebLauncher,
+    );
+  console.log(
+    `Verified @nervekit/web@${version} and ${webPlatformPackages.length} platform tarballs.`,
   );
 }
 
@@ -203,9 +276,9 @@ export function verifyGpuiDesktopManifest(
     );
 }
 
-function verifyGpuiPlatformTarball(
+function verifyBinaryPlatformTarball(
   tarball: string,
-  gpuiPackage: GpuiPlatformPackage,
+  gpuiPackage: BinaryPlatformPackage,
   version: string,
   filename: string,
 ) {
@@ -391,13 +464,16 @@ export function verifyContents(
     }
     throw new Error(`${filename}: unexpected packed path ${entry}.`);
   }
-  if (!entries.some((entry) => entry.startsWith("package/dist/web/assets/")))
+  if (
+    bundle.outputFiles.includes("dist/web/index.html") &&
+    !entries.some((entry) => entry.startsWith("package/dist/web/assets/"))
+  )
     throw new Error(`${filename}: bundled workbench web assets are missing.`);
   if (!entries.some((entry) => entry.endsWith(".LEGAL.txt")))
     throw new Error(`${filename}: linked legal comments were not packed.`);
 }
 
-function verifyDesktopBin(tarball: string, filename: string) {
+function verifyBin(tarball: string, filename: string) {
   const source = capture("tar", ["-xOzf", tarball, "package/dist/bin.js"]);
   if (!source.startsWith("#!/usr/bin/env node"))
     throw new Error(`${filename}: desktop bin is missing its Node shebang.`);
@@ -415,6 +491,8 @@ function verifyDesktopBin(tarball: string, filename: string) {
 }
 
 interface InstallSmoke {
+  /** Name without the scope: `desktop` or `web`. */
+  packageName: string;
   tarball: string;
   /** Version the launcher reports (`<version>-gpui` for the GPUI build). */
   version: string;
@@ -422,15 +500,15 @@ interface InstallSmoke {
   runtimeVersion: string;
   /** Platform package name -> tarball, installed through `overrides`. */
   platformTarballs: Map<string, string>;
-  /** Platform package prefixes, e.g. `native`; exactly the host's of each installs. */
-  platformPrefixes: string[];
+  /** The only platform packages this machine should install. */
+  hostPackages: string[];
   externals: readonly string[];
   helpIncludes: string[];
 }
 
 async function isolatedInstallSmoke(
   smoke: InstallSmoke,
-  afterInstall?: (directory: string) => void,
+  afterInstall?: (directory: string) => void | Promise<void>,
 ) {
   const { tarball, version, platformTarballs } = smoke;
   const directory = await mkdtemp(join(os.tmpdir(), "nerve-npm-smoke-"));
@@ -456,9 +534,7 @@ async function isolatedInstallSmoke(
         existsSync(join(directory, "node_modules", ...name.split("/"))),
       )
       .sort();
-    const hostPackages = smoke.platformPrefixes
-      .map((prefix) => `@nervekit/${prefix}-${hostTriple()}`)
-      .sort();
+    const hostPackages = [...smoke.hostPackages].sort();
     if (JSON.stringify(installed) !== JSON.stringify(hostPackages))
       throw new Error(
         `expected only ${hostPackages.join(", ")} to be installed, found ${installed.join(", ") || "none"}.`,
@@ -468,7 +544,7 @@ async function isolatedInstallSmoke(
       await readdir(join(directory, "node_modules", "@nervekit"))
     ).sort();
     const expectedScoped = [
-      "desktop",
+      smoke.packageName,
       ...hostPackages.map((name) => name.slice("@nervekit/".length)),
     ].sort();
     if (JSON.stringify(scoped) !== JSON.stringify(expectedScoped))
@@ -476,28 +552,33 @@ async function isolatedInstallSmoke(
         `expected only ${expectedScoped.join(", ")} under node_modules/@nervekit, found ${scoped.join(", ")}.`,
       );
 
-    const desktopRoot = join(directory, "node_modules", "@nervekit", "desktop");
-    await checkBundleImports(desktopRoot, smoke.externals);
-    await smokeBundledDaemon(desktopRoot, smoke.runtimeVersion);
-    await smokeWorkerEntrypoints(desktopRoot);
+    const packageRoot = join(
+      directory,
+      "node_modules",
+      "@nervekit",
+      smoke.packageName,
+    );
+    await checkBundleImports(packageRoot, smoke.externals);
+    await smokeBundledDaemon(packageRoot, smoke.runtimeVersion);
+    await smokeWorkerEntrypoints(packageRoot);
 
-    const bin = join(desktopRoot, "dist", "bin.js");
+    const bin = join(packageRoot, "dist", "bin.js");
     const versionOutput = capture(
       process.execPath,
       [bin, "--version"],
       directory,
     ).trim();
-    if (versionOutput !== `@nervekit/desktop ${version}`)
+    if (versionOutput !== `@nervekit/${smoke.packageName} ${version}`)
       throw new Error(
-        `desktop --version returned ${JSON.stringify(versionOutput)}.`,
+        `${smoke.packageName} --version returned ${JSON.stringify(versionOutput)}.`,
       );
     const helpOutput = capture(process.execPath, [bin, "--help"], directory);
     if (
       !helpOutput.includes("Usage:") ||
       smoke.helpIncludes.some((text) => !helpOutput.includes(text))
     )
-      throw new Error(`${tarball}: desktop --help output is incomplete.`);
-    afterInstall?.(directory);
+      throw new Error(`${tarball}: --help output is incomplete.`);
+    await afterInstall?.(directory);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -3,11 +3,9 @@ import {
   pushSubscriptionSchema,
   pairingCodeCreateRequestSchema,
   pairRedeemRequestSchema,
-  passkeyLoginVerifyRequestSchema,
-  passkeyRegisterOptionsRequestSchema,
-  passkeyRegisterVerifyRequestSchema,
   renameDeviceRequestSchema,
   revokeAllDevicesRequestSchema,
+  type SocketTicket,
 } from "@nervekit/contracts/access";
 import { Hono, type Context } from "hono";
 import { ZodError } from "zod";
@@ -44,7 +42,7 @@ function requireSession(c: Context): Principal {
 
 function requireLocal(c: Context): void {
   const principal = requireSession(c);
-  if (principal.kind !== "local" || principal.legacyRemote) {
+  if (principal.kind !== "local") {
     throw new AccessError(
       403,
       "LOCAL_ONLY",
@@ -129,43 +127,6 @@ export function createAccessRoutes(access: AccessService): Hono {
       return grantResponse(c, await access.redeemPairing(input, meta(c)));
     }),
   );
-  app.post(
-    "/login/options",
-    handle(async (c) =>
-      c.json({ options: await access.loginOptions(meta(c)) }),
-    ),
-  );
-  app.post(
-    "/login/verify",
-    handle(async (c) => {
-      const input = passkeyLoginVerifyRequestSchema.parse(await body(c));
-      return grantResponse(c, await access.loginVerify(input, meta(c)));
-    }),
-  );
-  app.post(
-    "/passkeys/register/options",
-    handle(async (c) => {
-      const input = passkeyRegisterOptionsRequestSchema.parse(await body(c));
-      return c.json({
-        options: await access.registerOptions(input, principalOf(c), meta(c)),
-      });
-    }),
-  );
-  app.post(
-    "/passkeys/register/verify",
-    handle(async (c) => {
-      const input = passkeyRegisterVerifyRequestSchema.parse(await body(c));
-      const result = await access.registerVerify(
-        input,
-        principalOf(c),
-        meta(c),
-      );
-      if (result.issued?.cookie)
-        c.header("set-cookie", result.issued.cookie, { append: true });
-      return c.json({ passkey: result.passkey, grant: result.issued?.grant });
-    }),
-  );
-
   // ---- owner routes ------------------------------------------------------
   app.post(
     "/pairing-codes",
@@ -177,6 +138,13 @@ export function createAccessRoutes(access: AccessService): Hono {
       );
     }),
   );
+  app.post(
+    "/socket-tickets",
+    handle(async (c) => {
+      const ticket = access.issueSocketTicket(requireSession(c));
+      return c.json({ ticket } satisfies SocketTicket);
+    }),
+  );
   app.get(
     "/devices",
     handle(async (c) => {
@@ -185,7 +153,6 @@ export function createAccessRoutes(access: AccessService): Hono {
         devices: await access.listDevices(
           principal.kind === "device" ? principal.deviceId : undefined,
         ),
-        legacyBearerSeen: access.legacyBearerSeen,
       });
     }),
   );
@@ -228,21 +195,6 @@ export function createAccessRoutes(access: AccessService): Hono {
       }
       for (const cookie of clearSessionCookies())
         c.header("set-cookie", cookie, { append: true });
-      return c.json({ ok: true });
-    }),
-  );
-  app.get(
-    "/passkeys",
-    handle(async (c) => {
-      requireSession(c);
-      return c.json({ passkeys: await access.listPasskeys() });
-    }),
-  );
-  app.delete(
-    "/passkeys/:id",
-    handle(async (c) => {
-      requireSession(c);
-      await access.removePasskey(routeParam(c, "id"));
       return c.json({ ok: true });
     }),
   );
@@ -302,20 +254,6 @@ export function createAccessRoutes(access: AccessService): Hono {
     handle(async (c) => {
       requireLocal(c);
       return c.json({ rotatedAt: await access.rotateLocalToken(meta(c)) });
-    }),
-  );
-  app.post(
-    "/setup-code",
-    handle((c) => {
-      requireLocal(c);
-      return c.json(access.createSetupCode());
-    }),
-  );
-  app.post(
-    "/reset",
-    handle(async (c) => {
-      requireLocal(c);
-      return c.json(await access.resetOwner(meta(c)));
     }),
   );
 

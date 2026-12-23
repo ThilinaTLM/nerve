@@ -19,7 +19,7 @@ export interface StoragePaths {
   masterKeyPath: string;
   credentialsPath: string;
   localTokenPath: string;
-  /** Per-device credential hashes and owner passkeys (0600). */
+  /** Per-device credential hashes (0600). */
   devicesPath: string;
   /** Web Push VAPID key pair (0600). */
   vapidKeysPath: string;

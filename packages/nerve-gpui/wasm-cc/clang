@@ -1,0 +1,15 @@
+#!/bin/sh
+# clang for the browser build's C code (`.cargo/config.toml`): the tree-sitter
+# grammars. `include/` declares the C library functions they use; the
+# `tree-sitter` crate brings the implementations.
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+for arg do
+  shift
+  case $arg in
+    # tree-sitter-css 0.25.0 still compiles the C library itself, from files
+    # that are only an #error since tree-sitter 0.27.
+    */unsupported/tree-sitter-0.26/*.c) arg=$here/empty.c ;;
+  esac
+  set -- "$@" "$arg"
+done
+exec "${NERVE_WASM_CLANG:-clang}" "$@" -nostdlibinc -idirafter "$here/include"

@@ -1,6 +1,6 @@
 # Native text antialiasing (GPUI client)
 
-**Status:** Proposed · **Labels:** native, desktop-gpui, typography, settings
+**Status:** Proposed · **Labels:** native, nerve-gpui, typography, settings
 
 > Make the GPUI client's text antialiasing follow the operating system, with a client setting in Settings › Appearance to override it. Today the client always draws grayscale text at gamma 1.0. Nothing here changes the daemon, the protocol or the database.
 

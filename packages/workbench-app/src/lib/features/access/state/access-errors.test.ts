@@ -22,20 +22,16 @@ test("known codes map to guidance", () => {
     /expired/,
   );
   assert.match(
-    describeAccessError(
-      new ApiRequestError(409, "PASSKEY_LAST_REMAINING", "x"),
-    ),
-    /only passkey/,
+    describeAccessError(new ApiRequestError(404, "DEVICE_NOT_FOUND", "x")),
+    /no longer registered/,
   );
 });
 
-test("unknown codes fall back to the server message; cancelled prompts are friendly", () => {
+test("unknown codes fall back to the server message", () => {
   assert.equal(
     describeAccessError(new ApiRequestError(500, "WHAT", "server said")),
     "server said",
   );
-  const abort = Object.assign(new Error("x"), { name: "NotAllowedError" });
-  assert.match(describeAccessError(abort), /cancelled/);
 });
 
 test("retry-after formatting", () => {

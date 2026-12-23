@@ -1,8 +1,8 @@
 # Native search in files and go to file (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, search, native, desktop-gpui
+**Status:** Proposed · **Labels:** feature, search, native, nerve-gpui
 
-> The Search panel and a "Go to file" dialog in the GPUI client (`packages/desktop-gpui`), matching the web app. Both use searches the daemon already has. Nothing here changes the daemon or the database.
+> The Search panel and a "Go to file" dialog in the GPUI client (`packages/nerve-gpui`), matching the web app. Both use searches the daemon already has. Nothing here changes the daemon or the database.
 
 ## Problem
 

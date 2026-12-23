@@ -23,7 +23,6 @@ test("rejects opaque and cross-site browser traffic before cookie or injected be
       { "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" },
       { "sec-fetch-site": "cross-site", "sec-fetch-dest": "empty" },
       { "sec-fetch-site": "same-site", "sec-fetch-dest": "script" },
-      { origin: "https://untrusted.test" },
     ]) {
       assert.equal(
         (
@@ -34,6 +33,11 @@ test("rejects opaque and cross-site browser traffic before cookie or injected be
         403,
       );
     }
+    // Another page's request is judged by its own credential, and has none.
+    const other = await app.request("/api/test", {
+      headers: { ...credentials, origin: "https://untrusted.test" },
+    });
+    assert.notEqual(other.status, 200);
     for (const headers of [
       {},
       { "sec-fetch-site": "same-origin", origin: "http://localhost" },

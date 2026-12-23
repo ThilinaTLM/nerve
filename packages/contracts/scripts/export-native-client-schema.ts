@@ -1,7 +1,7 @@
 /**
  * Exports the contracts the native (GPUI) client uses as one JSON Schema
  * document, written to the path given as the first argument. The
- * `nerve-contracts` crate's build script (packages/desktop-gpui) runs it and
+ * `nerve-contracts` crate's build script (packages/nerve-gpui) runs it and
  * generates its Rust types from the output; nothing generated is checked in.
  *
  * Named schemas become `definitions`; operations map a method to the
@@ -48,13 +48,22 @@ import {
 import { trustStateSchema } from "../src/domains/core/trust-state.js";
 import { mcpTargetSchema } from "../src/domains/mcp/schemas.js";
 import { settingsSchema } from "../src/domains/settings/settings.js";
+import {
+  serverLifecycleDiscardableSchema,
+  serverLifecycleSchema,
+} from "../src/domains/status/lifecycle.js";
+import {
+  upgradeReportListSchema,
+  upgradeReportLossSchema,
+  upgradeReportSchema,
+  upgradeReportSetAsideSchema,
+} from "../src/domains/status/upgrade-report.js";
 import { settingsHealthSchema } from "../src/domains/settings/settings-health.js";
 import {
   accessAuditEventSchema,
   accessSessionSchema,
   listDevicesResponseSchema,
   pairingCodeSchema,
-  passkeySchema,
 } from "../src/domains/access/access.js";
 import { tunnelStatusSchema } from "../src/domains/access/tunnel.js";
 import { backgroundJobsChangedEventSchema } from "../src/domains/background-jobs/background-jobs.js";
@@ -212,6 +221,9 @@ const operations = [
   "launch.get",
   "launch.logs",
   // Files and Git Changes panels
+  "filesystem.locations.get",
+  "filesystem.directories.list",
+  "filesystem.directories.create",
   "filesystem.project.entries.list",
   "filesystem.project.entries.create",
   "filesystem.project.entries.move",
@@ -410,7 +422,6 @@ const named: Record<string, z.ZodType> = {
   TunnelStatus: tunnelStatusSchema,
   ListDevicesResponse: listDevicesResponseSchema,
   PairingCode: pairingCodeSchema,
-  Passkey: passkeySchema,
   AccessSession: accessSessionSchema,
   AccessAuditEvent: accessAuditEventSchema,
   ApplicationConfigurationSnapshot: applicationConfigurationSnapshotSchema,
@@ -476,6 +487,13 @@ const named: Record<string, z.ZodType> = {
   FilesystemFileSaveRequest: filesystemFileSaveRequestSchema,
   // `GET /api/client-config`'s `status` (the status bar's daemon popover)
   StatusResponse: statusResponseSchema,
+  // `GET /api/lifecycle` and `GET /api/storage/upgrade-reports`
+  ServerLifecycle: serverLifecycleSchema,
+  ServerLifecycleDiscardable: serverLifecycleDiscardableSchema,
+  UpgradeReport: upgradeReportSchema,
+  UpgradeReportList: upgradeReportListSchema,
+  UpgradeReportLoss: upgradeReportLossSchema,
+  UpgradeReportSetAside: upgradeReportSetAsideSchema,
   // Tool results: `StoredToolResult` is the envelope of a stored result
   // preview; the details decode per tool.
   StoredToolResult: storedToolResultSchema,

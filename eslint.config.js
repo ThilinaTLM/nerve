@@ -13,6 +13,8 @@ export default tseslint.config(
       "**/.vite/**",
       // Gitignored runtime data and generated captures are not source code.
       "data/**",
+      ".nerve/{scratch,tmp,worktrees}/**",
+      "packages/nerve-gpui/target/**",
       // Extension project templates are checked by `nerve-ext check` on a scaffold (SDK e2e).
       "packages/extension-sdk/templates/**",
       // Examples are built and run by the SDK tests (test/credential-examples.test.ts).
@@ -35,12 +37,13 @@ export default tseslint.config(
   {
     // Browser environment for app and component UI source trees.
     files: [
+      "packages/nerve-gpui/crates/nerve-web/**/*.js",
       "packages/workbench-app/src/**",
       "packages/ui-kit/src/**",
       "packages/website/src/**",
     ],
     languageOptions: {
-      globals: globals.browser,
+      globals: { ...globals.browser, GPUAdapter: "readonly" },
     },
   },
   {
@@ -49,6 +52,7 @@ export default tseslint.config(
     // flagged instead of silently merged.
     files: ["**/*.{js,mjs,cjs,ts,tsx,mts,cts}"],
     ignores: [
+      "packages/nerve-gpui/crates/nerve-web/**/*.js",
       "packages/workbench-app/src/**",
       "packages/ui-kit/src/**",
       "packages/website/src/**",

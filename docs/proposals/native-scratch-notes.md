@@ -1,8 +1,8 @@
 # Native scratch notes (GPUI client)
 
-**Status:** Proposed · **Labels:** feature, notes, native, desktop-gpui
+**Status:** Proposed · **Labels:** feature, notes, native, nerve-gpui
 
-> The Scratch Notes panel in the GPUI client (`packages/desktop-gpui`): the web app's per-project notes, with saving as you type and no silent loss when two clients edit one note. No daemon or database change.
+> The Scratch Notes panel in the GPUI client (`packages/nerve-gpui`): the web app's per-project notes, with saving as you type and no silent loss when two clients edit one note. No daemon or database change.
 
 ## Problem
 

@@ -25,9 +25,7 @@ let lostAt: number | undefined;
 const CREDENTIAL_GRACE_MS = 2000;
 
 function apply(session: AccessSession): void {
-  const screen = resolveAccessScreen(session, {
-    pendingPairCode: accessGate.pendingPairCode,
-  });
+  const screen = resolveAccessScreen(session);
   if (screen !== "app" && appWasShown) {
     lostAt ??= Date.now();
     if (Date.now() - lostAt < CREDENTIAL_GRACE_MS) {

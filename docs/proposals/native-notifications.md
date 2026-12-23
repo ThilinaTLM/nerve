@@ -1,16 +1,16 @@
 # Native notifications (GPUI client)
 
-**Status:** Built on Linux (macOS and Windows: notifications cannot post as shipped and there is no app-icon count, see [native-platforms.md](native-platforms.md)) · **Labels:** feature, notifications, native, desktop-gpui
+**Status:** Built on Linux (macOS and Windows: notifications cannot post as shipped and there is no app-icon count, see [native-platforms.md](native-platforms.md)) · **Labels:** feature, notifications, native, nerve-gpui
 
 > Tell the user when an agent needs them or finishes while they are not looking: system notifications, sounds, a count on the app icon, and profile updates in the bell. Ports the web's delivery policy. No daemon or database change.
 
 ## Problem
 
-The GPUI client (`packages/desktop-gpui`) shows waiting work only inside its window, in the bell and its island. With the window behind another one, an agent can wait for an approval for hours unnoticed.
+The GPUI client (`packages/nerve-gpui`) shows waiting work only inside its window, in the bell and its island. With the window behind another one, an agent can wait for an approval for hours unnoticed.
 
 ## Current state
 
-As before this work, unless noted. Built: delivery, system notifications, sounds, the Linux app-icon count and profile updates in the bell. Delivery lives in `packages/desktop-gpui/crates/nerve-app/src/attention/` (`policy`, `delivery`, `system`, `sounds`; `profiles` and `profile_diff` for the bell), with the review dialog in `views/profile_review.rs`; its models are owned by the `Hub`. A daemon drops a client's presence report with its connection, at the latest about 100 s after a suspended client goes silent (protocol heartbeat), as for the web.
+As before this work, unless noted. Built: delivery, system notifications, sounds, the Linux app-icon count and profile updates in the bell. Delivery lives in `packages/nerve-gpui/crates/nerve-app/src/attention/` (`policy`, `delivery`, `system`, `sounds`; `profiles` and `profile_diff` for the bell), with the review dialog in `views/profile_review.rs`; its models are owned by the `Hub`. A daemon drops a client's presence report with its connection, at the latest about 100 s after a suspended client goes silent (protocol heartbeat), as for the web.
 
 - **Policy, web** (`packages/workbench-app/src/lib/application/`), with tests to port:
   - `packages/contracts/src/domains/core/attention.ts`: which conversation changes deserve attention (input needed, finished, failed, interrupted), shared with the daemon.

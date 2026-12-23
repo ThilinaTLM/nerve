@@ -7,7 +7,6 @@ type Props = {
   open?: boolean;
   title: string;
   label: string;
-  submitLabel?: string;
   initialName: string;
   onSubmit: (name: string) => Promise<boolean>;
 };
@@ -16,7 +15,6 @@ let {
   open = $bindable(false),
   title,
   label,
-  submitLabel = "Save",
   initialName,
   onSubmit,
 }: Props = $props();
@@ -41,7 +39,7 @@ async function submit() {
 <FormDialog
   bind:open
   {title}
-  {submitLabel}
+  submitLabel="Save"
   {busy}
   submitDisabled={!name.trim()}
   onSubmit={submit}

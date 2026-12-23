@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { PairingCode } from "@nervekit/contracts/access";
+import type { PairingCode, PairingPurpose } from "@nervekit/contracts/access";
 import { FailureLimiter, type LimitDecision } from "./failure-limiter.js";
 
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32
@@ -7,20 +7,18 @@ const CODE_LENGTH = 8;
 const MAX_GUESSES_PER_CODE = 5;
 const WINDOW_MS = 10 * 60_000;
 
-export type PairingPurposeKind = PairingCode["purpose"];
-
 /** A fresh code before the access service attaches its links. */
 export type IssuedPairingCode = Omit<PairingCode, "links">;
 
 interface PendingCode {
-  purpose: PairingPurposeKind;
+  purpose: PairingPurpose;
   expiresAt: number;
   /** Failed redeems seen while this code was alive; it dies at five. */
   guesses: number;
 }
 
 export type RedeemResult =
-  | { ok: true; purpose: PairingPurposeKind }
+  | { ok: true; purpose: PairingPurpose }
   | { ok: false; reason: "invalid" }
   | { ok: false; reason: "rate_limited"; retryAfterSeconds: number };
 
@@ -38,7 +36,7 @@ export function formatPairingCode(code: string): string {
 }
 
 /**
- * One-time pairing and setup codes. Memory only: a daemon restart invalidates
+ * One-time pairing codes. Memory only: a daemon restart invalidates
  * every pending code. A code is single use, short lived, dies after five
  * failed redeems anywhere while it is alive, and redeems are throttled per IP
  * and globally with exponential backoff.
@@ -58,7 +56,7 @@ export class PairingCodes {
     });
   }
 
-  create(purpose: PairingPurposeKind, ttlSeconds: number): IssuedPairingCode {
+  create(purpose: PairingPurpose, ttlSeconds: number): IssuedPairingCode {
     this.#expire();
     let code: string;
     do {
@@ -72,26 +70,8 @@ export class PairingCodes {
     return { code: formatPairingCode(code), expiresAt, purpose };
   }
 
-  /** Non-consuming check for the first step of a two-step flow (passkey registration). */
-  peek(rawCode: string, ip: string, accepts: PairingPurposeKind): RedeemResult {
-    return this.#resolve(rawCode, ip, accepts, false);
-  }
-
-  /** Validate and consume. `accepts` restricts the purpose (setup vs. pairing). */
-  redeem(
-    rawCode: string,
-    ip: string,
-    accepts: PairingPurposeKind | "pairing",
-  ): RedeemResult {
-    return this.#resolve(rawCode, ip, accepts, true);
-  }
-
-  #resolve(
-    rawCode: string,
-    ip: string,
-    accepts: PairingPurposeKind | "pairing",
-    consume: boolean,
-  ): RedeemResult {
+  /** Validate and consume. */
+  redeem(rawCode: string, ip: string): RedeemResult {
     this.#expire();
     const decision: LimitDecision = this.#limiter.check(ip);
     if (!decision.allowed) {
@@ -103,23 +83,13 @@ export class PairingCodes {
     }
     const code = normalizePairingCode(rawCode);
     const pending = this.#codes.get(code);
-    const matches =
-      pending !== undefined &&
-      (accepts === "pairing"
-        ? pending.purpose !== "setup"
-        : pending.purpose === accepts);
-    if (!pending || !matches) {
+    if (!pending) {
       this.#fail(ip);
       return { ok: false, reason: "invalid" };
     }
-    if (consume) this.#codes.delete(code);
+    this.#codes.delete(code);
     this.#limiter.recordSuccess(ip);
     return { ok: true, purpose: pending.purpose };
-  }
-
-  /** Consume a previously peeked code. */
-  consume(rawCode: string): boolean {
-    return this.#codes.delete(normalizePairingCode(rawCode));
   }
 
   /** Throttle check without attempting a redeem. */
@@ -130,10 +100,6 @@ export class PairingCodes {
   get pending(): number {
     this.#expire();
     return this.#codes.size;
-  }
-
-  clear(): void {
-    this.#codes.clear();
   }
 
   #fail(ip: string): void {

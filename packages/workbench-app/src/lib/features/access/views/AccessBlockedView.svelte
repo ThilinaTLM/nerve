@@ -8,7 +8,7 @@ let { session, onRetry }: { session: AccessSession; onRetry: () => void } =
 
 const description = $derived(
   session.pairingBlockedReason === "plaintext_transport"
-    ? "This connection is not encrypted, so devices can't be paired or signed in over it. Open Nerve through its HTTPS address."
+    ? "This connection is not encrypted, so devices can't be paired over it. Open Nerve through its HTTPS address."
     : "This device can't sign in from here. Open Nerve on the computer that runs it, or use its secure address.",
 );
 </script>

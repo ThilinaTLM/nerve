@@ -19,8 +19,8 @@ export const gpuiBinariesDirectory = join(repoRoot, "release", "gpui-bins");
 
 /** License texts of assets compiled into the binary (fonts, icons). */
 export const gpuiAssetLicenses = [
-  "packages/desktop-gpui/assets/fonts/Outfit-LICENSE.txt",
-  "packages/desktop-gpui/assets/icons/LICENSE-lucide.txt",
+  "packages/nerve-gpui/assets/fonts/Outfit-LICENSE.txt",
+  "packages/nerve-gpui/assets/icons/LICENSE-lucide.txt",
 ];
 
 /** Version of every package on the GPUI track. */
@@ -28,8 +28,9 @@ export function gpuiVersion(version: string) {
   return `${version}-gpui`;
 }
 
-export interface GpuiPlatformPackage {
-  /** napi platform triple, e.g. `linux-x64-gnu`. */
+/** An npm package holding one Rust program for one platform. */
+export interface BinaryPlatformPackage {
+  /** Platform suffix of the name, e.g. `linux-x64-gnu`. */
   triple: string;
   /** Published npm name, e.g. `@nervekit/gpui-linux-x64-gnu`. */
   name: string;
@@ -47,7 +48,7 @@ function gpuiPlatformPackage(native: {
   os: string;
   cpu: string;
   libc?: string[];
-}): GpuiPlatformPackage {
+}): BinaryPlatformPackage {
   const exe = native.os === "win32" ? ".exe" : "";
   return {
     triple: native.triple,
@@ -68,37 +69,37 @@ export async function expectedGpuiPlatformPackages(rootDirectory = repoRoot) {
 }
 
 export function gpuiTarballFilename(
-  platformPackage: GpuiPlatformPackage,
+  platformPackage: BinaryPlatformPackage,
   version: string,
 ) {
   return `nervekit-gpui-${platformPackage.triple}-${gpuiVersion(version)}.tgz`;
 }
 
-/** Fails unless `directory` holds exactly the six GPUI builds. */
-export async function verifyGpuiBinaries(
-  directory = gpuiBinariesDirectory,
-  rootDirectory = repoRoot,
+/** Fails unless `directory` holds exactly the builds of `packages`. */
+export async function verifyBinaries(
+  directory: string,
+  packages: BinaryPlatformPackage[],
 ) {
-  const packages = await expectedGpuiPlatformPackages(rootDirectory);
   const expected = packages.map((entry) => entry.artifact).sort();
   const actual = (await readdir(directory).catch(() => [])).sort();
   if (JSON.stringify(actual) !== JSON.stringify(expected))
     throw new Error(
-      `GPUI build inventory in ${directory} must contain exactly:\n${expected.map((name) => `  ${name}`).join("\n")}\nFound:\n${actual.map((name) => `  ${name}`).join("\n") || "  (empty)"}`,
+      `Build inventory in ${directory} must contain exactly:\n${expected.map((name) => `  ${name}`).join("\n")}\nFound:\n${actual.map((name) => `  ${name}`).join("\n") || "  (empty)"}`,
     );
   return packages;
 }
 
-/** Manifest for one `@nervekit/gpui-<triple>` package. */
-export function gpuiPlatformManifest(
-  platformPackage: GpuiPlatformPackage,
+/** Manifest for one platform package, e.g. `@nervekit/gpui-<triple>`. */
+export function binaryPlatformManifest(
+  platformPackage: BinaryPlatformPackage,
   rootManifest: { author?: unknown; license?: unknown },
   version: string,
+  description: string,
 ) {
   return {
     name: platformPackage.name,
-    version: gpuiVersion(version),
-    description: `Nerve's experimental native (GPUI) desktop client for ${platformPackage.triple}.`,
+    version,
+    description,
     author: rootManifest.author,
     license: rootManifest.license,
     os: [platformPackage.os],
@@ -112,7 +113,7 @@ export function gpuiPlatformManifest(
     repository: {
       type: "git",
       url: "git+https://github.com/ThilinaTLM/nerve.git",
-      directory: "packages/desktop-gpui",
+      directory: "packages/nerve-gpui",
     },
     homepage: "https://github.com/ThilinaTLM/nerve#readme",
   };

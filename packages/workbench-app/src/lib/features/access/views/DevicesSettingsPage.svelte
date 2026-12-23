@@ -4,13 +4,10 @@ import {
   PageItem,
   PageList,
 } from "@nervekit/ui-kit/components/composites/page";
-import Fingerprint from "@lucide/svelte/icons/fingerprint";
 import NotebookPen from "@lucide/svelte/icons/notebook-pen";
-import Plus from "@lucide/svelte/icons/plus";
 import QrCodeIcon from "@lucide/svelte/icons/qr-code";
-import ShieldAlert from "@lucide/svelte/icons/shield-alert";
 import Trash2 from "@lucide/svelte/icons/trash-2";
-import type { DeviceView, Passkey } from "@nervekit/contracts/access";
+import type { DeviceView } from "@nervekit/contracts/access";
 import { Badge } from "@nervekit/ui-kit/components/ui/badge";
 import { Button } from "@nervekit/ui-kit/components/ui/button";
 import { Callout } from "@nervekit/ui-kit/components/composites/callout";
@@ -34,9 +31,6 @@ let renameOpen = $state(false);
 let revoking = $state<DeviceView | undefined>();
 let revokeOpen = $state(false);
 let revokeOthersOpen = $state(false);
-let removingPasskey = $state<Passkey | undefined>();
-let removePasskeyOpen = $state(false);
-let addPasskeyOpen = $state(false);
 
 onMount(() => {
   controller.start();
@@ -46,24 +40,11 @@ onMount(() => {
 const otherDevices = $derived(
   controller.devices.filter((device) => !device.current),
 );
-const passkeysEnabled = $derived(
-  Boolean(controller.session?.passkey.required || controller.passkeys.length),
-);
 const now = Date.now();
 </script>
 
 {#if controller.errorMessage}
   <Callout layout="block" tone="destructive" text={controller.errorMessage} />
-{/if}
-
-{#if controller.legacyBearerSeen}
-  <Callout
-    layout="block"
-    tone="warning"
-    icon={ShieldAlert}
-    title="A remote client used the daemon token"
-    text="Using the daemon token from another machine is deprecated and will stop working. Pair that client as a device instead, then rotate the local token."
-  />
 {/if}
 
 <SettingsSection
@@ -148,52 +129,6 @@ const now = Date.now();
   {/if}
 </SettingsSection>
 
-<SettingsSection
-  id="passkeys"
-  title="Passkeys"
-  description={passkeysEnabled
-    ? "Passkeys sign devices in when Nerve is reachable at its public URL."
-    : "Passkeys are used when Nerve has a public URL. You can enroll them ahead of time."}
-  surface={false}
->
-  {#snippet actions()}
-    <Button variant="outline" size="sm" onclick={() => (addPasskeyOpen = true)}>
-      <Plus /> Add passkey
-    </Button>
-  {/snippet}
-  {#if controller.passkeys.length === 0}
-    <PageEmptyState
-      variant="card"
-      icon={Fingerprint}
-      title="No passkeys"
-      description="Add a passkey to sign in without a pairing code."
-    />
-  {:else}
-    <PageList ariaLabel="Passkeys">
-      {#each controller.passkeys as passkey (passkey.id)}
-        <PageItem
-          title={passkey.name}
-          summary={passkey.lastUsedAt
-            ? `Last used ${formatLastSeen(passkey.lastUsedAt, now)}`
-            : `Added ${new Date(passkey.createdAt).toLocaleDateString()}`}
-        >
-          {#snippet actions()}
-            <IconAction
-              icon={Trash2}
-              tone="destructive"
-              label="Remove passkey"
-              onclick={() => {
-                removingPasskey = passkey;
-                removePasskeyOpen = true;
-              }}
-            />
-          {/snippet}
-        </PageItem>
-      {/each}
-    </PageList>
-  {/if}
-</SettingsSection>
-
 <PairDeviceDialog
   bind:open={pairOpen}
   secureTransport={controller.session?.secureTransport ?? false}
@@ -207,15 +142,6 @@ const now = Date.now();
   initialName={renaming?.name ?? ""}
   onSubmit={(name) =>
     renaming ? controller.rename(renaming.id, name) : Promise.resolve(false)}
-/>
-
-<RenameDeviceDialog
-  bind:open={addPasskeyOpen}
-  title="Add a passkey"
-  label="Passkey name"
-  submitLabel="Continue"
-  initialName="Passkey"
-  onSubmit={(name) => controller.addPasskey(name)}
 />
 
 <ConfirmDialog
@@ -234,14 +160,4 @@ const now = Date.now();
   description="Every device except this one is signed out immediately."
   confirmLabel="Revoke all others"
   onConfirm={() => void controller.revokeOthers()}
-/>
-
-<ConfirmDialog
-  bind:open={removePasskeyOpen}
-  destructive
-  title={`Remove ${removingPasskey?.name ?? "passkey"}?`}
-  description="You can no longer sign in with it. The last passkey can't be removed while a public URL is set."
-  confirmLabel="Remove"
-  onConfirm={() =>
-    removingPasskey && void controller.removePasskey(removingPasskey.id)}
 />

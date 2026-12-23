@@ -1,8 +1,8 @@
 # GPUI client in the browser
 
-**Status:** Proposed · **Labels:** feature, web, architecture, native, desktop-gpui
+**Status:** In progress (milestones 1 and 2 done, 3 being measured) · **Labels:** feature, web, architecture, native, nerve-gpui
 
-> Runs the GPUI client (`packages/desktop-gpui`) in a browser through WebAssembly, from the same views as the desktop app. The desktop app stays the primary target. The Svelte app stays until the GPUI web app can replace it. The daemon gains a static route; its protocol and database do not change.
+> Runs the GPUI client (`packages/nerve-gpui`) in a browser through WebAssembly, from the same views as the desktop app. The desktop app stays the primary target. The Svelte app stays until the GPUI web app can replace it. The daemon gains a static route; its protocol and database do not change.
 
 ## Problem
 
@@ -14,7 +14,7 @@ Nerve has two UIs: the GPUI desktop client and the Svelte app. Each feature is b
 - Download size does not decide whether the web app is built.
 - The Svelte app stays for now and may be removed once the GPUI web app is ready.
 - Mobile comes after the web app.
-- The code moves to `packages/gpui-app` after the first web version works, not before.
+- The code lives in `packages/nerve-gpui`, which builds the clients for Linux, macOS and Windows and `nerve-web-serve`.
 
 ## Current state
 
@@ -26,7 +26,9 @@ An experiment outside the repository built `nerve-ui` with the tree preview (`ne
 - Layout, bundled fonts, icons, theme, clicks, keyboard navigation and delayed loading. Chrome had no usable WebGPU adapter, so GPUI fell back to WebGL2.
 - Size: 19.6 MB, 5.9 MB gzipped, for `nerve-ui` and the preview, in a plain release build.
 
-**Not tested:** WebGPU, Firefox, Safari, touch, IME, clipboard, long sessions, frame times.
+**WebGPU, tested later:** on Linux with an NVIDIA GPU, Chrome 159 can lose the WebGPU device at the first frame, even on a small page without GPUI, and the canvas stays black. The page therefore uses WebGL2 on Linux, and elsewhere reloads into WebGL2 when WebGPU is lost. `?renderer=webgpu|webgl` overrides the choice.
+
+**Not tested:** Firefox, Safari, touch, IME, clipboard, long sessions, frame times.
 
 **Blocks the full app**
 
@@ -37,7 +39,7 @@ An experiment outside the repository built `nerve-ui` with the tree preview (`ne
 | `nerve-client/http.rs`                                  | Blocking `ureq` calls, made from background tasks in about 40 places in `nerve-app`.                                                                                    |
 | `nerve-client/discovery.rs`                             | The address and token come from files in the Nerve home.                                                                                                                |
 | `nerve-client/{daemon,supervisor}.rs`                   | Start and watch a daemon process. Desktop only by nature.                                                                                                               |
-| `code_syntax.rs`                                        | The tree-sitter grammars are C and need a libc for wasm (`stdlib.h` not found). Parsing also starts threads.                                                            |
+| `code_syntax.rs`                                        | The tree-sitter grammars are C, and browsers have no C library. Solved by a clang wrapper with the few headers they need (`wasm-cc/`). Parsing also started threads.    |
 | `media/`, `voice.rs`, `attention/sounds.rs`             | ffmpeg processes, `cpal`/`rodio`, threads, a loopback relay.                                                                                                            |
 | `pdf/hayro_engine.rs`                                   | Worker threads.                                                                                                                                                         |
 | `local_storage.rs`, `files/local.rs`, `files/import.rs` | The local file system.                                                                                                                                                  |
@@ -85,8 +87,8 @@ The binary keeps the name `nerve-gpui`, so packaging, the launcher and the `gpui
 | Service                     | Desktop                     | Web, first version                        |
 | --------------------------- | --------------------------- | ----------------------------------------- |
 | Client transport            | Tokio WebSocket, `ureq`     | Browser `WebSocket`, `fetch`              |
-| Local storage               | JSON file in the Nerve home | `localStorage`                            |
-| Syntax highlighting         | tree-sitter                 | None: plain text                          |
+| Local storage               | JSON file in the Nerve home | `localStorage`, shared by all tabs        |
+| Syntax highlighting         | tree-sitter                 | tree-sitter, in slices between frames     |
 | Audio, video, voice, sounds | As today                    | Unavailable                               |
 | PDF                         | `hayro` on threads          | Unavailable                               |
 | System notifications        | As today                    | Unavailable                               |
@@ -106,11 +108,13 @@ The binary keeps the name `nerve-gpui`, so packaging, the launcher and the `gpui
 
 ### Serving and sign-in
 
-- The daemon serves the build at `/gpui/`. The Svelte app stays at `/`.
-- Static responses need three changes: `application/wasm` for `.wasm`; `'wasm-unsafe-eval'` in the Content-Security-Policy, for `/gpui/` only; and hashed file names under `/gpui/` cached as immutable, as `/assets/` is. An unknown `/gpui/` path must not fall back to the Svelte `index.html`.
-- **The service worker** of the Svelte app answers every navigation it does not exclude with its own shell. `/gpui` must be added to the denylist in `workbench-app/src/sw.ts`, or anyone who has opened the Svelte app gets it at `/gpui/` too. This should ship before the route does, because installed workers update only when the user accepts.
-- **Compression:** serve precompressed files. Remote and tunnelled connections would otherwise download the full size.
-- **Sign-in is reused.** The session cookie is `HttpOnly`, `SameSite=Strict` and `Path=/`, and the access gate already accepts it for same-origin requests and WebSockets. A signed-out visitor to `/gpui/` is sent to the Svelte sign-in. Passkeys and pairing are not rebuilt.
+- **`nerve-web-serve`** is one Rust program with the browser build embedded. It only serves files and is not tied to a daemon.
+- **Connecting** is plain HTML on the page, shown before the client is downloaded. The user names a server and types a pairing code; `#server=…&pair=…` links fill in the form but never connect by themselves. The browser then talks to the server directly with a device credential of its own, kept in `localStorage` per server.
+- **On the daemon**, [access rules](../architecture/access.md) let such pages in from any address, but only with a paired device's own credential, never with cookies or the local token.
+- **Files:** everything but `index.html` is in a directory named after its contents and cached for good. Release builds are embedded Brotli-compressed only.
+- **`npx @nervekit/web`** (Linux only for now) starts `nerve-web-serve` and, unless the home has one, the server. `--no-daemon` serves only the page, and `pair` prints a code. The bundled server ships no web app.
+- **From other devices** both programs are reached through Tailscale: the server with its private access setting, the page with `nerve-web-serve --tailscale`. The launcher's `--tailscale` does both. Tailscale's certificates give both HTTPS, which the page needs for the clipboard, with nothing to install on the device. Other networks are not a goal. The daemon will not serve the web client; it keeps only its API and pages such as OAuth callbacks once Svelte is gone.
+- **Deferred:** pairing links and QR codes that open the page. The user types the server's address and a pairing code.
 
 ### Threads
 
@@ -118,7 +122,7 @@ The first version is single-threaded: GPUI's multithreaded web mode needs nightl
 
 ### Development
 
-`pnpm gpui:web --slot N` builds the wasm, serves it, and proxies `/api` and `/ws` to the slot's daemon with its token, as the Svelte dev server does. The `wasm-bindgen` tool must match the version in `Cargo.lock`, so the script checks it and prints the install command.
+`pnpm gpui:web --slot N` builds the wasm and serves it with `nerve-web-serve` for the slot's daemon. The `wasm-bindgen` tool must match the version in `Cargo.lock`, so the script installs that version under `target/`.
 
 CI gains a wasm `cargo check` from milestone 1, so shared code cannot drift back to desktop-only APIs.
 
@@ -129,9 +133,9 @@ Each milestone ends with a working desktop app and can be merged alone.
 1. **Portable client and UI.** Swap the clock types in `nerve-ui`; split transport from session logic; make HTTP async and update its callers; add the CI check for `nerve-ui` and `nerve-client`. The riskiest step for the desktop, because it touches every HTTP caller.
 2. **Split the app.** `nerve-app` becomes a library and `nerve-desktop` the binary. Add `Capabilities`, move platform code behind the services above, and extend the CI check to `nerve-app`. No visible change.
 3. **First web version.** `nerve-web`, the dev script, then list, read, stream and send. Measure (see Acceptance) and decide whether to go on.
-4. **Ship it as a preview.** The daemon route, headers, service worker exclusion, sign-in redirect, and the build in the release workflow.
-5. **Move to `packages/gpui-app`.** Path changes only, in one commit, with the workflow, scripts, skills and docs.
-6. **Fill in features**, each on its own: syntax highlighting, files and diffs, settings, PDF, audio and video, voice, notifications.
+4. **Ship it as a preview.** Access from other devices (see above) and `@nervekit/web` in the release workflow. Done, not released yet.
+5. **Rename the package** to `packages/nerve-gpui`. Done.
+6. **Fill in features**, each on its own: files and diffs, settings, PDF, audio and video, voice, notifications.
 
 ## Acceptance
 
@@ -150,12 +154,17 @@ Each milestone ends with a working desktop app and can be merged alone.
 
 ## Replacing the Svelte app
 
-Removing it needs its own decision. It should not be proposed before the GPUI web app has:
+Decided 2026-12-23: the Svelte app and the Electron app stay until the GPUI clients have no rough edges. New features go to GPUI only.
 
-- the features of the Svelte app that are still used, including sign-in, pairing and extension pages, which are HTML ([native-web-only-surfaces.md](native-web-only-surfaces.md));
-- a layout for phones, with touch and the on-screen keyboard;
-- Web Push and installation, or a decision to drop them;
-- an answer for accessibility. GPUI draws to a canvas: in the experiment the browser's accessibility tree held one canvas and one text box. Screen readers, find in page and browser translation do not work. Fixing this probably depends on GPUI.
+**Before Svelte is removed**
+
+- The desktop client run on real macOS and Windows machines.
+
+**Later:** a phone layout, Scratch Notes, push notifications, search in files, go to file, conversation history, application logs, compaction settings, and PDF, audio, video and dictation on the web.
+
+**Dropped:** extension UI and themes, Discover and the guided tour, HTML preview, the web app's offline mode, and passkeys. Nerve is meant for this machine, a trusted network or Tailscale, where pairing codes are enough.
+
+**Unsolved:** accessibility. GPUI draws to a canvas: in the experiment the browser's accessibility tree held one canvas and one text box. Screen readers, find in page and browser translation do not work. Fixing this probably depends on GPUI.
 
 ## Risks
 
@@ -166,5 +175,4 @@ Removing it needs its own decision. It should not be proposed before the GPUI we
 ## Open questions
 
 1. **How is highlighting done on the web?** Compile the C grammars against a small libc, load prebuilt grammar modules, or ask the daemon. **Recommendation:** try the C build first, in milestone 6; it keeps one highlighter.
-2. **Is the preview on for everyone or behind a setting?** **Recommendation:** serve `/gpui/` without a setting but do not link to it until milestone 3's findings are fixed.
-3. **Is the wasm build in the main npm package?** It adds several MB to every install. **Recommendation:** yes while it is small enough not to matter, decided with the size measured in milestone 3.
+2. **How is `nerve-web-serve` shipped?** **Recommendation:** in the platform packages beside `nerve-gpui`, decided with the size measured in milestone 3.

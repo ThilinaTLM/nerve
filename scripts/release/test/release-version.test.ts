@@ -17,7 +17,7 @@ async function createFixture() {
   const root = await mkdtemp(join(tmpdir(), "nerve-release-version-"));
   await mkdir(join(root, "packages", "alpha"), { recursive: true });
   await mkdir(join(root, "packages", "website"), { recursive: true });
-  // A Cargo-only package (like packages/desktop-gpui) has no package.json.
+  // A Cargo-only package (like packages/nerve-gpui) has no package.json.
   await mkdir(join(root, "packages", "cargo-only"), { recursive: true });
   await mkdir(join(root, "packages", "native", "native"), {
     recursive: true,

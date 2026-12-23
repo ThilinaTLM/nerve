@@ -324,8 +324,6 @@ export function composeServerRuntime(
       events.publishBestEffort("access.device_paired", { device }),
     deviceRevoked: (deviceId, reason) =>
       events.publishBestEffort("access.device_revoked", { deviceId, reason }),
-    passkeysChanged: (count) =>
-      events.publishBestEffort("access.passkeys_changed", { count }),
   };
   access.onLocalTokenRotated = (token) => {
     storage.localToken = token;

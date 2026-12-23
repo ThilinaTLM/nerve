@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nerve</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #1c1a17;
+      }
+      #status {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font:
+          14px system-ui,
+          sans-serif;
+        color: #a8a29a;
+        background: #1c1a17;
+      }
+      /* GPUI's own message when no graphics backend starts. */
+      body > p {
+        margin: 24px;
+        font:
+          14px system-ui,
+          sans-serif;
+        color: #a8a29a;
+      }
+      #connect {
+        box-sizing: border-box;
+        display: grid;
+        gap: 12px;
+        width: min(360px, 100%);
+        margin: 0 auto;
+        padding: 14vh 24px 24px;
+        font:
+          16px system-ui,
+          sans-serif;
+        color: #e7e2da;
+      }
+      #connect h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+      }
+      #connect p {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.5;
+        color: #a8a29a;
+      }
+      #connect input,
+      #connect button {
+        padding: 10px 12px;
+        font: inherit;
+        color: inherit;
+        background: #2a2620;
+        border: 1px solid #7a7063;
+        border-radius: 6px;
+      }
+      #connect button {
+        color: #1c1a17;
+        background: #e08a5f;
+        border-color: #e08a5f;
+      }
+      #connect :focus-visible {
+        outline: 2px solid #e7e2da;
+        outline-offset: 2px;
+      }
+      #problem {
+        color: #f0a08c;
+      }
+      #problem:empty {
+        display: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="status" role="status">Loading Nerve…</div>
+    <form id="connect" hidden>
+      <h1>Connect to Nerve</h1>
+      <label for="server">Nerve server</label>
+      <input
+        id="server"
+        name="server"
+        required
+        inputmode="url"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        list="servers"
+      />
+      <datalist id="servers"></datalist>
+      <label for="code">Pairing code</label>
+      <input
+        id="code"
+        name="code"
+        maxlength="32"
+        autocomplete="one-time-code"
+        autocapitalize="characters"
+        spellcheck="false"
+        placeholder="XXXX-XXXX"
+        aria-describedby="code-help problem"
+      />
+      <p id="code-help">
+        In Nerve on the server's computer, open Settings → Remote access and
+        choose Pair a device, or run
+        <code>npx @nervekit/web@latest pair</code> there. Leave this empty if
+        this browser is already paired.
+      </p>
+      <div id="problem" role="alert"></div>
+      <button>Connect</button>
+    </form>
+    <script type="module" src="./boot.js"></script>
+  </body>
+</html>

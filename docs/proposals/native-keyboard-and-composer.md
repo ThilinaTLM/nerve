@@ -1,8 +1,8 @@
 # Native keyboard shortcuts and composer gaps (GPUI client)
 
-**Status:** Steps 1–2 built, the rest proposed · **Labels:** feature, keyboard, composer, native, desktop-gpui
+**Status:** Steps 1–2 built, the rest proposed · **Labels:** feature, keyboard, composer, native, nerve-gpui
 
-> The keyboard shortcuts the GPUI client (`packages/desktop-gpui`) lacks, a compact composer toolbar, and text selection in tool cards, notices and folded tool calls. No daemon or database change.
+> The keyboard shortcuts the GPUI client (`packages/nerve-gpui`) lacks, a compact composer toolbar, and text selection in tool cards, notices and folded tool calls. No daemon or database change.
 
 ## Problem
 

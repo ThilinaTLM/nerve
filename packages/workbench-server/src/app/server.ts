@@ -1,6 +1,7 @@
 import { createId } from "@nervekit/contracts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { createApiAuthMiddleware } from "../adapters/http/auth-middleware.js";
+import { webClientCors } from "../adapters/http/web-client-cors.js";
 import { gateRequestFromContext } from "../adapters/http/gate-request.js";
 import { createAccessRoutes } from "../adapters/http/routes/access-routes.js";
 import type { AccessService } from "../domains/access/access-service.js";
@@ -55,10 +56,9 @@ export function hostGuard(
 }
 
 /**
- * Legacy `?token=` share links. A valid token is redeemed once, over TLS or
- * loopback only: it mints a revocable `legacy-token` device, sets its cookie
- * and redirects to the clean URL. Plaintext links get a "switch to HTTPS
- * pairing" page. Invalid tokens fall through to the app untouched.
+ * Legacy `?token=` links, on this machine only. A valid token mints a
+ * revocable `legacy-token` device, sets its cookie and redirects to the clean
+ * URL. From elsewhere, or with an invalid token, the app loads and asks to pair.
  */
 export async function legacyTokenRedirect(
   access: AccessService,
@@ -72,18 +72,7 @@ export async function legacyTokenRedirect(
     client: access.gate.resolveClient(request),
     userAgent: c.req.header("user-agent") ?? undefined,
   });
-  if (!result.ok) {
-    if (result.reason === "plaintext" || result.reason === "blocked") {
-      return new Response(legacyLinkHtml(result.reason), {
-        status: 403,
-        headers: {
-          "content-type": "text/html; charset=utf-8",
-          "referrer-policy": "no-referrer",
-        },
-      });
-    }
-    return undefined;
-  }
+  if (!result.ok) return undefined;
   url.searchParams.delete("token");
   const headers = new Headers({
     location: `${url.pathname}${url.search}` || "/",
@@ -91,14 +80,6 @@ export async function legacyTokenRedirect(
   });
   if (result.cookie) headers.append("set-cookie", result.cookie);
   return new Response(null, { status: 302, headers });
-}
-
-function legacyLinkHtml(reason: "plaintext" | "blocked"): string {
-  const message =
-    reason === "plaintext"
-      ? "This link carries a credential and cannot be used over an unencrypted connection. Ask the Nerve owner for a new pairing QR code and open it over HTTPS."
-      : "This server is not accepting sign-ins yet. Finish owner passkey setup on the host first.";
-  return `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Nerve</title></head><body><h1>Switch to HTTPS pairing</h1><p>${message}</p></body></html>`;
 }
 
 function mobileSetupPage(
@@ -257,6 +238,7 @@ export function createApp(
       }
     });
   }
+  app.use("/api/*", webClientCors);
   app.use("/api/*", createApiAuthMiddleware(state.access.gate));
   app.route("/api/access", createAccessRoutes(state.access));
   app.route("/", createLifecycleRoutes(lifecycle));
