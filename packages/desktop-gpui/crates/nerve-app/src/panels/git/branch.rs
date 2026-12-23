@@ -126,6 +126,12 @@ impl GitPanel {
             .update(cx, |s, cx| s.open_pull_request(&key, number, cx));
     }
 
+    /// Shows or hides the check runs of the branch's pull request.
+    pub(super) fn toggle_checks(&mut self, number: u64, cx: &mut Context<Self>) {
+        self.expanded_pr = (self.expanded_pr != Some(number)).then_some(number);
+        cx.notify();
+    }
+
     /// Declares what the PR model should watch: every GitHub repository's
     /// list while the panel is shown.
     pub(super) fn sync_interests(&mut self, cx: &mut Context<Self>) {
@@ -425,7 +431,11 @@ impl GitPanel {
             .children(self.picker.clone())
             .children(pr.map(|(key, pr)| {
                 let number = pr.number as u64;
-                let (open, toggle) = (cx.entity().downgrade(), cx.entity().downgrade());
+                let (open, toggle, menu) = (
+                    cx.entity().downgrade(),
+                    cx.entity().downgrade(),
+                    cx.entity().downgrade(),
+                );
                 let path = repo.relative_path.clone();
                 PrCard::new(format!("git-pr-{key}-{number}"), pr)
                     .checked_out(true)
@@ -435,9 +445,13 @@ impl GitPanel {
                         let _ = open.update(cx, |p, cx| p.open_pull_request(&path, number, cx));
                     })
                     .on_toggle_checks(move |_, cx| {
-                        let _ = toggle.update(cx, |p, cx| {
-                            p.expanded_pr = (p.expanded_pr != Some(number)).then_some(number);
-                            cx.notify();
+                        let _ = toggle.update(cx, |p, cx| p.toggle_checks(number, cx));
+                    })
+                    .on_menu(move |position, _, cx| {
+                        let _ = menu.update(cx, |p, cx| {
+                            let shown = p.expanded_pr == Some(number);
+                            p.pr_menu
+                                .update(cx, |m, cx| m.show(&key, number, shown, position, cx));
                         });
                     })
             }))

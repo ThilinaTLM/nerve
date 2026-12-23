@@ -15,25 +15,36 @@ pub enum Outcome {
 pub fn outcome(status: &str) -> Outcome {
     match status.to_lowercase().as_str() {
         "success" | "neutral" | "skipped" | "completed" => Outcome::Passed,
-        "failure" | "error" | "cancelled" | "timed_out" | "action_required" => Outcome::Failed,
+        "failure" | "error" | "cancelled" | "timed_out" | "action_required" | "startup_failure" => {
+            Outcome::Failed
+        }
         _ => Outcome::Pending,
     }
 }
 
-/// Whether any check is still running or queued. Independent of `status`,
-/// where a failure outranks pending.
-pub fn running(checks: &GithubChecksSummary) -> bool {
-    checks.pending > 0
+/// Checks that have not finished, as (running, queued): a queued one has no
+/// runner yet. Independent of `status`, where a failure outranks pending.
+pub fn unfinished(checks: &GithubChecksSummary) -> (u64, u64) {
+    let queued = checks
+        .runs
+        .iter()
+        .filter(|run| group(run) == Group::Queued)
+        .count() as u64;
+    (checks.pending.saturating_sub(queued), queued)
 }
 
-/// One-line count breakdown, e.g. "1 failing, 6 running, 5 passed".
+/// One-line count breakdown, e.g. "1 failing, 6 running, 2 queued, 5 passed".
 pub fn breakdown(checks: &GithubChecksSummary) -> String {
     let mut parts = Vec::new();
+    let (running, queued) = unfinished(checks);
     if checks.failed > 0 {
         parts.push(format!("{} failing", checks.failed));
     }
-    if checks.pending > 0 {
-        parts.push(format!("{} running", checks.pending));
+    if running > 0 {
+        parts.push(format!("{running} running"));
+    }
+    if queued > 0 {
+        parts.push(format!("{queued} queued"));
     }
     if checks.passed > 0 {
         parts.push(format!("{} passed", checks.passed));
@@ -86,6 +97,13 @@ pub fn group(run: &Run) -> Group {
         Outcome::Pending if state == "in_progress" => Group::Running,
         Outcome::Pending => Group::Queued,
     }
+}
+
+/// The runs with their bucket, in [`GROUP_ORDER`] (failing first).
+pub fn by_group(runs: &[Run]) -> Vec<(Group, &Run)> {
+    let mut runs: Vec<_> = runs.iter().map(|run| (group(run), run)).collect();
+    runs.sort_by_key(|(group, _)| group.index());
+    runs
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

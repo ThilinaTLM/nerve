@@ -52,6 +52,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::Dismiss;
 use crate::git::{GitEvent, GitRepo, GitWorkspace, read_files_status};
 use crate::git_ui::BranchPicker;
+use crate::git_ui::pr_menu::{PrMenu, PrMenuEvent};
 use crate::github::PrModel;
 use crate::github::watch::Interest;
 use crate::hub::{Hub, HubEvent};
@@ -157,6 +158,8 @@ pub struct GitPanel {
     menu: Option<(Vec<GitKey>, Point<Pixels>)>,
     /// A repository, worktree or all-repositories menu.
     repo_menu: Option<(Target, Point<Pixels>)>,
+    /// The branch's pull request card's menu.
+    pr_menu: Entity<PrMenu>,
     menu_focus: FocusHandle,
     // The repository list.
     layout: SectionsLayout,
@@ -220,6 +223,7 @@ impl GitPanel {
             let s = hub.read(cx);
             (s.git.clone(), s.prs.clone())
         };
+        let pr_menu = cx.new(|cx| PrMenu::new(hub.clone(), cx));
         let subscriptions = vec![
             cx.observe(&hub.read(cx).index.clone(), |this, _, cx| {
                 this.follow_project(cx)
@@ -255,6 +259,10 @@ impl GitPanel {
                 this.sync_picker(cx);
                 cx.notify();
             }),
+            cx.subscribe(&pr_menu, |this, _, event: &PrMenuEvent, cx| {
+                let PrMenuEvent::ToggleChecks { number, .. } = event;
+                this.toggle_checks(*number, cx);
+            }),
             cx.observe(&tree, |this, _, cx| this.sync_expansion(cx)),
             cx.subscribe(&tree, |this, _, event: &TreeEvent<GitKey>, cx| {
                 this.on_tree_event(event, cx)
@@ -289,6 +297,7 @@ impl GitPanel {
             busy: 0,
             menu: None,
             repo_menu: None,
+            pr_menu,
             menu_focus: cx.focus_handle(),
             layout: SectionsLayout::default(),
             search,
@@ -1297,6 +1306,7 @@ impl Render for GitPanel {
             .when(show_filter, |el| el.child(self.filter_bar(counts, cx)))
             .child(div().flex_1().min_h_0().child(self.body(window, cx)))
             .children(self.menu_overlay(cx))
+            .child(self.pr_menu.clone())
     }
 }
 
