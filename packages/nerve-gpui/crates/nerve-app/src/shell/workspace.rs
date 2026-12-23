@@ -15,6 +15,7 @@ use gpui::{
 use nerve_ui::components::{
     Confirm, ConfirmDialog, ContextMenu, MenuEntry, Picker, Tab as TabShell,
 };
+use nerve_ui::phone::is_phone;
 use nerve_ui::prelude::*;
 use nerve_ui::style::{
     DEFAULT_REM_SIZE, FONT_SANS, MAX_REM_SIZE, MIN_REM_SIZE, STATUS_BAR_HEIGHT, TAB_BAR_HEIGHT,
@@ -59,6 +60,7 @@ use crate::views::transcript::TranscriptView;
 mod alerts;
 mod keys;
 mod links;
+pub mod phone;
 mod tab_menu;
 
 /// A panel being dragged by its rail tab.
@@ -121,6 +123,8 @@ pub(super) enum MenuKind {
     Project(String),
     /// A centre tab in the strip.
     CentreTab(TabKey),
+    /// The phone layout's.
+    Phone(phone::PhoneMenu),
 }
 
 pub struct Workspace {
@@ -185,6 +189,7 @@ pub struct Workspace {
     status_bar: Entity<StatusBar>,
     title_bar: Entity<Region<Self>>,
     tab_strip: Entity<Region<Self>>,
+    phone: phone::Phone,
 }
 
 impl Workspace {
@@ -260,6 +265,7 @@ impl Workspace {
             .detach();
         cx.observe_in(&hub.read(cx).open.clone(), window, |this, _, window, cx| {
             this.sync_thread_views(window, cx);
+            this.phone_tabs_changed(cx);
             cx.notify();
         })
         .detach();
@@ -294,7 +300,10 @@ impl Workspace {
             cx.new(|cx| StatusBar::new(hub, workspace, cx))
         };
         let focus_handle = cx.focus_handle();
-        window.focus(&composer.focus_handle(cx), cx);
+        // On a phone the focus would open the keyboard.
+        if !is_phone(window) {
+            window.focus(&composer.focus_handle(cx), cx);
+        }
         // The status bar shows the docks and the active composer's model.
         let mut docks = None;
         cx.observe_self(move |this, cx| {
@@ -345,6 +354,7 @@ impl Workspace {
             status_bar,
             title_bar: Region::new("TitleBar", Self::title_bar, cx),
             tab_strip: Region::new("TabStrip", Self::tab_bar, cx),
+            phone: phone::Phone::default(),
         };
         this.watch_links(cx);
         this.watch_user(window, cx);
@@ -357,6 +367,7 @@ impl Workspace {
         if self.projects_open {
             self.refresh_project_sections(cx);
         }
+        self.phone_projects_changed(cx);
         cx.notify();
     }
 
@@ -843,8 +854,11 @@ impl Workspace {
     /// each open dock is shown.
     fn sync_panel_visibility(&mut self, cx: &mut Context<Self>) {
         let mut shown: Vec<&'static str> = Vec::new();
+        if self.phone.on {
+            shown.extend(self.phone.panel());
+        }
         for side in [DockSide::Left, DockSide::Right] {
-            if !self.dock_open(side) {
+            if self.phone.on || !self.dock_open(side) {
                 continue;
             }
             let active = self.layout.dock(side).active.clone();
@@ -1209,12 +1223,10 @@ impl Workspace {
 
     // ---------- centre ----------
 
-    fn tab_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let c = cx.theme().colors.clone();
+    /// The active project's tabs, ready to draw.
+    fn centre_tabs(&self, cx: &App) -> Vec<CentreTab> {
         let hub = self.hub.read(cx);
-        let active = hub.tabs(cx).active().cloned();
-        let tabs: Vec<CentreTab> = hub
-            .tabs(cx)
+        hub.tabs(cx)
             .items()
             .iter()
             .map(|tab| match tab {
@@ -1411,7 +1423,13 @@ impl Workspace {
                     }
                 }
             })
-            .collect();
+            .collect()
+    }
+
+    fn tab_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let c = cx.theme().colors.clone();
+        let active = self.hub.read(cx).tabs(cx).active().cloned();
+        let tabs = self.centre_tabs(cx);
         let accent = c.text.accent;
         let line = c.border.default;
         // Keep the active tab fully visible: scroll it in when it changes.
@@ -1703,8 +1721,8 @@ impl Workspace {
         window.focus(&self.composer.focus_handle(cx), cx);
     }
 
-    fn centre(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = cx.theme().colors.clone();
+    /// What the active tab shows, and whether the composer goes below it.
+    fn tab_content(&self, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, bool) {
         let hub = self.hub.read(cx);
         let connected = hub.is_connected(cx);
         let no_tabs = hub.tabs(cx).active().is_none();
@@ -1820,6 +1838,12 @@ impl Workspace {
             && !on_compare
             && !on_preview
             && !on_settings;
+        (content, show_composer)
+    }
+
+    fn centre(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let c = cx.theme().colors.clone();
+        let (content, show_composer) = self.tab_content(window, cx);
         v_flex().flex_1().min_w_0().h_full().child(
             v_flex()
                 .flex_1()
@@ -1924,6 +1948,7 @@ impl Workspace {
                 entries
             }
             MenuKind::CentreTab(key) => tab_menu::entries(self, &key, position, cx)?,
+            MenuKind::Phone(menu) => self.phone_entries(menu, cx)?,
             MenuKind::Project(project_id) => {
                 let hub = self.hub.read(cx);
                 let directory = hub.project(&project_id, cx)?.directory.clone();
@@ -2032,6 +2057,24 @@ pub fn request_quit(cx: &mut App) {
     });
 }
 
+/// Back, by `levels` of open sheets and phone pages ([`nerve_ui::phone::depth`]).
+#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+pub fn go_back(levels: usize, cx: &mut App) {
+    let Some(workspace) = cx.try_global::<QuitHook>().map(|h| h.0.clone()) else {
+        return;
+    };
+    let Some(window) = cx.windows().into_iter().next() else {
+        return;
+    };
+    let _ = window.update(cx, |_, window, cx| {
+        let sheets = nerve_ui::phone::sheets().min(levels);
+        nerve_ui::phone::close_sheets(sheets, window, cx);
+        if levels > sheets {
+            let _ = workspace.update(cx, |w, cx| w.phone_back(levels - sheets, window, cx));
+        }
+    });
+}
+
 /// Window width (rem) below which docks open as drawers: the web's compact
 /// tier (`max-width: 1023px`).
 const COMPACT_WIDTH_REM: f32 = 64.;
@@ -2079,6 +2122,7 @@ impl Focusable for Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
+        self.phone_layout(window, cx);
         let c = cx.theme().colors.clone();
         if !cx.has_active_drag() {
             self.dragging_panel = false;
@@ -2184,15 +2228,22 @@ impl Render for Workspace {
                 this.layout.save(cx);
                 cx.notify();
             }))
-            .child(cached_view(
-                self.title_bar.clone(),
-                StyleRefinement::default()
-                    .w_full()
-                    .h(TITLE_BAR_HEIGHT)
-                    .flex_none(),
-                window,
-            ));
-        let root = if startup {
+            .when(!self.phone.on, |root| {
+                root.child(cached_view(
+                    self.title_bar.clone(),
+                    StyleRefinement::default()
+                        .w_full()
+                        .h(TITLE_BAR_HEIGHT)
+                        .flex_none(),
+                    window,
+                ))
+            });
+        let root = if self.phone.on && !startup {
+            root.child(self.phone_page(window, cx))
+                .when(!health.is_ready(), |el| {
+                    el.child(backend_status(&self.hub, &health, Placement::Overlay, cx))
+                })
+        } else if startup {
             root.child(backend_status(&self.hub, &health, Placement::Startup, cx))
         } else {
             root.child(

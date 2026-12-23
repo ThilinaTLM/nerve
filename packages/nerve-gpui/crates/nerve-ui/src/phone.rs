@@ -34,6 +34,7 @@ thread_local! {
     static SHEETS: RefCell<Vec<(u64, Dismiss)>> = const { RefCell::new(Vec::new()) };
     static WATCHER: RefCell<Option<Watcher>> = const { RefCell::new(None) };
     static SETTLING: Cell<bool> = const { Cell::new(false) };
+    static PAGES: Cell<usize> = const { Cell::new(0) };
     static NEXT: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -79,8 +80,20 @@ pub fn close_sheets(count: usize, window: &mut Window, cx: &mut App) {
     }
 }
 
-/// Runs `watcher` whenever a sheet opens or closes.
-pub fn watch_sheets(watcher: impl Fn() + 'static) {
+/// How many pages lie below the one on screen.
+pub fn set_pages(pages: usize) {
+    if PAGES.replace(pages) != pages {
+        changed();
+    }
+}
+
+/// How often Back can be used: the pages, and the open sheets over them.
+pub fn depth() -> usize {
+    PAGES.get() + sheets()
+}
+
+/// Runs `watcher` whenever [`depth`] changed.
+pub fn watch_depth(watcher: impl Fn() + 'static) {
     WATCHER.set(Some(Rc::new(watcher)));
 }
 

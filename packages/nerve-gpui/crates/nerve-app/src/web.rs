@@ -1,15 +1,20 @@
 //! Running the app in a browser page (`nerve-web`), which has signed in to a
 //! Nerve server before it starts the app. GPUI adds the canvas to the page.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{App, WindowOptions};
 use gpui_platform_web::{WebBackendPreference, WebPlatform};
 use nerve_client::DaemonTarget;
 use nerve_ui::Assets;
+use nerve_ui::phone;
 use nerve_ui::platform::Platform;
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::{JsCast as _, JsValue};
 
 use crate::local_storage::LocalStorage;
+use crate::shell::workspace;
 use crate::start;
 
 /// Starts the app and returns; the browser's event loop runs it. The page
@@ -39,7 +44,75 @@ pub fn run(origin: String, webgpu: bool) {
             start::init(None, cx);
             let window = WindowOptions::default();
             start::open(DaemonTarget::Server(origin.into()), None, window, cx);
+            follow_history(cx);
         });
+}
+
+const SERVER_KEY: &str = "nerve.server";
+const CREDENTIAL_PREFIX: &str = "nerve.credential ";
+
+/// The servers this browser is paired with, sorted, and the one in use
+/// (`nerve-web/boot.js` keeps both).
+pub fn servers() -> (Vec<String>, Option<String>) {
+    let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+    let Some(storage) = storage else {
+        return Default::default();
+    };
+    let keys = (0..storage.length().unwrap_or(0)).filter_map(|ix| storage.key(ix).ok().flatten());
+    let mut servers: Vec<String> = keys
+        .filter_map(|key| key.strip_prefix(CREDENTIAL_PREFIX).map(str::to_string))
+        .collect();
+    servers.sort();
+    (servers, storage.get_item(SERVER_KEY).ok().flatten())
+}
+
+/// Loads the page again, connected to `origin`.
+pub fn switch_server(origin: &str, cx: &mut App) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = storage.set_item(SERVER_KEY, origin);
+    }
+    reload(cx);
+}
+
+/// Makes the browser's Back close sheets and pages. Its history holds one
+/// entry per page and sheet, each with its depth as its state.
+fn follow_history(cx: &mut App) {
+    let Some(history) = web_sys::window().and_then(|w| w.history().ok()) else {
+        return;
+    };
+    let entry = |depth: usize| JsValue::from_f64(depth as f64);
+    let _ = history.replace_state(&entry(0), "");
+    // The depth the browser is at.
+    let at = Rc::new(Cell::new(0));
+    let seen = at.clone();
+    phone::watch_depth(move || {
+        let depth = phone::depth();
+        for next in seen.get() + 1..=depth {
+            let _ = history.push_state(&entry(next), "");
+        }
+        if depth < seen.get() {
+            let _ = history.go_with_delta(depth as i32 - seen.get() as i32);
+        }
+        seen.set(depth);
+    });
+    let app = cx.to_async();
+    let on_back =
+        Closure::<dyn FnMut(web_sys::PopStateEvent)>::new(move |event: web_sys::PopStateEvent| {
+            let to = event.state().as_f64().unwrap_or(0.) as usize;
+            let depth = phone::depth();
+            // Also reported after `go_with_delta` above, when nothing is left
+            // to do.
+            at.set(to);
+            if to < depth {
+                app.update(|cx| workspace::go_back(depth - to, cx));
+            }
+        });
+    if let Some(window) = web_sys::window() {
+        let _ =
+            window.add_event_listener_with_callback("popstate", on_back.as_ref().unchecked_ref());
+    }
+    // It listens for as long as the page lives.
+    on_back.forget();
 }
 
 /// Leaves the app for the page's connection form.

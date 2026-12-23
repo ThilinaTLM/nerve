@@ -76,6 +76,12 @@ impl RenameForm {
     }
 }
 
+impl Focusable for RenameForm {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.focus_handle(cx)
+    }
+}
+
 impl Render for RenameForm {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();

@@ -492,125 +492,12 @@ impl ConversationsPanel {
 
     fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (conv, position) = self.menu.clone()?;
-        let hub = self.hub.clone();
-        let id = conv.id.clone();
-        let update = |patch: ConversationUpdateParamsPatch| {
-            let hub = hub.clone();
-            let id = id.clone();
-            move |_: &mut Window, cx: &mut App| {
-                hub.update(cx, |s, cx| {
-                    s.update_conversation(id.clone(), patch.clone(), cx)
-                });
-            }
-        };
-        let open = {
-            let hub = hub.clone();
-            let id = id.clone();
-            move |_: &mut Window, cx: &mut App| {
-                hub.update(cx, |s, cx| s.open_conversation(id.clone(), cx));
-            }
-        };
-        let pinned = conv.pinned_at.is_some();
-        let done = conv.completed_at.is_some();
         let panel = cx.entity().downgrade();
-        let rename = {
-            let conv = conv.clone();
-            move |window: &mut Window, cx: &mut App| {
-                let _ = panel.update(cx, |p, cx| p.start_rename(&conv, window, cx));
-            }
+        let renamed = conv.clone();
+        let rename = move |window: &mut Window, cx: &mut App| {
+            let _ = panel.update(cx, |p, cx| p.start_rename(&renamed, window, cx));
         };
-        let delete = {
-            let hub = hub.clone();
-            let id = id.clone();
-            let title = model::plain_title(&conv.title);
-            move |window: &mut Window, cx: &mut App| {
-                let hub = hub.clone();
-                let id = id.clone();
-                ConfirmDialog::open(
-                    Confirm {
-                        title: "Delete conversation?".into(),
-                        description: Some(format!("This permanently removes “{title}”.").into()),
-                        confirm_label: "Delete".into(),
-                        destructive: true,
-                    },
-                    move |_, cx| hub.update(cx, |s, cx| s.delete_conversation(id.clone(), cx)),
-                    window,
-                    cx,
-                );
-            }
-        };
-        let mut entries = vec![
-            MenuEntry::item("Open", open).icon(IconName::MessageSquareText),
-            MenuEntry::item("New chat", |window, cx| {
-                window.dispatch_action(Box::new(NewConversation), cx)
-            })
-            .icon(IconName::MessageSquarePlus),
-            MenuEntry::Separator,
-            MenuEntry::item("Rename", rename).icon(IconName::NotebookPen),
-            MenuEntry::item(
-                if pinned { "Unpin" } else { "Pin" },
-                update(ConversationUpdateParamsPatch {
-                    pinned: Some(!pinned),
-                    ..Default::default()
-                }),
-            )
-            .icon(if pinned {
-                IconName::PinOff
-            } else {
-                IconName::Pin
-            }),
-            MenuEntry::item(
-                if done { "Reopen" } else { "Mark done" },
-                update(ConversationUpdateParamsPatch {
-                    completed: Some(!done),
-                    ..Default::default()
-                }),
-            )
-            .icon(if done {
-                IconName::RotateCcw
-            } else {
-                IconName::CircleCheck
-            }),
-        ];
-        if matches!(Indicator::of(&conv), Indicator::Error | Indicator::Aborted) {
-            entries.push(
-                MenuEntry::item(
-                    "Clear status",
-                    update(ConversationUpdateParamsPatch {
-                        clear_status: Some(true),
-                        ..Default::default()
-                    }),
-                )
-                .icon(IconName::CircleOff),
-            );
-        }
-        let links: Vec<_> = conv
-            .references
-            .iter()
-            .filter_map(|r| Some((model::reference_description(r), model::reference_url(r)?)))
-            .collect();
-        if !links.is_empty() {
-            entries.push(MenuEntry::Header("Open on GitHub".into()));
-            for (label, url) in links {
-                let url = url.to_string();
-                entries.push(
-                    MenuEntry::item(label, move |_, cx| cx.open_url(&url))
-                        .icon(IconName::ExternalLink),
-                );
-            }
-        }
-        entries.push(MenuEntry::Separator);
-        entries.push(
-            MenuEntry::item("Copy ID", move |_, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(id.clone()))
-            })
-            .icon(IconName::Copy),
-        );
-        entries.push(
-            MenuEntry::item("Delete", delete)
-                .icon(IconName::Trash2)
-                .destructive(),
-        );
+        let entries = conversation_entries(&self.hub, &conv, rename);
         let this = cx.entity().downgrade();
         Some(
             deferred(
@@ -639,6 +526,126 @@ impl ConversationsPanel {
             .into_any_element(),
         )
     }
+}
+
+/// The menu of a conversation, in this panel and in the phone layout.
+pub fn conversation_entries(
+    hub: &Entity<Hub>,
+    conv: &ConversationSummary,
+    rename: impl Fn(&mut Window, &mut App) + 'static,
+) -> Vec<MenuEntry> {
+    let hub = hub.clone();
+    let id = conv.id.clone();
+    let update = |patch: ConversationUpdateParamsPatch| {
+        let hub = hub.clone();
+        let id = id.clone();
+        move |_: &mut Window, cx: &mut App| {
+            hub.update(cx, |s, cx| {
+                s.update_conversation(id.clone(), patch.clone(), cx)
+            });
+        }
+    };
+    let open = {
+        let hub = hub.clone();
+        let id = id.clone();
+        move |_: &mut Window, cx: &mut App| {
+            hub.update(cx, |s, cx| s.open_conversation(id.clone(), cx));
+        }
+    };
+    let pinned = conv.pinned_at.is_some();
+    let done = conv.completed_at.is_some();
+    let delete = {
+        let hub = hub.clone();
+        let id = id.clone();
+        let title = model::plain_title(&conv.title);
+        move |window: &mut Window, cx: &mut App| {
+            let hub = hub.clone();
+            let id = id.clone();
+            ConfirmDialog::open(
+                Confirm {
+                    title: "Delete conversation?".into(),
+                    description: Some(format!("This permanently removes “{title}”.").into()),
+                    confirm_label: "Delete".into(),
+                    destructive: true,
+                },
+                move |_, cx| hub.update(cx, |s, cx| s.delete_conversation(id.clone(), cx)),
+                window,
+                cx,
+            );
+        }
+    };
+    let mut entries = vec![
+        MenuEntry::item("Open", open).icon(IconName::MessageSquareText),
+        MenuEntry::item("New chat", |window, cx| {
+            window.dispatch_action(Box::new(NewConversation), cx)
+        })
+        .icon(IconName::MessageSquarePlus),
+        MenuEntry::Separator,
+        MenuEntry::item("Rename", rename).icon(IconName::NotebookPen),
+        MenuEntry::item(
+            if pinned { "Unpin" } else { "Pin" },
+            update(ConversationUpdateParamsPatch {
+                pinned: Some(!pinned),
+                ..Default::default()
+            }),
+        )
+        .icon(if pinned {
+            IconName::PinOff
+        } else {
+            IconName::Pin
+        }),
+        MenuEntry::item(
+            if done { "Reopen" } else { "Mark done" },
+            update(ConversationUpdateParamsPatch {
+                completed: Some(!done),
+                ..Default::default()
+            }),
+        )
+        .icon(if done {
+            IconName::RotateCcw
+        } else {
+            IconName::CircleCheck
+        }),
+    ];
+    if matches!(Indicator::of(conv), Indicator::Error | Indicator::Aborted) {
+        entries.push(
+            MenuEntry::item(
+                "Clear status",
+                update(ConversationUpdateParamsPatch {
+                    clear_status: Some(true),
+                    ..Default::default()
+                }),
+            )
+            .icon(IconName::CircleOff),
+        );
+    }
+    let links: Vec<_> = conv
+        .references
+        .iter()
+        .filter_map(|r| Some((model::reference_description(r), model::reference_url(r)?)))
+        .collect();
+    if !links.is_empty() {
+        entries.push(MenuEntry::Header("Open on GitHub".into()));
+        for (label, url) in links {
+            let url = url.to_string();
+            entries.push(
+                MenuEntry::item(label, move |_, cx| cx.open_url(&url)).icon(IconName::ExternalLink),
+            );
+        }
+    }
+    entries.push(MenuEntry::Separator);
+    entries.push(
+        MenuEntry::item("Copy ID", move |_, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(id.clone()))
+        })
+        .icon(IconName::Copy),
+    );
+    entries.push(
+        MenuEntry::item("Delete", delete)
+            .icon(IconName::Trash2)
+            .destructive(),
+    );
+    entries
 }
 
 impl Panel for ConversationsPanel {

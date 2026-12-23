@@ -134,6 +134,7 @@ icons! {
     LayoutGrid => "layout-grid",
     ListTodo => "list-todo",
     LayoutPanelLeft => "layout-panel-left",
+    Inbox => "inbox",
     Layers => "layers",
     Lightbulb => "lightbulb",
     Link => "link",

@@ -237,7 +237,7 @@ impl Workspace {
 
     /// Asks for a folder on the daemon's machine and opens it: with the
     /// system's dialog when that is this one.
-    pub(super) fn prompt_open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn prompt_open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_projects(window, cx);
         if !daemon_is_local() {
             FolderDialog::open(self.hub.clone(), window, cx);

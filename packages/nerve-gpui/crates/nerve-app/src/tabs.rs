@@ -651,6 +651,9 @@ pub struct Tabs {
     sessions: HashMap<String, Session>,
     /// The project whose session is shown; empty before one is selected.
     current: String,
+    /// Grows whenever a tab is opened or activated, but not when another
+    /// project's tabs are shown or saved tabs come back.
+    opened: u64,
 }
 
 impl Tabs {
@@ -660,6 +663,16 @@ impl Tabs {
 
     fn session_mut(&mut self) -> &mut Session {
         self.sessions.entry(self.current.clone()).or_default()
+    }
+
+    fn opening(&mut self) -> &mut Session {
+        self.opened += 1;
+        self.session_mut()
+    }
+
+    /// Changes whenever a tab was opened or activated.
+    pub fn opened(&self) -> u64 {
+        self.opened
     }
 
     /// Shows `project_id`'s session (an empty one when it has no tabs).
@@ -754,7 +767,7 @@ impl Tabs {
     /// Opens a diagram in the current project (unless already open) and
     /// activates it.
     pub fn open_diagram(&mut self, diagram: DiagramTab) {
-        self.session_mut().open_diagram(diagram);
+        self.opening().open_diagram(diagram);
     }
 
     /// The active tab's diagram, if it is one.
@@ -772,7 +785,7 @@ impl Tabs {
     /// Opens a file in the current project (unless already open) and
     /// activates it.
     pub fn open_file(&mut self, file: FileTab) {
-        self.session_mut().open_file(file);
+        self.opening().open_file(file);
     }
 
     /// Keeps a preview file tab open; `false` when it was not a preview.
@@ -811,7 +824,7 @@ impl Tabs {
         let project_id = (!self.current.is_empty()).then(|| self.current.clone());
         let key = TabKey::Settings(SettingsTab::id_for(project_id.as_deref()));
         if self.position(&key).is_none() {
-            self.session_mut().items.push(Tab::Settings(SettingsTab {
+            self.opening().items.push(Tab::Settings(SettingsTab {
                 project_id,
                 page: crate::settings::pages::DEFAULT_PAGE.to_string(),
                 ..Default::default()
@@ -889,13 +902,13 @@ impl Tabs {
     /// Opens a launch entry's output in the current project (unless already
     /// open) and activates it, showing `run_id` when given.
     pub fn open_launch_output(&mut self, id: &str, run_id: Option<String>) {
-        self.session_mut().open_launch_output(id, run_id);
+        self.opening().open_launch_output(id, run_id);
     }
 
     /// Opens a background command's output in the current project (unless
     /// already open) and activates it.
     pub fn open_command(&mut self, tab: CommandTab) {
-        self.session_mut().open_command(tab);
+        self.opening().open_command(tab);
     }
 
     /// The command tab of `id`, in any project.
@@ -919,13 +932,13 @@ impl Tabs {
     /// Opens a file's comparison in the current project (unless already
     /// open) and activates it.
     pub fn open_compare(&mut self, compare: CompareTab) {
-        self.session_mut().open_compare(compare);
+        self.opening().open_compare(compare);
     }
 
     /// Opens a next-request preview in the current project, replacing the
     /// snapshot of an open preview for the same source, and activates it.
     pub fn open_request_preview(&mut self, tab: RequestPreviewTab) {
-        self.session_mut().open_request_preview(tab);
+        self.opening().open_request_preview(tab);
     }
 
     /// The active tab's request preview, if it is one.
@@ -959,7 +972,7 @@ impl Tabs {
     /// Opens a file's diff in the current project (unless already open) and
     /// activates it.
     pub fn open_git_diff(&mut self, diff: GitDiffTab) {
-        self.session_mut().open_git_diff(diff);
+        self.opening().open_git_diff(diff);
     }
 
     /// The launch tab of entry `id`, in any project.
@@ -983,7 +996,7 @@ impl Tabs {
     /// Opens a pull request in the current project (unless already open)
     /// and activates it.
     pub fn open_pull_request(&mut self, pr: PullRequestTab) {
-        self.session_mut().open_pull_request(pr);
+        self.opening().open_pull_request(pr);
     }
 
     /// The pull requests open in the current project: (repo, number).
@@ -1035,12 +1048,13 @@ impl Tabs {
     /// Opens a conversation in the current project (appended unless already
     /// open) and activates it.
     pub fn open_conversation(&mut self, id: &str) {
-        self.session_mut().open_conversation(id);
+        self.opening().open_conversation(id);
     }
 
     /// Appends a draft to its project's session. It becomes active when that
     /// is the current project.
     pub fn open_draft(&mut self, draft: DraftTab) {
+        self.opened += 1;
         let project = draft.project_id.clone();
         let key = TabKey::Draft(draft.id.clone());
         let session = self.sessions.entry(project.clone()).or_default();
@@ -1056,7 +1070,7 @@ impl Tabs {
     pub fn activate(&mut self, key: &TabKey) -> bool {
         let open = self.position(key).is_some();
         if open {
-            self.session_mut().activate(key.clone());
+            self.opening().activate(key.clone());
         }
         open
     }

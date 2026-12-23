@@ -15,7 +15,7 @@ use super::view::{SettingsView, SettingsViewEvent};
 use crate::local_storage::LocalStorage;
 
 /// Family order (Nerve, Melange, Graphite, Indigo), as the web lists them.
-fn theme_card_text(theme: ThemeId) -> (&'static str, &'static str, IconName) {
+pub(crate) fn theme_card_text(theme: ThemeId) -> (&'static str, &'static str, IconName) {
     match theme {
         ThemeId::NerveLight => (
             "Nerve Light",

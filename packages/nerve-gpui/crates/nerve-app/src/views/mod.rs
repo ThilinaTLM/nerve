@@ -5,6 +5,7 @@ pub mod log_view;
 pub mod model_picker;
 pub mod notification_entry;
 pub mod notifications;
+pub mod phone;
 pub mod profile_review;
 pub mod prompt_editor;
 pub mod pull_request;
