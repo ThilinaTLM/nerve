@@ -2,23 +2,23 @@
 //! presentation (`presentation/`, wp4-data) decides what a call shows; this
 //! module renders it with the card shell (`card.rs`), the body sections
 //! (`sections.rs`: output blocks, diffs, match/path/entry lists, key-values,
-//! images), executing skeletons and the "See Details" dialog.
+//! images), executing skeletons and "See Details", which opens the call in
+//! a tab (`views/tool_call`).
 //!
 //! The registry is the presentation's typed `ToolView`, resolved by tool name
 //! with `Generic` as the fallback; every view renders through the same
 //! `Section` vocabulary, so per-tool differences live in the presentation
 //! and in the section renderers (grep rows, ls entries, diffs, ...).
 
-mod ansi;
+pub(crate) mod ansi;
 mod approval;
 mod artifacts;
 mod ask_user;
 mod card;
-mod details;
 mod extension;
-mod image;
+pub(crate) mod image;
 pub(super) mod interactive;
-mod output;
+pub(crate) mod output;
 mod plan;
 pub mod presentation;
 mod python;
@@ -37,6 +37,8 @@ use gpui::{
     Window,
 };
 use nerve_ui::motion::Presence;
+
+use crate::views::tool_call::{self, ToolCallSource};
 use nerve_ui::prelude::*;
 
 pub use ansi::{find_urls, visible_text};
@@ -398,24 +400,20 @@ fn render_card(
         view,
         cx,
     );
-    if pres.can_view_details {
-        let row = row.clone();
-        let pres = pres.clone();
-        let conversation_id = ctx.conversation_id.to_string();
-        let cwd = ctx.cwd.clone();
+    if pres.can_view_details
+        && let Some(id) = row.record_id.clone()
+    {
+        let source = ToolCallSource {
+            id,
+            conversation_id: ctx.conversation_id.to_string(),
+            cwd: ctx.cwd.clone(),
+            row: Rc::new(row.clone()),
+            pres: pres.clone(),
+        };
         card = card.action(CardAction::new(
             presentation::chips::VIEW_TOOL_DETAILS_LABEL,
             format!("View {} details", pres.name),
-            move |window, cx| {
-                details::ToolDetails::open(
-                    conversation_id.clone(),
-                    cwd.clone(),
-                    row.clone(),
-                    pres.clone(),
-                    window,
-                    cx,
-                )
-            },
+            move |window, cx| tool_call::open(source.clone(), window, cx),
         ));
     }
 

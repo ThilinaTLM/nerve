@@ -283,7 +283,7 @@ impl LogView {
 /// link, when the pointer is on a painted line; otherwise the background.
 pub(super) fn target_at(view: &LogView, position: Point<Pixels>, cx: &App) -> Target {
     let host = &view.select.host;
-    if host.near_text(position, super::select::PRESS_SLOP)
+    if host.near_text(position, crate::views::row_select::PRESS_SLOP)
         && let Some(hit) = host.hit(position)
         && let super::Row::Line(ix) = view.row_map(cx).at(hit.pos.row)
         && let Some(line) = view.logs.read(cx).state().line(ix)

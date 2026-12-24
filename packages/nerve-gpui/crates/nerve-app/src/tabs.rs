@@ -239,6 +239,20 @@ impl RequestPreviewTab {
     }
 }
 
+/// One tool call's input and output. Not kept over a restart: the tab shows
+/// what the transcript knows of the call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolCallTab {
+    /// The daemon's tool call id.
+    pub id: String,
+    /// The tool's name.
+    pub title: String,
+    /// What it worked on, for the tooltip.
+    pub detail: String,
+    /// The next call opened takes this tab's place, see [`FileTab::preview`].
+    pub preview: bool,
+}
+
 /// A centre tab. A kind of tab with its own output view (a background
 /// command's) joins here as one more
 /// variant, with its [`TabKey`] and [`SavedTab`] twins; the strip
@@ -256,6 +270,7 @@ pub enum Tab {
     File(FileTab),
     Compare(CompareTab),
     RequestPreview(RequestPreviewTab),
+    ToolCall(ToolCallTab),
     Settings(SettingsTab),
 }
 
@@ -279,6 +294,8 @@ pub enum TabKey {
     Compare(String),
     /// See [`RequestPreviewTab::id`].
     RequestPreview(String),
+    /// A tool call id.
+    ToolCall(String),
     /// See [`SettingsTab::id`].
     Settings(String),
 }
@@ -297,6 +314,7 @@ impl TabKey {
             | TabKey::File(id)
             | TabKey::Compare(id)
             | TabKey::RequestPreview(id)
+            | TabKey::ToolCall(id)
             | TabKey::Settings(id) => id,
         }
     }
@@ -315,6 +333,7 @@ impl Tab {
             Tab::File(file) => TabKey::File(file.id()),
             Tab::Compare(compare) => TabKey::Compare(compare.id()),
             Tab::RequestPreview(preview) => TabKey::RequestPreview(preview.id()),
+            Tab::ToolCall(call) => TabKey::ToolCall(call.id.clone()),
             Tab::Settings(settings) => TabKey::Settings(settings.id()),
         }
     }
@@ -467,34 +486,48 @@ impl Session {
                 }
             }
             None => {
-                // A new preview takes the old one's place.
                 let old = file.preview.then(|| {
-                    self.items
-                        .iter()
-                        .position(|t| matches!(t, Tab::File(f) if f.preview))
+                    (self.items.iter()).position(|t| matches!(t, Tab::File(f) if f.preview))
                 });
-                match old.flatten() {
-                    Some(ix) => {
-                        let gone = self.items[ix].key();
-                        self.mru.retain(|k| k != &gone);
-                        self.items[ix] = Tab::File(file);
-                    }
-                    None => self.items.push(Tab::File(file)),
-                }
+                self.add_or_replace(Tab::File(file), old.flatten());
             }
         }
         self.activate(key);
     }
 
-    /// Turns a preview file tab into a normal one; `false` when it is not one.
-    fn keep_file(&mut self, key: &TabKey) -> bool {
-        self.items.iter_mut().any(|t| match t {
-            Tab::File(f) if &TabKey::File(f.id()) == key && f.preview => {
-                f.preview = false;
-                true
+    /// Opens (or finds) the tool call's tab and activates it.
+    fn open_tool_call(&mut self, call: ToolCallTab) {
+        let key = TabKey::ToolCall(call.id.clone());
+        if self.position(&key).is_none() {
+            let old = (self.items.iter()).position(|t| matches!(t, Tab::ToolCall(c) if c.preview));
+            self.add_or_replace(Tab::ToolCall(call), old);
+        }
+        self.activate(key);
+    }
+
+    /// Adds a tab; a new preview takes the `old` one's place.
+    fn add_or_replace(&mut self, tab: Tab, old: Option<usize>) {
+        match old {
+            Some(ix) => {
+                let gone = self.items[ix].key();
+                self.mru.retain(|k| k != &gone);
+                self.items[ix] = tab;
+            }
+            None => self.items.push(tab),
+        }
+    }
+
+    /// Turns a preview tab into a normal one; `false` when it is not one.
+    fn keep(&mut self, key: &TabKey) -> bool {
+        let Some(ix) = self.position(key) else {
+            return false;
+        };
+        match &mut self.items[ix] {
+            Tab::File(FileTab { preview, .. }) | Tab::ToolCall(ToolCallTab { preview, .. }) => {
+                std::mem::take(preview)
             }
             _ => false,
-        })
+        }
     }
 
     fn close(&mut self, key: &TabKey) -> Option<Tab> {
@@ -754,6 +787,7 @@ impl Tabs {
                     | Tab::File(_)
                     | Tab::Compare(_)
                     | Tab::RequestPreview(_)
+                    | Tab::ToolCall(_)
                     | Tab::Settings(_) => None,
                 })
                 .collect()
@@ -788,9 +822,25 @@ impl Tabs {
         self.opening().open_file(file);
     }
 
-    /// Keeps a preview file tab open; `false` when it was not a preview.
-    pub fn keep_file(&mut self, key: &TabKey) -> bool {
-        self.session_mut().keep_file(key)
+    /// Opens a tool call in the current project (unless already open) and
+    /// activates it.
+    pub fn open_tool_call(&mut self, call: ToolCallTab) {
+        self.opening().open_tool_call(call);
+    }
+
+    /// Keeps a preview tab open; `false` when it was not a preview.
+    pub fn keep(&mut self, key: &TabKey) -> bool {
+        self.session_mut().keep(key)
+    }
+
+    /// Whether the next file or tool call opened replaces the tab.
+    pub fn is_preview(&self, key: &TabKey) -> bool {
+        self.items().iter().any(|tab| match tab {
+            Tab::File(FileTab { preview, .. }) | Tab::ToolCall(ToolCallTab { preview, .. }) => {
+                *preview && tab.key() == *key
+            }
+            _ => false,
+        })
     }
 
     /// The active tab's file, if it is one.
@@ -1188,7 +1238,12 @@ impl Tabs {
                 let kept: Vec<&Tab> = s
                     .items
                     .iter()
-                    .filter(|t| !matches!(t, Tab::Compare(_) | Tab::RequestPreview(_)))
+                    .filter(|t| {
+                        !matches!(
+                            t,
+                            Tab::Compare(_) | Tab::RequestPreview(_) | Tab::ToolCall(_)
+                        )
+                    })
                     .collect();
                 let index = |key: &TabKey| kept.iter().position(|t| &t.key() == key);
                 let tabs = kept
@@ -1228,7 +1283,7 @@ impl Tabs {
                             page: s.page.clone(),
                             item: s.item.clone(),
                         },
-                        Tab::Compare(_) | Tab::RequestPreview(_) => {
+                        Tab::Compare(_) | Tab::RequestPreview(_) | Tab::ToolCall(_) => {
                             unreachable!("filtered out above")
                         }
                     })

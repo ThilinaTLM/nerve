@@ -25,7 +25,7 @@ const LINE_COLUMN: gpui::Rems = rems(3.);
 const TEXT_LINES: usize = 6;
 
 /// Renders `section` as sheet sections. `id` prefixes element ids;
-/// `expanded` shows everything (the details dialog).
+/// `expanded` shows everything.
 pub fn render(
     id: &str,
     ix: usize,

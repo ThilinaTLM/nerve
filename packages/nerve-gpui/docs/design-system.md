@@ -92,6 +92,12 @@ Rules:
   states that are not failures, such as "Not a Git repository", setup states
   with actions, and empty or loading screens, stay in the panel; centre tabs
   keep inline load errors with retry.
+- "See Details" on a tool card opens the call in a centre tab
+  (`views/tool_call`), never a dialog. It is one page that scrolls as a whole:
+  a heading card, then sections that fold (the input, the output, the raw
+  JSON). The output is what the agent got; where lines were cut, Show loads
+  them in place. The next call opened takes the tab's place until a double
+  click keeps it, as for files. The tab is not restored after a restart.
 - Every interactive element is focusable, works from the keyboard, has an
   AccessKit role and name, and is reachable through an action with a binding.
 

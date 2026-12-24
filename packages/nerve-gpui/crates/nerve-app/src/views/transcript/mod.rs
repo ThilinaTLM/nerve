@@ -14,7 +14,7 @@ mod reading;
 mod rows;
 mod scroll;
 mod select;
-mod tools;
+pub(crate) mod tools;
 
 pub use latest::{JumpToLatest, LatestLink};
 pub use menu::install_menu_host;

@@ -177,8 +177,7 @@ pub struct DaemonAccess {
 impl gpui::Global for DaemonAccess {}
 
 impl DaemonAccess {
-    /// Fetches a call's full stored result and what the agent saw (the
-    /// "See Details" dialog). The caller awaits it on its own task.
+    /// Fetches a call's stored result and what the agent saw (its tab). The caller awaits it on its own task.
     pub fn tool_call_details(
         &self,
         conversation_id: String,
@@ -1016,7 +1015,7 @@ impl Hub {
         self.open.update(cx, |open, cx| {
             // Edited text is work to keep.
             if open.set_dirty(key, dirty, cx) && dirty {
-                open.update_tabs(|tabs| tabs.keep_file(key), cx);
+                open.update_tabs(|tabs| tabs.keep(key), cx);
             }
         });
     }
@@ -1054,9 +1053,16 @@ impl Hub {
         cx.emit(HubEvent::FileOpened { key, line: None });
     }
 
-    /// Turns a preview file tab into a normal tab.
-    pub fn keep_file(&mut self, key: &TabKey, cx: &mut Context<Self>) {
-        if self.update_tabs(cx, |tabs| tabs.keep_file(key)) {}
+    /// Turns a preview tab into a normal tab.
+    pub fn keep_tab(&mut self, key: &TabKey, cx: &mut Context<Self>) {
+        self.update_tabs(cx, |tabs| tabs.keep(key));
+    }
+
+    /// Opens a tool call's tab, in the place of the previewed one.
+    pub fn open_tool_call(&mut self, call: crate::tabs::ToolCallTab, cx: &mut Context<Self>) {
+        self.update_tabs(cx, |tabs| tabs.open_tool_call(call));
+        self.mark_active_seen(cx);
+        self.persist_tabs(cx);
     }
 
     /// Stores the view a file tab was switched to.
@@ -1091,6 +1097,7 @@ impl Hub {
             | TabKey::Compare(_)
             | TabKey::PullRequest(_)
             | TabKey::RequestPreview(_)
+            | TabKey::ToolCall(_)
             | TabKey::Settings(_) => {
                 if self.update_tabs(cx, |tabs| tabs.close(key)).is_some() {
                     self.mark_active_seen(cx);
@@ -1608,6 +1615,7 @@ impl Hub {
                 | TabKey::Compare(_)
                 | TabKey::PullRequest(_)
                 | TabKey::RequestPreview(_)
+                | TabKey::ToolCall(_)
                 | TabKey::Settings(_),
             )
             | None => return false,
