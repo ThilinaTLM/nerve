@@ -38,6 +38,8 @@ pub enum MessageIntent {
     /// Open a background task's output: a background command's tab, else its
     /// launch (`openTaskFromNotice` on the web).
     OpenTask(String),
+    /// Show the branches at one of the user's messages.
+    ShowBranches { message: String },
     /// Cancel the pending compaction request.
     CancelCompaction,
     /// Start the agent loop again after a run ended unfinished.
@@ -104,6 +106,11 @@ pub fn install_message_host(
         }
         MessageIntent::OpenConversation(id) => {
             hub.update(cx, |hub, cx| hub.open_agent(id, cx));
+        }
+        MessageIntent::ShowBranches { message } => {
+            active(&hub, cx, |hub, conversation, cx| {
+                hub.open_history(&conversation, Some(message), cx)
+            });
         }
         MessageIntent::OpenTask(id) => {
             hub.update(cx, |hub, cx| hub.open_task(&id, cx));
@@ -849,6 +856,29 @@ pub fn user_bubble(
         .w_full()
         .justify_end()
         .child(bubble)
+        .into_any_element()
+}
+
+/// Under a message with other versions: the way to them.
+pub fn branches_link(event_id: &str, others: usize) -> AnyElement {
+    let label = match others {
+        1 => "1 other branch".to_string(),
+        _ => format!("{others} other branches"),
+    };
+    let message = event_id.to_string();
+    let id = gpui::ElementId::Name(format!("other-branches:{event_id}").into());
+    h_flex()
+        .w_full()
+        .justify_end()
+        .child(
+            Button::new(id, label)
+                .icon(IconName::GitBranch)
+                .size(ControlSize::Small)
+                .on_click(move |_, window, cx| {
+                    let message = message.clone();
+                    send(MessageIntent::ShowBranches { message }, window, cx)
+                }),
+        )
         .into_any_element()
 }
 

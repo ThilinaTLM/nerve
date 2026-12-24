@@ -57,6 +57,10 @@ const GROUPS: &[Group] = &[
         &[
             ("nerve::PreviousMessage", "Your previous message"),
             ("nerve::NextMessage", "Your next message"),
+            (
+                "nerve::ToggleHistory",
+                "Show the branches, or go back to the conversation",
+            ),
             ("nerve::StopRun", "Stop the run"),
             (
                 "nerve::CycleProfile",

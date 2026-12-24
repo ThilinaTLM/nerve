@@ -1,5 +1,6 @@
 pub mod attention;
 pub mod composer;
+pub mod history;
 pub mod launchpad;
 pub mod log_view;
 pub mod model_picker;

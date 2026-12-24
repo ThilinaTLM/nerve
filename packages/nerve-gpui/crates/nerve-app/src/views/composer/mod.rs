@@ -5,6 +5,7 @@
 //! A narrow composer keeps the model, context, mic, stop and send, and puts
 //! the other pickers behind one settings button.
 
+mod branches;
 mod chips;
 mod context;
 mod edit;
@@ -353,6 +354,7 @@ impl Composer {
                 | TabKey::PullRequest(_)
                 | TabKey::RequestPreview(_)
                 | TabKey::ToolCall(_)
+                | TabKey::History(_)
                 | TabKey::Settings(_),
             )
             | None => None,
@@ -951,6 +953,7 @@ impl Composer {
                     .gap_0p5()
                     .children(self.render_pickers(can_edit, window, cx)),
             )
+            .children(self.render_history_button(cx))
             .children(self.render_context_badge(window, cx))
             .when(!compact, |el| el.child(divider()))
             .child(self.editor.update(cx, |editor, cx| {
@@ -1168,6 +1171,7 @@ impl Render for Composer {
                                 ),
                         )
                     })
+                    .children(self.render_branch_strip(cx))
                     .child(
                         v_flex()
                             .w_full()

@@ -1071,6 +1071,72 @@ impl Hub {
         self.persist_tabs(cx);
     }
 
+    /// Opens the graph of an open conversation's branches, at one of the
+    /// user's messages if given.
+    pub fn open_history(
+        &mut self,
+        conversation_id: &str,
+        message: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.conversation(conversation_id, cx).is_none() {
+            return;
+        }
+        self.change_conversation(conversation_id, cx, |c| {
+            c.graph_at = message;
+            true
+        });
+        self.update_tabs(cx, |tabs| tabs.open_history(conversation_id));
+        self.persist_tabs(cx);
+    }
+
+    /// The conversation whose branches the active tab shows.
+    pub fn active_history<'a>(&self, cx: &'a gpui::App) -> Option<&'a str> {
+        match self.tabs(cx).active() {
+            Some(TabKey::History(id)) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Opens a conversation at one of the user's messages; `head` is the end
+    /// of the branch it is on when that is not the current one.
+    pub fn show_message(
+        &mut self,
+        conversation_id: String,
+        message: String,
+        head: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_conversation(conversation_id.clone(), cx);
+        self.change_conversation(&conversation_id, cx, |c| {
+            c.reveal = Some(message);
+            true
+        });
+        if let Some(head) = head {
+            self.switch_branch(conversation_id, head, cx);
+        }
+    }
+
+    /// Drops the offer to switch back.
+    pub fn forget_switch(&mut self, conversation_id: &str, cx: &mut Context<Self>) {
+        self.change_conversation(conversation_id, cx, |c| c.switched.take().is_some());
+    }
+
+    /// Goes to the end of another branch; the composer offers the way back.
+    pub fn switch_branch(&mut self, conversation_id: String, to: String, cx: &mut Context<Self>) {
+        if let Some(conversation) = self.conversation(&conversation_id, cx) {
+            conversation.update(cx, |c, cx| {
+                let from = c.transcript.read(cx).transcript().head();
+                c.switched = from.map(|from| crate::conversation::Switched {
+                    from: from.to_string(),
+                    to: to.clone(),
+                });
+                cx.notify();
+            });
+        }
+        self.select_head(conversation_id, Some(to), cx);
+    }
+
     /// Stores the view a file tab was switched to.
     pub fn set_file_display(
         &mut self,
@@ -1104,6 +1170,7 @@ impl Hub {
             | TabKey::PullRequest(_)
             | TabKey::RequestPreview(_)
             | TabKey::ToolCall(_)
+            | TabKey::History(_)
             | TabKey::Settings(_) => {
                 if self.update_tabs(cx, |tabs| tabs.close(key)).is_some() {
                     self.mark_active_seen(cx);
@@ -1622,6 +1689,7 @@ impl Hub {
                 | TabKey::PullRequest(_)
                 | TabKey::RequestPreview(_)
                 | TabKey::ToolCall(_)
+                | TabKey::History(_)
                 | TabKey::Settings(_),
             )
             | None => return false,
@@ -2163,7 +2231,8 @@ impl Hub {
                     Ok(snapshot) => {
                         let id = snapshot.conversation.id.clone();
                         let title = snapshot.conversation.title.clone();
-                        if s.active_conversation(cx) == Some(conversation_id.as_str()) {
+                        let source = Some(conversation_id.as_str());
+                        if s.active_conversation(cx) == source || s.active_history(cx) == source {
                             s.open_conversation(id, cx);
                         } else {
                             s.send_state

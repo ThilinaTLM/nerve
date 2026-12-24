@@ -50,6 +50,7 @@ use crate::shell::status_bar::StatusBar;
 use crate::tabs::{DraftTab, RequestPreviewTab, SettingsTab, Tab, TabKey, ToolCallTab};
 use crate::views::attention::ReviewMarker;
 use crate::views::composer::Composer;
+use crate::views::history::HistoryPane;
 use crate::views::launchpad::Launchpad;
 use crate::views::notifications::Notifications;
 use crate::views::pull_request::PullRequestPane;
@@ -156,6 +157,10 @@ pub struct Workspace {
     preview_panes: HashMap<String, Entity<RequestPreviewPane>>,
     /// The open tool call tabs, by tool call id.
     tool_panes: HashMap<String, Entity<ToolCallPane>>,
+    /// The open History tabs, by conversation id.
+    history_panes: HashMap<String, Entity<HistoryPane>>,
+    /// The History tab last given the focus.
+    history_focused: Option<String>,
     /// Comparison tabs and file Changes (`links`).
     links: links::Links,
     /// The open Settings tabs of every project, by tab id: a view keeps its
@@ -345,6 +350,8 @@ impl Workspace {
             pr_panes: HashMap::new(),
             preview_panes: HashMap::new(),
             tool_panes: HashMap::new(),
+            history_panes: HashMap::new(),
+            history_focused: None,
             links: links::Links::default(),
             settings_views: HashMap::new(),
             settings_focused: None,
@@ -408,6 +415,7 @@ impl Workspace {
         self.sync_pr_panes(cx);
         self.sync_preview_panes(window, cx);
         self.drop_closed_tool_panes(cx);
+        self.sync_history_panes(window, cx);
         self.sync_settings_views(window, cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
@@ -593,6 +601,31 @@ impl Workspace {
         let tabs = self.hub.read(cx).tabs(cx);
         self.tool_panes
             .retain(|id, _| tabs.position(&TabKey::ToolCall(id.clone())).is_some());
+    }
+
+    /// One pane per History tab, created when first shown. A tab gets the
+    /// focus when it is shown, so the arrow keys work in it.
+    fn sync_history_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hub = self.hub.read(cx);
+        let active = hub.active_history(cx).map(str::to_string);
+        let conversation = active.as_ref().and_then(|id| hub.conversation(id, cx));
+        // A pane of another project's tab stays while its conversation is open.
+        self.history_panes
+            .retain(|id, _| hub.conversation(id, cx).is_some());
+        if let Some(id) = &active
+            && !self.history_panes.contains_key(id)
+            && let Some(conversation) = conversation
+        {
+            let (hub, composer) = (self.hub.clone(), self.composer.downgrade());
+            let pane = cx.new(|cx| HistoryPane::new(hub, composer, conversation, cx));
+            self.history_panes.insert(id.clone(), pane);
+        }
+        if active != self.history_focused {
+            if let Some(pane) = active.as_ref().and_then(|id| self.history_panes.get(id)) {
+                window.focus(&pane.focus_handle(cx), cx);
+            }
+            self.history_focused = active;
+        }
     }
 
     /// One pane per open pull request tab; only the active tab's loads.
@@ -1472,6 +1505,20 @@ impl Workspace {
                     glyph: None,
                     toggle: None,
                 },
+                Tab::History(id) => {
+                    let of = hub.summary(id, cx).map(|s| s.title.clone());
+                    let of = of.unwrap_or_default();
+                    CentreTab {
+                        key: tab.key(),
+                        title: format!("History: {of}").into(),
+                        indicator: Indicator::Idle,
+                        tooltip: Some(of.into()),
+                        unsaved: false,
+                        icon: Some(IconName::History),
+                        glyph: None,
+                        toggle: None,
+                    }
+                }
                 Tab::ToolCall(call) => CentreTab {
                     key: tab.key(),
                     title: call.title.clone().into(),
@@ -1714,7 +1761,11 @@ impl Workspace {
             glyph,
             toggle,
         } = tab;
-        let slug = key.id().to_string();
+        let slug = match &key {
+            // Its conversation's tab has the same id.
+            TabKey::History(id) => format!("history-{id}"),
+            _ => key.id().to_string(),
+        };
         let close_key = key.clone();
         let open_key = key.clone();
         let middle_key = key.clone();
@@ -1898,6 +1949,8 @@ impl Workspace {
             _ => None,
         };
         let on_tool_call = matches!(hub.tabs(cx).active(), Some(TabKey::ToolCall(_)));
+        let on_history = hub.active_history(cx).is_some();
+        let history = (hub.active_history(cx)).and_then(|id| self.history_panes.get(id).cloned());
         let settings = self.active_settings(cx);
         let on_settings = matches!(hub.tabs(cx).active(), Some(TabKey::Settings(_)));
         let content = if let Some(view) = settings {
@@ -1929,6 +1982,10 @@ impl Workspace {
         } else if let Some(pane) = tool_call {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if on_tool_call {
+            div().flex_1().into_any_element()
+        } else if let Some(pane) = history {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if on_history {
             div().flex_1().into_any_element()
         } else if let Some(diagram) = diagram {
             div()
@@ -1973,6 +2030,7 @@ impl Workspace {
             && !on_compare
             && !on_preview
             && !on_tool_call
+            && !on_history
             && !on_settings;
         (content, show_composer)
     }
