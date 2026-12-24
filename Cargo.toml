@@ -76,6 +76,7 @@ unicode-segmentation = "1"
 icu_collator = "2.4"
 icu_normalizer = "2.4"
 url = "2.5"
+webpki-root-certs = "1"
 uuid = { version = "1", features = ["v4"] }
 html5ever = "0.40"
 markup5ever_rcdom = "0.40"

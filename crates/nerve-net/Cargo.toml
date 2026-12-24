@@ -7,6 +7,15 @@ publish.workspace = true
 description = "Outgoing network access: the address guard and the HTTP client"
 
 [dependencies]
+reqwest = { workspace = true, features = [
+  "rustls",
+  "json",
+  "stream",
+  "gzip",
+  "brotli",
+  "deflate",
+] }
+webpki-root-certs = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["net"] }
