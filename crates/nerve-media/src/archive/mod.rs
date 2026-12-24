@@ -4,6 +4,9 @@
 
 pub const CANCELLED: &str = "cancelled";
 
+mod api;
+pub use api::{ExtractEntry, extract};
+
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

@@ -1,12 +1,16 @@
 //! Local text-to-speech: misaki G2P + Kokoro on ONNX Runtime (loaded dynamically from a pack).
+mod api;
 pub mod engine;
 mod phonemize;
 mod tokens;
 mod vocab;
 
-use engine::{Engine, LoadOptions, Synthesis};
+use engine::{Engine, LoadOptions};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+pub use api::{SpeechEngine, SpeechLoad};
+pub use engine::Synthesis;
 
 pub const CANCELLED: &str = "cancelled";
 

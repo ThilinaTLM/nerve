@@ -1,7 +1,7 @@
 //! Images, archives, speech synthesis and transcription.
 
 pub mod archive;
-pub mod cancellation;
+mod blocking;
 pub mod image;
 #[cfg(feature = "speech")]
 mod onnx;

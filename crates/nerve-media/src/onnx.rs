@@ -6,7 +6,6 @@ use std::sync::Mutex;
 /// ONNX Runtime can be initialised once per process; later loads must use the same library.
 static RUNTIME: Mutex<Option<(PathBuf, Environment)>> = Mutex::new(None);
 
-#[allow(dead_code)] // Used by the facade that replaces the N-API adapter (area 09).
 /// Intra-op threads for a local model: min(4, ceil(cores / 2)).
 pub fn default_threads() -> usize {
     let cores = std::thread::available_parallelism().map_or(2, |n| n.get());

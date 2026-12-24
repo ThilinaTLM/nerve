@@ -19,7 +19,8 @@ image = { workspace = true, features = ["png", "jpeg", "gif", "webp"] }
 misaki-rs = { workspace = true, optional = true }
 ort = { workspace = true, features = ["std", "load-dynamic"], optional = true }
 tar = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "macros"] }
+tokio-util = { workspace = true }
 unicode-normalization = { workspace = true, optional = true }
 zip = { workspace = true, features = ["deflate"] }
 

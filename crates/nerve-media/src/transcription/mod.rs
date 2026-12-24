@@ -1,4 +1,5 @@
 //! Local speech-to-text: NVIDIA Parakeet TDT on ONNX Runtime (loaded dynamically from a pack).
+mod api;
 mod chunk;
 mod decode;
 pub mod engine;
@@ -7,6 +8,8 @@ mod vocab;
 use engine::{Engine, LoadOptions};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+pub use api::{TranscriptionEngine, TranscriptionLoad};
 
 pub const CANCELLED: &str = "cancelled";
 
