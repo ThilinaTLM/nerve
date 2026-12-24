@@ -1,0 +1,830 @@
+[
+  {
+    "method": "hello",
+    "frame": {
+      "k": "req",
+      "id": 1,
+      "m": "hello",
+      "p": {
+        "protocol": 1,
+        "version": "0.0.0",
+        "devBench": false,
+        "testProviders": false,
+        "oauthRefresh": true
+      }
+    }
+  },
+  {
+    "method": "hello",
+    "frame": {
+      "k": "res",
+      "id": 1,
+      "ok": {
+        "protocol": 1,
+        "version": "0.0.0",
+        "piVersion": "1.11.0",
+        "warming": {
+          "maxAgeMs": 3600000,
+          "maxIdleAgeMs": 1800000
+        }
+      }
+    }
+  },
+  {
+    "method": "catalog.get",
+    "frame": {
+      "k": "req",
+      "id": 2,
+      "m": "catalog.get",
+      "p": {}
+    }
+  },
+  {
+    "method": "catalog.get",
+    "frame": {
+      "k": "res",
+      "id": 2,
+      "ok": {
+        "revision": 1,
+        "providers": [
+          {
+            "id": "anthropic",
+            "name": "Anthropic",
+            "supportsApiKey": true,
+            "oauth": {
+              "name": "Anthropic",
+              "loginLabel": "Sign in"
+            }
+          }
+        ],
+        "models": [
+          {
+            "id": "m1",
+            "name": "M1",
+            "api": "openai-completions",
+            "provider": "local",
+            "baseUrl": "http://127.0.0.1:1/v1",
+            "reasoning": false,
+            "input": ["text", "image"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8000,
+            "maxTokens": 1000,
+            "supportedThinkingLevels": ["off"],
+            "faux": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "method": "auth.check",
+    "frame": {
+      "k": "req",
+      "id": 3,
+      "m": "auth.check",
+      "p": {}
+    }
+  },
+  {
+    "method": "auth.check",
+    "frame": {
+      "k": "res",
+      "id": 3,
+      "ok": [
+        {
+          "provider": "openai",
+          "type": "api_key"
+        }
+      ]
+    }
+  },
+  {
+    "method": "auth.resolve",
+    "frame": {
+      "k": "req",
+      "id": 4,
+      "m": "auth.resolve",
+      "p": {
+        "model": {
+          "id": "m1",
+          "name": "M1",
+          "api": "openai-completions",
+          "provider": "local",
+          "baseUrl": "http://127.0.0.1:1/v1",
+          "reasoning": false,
+          "input": ["text", "image"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 8000,
+          "maxTokens": 1000
+        }
+      }
+    }
+  },
+  {
+    "method": "auth.resolve",
+    "frame": {
+      "k": "res",
+      "id": 4,
+      "ok": {
+        "apiKey": "k",
+        "headers": {
+          "x-a": "b"
+        },
+        "baseUrl": "http://x",
+        "env": {
+          "A": "b"
+        }
+      }
+    }
+  },
+  {
+    "method": "auth.apiKey",
+    "frame": {
+      "k": "req",
+      "id": 5,
+      "m": "auth.apiKey",
+      "p": {
+        "provider": "openai"
+      }
+    }
+  },
+  {
+    "method": "auth.apiKey",
+    "frame": {
+      "k": "res",
+      "id": 5,
+      "ok": {
+        "apiKey": "k"
+      }
+    }
+  },
+  {
+    "method": "auth.login",
+    "frame": {
+      "k": "req",
+      "id": 6,
+      "m": "auth.login",
+      "p": {
+        "provider": "anthropic",
+        "deviceId": "d"
+      }
+    }
+  },
+  {
+    "method": "auth.login",
+    "frame": {
+      "k": "ev",
+      "id": 6,
+      "e": {
+        "notify": {
+          "type": "auth_url",
+          "url": "https://x",
+          "instructions": "i"
+        }
+      }
+    }
+  },
+  {
+    "method": "auth.login",
+    "frame": {
+      "k": "ev",
+      "id": 6,
+      "e": {
+        "notify": {
+          "type": "device_code",
+          "userCode": "C",
+          "verificationUri": "https://x"
+        }
+      }
+    }
+  },
+  {
+    "method": "auth.login",
+    "frame": {
+      "k": "res",
+      "id": 6,
+      "ok": {}
+    }
+  },
+  {
+    "method": "stream",
+    "frame": {
+      "k": "req",
+      "id": 7,
+      "m": "stream",
+      "p": {
+        "model": {
+          "id": "m1",
+          "name": "M1",
+          "api": "openai-completions",
+          "provider": "local",
+          "baseUrl": "http://127.0.0.1:1/v1",
+          "reasoning": false,
+          "input": ["text", "image"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 8000,
+          "maxTokens": 1000
+        },
+        "context": {
+          "systemPrompt": "s",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "image",
+                  "data": "aGk=",
+                  "mimeType": "image/png"
+                }
+              ],
+              "timestamp": 1
+            }
+          ],
+          "tools": [
+            {
+              "name": "read",
+              "description": "Read",
+              "parameters": {
+                "type": "object"
+              }
+            }
+          ]
+        },
+        "options": {
+          "apiKey": "k",
+          "sessionId": "conv_1",
+          "reasoning": "low",
+          "maxTokens": 5,
+          "disableContinuation": true
+        },
+        "mode": "warm"
+      }
+    }
+  },
+  {
+    "method": "stream",
+    "frame": {
+      "k": "ev",
+      "id": 7,
+      "e": {
+        "type": "start"
+      }
+    }
+  },
+  {
+    "method": "stream",
+    "frame": {
+      "k": "ev",
+      "id": 7,
+      "e": {
+        "type": "text_delta",
+        "contentIndex": 0,
+        "delta": "hi"
+      }
+    }
+  },
+  {
+    "method": "stream",
+    "frame": {
+      "k": "ev",
+      "id": 7,
+      "e": {
+        "type": "toolcall_start",
+        "contentIndex": 1,
+        "id": "c1",
+        "name": "read"
+      }
+    }
+  },
+  {
+    "method": "stream",
+    "frame": {
+      "k": "ev",
+      "id": 7,
+      "e": {
+        "type": "toolcall_delta",
+        "contentIndex": 1,
+        "delta": "{",
+        "id": "c2"
+      }
+    }
+  },
+  {
+    "method": "stream",
+    "frame": {
+      "k": "res",
+      "id": 7,
+      "ok": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "hi \ud83d"
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "local",
+          "model": "m1",
+          "usage": {},
+          "stopReason": "stop",
+          "timestamp": 1
+        },
+        "classification": {
+          "retryable": false,
+          "contextOverflow": false
+        }
+      }
+    }
+  },
+  {
+    "method": "errors.classify",
+    "frame": {
+      "k": "req",
+      "id": 8,
+      "m": "errors.classify",
+      "p": {
+        "message": "503"
+      }
+    }
+  },
+  {
+    "method": "errors.classify",
+    "frame": {
+      "k": "res",
+      "id": 8,
+      "ok": {
+        "retryable": true
+      }
+    }
+  },
+  {
+    "method": "warming.plan",
+    "frame": {
+      "k": "req",
+      "id": 9,
+      "m": "warming.plan",
+      "p": {
+        "model": {
+          "id": "m1",
+          "name": "M1",
+          "api": "openai-completions",
+          "provider": "local",
+          "baseUrl": "http://127.0.0.1:1/v1",
+          "reasoning": false,
+          "input": ["text", "image"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 8000,
+          "maxTokens": 1000
+        },
+        "options": {}
+      }
+    }
+  },
+  {
+    "method": "warming.plan",
+    "frame": {
+      "k": "res",
+      "id": 9,
+      "ok": {
+        "replayable": true,
+        "ttlMs": 300000,
+        "delayMs": 270000
+      }
+    }
+  },
+  {
+    "method": "warming.evaluate",
+    "frame": {
+      "k": "req",
+      "id": 10,
+      "m": "warming.evaluate",
+      "p": {
+        "model": {
+          "id": "m1",
+          "name": "M1",
+          "api": "openai-completions",
+          "provider": "local",
+          "baseUrl": "http://127.0.0.1:1/v1",
+          "reasoning": false,
+          "input": ["text", "image"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 8000,
+          "maxTokens": 1000
+        },
+        "promptTokens": 10,
+        "phase": "idle"
+      }
+    }
+  },
+  {
+    "method": "warming.evaluate",
+    "frame": {
+      "k": "res",
+      "id": 10,
+      "ok": {
+        "phase": "idle",
+        "warmCost": 0,
+        "missCost": 0,
+        "continuationProbability": 0.15,
+        "expectedSavings": 0,
+        "economicsAvailable": false,
+        "action": "stop"
+      }
+    }
+  },
+  {
+    "method": "session.cleanup",
+    "frame": {
+      "k": "req",
+      "id": 11,
+      "m": "session.cleanup",
+      "p": {
+        "sessionIds": ["conv_1"]
+      }
+    }
+  },
+  {
+    "method": "session.cleanup",
+    "frame": {
+      "k": "res",
+      "id": 11,
+      "ok": {}
+    }
+  },
+  {
+    "method": "ping",
+    "frame": {
+      "k": "req",
+      "id": 12,
+      "m": "ping",
+      "p": {}
+    }
+  },
+  {
+    "method": "ping",
+    "frame": {
+      "k": "res",
+      "id": 12,
+      "ok": {}
+    }
+  },
+  {
+    "method": "shutdown",
+    "frame": {
+      "k": "req",
+      "id": 13,
+      "m": "shutdown",
+      "p": {}
+    }
+  },
+  {
+    "method": "shutdown",
+    "frame": {
+      "k": "res",
+      "id": 13,
+      "ok": {}
+    }
+  },
+  {
+    "method": "chatgpt.transcribe",
+    "frame": {
+      "k": "req",
+      "id": 14,
+      "m": "chatgpt.transcribe",
+      "p": {
+        "url": "http://127.0.0.1:1/transcribe",
+        "accessToken": "t",
+        "accountId": "a",
+        "fields": [
+          ["duration_ms", "10"],
+          ["model", "gpt-transcribe"]
+        ],
+        "fileName": "whisper.wav",
+        "mimeType": "audio/wav",
+        "audio": {
+          "$base64": "AAEC/w=="
+        }
+      }
+    }
+  },
+  {
+    "method": "chatgpt.transcribe",
+    "frame": {
+      "k": "res",
+      "id": 14,
+      "ok": {
+        "status": 200,
+        "statusText": "OK",
+        "body": "{\"text\":\"hi\"}"
+      }
+    }
+  },
+  {
+    "method": "test.scripted.register",
+    "frame": {
+      "k": "req",
+      "id": 15,
+      "m": "test.scripted.register",
+      "p": {
+        "provider": "p",
+        "model": "m",
+        "steps": [
+          {
+            "type": "assistantText",
+            "text": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "method": "test.scripted.register",
+    "frame": {
+      "k": "res",
+      "id": 15,
+      "ok": {
+        "model": {
+          "id": "m1",
+          "name": "M1",
+          "api": "openai-completions",
+          "provider": "local",
+          "baseUrl": "http://127.0.0.1:1/v1",
+          "reasoning": false,
+          "input": ["text", "image"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 8000,
+          "maxTokens": 1000
+        }
+      }
+    }
+  },
+  {
+    "method": "cred.read",
+    "frame": {
+      "k": "req",
+      "id": 16,
+      "m": "cred.read",
+      "p": {
+        "provider": "openai"
+      }
+    }
+  },
+  {
+    "method": "cred.read",
+    "frame": {
+      "k": "res",
+      "id": 16,
+      "ok": {
+        "credential": null
+      }
+    }
+  },
+  {
+    "method": "cred.list",
+    "frame": {
+      "k": "req",
+      "id": 17,
+      "m": "cred.list",
+      "p": {}
+    }
+  },
+  {
+    "method": "cred.list",
+    "frame": {
+      "k": "res",
+      "id": 17,
+      "ok": [
+        {
+          "provider": "openai",
+          "type": "oauth"
+        }
+      ]
+    }
+  },
+  {
+    "method": "cred.lock",
+    "frame": {
+      "k": "req",
+      "id": 18,
+      "m": "cred.lock",
+      "p": {
+        "provider": "openai"
+      }
+    }
+  },
+  {
+    "method": "cred.lock",
+    "frame": {
+      "k": "res",
+      "id": 18,
+      "ok": {
+        "lease": "l1",
+        "credential": {
+          "type": "oauth",
+          "access": "a",
+          "refresh": "r",
+          "expires": 1,
+          "accountId": "x"
+        }
+      }
+    }
+  },
+  {
+    "method": "cred.commit",
+    "frame": {
+      "k": "req",
+      "id": 19,
+      "m": "cred.commit",
+      "p": {
+        "lease": "l1",
+        "credential": null
+      }
+    }
+  },
+  {
+    "method": "cred.commit",
+    "frame": {
+      "k": "res",
+      "id": 19,
+      "ok": {
+        "credential": {
+          "type": "oauth",
+          "access": "a",
+          "refresh": "r",
+          "expires": 1,
+          "accountId": "x"
+        }
+      }
+    }
+  },
+  {
+    "method": "cred.delete",
+    "frame": {
+      "k": "req",
+      "id": 20,
+      "m": "cred.delete",
+      "p": {
+        "provider": "openai"
+      }
+    }
+  },
+  {
+    "method": "cred.delete",
+    "frame": {
+      "k": "res",
+      "id": 20,
+      "ok": {}
+    }
+  },
+  {
+    "method": "models.read",
+    "frame": {
+      "k": "req",
+      "id": 21,
+      "m": "models.read",
+      "p": {
+        "provider": "radius"
+      }
+    }
+  },
+  {
+    "method": "models.read",
+    "frame": {
+      "k": "res",
+      "id": 21,
+      "ok": {
+        "entry": null
+      }
+    }
+  },
+  {
+    "method": "models.write",
+    "frame": {
+      "k": "req",
+      "id": 22,
+      "m": "models.write",
+      "p": {
+        "provider": "radius",
+        "entry": {
+          "models": [],
+          "checkedAt": 1
+        }
+      }
+    }
+  },
+  {
+    "method": "models.write",
+    "frame": {
+      "k": "res",
+      "id": 22,
+      "ok": {}
+    }
+  },
+  {
+    "method": "models.delete",
+    "frame": {
+      "k": "req",
+      "id": 23,
+      "m": "models.delete",
+      "p": {
+        "provider": "radius"
+      }
+    }
+  },
+  {
+    "method": "models.delete",
+    "frame": {
+      "k": "res",
+      "id": 23,
+      "ok": {}
+    }
+  },
+  {
+    "method": "prompt",
+    "frame": {
+      "k": "req",
+      "id": 24,
+      "m": "prompt",
+      "p": {
+        "login": 3,
+        "prompt": {
+          "type": "select",
+          "message": "Pick",
+          "options": [
+            {
+              "id": "a",
+              "label": "A"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "method": "prompt",
+    "frame": {
+      "k": "res",
+      "id": 24,
+      "ok": {
+        "value": "a"
+      }
+    }
+  },
+  {
+    "method": "ping",
+    "frame": {
+      "k": "cancel",
+      "id": 12
+    }
+  },
+  {
+    "method": "auth.apiKey",
+    "frame": {
+      "k": "res",
+      "id": 5,
+      "err": {
+        "code": "oauth",
+        "message": "expired"
+      }
+    }
+  },
+  {
+    "method": "auth.resolve",
+    "frame": {
+      "k": "res",
+      "id": 4,
+      "ok": null
+    }
+  }
+]

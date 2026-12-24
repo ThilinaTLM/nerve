@@ -293,7 +293,7 @@ Area 08 must port these with `WS/domains/mcp/`. Read `MCP/client.js` and `MCP/tr
 | `home_copy`                                               | `remove_oauth_sign_ins`, `copy_credentials`                                                                 |
 | `effects`                                                 | The `AccountEffects` trait                                                                                  |
 
-`js/pi-sidecar` is TypeScript in ES modules: `main`, `frames`, `rpc`, `registries`, `stream`, `classify`, `auth`, `bridge` (credential and catalog stores), `providers/{faux,devBench,scripted}`. Copy `dev-bench-script.ts`, `provider-errors.ts`, `overflow.ts` and `pi-ai-bundle-support.ts` unchanged. It pins the same exact pi-ai version as the reference. It needs Node ≥ 24.
+`js/pi-sidecar` is TypeScript in ES modules: `main`, `frames`, `rpc`, `server` (handlers), `registries`, `stream`, `transcribe`, `bridge` (credential and catalog stores), `providers/{faux,devBench,devBenchTurn,scripted,testOAuth}`. `dev-bench-script.ts`, `provider-errors.ts`, `overflow.ts`, `uuid.ts` and `pi-ai-bundle-support.ts` are unchanged copies from `harness`. It pins the same exact pi-ai version as the reference, needs Node ≥ 24, and `node build.mjs [outdir]` bundles it to `main.js` plus lazy chunks. `testProviders` also adds `nerve-test-oauth`, a sign-in against `NERVE_TEST_OAUTH_URL`, because pi's own flows have fixed endpoints.
 
 ### 4.2 Tasks, state, cancellation
 
@@ -308,7 +308,7 @@ Area 08 must port these with `WS/domains/mcp/`. Read `MCP/client.js` and `MCP/tr
 
 ### 4.3 Wire protocol (version 1)
 
-**Frame** on stdin and stdout: `u32be jsonLength`, `u32be attachmentLength`, JSON (UTF-8), attachment bytes. The JSON may hold `"att":[len0,len1,…]`, which splits the attachment bytes. A value `{"$att":i}` stands for the string made from attachment `i`. Both sides use it for every `image` block's `data` (the base64 text, not decoded bytes), so large contexts never pass through the JSON parser. Limit 512 MiB per frame; a larger or malformed frame is fatal.
+**Frame** on stdin and stdout: `u32be jsonLength`, `u32be attachmentLength`, JSON (UTF-8), attachment bytes. The schema is `js/pi-sidecar/protocol/schema.json`; it wins over the tables here. Large strings and binary values travel as attachments: the frame's last member `att` is a list of `{at, len, raw?}`, where `at` is the path of keys and indices from the frame root, the JSON holds `null` at that place (so key order survives), and `raw` marks bytes (absent: a UTF-8 string). Both sides detach the `data` string of every `image` block (the base64 text, not decoded bytes), so large contexts never pass through the JSON parser, and every binary value. Nothing in the JSON is a placeholder, so user data cannot be mistaken for one. Limit 512 MiB per frame; a larger or malformed frame is fatal.
 
 **Envelope.** Both sides may send requests; each direction has its own `id` counter.
 
@@ -405,8 +405,8 @@ type StreamEvent =
 - _Stdout:_ only frames. `main` captures `process.stdout.write` first and redirects `console.*` to stderr. The server logs stderr lines under component `pi-sidecar`.
 - _Versioning:_ one package ships both, so `protocol` and `version` must match exactly; otherwise the runtime is unavailable.
 - _Refresh switch:_ `hello.oauthRefresh` carries it (section 4.6).
-- _Drift:_ JSON fixtures of every message live in `js/pi-sidecar/protocol/fixtures/` and are tested from both sides.
-- _Binary data:_ an attachment can also carry raw bytes (`{"$bin":i}`, never decoded as a string). `chatgpt.transcribe` uses it for audio (section 4.7).
+- _Drift:_ `js/pi-sidecar/protocol/fixtures/frames.json` holds frames of every method (binary values written as `{"$base64":…}`), checked against the schema; `encoded.json` holds the exact bytes of some frames. Rust tests decode and re-encode both.
+- _Startup:_ the sidecar sends `models.read` and `cred.read` while it handles `hello`, so the server answers requests before `hello` returns.
 
 ### 4.4 Errors, crashes, startup
 
@@ -458,7 +458,7 @@ The reference server ignores the variable.
 
 ChatGPT dictation requests always go through the sidecar (answer P8). Rust never calls ChatGPT's transcribe endpoint itself.
 
-`chatgpt.transcribe`, server to sidecar. Params: `{url, accessToken, accountId, fields: [name, value][], fileName, mimeType, audio: {"$bin":0}}`; the audio is one raw attachment. Result: `{status, statusText, body}` for any HTTP status. `cancel` aborts the request. A network failure is an `err` with code `provider` and the error's message.
+`chatgpt.transcribe`, server to sidecar. Params: `{url, accessToken, accountId, fields: [name, value][], fileName, mimeType, audio}`; the audio is one raw attachment. Result: `{status, statusText, body}` for any HTTP status. `cancel` aborts the request. A network failure is an `err` with code `provider` and the error's message.
 
 The sidecar sends the multipart POST with the headers and part order of `transcribeWithChatGpt` (`WS/domains/transcription/chatgpt-transcription-engine.ts`): `file`, `duration_ms` (one of `fields`), then the other fields. `oai-device-id` is a new UUID per request. It reads and refreshes no credential and does not retry. The proxy and certificate variables of the spawn environment apply.
 
