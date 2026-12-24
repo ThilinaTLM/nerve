@@ -10,6 +10,7 @@ import type {
 import { conversationEventSchema } from "@nervekit/contracts/core";
 import type { AgentConfigurationPort } from "../configuration.js";
 import type { CoreEmitter } from "../runtime/core-change.js";
+import { executionIdFromEvent } from "../runtime/status.js";
 import { publishSummary } from "../runtime/publish-summary.js";
 import type { CoreStorage } from "../storage/core-storage.js";
 
@@ -179,6 +180,36 @@ export class ConversationForker {
       // Everything below is synchronous: the title number and the rows land in
       // one step, with no await between them.
       const now = this.options.now();
+      // A path that ends inside an execution is closed, or the fork would look
+      // unfinished: the event that completed it lies after the fork point.
+      const open = executionIdFromEvent(
+        [...events]
+          .reverse()
+          .find(
+            (event) =>
+              event.type === "system_event" &&
+              event.payload.subtype === "execution_state",
+          ),
+      );
+      if (open)
+        events.push(
+          conversationEventSchema.parse({
+            id: createId("evt"),
+            conversationId: forkId,
+            sequence: events.length + 1,
+            previousEventId: events.at(-1)!.id,
+            type: "system_event",
+            llmRepresentation: "none",
+            turnId: null,
+            inputId: null,
+            createdAt: now,
+            payload: {
+              subtype: "execution_state",
+              transition: "completed",
+              executionId: open,
+            },
+          }),
+        );
       const last = events.at(-1);
       const notice = conversationEventSchema.parse({
         id: createId("evt"),

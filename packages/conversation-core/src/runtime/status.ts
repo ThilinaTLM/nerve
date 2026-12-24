@@ -22,7 +22,8 @@ export function openExecutionId(
   return executionIdFromEvent(latestExecution(storage, id));
 }
 
-function executionIdFromEvent(
+/** The execution an `execution_state` event leaves open, if it is one. */
+export function executionIdFromEvent(
   event: ConversationEvent | undefined,
 ): string | null {
   if (
