@@ -229,7 +229,7 @@ impl ModalLayer {
 /// Dialog widths, as in the ui-kit.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DialogSize {
-    /// Confirmations: 26rem, no header or footer hairlines.
+    /// Confirmations: 26rem.
     Confirm,
     /// Small forms: 30rem.
     Small,
@@ -262,8 +262,9 @@ pub struct DialogShell {
     id: ElementId,
     focus: FocusHandle,
     title: SharedString,
+    context: Option<SharedString>,
     description: Option<SharedString>,
-    /// Before the title block (a status glyph).
+    /// Before the title (a status glyph).
     leading: Option<AnyElement>,
     /// Inline after the title (a status badge).
     adornment: Option<AnyElement>,
@@ -285,6 +286,7 @@ impl DialogShell {
             id: id.into(),
             focus: focus.clone(),
             title: title.into(),
+            context: None,
             description: None,
             leading: None,
             adornment: None,
@@ -296,12 +298,20 @@ impl DialogShell {
         }
     }
 
+    /// A few muted words after the title that say what the dialog is about:
+    /// a repository, a folder. They truncate.
+    pub fn context(mut self, context: impl Into<SharedString>) -> Self {
+        self.context = Some(context.into());
+        self
+    }
+
+    /// A sentence under the title, which wraps.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
     }
 
-    /// An element before the title block, centred on the title line.
+    /// An element before the title.
     pub fn leading(mut self, element: impl IntoElement) -> Self {
         self.leading = Some(element.into_any_element());
         self
@@ -347,8 +357,6 @@ impl ParentElement for DialogShell {
 impl RenderOnce for DialogShell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = cx.theme().colors.clone();
-        let confirm = self.size == DialogSize::Confirm;
-        let hairline = c.border.default.opacity(0.6);
         let max_h: Pixels =
             crate::phone::visible(window).size.height - rems(2.).to_pixels(window.rem_size());
         let title = self.title.clone();
@@ -356,6 +364,8 @@ impl RenderOnce for DialogShell {
             .use_keyed_state("dialog-scroll", cx, |_, _| ScrollHandle::new())
             .read(cx)
             .clone();
+        // A body that scrolls is cut at the footer, so a line says so.
+        let scrolls = body_scroll.max_offset().y > px(0.);
         v_flex_div()
             .id(self.id)
             .track_focus(&self.focus)
@@ -365,65 +375,66 @@ impl RenderOnce for DialogShell {
             .max_w_full()
             .max_h(max_h)
             .elevation(Elevation::Modal, cx)
-            .bg(c.surface.card)
             .overflow_hidden()
+            .text_role(TextRole::Ui)
+            .text_color(c.text.default)
             .child(
                 div()
                     .h_flex()
-                    .items_start()
+                    .flex_none()
+                    .min_h(rems(2.25))
                     .gap_2()
-                    .when(confirm, |el| el.px_3().pt_3().pb_1())
-                    .when(!confirm, |el| {
-                        el.px_3().py_2().border_b_1().border_color(hairline)
-                    })
-                    .when_some(self.leading, |el, leading| {
-                        el.child(
-                            div()
-                                .flex_none()
-                                .h(TextRole::Heading.line_height())
-                                .flex()
-                                .items_center()
-                                .child(leading),
-                        )
-                    })
+                    .pl_3()
+                    .pr_1p5()
+                    .children(self.leading.map(|el| div().flex_none().child(el)))
                     .child(
                         div()
-                            .v_flex()
+                            .h_flex()
                             .flex_1()
                             .min_w_0()
-                            .gap_0p5()
+                            .gap_2()
                             .child(
                                 div()
-                                    .h_flex()
-                                    .items_center()
-                                    .gap_2()
                                     .min_w_0()
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .text_role(TextRole::Heading)
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(c.text.default)
-                                            .child(title),
-                                    )
-                                    .children(self.adornment),
+                                    .truncate()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(title),
                             )
-                            .when_some(self.description, |el, d| {
+                            .children(self.adornment.map(|el| div().flex_none().child(el)))
+                            .when_some(self.context, |el, context| {
                                 el.child(
                                     div()
-                                        .text_role(TextRole::Ui)
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
                                         .text_color(c.text.muted)
-                                        .child(d),
+                                        .child(context),
                                 )
                             }),
                     )
-                    .children(self.actions)
                     .child(
-                        IconButton::new("dialog-close", IconName::X, self.close_label)
-                            .size(ControlSize::Small)
-                            .on_click(|_, window, cx| ModalLayer::close(window, cx)),
+                        div()
+                            .h_flex()
+                            .flex_none()
+                            .gap_0p5()
+                            .children(self.actions)
+                            .child(
+                                IconButton::new("dialog-close", IconName::X, self.close_label)
+                                    .size(ControlSize::Small)
+                                    .on_click(|_, window, cx| ModalLayer::close(window, cx)),
+                            ),
                     ),
             )
+            .when_some(self.description, |el, text| {
+                el.child(
+                    div()
+                        .flex_none()
+                        .px_3()
+                        .pb_2()
+                        .text_color(c.text.muted)
+                        .child(text),
+                )
+            })
             .when(!self.body.is_empty(), |el| {
                 el.child(
                     div()
@@ -439,14 +450,10 @@ impl RenderOnce for DialogShell {
                                 .min_h_0()
                                 .overflow_y_scroll()
                                 .track_scroll(&body_scroll)
-                                .gap_3()
-                                // The header's and footer's padding, so the
-                                // body lines up with the title.
+                                .gap_2()
                                 .px_3()
-                                .py_3()
-                                .when(confirm, |el| el.pt_0().pb_1())
-                                .text_role(TextRole::Ui)
-                                .text_color(c.text.default)
+                                .pt_1()
+                                .pb_3()
                                 .children(self.body),
                         )
                         .child(Scrollbar::new("dialog-scrollbar", body_scroll.clone())),
@@ -456,12 +463,14 @@ impl RenderOnce for DialogShell {
                 el.child(
                     div()
                         .h_flex()
+                        .flex_none()
                         .justify_end()
                         .flex_wrap()
                         .gap_2()
                         .px_3()
-                        .when(confirm, |el| el.pt_2().pb_3())
-                        .when(!confirm, |el| el.py_2().border_t_1().border_color(hairline))
+                        .pt_2()
+                        .pb_3()
+                        .when(scrolls, |el| el.border_t_1().border_color(c.border.variant))
                         .children(self.footer),
                 )
             })

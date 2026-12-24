@@ -12,8 +12,8 @@ use gpui::{
 };
 use nerve_client::contracts::ModelInfo;
 use nerve_ui::components::{
-    ButtonLike, DialogShell, ModalLayer, ModalOptions, Picker, PickerEvent, PickerMode,
-    SegmentOption, SegmentedControl, Switch,
+    ButtonLike, DialogShell, DialogSize, FormField, ModalLayer, ModalOptions, Picker, PickerEvent,
+    PickerMode, SegmentOption, SegmentedControl, Switch,
 };
 use nerve_ui::prelude::*;
 use serde_json::{Value, json};
@@ -305,7 +305,7 @@ impl ChangeDialog {
                 Picker::new("profile-model-picker", PickerMode::Single, window, cx)
                     .dismiss_on_confirm(false)
                     .searchable("Search models", window, cx)
-                    .width(rems(28.))
+                    .width(rems(29.5))
                     .max_list_height(rems(20.))
                     .empty_text("Authenticate a provider before choosing a model.")
                     .footer(move |_, cx| {
@@ -580,10 +580,17 @@ impl ChangeDialog {
     }
 
     fn body(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let muted = cx.theme().colors.text.muted;
+        let mut choices: Vec<AnyElement> = Vec::new();
         let mut body: Vec<AnyElement> = Vec::new();
         match self.draft.key.as_str() {
-            "model" => body.extend(self.picker.clone().map(|picker| picker.into_any_element())),
+            // The picker has its own padding around the search field and rows.
+            "model" => body.extend(self.picker.clone().map(|picker| {
+                div()
+                    .mx(rems(-0.5))
+                    .mt(rems(-0.5))
+                    .child(picker)
+                    .into_any_element()
+            })),
             "permission" => {
                 for option in &self.context.permissions {
                     let value = option.id.clone();
@@ -598,7 +605,7 @@ impl ChangeDialog {
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.set(value.clone().into(), cx)),
                     );
-                    body.push(row.into_any_element());
+                    choices.push(row.into_any_element());
                 }
             }
             "compaction" => {
@@ -606,7 +613,7 @@ impl ChangeDialog {
                 let auto = value["auto"] == true;
                 let mut off = value.clone();
                 off["auto"] = false.into();
-                body.push(
+                choices.push(
                     choice(
                         "compaction-off",
                         "Off",
@@ -623,25 +630,24 @@ impl ChangeDialog {
                     next["auto"] = true.into();
                     next["profile"] = id.into();
                     let selected = auto && value["profile"] == id;
-                    body.push(
+                    choices.push(
                         choice(id, label, detail, selected, false, cx)
                             .on_click(cx.listener(move |this, _, _, cx| this.set(next.clone(), cx)))
                             .into_any_element(),
                     );
                 }
-                let number = |input: &Entity<TextArea>, unit: &'static str| {
-                    h_flex()
-                        .pt_1()
-                        .gap_2()
-                        .child(div().flex_1().min_w_0().child(TextInput::new(input)))
-                        .child(div().text_color(muted).child(unit))
+                let muted = cx.theme().colors.text.muted;
+                let number = |label: &'static str, input: &Entity<TextArea>, unit: &'static str| {
+                    TextInput::new(input)
+                        .label(label)
+                        .suffix(div().pr_1().text_color(muted).child(unit))
                         .into_any_element()
                 };
                 if auto && value["profile"] == "custom" {
-                    body.push(number(&self.percent, "%"));
+                    body.push(number("Compact at", &self.percent, "%"));
                 }
                 if auto {
-                    body.push(number(&self.limit, "k tokens"));
+                    body.push(number("Or compact at", &self.limit, "k tokens"));
                 }
             }
             "instructions" => {
@@ -649,13 +655,7 @@ impl ChangeDialog {
                     TextInput::new(&self.instructions)
                         .min_lines(8.)
                         .max_lines(16.)
-                        .into_any_element(),
-                );
-                body.push(
-                    div()
-                        .pt_1()
-                        .text_color(muted)
-                        .child("Added to the system prompt.")
+                        .hint("Added to the system prompt.")
                         .into_any_element(),
                 );
             }
@@ -664,7 +664,7 @@ impl ChangeDialog {
                     .strip_prefix("tool:")
                     .and_then(|id| ROWS.iter().find(|t| t.id == id));
                 if tool.is_none_or(|t| !t.always) {
-                    body.extend(self.on_off_rows(cx));
+                    choices.extend(self.on_off_rows(cx));
                 }
                 let enabled = self.draft.value["enabled"] == true;
                 if tool.is_some_and(|t| t.id == "plan_present") && enabled {
@@ -673,7 +673,6 @@ impl ChangeDialog {
                 if tool.is_some_and(|t| t.configurable) {
                     body.push(
                         h_flex()
-                            .pt_2()
                             .child(
                                 Button::new("change-configure", "Configure")
                                     .icon(IconName::Settings)
@@ -691,11 +690,15 @@ impl ChangeDialog {
                 }
             }
         }
+        if !choices.is_empty() {
+            // The rows' tint bleeds outward, so their text starts at the title.
+            let choices = v_flex().mx(rems(-0.5)).gap_0p5().children(choices);
+            body.insert(0, choices.into_any_element());
+        }
         body
     }
 
     fn approval(&self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = cx.theme().colors.text.muted;
         let this = cx.weak_entity();
         let current = self.draft.value["settings"]["approvalProfile"]
             .as_str()
@@ -707,6 +710,7 @@ impl ChangeDialog {
             .map(|(name, label)| SegmentOption::new(name.clone(), label.clone()));
         let control = SegmentedControl::new("change-approval", "After approval")
             .chips()
+            .size(ControlSize::Medium)
             .options(options)
             .selected(current)
             .on_select(move |name: &SharedString, _, cx| {
@@ -717,11 +721,9 @@ impl ChangeDialog {
                     this.set(value, cx);
                 });
             });
-        v_flex()
-            .pt_2()
-            .gap_1p5()
-            .child(div().text_color(muted).child("After approval, switch to"))
-            .child(control)
+        FormField::new("After approval")
+            .control(control)
+            .hint("The profile to switch to.")
             .into_any_element()
     }
 
@@ -745,25 +747,21 @@ impl ChangeDialog {
                         }
                     });
                 });
-            h_flex()
-                .justify_between()
-                .gap_4()
-                .child(if on { "Turn on" } else { "Turn off" })
-                .child(switch)
+            // The switch's own padding is taken back.
+            FormField::new("Enabled").control(h_flex().ml(rems(-0.5)).child(switch))
         });
         let valid = form.read(cx).valid(cx);
-        let body = v_flex()
-            .gap_4()
-            .children(toggle)
-            .when(on || tool.always, |el| el.child(form.clone()))
-            .children(self.error_line(cx));
+        let error = self.error_line(cx);
         let this = cx.weak_entity();
         DialogShell::new(
             "profile-configure-dialog",
             &self.focus,
             format!("Configure {}", tool.label),
         )
-        .child(body)
+        .size(DialogSize::Small)
+        .children(toggle)
+        .when(on || tool.always, |el| el.child(form))
+        .children(error)
         .footer(
             Button::new("change-configure-cancel", "Cancel")
                 .style(ButtonStyle::Outlined)
@@ -810,24 +808,24 @@ impl Render for ChangeDialog {
         if let Some((form, on)) = &self.configure {
             return self.configure_dialog(form.clone(), *on, cx);
         }
-        let body = v_flex()
-            .gap_0p5()
-            .children(self.error_line(cx))
-            .children(self.body(cx));
-        // The model picker has its own width; the dialog fits it.
-        let size = if self.picker.is_some() {
-            DialogSize::Small
+        let error = self.error_line(cx);
+        let body = self.body(cx);
+        let size = if self.draft.key == "instructions" {
+            DialogSize::Medium
         } else {
-            DialogSize::Default
+            DialogSize::Small
         };
         DialogShell::new("profile-change-dialog", &self.focus, self.title.clone())
             .size(size)
-            .child(body)
+            .children(error)
+            .children(body)
             .footer(
-                Button::new("change-remove", "Remove")
-                    .style(ButtonStyle::Outlined)
-                    .disabled(self.saving)
-                    .on_click(cx.listener(|this, _, window, cx| this.remove(window, cx))),
+                div().mr_auto().child(
+                    Button::new("change-remove", "Remove")
+                        .style(ButtonStyle::Outlined)
+                        .disabled(self.saving)
+                        .on_click(cx.listener(|this, _, window, cx| this.remove(window, cx))),
+                ),
             )
             .footer(
                 Button::new("change-done", "Done")

@@ -90,7 +90,6 @@ pub struct NotificationEntry {
     /// The toggle that reveals the body: (label, expanded, toggle).
     disclosure: Option<(SharedString, bool, Handler)>,
     body: Option<AnyElement>,
-    highlighted: bool,
     compact: bool,
     open: Option<Handler>,
     dismiss: Option<Handler>,
@@ -116,7 +115,6 @@ impl NotificationEntry {
             actions: Vec::new(),
             disclosure: None,
             body: None,
-            highlighted: false,
             compact: false,
             open: None,
             dismiss: None,
@@ -181,12 +179,6 @@ impl NotificationEntry {
         self
     }
 
-    /// A warning card for what blocks work until the user answers.
-    pub fn highlighted(mut self, highlighted: bool) -> Self {
-        self.highlighted = highlighted;
-        self
-    }
-
     /// One line: title · context · time.
     pub fn compact(mut self, compact: bool) -> Self {
         self.compact = compact;
@@ -212,25 +204,19 @@ impl RenderOnce for NotificationEntry {
         let destructive = cx.theme().status(Tone::Destructive);
         let success = cx.theme().status(Tone::Success);
         let compact = self.compact;
-        let (tile_bg, tile_fg): (gpui::Hsla, TextColor) = if self.highlighted {
-            (c.surface.elevated, Tone::Warning.into())
-        } else {
-            match self.tone {
-                EntryTone::Attention => (warning.background, Tone::Warning.into()),
-                EntryTone::Failed => (destructive.background, Tone::Destructive.into()),
-                EntryTone::Warning => (warning.background, Tone::Warning.into()),
-                EntryTone::Info => {
-                    let info = cx.theme().status(Tone::Info);
-                    (info.background, Tone::Info.into())
-                }
-                EntryTone::Running => (c.element.background, TextColor::Default),
-                EntryTone::Succeeded if self.icon.is_none() => {
-                    (success.background, Tone::Success.into())
-                }
-                EntryTone::Succeeded | EntryTone::Cancelled => {
-                    (c.element.background, TextColor::Muted)
-                }
+        let (tile_bg, tile_fg): (gpui::Hsla, TextColor) = match self.tone {
+            EntryTone::Attention => (warning.background, Tone::Warning.into()),
+            EntryTone::Failed => (destructive.background, Tone::Destructive.into()),
+            EntryTone::Warning => (warning.background, Tone::Warning.into()),
+            EntryTone::Info => {
+                let info = cx.theme().status(Tone::Info);
+                (info.background, Tone::Info.into())
             }
+            EntryTone::Running => (c.element.background, TextColor::Default),
+            EntryTone::Succeeded if self.icon.is_none() => {
+                (success.background, Tone::Success.into())
+            }
+            EntryTone::Succeeded | EntryTone::Cancelled => (c.element.background, TextColor::Muted),
         };
         let icon_size = if compact {
             IconSize::Small
@@ -411,7 +397,6 @@ impl RenderOnce for NotificationEntry {
                 )
         });
         let interactive = self.open.is_some();
-        let highlighted = self.highlighted;
         let hover = c.ghost.hover;
         let label = if compact || line.is_empty() {
             self.title.clone()
@@ -436,22 +421,14 @@ impl RenderOnce for NotificationEntry {
             })
             .rounded(nerve_ui::style::radius::LG)
             .border_1()
-            .map(|el| {
-                if highlighted {
-                    el.border_color(warning.border).bg(warning.background)
-                } else {
-                    el.border_color(c.border.variant)
-                }
-            })
+            .border_color(c.border.variant)
             .when_some(self.open, |el, open| {
                 el.tab_index(0)
                     .cursor_pointer()
                     .focus_visible(|s| s.border_color(c.border.focused))
                     .on_click(move |_, window, cx| open(window, cx))
             })
-            .when(interactive && !highlighted, |el| {
-                el.hover(move |s| s.bg(hover))
-            })
+            .when(interactive, |el| el.hover(move |s| s.bg(hover)))
             .child(tile)
             .child(
                 v_flex()

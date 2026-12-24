@@ -141,6 +141,10 @@ impl Workspace {
                 .preview_panes
                 .get(key.id())
                 .map(|pane| pane.read(cx).focus_handle(cx)),
+            TabKey::ToolCall(id) => self
+                .tool_panes
+                .get(id)
+                .map(|pane| pane.read(cx).focus_handle(cx)),
             _ => None,
         };
         let handle = handle.unwrap_or_else(|| self.composer.focus_handle(cx));

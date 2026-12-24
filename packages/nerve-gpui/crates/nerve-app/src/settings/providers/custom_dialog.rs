@@ -5,12 +5,12 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, Focusable,
-    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, rems,
+    IntoElement, ParentElement, Render, Styled, Subscription, Window, div, prelude::FluentBuilder,
+    rems,
 };
 use nerve_ui::components::{
-    DialogShell, DialogSize, ModalLayer, ModalOptions, Picker, PickerEvent, PickerItem, PickerMode,
-    PickerSection, Popover, PopoverPlacement, TextInput,
+    DialogShell, DialogSize, FormField, ModalLayer, ModalOptions, Picker, PickerEvent, PickerItem,
+    PickerMode, PickerSection, Popover, PopoverPlacement, TextInput,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::{TextArea, TextAreaEvent};
@@ -455,15 +455,6 @@ impl CustomProviderDialog {
         cx.notify();
     }
 
-    fn labelled(label: impl Into<SharedString>, control: impl IntoElement) -> gpui::Div {
-        v_flex()
-            .w_full()
-            .min_w_0()
-            .gap_1()
-            .child(label.into())
-            .child(control)
-    }
-
     fn api_field(&self, cx: &mut Context<Self>) -> AnyElement {
         let label = APIS
             .iter()
@@ -471,14 +462,15 @@ impl CustomProviderDialog {
             .map_or(self.kind.as_str(), |(_, label, _)| label)
             .to_string();
         let trigger = ButtonLike::new("custom-provider-api-trigger", format!("API type: {label}"))
-            .style(ButtonStyle::Outlined)
+            .style(ButtonStyle::Soft)
+            .size(ControlSize::Large)
             .full_width()
             .selected(self.kinds_open)
             .disabled(self.busy)
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.open_kinds(window, cx)))
             .child(Icon::new(provider_icon(family(&self.kind), "")))
             .child(div().flex_1().min_w_0().truncate().child(label))
-            .child(Icon::new(IconName::ChevronDown).size(IconSize::Small));
+            .child(Icon::new(IconName::ChevronDown).size(IconSize::XSmall));
         let weak = cx.weak_entity();
         let popover = Popover::new("custom-provider-api-popover", div().w_full().child(trigger))
             .placement(PopoverPlacement::BelowStart)
@@ -489,7 +481,9 @@ impl CustomProviderDialog {
                     cx.notify();
                 });
             });
-        Self::labelled("API type", popover).into_any_element()
+        FormField::new("API type")
+            .control(popover)
+            .into_any_element()
     }
 }
 
@@ -502,7 +496,6 @@ impl Focusable for CustomProviderDialog {
 impl Render for CustomProviderDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
-        let muted = cx.theme().colors.text.muted;
         let danger = cx.theme().status(Tone::Destructive).fg;
         let editing = self.stored.is_some();
         let title = match &self.stored {
@@ -515,59 +508,39 @@ impl Render for CustomProviderDialog {
         let id = self.id.read(cx).text();
         let bad_id = (!id.is_empty() && !valid_id(id))
             .then(|| "Use lowercase letters, numbers, and dashes.".to_string())
-            .or_else(|| taken_id(id, &self.taken))
-            .map(|problem| div().text_color(danger).child(problem));
-        let key_label = if self.has_key {
-            "API key (stored — leave blank to keep)"
+            .or_else(|| taken_id(id, &self.taken));
+        let key_hint = if self.has_key {
+            "Stored. Leave blank to keep it."
         } else {
-            "API key (optional)"
+            "Optional."
         };
         let api_field = self.api_field(cx);
-        let body = v_flex()
-            .w_full()
-            .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_start()
-                    .gap_3()
-                    .child(
-                        Self::labelled("Display name", TextInput::new(&self.name))
-                            .flex_1()
-                            .min_w(rems(12.)),
-                    )
-                    .child(
-                        Self::labelled("Provider id", TextInput::new(&self.id))
-                            .flex_1()
-                            .min_w(rems(12.))
-                            .children(bad_id),
-                    ),
-            )
-            .child(api_field)
-            .child(Self::labelled("Base URL", TextInput::new(&self.url)))
-            .child(Self::labelled(key_label, TextInput::new(&self.key)))
-            .child(
-                Self::labelled(
-                    "Custom headers (optional)",
-                    TextInput::new(&self.headers).min_lines(3.).max_lines(8.),
-                )
-                .child(div().text_color(muted).child("One Name: value per line.")),
-            )
-            .child(Self::labelled(
-                "Compatibility overrides (optional JSON)",
-                TextInput::new(&self.compat).min_lines(3.).max_lines(8.),
-            ))
-            .children(
-                self.error
-                    .clone()
-                    .map(|error| div().text_color(danger).child(error)),
-            );
         let weak = cx.weak_entity();
         DialogShell::new("custom-provider", &self.focus, title)
             .description("Connect an OpenAI-compatible or other pi-ai supported endpoint.")
             .size(DialogSize::Small)
-            .child(body)
+            .child(TextInput::new(&self.name).label("Display name"))
+            .child(TextInput::new(&self.id).label("Provider id").error(bad_id))
+            .child(api_field)
+            .child(TextInput::new(&self.url).label("Base URL"))
+            .child(TextInput::new(&self.key).label("API key").hint(key_hint))
+            .child(
+                FormField::new("Custom headers")
+                    .stacked()
+                    .control(TextInput::new(&self.headers).min_lines(3.).max_lines(8.))
+                    .hint("Optional. One Name: value per line."),
+            )
+            .child(
+                FormField::new("Compatibility overrides")
+                    .stacked()
+                    .control(TextInput::new(&self.compat).min_lines(3.).max_lines(8.))
+                    .hint("Optional JSON."),
+            )
+            .children(
+                self.error
+                    .clone()
+                    .map(|error| div().text_color(danger).child(error)),
+            )
             .footer(
                 Button::new("custom-provider-cancel", "Cancel")
                     .style(ButtonStyle::Outlined)

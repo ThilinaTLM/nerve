@@ -6,12 +6,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement,
-    ParentElement, Render, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder,
-    rems,
+    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, IntoElement,
+    ParentElement, Render, SharedString, Styled, Subscription, Window, div, rems,
 };
 use nerve_ui::components::{
-    Callout, DialogShell, DialogSize, ModalLayer, ModalOptions, RadioGroup, RadioOption,
+    Callout, DialogShell, DialogSize, FormField, ModalLayer, ModalOptions, RadioGroup, RadioOption,
     SegmentOption, SegmentedControl,
 };
 use nerve_ui::prelude::*;
@@ -238,11 +237,12 @@ impl AddServerDialog {
         .detach();
     }
 
-    fn form(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn form(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let fields = self.fields.read(cx);
         let http = fields.transport == Transport::Http;
         let entity = self.fields.clone();
         let transport = SegmentedControl::new("mcp-add-transport", "Transport")
+            .size(ControlSize::Medium)
             .options([
                 SegmentOption::new("stdio", "Local command"),
                 SegmentOption::new("http", "HTTP URL"),
@@ -256,47 +256,49 @@ impl AddServerDialog {
                 };
                 entity.update(cx, |fields, cx| fields.set_transport(transport, cx));
             });
-        let labelled = |label: &'static str, content: gpui::AnyElement| {
-            v_flex()
-                .gap_1()
-                .child(
-                    div()
-                        .text_role(TextRole::Ui)
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(label),
-                )
-                .child(content)
-        };
-        v_flex()
-            .gap_3()
-            .child(h_flex().child(transport))
-            .map(|el| {
-                if http {
-                    el.child(TextInput::new(&fields.url).label("URL"))
-                        .child(labelled(
-                            "Headers",
-                            fields.headers.clone().into_any_element(),
-                        ))
-                } else {
-                    el.child(TextInput::new(&fields.command).label("Command"))
-                        .child(
-                            TextInput::new(&fields.args)
-                                .label("Arguments, one per line")
-                                .min_lines(2.)
-                                .max_lines(6.),
-                        )
-                        .child(TextInput::new(&fields.cwd).label("Working directory (optional)"))
-                        .child(labelled(
-                            "Environment variables",
-                            fields.env.clone().into_any_element(),
-                        ))
-                }
-            })
-            .child(TextInput::new(&fields.description).label("Description (optional)"))
-            .child(div().w(rems(16.)).child(
-                TextInput::new(&fields.timeout).label("Request timeout in seconds (optional)"),
-            ))
-            .into_any_element()
+        let mut rows = vec![
+            FormField::new("Transport")
+                .control(h_flex().child(transport))
+                .into_any_element(),
+        ];
+        if http {
+            rows.extend([
+                TextInput::new(&fields.url).label("URL").into_any_element(),
+                FormField::new("Headers")
+                    .control(fields.headers.clone())
+                    .into_any_element(),
+            ]);
+        } else {
+            rows.extend([
+                TextInput::new(&fields.command)
+                    .label("Command")
+                    .into_any_element(),
+                TextInput::new(&fields.args)
+                    .label("Arguments")
+                    .hint("One per line.")
+                    .min_lines(2.)
+                    .max_lines(6.)
+                    .into_any_element(),
+                TextInput::new(&fields.cwd)
+                    .label("Directory")
+                    .hint("Where the command runs. Optional.")
+                    .into_any_element(),
+                FormField::new("Environment")
+                    .control(fields.env.clone())
+                    .into_any_element(),
+            ]);
+        }
+        rows.extend([
+            TextInput::new(&fields.description)
+                .label("Description")
+                .hint("Optional. Shown in the list and to the agent.")
+                .into_any_element(),
+            FormField::new("Timeout")
+                .control(div().w(rems(6.)).child(TextInput::new(&fields.timeout)))
+                .hint("Seconds a request may take. Optional.")
+                .into_any_element(),
+        ]);
+        rows
     }
 }
 
@@ -312,7 +314,7 @@ impl Render for AddServerDialog {
         let this = cx.weak_entity();
         let level = self.project.then(|| {
             let this = this.clone();
-            RadioGroup::new(
+            let group = RadioGroup::new(
                 "mcp-add-level",
                 "Available to",
                 vec![
@@ -333,11 +335,15 @@ impl Render for AddServerDialog {
                     cx.notify();
                 })
                 .ok();
-            })
+            });
+            // The rows' padding is taken back, so the marks start where the
+            // fields do.
+            FormField::new("Available to").control(div().mx(rems(-0.5)).child(group))
         });
         let mode = {
             let this = this.clone();
             SegmentedControl::new("mcp-add-mode", "Editing mode")
+                .size(ControlSize::Medium)
                 .options([
                     SegmentOption::new("form", "Form"),
                     SegmentOption::new("json", "Paste JSON"),
@@ -356,10 +362,12 @@ impl Render for AddServerDialog {
                 })
         };
         let body = if self.json_mode {
-            TextInput::new(&self.json)
-                .min_lines(10.)
-                .max_lines(16.)
-                .into_any_element()
+            vec![
+                div()
+                    .font_mono()
+                    .child(TextInput::new(&self.json).min_lines(10.).max_lines(16.))
+                    .into_any_element(),
+            ]
         } else {
             self.form(cx)
         };
@@ -367,40 +375,34 @@ impl Render for AddServerDialog {
         DialogShell::new("mcp-add-dialog", &self.focus, "Add MCP server")
             .size(DialogSize::Medium)
             .description(DESCRIPTION)
-            .child(
-                v_flex()
-                    .gap_3()
-                    .children(level)
-                    .child(TextInput::new(&name).label("Name"))
-                    .child(h_flex().child(mode))
-                    .children(
-                        self.notice
-                            .clone()
-                            .map(|text| Callout::new("mcp-add-notice", Tone::Info, text)),
-                    )
-                    .child(body)
-                    .children(self.file_problems.as_ref().map(|problems| {
-                        Callout::new(
-                            "mcp-add-file",
-                            Tone::Warning,
-                            "The file on disk is not valid",
-                        )
-                        .text(format!("{} Nothing was written.", problems.join(" ")))
-                        .action(
-                            Button::new("mcp-add-replace", "Replace with a valid file")
-                                .style(ButtonStyle::Outlined)
-                                .size(ControlSize::Compact)
-                                .disabled(self.busy)
-                                .on_click(
-                                    cx.listener(|this, _, window, cx| this.save(true, window, cx)),
-                                ),
-                        )
-                    }))
-                    .children(
-                        self.error
-                            .clone()
-                            .map(|text| Callout::new("mcp-add-error", Tone::Destructive, text)),
-                    ),
+            .children(level)
+            .child(TextInput::new(&name).label("Name"))
+            .child(FormField::new("Edit as").control(h_flex().child(mode)))
+            .children(
+                self.notice
+                    .clone()
+                    .map(|text| Callout::new("mcp-add-notice", Tone::Info, text)),
+            )
+            .children(body)
+            .children(self.file_problems.as_ref().map(|problems| {
+                Callout::new(
+                    "mcp-add-file",
+                    Tone::Warning,
+                    "The file on disk is not valid",
+                )
+                .text(format!("{} Nothing was written.", problems.join(" ")))
+                .action(
+                    Button::new("mcp-add-replace", "Replace with a valid file")
+                        .style(ButtonStyle::Outlined)
+                        .size(ControlSize::Compact)
+                        .disabled(self.busy)
+                        .on_click(cx.listener(|this, _, window, cx| this.save(true, window, cx))),
+                )
+            }))
+            .children(
+                self.error
+                    .clone()
+                    .map(|text| Callout::new("mcp-add-error", Tone::Destructive, text)),
             )
             .footer(
                 Button::new("mcp-add-cancel", "Cancel")

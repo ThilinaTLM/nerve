@@ -164,7 +164,7 @@ impl RenderOnce for TrustDecisionActions {
             .flex_none()
             .gap_1p5()
             .when_some(self.skip.filter(|_| !trusted), |el, f| {
-                el.child(button("Not now", ButtonStyle::Ghost, f))
+                el.child(button("Not now", ButtonStyle::Outlined, f))
             })
             .when_some(self.revoke.filter(|_| trusted), |el, f| {
                 el.child(button("Revoke", ButtonStyle::Outlined, f))

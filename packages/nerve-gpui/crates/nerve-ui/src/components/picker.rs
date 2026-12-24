@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use crate::components::{
-    BUTTON_GROUP, Badge, ButtonLike, Checkbox, GroupLabel, IconButton, PanelHeader, Radio,
+    BUTTON_GROUP, Badge, ButtonLike, Checkbox, Divider, GroupLabel, IconButton, PanelHeader, Radio,
     Scrollbar, SearchField, StatusDot, Switch,
 };
 use crate::icon::{Icon, IconName};
@@ -55,6 +55,18 @@ impl std::fmt::Debug for PickerTile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PickerTile")
     }
+}
+
+/// What a row of a multi-mode picker draws before its label.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PickerMark {
+    /// A check mark: the row is on or off by itself.
+    #[default]
+    Check,
+    /// A radio mark: one of its section is on.
+    Radio,
+    /// None: the row does something. Its icon takes the mark's place.
+    Action,
 }
 
 /// One row of a [`Picker`].
@@ -97,6 +109,8 @@ pub struct PickerItem {
     pub busy: bool,
     /// A small chip after the label (e.g. "base").
     pub tag: Option<(SharedString, Tone)>,
+    /// Multi mode only.
+    pub mark: PickerMark,
 }
 
 /// A small status glyph in a picker row.
@@ -226,6 +240,20 @@ impl PickerItem {
         self
     }
 
+    /// In a multi-mode picker: one choice of its section. The owner clears
+    /// the others when it is toggled.
+    pub fn radio(mut self) -> Self {
+        self.mark = PickerMark::Radio;
+        self
+    }
+
+    /// In a multi-mode picker: a row that does something. It emits
+    /// `Confirm` and has no checked state.
+    pub fn action(mut self) -> Self {
+        self.mark = PickerMark::Action;
+        self
+    }
+
     fn matches(&self, query: &str) -> bool {
         query.is_empty()
             || self.label.to_lowercase().contains(query)
@@ -281,7 +309,7 @@ pub enum PickerMode {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PickerEvent {
-    /// Single mode: a row was chosen.
+    /// Single mode: a row was chosen. Multi mode: an action row was.
     Confirm(SharedString),
     /// Multi mode: a row was toggled to `checked`.
     Toggle { id: SharedString, checked: bool },
@@ -697,8 +725,11 @@ impl Picker {
                             cx.emit(PickerEvent::Dismiss);
                         }
                     }
+                    PickerMode::Multi if row.mark == PickerMark::Action => {
+                        cx.emit(PickerEvent::Confirm(row.id.clone()));
+                    }
                     PickerMode::Multi => {
-                        row.checked = !row.checked;
+                        row.checked = row.mark == PickerMark::Radio || !row.checked;
                         cx.emit(PickerEvent::Toggle {
                             id: row.id.clone(),
                             checked: row.checked,
@@ -812,7 +843,22 @@ impl Picker {
                     .child(label)
                     .into_any_element()
             }
-            Entry::Item { section, item } => self.render_item(ix, section, item, cx),
+            Entry::Item { section, item } => {
+                let row = self.render_item(ix, section, item, cx);
+                // A rule sets the actions apart from the choices above them.
+                let starts_actions = self.is_action(entry)
+                    && ix
+                        .checked_sub(1)
+                        .is_some_and(|prev| !self.is_action(self.entries[prev]));
+                if starts_actions {
+                    div()
+                        .child(div().py_1().child(Divider::horizontal()))
+                        .child(row)
+                        .into_any_element()
+                } else {
+                    row
+                }
+            }
         };
         if self.virtualized {
             div()
@@ -836,6 +882,13 @@ impl Picker {
         }
     }
 
+    /// Whether `entry` is an action row of a multi-mode picker.
+    fn is_action(&self, entry: Entry) -> bool {
+        self.mode == PickerMode::Multi
+            && matches!(entry, Entry::Item { section, item }
+                if self.item(section, item).mark == PickerMark::Action)
+    }
+
     fn render_item(
         &self,
         ix: usize,
@@ -857,11 +910,12 @@ impl Picker {
             (None, None) => row.label.clone(),
         };
         let multi = self.mode == PickerMode::Multi;
-        let role = if multi {
-            Role::MenuItemCheckBox
-        } else {
-            Role::MenuItemRadio
+        let role = match (multi, row.mark) {
+            (true, PickerMark::Check) => Role::MenuItemCheckBox,
+            (true, PickerMark::Action) => Role::MenuItem,
+            _ => Role::MenuItemRadio,
         };
+        let action = self.is_action(Entry::Item { section, item });
         let label_color = if row.disabled {
             TextColor::Disabled
         } else {
@@ -880,13 +934,15 @@ impl Picker {
         // outlined.
         let outline = highlighted && self.keyboard_highlight;
 
-        let leading = if multi {
+        let leading = if action {
+            None
+        } else if multi && row.mark == PickerMark::Check {
             Some(
                 Checkbox::new(row.checked)
                     .disabled(row.disabled)
                     .into_any_element(),
             )
-        } else if self.radio {
+        } else if multi || self.radio {
             Some(
                 Radio::new(row.checked)
                     .disabled(row.disabled)
@@ -1045,7 +1101,7 @@ impl Picker {
         // Checked rows carry the selection tint, as in the web app.
         .selected(row.checked && !row.disabled)
         .highlighted(outline)
-        .toggled(row.checked)
+        .when(!action, |b| b.toggled(row.checked))
         .disabled(row.disabled)
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.confirm(ix, cx)))
         .child(content);

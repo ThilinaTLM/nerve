@@ -63,7 +63,7 @@ pub struct LogView {
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
     /// Text selection across lines (`select.rs`).
-    select: select::SelectState,
+    select: crate::views::row_select::RowSelect<String>,
     /// The context menu (`menu.rs`).
     menu: menu::MenuState,
     /// The log list's bounds, to anchor the keyboard-opened menu.
@@ -103,7 +103,7 @@ impl LogView {
             empty_label: "No output yet.".into(),
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle().tab_stop(true),
-            select: select::SelectState::new(),
+            select: crate::views::row_select::RowSelect::new(),
             menu: menu::MenuState::new(cx),
             bounds: Rc::new(Cell::new(Bounds::default())),
             pinned: true,

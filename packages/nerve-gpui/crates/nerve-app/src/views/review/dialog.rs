@@ -6,9 +6,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, rems,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Window, div, rems,
 };
 use nerve_client::ClientError;
 use nerve_client::contracts::operations::{ConfigurationDecide, ConfigurationReview};
@@ -16,7 +15,7 @@ use nerve_client::contracts::{ConfigurationReviewDetail as Detail, TrustState};
 use nerve_ui::components::{DialogShell, DialogSize, ModalLayer, ModalOptions};
 use nerve_ui::prelude::*;
 
-use super::sections::{OpenSource, capability_list, source_list};
+use super::sections::{OpenSource, capability_list, source_block};
 use crate::hub::Hub;
 use crate::review::format::{change_line, kind_line};
 use crate::review::queue::{Decision, Load, Outcome, Queue, refusal};
@@ -208,7 +207,6 @@ impl ReviewDialog {
         let c = cx.theme().colors.clone();
         let highlight = review.state != TrustState::Trusted;
         let openable = self.source_project(cx).is_some();
-        let heading = |text: &'static str| div().font_weight(FontWeight::MEDIUM).child(text);
         let mut body = Vec::new();
         if let Some(change) = change_line(review, crate::relative_time::now_ms()) {
             body.push(
@@ -225,51 +223,41 @@ impl ReviewDialog {
             );
         }
         body.push(
-            v_flex()
-                .gap_1()
-                .child(heading("What it can do"))
-                .child(capability_list(&review.items, highlight, window, cx))
+            FormField::new("What it can do")
+                .control(capability_list(&review.items, highlight, window, cx))
+                .stacked()
                 .into_any_element(),
         );
         let files = review.sources.len();
         body.push(
-            v_flex()
-                .gap_1()
-                .child(
-                    h_flex()
-                        .gap_1()
-                        .child(heading("Source"))
-                        .when(files > 1, |el| {
-                            el.child(
-                                div()
-                                    .text_color(c.text.muted)
-                                    .child(format!("· {files} files")),
-                            )
-                        }),
-                )
-                .child(source_list(
-                    &review.sources,
-                    highlight,
-                    self.all_sources,
-                    openable.then(|| -> OpenSource {
-                        let dialog = cx.weak_entity();
-                        Rc::new(move |path, window, cx| {
-                            let _ =
-                                dialog.update(cx, |this, cx| this.open_source(path, window, cx));
-                        })
-                    }),
-                    {
-                        let dialog = cx.weak_entity();
-                        move |_, cx| {
-                            let _ = dialog.update(cx, |this, cx| {
-                                this.all_sources = !this.all_sources;
-                                cx.notify();
-                            });
-                        }
-                    },
-                    cx,
-                ))
-                .into_any_element(),
+            FormField::new(if files > 1 {
+                format!("Source · {files} files")
+            } else {
+                "Source".to_string()
+            })
+            .control(source_block(
+                &review.sources,
+                highlight,
+                self.all_sources,
+                openable.then(|| -> OpenSource {
+                    let dialog = cx.weak_entity();
+                    Rc::new(move |path, window, cx| {
+                        let _ = dialog.update(cx, |this, cx| this.open_source(path, window, cx));
+                    })
+                }),
+                {
+                    let dialog = cx.weak_entity();
+                    move |_, cx| {
+                        let _ = dialog.update(cx, |this, cx| {
+                            this.all_sources = !this.all_sources;
+                            cx.notify();
+                        });
+                    }
+                },
+                cx,
+            ))
+            .stacked()
+            .into_any_element(),
         );
         body.push(
             div()
@@ -306,24 +294,25 @@ impl Render for ReviewDialog {
             .size(DialogSize::Small)
             .close_label("Close review");
         if let Some(review) = &review {
-            let c = cx.theme().colors.clone();
             shell = shell
-                .description(kind_line(review))
                 .leading(
-                    div()
-                        .size(rems(2.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(nerve_ui::style::radius::MD)
-                        .border_1()
-                        .border_color(c.border.default)
-                        .bg(c.surface.card)
-                        .child(Icon::new(icon(review.target.kind)).size(IconSize::Medium)),
+                    Icon::new(icon(review.target.kind))
+                        .size(IconSize::Medium)
+                        .color(TextColor::Muted),
                 )
-                .title_adornment(
-                    TrustStateBadge::new("review-state", review.state)
-                        .changed(review.changed_since_decision),
+                // In the body: beside the queue controls the title would be cut.
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .child(
+                            TrustStateBadge::new("review-state", review.state)
+                                .changed(review.changed_since_decision),
+                        )
+                        .child(
+                            Label::new(kind_line(review))
+                                .color(TextColor::Muted)
+                                .truncate(),
+                        ),
                 );
         }
         if total > 1 {
@@ -413,10 +402,20 @@ impl Render for ReviewDialog {
                 if details {
                     shell = shell.footer(
                         Button::new("review-details", "Details")
+                            .style(ButtonStyle::Outlined)
                             .on_click(cx.listener(|this, _, window, cx| this.details(window, cx))),
                     );
                 }
-                shell = shell.footer(div().flex_1()).footer(
+                shell = shell.footer(div().flex_1());
+                if review.state == TrustState::Trusted {
+                    // Not now is only offered while there is something to decide.
+                    shell = shell.footer(
+                        Button::new("review-close", "Close")
+                            .style(ButtonStyle::Outlined)
+                            .on_click(|_, window, cx| ModalLayer::close(window, cx)),
+                    );
+                }
+                shell = shell.footer(
                     TrustDecisionActions::new("review", review.state)
                         .size(ControlSize::Medium)
                         .busy(busy)
@@ -432,9 +431,13 @@ impl Render for ReviewDialog {
                 } else {
                     "Close"
                 };
-                shell = shell.footer(Button::new("review-skip", label).on_click(
-                    cx.listener(|this, _, window, cx| this.step(Queue::skip, window, cx)),
-                ));
+                shell = shell.footer(
+                    Button::new("review-skip", label)
+                        .style(ButtonStyle::Outlined)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.step(Queue::skip, window, cx)),
+                        ),
+                );
             }
         }
         shell

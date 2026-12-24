@@ -208,7 +208,7 @@ impl CleanupDialog {
             .gap_2()
             .px_2()
             .py_1p5()
-            .when(checked, |el| el.bg(c.ghost.selected))
+            .rounded(radius::MD)
             .child(
                 h_flex()
                     .id(SharedString::from(format!("cleanup-{target}")))
@@ -243,12 +243,14 @@ impl CleanupDialog {
             )
             .children(days.map(|input| {
                 // Unselected ages are not sent; the field stays editable.
-                h_flex()
+                div()
                     .flex_none()
-                    .gap_1p5()
+                    .w(rems(6.))
                     .when(!checked, |el| el.opacity(0.5))
-                    .child(div().w(rems(4.)).child(TextInput::new(input)))
-                    .child(div().text_color(c.text.muted).child("days"))
+                    .child(
+                        TextInput::new(input)
+                            .suffix(div().pr_1().text_color(c.text.muted).child("days")),
+                    )
             }))
     }
 
@@ -268,19 +270,23 @@ impl CleanupDialog {
             .aria_expanded(open)
             .tab_index(0)
             .w_full()
-            .gap_1p5()
+            .items_start()
+            .gap_2()
+            .px_2()
             .py_1()
             .cursor_pointer()
-            .rounded(radius::SM)
+            .rounded(radius::MD)
             .focus_visible(|s| s.bg(c.ghost.hover))
             .child(
-                Icon::new(if open {
-                    IconName::ChevronDown
-                } else {
-                    IconName::ChevronRight
-                })
-                .size(IconSize::Small)
-                .color(TextColor::Muted),
+                div().flex_none().mt(rems(0.1875)).child(
+                    Icon::new(if open {
+                        IconName::ChevronDown
+                    } else {
+                        IconName::ChevronRight
+                    })
+                    .size(IconSize::Small)
+                    .color(TextColor::Muted),
+                ),
             )
             .child(
                 v_flex().flex_1().min_w_0().child(title).child(
@@ -308,22 +314,19 @@ impl CleanupDialog {
                 }
                 cx.notify();
             }));
-        v_flex().w_full().child(head).when(open, |el| {
-            el.child(
-                v_flex()
-                    .w_full()
-                    .overflow_hidden()
-                    .rounded(radius::MD)
-                    .border_1()
-                    .border_color(c.border.variant)
-                    .children(group.targets().iter().enumerate().map(|(ix, t)| {
-                        div()
-                            .w_full()
-                            .when(ix > 0, |el| el.border_t_1().border_color(c.border.variant))
-                            .child(self.row(*t, cx))
-                    })),
-            )
-        })
+        // The focus tint bleeds outward, so the marks start at the title.
+        v_flex()
+            .mx(rems(-0.5))
+            .gap_0p5()
+            .child(head)
+            .when(open, |el| {
+                el.children(
+                    group
+                        .targets()
+                        .iter()
+                        .map(|t| self.row(*t, cx).into_any_element()),
+                )
+            })
     }
 
     fn select(&mut self, selection: Selection, cx: &mut Context<Self>) {
@@ -341,17 +344,13 @@ impl CleanupDialog {
         DialogShell::new("cleanup-dialog", &self.focus, "Delete old conversations?")
             .size(DialogSize::Small)
             .description("This cannot be undone. Cleaning up deletes:")
-            .child(
-                v_flex()
-                    .gap_1()
-                    .children(self.deletions().into_iter().map(|line| {
-                        h_flex()
-                            .items_start()
-                            .gap_1p5()
-                            .child("•")
-                            .child(div().flex_1().min_w_0().child(line))
-                    })),
-            )
+            .children(self.deletions().into_iter().map(|line| {
+                h_flex()
+                    .items_start()
+                    .gap_1p5()
+                    .child("•")
+                    .child(div().flex_1().min_w_0().child(line))
+            }))
             .footer(
                 Button::new("cleanup-back", "Back")
                     .style(ButtonStyle::Outlined)
@@ -395,41 +394,35 @@ impl Render for CleanupDialog {
             let prefix = if up_to { "up to " } else { "" };
             format!("Frees {prefix}{}", format_bytes(bytes))
         };
-        let preset = |id: &'static str, label: &'static str, style: ButtonStyle| {
-            Button::new(id, label).style(style).size(ControlSize::Small)
+        let preset = |id: &'static str, label: &'static str| {
+            Button::new(id, label)
+                .style(ButtonStyle::Outlined)
+                .size(ControlSize::Small)
         };
-        let body = v_flex()
-            .gap_2()
+        let groups: Vec<_> = Group::ALL
+            .into_iter()
+            .map(|group| self.group(group, cx).into_any_element())
+            .collect();
+        DialogShell::new("cleanup-dialog", &self.focus, "Clean up storage")
+            .size(DialogSize::Small)
             .child(
                 h_flex()
                     .flex_wrap()
                     .gap_1p5()
-                    .child(
-                        preset("cleanup-recommended", "Recommended", ButtonStyle::Outlined)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.select(Selection::recommended(), cx)
-                            })),
-                    )
-                    .child(
-                        preset("cleanup-all", "Select all", ButtonStyle::Outlined).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                let all = this.selection.all();
-                                this.select(all, cx)
-                            }),
-                        ),
-                    )
-                    .child(
-                        preset("cleanup-clear", "Clear", ButtonStyle::Ghost).on_click(
-                            cx.listener(|this, _, _, cx| this.select(Selection::empty(), cx)),
-                        ),
-                    ),
+                    .child(preset("cleanup-recommended", "Recommended").on_click(
+                        cx.listener(|this, _, _, cx| this.select(Selection::recommended(), cx)),
+                    ))
+                    .child(preset("cleanup-all", "Select all").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let all = this.selection.all();
+                            this.select(all, cx)
+                        },
+                    )))
+                    .child(preset("cleanup-clear", "Clear").on_click(
+                        cx.listener(|this, _, _, cx| this.select(Selection::empty(), cx)),
+                    )),
             )
-            .children(
-                Group::ALL
-                    .into_iter()
-                    .map(|group| self.group(group, cx).into_any_element())
-                    .collect::<Vec<_>>(),
-            )
+            .children(groups)
             .when_some(error, |el, error| {
                 el.child(Callout::new("cleanup-error", Tone::Destructive, error))
             })
@@ -442,12 +435,8 @@ impl Render for CleanupDialog {
                         "Deleted conversations cannot be recovered.",
                     ))
                 },
-            );
-        DialogShell::new("cleanup-dialog", &self.focus, "Clean up storage")
-            .size(DialogSize::Small)
-            .description("Choose what to remove.")
-            .child(body)
-            .footer(div().mr_auto().text_color(c.text.muted).child(total))
+            )
+            .footer(div().flex_1().text_color(c.text.muted).child(total))
             .footer(
                 Button::new("cleanup-cancel", "Cancel")
                     .style(ButtonStyle::Outlined)

@@ -9,8 +9,8 @@ use gpui::{
 };
 use nerve_ui::code_editor::{CodeEditor, CodeEditorEvent};
 use nerve_ui::components::{
-    DialogShell, DialogSize, ModalLayer, ModalOptions, Picker, PickerEvent, PickerItem, PickerMode,
-    PickerSection, Popover, PopoverPlacement,
+    DialogShell, DialogSize, FormField, ModalLayer, ModalOptions, Picker, PickerEvent, PickerItem,
+    PickerMode, PickerSection, Popover, PopoverPlacement,
 };
 use nerve_ui::prelude::*;
 use serde_json::Value;
@@ -82,6 +82,7 @@ impl ModelDialog {
         editor.update(cx, |editor, cx| {
             editor.open(&text, Some("json"), window, cx);
             editor.set_soft_wrap(true, window, cx);
+            editor.set_as_field(cx);
         });
         let providers = cx.new(|cx| {
             Picker::new("model-provider", PickerMode::Single, window, cx)
@@ -215,7 +216,8 @@ impl ModelDialog {
                 false => self.provider.clone(),
             });
         let trigger = ButtonLike::new("model-provider-trigger", format!("Provider: {label}"))
-            .style(ButtonStyle::Outlined)
+            .style(ButtonStyle::Soft)
+            .size(ControlSize::Large)
             .full_width()
             .selected(self.providers_open)
             .disabled(self.busy || self.stored.is_some())
@@ -226,7 +228,7 @@ impl ModelDialog {
                 b.child(Icon::new(provider_icon(&self.provider, "")))
             })
             .child(div().flex_1().min_w_0().truncate().child(label))
-            .child(Icon::new(IconName::ChevronDown).size(IconSize::Small));
+            .child(Icon::new(IconName::ChevronDown).size(IconSize::XSmall));
         let weak = cx.weak_entity();
         let popover = Popover::new("model-provider-popover", div().w_full().child(trigger))
             .placement(PopoverPlacement::BelowStart)
@@ -237,11 +239,11 @@ impl ModelDialog {
                     cx.notify();
                 });
             });
-        v_flex()
-            .w_full()
-            .gap_1()
-            .child("Provider")
-            .child(popover)
+        let unavailable = (!self.provider.is_empty() && !self.available())
+            .then_some("This provider is not configured or authenticated.");
+        FormField::new("Provider")
+            .control(popover)
+            .error(unavailable)
             .into_any_element()
     }
 }
@@ -262,17 +264,12 @@ impl Render for ModelDialog {
             Some(stored) => format!("Edit {}", stored["name"].as_str().unwrap_or_default()),
             None => "Add model".to_string(),
         };
-        let unavailable = (!self.provider.is_empty() && !self.available()).then(|| {
-            div()
-                .text_color(danger)
-                .child("This provider is not configured or authenticated.")
-        });
         let parsed = self.parsed(cx);
         let note = match &parsed {
             Err(error) if !self.provider.is_empty() => {
                 div().text_color(danger).child(error.clone())
             }
-            _ => div().text_color(colors.text.muted).child(
+            _ => div().child(
                 "Paste one object from a provider's models array. Provider URLs and API keys \
                  stay in provider settings.",
             ),
@@ -288,60 +285,42 @@ impl Render for ModelDialog {
             .child("pi.dev/models")
             .on_click(|_, _, cx| cx.open_url("https://pi.dev/models"));
         // Smaller in a low window, so the buttons stay in view.
-        let height = (window.viewport_size().height - rems(26.).to_pixels(window.rem_size()))
+        let height = (window.viewport_size().height - rems(22.).to_pixels(window.rem_size()))
             .min(rems(24.).to_pixels(window.rem_size()))
             .max(rems(10.).to_pixels(window.rem_size()));
-        let body = v_flex()
+        let editor = div()
+            .id("model-json")
+            .role(Role::Group)
+            .aria_label("Model definition JSON")
             .w_full()
-            .gap_3()
-            .child(self.provider_field(cx))
-            .children(unavailable)
-            .child(
-                v_flex()
-                    .w_full()
-                    .gap_1()
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .flex_wrap()
-                            .justify_between()
-                            .gap_2()
-                            .child("Model JSON")
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .text_color(colors.text.muted)
-                                    .child("Find model JSON on")
-                                    .child(link),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id("model-json")
-                            .role(Role::Group)
-                            .aria_label("Model definition JSON")
-                            .w_full()
-                            .h(height)
-                            .overflow_hidden()
-                            .border_1()
-                            .border_color(colors.border.default)
-                            .rounded(nerve_ui::style::radius::MD)
-                            .bg(colors.surface.editor)
-                            .child(self.editor.clone()),
-                    )
-                    .child(note),
-            )
-            .children(
-                self.error
-                    .clone()
-                    .map(|error| div().text_color(danger).child(error)),
-            );
+            .h(height)
+            .p_1()
+            .rounded(nerve_ui::style::radius::MD)
+            .bg(colors.surface.field)
+            .child(self.editor.clone());
+        let source = h_flex()
+            .flex_wrap()
+            .gap_x_1()
+            .child("Find model JSON on")
+            .child(link);
+        let provider = self.provider_field(cx);
         let weak = cx.weak_entity();
         let ready = !self.busy && parsed.is_ok() && self.available();
         DialogShell::new("model-definition", &self.focus, title)
             .description("Select a configured provider and define one pi-compatible model.")
             .size(DialogSize::Wide)
-            .child(body)
+            .child(provider)
+            .child(
+                FormField::new("Model JSON")
+                    .stacked()
+                    .control(editor)
+                    .hint(v_flex().gap_0p5().child(note).child(source)),
+            )
+            .children(
+                self.error
+                    .clone()
+                    .map(|error| div().text_color(danger).child(error)),
+            )
             .footer(
                 Button::new("model-cancel", "Cancel")
                     .style(ButtonStyle::Outlined)

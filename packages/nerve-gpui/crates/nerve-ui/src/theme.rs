@@ -244,6 +244,9 @@ pub struct SurfaceColors {
     pub well: Hsla,
     /// The same inset on the chrome.
     pub well_chrome: Hsla,
+    /// Text fields, segmented tracks, and code in dialogs: a faint tint that
+    /// sets them off from whatever surface they are on.
+    pub field: Hsla,
     /// The track under tab strips (dock rails and the centre tabs), half a
     /// well step below the chrome, so the active tab reads as the surface
     /// under it filling the track.
@@ -505,6 +508,7 @@ impl Theme {
                 elevated: bg.lighten(i.steps.popover).into(),
                 well: bg.lighten(i.steps.well).into(),
                 well_chrome: chrome.lighten(i.steps.well).into(),
+                field: fg.mix(i.mixes.input, bg).alpha(0.3).into(),
                 chrome_track: chrome.lighten(i.steps.well * 0.5).into(),
             },
             element: ElementColors {

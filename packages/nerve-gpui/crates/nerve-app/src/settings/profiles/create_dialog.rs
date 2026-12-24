@@ -6,7 +6,7 @@ use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement,
     Render, Styled, WeakEntity, Window, div,
 };
-use nerve_ui::components::{DialogShell, ModalLayer, ModalOptions};
+use nerve_ui::components::{DialogShell, DialogSize, ModalLayer, ModalOptions};
 use nerve_ui::prelude::*;
 use serde_json::{Value, json};
 
@@ -17,7 +17,8 @@ use crate::settings::page::PageEvent;
 
 struct Plan {
     title: &'static str,
-    description: String,
+    /// Where it goes, and what it is a copy of.
+    context: String,
     submit: &'static str,
     label: String,
     /// The suggested ID when the label has no usable characters.
@@ -47,13 +48,10 @@ impl Focusable for CreateDialog {
 impl ProfilesPage {
     fn level_name(&self, layer: Layer, cx: &App) -> String {
         match layer {
-            Layer::User => "your user settings".to_string(),
+            Layer::User => "User settings".to_string(),
             Layer::Project => {
                 let project = self.documents.read(cx).project_name(cx);
-                format!(
-                    "the {} project",
-                    project.as_ref().map_or("project", |name| name.as_ref())
-                )
+                project.map_or_else(|| "Project".to_string(), |name| name.to_string())
             }
         }
     }
@@ -67,7 +65,7 @@ impl ProfilesPage {
     ) {
         let plan = Plan {
             title: "New profile",
-            description: format!("A new profile in {}.", self.level_name(layer, cx)),
+            context: self.level_name(layer, cx),
             submit: "Create",
             label: "New profile".to_string(),
             fallback: "new-profile".to_string(),
@@ -99,11 +97,7 @@ impl ProfilesPage {
         };
         let plan = Plan {
             title: "Duplicate profile",
-            description: format!(
-                "A copy of {} in {}.",
-                row.label(),
-                self.level_name(layer, cx)
-            ),
+            context: format!("{} · {}", row.label(), self.level_name(layer, cx)),
             submit: "Duplicate",
             label: format!("{} copy", row.label()),
             fallback: duplicate_name(&row.entry.name),
@@ -245,39 +239,24 @@ impl CreateDialog {
 
 impl Render for CreateDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().colors.text.muted;
         let danger = cx.theme().status(Tone::Destructive).fg;
         let problem = id_problem(&self.effective_id(cx), &self.plan.taken);
-        let note = match &problem {
-            Some(problem) => div().text_color(danger).child(problem.clone()),
-            None => div()
-                .text_color(muted)
-                .child("Agents use this ID to refer to the profile. It cannot be changed later."),
-        };
-        let body = v_flex()
-            .gap_3()
+        let this = cx.weak_entity();
+        DialogShell::new("profile-create-dialog", &self.focus, self.plan.title)
+            .context(self.plan.context.clone())
+            .size(DialogSize::Small)
+            .child(TextInput::new(&self.label).label("Label"))
             .child(
-                v_flex()
-                    .gap_1p5()
-                    .child("Label")
-                    .child(TextInput::new(&self.label)),
-            )
-            .child(
-                v_flex()
-                    .gap_1p5()
-                    .child("ID")
-                    .child(TextInput::new(&self.id))
-                    .child(note),
+                TextInput::new(&self.id)
+                    .label("ID")
+                    .hint("Agents use this ID to refer to the profile. It cannot be changed later.")
+                    .error(problem.clone()),
             )
             .children(
                 self.error
                     .clone()
                     .map(|error| div().text_color(danger).child(error)),
-            );
-        let this = cx.weak_entity();
-        DialogShell::new("profile-create-dialog", &self.focus, self.plan.title)
-            .description(self.plan.description.clone())
-            .child(body)
+            )
             .footer(
                 Button::new("profile-create-cancel", "Cancel")
                     .style(ButtonStyle::Outlined)

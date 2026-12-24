@@ -62,6 +62,9 @@ pub enum TabMenuKind {
         pinned: bool,
         done: bool,
     },
+    ToolCall {
+        preview: bool,
+    },
     File {
         preview: bool,
         wrap: bool,
@@ -206,7 +209,16 @@ pub fn menu(
                 checked: Some(*wrap),
             });
         }
-        TabMenuKind::Refreshable | TabMenuKind::Static => {}
+        TabMenuKind::ToolCall { preview: true } => content.push(item(
+            "Keep open",
+            TabMenuAction::KeepOpen,
+            Some(IconName::Pin),
+            false,
+            None,
+        )),
+        TabMenuKind::ToolCall { preview: false }
+        | TabMenuKind::Refreshable
+        | TabMenuKind::Static => {}
     }
 
     let close = vec![
@@ -376,6 +388,15 @@ pub(super) fn entries(
                     }),
                 )
             }
+            Tab::ToolCall(call) => (
+                TabMenuKind::ToolCall {
+                    preview: call.preview,
+                },
+                index,
+                count,
+                None,
+                None,
+            ),
             Tab::Draft(_) | Tab::Diagram(_) | Tab::RequestPreview(_) | Tab::Settings(_) => {
                 (TabMenuKind::Static, index, count, None, None)
             }
@@ -478,7 +499,7 @@ pub(super) fn entries(
             }
             TabMenuAction::KeepOpen => {
                 let key = key.clone();
-                hub.update(cx, |s, cx| s.keep_file(&key, cx));
+                hub.update(cx, |s, cx| s.keep_tab(&key, cx));
             }
             TabMenuAction::ToggleWrap => {
                 let key = key.clone();
@@ -637,6 +658,7 @@ impl Workspace {
             TabKey::Draft(_)
             | TabKey::Diagram(_)
             | TabKey::RequestPreview(_)
+            | TabKey::ToolCall(_)
             | TabKey::Settings(_) => {}
         }
     }

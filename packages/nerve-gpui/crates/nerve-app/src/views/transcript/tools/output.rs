@@ -70,7 +70,7 @@ pub struct OutputBlock {
     text: SharedString,
     kind: OutputKind,
     direction: Direction,
-    /// `None` shows everything (the details dialog).
+    /// `None` shows everything (the tool call page).
     lines: Option<usize>,
     live: bool,
     slot: Option<TextSlot>,
@@ -169,7 +169,7 @@ impl RenderOnce for OutputBlock {
         let (text, mut runs) = match &self.kind {
             OutputKind::Terminal => {
                 let parsed = ansi::parse(&visible);
-                let runs = terminal_runs(&parsed, &colors);
+                let runs = terminal_runs(parsed.text.len(), &parsed.spans, &colors);
                 (SharedString::from(parsed.text), runs)
             }
             OutputKind::Diff => {
@@ -406,7 +406,7 @@ pub fn terminal_line(
     colors: &Colors,
 ) -> (SharedString, Vec<TextRun>) {
     let parsed = ansi::parse(text);
-    let mut runs = terminal_runs(&parsed, colors);
+    let mut runs = terminal_runs(parsed.text.len(), &parsed.spans, colors);
     if let Some(tone) = tone {
         for run in &mut runs {
             if run.color == colors.syntax.plain {
@@ -417,19 +417,20 @@ pub fn terminal_line(
     (SharedString::from(parsed.text), runs)
 }
 
-fn terminal_runs(parsed: &ansi::AnsiText, c: &Colors) -> Vec<TextRun> {
+/// The runs of `len` bytes of text styled by `spans`.
+pub fn terminal_runs(len: usize, spans: &[(Range<usize>, AnsiStyle)], c: &Colors) -> Vec<TextRun> {
     let plain = AnsiStyle::default();
-    let mut runs = Vec::with_capacity(parsed.spans.len() * 2 + 1);
+    let mut runs = Vec::with_capacity(spans.len() * 2 + 1);
     let mut at = 0;
-    for (range, style) in &parsed.spans {
+    for (range, style) in spans {
         if range.start > at {
             runs.push(ansi_run(range.start - at, &plain, c));
         }
         runs.push(ansi_run(range.len(), style, c));
         at = range.end;
     }
-    if at < parsed.text.len() || runs.is_empty() {
-        runs.push(ansi_run(parsed.text.len() - at, &plain, c));
+    if at < len || runs.is_empty() {
+        runs.push(ansi_run(len - at, &plain, c));
     }
     runs
 }

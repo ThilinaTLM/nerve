@@ -47,7 +47,7 @@ use crate::shell::dock::{DockSide, Layout};
 use crate::shell::panel::PanelHandle;
 use crate::shell::quit_guard::{QuitDialog, Stakes};
 use crate::shell::status_bar::StatusBar;
-use crate::tabs::{DraftTab, RequestPreviewTab, SettingsTab, Tab, TabKey};
+use crate::tabs::{DraftTab, RequestPreviewTab, SettingsTab, Tab, TabKey, ToolCallTab};
 use crate::views::attention::ReviewMarker;
 use crate::views::composer::Composer;
 use crate::views::launchpad::Launchpad;
@@ -55,6 +55,7 @@ use crate::views::notifications::Notifications;
 use crate::views::pull_request::PullRequestPane;
 use crate::views::request_preview::RequestPreviewPane;
 use crate::views::review::ReviewDialog;
+use crate::views::tool_call::{ToolCallOpener, ToolCallPane, ToolCallSource};
 use crate::views::transcript::TranscriptView;
 
 mod alerts;
@@ -151,6 +152,8 @@ pub struct Workspace {
     pr_panes: HashMap<String, Entity<PullRequestPane>>,
     /// The open next-request preview tabs, by tab id.
     preview_panes: HashMap<String, Entity<RequestPreviewPane>>,
+    /// The open tool call tabs, by tool call id.
+    tool_panes: HashMap<String, Entity<ToolCallPane>>,
     /// Comparison tabs and file Changes (`links`).
     links: links::Links,
     /// The open Settings tabs of every project, by tab id: a view keeps its
@@ -226,6 +229,11 @@ impl Workspace {
         crate::views::composer::install_composer_host(composer.downgrade(), cx);
         crate::views::transcript::install_subagent_host(&hub, cx);
         crate::files::open::install_opener(&hub, cx);
+        let this = cx.weak_entity();
+        cx.set_global(ToolCallOpener(Rc::new(move |source, window, cx| {
+            this.update(cx, |this, cx| this.open_tool_call(source, window, cx))
+                .ok();
+        })));
         cx.subscribe_in(
             &hub,
             window,
@@ -332,6 +340,7 @@ impl Workspace {
             file_panes: HashMap::new(),
             pr_panes: HashMap::new(),
             preview_panes: HashMap::new(),
+            tool_panes: HashMap::new(),
             links: links::Links::default(),
             settings_views: HashMap::new(),
             settings_focused: None,
@@ -394,6 +403,7 @@ impl Workspace {
         self.sync_compare_panes(cx);
         self.sync_pr_panes(cx);
         self.sync_preview_panes(window, cx);
+        self.drop_closed_tool_panes(cx);
         self.sync_settings_views(window, cx);
         // The composer shows the active transcript's "Jump to latest".
         let latest = self
@@ -545,6 +555,40 @@ impl Workspace {
             let pane = self.preview_panes[&id].clone();
             pane.update(cx, |pane, cx| pane.show(&tab, window, cx));
         }
+    }
+
+    /// Shows a tool call in its tab.
+    fn open_tool_call(
+        &mut self,
+        source: ToolCallSource,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(project) = self.hub.read(cx).selected_project(cx).map(str::to_string) else {
+            return;
+        };
+        let tab = ToolCallTab {
+            id: source.id.clone(),
+            title: source.pres.name.clone(),
+            detail: source.detail(),
+            preview: true,
+        };
+        let hub = self.hub.clone();
+        let pane = self
+            .tool_panes
+            .entry(source.id.clone())
+            .or_insert_with(|| cx.new(|cx| ToolCallPane::new(hub, project, source, cx)));
+        window.focus(&pane.focus_handle(cx), cx);
+        self.hub.update(cx, |hub, cx| hub.open_tool_call(tab, cx));
+    }
+
+    fn drop_closed_tool_panes(&mut self, cx: &App) {
+        if self.tool_panes.is_empty() {
+            return;
+        }
+        let tabs = self.hub.read(cx).tabs(cx);
+        self.tool_panes
+            .retain(|id, _| tabs.position(&TabKey::ToolCall(id.clone())).is_some());
     }
 
     /// One pane per open pull request tab; only the active tab's loads.
@@ -1408,6 +1452,16 @@ impl Workspace {
                     glyph: None,
                     toggle: None,
                 },
+                Tab::ToolCall(call) => CentreTab {
+                    key: tab.key(),
+                    title: call.title.clone().into(),
+                    indicator: Indicator::Idle,
+                    tooltip: (!call.detail.is_empty()).then(|| call.detail.clone().into()),
+                    unsaved: false,
+                    icon: Some(IconName::Wrench),
+                    glyph: None,
+                    toggle: None,
+                },
                 Tab::PullRequest(pr) => {
                     let summary = hub.prs.read(cx).pr(&pr.repo, pr.number);
                     CentreTab {
@@ -1666,13 +1720,7 @@ impl Workspace {
             Some(glyph) => glyph,
             None => indicator.glyph(),
         };
-        let preview = matches!(key, TabKey::File(_))
-            && self
-                .hub
-                .read(cx)
-                .tabs(cx)
-                .files()
-                .any(|f| f.preview && f.id() == key.id());
+        let preview = self.hub.read(cx).tabs(cx).is_preview(&key);
         let tab = TabShell::new(SharedString::from(format!("tab-{slug}")), title.clone())
             .selected(selected)
             .italic(preview);
@@ -1716,7 +1764,7 @@ impl Workspace {
             this.select_tab(&open_key, window, cx);
             // A double click keeps a preview tab.
             if e.click_count() >= 2 {
-                this.hub.update(cx, |s, cx| s.keep_file(&open_key, cx));
+                this.hub.update(cx, |s, cx| s.keep_tab(&open_key, cx));
             }
         }))
         .on_menu_gesture(cx.listener(move |this, at: &Point<Pixels>, window, cx| {
@@ -1825,6 +1873,11 @@ impl Workspace {
             .active_request_preview()
             .and_then(|tab| self.preview_panes.get(&tab.id()).cloned());
         let on_preview = hub.tabs(cx).active_request_preview().is_some();
+        let tool_call = match hub.tabs(cx).active() {
+            Some(TabKey::ToolCall(id)) => self.tool_panes.get(id).cloned(),
+            _ => None,
+        };
+        let on_tool_call = matches!(hub.tabs(cx).active(), Some(TabKey::ToolCall(_)));
         let settings = self.active_settings(cx);
         let on_settings = matches!(hub.tabs(cx).active(), Some(TabKey::Settings(_)));
         let content = if let Some(view) = settings {
@@ -1852,6 +1905,10 @@ impl Workspace {
         } else if let Some(pane) = preview {
             div().flex_1().min_h_0().child(pane).into_any_element()
         } else if on_preview {
+            div().flex_1().into_any_element()
+        } else if let Some(pane) = tool_call {
+            div().flex_1().min_h_0().child(pane).into_any_element()
+        } else if on_tool_call {
             div().flex_1().into_any_element()
         } else if let Some(diagram) = diagram {
             div()
@@ -1895,6 +1952,7 @@ impl Workspace {
             && !on_file
             && !on_compare
             && !on_preview
+            && !on_tool_call
             && !on_settings;
         (content, show_composer)
     }

@@ -83,6 +83,7 @@ impl Render for GuardDialog {
         };
         let save = self.on_choice.clone();
         div()
+            .min_w_0()
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "enter" {
                     ModalLayer::close(window, cx);

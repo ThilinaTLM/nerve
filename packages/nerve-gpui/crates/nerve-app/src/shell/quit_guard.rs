@@ -231,6 +231,7 @@ impl Render for QuitDialog {
         };
         let focus = self.focus.clone();
         div()
+            .min_w_0()
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 // Enter cancels, unless a button has the focus.
                 if event.keystroke.key == "enter" && focus.is_focused(window) {

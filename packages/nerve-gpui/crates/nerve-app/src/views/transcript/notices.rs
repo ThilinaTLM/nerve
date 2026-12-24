@@ -10,6 +10,7 @@ use gpui::{
     div,
 };
 use nerve_ui::prelude::*;
+use nerve_ui::style::radius;
 
 use super::messages::{MessageIntent, send};
 use super::select::slots;
@@ -217,21 +218,19 @@ impl Render for NoticeDetailsDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         let d = &self.details;
-        let c = cx.theme().colors.clone();
         let mut shell = DialogShell::new("notice-details", &self.focus, d.title.clone())
             .size(DialogSize::Default);
-        if let Some(description) = &d.description {
-            shell = shell.description(description.clone());
+        if let Some(subject) = &d.description {
+            shell = shell.context(subject.clone());
         }
         shell.child(
             div()
                 .w_full()
                 .min_w_0()
-                .p_2p5()
-                .rounded_md()
-                .border_1()
-                .border_color(c.border.default)
-                .bg(c.surface.well)
+                .px_2()
+                .py_1p5()
+                .rounded(radius::MD)
+                .bg(cx.theme().colors.surface.field)
                 .child(
                     OutputBlock::new("notice-details-text", d.text.clone())
                         .kind(OutputKind::Code(d.language.map(SharedString::from)))

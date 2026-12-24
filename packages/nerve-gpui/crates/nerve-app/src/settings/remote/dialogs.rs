@@ -4,14 +4,16 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement,
-    ParentElement, Render, SharedString, Styled, Task, Window, div, prelude::FluentBuilder, rems,
+    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, FontWeight,
+    IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div,
+    prelude::FluentBuilder,
 };
 use nerve_ui::components::{
-    Callout, CopyButton, DialogShell, DialogSize, ModalLayer, ModalOptions, SegmentOption,
-    SegmentedControl, Select, TextInput,
+    Callout, CopyButton, DialogShell, DialogSize, FormField, ModalLayer, ModalOptions,
+    SegmentOption, SegmentedControl, Select, TextInput,
 };
 use nerve_ui::prelude::*;
+use nerve_ui::style::radius;
 use nerve_ui::theme::Tone;
 use serde_json::{Value, json};
 
@@ -116,14 +118,15 @@ impl PairDialog {
         cx.notify();
     }
 
-    fn body(&self, cx: &mut Context<Self>) -> gpui::Div {
+    fn body(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let c = cx.theme().colors.clone();
-        let body = v_flex().w_full().items_center().gap_3();
         if let Some(error) = &self.error {
-            return body.child(Callout::new("pair-error", Tone::Destructive, error.clone()));
+            let error = Callout::new("pair-error", Tone::Destructive, error.clone());
+            return vec![error.into_any_element()];
         }
         let Some(code) = &self.code else {
-            return body.child(div().text_color(c.text.muted).child("Creating a code…"));
+            let loading = div().text_color(c.text.muted).child("Creating a code…");
+            return vec![loading.into_any_element()];
         };
         let links = model::pairing_links(code, &self.origin);
         let chosen = model::default_link(&links, self.network.as_deref(), &self.origin);
@@ -139,7 +142,8 @@ impl PairDialog {
         let installing = self.setup && setup_url.is_some();
         let weak = cx.weak_entity();
         let no_links = code["links"].as_array().is_none_or(Vec::is_empty);
-        body.when(links.len() > 1, |el| {
+        let mut body = Vec::new();
+        if links.len() > 1 {
             let weak = weak.clone();
             let options = links
                 .iter()
@@ -148,96 +152,108 @@ impl PairDialog {
                     (label.clone(), label)
                 })
                 .collect();
-            el.child(
-                div().w_full().child(
-                    Select::new("pair-network", "Network", options, label.clone())
-                        .full_width()
-                        .on_change(move |next, _, cx| {
-                            LocalStorage::set(cx, NETWORK_KEY, next);
-                            let next = next.to_string();
-                            let _ = weak.update(cx, |this, cx| {
-                                this.network = Some(next);
-                                cx.notify();
-                            });
-                        }),
-                ),
-            )
-        })
-        .when(setup_url.is_some(), |el| {
-            let weak = weak.clone();
-            el.child(
-                SegmentedControl::new("pair-setup", "Device setup")
-                    .option(SegmentOption::new("ready", "Ready"))
-                    .option(SegmentOption::new("setup", "First time on this device"))
-                    .selected(Some(if self.setup { "setup" } else { "ready" }))
-                    .on_select(move |next, _, cx| {
-                        let setup = next.as_ref() == "setup";
-                        let _ = weak.update(cx, |this, cx| {
-                            this.setup = setup;
-                            cx.notify();
-                        });
-                    }),
-            )
-        })
-        .child(
-            div()
-                .when(left == 0, |el| el.opacity(0.4))
-                .child(qr_code(
-                    &url,
-                    if installing {
-                        "QR code for installing the certificate and pairing"
-                    } else {
-                        "QR code for pairing a device"
-                    },
-                )),
-        )
-        .when(installing, |el| {
-            el.child(div().text_color(c.text.muted).child(
-                "Installs Nerve's local certificate so the phone trusts this address, then pairs. Only needed once per device.",
-            ))
-        })
-        .child(
-            div()
-                .font_mono()
-                .text_role(TextRole::Heading)
-                .font_weight(FontWeight::MEDIUM)
-                .child(code["code"].as_str().unwrap_or_default().to_string()),
-        )
-        .child(div().text_color(c.text.muted).child(if left == 0 {
+            let select = Select::new("pair-network", "Network", options, label)
+                .full_width()
+                .on_change(move |next, _, cx| {
+                    LocalStorage::set(cx, NETWORK_KEY, next);
+                    let next = next.to_string();
+                    let _ = weak.update(cx, |this, cx| {
+                        this.network = Some(next);
+                        cx.notify();
+                    });
+                });
+            body.push(FormField::new("Network").control(select).into_any_element());
+        }
+        if setup_url.is_some() {
+            let setup = SegmentedControl::new("pair-setup", "Device setup")
+                .size(ControlSize::Medium)
+                .option(SegmentOption::new("ready", "Ready"))
+                .option(SegmentOption::new("setup", "First time on this device"))
+                .selected(Some(if self.setup { "setup" } else { "ready" }))
+                .on_select(move |next, _, cx| {
+                    let setup = next.as_ref() == "setup";
+                    let _ = weak.update(cx, |this, cx| {
+                        this.setup = setup;
+                        cx.notify();
+                    });
+                });
+            body.push(
+                FormField::new("Device setup")
+                    .control(h_flex().child(setup))
+                    .into_any_element(),
+            );
+        }
+        let qr = qr_code(
+            &url,
+            if installing {
+                "QR code for installing the certificate and pairing"
+            } else {
+                "QR code for pairing a device"
+            },
+        );
+        let expiry = if left == 0 {
             "Code expired.".to_string()
         } else {
             format!("Expires in {left}s")
-        }))
-        .child(
-            h_flex()
-                .w_full()
-                .gap_2()
-                .child(
+        };
+        body.extend([
+            FormField::new("QR code")
+                .control(h_flex().when(left == 0, |el| el.opacity(0.4)).child(qr))
+                .when(installing, |field| {
+                    field.hint(
+                        "Installs Nerve's local certificate so the phone trusts this address, then pairs. Only needed once per device.",
+                    )
+                })
+                .into_any_element(),
+            FormField::new("Code")
+                .control(
                     div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
                         .font_mono()
-                        .text_role(TextRole::Caption)
-                        .text_color(c.text.muted)
-                        .child(url.clone()),
+                        .text_role(TextRole::Heading)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(code["code"].as_str().unwrap_or_default().to_string()),
                 )
-                .child(CopyButton::new("pair-copy", url).label("Copy pairing link")),
-        )
-        .when(no_links && !self.secure_transport, |el| {
-            el.child(Callout::new(
-                "pair-plain",
-                Tone::Warning,
-                "This address isn't HTTPS, so other devices can't pair through it. Open Nerve through its HTTPS address, or set a public URL.",
-            ))
-        })
-        .when(no_links && self.secure_transport, |el| {
-            el.child(Callout::new(
-                "pair-local",
-                Tone::Warning,
-                "This address only works on this computer. Turn on private access or same-network access to pair another device.",
-            ))
-        })
+                .hint(expiry)
+                .into_any_element(),
+            FormField::new("Address")
+                .control(
+                    h_flex()
+                        .w_full()
+                        .min_h(ControlSize::Large.height())
+                        .gap_2()
+                        .pl_2()
+                        .pr_0p5()
+                        .rounded(radius::MD)
+                        .bg(c.surface.field)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .font_mono()
+                                .child(url.clone()),
+                        )
+                        .child(CopyButton::new("pair-copy", url).label("Copy pairing link")),
+                )
+                .into_any_element(),
+        ]);
+        if no_links {
+            let warning = if self.secure_transport {
+                Callout::new(
+                    "pair-local",
+                    Tone::Warning,
+                    "This address only works on this computer. Turn on private access or same-network access to pair another device.",
+                )
+            } else {
+                Callout::new(
+                    "pair-plain",
+                    Tone::Warning,
+                    "This address isn't HTTPS, so other devices can't pair through it. Open Nerve through its HTTPS address, or set a public URL.",
+                )
+            };
+            body.push(warning.into_any_element());
+        }
+        body
     }
 }
 
@@ -256,9 +272,10 @@ impl Render for PairDialog {
             .description(
                 "Scan the QR code with the device's camera, or open the address and enter the code. It works once.",
             )
-            .child(body)
+            .children(body)
             .footer(
                 Button::new("pair-close", "Close")
+                    .style(ButtonStyle::Outlined)
                     .on_click(|_, window, cx| ModalLayer::close(window, cx)),
             )
             .footer(
@@ -373,16 +390,11 @@ impl Render for RenameDialog {
         let usable = self.typed(cx).is_some() && !self.busy;
         DialogShell::new("rename-device", &self.focus, "Rename device")
             .size(DialogSize::Small)
-            .child(
-                v_flex()
-                    .w_full()
-                    .gap(rems(0.5))
-                    .child(TextInput::new(&self.name).label("Device name"))
-                    .children(
-                        self.error
-                            .clone()
-                            .map(|error| Callout::new("rename-error", Tone::Destructive, error)),
-                    ),
+            .child(TextInput::new(&self.name).label("Device name"))
+            .children(
+                self.error
+                    .clone()
+                    .map(|error| Callout::new("rename-error", Tone::Destructive, error)),
             )
             .footer(
                 Button::new("rename-cancel", "Cancel")

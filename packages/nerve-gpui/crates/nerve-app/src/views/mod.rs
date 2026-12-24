@@ -11,6 +11,8 @@ pub mod prompt_editor;
 pub mod pull_request;
 pub mod request_preview;
 pub mod review;
+pub mod row_select;
 pub mod system_notices;
+pub mod tool_call;
 pub mod transcript;
 pub mod upgrade_report;

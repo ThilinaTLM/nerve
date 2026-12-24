@@ -366,7 +366,6 @@ impl Notifications {
             .detail(item.detail.clone())
             .time(notification_time(item, now_ms))
             .unread(item.unread)
-            .highlighted(item.kind == Kind::Attention)
             .compact(item.is_compact())
             .progress(item.progress.map(|(done, total)| {
                 if total > 0. {

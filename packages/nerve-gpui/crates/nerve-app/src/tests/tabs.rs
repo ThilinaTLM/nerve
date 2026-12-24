@@ -509,6 +509,36 @@ fn a_new_preview_replaces_the_old_one_in_place_until_kept() {
     tabs.open_file(preview("kept.rs"));
     tabs.open_file(preview("d.rs"));
     assert_eq!(paths(&tabs), ["kept.rs", "b.rs", "d.rs"]);
-    assert!(tabs.keep_file(&file_key("d.rs")));
-    assert!(!tabs.keep_file(&file_key("d.rs")));
+    assert!(tabs.keep(&file_key("d.rs")));
+    assert!(!tabs.keep(&file_key("d.rs")));
+}
+
+#[test]
+fn a_tool_call_takes_the_previewed_calls_place_and_is_not_restored() {
+    let call = |id: &str| ToolCallTab {
+        id: id.into(),
+        title: "bash".into(),
+        detail: String::new(),
+        preview: true,
+    };
+    let key = |id: &str| TabKey::ToolCall(id.into());
+    let mut tabs = Tabs::default();
+    tabs.select_project("p");
+    tabs.open_file(FileTab::new("p", "a.rs", None).previewing());
+    tabs.open_tool_call(call("one"));
+    tabs.open_tool_call(call("two"));
+    // The file's preview is its own.
+    assert_eq!(tabs.items().len(), 2);
+    assert_eq!(tabs.active(), Some(&key("two")));
+    assert!(tabs.is_preview(&key("two")));
+
+    // A kept call stays, and opening it again does not make it a preview.
+    assert!(tabs.keep(&key("two")));
+    tabs.open_tool_call(call("three"));
+    tabs.open_tool_call(call("two"));
+    assert_eq!(tabs.items().len(), 3);
+    assert!(!tabs.is_preview(&key("two")));
+
+    let saved = tabs.snapshot();
+    assert_eq!(saved["p"].tabs.len(), 1);
 }

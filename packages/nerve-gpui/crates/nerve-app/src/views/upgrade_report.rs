@@ -7,9 +7,10 @@ use std::path::Path;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, WeakEntity};
-use gpui::{Window, div};
+use gpui::{Window, div, rems};
 use nerve_ui::components::CopyButton;
 use nerve_ui::prelude::*;
+use nerve_ui::style::radius;
 
 use crate::attention::Inbox;
 use crate::attention::upgrade_report::{Group, groups, headline, in_home, losses};
@@ -85,7 +86,8 @@ impl UpgradeReportDialog {
                 el.child(Label::new(group.reason.clone()).color(TextColor::Muted))
             })
             .child(
-                h_flex().child(
+                // Its chevron starts where the text above does.
+                h_flex().ml(rems(-0.4375)).child(
                     ButtonLike::new(("upgrade-examples", ix), "Show where they are kept")
                         .size(ControlSize::Small)
                         .muted()
@@ -108,9 +110,11 @@ impl UpgradeReportDialog {
                 let shown = group.examples.len();
                 el.child(
                     v_flex()
-                        .pl_2()
-                        .border_l_1()
-                        .border_color(cx.theme().colors.border.variant)
+                        .mt_1()
+                        .px_2()
+                        .py_1p5()
+                        .rounded(radius::MD)
+                        .bg(cx.theme().colors.surface.field)
                         .children(group.examples.iter().map(|path| {
                             Label::new(in_home(path, home).to_string())
                                 .mono()

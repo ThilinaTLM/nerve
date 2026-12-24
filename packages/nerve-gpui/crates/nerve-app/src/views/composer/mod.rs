@@ -352,6 +352,7 @@ impl Composer {
                 | TabKey::Compare(_)
                 | TabKey::PullRequest(_)
                 | TabKey::RequestPreview(_)
+                | TabKey::ToolCall(_)
                 | TabKey::Settings(_),
             )
             | None => None,

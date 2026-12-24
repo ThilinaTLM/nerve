@@ -328,7 +328,7 @@ pub enum ScriptEnd {
 }
 
 /// The body of a quick_script card, or `None` when there is nothing to
-/// show yet. `expanded` shows every call (the details dialog).
+/// show yet. `expanded` shows every call.
 pub fn script_body(
     view: &QuickScriptView,
     status: ToolStatus,

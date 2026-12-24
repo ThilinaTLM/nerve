@@ -127,8 +127,17 @@ impl RenderOnce for Select {
         let toggle = open.clone();
         let trigger = div().when(self.full_width, |el| el.w_full()).child(
             Button::new(SharedString::from(format!("{}-trigger", self.id)), current)
-                .style(ButtonStyle::Outlined)
-                .size(ControlSize::Medium)
+                // In a form it stands in a column of fields.
+                .style(if self.full_width {
+                    ButtonStyle::Soft
+                } else {
+                    ButtonStyle::Outlined
+                })
+                .size(if self.full_width {
+                    ControlSize::Large
+                } else {
+                    ControlSize::Medium
+                })
                 .trailing_icon(IconName::ChevronDown)
                 .selected(is_open)
                 .disabled(self.disabled)

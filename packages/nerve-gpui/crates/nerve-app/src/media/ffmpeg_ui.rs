@@ -53,7 +53,7 @@ impl FfmpegGate {
     pub fn new(title: &str, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
             TextArea::new(cx)
-                .placeholder("Folder with ffmpeg and ffprobe, or the ffmpeg binary")
+                .accessible_name("ffmpeg location")
                 .single_line(true)
         });
         let subscription = cx.subscribe(&input, |this: &mut Self, _, event, cx| {
@@ -191,50 +191,45 @@ impl FfmpegGate {
     }
 
     fn panel(&self, cx: &mut Context<Self>) -> FloatingPanel {
-        let c = &cx.theme().colors;
-        let error_color = c.destructive.fg;
-        let mut panel = FloatingPanel::new("ffmpeg-location-panel", "ffmpeg location")
+        FloatingPanel::new("ffmpeg-location-panel", "ffmpeg location")
             .size(FloatingPanelSize::Large)
             .child(
-                div()
-                    .px_1p5()
-                    .child(TextInput::new(&self.input).label("ffmpeg location")),
-            );
-        if let Some(error) = &self.error {
-            panel = panel.child(
-                div()
+                v_flex()
+                    .gap_2()
                     .px_2()
-                    .text_role(TextRole::Caption)
-                    .text_color(error_color)
-                    .child(error.clone()),
-            );
-        }
-        panel.child(
-            h_flex()
-                .px_1p5()
-                .pb_1p5()
-                .gap_1()
-                .justify_end()
-                .child(
-                    Button::new("ffmpeg-browse", "Browse")
-                        .style(ButtonStyle::Outlined)
-                        .on_click(cx.listener(|this, _, _, cx| this.browse(cx))),
-                )
-                .child(
-                    Button::new("ffmpeg-cancel", "Cancel")
-                        .style(ButtonStyle::Ghost)
-                        .on_click(cx.listener(|this, _, _, cx| this.close_panel(cx))),
-                )
-                .child(
-                    Button::new(
-                        "ffmpeg-save",
-                        if self.saving { "Checking…" } else { "Save" },
+                    .py_1p5()
+                    .child(
+                        TextInput::new(&self.input)
+                            .label("ffmpeg location")
+                            .hint("Folder with ffmpeg and ffprobe, or the ffmpeg binary.")
+                            .error(self.error.clone()),
                     )
-                    .style(ButtonStyle::Filled)
-                    .disabled(self.saving)
-                    .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
-                ),
-        )
+                    .child(
+                        h_flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(
+                                Button::new("ffmpeg-browse", "Browse")
+                                    .style(ButtonStyle::Outlined)
+                                    .on_click(cx.listener(|this, _, _, cx| this.browse(cx))),
+                            )
+                            .child(div().flex_1())
+                            .child(
+                                Button::new("ffmpeg-cancel", "Cancel")
+                                    .style(ButtonStyle::Outlined)
+                                    .on_click(cx.listener(|this, _, _, cx| this.close_panel(cx))),
+                            )
+                            .child(
+                                Button::new(
+                                    "ffmpeg-save",
+                                    if self.saving { "Checking…" } else { "Save" },
+                                )
+                                .style(ButtonStyle::Solid)
+                                .disabled(self.saving)
+                                .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
+                            ),
+                    ),
+            )
     }
 }
 

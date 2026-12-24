@@ -11,11 +11,11 @@ use gpui::{
     Styled, Subscription, Window, div, point, prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::components::{
-    Callout, Confirm, ConfirmDialog, EmptyState, PANEL_BODY_BOTTOM_PADDING, panel_scroll_body,
+    Callout, Confirm, ConfirmDialog, EmptyState, PANEL_BODY_BOTTOM_PADDING, panel_card,
+    panel_scroll_body,
 };
 use nerve_ui::focus::focus_on_mouse_down;
 use nerve_ui::prelude::*;
-use nerve_ui::style::radius;
 
 use crate::hub::Hub;
 use crate::notes::{Conflict, Entry, Load, NotesModel};
@@ -248,7 +248,6 @@ impl NotesPanel {
     }
 
     fn card(&self, card: Card, cx: &mut Context<Self>) -> AnyElement {
-        let c = cx.theme().colors.clone();
         let id = card.id.clone();
         let group = SharedString::from(format!("note-{id}"));
         let notice = self.notice(&card, cx);
@@ -271,26 +270,19 @@ impl NotesPanel {
             .into_any_element()
         };
         let focus = card.area.read(cx).focus_handle_ref().clone();
-        v_flex()
+        panel_card(cx)
             .id(SharedString::from(format!("note-card-{id}")))
             .group(group)
             .flex_none()
-            .rounded(radius::LG)
-            .border_1()
-            .border_color(c.border.default)
-            .bg(c.surface.card)
             .cursor_text()
             // A click beside or below the text goes to the text.
             .on_mouse_down(MouseButton::Left, focus_on_mouse_down(focus))
-            .children(notice.map(|notice| div().px_2().pt_2().child(notice)))
+            .children(notice)
             .child(
                 div()
                     .flex()
                     .items_start()
                     .gap_1()
-                    .pl_3()
-                    .pr_1()
-                    .py_1p5()
                     .child(div().flex_1().min_w_0().py_0p5().child(card.area))
                     .child(div().flex_none().min_w(rems(1.375)).child(corner)),
             )

@@ -3,14 +3,15 @@
 //! preview it shows.
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement,
-    Render, SharedString, Styled, Subscription, Window, div, rems,
+    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, IntoElement,
+    ParentElement, Render, SharedString, Styled, Subscription, Window, div, rems,
 };
 use nerve_client::Client;
 use nerve_client::contracts::PermissionRuleSetListParams;
 use nerve_client::contracts::operations::{ConversationSetAgentProfile, PermissionRuleSetList};
 use nerve_ui::components::{Callout, DialogShell, DialogSize, ModalLayer, ModalOptions};
 use nerve_ui::prelude::*;
+use nerve_ui::style::radius;
 use serde_json::{Value, json};
 
 use crate::attention::profile_diff::{
@@ -181,17 +182,33 @@ impl Focusable for ProfileReviewDialog {
     }
 }
 
-fn field(label: &str, value: String, cx: &App) -> impl IntoElement + use<> {
-    v_flex()
-        .w_full()
-        .min_w_0()
-        .child(
+/// A value beside its label; the padding puts its first line on the label's.
+fn value(text: impl Into<SharedString>) -> impl IntoElement {
+    div().w_full().min_w_0().py_1().child(text.into())
+}
+
+/// Instructions: long text, so a block under its label.
+fn instructions(text: impl Into<SharedString>, cx: &App) -> FormField {
+    FormField::new("Instructions")
+        .control(
             div()
-                .text_role(TextRole::Caption)
-                .text_color(cx.theme().colors.text.muted)
-                .child(SharedString::from(label.to_string())),
+                .w_full()
+                .min_w_0()
+                .px_2()
+                .py_1p5()
+                .rounded(radius::MD)
+                .bg(cx.theme().colors.surface.field)
+                .child(text.into()),
         )
-        .child(div().w_full().child(SharedString::from(value)))
+        .stacked()
+}
+
+/// One configuration field, by its pointer.
+fn configuration(pointer: &str, text: String, cx: &App) -> FormField {
+    if pointer == "/appliedProfile/instructions" {
+        return instructions(text, cx);
+    }
+    FormField::new(field_name(pointer)).control(value(text))
 }
 
 fn text(value: &Value) -> String {
@@ -221,72 +238,81 @@ impl Render for ProfileReviewDialog {
             .into_iter()
             .flatten()
             .collect();
-        let mut body = v_flex().w_full().gap_3();
+        let mut body: Vec<AnyElement> = Vec::new();
         if let Some(error) = &error {
-            body = body.child(
+            body.push(
                 Callout::new("profile-error", Tone::Destructive, "Not ready to apply")
-                    .text(error.clone()),
+                    .text(error.clone())
+                    .into_any_element(),
             );
         }
         if conflict {
-            body = body.child(
+            body.push(
                 Callout::new("profile-conflict", Tone::Destructive, "Cannot be applied")
-                    .text(CONFLICT),
+                    .text(CONFLICT)
+                    .into_any_element(),
             );
         }
         for row in &changed {
             let pointer = row["pointer"].as_str().unwrap_or_default();
             let profile = (self.shown.profile.as_str(), self.shown.label());
-            body = body.child(field(
-                &field_name(pointer),
-                change_summary(&with_rule_set_names(row, &self.rule_sets), profile),
-                cx,
-            ));
+            let summary = change_summary(&with_rule_set_names(row, &self.rule_sets), profile);
+            body.push(configuration(pointer, summary, cx).into_any_element());
         }
         if changed.is_empty() {
-            body = body.child(Label::new(
-                "No effective setting or instruction changed. The definition's metadata or shadowed recommendations changed; your own choices stay.",
-            )
-            .color(TextColor::Muted));
+            body.push(
+                Label::new(
+                    "No effective setting or instruction changed. The definition's metadata or shadowed recommendations changed; your own choices stay.",
+                )
+                .color(TextColor::Muted)
+                .into_any_element(),
+            );
         }
         if !requirements.is_empty() {
             let label = format!("Unchanged requirements ({})", requirements.len());
-            body = body.child(disclosure(
-                Button::new("profile-requirements", label)
-                    .icon(chevron(self.requirements_open))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.requirements_open = !this.requirements_open;
-                        cx.notify();
-                    })),
-            ));
+            body.push(
+                disclosure(
+                    Button::new("profile-requirements", label)
+                        .icon(chevron(self.requirements_open))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.requirements_open = !this.requirements_open;
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+            );
             if self.requirements_open {
                 for row in &requirements {
                     let pointer = row["pointer"].as_str().unwrap_or_default();
                     let row = with_rule_set_names(row, &self.rule_sets);
-                    body = body.child(field(&field_name(pointer), change_value(&row["value"]), cx));
+                    let shown = change_value(&row["value"]);
+                    body.push(configuration(pointer, shown, cx).into_any_element());
                 }
             }
         }
-        body = body.child(disclosure(
-            Button::new("profile-definition", "Target definition details")
-                .icon(chevron(self.definition_open))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.definition_open = !this.definition_open;
-                    cx.notify();
-                })),
-        ));
+        body.push(
+            disclosure(
+                Button::new("profile-definition", "Target definition details")
+                    .icon(chevron(self.definition_open))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.definition_open = !this.definition_open;
+                        cx.notify();
+                    })),
+            )
+            .into_any_element(),
+        );
         if self.definition_open {
             let definition = &self.shown.preview["targetDefinition"];
-            let instructions = definition["instructions"].as_str().unwrap_or_default();
-            body = body
-                .child(field("Label", self.shown.label().to_string(), cx))
-                .child(field("When to use", text(&definition["whenToUse"]), cx))
-                .child(field("Usable by", text(&definition["usableBy"]), cx))
-                .child(field(
-                    "Instructions",
-                    change_value(&instructions.into()),
-                    cx,
-                ));
+            let written = definition["instructions"].as_str().unwrap_or_default();
+            body.extend(
+                [
+                    FormField::new("Label").control(value(self.shown.label().to_string())),
+                    FormField::new("When to use").control(value(text(&definition["whenToUse"]))),
+                    FormField::new("Usable by").control(value(text(&definition["usableBy"]))),
+                    instructions(change_value(&written.into()), cx),
+                ]
+                .map(IntoElement::into_any_element),
+            );
         }
         let mut dialog = DialogShell::new(
             "profile-review",
@@ -295,7 +321,12 @@ impl Render for ProfileReviewDialog {
         )
         .size(DialogSize::Medium)
         .description("Only changed fields are shown. Your conversation choices are preserved.")
-        .child(body.items_start());
+        .children(body)
+        .footer(
+            Button::new("profile-cancel", "Cancel")
+                .style(ButtonStyle::Outlined)
+                .on_click(|_, window, cx| ModalLayer::close(window, cx)),
+        );
         if error.is_some() || conflict {
             dialog = dialog.footer(
                 Button::new("profile-again", "Review again")
@@ -304,31 +335,27 @@ impl Render for ProfileReviewDialog {
                     .on_click(cx.listener(|this, _, _, cx| this.review_again(cx))),
             );
         }
-        dialog
-            .footer(
-                Button::new("profile-cancel", "Cancel")
-                    .style(ButtonStyle::Outlined)
-                    .on_click(|_, window, cx| ModalLayer::close(window, cx)),
+        dialog.footer(
+            Button::new(
+                "profile-apply",
+                if self.saving {
+                    "Applying…"
+                } else {
+                    "Apply updated profile"
+                },
             )
-            .footer(
-                Button::new(
-                    "profile-apply",
-                    if self.saving {
-                        "Applying…"
-                    } else {
-                        "Apply updated profile"
-                    },
-                )
-                .style(ButtonStyle::Solid)
-                .disabled(self.saving || stale || conflict)
-                .on_click(cx.listener(|this, _, window, cx| this.apply(window, cx))),
-            )
+            .style(ButtonStyle::Solid)
+            .disabled(self.saving || stale || conflict)
+            .on_click(cx.listener(|this, _, window, cx| this.apply(window, cx))),
+        )
     }
 }
 
-/// A section toggle whose chevron lines up with the fields above it.
+/// A section toggle whose chevron lines up with the labels above it.
 fn disclosure(toggle: Button) -> impl IntoElement {
-    div().ml(rems(-0.5)).child(toggle.size(ControlSize::Small))
+    h_flex()
+        .ml(rems(-0.4375))
+        .child(toggle.size(ControlSize::Small))
 }
 
 fn chevron(open: bool) -> IconName {

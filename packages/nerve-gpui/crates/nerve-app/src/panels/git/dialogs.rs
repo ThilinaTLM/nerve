@@ -5,8 +5,8 @@
 
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, rems,
+    ParentElement, Render, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder,
+    rems,
 };
 use nerve_client::contracts::operations::{
     GitRepoDetailGet, GitStashApply, GitStashDrop, GitWorktreeCreate, GitWorktreeRemove,
@@ -49,7 +49,6 @@ pub struct StashDialog {
     busy: Option<String>,
     confirming: Option<String>,
     focus: FocusHandle,
-    scroll: ScrollHandle,
 }
 
 impl StashDialog {
@@ -72,7 +71,6 @@ impl StashDialog {
             busy: None,
             confirming: None,
             focus: cx.focus_handle(),
-            scroll: ScrollHandle::new(),
         });
         ModalLayer::open(dialog, ModalOptions::default(), window, cx);
     }
@@ -237,11 +235,7 @@ impl Render for StashDialog {
         });
         DialogShell::new("git-stash-dialog", &self.focus, "Stashes")
             .size(DialogSize::Medium)
-            .description(format!(
-                "{} \u{b7} {count} {}",
-                self.name,
-                if count == 1 { "stash" } else { "stashes" }
-            ))
+            .context(format!("{} \u{b7} {count}", self.name))
             .child(if count == 0 {
                 div()
                     .py_6()
@@ -252,9 +246,7 @@ impl Render for StashDialog {
             } else {
                 v_flex()
                     .id("git-stash-list")
-                    .max_h(rems(24.))
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
+                    .mx(rems(-0.5))
                     .gap_0p5()
                     .children(rows)
                     .when(count > LIMIT, |el| {
@@ -408,18 +400,23 @@ impl Render for WorktreeCreateDialog {
         let typed_id = !self.id.read(cx).text().trim().is_empty();
         DialogShell::new("git-worktree-create", &self.focus, "New worktree")
             .size(DialogSize::Small)
-            .description(format!("A separate checkout of {}.", primary.name))
+            .context(primary.name.clone())
             .child(
                 TextInput::new(&self.branch)
                     .label("Branch")
-                    .hint(format!("A new branch starts from {}.", primary.base_branch))
+                    .hint(format!("A new branch starts from {}", primary.base_branch))
                     .error(problem.clone().filter(|_| on_branch)),
             )
             .child(
                 TextInput::new(&self.id)
-                    .label("Worktree ID")
+                    .label("Folder name")
                     .hint(worktree_preview(primary, &effective))
                     .error(problem.filter(|_| !on_branch && (typed_id || !branch.is_empty()))),
+            )
+            .footer(
+                Button::new("worktree-cancel", "Cancel")
+                    .style(ButtonStyle::Outlined)
+                    .on_click(|_, window, cx| ModalLayer::close(window, cx)),
             )
             .footer(
                 Button::new("worktree-create", "Create worktree")
@@ -562,6 +559,11 @@ impl Render for WorktreeRemoveDialog {
                     }),
                 )
             })
+            .footer(
+                Button::new("worktree-remove-cancel", "Cancel")
+                    .style(ButtonStyle::Outlined)
+                    .on_click(|_, window, cx| ModalLayer::close(window, cx)),
+            )
             .footer(
                 Button::new(
                     "worktree-remove",

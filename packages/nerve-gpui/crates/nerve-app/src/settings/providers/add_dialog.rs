@@ -8,7 +8,9 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, IntoElement,
     ParentElement, Render, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
-use nerve_ui::components::{Callout, DialogShell, DialogSize, ModalLayer, ModalOptions, TextInput};
+use nerve_ui::components::{
+    Callout, DialogShell, DialogSize, FormField, ModalLayer, ModalOptions, TextInput,
+};
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::{TextArea, TextAreaEvent};
 
@@ -142,34 +144,12 @@ impl AddProviderDialog {
         .detach();
     }
 
-    fn form(&self, cx: &App) -> AnyElement {
-        let muted = cx.theme().colors.text.muted;
-        let warning = cx.theme().status(Tone::Warning).fg;
-        v_flex()
-            .w_full()
-            .gap_2()
-            .when_some(
-                (self.provider.credential_type.as_deref() == Some("oauth")).then_some(()),
-                |el, ()| {
-                    el.child(div().text_color(warning).child(
-                        "Saving an API key will replace the connected subscription for this \
-                         provider.",
-                    ))
-                },
-            )
-            .child(
-                h_flex()
-                    .justify_between()
-                    .gap_2()
-                    .child("API key")
-                    .children(
-                        self.provider
-                            .env_var
-                            .clone()
-                            .map(|name| div().font_mono().text_color(muted).child(name)),
-                    ),
-            )
-            .child(TextInput::new(&self.key))
+    fn form(&self) -> AnyElement {
+        FormField::new("API key")
+            .control(TextInput::new(&self.key))
+            .when_some(self.provider.env_var.clone(), |field, name| {
+                field.hint(div().font_mono().child(name))
+            })
             .into_any_element()
     }
 }
@@ -199,16 +179,23 @@ impl Render for AddProviderDialog {
                     .icon(IconName::TriangleAlert)
                     .into_any_element()
             });
-        let replaces = (self.panel.is_some()
-            && self.provider.credential_type.as_deref() == Some("api_key"))
-        .then(|| {
+        let replaces = match (&self.panel, self.provider.credential_type.as_deref()) {
+            (Some(_), Some("api_key")) => {
+                Some("Connecting the subscription will replace the API key for this provider.")
+            }
+            (None, Some("oauth")) => {
+                Some("Saving an API key will replace the connected subscription for this provider.")
+            }
+            _ => None,
+        }
+        .map(|text| {
             div()
                 .text_color(cx.theme().status(Tone::Warning).fg)
-                .child("Connecting the subscription will replace the API key for this provider.")
+                .child(text)
         });
         let body = match &self.panel {
             Some(panel) => panel.clone().into_any_element(),
-            None => self.form(cx),
+            None => self.form(),
         };
         let error = self.error.clone().map(|error| {
             div()
@@ -218,15 +205,10 @@ impl Render for AddProviderDialog {
         let shell = DialogShell::new("add-provider", &self.focus, title)
             .description(description)
             .size(DialogSize::Small)
-            .child(
-                v_flex()
-                    .w_full()
-                    .gap_4()
-                    .children(warning)
-                    .children(replaces)
-                    .child(body)
-                    .children(error),
-            );
+            .children(warning)
+            .children(replaces)
+            .child(body)
+            .children(error);
         let succeeded = self
             .panel
             .as_ref()

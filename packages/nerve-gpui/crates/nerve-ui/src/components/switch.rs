@@ -16,8 +16,8 @@ type ToggleHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 /// [`ButtonLike`]: the whole row toggles, Enter/Space work, and it reports
 /// `Role::Switch` with its toggled state. The track is an outlined pill as
 /// tall as a [`Checkbox`](crate::components::Checkbox); only the knob is
-/// solid. A list of view options in a popover uses
-/// [`CheckRow`](crate::components::CheckRow) instead.
+/// solid. A side panel's view options are an
+/// [`OptionsMenu`](crate::components::OptionsMenu) instead.
 #[derive(IntoElement)]
 pub struct Switch {
     id: ElementId,
