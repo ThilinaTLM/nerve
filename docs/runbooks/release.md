@@ -36,7 +36,7 @@ Version numbers are plain SemVer (`0.42.1`) with no pre-release suffix; a stagin
 
 ## Release: Cut
 
-**Actions → Release: Cut → Run workflow** from `main`, with `version` (`X.Y.Z`, no `v`) and `dry_run`. With GitHub CLI:
+**Actions → Release: Cut → Run workflow** from `main` (or `release/0.44` or `rust-migration`, see [Release branches](#release-branches)), with `version` (`X.Y.Z`, no `v`) and `dry_run`. With GitHub CLI:
 
 ```sh
 gh workflow run release-cut.yml --ref main -f version=X.Y.Z            # real cut
@@ -46,10 +46,10 @@ gh workflow run release-cut.yml --ref <branch> -f version=X.Y.Z -f dry_run=true
 1. **Prepare.** `pnpm release:prepare X.Y.Z` on the dispatched commit (`scripts/release/prepare-release.ts`) checks that the version is plain SemVer above the current version and that `vX.Y.Z` does not exist, then updates every workspace `package.json`, the native `Cargo.toml` and the `nerve-native` entry in `Cargo.lock`, stamps Discover announcements authored with `releasedIn: "next"`, marks every draft migration step released (`stage: "released"`, `releasedIn`, folder hash as checksum, a drifted draft label kept in `previousChecksums`, `rerunOnChange` dropped) and formats the changed steps. The migration lock check runs in the Test stage (`ci.yml`), because it needs built packages and the native addon.
 2. **Commit.** `scripts/release/commit-release.ts` creates `release/vX.Y.Z` at the base and commits the changes through the GraphQL `createCommitOnBranch` mutation. GitHub signs it, which satisfies the `main` ruleset's signature rule.
 3. **Test**, in parallel: `ci.yml` (called with the commit as `ref`; every job, no coverage report), native prebuilds and `nerve-gpui` release builds on architecture-matched runners for the six targets, build, smokes and packing on Ubuntu, package smokes on Windows and macOS that install and run the tarballs Ubuntu packed, and the extension packages (`pnpm pack` for the three, then the SDK end-to-end test against those tarballs).
-4. **Finalize**, only when everything passed and `dry_run` is false: fast-forward `main` to the release commit (fails when `main` moved during the run; rerun the cut), create the lightweight tag `vX.Y.Z` (it shows the GitHub-signed release commit as Verified) with the `nervekit-release` app token, and create a **draft** GitHub release with the twenty tarballs and `SHA256SUMS`.
+4. **Finalize**, only when everything passed and `dry_run` is false: fast-forward the branch the cut was started from to the release commit (fails when the branch moved during the run; rerun the cut), create the lightweight tag `vX.Y.Z` (it shows the GitHub-signed release commit as Verified) with the `nervekit-release` app token, and create a **draft** GitHub release with the twenty tarballs and `SHA256SUMS`.
 5. **Clean up.** `release/vX.Y.Z` is deleted whether the run passed, failed or was a dry run.
 
-A dry run may start from any branch; it tests the release commit built on that branch and stops before finalize. Real cuts must start from `main`.
+A dry run may start from any branch; it tests the release commit built on that branch and stops before finalize. Real cuts must start from `main`, `release/0.44` or `rust-migration`.
 
 Finalize is idempotent: when it fails partway (for example after moving `main`), use **Re-run failed jobs** on the same run. A fresh cut of the same version would fail, because `main` already carries it. The fast-forwarded `main` commit gets no `push` CI run of its own; it already passed the same jobs.
 
@@ -87,7 +87,20 @@ gh workflow run website-deploy.yml --ref main -f ref=vX.Y.Z
 
 ## Fixes while staging is ahead
 
-There are no maintenance branches. When stable has an urgent bug, fix it on `main`, cut a new staging version and promote it (or publish it with `channel: stable`). If `main` holds work that is not ready, finish or revert it first.
+Fix an urgent bug on `main`, cut a new staging version and promote it (or publish it with `channel: stable`). If `main` holds work that is not ready, finish or revert it first.
+
+## Release branches
+
+While the Rust migration is under way, two other branches can be released from. A workflow run uses the files of the branch or tag it starts from.
+
+| Branch           | For                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `rust-migration` | `next` releases of the Rust stack before it is merged                                                               |
+| `release/0.44`   | Fixes for, and rollback to, the last TypeScript line once `main` has moved on. Run Cut, Publish and Promote from it |
+
+Publishing never moves a dist-tag back. A 0.44 fix published while `next` or `latest` is newer goes to `staging-0.44` or `stable-0.44`; run Promote with `rollback` to move `latest` to it.
+
+The repository must allow this: the `release` and `github-pages` environments and the branch rules have to accept `release/0.44` and `rust-migration`.
 
 ## Storage migrations
 

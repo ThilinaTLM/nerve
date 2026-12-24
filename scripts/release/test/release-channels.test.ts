@@ -8,6 +8,7 @@ import {
   formatChecksums,
   packTarballFilename,
   parseChecksums,
+  publishDistTag,
   releasePackages,
 } from "../release-artifacts.ts";
 
@@ -128,4 +129,16 @@ test("release changes become commit additions and deletions", () => {
     },
   );
   assert.throws(() => parsePorcelain("R  new.ts\0old.ts\0"), /rename/);
+});
+
+test("publishing never moves a dist-tag back", () => {
+  assert.equal(publishDistTag("0.45.1", "next", "0.45.0"), "next");
+  assert.equal(publishDistTag("0.44.3", "next", ""), "next");
+  assert.equal(publishDistTag("0.44.4", "next", "0.45.0"), "staging-0.44");
+  assert.equal(publishDistTag("0.44.4", "latest", "0.45.1"), "stable-0.44");
+  assert.equal(publishDistTag("0.44.10", "latest", "0.44.9"), "latest");
+  assert.equal(
+    publishDistTag("0.44.4-gpui", "next-gpui", "0.45.0"),
+    "next-gpui-0.44",
+  );
 });

@@ -5,6 +5,8 @@ run-name: Publish ${{ github.ref_name }} to ${{ inputs.channel }}
 # Release: Cut tested and attached to the draft GitHub release; nothing is
 # rebuilt. staging -> npm `next`, stable -> npm `latest`. The experimental GPUI
 # build (`<version>-gpui` packages) is published by staging only, on `next-gpui`.
+# Publishing never moves a dist-tag back: a fix on an older line (0.44 while
+# `next` is newer) goes to `staging-X.Y` or `stable-X.Y` instead.
 on:
   workflow_dispatch:
     inputs:
@@ -129,6 +131,9 @@ jobs:
               echo "Skipping ${name}@${version} (already published)"
               continue
             fi
+            # Empty when the package or the tag does not exist yet.
+            current="$(npm view "${name}" "dist-tags.${dist_tag}" 2>/dev/null || true)"
+            dist_tag="$(node scripts/release/release-artifacts.ts dist-tag "${version}" "${dist_tag}" "${current}")"
             echo "Publishing ${name}@${version} with dist-tag ${dist_tag}"
             npm publish "release/assets/${tarball}" --provenance --access public --tag "${dist_tag}"
           done < packages.txt
@@ -149,7 +154,13 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${CHANNEL}" = "stable" ]; then
-            gh release edit "${TAG}" --draft=false --prerelease=false --latest
+            # An older line's fix must not take "latest" from a newer release.
+            newest="$(gh api "repos/${GH_REPO}/releases/latest" -q .tag_name 2>/dev/null || true)"
+            latest=true
+            if [ -n "${newest}" ] && [ "$(printf '%s\n%s\n' "${newest}" "${TAG}" | sort -V | tail -n1)" != "${TAG}" ]; then
+              latest=false
+            fi
+            gh release edit "${TAG}" --draft=false --prerelease=false --latest="${latest}"
           else
             gh release edit "${TAG}" --draft=false --prerelease --latest=false
           fi

@@ -11,6 +11,8 @@
 //   node scripts/release/release-artifacts.ts verify <dir> <version>
 //   node scripts/release/release-artifacts.ts list <version> [release|gpui]
 //     prints "<name> <version> <tarball> <track>" per package
+//   node scripts/release/release-artifacts.ts dist-tag <version> <tag> <current>
+//     prints the tag to publish under, so that a tag never moves back
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -43,6 +45,29 @@ export interface ReleasePackage {
   version: string;
   tarball: string;
   track: ReleaseTrack;
+}
+
+/**
+ * The dist-tag to publish `version` under: `tag`, unless that would move it back
+ * from `current` (a fix on an older line). Then `staging-X.Y` or `stable-X.Y`
+ * (`next-gpui-X.Y` for the GPUI track); Promote moves `latest` back on purpose.
+ */
+export function publishDistTag(version: string, tag: string, current: string) {
+  const numbers = (value: string) => {
+    const match = /^(\d+)\.(\d+)\.(\d+)/.exec(value);
+    if (!match) throw new Error(`Not a version: ${value}`);
+    return match.slice(1).map(Number);
+  };
+  if (!current) return tag;
+  const next = numbers(version);
+  const now = numbers(current);
+  const index = next.findIndex((part, i) => part !== now[i]);
+  if (index < 0 || next[index]! > now[index]!) return tag;
+  const channels: Record<string, string> = {
+    next: "staging",
+    latest: "stable",
+  };
+  return `${channels[tag] ?? tag}-${next[0]}.${next[1]}`;
 }
 
 /** `npm pack`/`pnpm pack` filename: scope without `@`, `/` replaced by `-`. */
@@ -198,7 +223,7 @@ export async function verifyReleaseArtifacts(
 }
 
 const usage =
-  "Usage: release-artifacts.ts checksums <dir> <version> | verify <dir> <version> | list <version> [release|gpui]";
+  "Usage: release-artifacts.ts checksums <dir> <version> | verify <dir> <version> | list <version> [release|gpui] | dist-tag <version> <tag> <current>";
 
 await defineCli(import.meta.url, async ([command, ...args]) => {
   if (command === "checksums" && args.length === 2) {
@@ -209,6 +234,8 @@ await defineCli(import.meta.url, async ([command, ...args]) => {
     console.log(
       `Verified ${packages.length} release tarballs for ${args[1]} against ${CHECKSUMS_FILE}.`,
     );
+  } else if (command === "dist-tag" && args.length === 3) {
+    console.log(publishDistTag(args[0]!, args[1]!, args[2]!));
   } else if (
     command === "list" &&
     (args.length === 1 ||
