@@ -239,6 +239,8 @@ pub struct TreeModel<K: TreeKey> {
     requested: HashSet<K>,
     revision: u64,
     selection_revision: u64,
+    /// The rows are rebuilt at the end of [`Self::batch`].
+    batching: bool,
 }
 
 impl<K: TreeKey> Default for TreeModel<K> {
@@ -264,6 +266,7 @@ impl<K: TreeKey> TreeModel<K> {
             requested: HashSet::new(),
             revision: 0,
             selection_revision: 0,
+            batching: false,
         }
     }
 
@@ -379,6 +382,15 @@ impl<K: TreeKey> TreeModel<K> {
             self.fold = fold;
             self.rebuild();
         }
+    }
+
+    /// Runs several changes and rebuilds the rows once, after the last one.
+    /// The rows are out of date while `f` runs.
+    pub fn batch(&mut self, f: impl FnOnce(&mut Self)) {
+        self.batching = true;
+        f(self);
+        self.batching = false;
+        self.rebuild();
     }
 
     /// Replaces the children of `parent` (the roots for `None`). Children
@@ -761,6 +773,9 @@ impl<K: TreeKey> TreeModel<K> {
     // ---- Flattening ------------------------------------------------------
 
     fn rebuild(&mut self) {
+        if self.batching {
+            return;
+        }
         let mut out = Flatten {
             model: self,
             rows: Vec::new(),

@@ -48,7 +48,12 @@ pub enum ClientError {
     #[error("the daemon did not answer in time")]
     Timeout,
     #[error("{code}: {message}")]
-    Protocol { code: String, message: String },
+    Protocol {
+        code: String,
+        message: String,
+        /// What the operation adds to its failure (an invalid pattern's column).
+        details: serde_json::Map<String, Value>,
+    },
     #[error("unexpected response shape: {0}")]
     Decode(String),
 }
@@ -416,7 +421,7 @@ async fn session(
                         let Some((method, _, reply)) = correlation.and_then(|id| pending.remove(&id)) else { continue };
                         let result = match serde_json::from_value::<ResponseData>(message.data) {
                             Ok(data) if data.ok => Ok(data.result),
-                            Ok(_) => Err(ClientError::Protocol { code: "NOT_OK".into(), message: format!("{method} failed") }),
+                            Ok(_) => Err(ClientError::Protocol { code: "NOT_OK".into(), message: format!("{method} failed"), details: Default::default() }),
                             Err(e) => Err(ClientError::Decode(e.to_string())),
                         };
                         let _ = reply.send(result);
@@ -428,7 +433,7 @@ async fn session(
                             None => ("UNKNOWN".to_string(), "protocol error".to_string(), false),
                         };
                         if let Some((_, _, reply)) = correlation.and_then(|id| pending.remove(&id)) {
-                            let _ = reply.send(Err(ClientError::Protocol { code: code.clone(), message: text.clone() }));
+                            let _ = reply.send(Err(ClientError::Protocol { code: code.clone(), message: text.clone(), details: error.map(|e| e.details).unwrap_or_default() }));
                         } else {
                             log::error!("nerve-client: {code}: {text}");
                         }

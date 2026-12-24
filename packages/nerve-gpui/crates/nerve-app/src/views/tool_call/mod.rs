@@ -440,7 +440,7 @@ impl ToolCallPane {
         }
     }
 
-    fn selected_text(&self) -> Option<String> {
+    pub fn selected_text(&self) -> Option<String> {
         let range = self.select.range(&PageRows(&self.rows))?;
         let texts: Vec<(usize, &str)> = (range.start.row..=range.end.row)
             .filter_map(|ix| match self.rows.get(ix)? {

@@ -37,5 +37,5 @@ Known risks: an iPhone may hide the keyboard right after a tap opens it ([zed#67
 Decided 2026-12-23: the Svelte app and the Electron app stay until the GPUI clients have no rough edges. New features go to GPUI only.
 
 - **Before Svelte is removed:** the desktop client has run on real macOS and Windows machines ([native-platforms.md](native-platforms.md)), and the web client has push notifications.
-- **Later:** [search in files and go to file](native-search.md), [conversation history](native-history.md), and [application logs and compaction settings](native-logs-and-conversation-settings.md).
+- **Later:** [conversation history](native-history.md) and [application logs and compaction settings](native-logs-and-conversation-settings.md).
 - **Unsolved:** accessibility. GPUI draws to a canvas, so screen readers, find in page and browser translation do not work. Fixing this probably depends on GPUI.

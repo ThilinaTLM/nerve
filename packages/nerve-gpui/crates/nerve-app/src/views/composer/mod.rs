@@ -718,6 +718,10 @@ impl Composer {
         self.editor.focus_handle(cx).contains_focused(window, cx)
     }
 
+    pub fn selected_text(&self, cx: &App) -> Option<String> {
+        self.editor.read(cx).selected_text(cx).map(str::to_string)
+    }
+
     /// The user is writing here: a request that arrives waits its turn.
     pub fn typing(&self, window: &Window, cx: &App) -> bool {
         self.editor_focused(window, cx)

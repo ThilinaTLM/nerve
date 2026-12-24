@@ -32,6 +32,7 @@ pub mod refresh;
 
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
+use std::ops::Range;
 use std::path::PathBuf;
 
 use futures::StreamExt;
@@ -60,6 +61,7 @@ use self::refresh::{Change, RefreshQueue, RefreshScope};
 use crate::git::{GitEvent, GitWorkspace, read_files_status};
 use crate::hub::{Hub, HubEvent};
 use crate::project_index::ProjectIndex;
+use crate::search::highlight::byte_ranges;
 
 /// Folders reloaded at once by a refresh.
 const REFRESH_CONCURRENCY: usize = 4;
@@ -82,17 +84,13 @@ pub enum DeleteMode {
 }
 
 /// A `filesystem.project.paths.search` match.
-#[allow(dead_code)] // the global filter (WP6)
 #[derive(Clone, Debug, PartialEq)]
 pub struct PathMatch {
     pub path: String,
-    pub is_dir: bool,
-    pub score: f64,
-    /// Matched character indices into `path`, for highlighting.
-    pub positions: Vec<usize>,
+    /// The matched bytes of `path`, for highlighting.
+    pub matched: Vec<Range<usize>>,
 }
 
-#[allow(dead_code)] // the global filter (WP6)
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PathSearch {
     pub matches: Vec<PathMatch>,
@@ -908,14 +906,12 @@ impl FilesModel {
         })
     }
 
-    #[allow(dead_code)] // the global filter (WP6)
-    /// Fuzzy path search over the project (quick open and the files filter).
-    /// Reads only; the cache is untouched.
+    /// Fuzzy search for files of the project by path (Go to file). Reads
+    /// only; the cache is untouched.
     pub fn search_paths(
         &self,
         query: &str,
         limit: u64,
-        kinds: &[CreateKind],
         cx: &mut Context<Self>,
     ) -> Task<Result<PathSearch, String>> {
         let project_id = match self.require_project() {
@@ -924,13 +920,7 @@ impl FilesModel {
         };
         let workbench = self.workbench.clone();
         let params = FilesystemProjectPathsSearchParams {
-            kinds: kinds
-                .iter()
-                .map(|k| match k {
-                    CreateKind::File => FilesystemProjectPathsSearchParamsKindsItem::File,
-                    CreateKind::Directory => FilesystemProjectPathsSearchParamsKindsItem::Directory,
-                })
-                .collect(),
+            kinds: vec![FilesystemProjectPathsSearchParamsKindsItem::File],
             limit: NonZeroU64::new(limit),
             project_id,
             query: query.to_string(),
@@ -946,10 +936,13 @@ impl FilesModel {
                     .matches
                     .into_iter()
                     .map(|m| PathMatch {
-                        is_dir: format!("{:?}", m.kind) == "Directory",
+                        matched: byte_ranges(
+                            &m.path,
+                            m.positions
+                                .iter()
+                                .map(|at| (*at as usize, *at as usize + 1)),
+                        ),
                         path: m.path,
-                        score: m.score,
-                        positions: m.positions.into_iter().map(|p| p as usize).collect(),
                     })
                     .collect(),
             })

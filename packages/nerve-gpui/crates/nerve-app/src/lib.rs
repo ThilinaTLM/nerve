@@ -54,6 +54,7 @@ mod projects;
 mod read_aloud;
 mod relative_time;
 mod review;
+mod search;
 mod sections_storage;
 mod send_state;
 mod servers;

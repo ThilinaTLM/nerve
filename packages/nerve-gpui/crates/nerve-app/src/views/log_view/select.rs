@@ -66,6 +66,13 @@ impl LogView {
         }
     }
 
+    /// The selected text, while the view has the focus.
+    pub fn focused_selection(&self, window: &Window, cx: &App) -> Option<String> {
+        (self.focus.contains_focused(window, cx))
+            .then(|| self.selected_text(cx))
+            .flatten()
+    }
+
     /// The text of the selection, as Copy produces it.
     pub(super) fn selected_text(&self, cx: &App) -> Option<String> {
         let range = self.selection_range(cx)?;

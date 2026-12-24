@@ -1,13 +1,16 @@
 //! The keyboard commands the window handles (`actions.rs` binds them).
 
-use gpui::{Context, Focusable as _, InteractiveElement, KeyDownEvent, Window};
+use gpui::{App, Context, Focusable as _, InteractiveElement, KeyDownEvent, Window};
 
 use super::Workspace;
 use crate::actions::*;
-use crate::panels::ConversationsPanel;
-use crate::shell::panel::Panel as _;
+use crate::panels::{ConversationsPanel, SearchPanel};
+use crate::shell::go_to_file::GoToFile as GoToFileDialog;
 use crate::tabs::TabKey;
 use crate::views::composer::CycleValue;
+
+/// A longer selection is not what someone wants to search for.
+const MAX_SELECTION_QUERY: usize = 200;
 
 impl Workspace {
     /// Adds the handlers. A context menu keeps the keys to itself.
@@ -27,6 +30,16 @@ impl Workspace {
         .on_action(cx.listener(|this, _: &SearchConversations, window, cx| {
             if this.menu.is_none() {
                 this.search_conversations(window, cx);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &GoToFile, window, cx| {
+            if this.menu.is_none() {
+                this.go_to_file(window, cx);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &SearchInFiles, window, cx| {
+            if this.menu.is_none() {
+                this.search_in_files(window, cx);
             }
         }))
         .on_action(cx.listener(|this, _: &PreviousTab, window, cx| {
@@ -186,20 +199,63 @@ impl Workspace {
 
     /// Shows the Conversations panel and focuses its search field.
     fn search_conversations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let id = ConversationsPanel::ID;
-        let side = self.layout.side_of(id);
-        self.update_layout(cx, |l| match side {
-            Some(side) => {
-                let dock = l.dock_mut(side);
-                dock.active = Some(id.to_string());
-                dock.open = true;
-            }
-            None => l.move_panel(id, ConversationsPanel::DEFAULT_SIDE, None),
-        });
-        if self.compact {
-            self.drawer = self.layout.side_of(id);
-        }
+        self.show_panel::<ConversationsPanel>(cx);
         let handle = self.conversations_panel.read(cx).search_focus(cx);
         window.focus(&handle, cx);
+    }
+
+    fn go_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        let reveal = move |project: &str, path: &str, window: &mut Window, cx: &mut App| {
+            this.update(cx, |this, cx| {
+                this.reveal_in_files(project, path, window, cx)
+            })
+            .ok();
+        };
+        GoToFileDialog::open(self.hub.clone(), reveal, window, cx);
+    }
+
+    /// Shows the Search panel, searching for the selected text if it is short
+    /// and on one line.
+    fn search_in_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let selected = self.selected_text(window, cx).and_then(|text| {
+            let text = text.trim();
+            let fits = !text.is_empty()
+                && !text.contains('\n')
+                && text.chars().count() <= MAX_SELECTION_QUERY;
+            fits.then(|| text.to_string())
+        });
+        self.show_panel::<SearchPanel>(cx);
+        self.search_panel
+            .update(cx, |panel, cx| panel.search_for(selected, window, cx));
+    }
+
+    /// The text selected where the focus is, in the centre.
+    fn selected_text(&self, window: &Window, cx: &App) -> Option<String> {
+        let hub = self.hub.read(cx);
+        match hub.tabs(cx).active()? {
+            TabKey::File(id) => self.file_panes.get(id)?.read(cx).selected_text(window, cx),
+            TabKey::GitDiff(id) => self.diff_panes.get(id)?.read(cx).selected_text(window, cx),
+            TabKey::ToolCall(id) => {
+                let pane = self.tool_panes.get(id)?.read(cx);
+                (pane.focus_handle(cx).contains_focused(window, cx))
+                    .then(|| pane.selected_text())
+                    .flatten()
+            }
+            TabKey::LaunchOutput(id) => {
+                (self.launch_panes.get(id)?.read(cx)).selected_text(window, cx)
+            }
+            TabKey::Command(id) => (self.command_panes.get(id)?.read(cx)).selected_text(window, cx),
+            TabKey::Conversation(_) | TabKey::Draft(_) => {
+                if self.composer.focus_handle(cx).contains_focused(window, cx) {
+                    return self.composer.read(cx).selected_text(cx);
+                }
+                let view = self.thread_views.get(hub.viewed_conversation(cx)?)?;
+                (view.focus_handle(cx).contains_focused(window, cx))
+                    .then(|| view.read(cx).selected_text(cx))
+                    .flatten()
+            }
+            _ => None,
+        }
     }
 }

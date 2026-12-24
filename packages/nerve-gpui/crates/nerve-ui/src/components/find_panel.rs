@@ -43,7 +43,9 @@ fn beside_field() -> gpui::Div {
         .h_flex()
 }
 
-/// A search option shown as a toggle inside the find field.
+/// A search option shown as a toggle inside the find field, or in the suffix
+/// of a [`SearchField`](super::SearchField).
+#[derive(IntoElement)]
 pub struct FindToggle {
     id: ElementId,
     label: SharedString,
@@ -76,8 +78,10 @@ impl FindToggle {
         self.on_click = Some(Box::new(handler));
         self
     }
+}
 
-    fn render(self) -> FloatingToolbarButton {
+impl RenderOnce for FindToggle {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let mut button = FloatingToolbarButton::new(self.id, self.label)
             .icon(self.icon)
             .compact()
@@ -290,14 +294,13 @@ impl RenderOnce for FindPanel {
                 })
                 .child(self.count)
         });
-        let toggles = self
-            .toggles
-            .into_iter()
-            .map(FindToggle::render)
-            .collect::<Vec<_>>();
-        let field = TextInput::new(&self.input)
-            .error(self.error)
-            .suffix(div().h_flex().gap_px().children(count).children(toggles));
+        let field = TextInput::new(&self.input).error(self.error).suffix(
+            div()
+                .h_flex()
+                .gap_px()
+                .children(count)
+                .children(self.toggles),
+        );
 
         let trailing = slots([
             Some(

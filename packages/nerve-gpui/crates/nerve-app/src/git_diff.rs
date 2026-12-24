@@ -120,6 +120,11 @@ impl GitDiffPane {
         &self.project
     }
 
+    /// The selected text, while the diff has the focus.
+    pub fn selected_text(&self, window: &Window, cx: &gpui::App) -> Option<String> {
+        self.view.read(cx).focused_selection(window, cx)
+    }
+
     /// Only the active tab loads; one that was away reloads when shown.
     pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
         self.active = active;

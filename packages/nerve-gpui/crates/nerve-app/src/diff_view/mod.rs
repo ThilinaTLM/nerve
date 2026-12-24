@@ -536,6 +536,13 @@ impl DiffView {
         consumed
     }
 
+    /// The selected text, while the view has the focus.
+    pub fn focused_selection(&self, window: &Window, cx: &App) -> Option<String> {
+        (self.focus.contains_focused(window, cx))
+            .then(|| self.selected_text())
+            .flatten()
+    }
+
     /// The text of the selection: the lines of the selected side.
     fn selected_text(&self) -> Option<String> {
         let range = self.select.range()?;

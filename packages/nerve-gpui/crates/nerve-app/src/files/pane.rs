@@ -307,6 +307,15 @@ impl FilePane {
         self.editor_pane.read(cx).editor().clone()
     }
 
+    /// The text selected in the editor on one line, while the editor has the
+    /// focus.
+    pub fn selected_text(&self, window: &Window, cx: &gpui::App) -> Option<String> {
+        let editor = self.editor(cx);
+        (editor.focus_handle(cx).contains_focused(window, cx))
+            .then(|| editor.read(cx).selected_single_line(cx))
+            .flatten()
+    }
+
     /// The text as the user sees it, unsaved changes included. Rendered
     /// views read this.
     pub fn draft_text(&self, cx: &gpui::App) -> String {

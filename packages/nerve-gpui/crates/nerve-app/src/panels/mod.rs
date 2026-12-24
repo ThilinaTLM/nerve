@@ -6,13 +6,13 @@ pub mod files;
 pub mod git;
 pub mod launches;
 pub mod notes;
-pub mod placeholders;
 pub mod pull_requests;
+pub mod search;
 
 pub use conversations::ConversationsPanel;
 pub use files::FilesPanel;
 pub use git::GitPanel;
 pub use launches::LaunchesPanel;
 pub use notes::NotesPanel;
-pub use placeholders::SearchPanel;
 pub use pull_requests::PullRequestsPanel;
+pub use search::SearchPanel;

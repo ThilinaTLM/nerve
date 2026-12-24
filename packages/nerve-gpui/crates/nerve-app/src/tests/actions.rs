@@ -21,6 +21,7 @@ const PLACES: &[&[&str]] = &[
     &["Workspace", "PdfView"],
     &["Workspace", "Modal"],
     &["Workspace", "Modal", "TextArea"],
+    &["Workspace", "Modal", "GoToFile", "TextArea"],
     &["Workspace", "NervePopover"],
 ];
 
@@ -195,6 +196,16 @@ fn linux_keys_go_where_the_focus_is(cx: &mut TestAppContext) {
         ] {
             assert_eq!(first(keys, composer), Some(action));
         }
+        for (keys, action) in [
+            ("ctrl-p", "nerve::GoToFile"),
+            ("ctrl-shift-f", "nerve::SearchInFiles"),
+        ] {
+            for place in [composer, page, editor, tree] {
+                assert_eq!(first(keys, place), Some(action), "{keys} in {place:?}");
+            }
+        }
+        let go_to_file: &[&str] = &["Workspace", "Modal", "GoToFile", "TextArea"];
+        assert_eq!(first("alt-enter", go_to_file), Some("nerve::RevealFile"));
         // Dialogs keep the keys to themselves.
         let dialog: &[&str] = &["Workspace", "Modal"];
         assert_eq!(first("ctrl-pagedown", dialog), None);
