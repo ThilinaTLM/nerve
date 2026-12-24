@@ -59,6 +59,7 @@ use crate::model::assign;
 use crate::notes::NotesModel;
 use crate::open_tabs::OpenTabs;
 use crate::project_index::{ConversationList, ProjectIndex};
+use crate::search::SearchModel;
 use crate::send_state::SendState;
 use crate::settings_target::SettingsTarget;
 use crate::tabs::{
@@ -111,6 +112,8 @@ pub struct Hub {
     /// The selected project's directory cache and file operations.
     #[allow(dead_code)] // read by the Files panel
     pub files: Entity<FilesModel>,
+    /// Search in files (Search panel).
+    pub search: Entity<SearchModel>,
     /// The daemon's home, for HTTP (attachments, dictation).
     pub daemon: DaemonTarget,
     /// Background commands by id, for their output tabs.
@@ -300,6 +303,7 @@ impl Hub {
         let hub = cx.entity();
         let git = cx.new(|cx| GitWorkspace::new(&hub, &index, workbench.clone(), cx));
         let files = cx.new(|cx| FilesModel::new(&hub, &index, &git, workbench.clone(), cx));
+        let search = cx.new(|cx| SearchModel::new(&index, workbench.clone(), cx));
         let prs = cx.new(|cx| PrModel::new(&hub, (&index, &open), &git, workbench.clone(), cx));
         let launches = cx.new(|cx| LaunchModel::new(&hub, &index, workbench.clone(), cx));
         let notes = cx.new(|cx| NotesModel::new(&hub, &index, workbench.clone(), cx));
@@ -345,6 +349,7 @@ impl Hub {
             launches,
             notes,
             files,
+            search,
             attention,
             inbox,
             delivery,
@@ -1040,17 +1045,18 @@ impl Hub {
     }
 
     /// Opens a file as a preview tab (a single click): it replaces the
-    /// previous preview, and an already open file only gets focus.
-    pub fn open_file_preview(&mut self, path: &str, cx: &mut Context<Self>) {
+    /// previous preview, and an already open file only gets focus and goes
+    /// to `line`.
+    pub fn open_file_preview(&mut self, path: &str, line: Option<u32>, cx: &mut Context<Self>) {
         let Some(project) = self.selected_project(cx).map(str::to_string) else {
             return;
         };
-        let file = crate::tabs::FileTab::new(project, path, None).previewing();
+        let file = crate::tabs::FileTab::new(project, path, line).previewing();
         let key = TabKey::File(file.id());
         self.update_tabs(cx, |tabs| tabs.open_file(file));
         self.mark_active_seen(cx);
         self.persist_tabs(cx);
-        cx.emit(HubEvent::FileOpened { key, line: None });
+        cx.emit(HubEvent::FileOpened { key, line });
     }
 
     /// Turns a preview tab into a normal tab.

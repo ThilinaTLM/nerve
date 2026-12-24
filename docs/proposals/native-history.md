@@ -74,7 +74,7 @@ A Rust port of `history-tree.ts`, `history-rows.ts` and the classification in `h
 ### Differences from the web
 
 - Rows change height at once; no grow animation.
-- The shortcut is bound here; [native-keyboard-and-composer.md](native-keyboard-and-composer.md) may own the list of bindings.
+- The shortcut joins the bindings in `nerve-app/src/actions.rs` and About › Shortcuts.
 - Show in conversation needs a reveal call on the transcript's scroll control, which the port adds.
 
 ## Contract additions

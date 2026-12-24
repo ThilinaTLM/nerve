@@ -273,6 +273,10 @@ impl PromptEditor {
 
     // --- text ------------------------------------------------------------------
 
+    pub fn selected_text<'a>(&self, cx: &'a App) -> Option<&'a str> {
+        self.input.read(cx).selected_text()
+    }
+
     pub fn text<'a>(&self, cx: &'a App) -> &'a str {
         self.input.read(cx).text()
     }

@@ -383,6 +383,12 @@ impl TextArea {
         self.selected_range.clone()
     }
 
+    /// The selected text, unless there is only a caret or the text is masked.
+    pub fn selected_text(&self) -> Option<&str> {
+        (!self.masked && !self.selected_range.is_empty())
+            .then(|| &self.content[self.selected_range.clone()])
+    }
+
     /// While on, Up, Down, Enter, Tab and Escape are not handled by the
     /// editor but emitted as [`TextAreaEvent::Navigate`], so the owner can
     /// drive a completion popup. Mod+Enter still submits.

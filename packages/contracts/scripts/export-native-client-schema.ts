@@ -234,6 +234,7 @@ const operations = [
   "filesystem.project.monitor.clear",
   "filesystem.project.refresh",
   "filesystem.project.paths.search",
+  "filesystem.project.content.search",
   "git.project.files.status.get",
   "git.workspace.refresh",
   "git.file.stage",

@@ -121,3 +121,24 @@ fn a_radio_row_stays_on_and_an_action_row_is_not_checked(cx: &mut gpui::TestAppC
         ]
     );
 }
+
+#[gpui::test]
+fn prefiltered_rows_stay_whatever_is_typed(cx: &mut gpui::TestAppContext) {
+    cx.set_global(crate::Theme::new(crate::ThemeId::NerveDark));
+    let window = cx.add_window(|window, cx| {
+        let mut picker = Picker::new("files", PickerMode::Single, window, cx)
+            .prefiltered()
+            .searchable("Search", window, cx);
+        let rows = vec![PickerItem::new("src/app.rs", "app.rs")];
+        picker.set_sections(vec![PickerSection::new(None::<&str>, rows)], cx);
+        picker
+    });
+    let picker = window.root(cx).unwrap();
+    let search = picker.read_with(cx, |p, _| p.search.clone().unwrap());
+    search.update(cx, |field, cx| field.set_text("srpp", cx));
+    cx.run_until_parked();
+    picker.read_with(cx, |p, _| {
+        assert_eq!(p.query, "srpp");
+        assert_eq!(p.highlighted_id().map(|id| &**id), Some("src/app.rs"));
+    });
+}

@@ -44,7 +44,7 @@ use crate::project_index::ConversationsChanged;
 use crate::settings::view::{SettingsView, SettingsViewEvent};
 use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
-use crate::shell::panel::PanelHandle;
+use crate::shell::panel::{Panel, PanelHandle};
 use crate::shell::quit_guard::{QuitDialog, Stakes};
 use crate::shell::status_bar::StatusBar;
 use crate::tabs::{DraftTab, RequestPreviewTab, SettingsTab, Tab, TabKey, ToolCallTab};
@@ -136,6 +136,8 @@ pub struct Workspace {
     files_panel: Entity<FilesPanel>,
     /// The Conversations panel, also in `panels`: for its search shortcut.
     conversations_panel: Entity<ConversationsPanel>,
+    /// The Search panel, also in `panels`: for its shortcut.
+    search_panel: Entity<SearchPanel>,
     /// The panels last reported as shown (see `Panel::on_visibility`).
     shown_panels: Vec<&'static str>,
     thread_views: HashMap<String, Entity<TranscriptView>>,
@@ -199,10 +201,11 @@ impl Workspace {
     pub fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let files_panel = cx.new(|cx| FilesPanel::new(hub.clone(), window, cx));
         let conversations_panel = cx.new(|cx| ConversationsPanel::new(hub.clone(), cx));
+        let search_panel = cx.new(|cx| SearchPanel::new(hub.clone(), cx));
         let panels: Vec<Box<dyn PanelHandle>> = vec![
             Box::new(conversations_panel.clone()),
             Box::new(files_panel.clone()),
-            Box::new(cx.new(|_| SearchPanel)),
+            Box::new(search_panel.clone()),
             Box::new(cx.new(|cx| LaunchesPanel::new(hub.clone(), cx))),
             Box::new(cx.new(|cx| GitPanel::new(hub.clone(), cx))),
             Box::new(cx.new(|cx| PullRequestsPanel::new(hub.clone(), cx))),
@@ -332,6 +335,7 @@ impl Workspace {
             panels,
             files_panel,
             conversations_panel,
+            search_panel,
             shown_panels: Vec::new(),
             thread_views: HashMap::new(),
             launch_panes: HashMap::new(),
@@ -982,6 +986,22 @@ impl Workspace {
         f(&mut self.layout);
         self.layout.save(cx);
         cx.notify();
+    }
+
+    /// Opens the dock of a panel on it; a hidden panel goes back to its
+    /// default side.
+    fn show_panel<P: Panel>(&mut self, cx: &mut Context<Self>) {
+        self.update_layout(cx, |layout| match layout.side_of(P::ID) {
+            Some(side) => {
+                let dock = layout.dock_mut(side);
+                dock.active = Some(P::ID.to_string());
+                dock.open = true;
+            }
+            None => layout.move_panel(P::ID, P::DEFAULT_SIDE, None),
+        });
+        if self.compact {
+            self.drawer = self.layout.side_of(P::ID);
+        }
     }
 
     fn toggle_dock(&mut self, side: DockSide, cx: &mut Context<Self>) {

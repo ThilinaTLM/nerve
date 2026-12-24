@@ -1,6 +1,7 @@
 pub(crate) mod backend_status;
 pub mod dock;
 pub(crate) mod folder_dialog;
+mod go_to_file;
 pub mod panel;
 pub(crate) mod quit_guard;
 pub(crate) mod startup_failure;

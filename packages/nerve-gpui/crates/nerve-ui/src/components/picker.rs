@@ -78,6 +78,11 @@ pub struct PickerItem {
     pub icon: Option<IconName>,
     /// Muted text after the label; searched with it.
     pub secondary: Option<SharedString>,
+    /// The bytes of the label and of the secondary text that a search
+    /// matched, sorted and apart.
+    pub matched: (Vec<Range<usize>>, Vec<Range<usize>>),
+    /// The secondary text gives way before the label does.
+    pub whole_label: bool,
     /// A muted second line (not searched).
     pub description: Option<SharedString>,
     /// Muted text that runs on after the label and wraps, clamped to two
@@ -159,6 +164,20 @@ impl PickerItem {
 
     pub fn description(mut self, text: impl Into<SharedString>) -> Self {
         self.description = Some(text.into());
+        self
+    }
+
+    /// Marks what a search matched in the label and the secondary text, for
+    /// a picker with [`Picker::prefiltered`] rows. The byte ranges are sorted
+    /// and do not overlap.
+    pub fn matched(mut self, label: Vec<Range<usize>>, secondary: Vec<Range<usize>>) -> Self {
+        self.matched = (label, secondary);
+        self
+    }
+
+    /// Truncates the secondary text before the label (files and folders).
+    pub fn whole_label(mut self) -> Self {
+        self.whole_label = true;
         self
     }
 
@@ -333,7 +352,8 @@ enum Entry {
 }
 
 /// The visible entries for `query` (lower-cased): the switch row (only while
-/// not searching), then each section with matches under its header.
+/// not searching), then each section with matches under its header. The query
+/// is `""` for rows that are already filtered.
 fn filter_entries(sections: &[PickerSection], has_switch: bool, query: &str) -> Vec<Entry> {
     let mut entries = Vec::new();
     if has_switch && query.is_empty() {
@@ -389,6 +409,36 @@ fn scroll_target(entries: &[Entry], ix: usize) -> usize {
     }
 }
 
+/// One line of text with the matched parts set off.
+fn matched_text(
+    text: &SharedString,
+    matched: &[Range<usize>],
+    color: TextColor,
+    cx: &App,
+) -> AnyElement {
+    if matched.is_empty() {
+        return Label::new(text.clone())
+            .color(color)
+            .truncate()
+            .into_any_element();
+    }
+    let style = HighlightStyle {
+        color: Some(cx.theme().colors.text.accent),
+        font_weight: Some(FontWeight::MEDIUM),
+        ..Default::default()
+    };
+    div()
+        .min_w_0()
+        .truncate()
+        .text_role(TextRole::Ui)
+        .text_color(color.hsla(cx))
+        .child(
+            StyledText::new(text.clone())
+                .with_highlights(matched.iter().map(|range| (range.clone(), style))),
+        )
+        .into_any_element()
+}
+
 /// The virtualized list's height in rems: every entry is one row, capped.
 fn virtual_list_height(entries: usize, row: f32, max: f32) -> f32 {
     (entries as f32 * row).min(max)
@@ -438,6 +488,8 @@ pub struct Picker {
     /// The highlight was moved with the keyboard (outlined), not the mouse.
     keyboard_highlight: bool,
     scroll: ScrollHandle,
+    /// The owner filters the rows (see [`Picker::prefiltered`]).
+    prefiltered: bool,
     /// Opt-in: render the rows in a `uniform_list` (see [`Picker::virtualized`]).
     virtualized: bool,
     uniform: UniformListScrollHandle,
@@ -475,6 +527,7 @@ impl Picker {
             highlighted: None,
             keyboard_highlight: false,
             scroll: ScrollHandle::new(),
+            prefiltered: false,
             virtualized: false,
             uniform: UniformListScrollHandle::new(),
             _subscriptions: Vec::new(),
@@ -544,6 +597,13 @@ impl Picker {
     /// The list's maximum height before it scrolls (default 22rem).
     pub fn max_list_height(mut self, height: Rems) -> Self {
         self.max_list_height = Some(height);
+        self
+    }
+
+    /// Shows the rows as given, whatever the search text: the owner searches
+    /// on [`PickerEvent::QueryChanged`] and sets the rows it found.
+    pub fn prefiltered(mut self) -> Self {
+        self.prefiltered = true;
         self
     }
 
@@ -657,7 +717,11 @@ impl Picker {
                     .and_then(|ix| self.entries.get(ix).copied())
             })
             .flatten();
-        let query = self.query.trim().to_lowercase();
+        let query = if self.prefiltered {
+            String::new()
+        } else {
+            self.query.trim().to_lowercase()
+        };
         self.entries = filter_entries(&self.sections, self.switch.is_some(), &query);
         let selectable = self.selectable();
         let is_item = |ix: &usize| matches!(self.entries[*ix], Entry::Item { .. });
@@ -676,6 +740,10 @@ impl Picker {
             .or(checked.flatten())
             .or_else(|| (0..selectable.len()).find(|ix| selectable[*ix] && is_item(ix)))
             .or_else(|| step(&selectable, None, true));
+        // Search results are chosen with the keyboard: show what Enter opens.
+        if reset && self.prefiltered {
+            self.keyboard_highlight = true;
+        }
         // A refresh that keeps the highlighted row (a toggle's state coming
         // back) leaves the scroll where the user has it.
         if let Some(ix) = self.highlighted
@@ -980,10 +1048,21 @@ impl Picker {
                 .flex_1()
                 .min_w_0()
                 .gap_1p5()
-                .child(Label::new(row.label.clone()).color(label_color).truncate())
+                .child(div().min_w_0().child(matched_text(
+                    &row.label,
+                    &row.matched.0,
+                    label_color,
+                    cx,
+                )))
                 .when_some(row.glyph, |el, glyph| el.child(glyph.render()))
                 .when_some(row.secondary.clone(), |el, secondary| {
-                    el.child(Label::new(secondary).color(muted).truncate())
+                    el.child(
+                        div()
+                            .min_w_0()
+                            // Takes only what the label leaves.
+                            .when(row.whole_label, |el| el.flex_1())
+                            .child(matched_text(&secondary, &row.matched.1, muted, cx)),
+                    )
                 })
                 .when_some(row.tag.clone(), |el, (label, tone)| {
                     el.child(Badge::new(label).tone(tone))

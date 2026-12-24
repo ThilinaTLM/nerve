@@ -163,7 +163,7 @@ impl FilesPanel {
             return;
         }
         self.hub
-            .update(cx, |hub, cx| hub.open_file_preview(path, cx));
+            .update(cx, |hub, cx| hub.open_file_preview(path, None, cx));
     }
 
     pub(super) fn open_entry(&mut self, path: &str, cx: &mut Context<Self>) {

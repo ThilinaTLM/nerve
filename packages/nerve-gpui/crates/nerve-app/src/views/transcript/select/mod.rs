@@ -286,7 +286,7 @@ impl TranscriptView {
     }
 
     /// The text of the selection, as Copy produces it.
-    pub(super) fn selected_text(&self, cx: &App) -> Option<String> {
+    pub fn selected_text(&self, cx: &App) -> Option<String> {
         let range = self.selection_range()?;
         let mut sources = Vec::new();
         for rank in range.start.row..=range.end.row {

@@ -140,6 +140,11 @@ impl CommandOutputPane {
         cx.notify();
     }
 
+    /// The selected text, while the output has the focus.
+    pub fn selected_text(&self, window: &Window, cx: &gpui::App) -> Option<String> {
+        self.view.read(cx).focused_selection(window, cx)
+    }
+
     /// Keeps the output live while the tab is the active one.
     pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
         if self.active == active {

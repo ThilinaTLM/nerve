@@ -15,8 +15,8 @@ use nerve_ui::{Elevation, IconName, StyledExt as _};
 
 use super::Workspace;
 use crate::conversation_list::plain_title;
+use crate::panels::FilesPanel;
 use crate::panels::conversation_dialogs::{RenameEvent, RenameForm};
-use crate::shell::dock::DockSide;
 use crate::tabs::{Tab, TabKey};
 
 /// What a tab menu item does.
@@ -690,20 +690,7 @@ impl Workspace {
         if self.hub.read(cx).selected_project(cx) != Some(project_id) {
             return;
         }
-        let side = self.layout.side_of("files").unwrap_or(DockSide::Left);
-        self.update_layout(cx, |layout| {
-            if layout.side_of("files").is_none() {
-                layout.move_panel("files", DockSide::Left, None);
-            } else {
-                let dock = layout.dock_mut(side);
-                dock.open = true;
-                dock.active = Some("files".to_string());
-            }
-        });
-        if self.compact {
-            self.drawer = Some(side);
-            cx.notify();
-        }
+        self.show_panel::<FilesPanel>(cx);
         self.files_panel
             .update(cx, |panel, cx| panel.reveal(path, window, cx));
     }

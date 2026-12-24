@@ -12,6 +12,7 @@ use serde_json::json;
 
 use super::Workspace;
 use crate::hub::Hub;
+use crate::panels::SearchPanel;
 
 struct Harness<'a> {
     workspace: Entity<Workspace>,
@@ -264,4 +265,27 @@ fn a_review_dialog_opens_and_closes(cx: &mut TestAppContext) {
     harness.cx.update(ModalLayer::close);
     let renders = harness.settle();
     assert!(!renders.contains_key("ReviewDialog"), "{renders:?}");
+}
+
+/// The Search panel follows its own model, not the project's conversations.
+#[gpui::test]
+fn a_conversation_change_does_not_render_the_search_panel(cx: &mut TestAppContext) {
+    let mut harness = Harness::open(cx);
+    let hub = harness
+        .workspace
+        .read_with(harness.cx, |w, _| w.hub.clone());
+    hub.update(harness.cx, |s, cx| s.select_project("proj_1".into(), cx));
+    harness
+        .workspace
+        .update(harness.cx, |w, cx| w.show_panel::<SearchPanel>(cx));
+    let renders = harness.settle();
+    assert!(renders.contains_key("SearchPanel"), "{renders:?}");
+    let renders = harness.notice("conversation.changed", changed("One"));
+    assert!(!renders.contains_key("SearchPanel"), "{renders:?}");
+    let search = hub.read_with(harness.cx, |s, _| s.search.clone());
+    search.update(harness.cx, |search, cx| {
+        search.edit(|query| query.text = "a".into(), cx)
+    });
+    let renders = harness.settle();
+    assert!(renders.contains_key("SearchPanel"), "{renders:?}");
 }
