@@ -1,0 +1,30 @@
+[package]
+name = "nerve-storage"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.100"
+license.workspace = true
+publish.workspace = true
+description = "The Nerve home: layout, locks, atomic files, secrets and the database"
+
+[features]
+# The job gate that lets tests hold and release database jobs in a chosen order.
+test-gate = []
+
+[dependencies]
+nerve-compat = { path = "../nerve-compat" }
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.11"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+tracing = "0.1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+nerve-storage = { path = ".", features = ["test-gate"] }
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
