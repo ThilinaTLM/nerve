@@ -417,6 +417,27 @@ fn drafting_write_streams_its_content_tail() {
 }
 
 #[test]
+fn code_arguments_highlight_once_complete() {
+    let language = |row: &ToolRow| match &present(row, &ctx()).body[0] {
+        Section::Code { language, .. } => *language,
+        other => panic!("{other:?}"),
+    };
+    let mut row = call(
+        "python_exec",
+        json!({ "code": "a = 1\nb = 2" }),
+        Value::Null,
+    );
+    row.finished_at = None;
+    // Complete, before the call has run.
+    row.status = ToolStatus::Pending;
+    assert_eq!(language(&row), Some("python"));
+
+    row.status = ToolStatus::Drafting;
+    row.partial_args = Some("{\"code\":\"a = 1\\nb = ".into());
+    assert_eq!(language(&row), None);
+}
+
+#[test]
 fn read_highlights_by_extension_and_empty_files_say_so() {
     let row = call(
         "read",
