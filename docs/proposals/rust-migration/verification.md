@@ -1,0 +1,107 @@
+# Verification
+
+How we prove that nothing was lost. Part of the [Rust migration](README.md).
+
+## Inventory
+
+`cargo xtask inventory` compares the reference checkout with the new code and lists what has no counterpart. It covers:
+
+- operations, events, notifications and stream types
+- HTTP routes
+- tools with their schemas and descriptions, and `quick_script` namespaces and methods
+- settings keys, configuration files, stored files and SQLite tables
+- environment variables, command-line flags and subcommands; variables are often read through a passed `env` object (`env.PNPM_HOME`), so searching for `process.env` alone misses them
+- built-in skills, profiles, prompt suggestions and other shipped content
+- old test cases, each marked ported or not needed with a reason
+- **text the model reads:** string literals in tools, projections, prompts, error and result messages. Each must appear unchanged in Rust or on a list of dropped texts with a reason
+
+It reads the lists from the code, not from these documents. Phase 1 ends when nothing is unexplained.
+
+## Homes, models and safety
+
+- **Comparison scenarios use small homes built by the reference server,** so they give the same result every time. A second run uses copies of real homes, to find what small ones do not contain.
+- **Real homes are always copies.** QA and model runs use copies of dev slot 3 in unused slots, one per server and per agent. Copy only while slot 3 is stopped (`pnpm storage:copy --from data/storage-3 --slot N` in the reference checkout).
+- **Real model runs use the default model of slot 3:** `hy4-flash` from `opencode-go`, free at the time of writing. Check that the copied home still selects it before a run, because a changed default could cost money.
+- **Never use a copied OAuth sign-in.** Refreshing a token in a copy can invalidate the original. Only the API-key provider above is used from copies. The copy tool removes OAuth sign-ins from the copy, and test runs set `NERVE_OAUTH_REFRESH=off`. The reference server does not know that variable, so its copies must have the sign-ins removed. OAuth sign-in and refresh are tested against a fake provider, and once by the user with real accounts.
+- **Everything repeatable uses a fake provider over HTTP,** configured as a custom provider in both servers. It answers the same way every time and records each request, so the whole path through pi-ai is compared. The scripted bench model is for performance runs; it needs `NERVE_DEV_SCRIPTED_PROVIDER=1` and a dev slot number in `NERVE_DESKTOP_DEV_SLOT`.
+- **Slot 1 is off limits:** it hosts live sessions.
+- **Copied project paths point at real folders.** Tests that write use temporary projects.
+
+## Levels
+
+| Level         | What                                                                                                                                                                                                                                                                                                                                                                                 | When          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| Unit          | Ported cases and cases for each row of the behaviour tables                                                                                                                                                                                                                                                                                                                          | With the code |
+| Recorded data | Inputs and outputs captured from the reference: parsers, projections, policy decisions, digests, prompts                                                                                                                                                                                                                                                                             | With the code |
+| Comparison    | The same requests to both servers on copies of one home                                                                                                                                                                                                                                                                                                                              | From phase 2  |
+| Conversations | Full runs with the fake provider, then `hy4-flash`                                                                                                                                                                                                                                                                                                                                   | Phase 2 and 3 |
+| Random order  | The engine with fake ports and a database whose job order the test controls: random prompts, stops, approvals, rule changes, kills and restarts from a seed. Checked after each run: no tool starts after a Stop, every notice and input delivered once, no leftover rows or slots, the same history in memory and database. Thousands of seeds in CI; a failing seed becomes a test | From phase 1  |
+| Platforms     | Comparison scenarios for tools, shell, files and startup on macOS and Windows in CI                                                                                                                                                                                                                                                                                                  | Phase 3       |
+| Failure       | Kill, restart, full disk, lost network, damaged files, slow client                                                                                                                                                                                                                                                                                                                   | Phase 3       |
+| Clients       | GPUI desktop and browser clients through the `gpui-qa` skill                                                                                                                                                                                                                                                                                                                         | Phase 3       |
+| Installed     | npm tarballs in an empty directory on six platforms                                                                                                                                                                                                                                                                                                                                  | Phase 3       |
+
+### Comparison runner
+
+Area 12 builds the runner and the fake provider in phase 0b; each area writes its scenarios. `cargo xtask compare <scenario>` starts both servers on separate copies, sends the same requests and compares responses, notices, files and database rows. Ids, times, ports and paths are replaced with placeholders; anything else that differs is a failure or an approved entry in the scenario file. Every operation and route appears in at least one scenario.
+
+### Exact checks
+
+- **Prompts:** system prompt, tool definitions and messages are identical for recorded conversations, in the same order. A difference loses provider caching and costs money.
+- **Provider requests:** what the sidecar sends to a fake provider equals what the reference sends.
+- **Digests:** stored approvals, trust and extension hashes stay valid.
+- **Permissions:** recorded tool calls get the same decision, rule and reason under every built-in rule set.
+- **Way back:** see [below](#the-way-back).
+
+**Approved differences** are listed here with a reason, and every scenario entry points to one:
+
+- wording of regular expression errors that comes from the JavaScript engine
+- text of operating system errors beyond the codes `nerve-compat` covers
+- a broken half of a surrogate pair in text, which Rust replaces with U+FFFD when it decodes a value
+- HTML conversion that finishes where the old one timed out
+
+### Performance
+
+Startup, opening a long conversation, streaming, search and git status on a large repository, idle memory, and memory after long use. Each is measured on both servers on the same machine; a result worse than the reference is explained or fixed.
+
+## The way back
+
+A user must be able to return from the Rust server to the last TypeScript release.
+
+- **That release is cut from `rust-migration-base`,** as a new 0.44.x, and is stable before phase 3 ends. 0.44.2 is not enough: later code already stores rows it cannot read. For example, `ask_user` now allows 20 questions with 10 options (0.44.2 allows 5 with 6), and one unreadable tool call makes reading all of them fail.
+- **Stored values stay readable for it.** Any approved difference that touches stored data has a test in which the way-back release (0.44.x from the base) reads it. This includes markers in existing JSON columns, because their schemas are strict.
+- **Check after every comparison scenario:** the reference reads the complete history and every document of the home the Rust server leaves behind, not only what a user opens.
+- **Final check** with the published npm package on a copy of a real home that the Rust server used.
+- A branch `release/0.44` keeps its workflows until the Rust release is stable, so that a fix can still be published after the old code is gone.
+
+## Independent review
+
+Each area is reviewed by an agent that did not write it. It starts from the reference code, not from the area's document, and looks for behaviour that neither the document nor the tests mention. Findings go into the behaviour table.
+
+## Fixes made on main
+
+Urgent fixes to the old stack after `rust-migration-base`. Each is ported before phase 3 ends.
+
+| Commit | Fix | Ported |
+| ------ | --- | ------ |
+
+Before the base is tagged, `main` gets what the reference and the way back should both contain:
+
+- Pin the x64 Linux release builds to `ubuntu-24.04`; `ubuntu-latest` is 26.04 and may raise the glibc requirement.
+- Provide the icon that `nerve-gpui` includes; it is not in git and the release job does not create it (read, not run).
+- Release workflows that can also cut from `rust-migration` and `release/0.44`, without a 0.44 fix moving `next` backwards (package 12.0).
+- `pnpm storage:copy` removes OAuth sign-ins from the copy unless told otherwise, because the reference is used to make copies.
+- The approved fixes F1 to F7 of the [questions](README.md#questions-for-the-user). Rust then copies the base exactly, and every difference found by a comparison is a mistake.
+
+## Sign-off
+
+The old stack is deleted when all of this is true:
+
+- [ ] The inventory has no unexplained item, and the user approved every _drop_.
+- [ ] Every comparison scenario passes.
+- [ ] All levels above passed on Linux, and unit, installed and process tests on macOS and Windows.
+- [ ] The way back was tested with the published 0.44.x package on a copy of a real home.
+- [ ] A `next` release cut from the branch was installed with `npx` and used on real Linux, macOS and Windows machines and on Android and iOS phones.
+- [ ] Every independent review finding is closed.
+- [ ] The client gaps in area 11 are closed or accepted by the user.
+- [ ] The user has used the new stack for daily work and agrees.
