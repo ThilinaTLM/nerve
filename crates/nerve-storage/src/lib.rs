@@ -15,6 +15,7 @@ pub mod lock;
 pub mod paths;
 pub mod process;
 mod random;
+pub mod secrets;
 mod time;
 pub mod token;
 

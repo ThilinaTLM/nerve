@@ -87,6 +87,34 @@ where
     })
 }
 
+/// Runs blocking work in the queue of `path`, for a read-modify-write.
+pub(crate) fn in_turn<T: Send + 'static, W>(
+    path: &Path,
+    work: W,
+) -> impl Future<Output = io::Result<T>> + Send + 'static + use<T, W>
+where
+    W: FnOnce(&Path) -> T + Send + 'static,
+{
+    queue::spawn_blocking_in_turn(path, |resolved| Ok(work(resolved)))
+}
+
+/// [`atomic_write`] for a caller that is already in the queue of `path`.
+pub(crate) fn replace_now(
+    path: &Path,
+    bytes: &[u8],
+    options: WriteOptions,
+    directory_mode: u32,
+) -> io::Result<()> {
+    create_parent(path, Some(directory_mode))?;
+    replace(
+        path,
+        options,
+        |file| file.write_all(bytes),
+        rename_with_retry_blocking,
+    )?;
+    Ok(())
+}
+
 /// For crash and shutdown paths, which cannot wait: no queue and no rename retry, and the
 /// directory is not synced.
 pub fn atomic_write_blocking(
@@ -121,15 +149,25 @@ pub fn create_if_missing(
     mode: Option<u32>,
 ) -> impl Future<Output = io::Result<()>> + Send + 'static + use<> {
     queue::spawn_blocking_in_turn(path, move |resolved| {
-        if path_exists(resolved)? {
-            return Ok(());
-        }
-        create_parent(resolved, None)?;
-        let temporary = temporary_path(resolved);
-        let result = publish_new(&temporary, resolved, &bytes, mode);
-        let _ = fs::remove_file(&temporary);
-        result
+        create_if_missing_now(resolved, &bytes, mode, None)
     })
+}
+
+/// [`create_if_missing`] for blocking code. Safe against a concurrent creator.
+pub(crate) fn create_if_missing_now(
+    path: &Path,
+    bytes: &[u8],
+    mode: Option<u32>,
+    directory_mode: Option<u32>,
+) -> io::Result<()> {
+    if path_exists(path)? {
+        return Ok(());
+    }
+    create_parent(path, directory_mode)?;
+    let temporary = temporary_path(path);
+    let result = publish_new(&temporary, path, bytes, mode);
+    let _ = fs::remove_file(&temporary);
+    result
 }
 
 fn publish_new(temporary: &Path, target: &Path, bytes: &[u8], mode: Option<u32>) -> io::Result<()> {
