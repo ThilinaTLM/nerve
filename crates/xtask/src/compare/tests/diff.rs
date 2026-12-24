@@ -1,0 +1,37 @@
+use serde_json::json;
+
+use super::*;
+
+#[test]
+fn a_planted_difference_is_located_and_approvals_must_be_used() {
+    let mut found = Vec::new();
+    compare(
+        "replies",
+        &json!([{ "title": "a", "n": 1 }]),
+        &json!([{ "title": "b", "n": 1, "extra": true }]),
+        &mut found,
+    );
+    let at: Vec<&str> = found.iter().map(|d| d.at.as_str()).collect();
+    assert_eq!(at, ["replies/0/extra", "replies/0/title"]);
+
+    let approval = |at: &str| Approval {
+        at: at.into(),
+        kind: "changed".into(),
+        reason: "r".into(),
+        reference: "r".into(),
+        approved_by: None,
+    };
+    let approvals = [approval("replies/*/title"), approval("replies/*/gone")];
+    let stale = approve(&mut found, &approvals);
+    assert_eq!(found.len(), 1);
+    assert_eq!(stale[0].at, "replies/*/gone");
+}
+
+#[test]
+fn an_excerpt_starts_near_the_first_differing_byte() {
+    let left = format!("{}A", "x".repeat(500));
+    let right = format!("{}B", "x".repeat(500));
+    let (first, a, b) = excerpt(&left, &right);
+    assert_eq!(first, 500);
+    assert!(a.ends_with('A') && b.ends_with('B') && a.len() < 200);
+}

@@ -3,6 +3,8 @@
 use std::process::ExitCode;
 
 mod check;
+#[cfg(feature = "compare")]
+mod compare;
 mod dev;
 #[cfg(feature = "compare")]
 mod fake_provider;
@@ -15,6 +17,9 @@ const USAGE: &str = "usage: xtask <command>
   check [rust] [desktop] [web]
   test [--full | <package>...]
   inventory [--reference DIR] [--out DIR]
+  compare <scenario>... | --all | --list | --coverage
+      (--self | --candidate PATH) [--candidate-only] [--assets DIR]
+      [--reference DIR] [--keep]
   fake-provider --script FILE [--port N]";
 
 fn main() -> ExitCode {
@@ -25,9 +30,11 @@ fn main() -> ExitCode {
         Some("test") => finish(test::run_tests(&args.collect::<Vec<_>>())),
         Some("inventory") => inventory::run(args),
         #[cfg(feature = "compare")]
+        Some("compare") => compare::run(args.collect()),
+        #[cfg(feature = "compare")]
         Some("fake-provider") => fake_provider::run(args.collect()),
         #[cfg(not(feature = "compare"))]
-        Some("fake-provider") => with_compare_feature(),
+        Some("compare" | "fake-provider") => with_compare_feature(),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE

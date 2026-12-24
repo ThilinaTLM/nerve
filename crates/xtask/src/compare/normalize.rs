@@ -1,0 +1,165 @@
+//! Replaces what differs from run to run with placeholders, numbered in the
+//! order the values first appear. Each side has its own numbering, so equal
+//! behaviour gives equal placeholders.
+
+use std::collections::HashMap;
+
+use regex::{Captures, Regex};
+use serde_json::{Map, Value};
+
+use super::diff::selects;
+use super::scenario::Normalize;
+
+pub struct Normalizer {
+    pattern: Regex,
+    /// Literal values: the run directory, ports and the like.
+    literals: Vec<(String, String)>,
+    seen: HashMap<String, String>,
+    counts: HashMap<String, usize>,
+    used: Vec<bool>,
+}
+
+/// Ids (`conv_<ulid>`), UUIDs, secrets, ISO times and temporary names.
+const PATTERN: &str = concat!(
+    r"(?P<id>\b(?P<kind>[a-z][a-zA-Z]*)_[0-9A-HJKMNP-TV-Z]{26}\b)",
+    r"|(?P<uuid>\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)",
+    r"|(?P<token>\bnt_[A-Za-z0-9_-]{20,})",
+    r"|(?P<time>\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))",
+    // As in file names: `2026-01-02T03-04-05-006Z`.
+    r"|(?P<stamp>\b\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)",
+    r"|(?P<date>\b\d{4}-\d{2}-\d{2}\b)",
+);
+
+/// Keys whose number is a time, a duration or a process id.
+fn volatile_number(key: &str) -> Option<&'static str> {
+    if key == "pid" || key.ends_with("Pid") {
+        Some("<pid>")
+    } else if key.ends_with("Ms")
+        && ["uration", "lapsed", "ptime"]
+            .iter()
+            .any(|part| key.contains(part))
+    {
+        Some("<duration>")
+    } else if ["At", "atMs", "timestamp", "mtimeMs", "Time"]
+        .iter()
+        .any(|end| key.ends_with(end))
+    {
+        Some("<time>")
+    } else {
+        None
+    }
+}
+
+impl Normalizer {
+    pub fn new(literals: Vec<(String, String)>, rules: usize) -> Self {
+        Self {
+            pattern: Regex::new(PATTERN).expect("normalization pattern"),
+            literals,
+            seen: HashMap::new(),
+            counts: HashMap::new(),
+            used: vec![false; rules],
+        }
+    }
+
+    pub fn text(&mut self, text: &str) -> String {
+        let mut text = text.to_owned();
+        for (value, placeholder) in &self.literals {
+            text = text.replace(value.as_str(), placeholder);
+        }
+        let (seen, counts) = (&mut self.seen, &mut self.counts);
+        self.pattern
+            .replace_all(&text, |found: &Captures| {
+                let whole = found[0].to_owned();
+                if found.name("time").is_some() || found.name("stamp").is_some() {
+                    return "<time>".to_owned();
+                }
+                if found.name("date").is_some() {
+                    return "<date>".to_owned();
+                }
+                let kind = match found.name("kind") {
+                    Some(kind) => kind.as_str().to_owned(),
+                    None if found.name("uuid").is_some() => "uuid".to_owned(),
+                    None => "secret".to_owned(),
+                };
+                seen.entry(whole)
+                    .or_insert_with(|| {
+                        let count = counts.entry(kind.clone()).or_insert(0);
+                        *count += 1;
+                        format!("<{kind}#{count}>")
+                    })
+                    .clone()
+            })
+            .into_owned()
+    }
+
+    /// Normalizes `value`, which is found at `path`, and applies the rules.
+    pub fn value(&mut self, value: &Value, path: &str, rules: &[Normalize]) -> Value {
+        let mut ignore = false;
+        let mut unordered = false;
+        let mut last_only = false;
+        for (number, rule) in rules.iter().enumerate() {
+            if !selects(&rule.at, path) {
+                continue;
+            }
+            self.used[number] = true;
+            match rule.rule.as_str() {
+                "ignore" => ignore = true,
+                "unordered" => unordered = true,
+                "lastOnly" => last_only = true,
+                _ => {}
+            }
+        }
+        if ignore {
+            return Value::String("<ignored>".to_owned());
+        }
+        let dropped = |child: &str| {
+            rules
+                .iter()
+                .any(|rule| rule.rule == "drop" && selects(&rule.at, child))
+        };
+        match value {
+            Value::String(text) => Value::String(self.text(text)),
+            Value::Array(items) => {
+                let items = match items.split_last() {
+                    Some((last, _)) if last_only => std::slice::from_ref(last),
+                    _ => items,
+                };
+                let mut out: Vec<Value> = items
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, item)| {
+                        let child = format!("{path}/{index}");
+                        (!dropped(&child)).then(|| self.value(item, &child, rules))
+                    })
+                    .collect();
+                if unordered {
+                    out.sort_by_cached_key(Value::to_string);
+                }
+                Value::Array(out)
+            }
+            Value::Object(fields) => {
+                let mut out = Map::new();
+                for (key, item) in fields {
+                    let key_out = self.text(key);
+                    let child = format!("{path}/{key_out}");
+                    if dropped(&child) {
+                        continue;
+                    }
+                    let item = match volatile_number(key) {
+                        Some(placeholder) if item.is_number() => {
+                            Value::String(placeholder.to_owned())
+                        }
+                        _ => self.value(item, &child, rules),
+                    };
+                    out.insert(key_out, item);
+                }
+                Value::Object(out)
+            }
+            other => other.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/normalize.rs"]
+mod tests;

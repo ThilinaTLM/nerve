@@ -1,0 +1,38 @@
+// A full tool turn over the google-generative-ai wire format.
+{
+  include: ["_setup.json5"],
+  setup: [
+    {
+      rpc: {
+        on: "workbench",
+        method: "providerCatalog.custom.upsert",
+        params: {
+          id: "fake",
+          displayName: "Fake",
+          api: "google-generative-ai",
+          baseUrl: "${fake}/v1beta",
+        },
+      },
+    },
+  ],
+  provider: [
+    {
+      when: { lastUser: "read the notes" },
+      respond: { thinking: ["Let me look."], toolCalls: [{ id: "call_read", name: "read", args: { path: "notes.txt" } }] },
+    },
+    { // Google sends no call id back, only the tool's name.
+      when: { toolResultFor: "read" }, respond: { text: ["Two lines."] } },
+  ],
+  steps: [
+    { subscribe: { stream: "conv/conv_compare" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "input_one", text: "read the notes", source: "user" },
+      },
+    },
+    { wait: { providerRequests: 2 } },
+    { wait: { db: "SELECT * FROM conversation WHERE status = 'idle'" } },
+    { rpc: { method: "conversation.getHistory", params: { conversationId: "conv_compare", limit: 500 } } },
+  ],
+}

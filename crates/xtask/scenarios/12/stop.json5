@@ -1,0 +1,21 @@
+// Stop while the answer is streaming.
+{
+  include: ["_setup.json5"],
+  provider: [
+    { when: { lastUser: "talk" }, respond: { text: ["First part, ", "second part."], gate: "mid" } },
+  ],
+  steps: [
+    { subscribe: { stream: "conv/conv_compare" } },
+    {
+      rpc: {
+        method: "input.submit",
+        params: { conversationId: "conv_compare", inputId: "input_one", text: "talk", source: "user" },
+      },
+    },
+    { wait: { gate: "mid" } },
+    { rpc: { method: "conversation.stop", params: { conversationId: "conv_compare" } } },
+    { release: "mid" },
+    { wait: { db: "SELECT * FROM conversation WHERE status = 'idle'" } },
+    { rpc: { method: "conversation.getHistory", params: { conversationId: "conv_compare", limit: 500 } } },
+  ],
+}
