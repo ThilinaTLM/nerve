@@ -25,3 +25,7 @@ pub mod usage;
 #[cfg(test)]
 #[path = "tests/support.rs"]
 mod test_support;
+
+#[cfg(test)]
+#[path = "tests/live.rs"]
+mod live;
