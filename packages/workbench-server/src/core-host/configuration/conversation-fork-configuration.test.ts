@@ -21,8 +21,9 @@ void test("a fork's configuration documents are byte-identical and resolve like 
   const from = f.service.paths.conversationConfigDirectory("lead");
   const to = f.service.paths.conversationConfigDirectory("lead-fork");
   await put(join(from, "permissions.json"), '{"keep":"bytes"}\n');
+  await put(join(from, "extensions.json"), '{"keep":"extension bytes"}\n');
   await copyConversationDocuments(from, to);
-  for (const name of ["agent.json", "permissions.json"])
+  for (const name of ["agent.json", "permissions.json", "extensions.json"])
     assert.deepEqual(
       await readFile(join(to, name)),
       await readFile(join(from, name)),
