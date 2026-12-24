@@ -7027,24 +7027,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nerve-protocol"
-version = "0.44.2"
-dependencies = [
- "async-trait",
- "futures",
- "log",
- "nerve-compat",
- "nerve-contracts",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "uuid",
- "web-time",
-]
-
-[[package]]
 name = "nerve-sandbox"
 version = "0.44.2"
 dependencies = [
@@ -7129,6 +7111,7 @@ dependencies = [
  "nerve-contracts",
  "nerve-files",
  "nerve-net",
+ "reqwest",
  "rquickjs",
  "serde",
  "serde_json",
