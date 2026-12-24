@@ -5,5 +5,8 @@
 //!
 //! Locks a database job may take, and therefore never held while waiting for `Db`: none.
 
+pub mod catalog;
 pub mod images;
+pub mod models;
+pub mod ports;
 pub mod sidecar;
