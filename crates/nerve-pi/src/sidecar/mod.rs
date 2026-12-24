@@ -9,5 +9,6 @@ mod supervisor;
 
 pub use environment::spawn_environment;
 pub use supervisor::{
-    Call, CallError, EventStream, HostFuture, Sidecar, SidecarConfig, SidecarHost, Timeouts,
+    Call, CallError, EventStream, HostFuture, LoginEvent, Sidecar, SidecarConfig, SidecarHost,
+    Timeouts,
 };

@@ -3,7 +3,7 @@
 //! Port of `domains/auth/auth-manager.ts` and `chatgpt-oauth.ts`.
 
 use super::store::{CredentialStore, CredentialType};
-use crate::catalog::{BuiltinProvider, Catalog};
+use crate::catalog::{BuiltinProvider, Catalog, Snapshot};
 use crate::effects::AccountEffects;
 use crate::ports::SecretError;
 use crate::sidecar::{CallError, Sidecar};
@@ -246,6 +246,26 @@ impl ProviderCredentials {
                 access_token: token.to_owned(),
                 account_id: chatgpt_account_id(token),
             }))
+    }
+
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    pub(crate) fn sidecar(&self) -> &Sidecar {
+        &self.sidecar
+    }
+
+    pub(crate) async fn reload_catalog(&self) -> Result<(), CallError> {
+        let result = self.call("catalog.get", json!({})).await?;
+        self.catalog.publish(Snapshot::parse(&result));
+        Ok(())
+    }
+
+    /// A sign-in was saved and the catalog reloaded.
+    pub(crate) async fn signed_in(&self, provider: &str) {
+        self.catalog.bump();
+        self.effects.provider_signed_in(provider).await;
     }
 
     async fn call(&self, method: &str, params: Value) -> Result<Value, CallError> {

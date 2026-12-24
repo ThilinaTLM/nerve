@@ -8,8 +8,13 @@
 pub mod catalog;
 pub mod credentials;
 pub mod effects;
+mod ids;
 pub mod images;
 pub mod models;
 pub mod ports;
 pub mod sidecar;
 pub mod signin;
+
+#[cfg(test)]
+#[path = "tests/support.rs"]
+mod test_support;

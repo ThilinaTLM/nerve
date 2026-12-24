@@ -22,3 +22,8 @@ pub trait ProviderKeys: Send + Sync {
         provider: &'a str,
     ) -> PortFuture<'a, Result<Option<String>, SecretError>>;
 }
+
+/// Publishes one client notice; the server's `NoticeSink`.
+pub trait Notices: Send + Sync {
+    fn publish<'a>(&'a self, kind: &'a str, data: serde_json::Value) -> PortFuture<'a, ()>;
+}

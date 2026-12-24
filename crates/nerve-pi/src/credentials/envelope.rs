@@ -2,6 +2,7 @@
 //! every process. A client encrypts the secret with a random AES-256-GCM key and wraps that
 //! key, so the secret is not readable in request bodies and logs. It does not replace TLS.
 
+use crate::ids::create_id;
 use aws_lc_rs::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use aws_lc_rs::encoding::{AsDer, PublicKeyX509Der};
 use aws_lc_rs::rsa::{
@@ -9,8 +10,6 @@ use aws_lc_rs::rsa::{
 };
 use nerve_compat::{base64, text};
 use serde::{Deserialize, Serialize};
-
-const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum EnvelopeError {
@@ -53,24 +52,6 @@ pub struct CredentialKey {
     private: OaepPrivateDecryptingKey,
 }
 
-/// `createId("credkey")`: a ULID after the prefix.
-fn key_id() -> Option<String> {
-    let millis = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_millis() as u64;
-    let mut random = [0u8; 16];
-    aws_lc_rs::rand::fill(&mut random).ok()?;
-    let mut id = String::from("credkey_");
-    let time = (0..10).rev().map(|digit| (millis >> (digit * 5)) as usize);
-    let tail = random.iter().map(|byte| usize::from(*byte));
-    id.extend(
-        time.chain(tail)
-            .map(|value| char::from(ALPHABET[value % 32])),
-    );
-    Some(id)
-}
-
 impl CredentialKey {
     /// Takes a moment: a 2048-bit key pair is made.
     pub fn generate() -> Result<CredentialKey, String> {
@@ -78,7 +59,7 @@ impl CredentialKey {
         let private = PrivateDecryptingKey::generate(KeySize::Rsa2048).map_err(failed)?;
         let der: PublicKeyX509Der = private.public_key().as_der().map_err(failed)?;
         let public = PublicCredentialKey {
-            key_id: key_id().ok_or("Could not create the credential key.")?,
+            key_id: create_id("credkey"),
             algorithm: "RSA-OAEP-256+A256GCM",
             public_key: base64::encode(der.as_ref()),
         };

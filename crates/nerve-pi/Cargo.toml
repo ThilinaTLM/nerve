@@ -12,6 +12,7 @@ aws-lc-rs = { workspace = true }
 nerve-compat = { path = "../nerve-compat" }
 nerve-net = { path = "../nerve-net" }
 nerve-storage = { path = "../nerve-storage" }
+regex = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }

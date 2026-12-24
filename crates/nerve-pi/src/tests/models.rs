@@ -1,7 +1,7 @@
 use super::*;
 use crate::ports::PortFuture;
 use crate::sidecar::protocol::StreamEvent;
-use crate::sidecar::{HostFuture, SidecarConfig, SidecarHost, Timeouts};
+use crate::sidecar::{HostFuture, SidecarHost};
 
 struct Host;
 
@@ -28,26 +28,7 @@ impl ProviderKeys for Keys {
 /// Catalog, resolution and a stream against the real bundle, built from the checkout.
 #[tokio::test]
 async fn resolves_and_streams_through_the_real_sidecar() {
-    let out = tempfile::tempdir().unwrap();
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let built = std::process::Command::new("node")
-        .arg(format!("{root}/js/pi-sidecar/build.mjs"))
-        .arg(out.path())
-        .status()
-        .unwrap();
-    assert!(built.success(), "building the sidecar needs `pnpm install`");
-    let manifest = std::fs::read_to_string(format!("{root}/package.json")).unwrap();
-    let manifest: Value = serde_json::from_str(&manifest).unwrap();
-    let config = SidecarConfig {
-        node: "node".into(),
-        script: out.path().join("main.js"),
-        env: Vec::new(),
-        version: manifest["version"].as_str().unwrap().to_owned(),
-        dev_bench: false,
-        test_providers: false,
-        oauth_refresh: false,
-        timeouts: Timeouts::default(),
-    };
+    let (_bundle, config) = crate::test_support::real_sidecar();
     let sidecar = Arc::new(Sidecar::start(config, Arc::new(Host)));
     let models = Models::new(
         sidecar.clone(),

@@ -2,7 +2,7 @@
 //! shutdown.
 
 use super::frame::{self, Binary};
-use super::protocol::{Hello, PROTOCOL_VERSION, StreamEvent, WireError};
+use super::protocol::{ErrorCode, Hello, PROTOCOL_VERSION, StreamEvent, WireError};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
@@ -155,11 +155,23 @@ impl EventStream {
 
 type Reply = Result<Value, CallError>;
 
+/// What an `auth.login` request sends, in order.
+pub enum LoginEvent {
+    /// pi's `AuthEvent`.
+    Notify(Value),
+    /// pi's `AuthPrompt`, waiting for the user. `cancel` fires when it stops waiting.
+    Prompt {
+        prompt: Value,
+        reply: oneshot::Sender<Result<String, WireError>>,
+        cancel: CancellationToken,
+    },
+}
+
 struct Pending {
     reply: oneshot::Sender<Reply>,
     events: Option<Arc<Events>>,
-    /// `auth.login` events are not stream events.
-    raw: Option<mpsc::UnboundedSender<Value>>,
+    /// Set for `auth.login`, whose events are not stream events.
+    login: Option<mpsc::UnboundedSender<LoginEvent>>,
 }
 
 impl Pending {
@@ -193,12 +205,19 @@ impl Connection {
         params: Value,
         binaries: &[Binary],
         events: Option<Arc<Events>>,
-        raw: Option<mpsc::UnboundedSender<Value>>,
+        login: Option<mpsc::UnboundedSender<LoginEvent>>,
     ) -> Result<(u64, oneshot::Receiver<Reply>), CallError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (reply, receiver) = oneshot::channel();
         match self.pending.lock().unwrap().as_mut() {
-            Some(pending) => pending.insert(id, Pending { reply, events, raw }),
+            Some(pending) => pending.insert(
+                id,
+                Pending {
+                    reply,
+                    events,
+                    login,
+                },
+            ),
             None => return Err(CallError::RuntimeExited),
         };
         let frame = json!({ "k": "req", "id": id, "m": method, "p": params });
@@ -211,6 +230,16 @@ impl Connection {
 
     fn take(&self, id: u64) -> Option<Pending> {
         self.pending.lock().unwrap().as_mut()?.remove(&id)
+    }
+
+    /// The event channel of the login a `prompt` belongs to.
+    fn login_of(&self, params: &Value) -> Option<mpsc::UnboundedSender<LoginEvent>> {
+        let guard = self.pending.lock().unwrap();
+        guard
+            .as_ref()?
+            .get(&params["login"].as_u64()?)?
+            .login
+            .clone()
     }
 
     fn cancel(&self, id: u64) {
@@ -344,14 +373,14 @@ impl Sidecar {
         params: Value,
         binaries: &[Binary],
         events: Option<Arc<Events>>,
-        raw: Option<mpsc::UnboundedSender<Value>>,
+        login: Option<mpsc::UnboundedSender<LoginEvent>>,
         cancel: CancellationToken,
     ) -> Result<Call, CallError> {
         let (connection, _) = tokio::select! {
             () = cancel.cancelled() => return Err(CallError::Cancelled),
             connection = self.connection() => connection?,
         };
-        let (id, receiver) = connection.start(method, params, binaries, events.clone(), raw)?;
+        let (id, receiver) = connection.start(method, params, binaries, events.clone(), login)?;
         Ok(Call {
             receiver,
             guard: CancelGuard {
@@ -384,15 +413,14 @@ impl Sidecar {
             .await
     }
 
-    /// A request whose events are passed on as they are (`auth.login`).
-    pub async fn call_with_events(
+    /// `auth.login`: its events and prompts go to `events`.
+    pub async fn login(
         &self,
-        method: &str,
         params: Value,
-        events: mpsc::UnboundedSender<Value>,
+        events: mpsc::UnboundedSender<LoginEvent>,
         cancel: CancellationToken,
     ) -> Reply {
-        self.begin(method, params, &[], None, Some(events), cancel)
+        self.begin("auth.login", params, &[], None, Some(events), cancel)
             .await?
             .result()
             .await
@@ -514,8 +542,8 @@ fn dispatch(
             let Some(pending) = guard.as_ref().and_then(|pending| pending.get(&id)) else {
                 return;
             };
-            if let Some(raw) = &pending.raw {
-                let _ = raw.send(frame["e"].take());
+            if let Some(login) = &pending.login {
+                let _ = login.send(LoginEvent::Notify(frame["e"]["notify"].take()));
             } else if let Some(events) = &pending.events {
                 match serde_json::from_value(frame["e"].take()) {
                     Ok(event) => events.push(event),
@@ -538,8 +566,13 @@ fn dispatch(
             let connection = connection.clone();
             let host = host.clone();
             let done = done.clone();
+            let prompt = (method == "prompt").then(|| connection.login_of(&params));
             handlers.spawn(async move {
-                let response = match host.request(method, params, token).await {
+                let answer = match prompt {
+                    Some(login) => ask(login, params, token).await,
+                    None => host.request(method, params, token).await,
+                };
+                let response = match answer {
                     Ok(value) => json!({ "k": "res", "id": id, "ok": value }),
                     Err(error) => json!({ "k": "res", "id": id, "err": error }),
                 };
@@ -548,6 +581,34 @@ fn dispatch(
             });
         }
         _ => {}
+    }
+}
+
+async fn ask(
+    login: Option<mpsc::UnboundedSender<LoginEvent>>,
+    mut params: Value,
+    cancel: CancellationToken,
+) -> Result<Value, WireError> {
+    let cancelled = || WireError {
+        code: ErrorCode::Cancelled,
+        message: "Login prompt cancelled".into(),
+    };
+    let (reply, answer) = oneshot::channel();
+    let event = LoginEvent::Prompt {
+        prompt: params["prompt"].take(),
+        reply,
+        cancel: cancel.clone(),
+    };
+    login
+        .ok_or_else(cancelled)?
+        .send(event)
+        .map_err(|_| cancelled())?;
+    tokio::select! {
+        () = cancel.cancelled() => Err(cancelled()),
+        answer = answer => {
+            let value = answer.map_err(|_| cancelled())??;
+            Ok(json!({ "value": value }))
+        }
     }
 }
 
