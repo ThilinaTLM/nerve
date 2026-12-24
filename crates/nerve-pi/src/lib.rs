@@ -16,6 +16,7 @@ pub mod models;
 pub mod ports;
 pub mod sidecar;
 pub mod signin;
+pub mod usage;
 
 #[cfg(test)]
 #[path = "tests/support.rs"]

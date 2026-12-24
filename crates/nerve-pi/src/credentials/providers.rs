@@ -232,20 +232,33 @@ impl ProviderCredentials {
         Ok(id)
     }
 
+    /// pi's `getAuth(provider).apiKey`: the stored key or token, refreshed when due, else
+    /// the environment's.
+    pub(crate) async fn api_key(
+        &self,
+        provider: &str,
+        cancel: CancellationToken,
+    ) -> Result<Option<String>, CallError> {
+        let params = json!({ "provider": provider });
+        let result = self.sidecar.call("auth.apiKey", params, cancel).await?;
+        let key = result["apiKey"].as_str().filter(|key| !key.is_empty());
+        Ok(key.map(str::to_owned))
+    }
+
     /// `None` without a ChatGPT sign-in. May refresh the token.
     pub async fn openai_codex(
         &self,
         cancel: CancellationToken,
     ) -> Result<Option<CodexAccess>, CallError> {
-        let params = json!({ "provider": "openai-codex" });
-        let result = self.sidecar.call("auth.apiKey", params, cancel).await?;
-        Ok(result["apiKey"]
-            .as_str()
-            .filter(|token| !token.is_empty())
-            .map(|token| CodexAccess {
-                access_token: token.to_owned(),
-                account_id: chatgpt_account_id(token),
-            }))
+        let token = self.api_key("openai-codex", cancel).await?;
+        Ok(token.map(|access_token| CodexAccess {
+            account_id: chatgpt_account_id(&access_token),
+            access_token,
+        }))
+    }
+
+    pub(crate) fn store(&self) -> &CredentialStore {
+        &self.store
     }
 
     pub fn catalog(&self) -> &Catalog {
