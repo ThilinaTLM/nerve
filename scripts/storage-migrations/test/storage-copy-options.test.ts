@@ -37,6 +37,16 @@ test("copy accepts archival and numbered sources in either option order", () => 
   );
 });
 
+test("copy keeps OAuth sign-ins only when asked", () => {
+  assert.equal(resolveStorageCopyOptions([], repo).keepOAuthSignIns, false);
+  const kept = resolveStorageCopyOptions(
+    ["--keep-oauth-sign-ins", "--slot", "4"],
+    repo,
+  );
+  assert.equal(kept.keepOAuthSignIns, true);
+  assert.equal(kept.slot.slot, 4);
+});
+
 test("copy rejects malformed, duplicate, unknown, and invalid slot options", () => {
   for (const args of [
     ["--from"],
