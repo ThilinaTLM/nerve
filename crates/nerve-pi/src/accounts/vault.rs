@@ -28,6 +28,7 @@ const SWEEP_EXPIRES_WITHIN: i64 = 10 * 60_000;
 /// ... of accounts used within this long.
 const SWEEP_USED_WITHIN: i64 = 30 * 24 * 60 * 60_000;
 const UNREADABLE: &str = "The stored credential could not be read.";
+const REFRESH_OFF: &str = "OAuth refresh is off (NERVE_OAUTH_REFRESH=off).";
 
 /// What the vault asks about an account's kind.
 pub trait Definitions: Send + Sync {
@@ -125,6 +126,14 @@ enum Refreshed {
     Not(VaultState),
 }
 
+/// The result of a task that is never aborted.
+async fn finish<T>(task: tokio::task::JoinHandle<T>) -> T {
+    match task.await {
+        Ok(result) => result,
+        Err(error) => std::panic::resume_unwind(error.into_panic()),
+    }
+}
+
 /// The sealed credential of a duplicate.
 #[derive(Debug, Clone)]
 pub struct Resealed {
@@ -133,15 +142,18 @@ pub struct Resealed {
     pub expires_at: Option<String>,
 }
 
+#[derive(Clone)]
 pub struct CredentialVault {
     db: Db,
     key: MasterKey,
     definitions: Arc<dyn Definitions>,
     clock: Clock,
-    locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
-    touched: Mutex<HashMap<String, i64>>,
+    locks: Arc<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>,
+    touched: Arc<Mutex<HashMap<String, i64>>>,
     /// When each credential was last refreshed, so a 401 retry reuses a newer token.
-    refreshed_at: Mutex<HashMap<String, i64>>,
+    refreshed_at: Arc<Mutex<HashMap<String, i64>>>,
+    /// Off with `NERVE_OAUTH_REFRESH=off`: no provider's `refresh` is ever called.
+    oauth_refresh: bool,
 }
 
 impl CredentialVault {
@@ -150,15 +162,17 @@ impl CredentialVault {
         key: MasterKey,
         definitions: Arc<dyn Definitions>,
         clock: Clock,
+        oauth_refresh: bool,
     ) -> CredentialVault {
         CredentialVault {
             db,
             key,
             definitions,
             clock,
-            locks: Mutex::default(),
-            touched: Mutex::default(),
-            refreshed_at: Mutex::default(),
+            locks: Arc::default(),
+            touched: Arc::default(),
+            refreshed_at: Arc::default(),
+            oauth_refresh,
         }
     }
 
@@ -552,8 +566,22 @@ impl CredentialVault {
         }))
     }
 
-    /// Under the account's lock, refreshes unless another caller just did.
+    /// Under the account's lock, refreshes unless another caller just did. Runs on its own
+    /// task: a caller that gives up must not lose a rotated token before it is stored.
     async fn refresh_if_due(
+        &self,
+        account: &ProviderAccount,
+        ahead: i64,
+        cancel: CancellationToken,
+    ) -> Result<Refreshed, VaultError> {
+        let (vault, account) = (self.clone(), account.clone());
+        finish(tokio::spawn(async move {
+            vault.refresh_due_locked(&account, ahead, cancel).await
+        }))
+        .await
+    }
+
+    async fn refresh_due_locked(
         &self,
         account: &ProviderAccount,
         ahead: i64,
@@ -561,18 +589,20 @@ impl CredentialVault {
     ) -> Result<Refreshed, VaultError> {
         let _guard = self.lock(&account.id).await;
         let row = self.row(&account.id).await?;
-        let due = row.is_some_and(|row| {
-            row.status == AccountStatus::Ready
-                && row
-                    .expires_at
-                    .as_deref()
-                    .and_then(|at| self.remaining(at))
-                    .is_some_and(|remaining| remaining < ahead)
-        });
-        if !due {
+        let remaining = row
+            .filter(|row| row.status == AccountStatus::Ready)
+            .and_then(|row| self.remaining(row.expires_at.as_deref()?))
+            .filter(|remaining| *remaining < ahead);
+        let Some(remaining) = remaining else {
             return Ok(Refreshed::Skipped);
-        }
+        };
         match self.refreshable(account).await? {
+            // An unexpired token is still used.
+            Some(_) if !self.oauth_refresh && remaining > 0 => Ok(Refreshed::Skipped),
+            Some(_) if !self.oauth_refresh => Ok(Refreshed::Not(because(
+                AccountState::Unreachable,
+                REFRESH_OFF,
+            ))),
             Some(blob) => self.refresh_locked(account, blob, cancel).await,
             None => Ok(Refreshed::Skipped),
         }
@@ -629,13 +659,25 @@ impl CredentialVault {
         account: &ProviderAccount,
         started_at: i64,
     ) -> Result<bool, VaultError> {
+        let (vault, account) = (self.clone(), account.clone());
+        finish(tokio::spawn(async move {
+            vault.refresh_rejected(&account, started_at).await
+        }))
+        .await
+    }
+
+    async fn refresh_rejected(
+        &self,
+        account: &ProviderAccount,
+        started_at: i64,
+    ) -> Result<bool, VaultError> {
         let _guard = self.lock(&account.id).await;
         let refreshed_at = self.refreshed_at.lock().unwrap().get(&account.id).copied();
         if refreshed_at.is_some_and(|at| at >= started_at) {
             return Ok(true);
         }
         let row = self.row(&account.id).await?;
-        if row.is_none_or(|row| row.status != AccountStatus::Ready) {
+        if !self.oauth_refresh || row.is_none_or(|row| row.status != AccountStatus::Ready) {
             return Ok(false);
         }
         Ok(match self.refreshable(account).await? {
@@ -652,6 +694,9 @@ impl CredentialVault {
     /// were used within thirty days, one by one. It does not mark them used, or nothing
     /// would ever age out.
     pub async fn refresh_due(&self, cancel: CancellationToken) -> Result<RefreshSweep, VaultError> {
+        if !self.oauth_refresh {
+            return Ok(RefreshSweep::default());
+        }
         let now = (self.clock)();
         let before = self.iso(now + SWEEP_EXPIRES_WITHIN);
         let after = self.iso(now - SWEEP_USED_WITHIN);

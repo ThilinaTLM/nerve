@@ -222,7 +222,9 @@ impl SignInService {
     {
         let mut state = self.inner.state.lock().await;
         state.prune();
-        if state.active.contains_key(subject) {
+        // A flow that ended but is still publishing its success does not block.
+        let running = state.active.get(subject).and_then(|id| state.flows.get(id));
+        if running.is_some_and(Flow::active) {
             let label = if account.is_some() {
                 format!("Sign-in of \"{name}\"")
             } else {

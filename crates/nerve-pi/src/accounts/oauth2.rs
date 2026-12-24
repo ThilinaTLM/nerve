@@ -306,7 +306,10 @@ impl OAuth2Provider {
                     break;
                 }
             }
-            let text = utf16::truncate(&text::decode_utf8(&bytes), BODY_MAX).to_owned();
+            // As `response.text()`, which drops a byte order mark.
+            let text = text::decode_utf8(&bytes);
+            let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+            let text = utf16::truncate(text, BODY_MAX).to_owned();
             Ok(Response {
                 status,
                 json: compat_json::parse(&text).ok(),
@@ -664,6 +667,10 @@ impl OAuth2Provider {
         ready.identity = self
             .identity(account, access.unwrap_or_default(), &interaction.cancel)
             .await;
+        // Identity is optional, but a sign-in cancelled meanwhile stores nothing.
+        if interaction.cancel.is_cancelled() {
+            return Err(other("Sign-in cancelled"));
+        }
         Ok(Outcome::Ready(ready))
     }
 }

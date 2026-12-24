@@ -90,6 +90,25 @@ async fn restarts_after_a_crash_and_fails_the_running_request() {
 }
 
 #[tokio::test]
+async fn cancel_ends_the_events_of_a_provider_that_hangs() {
+    let sidecar = Sidecar::start(config(""), Arc::new(Host::default()));
+    let cancel = CancellationToken::new();
+    let call = sidecar
+        .stream("hang", json!({}), cancel.clone())
+        .await
+        .unwrap();
+    let events = call.events();
+    let drained = async {
+        cancel.cancel();
+        while events.next().await.is_some() {}
+        call.result().await
+    };
+    let ended = tokio::time::timeout(Duration::from_secs(5), drained).await;
+    assert_eq!(ended.expect("ended"), Err(CallError::Cancelled));
+    sidecar.shutdown().await;
+}
+
+#[tokio::test]
 async fn cancel_ends_locally_and_reaches_the_sidecar() {
     let host = Arc::new(Host::default());
     let sidecar = Sidecar::start(config(""), host.clone());

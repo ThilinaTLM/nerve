@@ -133,12 +133,16 @@ impl Events {
 }
 
 #[derive(Clone)]
-pub struct EventStream(Arc<Events>);
+pub struct EventStream(Arc<Events>, CancellationToken);
 
 impl EventStream {
-    /// The next event; `None` once the response has arrived.
+    /// The next event; `None` once the response has arrived or the request is cancelled.
     pub async fn next(&self) -> Option<StreamEvent> {
         loop {
+            // A cancelled request ends at once; what is still queued is ignored.
+            if self.1.is_cancelled() {
+                return None;
+            }
             {
                 let mut queue = self.0.queue.lock().unwrap();
                 if let Some(event) = queue.0.pop_front() {
@@ -148,7 +152,10 @@ impl EventStream {
                     return None;
                 }
             }
-            self.0.notify.notified().await;
+            tokio::select! {
+                () = self.1.cancelled() => {}
+                () = self.0.notify.notified() => {}
+            }
         }
     }
 }
@@ -304,7 +311,8 @@ pub struct Call {
 
 impl Call {
     pub fn events(&self) -> EventStream {
-        EventStream(self.events.clone().unwrap_or_default())
+        let events = self.events.clone().unwrap_or_default();
+        EventStream(events, self.cancel.clone())
     }
 
     /// The response. Cancel ends it here at once; the sidecar's late answer is dropped.

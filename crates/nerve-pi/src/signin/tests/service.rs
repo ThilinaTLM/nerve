@@ -43,6 +43,19 @@ fn login(interaction: SignInInteraction) -> PortFuture<'static, Result<(), Strin
     })
 }
 
+#[tokio::test]
+async fn a_new_flow_can_start_while_the_last_one_still_publishes() {
+    let (_, service) = service();
+    let ok = |_: SignInInteraction| -> PortFuture<'static, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    };
+    let slow = |_| -> PortFuture<'static, ()> { Box::pin(std::future::pending()) };
+    let first = service.start("p", "P", None, ok, slow).await.unwrap();
+    let id = first["flowId"].as_str().unwrap();
+    until(&service, id, |info| info["state"] == "succeeded").await;
+    start(&service).await.unwrap();
+}
+
 async fn start(service: &SignInService) -> Result<String, SignInError> {
     let info = service
         .start("p", "P", None, login, |_| Box::pin(async {}))

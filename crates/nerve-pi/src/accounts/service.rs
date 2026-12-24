@@ -194,6 +194,7 @@ impl AccountsService {
         providers: Providers,
         uses: Option<Arc<PlatformUses>>,
         clock: Clock,
+        oauth_refresh: bool,
     ) -> Result<AccountsService, String> {
         assert_unique_kinds(&host.definitions())?;
         let kinds = Arc::new(Kinds {
@@ -202,7 +203,8 @@ impl AccountsService {
             providers,
             plain: Arc::new(StaticProvider),
         });
-        let vault = CredentialVault::new(db.clone(), key, kinds.clone(), clock.clone());
+        let vault =
+            CredentialVault::new(db.clone(), key, kinds.clone(), clock.clone(), oauth_refresh);
         Ok(AccountsService {
             db,
             kinds,

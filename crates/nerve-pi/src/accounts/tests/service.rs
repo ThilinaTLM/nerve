@@ -70,7 +70,8 @@ async fn fixture() -> Fixture {
     db.call(move |session| Ok::<_, VaultError>(session.conn().execute_batch(project)?))
         .await
         .unwrap();
-    let accounts = AccountsService::new(db, key, Arc::new(host), providers, None, clock).unwrap();
+    let accounts =
+        AccountsService::new(db, key, Arc::new(host), providers, None, clock, true).unwrap();
     Fixture {
         _home: home,
         accounts: Arc::new(accounts),

@@ -96,7 +96,7 @@ impl Fixture {
             kind: Some(kind.clone()),
             provider,
         };
-        let vault = CredentialVault::new(db.clone(), key, Arc::new(kinds), clock);
+        let vault = CredentialVault::new(db.clone(), key, Arc::new(kinds), clock, true);
         Fixture {
             _home: home,
             db,
@@ -254,4 +254,52 @@ async fn an_outage_keeps_the_credential_and_a_refusal_ends_the_sign_in() {
     assert_eq!(row.status, AccountStatus::NeedsSignIn);
     assert_eq!(row.expires_at, None);
     assert_eq!(sweep().await.unwrap().checked, 0);
+}
+
+#[tokio::test]
+async fn with_refresh_off_no_provider_refreshes() {
+    let provider = Arc::new(Tokens::default());
+    let mut fixture = Fixture::new(json!({ "kind": "svc" }), provider.clone()).await;
+    fixture.vault.oauth_refresh = false;
+    let account = fixture.add("a").await;
+    let save = fixture.vault.save_secrets(&account, BTreeMap::new());
+    save.await.unwrap();
+    fixture.vault.touch("a");
+    let request = request();
+    // About to expire: the token is still used.
+    fixture.now.store(START + 250_000, Ordering::SeqCst);
+    let applied = fixture.vault.apply(&account, &request).await.unwrap();
+    assert_eq!(applied.unwrap().headers["authorization"], "first");
+    let started = START + 250_000;
+    let retried = fixture.vault.refresh_after_rejection(&account, started);
+    assert!(!retried.await.unwrap());
+    let sweep = fixture.vault.refresh_due(CancellationToken::new());
+    assert_eq!(sweep.await.unwrap().checked, 0);
+    fixture.now.store(START + 400_000, Ordering::SeqCst);
+    let refused = fixture.vault.apply(&account, &request).await.unwrap();
+    assert_eq!(
+        refused.unwrap_err(),
+        because(AccountState::Unreachable, REFRESH_OFF)
+    );
+    assert_eq!(fixture.row("a").await.status, AccountStatus::Ready);
+    assert_eq!(provider.refreshes.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_refresh_is_stored_when_the_caller_gives_up() {
+    let provider = Arc::new(Tokens::default());
+    let fixture = Fixture::new(json!({ "kind": "svc" }), provider.clone()).await;
+    let account = fixture.add("a").await;
+    let save = fixture.vault.save_secrets(&account, BTreeMap::new());
+    save.await.unwrap();
+    fixture.now.store(START + 250_000, Ordering::SeqCst);
+    // Holding the account's lock keeps the refresh from finishing while the caller waits.
+    let held = fixture.vault.lock("a").await;
+    let request = request();
+    let apply = fixture.vault.apply(&account, &request);
+    let given_up = tokio::time::timeout(std::time::Duration::from_millis(100), apply).await;
+    assert!(given_up.is_err());
+    drop(held);
+    drop(fixture.vault.lock("a").await);
+    assert_eq!(provider.refreshes.load(Ordering::SeqCst), 1);
 }
