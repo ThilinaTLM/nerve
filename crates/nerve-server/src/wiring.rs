@@ -11,12 +11,16 @@ use axum::routing::any;
 
 use crate::access::service::AccessService;
 use crate::daemon::{Stop, Storage};
+use crate::diagnostics::crash;
 use crate::diagnostics::layer::LogSink;
 use crate::diagnostics::log_store::LogStore;
 use crate::http::auth::{self, ApiGate};
 use crate::http::static_files::StaticFiles;
 use crate::http::{boot, routes};
 use crate::lifecycle::startup::Controls;
+
+/// `logging.retentionDays`, until area 04 reads the saved setting.
+const RETENTION_DAYS: u64 = 14;
 
 pub struct Shell {
     home: PathBuf,
@@ -62,6 +66,9 @@ impl Shell {
         let mut router = boot::lifecycle_routes(controls.clone());
         if let Some(access) = &self.access {
             router = router.merge(routes::access::router(access.clone()));
+        }
+        if let Err(error) = crash::prune(&self.home, RETENTION_DAYS) {
+            tracing::warn!(%error, "crash report retention failed");
         }
         router = match &self.logs {
             Some(sink) => {

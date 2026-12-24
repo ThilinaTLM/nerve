@@ -1,16 +1,19 @@
 //! The daemon process: claim the home, listen, prepare storage, mount.
 
 use std::ffi::OsString;
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use anyhow::Context;
+use futures::FutureExt;
 use futures::future::BoxFuture;
-use nerve_contracts::ServerLifecycleFailure;
+use nerve_compat::date::Parsed;
+use nerve_contracts::{DaemonCrashReportKind, ServerLifecycleFailure};
 use nerve_storage::db::Db;
 use nerve_storage::home::{Home, HomeClass, classify_failure};
-use nerve_storage::lease::{DaemonFile, DaemonLease};
+use nerve_storage::lease::{DaemonFile, DaemonLease, StaleLease};
 use nerve_storage::lock::HomeLock;
 use nerve_storage::migrator::Migrator;
 use nerve_storage::paths::HomePaths;
@@ -22,6 +25,7 @@ use crate::access::clock;
 use crate::access::service::AccessService;
 use crate::assets::Assets;
 use crate::config::Bootstrap;
+use crate::diagnostics::crash::{self, Crash};
 use crate::diagnostics::layer::LogSink;
 use crate::http::app::Front;
 use crate::http::auth::ApiGate;
@@ -63,6 +67,20 @@ impl Stop {
 
     pub fn request(&self) {
         self.token.cancel();
+    }
+
+    /// A task whose panic would leave the server half alive: it ends the daemon.
+    pub fn spawn_critical(
+        &self,
+        name: &'static str,
+        task: impl Future<Output = ()> + Send + 'static,
+    ) -> tokio::task::JoinHandle<()> {
+        let stop = self.clone();
+        tokio::spawn(async move {
+            if AssertUnwindSafe(task).catch_unwind().await.is_err() {
+                stop.fatal(format!("the {name} task panicked"));
+            }
+        })
     }
 
     pub fn fatal(&self, message: String) {
@@ -179,9 +197,19 @@ impl Phases for Server {
             }
             // The lock is released when it goes out of scope, also on failure:
             // offline tools may run while the daemon sits failed.
-            self.prepare(discard, progress)
-                .await
-                .map_err(|error| self.failure(&error))
+            self.prepare(discard, progress).await.map_err(|error| {
+                let failure = self.failure(&error);
+                tracing::error!("storage startup failed: {error}");
+                crash::write(
+                    &self.home,
+                    Crash::new(
+                        DaemonCrashReportKind::StartupError,
+                        format!("Storage startup failed: {}", failure.code),
+                    )
+                    .error(&error),
+                );
+                failure
+            })
         })
     }
 
@@ -209,7 +237,7 @@ impl Phases for Server {
 }
 
 /// Runs until asked to stop. `Err` is a fatal path.
-pub async fn run(options: Options) -> anyhow::Result<()> {
+pub async fn run(options: Options) -> anyhow::Result<Ended> {
     let Options {
         home,
         bootstrap,
@@ -243,6 +271,7 @@ pub async fn run(options: Options) -> anyhow::Result<()> {
     };
     let (lease, stale) = DaemonLease::claim(&home)?;
     for previous in &stale {
+        report_unclean_exit(&home, previous);
         tracing::warn!(
             last_heartbeat_at = previous.last_heartbeat_at.as_deref(),
             "the previous daemon did not exit cleanly"
@@ -316,7 +345,8 @@ pub async fn run(options: Options) -> anyhow::Result<()> {
     startup.phases().wiring.set_controls(startup.clone());
     let _ = boot_slot.set(boot::router(startup.clone(), gate, access.clone(), files));
 
-    let serving = tokio::spawn(listener::serve(socket, front, false, stop.token()));
+    let serve = listener::serve(socket, front, false, stop.token());
+    let serving = stop.spawn_critical("listener", serve);
     lease.publish(DaemonFile {
         daemon_id,
         pid: f64::from(std::process::id()),
@@ -347,7 +377,7 @@ pub async fn run(options: Options) -> anyhow::Result<()> {
         );
     }
 
-    let starting = tokio::spawn({
+    let starting = stop.spawn_critical("startup", {
         let startup = startup.clone();
         async move { startup.start().await }
     });
@@ -367,11 +397,47 @@ pub async fn run(options: Options) -> anyhow::Result<()> {
     {
         tracing::warn!(%error, "could not write devices.json");
     }
-    lease.close()?;
-    match stop.fatal.get() {
-        Some(message) => anyhow::bail!("{message}"),
-        None => Ok(()),
+    let Some(message) = stop.fatal.get() else {
+        lease.close()?;
+        return Ok(Ended::Stopped);
+    };
+    let crash = Crash::new(
+        DaemonCrashReportKind::UncaughtException,
+        "Daemon crashed: uncaughtException",
+    )
+    .error(message);
+    // `daemon.json` stays, so the supervisor finds the report.
+    if let Some(path) = crash::write(&home, crash) {
+        lease.mark_crash_reported(&path.display().to_string())?;
     }
+    Ok(Ended::Crashed)
+}
+
+pub enum Ended {
+    Stopped,
+    /// A fatal error, already reported.
+    Crashed,
+}
+
+fn report_unclean_exit(home: &std::path::Path, stale: &StaleLease) {
+    let time = |text: Option<&str>| match nerve_compat::date::parse(text?)? {
+        Parsed::Utc(ms) | Parsed::Local(ms) => Some(ms),
+    };
+    let started = time(stale.previous["startedAt"].as_str());
+    let seen = time(stale.last_heartbeat_at.as_deref());
+    let mut crash = Crash::new(
+        DaemonCrashReportKind::PreviousUncleanExit,
+        "Previous daemon process exited without graceful shutdown or crash report",
+    );
+    crash.pid = stale.previous["pid"].as_f64().map(|pid| pid as u64);
+    crash.uptime = started
+        .zip(seen)
+        .map(|(started, seen)| Duration::from_millis(seen.saturating_sub(started).max(0) as u64));
+    crash.context = Some(serde_json::Map::from_iter([(
+        "previousRuntime".to_owned(),
+        stale.previous.clone(),
+    )]));
+    crash::write(home, crash);
 }
 
 fn now_ms() -> i64 {

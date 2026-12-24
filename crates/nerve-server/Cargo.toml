@@ -36,6 +36,7 @@ url.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
+signal-hook = "0.4"
 
 [dev-dependencies]
 tempfile.workspace = true

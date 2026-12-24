@@ -1,8 +1,13 @@
+use std::path::PathBuf;
 use std::process::ExitCode;
 
-use nerve_server::daemon::{self, Options};
+use nerve_contracts::DaemonCrashReportKind;
+use nerve_server::daemon::{self, Ended, Options};
+use nerve_server::diagnostics::crash::{self, Crash};
 use nerve_server::diagnostics::layer::{ApplicationLogLayer, LogSink};
+use nerve_server::diagnostics::report;
 use nerve_server::{assets, config, env};
+use nerve_storage::StorageError;
 use nerve_storage::paths::resolve_home;
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::SubscriberExt;
@@ -11,6 +16,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 const SHUTDOWN_ON_STDIN_CLOSE: &str = "NERVE_SHUTDOWN_ON_STDIN_CLOSE";
 
 fn main() -> ExitCode {
+    std::sync::LazyLock::force(&crash::PROCESS_START);
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--version") {
         println!("nerve-server {}", env!("CARGO_PKG_VERSION"));
@@ -37,18 +43,38 @@ fn main() -> ExitCode {
         .with(ApplicationLogLayer(log_sink.clone()))
         .init();
     env::raise_file_limit();
-    match run(args, stop_on_stdin_close, log_sink) {
-        Ok(()) => ExitCode::SUCCESS,
+    if let Err(error) = report::install(resolve_home(std::env::var_os("NERVE_HOME"))) {
+        tracing::warn!(%error, "cannot handle the report signal");
+    }
+    let home = resolve_home(std::env::var_os("NERVE_HOME"));
+    match run(args, home.clone(), stop_on_stdin_close, log_sink) {
+        Ok(Ended::Stopped) => ExitCode::SUCCESS,
+        Ok(Ended::Crashed) => ExitCode::FAILURE,
         Err(error) => {
             eprintln!("[nerve] {error:#}");
+            // Another daemon owning the home is not a crash of this one.
+            if !matches!(
+                error.downcast_ref::<StorageError>(),
+                Some(StorageError::LeaseConflict)
+            ) {
+                let crash =
+                    Crash::new(DaemonCrashReportKind::StartupError, "Daemon startup failed")
+                        .error(format!("{error:#}"));
+                crash::write(&home, crash);
+            }
             ExitCode::FAILURE
         }
     }
 }
 
-fn run(args: Vec<String>, stop_on_stdin_close: bool, log_sink: LogSink) -> anyhow::Result<()> {
+fn run(
+    args: Vec<String>,
+    home: PathBuf,
+    stop_on_stdin_close: bool,
+    log_sink: LogSink,
+) -> anyhow::Result<Ended> {
     let options = Options {
-        home: resolve_home(std::env::var_os("NERVE_HOME")),
+        home,
         bootstrap: config::resolve(&args, |name| std::env::var(name).ok())?,
         assets: assets::Assets::locate(std::env::var_os("NERVE_ASSETS_DIR")),
         node: std::env::var_os("NERVE_NODE"),
@@ -58,5 +84,6 @@ fn run(args: Vec<String>, stop_on_stdin_close: bool, log_sink: LogSink) -> anyho
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
+    let _ = report::RUNTIME.set(runtime.handle().clone());
     runtime.block_on(daemon::run(options))
 }

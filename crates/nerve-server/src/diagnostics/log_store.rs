@@ -13,7 +13,8 @@ use nerve_storage::files;
 use serde_json::{Map, Value};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::access::{clock, random};
+use super::ids;
+use crate::access::clock;
 
 const DEFAULT_LIMIT: usize = 100;
 /// How far back the next sequence number is looked for.
@@ -123,7 +124,7 @@ impl LogStore {
         let mut seq = self.seq.lock().unwrap_or_else(|e| e.into_inner());
         let record = ApplicationLogRecord {
             seq: *seq + 1,
-            id: new_id(),
+            id: ids::create("log"),
             ts: nerve_compat::date::to_iso_string(clock::system()()).unwrap_or_default(),
             level: entry.level,
             source: entry.source,
@@ -462,20 +463,6 @@ fn non_empty(value: String, fallback: &str) -> String {
     } else {
         value
     }
-}
-
-/// `log_` and a ULID, as `createId("log")` makes them.
-fn new_id() -> String {
-    const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    let millis = clock::system()() as u64;
-    let tail = random::bytes::<16>().unwrap_or_default();
-    let time = (0..10).rev().map(|digit| (millis >> (digit * 5)) as usize);
-    let mut id = String::from("log_");
-    id.extend(
-        time.chain(tail.into_iter().map(usize::from))
-            .map(|value| char::from(ALPHABET[value % 32])),
-    );
-    id
 }
 
 fn sensitive(key: &str) -> bool {
