@@ -14,8 +14,8 @@ publish = false
 # Workspace crates.
 nerve-app = { path = "crates/nerve-app", default-features = false }
 nerve-client = { path = "crates/nerve-client" }
-nerve-codegen = { path = "crates/nerve-codegen" }
 nerve-contracts = { path = "crates/nerve-contracts" }
+nerve-contracts-derive = { path = "crates/nerve-contracts-derive" }
 nerve-ui = { path = "crates/nerve-ui" }
 
 # The desktop and browser clients.
@@ -165,3 +165,8 @@ debug = "line-tables-only"
 [patch.crates-io]
 calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
 khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42214b36347b108fd9630ca6254b96dde59e04fe" }
+
+# Dependencies are declared ahead of the crates that will use them.
+[workspace.lints.cargo]
+unused_workspace_dependencies = "allow"
+missing_lints_inheritance = "allow"

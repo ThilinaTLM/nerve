@@ -30,3 +30,6 @@ libc = "0.2"
 
 [dev-dependencies]
 serde = { workspace = true }
+
+[lints]
+workspace = true

@@ -22,3 +22,6 @@ nerve-client = { path = "../nerve-client" }
 nerve-ui = { path = "../nerve-ui" }
 anyhow.workspace = true
 env_logger = "0.11"
+
+[lints]
+workspace = true

@@ -12,22 +12,23 @@ description = "The Nerve home: layout, locks, atomic files, secrets and the data
 test-gate = []
 
 [dependencies]
+aes-gcm.workspace = true
+getrandom.workspace = true
 nerve-compat = { path = "../nerve-compat" }
-getrandom = "0.4"
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
-sha2 = "0.11"
-thiserror = "2"
-tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
-tokio-util = "0.7"
-tracing = "0.1"
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_System_SystemInformation",
   "Win32_System_Threading",
@@ -35,5 +36,8 @@ windows-sys = { version = "0.61", features = [
 
 [dev-dependencies]
 nerve-storage = { path = ".", features = ["test-gate"] }
-tempfile = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

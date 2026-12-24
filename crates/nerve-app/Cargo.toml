@@ -139,3 +139,6 @@ zbus = { version = "6.6", default-features = false, features = ["default-rt"] }
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 nerve-ui = { path = "../nerve-ui", features = ["render-count"] }
+
+[lints]
+workspace = true

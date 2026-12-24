@@ -72,3 +72,6 @@ windows-sys = { version = "0.61.2", features = [
 
 [build-dependencies]
 napi-build = "2.2.4"
+
+[lints]
+workspace = true

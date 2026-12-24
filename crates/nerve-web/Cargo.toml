@@ -13,3 +13,6 @@ crate-type = ["cdylib"]
 [target.'cfg(target_family = "wasm")'.dependencies]
 nerve-app = { path = "../nerve-app", default-features = false }
 wasm-bindgen = "0.2"
+
+[lints]
+workspace = true
