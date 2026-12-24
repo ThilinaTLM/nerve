@@ -9,6 +9,7 @@ default-members = [
   "crates/nerve-net",
   "crates/nerve-process",
   "crates/nerve-sandbox",
+  "crates/nerve-server",
   "crates/xtask",
 ]
 resolver = "3"
@@ -101,6 +102,7 @@ web-push-native = "0.6"
 if-addrs = "0.16"
 ipnet = "2"
 socket2 = "0.6"
+tower = "0.5"
 rmcp = { version = "3.17", default-features = false }
 
 # Cryptography (areas 03, 06, 08). `nerve-client` has its own browser-safe set.

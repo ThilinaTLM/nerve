@@ -1,0 +1,96 @@
+//! Our own accept loop with HTTP/1.1: each connection carries how it arrived,
+//! and HTTP, HTTPS and the tunnel share it.
+
+use std::io;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::Request;
+use hyper::body::Incoming;
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper_util::rt::{TokioIo, TokioTimer};
+use socket2::{Domain, Protocol, Socket, Type};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
+
+use super::app::Front;
+use super::client::ConnInfo;
+
+/// Node's bound on receiving request headers. It also closes idle connections.
+const HEADER_TIMEOUT: Duration = Duration::from_secs(60);
+const BACKLOG: i32 = 511;
+
+/// One listener on the first resolved address of `host`; `::` also accepts IPv4.
+/// Needs a Tokio runtime.
+pub async fn bind(host: &str, port: u16) -> io::Result<TcpListener> {
+    let address: SocketAddr = tokio::net::lookup_host((host, port))
+        .await?
+        .next()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no address for {host}")))?;
+    let socket = Socket::new(Domain::for_address(address), Type::STREAM, Some(Protocol::TCP))?;
+    if address.is_ipv6() {
+        socket.set_only_v6(false)?;
+    }
+    // A restart must be able to bind at once. On Windows the option would let a
+    // second process take the port.
+    #[cfg(unix)]
+    socket.set_reuse_address(true)?;
+    socket.set_nonblocking(true)?;
+    socket.bind(&address.into())?;
+    socket.listen(BACKLOG)?;
+    TcpListener::from_std(socket.into())
+}
+
+/// Accepts until `stop` is cancelled, which also closes the connections.
+pub async fn serve(listener: TcpListener, front: Arc<Front>, via_tunnel: bool, stop: CancellationToken) {
+    loop {
+        let accepted = tokio::select! {
+            () = stop.cancelled() => return,
+            accepted = listener.accept() => accepted,
+        };
+        match accepted {
+            Ok((stream, peer)) => {
+                let _ = stream.set_nodelay(true);
+                let conn = ConnInfo {
+                    peer: Some(peer.ip()),
+                    tls: false,
+                    via_tunnel,
+                };
+                tokio::spawn(connection(stream, front.clone(), conn, stop.child_token()));
+            }
+            Err(error) => {
+                // Out of file descriptors, or a connection reset before accept.
+                tracing::warn!(%error, "cannot accept a connection");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+    }
+}
+
+/// Serves one connection over `io`, which a TLS listener has already unwrapped.
+pub async fn connection<I>(io: I, front: Arc<Front>, conn: ConnInfo, stop: CancellationToken)
+where
+    I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let service = service_fn(move |request: Request<Incoming>| {
+        let front = front.clone();
+        async move { front.handle(request.map(Body::new), conn).await }
+    });
+    let serving = http1::Builder::new()
+        .timer(TokioTimer::new())
+        .header_read_timeout(HEADER_TIMEOUT)
+        .serve_connection(TokioIo::new(io), service)
+        .with_upgrades();
+    tokio::select! {
+        result = serving => {
+            if let Err(error) = result {
+                tracing::debug!(%error, "a connection ended with an error");
+            }
+        }
+        () = stop.cancelled() => {}
+    }
+}
