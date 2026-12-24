@@ -708,7 +708,7 @@ The server stops launches first (`WS/app/runtime/shutdown-runtime-resources.ts:5
 
 ### TypeScript fixes made before the base
 
-README question F1. Made on `main` before `rust-migration-base` is tagged; each was reproduced on 2026-12-24. Paths under `CC/` unless shown. Rust ports the result.
+README question F1. Made on `rust-migration` before `rust-migration-base` is tagged; each was reproduced on 2026-12-24. Paths under `CC/` unless shown. Rust ports the result.
 
 **F1a: a fork is never left mid-execution.**
 
@@ -741,6 +741,12 @@ README question F1. Made on `main` before `rust-migration-base` is tagged; each 
 - Files: `tool-calls/tool-call.service.ts`, `tool-calls/tool-call-settlement.service.ts`.
 - Change: `createFromAssistantMessage` inserts an unoffered call with the supervision of "Stored values" above. `process` tests `supervision.authority.role === "unadvertised"` instead of the memory set, which is removed. Settlement writes `supervision: null` for such a row, as today's response has.
 - Test (`tool-call.service.test.ts`): insert, reopen, recover: `failed` with the same text, not executed; the stored row parses with `toolCallSchema`.
+
+**Decisions taken while implementing F1** (Rust copies these too):
+
+- F1c: "blank" is no events and no input rows (`ConversationCore.isBlank`). The server treats any entry at the agent document path as initialized, damaged ones included; only `ENOENT` initializes. A follow-up takes the profile recorded on the child, else the one in the call; with neither it does not initialize.
+- F1d: force push writes its `cancelled` the same way, without pausing. The Stop transaction publishes its client notices before it commits, as nested writes already do; Rust publishes after commit (the unit of work).
+- F1e: the marker is read and written in `tool-calls/unadvertised.ts`; its `reason` is the failure text.
 
 ### Packages
 
