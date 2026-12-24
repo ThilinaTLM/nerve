@@ -19,6 +19,9 @@ pub enum StorageError {
     TokenMissing,
     #[error("The local authentication token at {} is empty.", .0.display())]
     TokenEmpty(PathBuf),
+    /// An upgrade failed or could not run. The report on disk says more.
+    #[error("{0}")]
+    Migration(String),
     #[error("The wait for the Nerve home was cancelled.")]
     Cancelled,
     #[error(transparent)]
@@ -33,7 +36,9 @@ impl StorageError {
             StorageError::HomeUnsupported { .. } => "HOME_UNSUPPORTED",
             StorageError::TokenMissing => "TOKEN_MISSING",
             StorageError::TokenEmpty(_) => "TOKEN_EMPTY",
-            StorageError::Cancelled | StorageError::Io(_) => "STORAGE_FAILED",
+            StorageError::Migration(_) | StorageError::Cancelled | StorageError::Io(_) => {
+                "STORAGE_FAILED"
+            }
         }
     }
 }

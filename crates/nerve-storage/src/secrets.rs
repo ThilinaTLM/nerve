@@ -243,6 +243,16 @@ impl SecretStore {
         async move { turn.await? }
     }
 
+    /// Under the home lock, after `Home::prepare`: initialize an unfinished home, else
+    /// validate.
+    pub async fn initialize_or_validate(&self, unfinished: bool) -> Result<(), SecretError> {
+        if unfinished {
+            self.initialize().await
+        } else {
+            self.validate().await
+        }
+    }
+
     /// The store as it is now. Writes are atomic renames, so a read needs no queue.
     async fn snapshot(&self) -> Result<Values, SecretError> {
         let paths = Arc::clone(&self.paths);

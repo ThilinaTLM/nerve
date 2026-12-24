@@ -12,6 +12,7 @@ pub mod files;
 pub mod home;
 pub mod lease;
 pub mod lock;
+pub mod migrator;
 pub mod paths;
 pub mod process;
 mod random;
