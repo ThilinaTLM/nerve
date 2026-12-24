@@ -13,6 +13,7 @@ import { atomicWriteJson } from "../../storage-bootstrap/json.js";
 import { storagePaths } from "../../storage-bootstrap/paths.js";
 import {
   acquireStorageHomeLock,
+  storageLockPath,
   type StorageHomeLock,
 } from "../../storage-bootstrap/home-lock.js";
 import { MIGRATION_REGISTRY } from "../steps/index.js";
@@ -50,7 +51,7 @@ export async function runMigrations(
   home: string,
   options: MigrationOptions = {},
 ): Promise<{ fresh: boolean; pending: string[] }> {
-  if (options.lock && options.lock.path !== `${home}.startup.lock`)
+  if (options.lock && options.lock.path !== storageLockPath(home))
     throw new Error("Migration lock does not belong to this home.");
   const lock =
     options.lock ?? (await acquireStorageHomeLock(home, { timeoutMs: 0 }));

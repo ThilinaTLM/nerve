@@ -8,7 +8,14 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { mkdir, open, rename, rm, type FileHandle } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  open,
+  rename,
+  rm,
+  type FileHandle,
+} from "node:fs/promises";
 import path from "node:path";
 
 const RENAME_ATTEMPTS = 8;
@@ -120,6 +127,42 @@ export function atomicWriteFile(
     },
     options,
   );
+}
+
+/**
+ * Publish a complete file only if none exists: a crash never leaves a partial
+ * one behind. An existing file is left as it is.
+ */
+export function atomicCreateFile(
+  filePath: string,
+  data: string | Buffer,
+  mode?: number,
+): Promise<void> {
+  return withFileMutation(filePath, async (resolvedPath) => {
+    await mkdir(path.dirname(resolvedPath), { recursive: true });
+    const temporary = temporaryFilePath(resolvedPath);
+    try {
+      const handle = await open(temporary, "wx", mode);
+      try {
+        await handle.writeFile(data);
+        if (mode !== undefined) await handle.chmod(mode);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      try {
+        // Unlike rename, link refuses to replace an existing file.
+        await link(temporary, resolvedPath);
+      } catch (error) {
+        if (errorCode(error) === "EEXIST") return;
+        // The file system has no hard links.
+        await retryRename(temporary, resolvedPath, {});
+      }
+      await synchronizeDirectory(resolvedPath);
+    } finally {
+      await rm(temporary, { force: true }).catch(() => undefined);
+    }
+  });
 }
 
 /** Synchronous sibling of {@link atomicWriteFile} for crash and shutdown paths. No queueing or rename retry. */

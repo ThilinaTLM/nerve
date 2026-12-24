@@ -1,3 +1,4 @@
+import { storageLockPath } from "../../storage-bootstrap/home-lock.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { runMigrations } from "./runner.js";
 import type {
@@ -18,7 +19,7 @@ try {
   const result = await runMigrations(input.home, {
     freshHomeClass: input.freshHomeClass,
     lock: {
-      path: `${input.home}.startup.lock`,
+      path: storageLockPath(input.home),
       release: async () => undefined,
     },
     onLog: (line) => post({ type: "log", line }),

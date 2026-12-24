@@ -14,9 +14,26 @@ import { pathExists } from "./json.js";
  */
 const BOOT_ONLY_ENTRIES = new Set(["daemon.json", "logs", "crashes"]);
 
+/**
+ * Atomic-write temp files that a crash during the first start can leave:
+ * `.<name>.<pid>.<ms>.<counter>.<hex>.tmp`.
+ */
+const BOOT_TEMPORARY = /^\.(.+)\.\d+\.\d+\.\d+\.[0-9a-f]{8}\.tmp$/;
+const ROOT_TEMPORARY_TARGETS = new Set(["daemon.json", "manifest.json"]);
+const SECRET_TEMPORARY_TARGETS = new Set(["daemon-token", "devices.json"]);
+
+function isTemporaryOf(name: string, targets: ReadonlySet<string>): boolean {
+  const target = BOOT_TEMPORARY.exec(name)?.[1];
+  return target !== undefined && targets.has(target);
+}
+
 /** `devices.json` (and its atomic-write temp files) may exist before the first migration. */
 function isPreMigrationSecret(name: string): boolean {
-  return name === "daemon-token" || name.startsWith("devices.json");
+  return (
+    name === "daemon-token" ||
+    name.startsWith("devices.json") ||
+    isTemporaryOf(name, SECRET_TEMPORARY_TARGETS)
+  );
 }
 
 export async function isFreshNerveHome(home: string): Promise<boolean> {
@@ -29,6 +46,8 @@ export async function isFreshNerveHome(home: string): Promise<boolean> {
   }
   for (const entry of entries) {
     if (BOOT_ONLY_ENTRIES.has(entry.name)) continue;
+    if (entry.isFile() && isTemporaryOf(entry.name, ROOT_TEMPORARY_TARGETS))
+      continue;
     if (entry.name === "secrets" && entry.isDirectory()) {
       const secrets = await readdir(join(home, "secrets"));
       if (secrets.every(isPreMigrationSecret)) continue;

@@ -9,6 +9,7 @@ import {
   type UpdateSettingsRequest,
   type UserConfiguration,
 } from "@nervekit/contracts/settings";
+import { pathExists } from "./json.js";
 import { ensureLocalToken } from "./local-token.js";
 import { runMigrationsInWorker } from "../migrations/framework/worker-client.js";
 import type { MigrationProgress } from "../migrations/framework/step.js";
@@ -23,6 +24,7 @@ import {
 } from "../configuration/home-configuration.js";
 import type { HomeConfigurationDocumentId } from "../configuration/home-configuration-codecs.js";
 import { inspectNerveHome } from "./state-layout.js";
+import { storageLockPath } from "./home-lock.js";
 import {
   acquireStorageStartupLock,
   type StorageStartupLock,
@@ -114,7 +116,7 @@ export async function initializeStorage(
   const paths = storagePaths(home);
   if (
     options.startupLock &&
-    options.startupLock.path !== `${home}.startup.lock`
+    options.startupLock.path !== storageLockPath(home)
   ) {
     throw new Error("Storage startup lock does not belong to this home.");
   }
@@ -152,11 +154,21 @@ export async function initializeStorage(
     if (migrationResult.pending.length > 0)
       await revalidateHomeConfigurationAfterMigration(paths);
 
-    const configuration = fresh
-      ? await initializeHomeConfiguration(paths)
-      : await readHomeConfiguration(paths);
+    // The manifest of a fresh home is written before settings and secrets. A
+    // home with neither credentials nor a database never finished its first
+    // start, so finish it instead of reporting damaged credential storage.
+    const unfinished =
+      fresh ||
+      (!(await pathExists(paths.credentialsPath)) &&
+        !(await pathExists(paths.sqlitePath)));
+    if (unfinished) {
+      await initializeHomeConfiguration(paths);
+      // The bind-settings read may have cached the missing documents.
+      await revalidateHomeConfigurationAfterMigration(paths);
+    }
+    const configuration = await readHomeConfiguration(paths);
     const secretProvider = new EncryptedFileSecretProvider(paths.home);
-    if (fresh) {
+    if (unfinished) {
       await secretProvider.initialize();
     } else {
       await secretProvider.validate();
