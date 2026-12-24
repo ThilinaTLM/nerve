@@ -43,11 +43,16 @@ export function requireReady(
  */
 export async function copyConversationDocuments(from: string, to: string) {
   await mkdir(to, { recursive: true, mode: 0o700 });
-  for (const name of ["agent.json", "permissions.json", "capabilities.json"])
+  for (const name of [
+    "agent.json",
+    "permissions.json",
+    "capabilities.json",
+    "extensions.json",
+  ])
     try {
       await copyFile(join(from, name), join(to, name), constants.COPYFILE_EXCL);
     } catch (error) {
-      // Only the agent document is mandatory; overlays exist when the user set them.
+      // Only the agent document is mandatory; the others exist when something set them.
       if (
         (error as NodeJS.ErrnoException).code !== "ENOENT" ||
         name === "agent.json"
