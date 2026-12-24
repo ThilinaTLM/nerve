@@ -4,6 +4,8 @@
 mod capture;
 mod readiness;
 
+pub(crate) use readiness::probe;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};

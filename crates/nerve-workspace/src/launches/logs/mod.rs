@@ -17,19 +17,17 @@ use nerve_contracts::{
     LaunchLogsResultStreamArtifacts, LaunchLogsResultStreamArtifactsFidelity, LaunchRecord,
 };
 use regex::Regex;
-use serde_json::json;
 
 pub use bundle::{LogBundlePaths, LogBundleStore};
 pub use writer::LogFiles;
 
 use crate::ServiceError;
-use crate::ports::{Counters, Notices};
+use crate::ports::Counters;
 use index::Indexes;
 use writer::LogWriter;
 
 /// A line without a newline is cut into an event past this many UTF-16 units.
 pub const MAX_BUFFERED_LOG_LINE_CHARS: usize = 256 * 1024;
-const NOTICE_TEXT_UNITS: i64 = 16_384;
 
 impl LogFiles {
     pub fn of(record: &LaunchRecord) -> Self {
@@ -60,16 +58,13 @@ struct RunState {
 /// The log of one running launch. Calls are applied in call order.
 #[derive(Clone)]
 pub struct LaunchLogRun {
-    launch_id: Arc<str>,
     logs: Arc<Shared>,
     state: Arc<tokio::sync::Mutex<RunState>>,
 }
 
 struct Shared {
     indexes: Indexes,
-    notices: Arc<dyn Notices>,
     counters: Arc<dyn Counters>,
-    publish_output: bool,
     runs: Mutex<Vec<Weak<tokio::sync::Mutex<RunState>>>>,
 }
 
@@ -85,17 +80,10 @@ async fn blocking<T: Send + 'static>(
 }
 
 impl LaunchLogs {
-    /// `publish_output` sends every line to clients as `launch.output`.
-    pub fn new(
-        notices: Arc<dyn Notices>,
-        counters: Arc<dyn Counters>,
-        publish_output: bool,
-    ) -> Self {
+    pub fn new(counters: Arc<dyn Counters>) -> Self {
         Self(Arc::new(Shared {
             indexes: Indexes::default(),
-            notices,
             counters,
-            publish_output,
             runs: Mutex::default(),
         }))
     }
@@ -112,7 +100,6 @@ impl LaunchLogs {
         runs.retain(|run| run.strong_count() > 0);
         runs.push(Arc::downgrade(&state));
         LaunchLogRun {
-            launch_id: record.id.as_str().into(),
             logs: self.0.clone(),
             state,
         }
@@ -239,6 +226,13 @@ impl LaunchLogRun {
         .await
     }
 
+    /// Syncs and closes the files of a deleted launch; unfinished lines are dropped.
+    pub async fn release(&self) {
+        let mut state = self.state.lock().await;
+        state.writer.close();
+        self.logs.indexes.forget(&state.writer.files.events);
+    }
+
     pub async fn last_seq(&self) -> u64 {
         self.state.lock().await.seq
     }
@@ -252,28 +246,10 @@ impl LaunchLogRun {
         // The lock is fair, so calls apply in the order they were made.
         let mut state = self.state.clone().lock_owned().await;
         let logs = self.logs.clone();
-        let launch_id = self.launch_id.clone();
         blocking(move || {
             let events = work(&mut state, &logs.indexes)?;
-            for event in &events {
-                logs.counters.count("launch.outputLine", 1);
-                if logs.publish_output {
-                    let length = utf16::len(&event.line) as i64;
-                    logs.notices.publish_ephemeral(
-                        "launch.output",
-                        json!({
-                            "launchId": &*launch_id,
-                            "stream": event.stream,
-                            "text": utf16::slice(
-                                &event.line,
-                                (length - NOTICE_TEXT_UNITS).max(0),
-                                None,
-                            ),
-                        }),
-                    );
-                    logs.counters.count("launch.outputPublication", 1);
-                }
-            }
+            logs.counters
+                .count("launch.outputLine", events.len() as u64);
             Ok(events)
         })
         .await

@@ -8,14 +8,18 @@ description = "Services behind the workbench panels"
 
 [dependencies]
 async-trait = { workspace = true }
+futures = { workspace = true }
 nerve-compat = { workspace = true, features = ["bounded-regex"] }
 nerve-contracts = { workspace = true }
+nerve-files = { workspace = true }
+nerve-git = { workspace = true }
 nerve-net = { workspace = true }
 nerve-process = { workspace = true }
 nerve-storage = { path = "../nerve-storage" }
 regex = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = [
   "fs",

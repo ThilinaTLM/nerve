@@ -2,12 +2,9 @@
 
 use std::collections::HashSet;
 use std::fs::{self, DirBuilder};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
-use nerve_contracts::{
-    LaunchLogEvent, LaunchLogEventRaw, LaunchLogEventRawFidelity, LaunchLogEventStream,
-};
 use nerve_storage::files::rename_with_retry_blocking;
 
 use crate::ServiceError;
@@ -60,55 +57,7 @@ impl LogBundleStore {
         Ok(paths)
     }
 
-    /// Turns the single `<id>.logs.jsonl` of old data into a bundle.
-    pub fn migrate_legacy(&self, launch_id: &str) -> Result<(), ServiceError> {
-        let paths = self.paths(launch_id)?;
-        let legacy = self.root.join(format!("{launch_id}.logs.jsonl"));
-        let Ok(raw) = fs::read(&legacy) else {
-            self.initialize(launch_id)?;
-            return Ok(());
-        };
-        let staging = self
-            .root
-            .join(format!(".{launch_id}.staging-{}", uuid::Uuid::new_v4()));
-        create_dirs(&staging)?;
-        let mut stdout = Vec::new();
-        let mut stderr = Vec::new();
-        let mut events = Vec::new();
-        for line in String::from_utf8_lossy(&raw).split('\n') {
-            let Ok(mut event) = serde_json::from_str::<LaunchLogEvent>(line) else {
-                continue;
-            };
-            let stream = match event.stream {
-                LaunchLogEventStream::Stdout => &mut stdout,
-                LaunchLogEventStream::Stderr => &mut stderr,
-            };
-            let start = stream.len() as u64;
-            stream.extend_from_slice(event.line.as_bytes());
-            stream.push(b'\n');
-            event.raw = Some(LaunchLogEventRaw {
-                start,
-                end: stream.len() as u64,
-                terminator_bytes: 1,
-                fidelity: LaunchLogEventRawFidelity::Reconstructed,
-            });
-            events.extend_from_slice(
-                nerve_compat::json::stringify(&event)
-                    .map_err(|error| ServiceError::internal(error.to_string()))?
-                    .as_bytes(),
-            );
-            events.push(b'\n');
-        }
-        write_private(&staging.join("stdout.txt"), &stdout)?;
-        write_private(&staging.join("stderr.txt"), &stderr)?;
-        write_private(&staging.join("events.jsonl"), &events)?;
-        remove_tree(&paths.dir)?;
-        rename_with_retry_blocking(&staging, &paths.dir)?;
-        remove_file_if_present(&legacy)?;
-        Ok(())
-    }
-
-    /// Restores or removes what an interrupted migration or removal left, and removes
+    /// Restores or removes what an interrupted removal left, and removes
     /// bundles of launches that no longer exist.
     pub fn reconcile(&self, valid: &HashSet<String>) -> Result<(), ServiceError> {
         create_dirs(&self.root)?;
@@ -161,14 +110,6 @@ fn create_dirs(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
     builder.create(path)
-}
-
-fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)?.write_all(bytes)
 }
 
 fn remove_tree(path: &Path) -> io::Result<()> {

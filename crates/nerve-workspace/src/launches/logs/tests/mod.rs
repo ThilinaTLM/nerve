@@ -1,11 +1,11 @@
 use std::fs;
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use nerve_contracts::{
     LaunchLogEvent, LaunchLogEventLevel, LaunchLogEventStream, LaunchLogQuery, LaunchLogQueryMode,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::*;
 use crate::ports::NoCounters;
@@ -16,25 +16,11 @@ mod query;
 const OUT: LaunchLogEventStream = LaunchLogEventStream::Stdout;
 const ERR: LaunchLogEventStream = LaunchLogEventStream::Stderr;
 
-#[derive(Default)]
-struct Published(Mutex<Vec<(String, Value)>>);
-
-impl Notices for Published {
-    fn publish(&self, kind: &str, data: Value) {
-        self.publish_ephemeral(kind, data);
-    }
-    fn publish_ephemeral(&self, kind: &str, data: Value) {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.push((kind.to_owned(), data));
-    }
-}
-
 struct Fixture {
     _root: tempfile::TempDir,
     record: LaunchRecord,
     logs: LaunchLogs,
     run: LaunchLogRun,
-    notices: Arc<Published>,
 }
 
 fn fixture() -> Fixture {
@@ -54,15 +40,13 @@ fn fixture() -> Fixture {
         "updatedAt": "2026-01-01T00:00:00.000Z",
     }))
     .expect("record");
-    let notices = Arc::new(Published::default());
-    let logs = LaunchLogs::new(notices.clone(), Arc::new(NoCounters), true);
+    let logs = LaunchLogs::new(Arc::new(NoCounters));
     let run = logs.run(&record, 0);
     Fixture {
         _root: root,
         record,
         logs,
         run,
-        notices,
     }
 }
 
@@ -87,7 +71,7 @@ fn ranges(events: &[LaunchLogEvent]) -> Vec<(u64, u64, u64)> {
 }
 
 #[tokio::test]
-async fn keeps_the_streams_apart_and_publishes_each_line() {
+async fn keeps_the_streams_apart() {
     let f = fixture();
     let mut events = Vec::new();
     for (stream, text) in [
@@ -99,15 +83,6 @@ async fn keeps_the_streams_apart_and_publishes_each_line() {
         events.extend(f.run.capture(stream, text.into()).await.expect("capture"));
     }
     assert_eq!(lines(&events), ["out-line", "err-line"]);
-    let notices = f.notices.0.lock().unwrap_or_else(PoisonError::into_inner);
-    assert_eq!(notices.len(), 2);
-    assert_eq!(
-        notices[0],
-        (
-            "launch.output".to_owned(),
-            json!({ "launchId": "launch_1", "stream": "stdout", "text": "out-line" })
-        )
-    );
 }
 
 #[tokio::test]
