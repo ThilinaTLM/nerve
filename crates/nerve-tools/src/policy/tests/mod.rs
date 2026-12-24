@@ -165,7 +165,6 @@ fn decides_as_the_typescript_policy() {
 #[cfg(unix)]
 #[test]
 fn admits_scripts_as_the_typescript_policy() {
-    let corpus = read("tests/golden/policy-corpus.json");
     let golden = read("tests/golden/policy.json");
     let (catalog, host) = (Catalog::new().unwrap(), host());
     // `quick_script` is registered by its owner; these are its permission fields.

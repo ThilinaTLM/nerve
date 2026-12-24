@@ -65,7 +65,7 @@ pub(super) fn suggest_rules(
     }
     let mut when = Map::new();
     when.insert("toolNames".to_owned(), json!([request.tool_name]));
-    let mut on_targets = |matcher: Value| json!({ "quantifier": "all", "matcher": matcher });
+    let on_targets = |matcher: Value| json!({ "quantifier": "all", "matcher": matcher });
     let targets = match kind {
         "path" if target.is_some_and(|t| t.get("root").is_some()) => Some(on_targets(json!({
             "kind": "path",

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use nerve_compat::order::locale_compare;
 use nerve_contracts::{PermissionDecision, PermissionEvaluationResult};
@@ -84,9 +85,8 @@ pub fn prepare(
         for request in requests {
             for (value, pattern) in questions(&entry.filter, request) {
                 let key = (pattern.to_owned(), value.to_owned());
-                if !matches.contains_key(&key) {
-                    let answer = pattern_matches(host, value, pattern)?;
-                    matches.insert(key, answer);
+                if let Entry::Vacant(entry) = matches.entry(key) {
+                    entry.insert(pattern_matches(host, value, pattern)?);
                 }
             }
         }
