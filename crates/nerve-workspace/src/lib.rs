@@ -4,6 +4,7 @@
 //! Locks a database job may take: none.
 
 pub mod error;
+pub mod launches;
 pub mod ports;
 pub mod process_host;
 

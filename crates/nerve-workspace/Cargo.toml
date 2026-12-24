@@ -12,6 +12,8 @@ nerve-compat = { workspace = true, features = ["bounded-regex"] }
 nerve-contracts = { workspace = true }
 nerve-net = { workspace = true }
 nerve-process = { workspace = true }
+nerve-storage = { path = "../nerve-storage" }
+regex = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -24,6 +26,8 @@ tokio = { workspace = true, features = [
   "time",
 ] }
 tokio-util = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
