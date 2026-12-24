@@ -445,3 +445,7 @@ impl Catalog {
 #[cfg(test)]
 #[path = "tests/catalog.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/catalog_differential.rs"]
+mod differential;
