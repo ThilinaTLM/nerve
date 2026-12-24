@@ -7,6 +7,8 @@ use serde::Serialize;
 pub const DEFAULT_MAX_LINES: usize = 2000;
 pub const DEFAULT_MAX_BYTES: usize = 50 * 1024;
 pub const FILE_OUTPUT_MAX_LINE_CHARS: usize = 4096;
+/// `Number.MAX_SAFE_INTEGER`: "no limit" where the recorded limit is shown.
+pub const MAX_SAFE_INTEGER: usize = (1 << 53) - 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

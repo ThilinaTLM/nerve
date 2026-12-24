@@ -52,6 +52,9 @@ async fn run(context: &FileContext, tool: &str, args: &Value) -> Result<Value, T
     let result = match tool {
         "read" => read::read(context, args).await,
         "write" => write::write(context, args).await,
+        "grep" => search::grep(context, args).await,
+        "find" => search::find(context, args).await,
+        "ls" => ls::ls(context, args).await,
         _ => edit::edit(context, args).await,
     }?;
     Ok(serde_json::to_value(result).unwrap())

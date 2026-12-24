@@ -4,17 +4,15 @@ use nerve_compat::utf16;
 use nerve_contracts::ToolExecutionResult;
 use serde_json::{Map, Value, json};
 
-use super::{FileContext, files, from_json, path, text_result};
+use super::{FileContext, cut_details, files, from_json, number, path, text_result};
 use crate::ToolError;
 use crate::output::{
-    BoundedText, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, FILE_OUTPUT_MAX_LINE_CHARS, bound_text,
+    DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, FILE_OUTPUT_MAX_LINE_CHARS, MAX_SAFE_INTEGER, bound_text,
     count_lines,
 };
 
 const READ_BYTE_LIMIT: usize = FILE_OUTPUT_MAX_LINE_CHARS;
 const READ_LINE_MAX_LIMIT: usize = 5000;
-/// `Number.MAX_SAFE_INTEGER`, which the recorded limit shows.
-const MAX_SAFE_INTEGER: usize = (1 << 53) - 1;
 
 fn image_type(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
@@ -28,14 +26,6 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
     } else {
         None
     }
-}
-
-/// A non-negative whole number argument.
-fn number(value: &Value, fallback: usize) -> usize {
-    value
-        .as_f64()
-        .filter(|n| n.is_finite())
-        .map_or(fallback, |n| n.max(0.0).floor() as usize)
 }
 
 pub async fn read(context: &FileContext, args: &Value) -> Result<ToolExecutionResult, ToolError> {
@@ -83,38 +73,6 @@ fn object<const N: usize>(entries: [(&str, Option<Value>); N]) -> Value {
         .into_iter()
         .filter_map(|(key, value)| Some((key.to_owned(), value?)));
     Value::Object(entries.collect::<Map<_, _>>())
-}
-
-/// The `truncation` and `outputLimits.execution` details of a cut.
-fn cut_details(bounded: &BoundedText) -> Result<(Value, Value), ToolError> {
-    let boundary =
-        serde_json::to_value(bounded).map_err(|error| ToolError::message(error.to_string()))?;
-    let mut snapshot = boundary.clone();
-    if let Some(snapshot) = snapshot.as_object_mut() {
-        let order = [
-            "truncated",
-            "direction",
-            "originalBytes",
-            "displayedBytes",
-            "omittedBytes",
-            "originalChars",
-            "displayedChars",
-            "omittedChars",
-            "originalLines",
-            "displayedLines",
-            "omittedLines",
-            "truncatedLines",
-            "maxBytes",
-            "maxLines",
-            "maxLineChars",
-            "partialLine",
-        ];
-        *snapshot = order
-            .iter()
-            .filter_map(|key| Some(((*key).to_owned(), snapshot.get(*key)?.clone())))
-            .collect();
-    }
-    Ok((boundary, snapshot))
 }
 
 fn read_lines(path: &Path, content: &str, args: &Value) -> Result<ToolExecutionResult, ToolError> {

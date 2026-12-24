@@ -21,7 +21,17 @@ const source = join(
 const { executeRead } = await import(join(source, "read.ts"));
 const { executeWrite } = await import(join(source, "write.ts"));
 const { executeEdit } = await import(join(source, "edit.ts"));
-const executors = { read: executeRead, write: executeWrite, edit: executeEdit };
+const { executeGrep } = await import(join(source, "search.ts"));
+const { executeFind } = await import(join(source, "find.ts"));
+const { executeLs } = await import(join(source, "list.ts"));
+const executors = {
+  read: executeRead,
+  write: executeWrite,
+  edit: executeEdit,
+  grep: executeGrep,
+  find: executeFind,
+  ls: executeLs,
+};
 
 const long = "é".repeat(5000);
 const files = {
@@ -41,6 +51,11 @@ const files = {
   "it’s.txt": "quote\n",
   "nul.bin": "a\u0000b",
   "img.png": "\x89PNG\r\n\x1a\nxyz",
+  "src/Alpha.rs": "fn alpha() {}\n// TODO one\nfn b() {}\n\n\n\n// TODO two\n",
+  "src/_under.txt": `${"w".repeat(600)} TODO 𝒳\n`,
+  "src/.hidden": "TODO hidden\n",
+  "src/ignored.log": "TODO ignored\n",
+  "src/.gitignore": "*.log\n",
 };
 const calls = [
   ["read", { path: "a.txt" }],
@@ -130,6 +145,31 @@ const calls = [
   ],
 ];
 
+calls.push(
+  ["grep", { pattern: "TODO" }],
+  ["grep", { pattern: "todo", ignoreCase: true, path: "src", context: 1 }],
+  ["grep", { pattern: "TODO", limit: 1 }],
+  ["grep", { pattern: "TODO", paths: ["src/Alpha.rs", "src/_under.txt"] }],
+  ["grep", { pattern: "TODO", glob: "*.rs" }],
+  ["grep", { pattern: "(", path: "src" }],
+  ["grep", { pattern: "(", literal: true }],
+  ["grep", { pattern: "nothing-here" }],
+  ["grep", { pattern: "x", path: "src", paths: ["src"] }],
+  ["grep", { pattern: "x", paths: [] }],
+  ["grep", { pattern: "x", path: "nope" }],
+  ["find", { pattern: "*.txt" }],
+  ["find", { pattern: "src/**/*.ts" }],
+  ["find", { pattern: "*", limit: 2 }],
+  ["find", { pattern: "none*" }],
+  ["find", { pattern: "*", path: "a.txt" }],
+  ["find", { pattern: "[" }],
+  ["ls", {}],
+  ["ls", { path: "src" }],
+  ["ls", { path: " ", limit: 3 }],
+  ["ls", { path: "a.txt" }],
+  ["ls", { path: "srx" }],
+);
+
 const root = realpathSync(mkdtempSync(join(tmpdir(), "nerve-files-")));
 const cases = [];
 for (const [tool, args] of calls) {
@@ -157,7 +197,7 @@ for (const [tool, args] of calls) {
     };
   }
   const changed =
-    tool !== "read" && args.path !== "gone.txt"
+    (tool === "write" || tool === "edit") && args.path !== "gone.txt"
       ? readFileSync(join(root, args.path), "utf8")
       : null;
   cases.push({ tool, args, ...outcome, changed });

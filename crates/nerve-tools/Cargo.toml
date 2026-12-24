@@ -7,9 +7,10 @@ publish.workspace = true
 description = "The agent tools: catalog, permission policy, execution and result projection"
 
 [dependencies]
-nerve-compat = { path = "../nerve-compat" }
+nerve-compat = { workspace = true }
 nerve-contracts = { workspace = true }
-nerve-net = { path = "../nerve-net" }
+nerve-files = { workspace = true }
+nerve-net = { workspace = true }
 rquickjs = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip", "raw_value"] }

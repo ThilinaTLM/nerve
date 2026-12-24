@@ -3,9 +3,11 @@
 mod atomic;
 pub mod edit;
 mod files;
+pub mod ls;
 pub mod path;
 mod queue;
 pub mod read;
+pub mod search;
 pub mod write;
 
 use std::path::PathBuf;
@@ -16,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ToolError;
 use crate::compat_js::PolicyHost;
+use crate::output::BoundedText;
 pub use queue::FileQueue;
 
 /// What the file tools need. One `files` queue and one `libraries` host serve the server.
@@ -27,6 +30,46 @@ pub struct FileContext {
     /// diff does not delay them.
     pub libraries: PolicyHost,
     pub cancel: CancellationToken,
+}
+
+/// A non-negative whole number argument.
+fn number(value: &Value, fallback: usize) -> usize {
+    value
+        .as_f64()
+        .filter(|n| n.is_finite())
+        .map_or(fallback, |n| n.max(0.0).floor() as usize)
+}
+
+/// The `truncation` and `outputLimits.execution` details of a cut.
+fn cut_details(bounded: &BoundedText) -> Result<(Value, Value), ToolError> {
+    let boundary =
+        serde_json::to_value(bounded).map_err(|error| ToolError::message(error.to_string()))?;
+    let mut snapshot = boundary.clone();
+    if let Some(snapshot) = snapshot.as_object_mut() {
+        let order = [
+            "truncated",
+            "direction",
+            "originalBytes",
+            "displayedBytes",
+            "omittedBytes",
+            "originalChars",
+            "displayedChars",
+            "omittedChars",
+            "originalLines",
+            "displayedLines",
+            "omittedLines",
+            "truncatedLines",
+            "maxBytes",
+            "maxLines",
+            "maxLineChars",
+            "partialLine",
+        ];
+        *snapshot = order
+            .iter()
+            .filter_map(|key| Some(((*key).to_owned(), snapshot.get(*key)?.clone())))
+            .collect();
+    }
+    Ok((boundary, snapshot))
 }
 
 /// A result with one text block.
