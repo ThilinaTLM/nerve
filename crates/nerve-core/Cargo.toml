@@ -1,0 +1,28 @@
+[package]
+name = "nerve-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Conversations and the agent runtime"
+
+[dependencies]
+async-trait = { workspace = true }
+getrandom = { workspace = true }
+nerve-compat = { workspace = true }
+nerve-contracts = { workspace = true }
+nerve-storage = { path = "../nerve-storage" }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+nerve-storage = { path = "../nerve-storage", features = ["test-gate"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

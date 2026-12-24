@@ -3,6 +3,7 @@ members = ["crates/*"]
 # A bare `cargo build` never builds GPUI. New backend crates are added here.
 default-members = [
   "crates/nerve-contracts",
+  "crates/nerve-core",
   "crates/nerve-files",
   "crates/nerve-git",
   "crates/nerve-media",
@@ -10,6 +11,7 @@ default-members = [
   "crates/nerve-process",
   "crates/nerve-sandbox",
   "crates/nerve-server",
+  "crates/nerve-workspace",
   "crates/xtask",
 ]
 resolver = "3"
@@ -34,6 +36,7 @@ nerve-net = { path = "crates/nerve-net" }
 nerve-media = { path = "crates/nerve-media" }
 nerve-git = { path = "crates/nerve-git" }
 nerve-files = { path = "crates/nerve-files" }
+nerve-workspace = { path = "crates/nerve-workspace" }
 
 # The desktop and browser clients.
 gpui = "=0.3.0"
