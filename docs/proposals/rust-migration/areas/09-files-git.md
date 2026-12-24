@@ -389,3 +389,26 @@ Comparison scenarios (old server and new on copies of one fixture tree; compare 
 Risks (no decision needed): byte-equal HTML rewrite; listing order under a different collator; process detach and backpressure semantics after leaving Node streams; macOS and Windows behaviour is only checked by CI; `spawn_blocking` work cannot be aborted, so every long loop must check its token.
 
 Open questions for the user: none. Every item above is parity.
+
+## Implementation decisions
+
+Taken while implementing; they stand unless changed here.
+
+- **Path keys** live in `nerve-files` (`path_key`), not in `nerve-git` lanes, so `nerve-tools` does not pull in `gix`.
+- **Cancellation:** public async APIs take a `tokio_util` `CancellationToken`; blocking code keeps internal atomic flags. There is no private runtime.
+- **Git context:** `AsyncLocalStorage` became `lanes::GitCtx`, passed explicitly. `GitLanes::process()` is the one set of lanes of a process.
+- **Monitor** does not depend on git: the caller builds `GitReadPort` from `nerve_git::monitor_port::{directory, fingerprint}`.
+- **Runtime capabilities** list only process capabilities; the addon probes are dropped.
+- **HTTP client:** proxies only from `HTTP(S)_PROXY`, gated like `NODE_USE_ENV_PROXY`, with its own `NO_PROXY` matcher; UA `node`; 20 redirects; no OS proxy or `ALL_PROXY`; `NODE_TLS_REJECT_UNAUTHORIZED` is not honoured; bundled roots come from `webpki-root-certs`.
+- **Git reads** (`nerve_git::git::read`) replaced the addon's operation handles with a permit held by the blocking read.
+- **Isolated reader:** the server's hidden subcommand calls `git::read::run_reader_child(input)` with the input as one argument; `IsolatedReader::new(ReaderLaunch)` is given that command. Tests use the `reader_child` example. Failure frames carry the category only.
+- **`GitRemotes`:** `nerve_git::cli::remote_urls(directory)` reads them; `nerve-workspace` implements the core trait, because it takes a project ID.
+- **Trash** keeps the OS commands. **Detached launch** takes the `Command` prepared by area 07's executable resolution.
+- **Locked crate versions** are kept.
+
+## Status
+
+- Done: N0, S1, S2, S4, S5, S6, S7, and `desktop/{trash,launch}` of W7 and W9.
+- Open: W1–W6, W8, W10 and the rest of W7 and W9. They wait for the `nerve-contracts` domain types to be committed (W8 only needs S1).
+- The TypeScript native addon can no longer be built from this branch. `packages/native` scripts, `scripts/impact`, their tests and `.github/workflows/ci.yml` still name `crates/nerve-native`.
+- Built and tested on Linux only; not compared with the reference.
