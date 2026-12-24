@@ -1,0 +1,23 @@
+[package]
+name = "nerve-git"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Git reads, CLI Git and repository lanes"
+
+[dependencies]
+gix = { workspace = true, features = [
+  "status",
+  "revision",
+  "blob-diff",
+  "attributes",
+  "interrupt",
+  "parallel",
+  "sha1",
+  "sha256",
+] }
+
+[lints]
+workspace = true
+

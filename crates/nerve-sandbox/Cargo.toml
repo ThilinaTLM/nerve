@@ -1,0 +1,14 @@
+[package]
+name = "nerve-sandbox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The QuickJS engine"
+
+[dependencies]
+rquickjs = { workspace = true, features = ["allocator"] }
+
+[lints]
+workspace = true
+

@@ -1,0 +1,21 @@
+[package]
+name = "nerve-files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Project files, content search, the completion index and the change monitor"
+
+[dependencies]
+globset = { workspace = true }
+grep-matcher = { workspace = true }
+grep-regex = { workspace = true }
+grep-searcher = { workspace = true }
+ignore = { workspace = true }
+notify = { workspace = true }
+nucleo-matcher = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
+
+[lints]
+workspace = true
+
