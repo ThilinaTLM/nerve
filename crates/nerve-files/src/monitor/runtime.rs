@@ -577,20 +577,19 @@ impl Worker {
                     let commands = self.commands.clone();
                     let queue_overflowed = Arc::clone(&self.queue_overflowed);
                     let fingerprint = self.git_reads.fingerprint;
-                    match crate::runtime::handle() {
-                        Ok(handle) => {
-                            handle.spawn_blocking(move || {
-                                let result = fingerprint(&repository);
-                                if commands.try_send(Command::Fingerprint(id, result)).is_err() {
-                                    queue_overflowed.store(true, Ordering::Release);
-                                }
-                            });
-                        }
-                        Err(_error) => {
-                            scope.fingerprint_inflight = false;
-                            self.diagnostics.poll_failures += 1;
-                            merge_trigger(&mut scope.pending, "poll_error", None, true, now);
-                        }
+                    // Off the monitor thread; one in flight per scope.
+                    let spawned = thread::Builder::new()
+                        .name("nerve-monitor-poll".into())
+                        .spawn(move || {
+                            let result = fingerprint(&repository);
+                            if commands.try_send(Command::Fingerprint(id, result)).is_err() {
+                                queue_overflowed.store(true, Ordering::Release);
+                            }
+                        });
+                    if spawned.is_err() {
+                        scope.fingerprint_inflight = false;
+                        self.diagnostics.poll_failures += 1;
+                        merge_trigger(&mut scope.pending, "poll_error", None, true, now);
                     }
                 }
                 ScopeKind::Git { .. } => {}

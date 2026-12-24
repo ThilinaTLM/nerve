@@ -6,6 +6,9 @@ license.workspace = true
 publish.workspace = true
 description = "Project files, content search, the completion index and the change monitor"
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+
 [dependencies]
 globset = { workspace = true }
 grep-matcher = { workspace = true }
@@ -16,7 +19,7 @@ nerve-compat = { workspace = true }
 notify = { workspace = true }
 thiserror = { workspace = true }
 nucleo-matcher = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio = { workspace = true, features = ["rt", "sync", "macros"] }
 tokio-util = { workspace = true }
 
 [lints]
