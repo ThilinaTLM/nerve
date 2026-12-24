@@ -6,6 +6,7 @@ pub mod body;
 pub mod boot;
 pub mod client;
 pub mod cors;
+pub mod detach;
 pub mod error;
 pub mod host;
 pub mod listener;

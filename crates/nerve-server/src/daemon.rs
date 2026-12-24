@@ -13,12 +13,13 @@ use nerve_compat::date::Parsed;
 use nerve_contracts::{DaemonCrashReportKind, ServerLifecycleFailure};
 use nerve_storage::db::Db;
 use nerve_storage::home::{Home, HomeClass, classify_failure};
-use nerve_storage::lease::{DaemonFile, DaemonLease, StaleLease};
+use nerve_storage::lease::{DaemonFile, DaemonLease, MobileHttps as MobileHttpsFile, StaleLease};
 use nerve_storage::lock::HomeLock;
 use nerve_storage::migrator::Migrator;
 use nerve_storage::paths::HomePaths;
 use nerve_storage::secrets::SecretStore;
 use nerve_storage::{StorageError, token};
+use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
 use crate::access::clock;
@@ -30,11 +31,14 @@ use crate::diagnostics::layer::LogSink;
 use crate::http::app::Front;
 use crate::http::auth::ApiGate;
 use crate::http::client::ClientResolution;
-use crate::http::host::{HostAllowlist, NoHostSources};
+use crate::http::host::HostAllowlist;
+use crate::http::routes::mobile::MobileHttps;
 use crate::http::static_files::StaticFiles;
 use crate::http::{boot, listener};
 use crate::lifecycle::startup::{Phases, Progress, Startup};
 use crate::lifecycle::{Lifecycle, VERSION};
+use crate::network::Network;
+use crate::tls;
 use crate::wiring;
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(10);
@@ -106,9 +110,71 @@ struct Server {
     front: Arc<Front>,
     wiring: wiring::Shell,
     stop: Stop,
+    network: Arc<Network>,
+    /// Bound host, HTTP port and HTTPS port, with mobile HTTPS on.
+    mobile: Option<(String, u16, u16)>,
+    https: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// `daemon.json`, published again once mobile HTTPS listens.
+    lease: Arc<DaemonLease>,
+    daemon_file: DaemonFile,
 }
 
 impl Server {
+    /// Loads or makes the certificates and announces their hosts, before the
+    /// routes that serve them exist.
+    async fn prepare_https(
+        &self,
+    ) -> anyhow::Result<Option<(Arc<rustls::ServerConfig>, Arc<MobileHttps>)>> {
+        let Some((bound, http_port, https_port)) = self.mobile.clone() else {
+            return Ok(None);
+        };
+        let home = self.home.clone();
+        let host = bound.clone();
+        let material = tokio::task::spawn_blocking(move || {
+            let hosts = tls::share::certificate_hosts(&host, &tls::share::interfaces());
+            tls::lan::ensure(&home, &hosts)
+        })
+        .await??;
+        let https = Arc::new(MobileHttps {
+            http_port,
+            https_port,
+            primary_host: material.primary_host().to_owned(),
+            hosts: material.hosts.clone(),
+            ca_cert_pem: material.ca_cert_pem.clone(),
+        });
+        self.network.set_mobile_https(&bound, https.clone());
+        Ok(Some((material.server_config()?, https)))
+    }
+
+    async fn listen_https(
+        &self,
+        config: Arc<rustls::ServerConfig>,
+        https: &MobileHttps,
+    ) -> anyhow::Result<()> {
+        let host = &self.daemon_file.host;
+        let socket = listener::bind(host, https.https_port)
+            .await
+            .with_context(|| format!("cannot listen on {host}:{}", https.https_port))?;
+        let serve = listener::serve(
+            socket,
+            self.front.clone(),
+            false,
+            Some(TlsAcceptor::from(config)),
+            self.stop.token(),
+        );
+        let serving = self.stop.spawn_critical("HTTPS listener", serve);
+        *self.https.lock().unwrap_or_else(|e| e.into_inner()) = Some(serving);
+        let mut daemon_file = self.daemon_file.clone();
+        daemon_file.mobile_https = Some(MobileHttpsFile {
+            port: f64::from(https.https_port),
+            url: https.app_url(&https.primary_host),
+            ca_cert_url: https.ca_cert_url(&https.primary_host),
+        });
+        self.lease.publish(daemon_file)?;
+        tracing::info!(url = %https.app_url(&https.primary_host), "mobile HTTPS is listening");
+        Ok(())
+    }
+
     async fn take_lock(&self) -> Result<HomeLock, StorageError> {
         let held = self.lock.lock().unwrap_or_else(|e| e.into_inner()).take();
         match held {
@@ -215,8 +281,12 @@ impl Phases for Server {
 
     fn mount(&self, storage: Storage) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(async move {
+            let https = self.prepare_https().await?;
             let router = self.wiring.mount(storage, self.stop.clone()).await?;
             self.front.serve_full(router);
+            if let Some((config, https)) = https {
+                self.listen_https(config, &https).await?;
+            }
             Ok(())
         })
     }
@@ -295,11 +365,8 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
     let port = socket.local_addr()?.port();
     let address = format!("{}:{port}", bootstrap.host);
     let files = Arc::new(StaticFiles::new(assets.web(), address.clone()));
-    let allowlist = HostAllowlist::new(
-        &bootstrap.host,
-        &bootstrap.allowed_hosts,
-        Arc::new(NoHostSources),
-    );
+    let network = Arc::new(Network::default());
+    let allowlist = HostAllowlist::new(&bootstrap.host, &bootstrap.allowed_hosts, network.clone());
 
     let lifecycle = Arc::new(Lifecycle::new(started_at.clone()));
     let node = node
@@ -325,6 +392,22 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
             }
         })),
     );
+    let daemon_file = DaemonFile {
+        daemon_id,
+        pid: f64::from(std::process::id()),
+        host: bootstrap.host.clone(),
+        port: f64::from(port),
+        url: format!("http://{address}"),
+        mobile_https: None,
+        started_at: started_at.clone(),
+        last_heartbeat_at: None,
+        crash_reported_at: None,
+        crash_report_path: None,
+        argv: None,
+        data_dir: home.display().to_string(),
+        version: VERSION.to_owned(),
+    };
+    let lease = Arc::new(lease);
     let server = Server {
         home: home.clone(),
         assets,
@@ -338,30 +421,24 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
             access.clone(),
             files.clone(),
             bootstrap.logging.then_some(log_sink),
+            network.clone(),
         ),
         stop: stop.clone(),
+        network,
+        mobile: bootstrap
+            .mobile_https
+            .map(|https_port| (bootstrap.host.clone(), port, https_port)),
+        https: Mutex::new(None),
+        lease: lease.clone(),
+        daemon_file: daemon_file.clone(),
     };
     let startup = Startup::new(lifecycle, server);
     startup.phases().wiring.set_controls(startup.clone());
     let _ = boot_slot.set(boot::router(startup.clone(), gate, access.clone(), files));
 
-    let serve = listener::serve(socket, front, false, stop.token());
+    let serve = listener::serve(socket, front.clone(), false, None, stop.token());
     let serving = stop.spawn_critical("listener", serve);
-    lease.publish(DaemonFile {
-        daemon_id,
-        pid: f64::from(std::process::id()),
-        host: bootstrap.host.clone(),
-        port: f64::from(port),
-        url: format!("http://{address}"),
-        mobile_https: None,
-        started_at,
-        last_heartbeat_at: None,
-        crash_reported_at: None,
-        crash_report_path: None,
-        argv: None,
-        data_dir: home.display().to_string(),
-        version: VERSION.to_owned(),
-    })?;
+    lease.publish(daemon_file.clone())?;
     watch_stop_requests(stop.clone(), stop_on_stdin_close)?;
     if let Some(code) = access
         .as_ref()
@@ -391,6 +468,15 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
     });
     let _ = starting.await;
     let _ = serving.await;
+    let https = startup
+        .phases()
+        .https
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    if let Some(https) = https {
+        let _ = https.await;
+    }
     startup.phases().wiring.shutdown().await;
     if let Some(access) = &access
         && let Err(error) = access.devices.flush().await

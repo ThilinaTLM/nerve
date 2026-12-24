@@ -21,6 +21,7 @@ use super::devices::{DeviceError, DeviceStore, NewDevice, Verdict};
 use super::gate::{AccessGate, DeviceAuth, Devices, Principal, tokens_equal};
 use super::limiter::FailureLimiter;
 use super::pairing::{PairingCodes, Redeem};
+use super::push::PushService;
 use super::sockets::DeviceSockets;
 use super::tickets::SocketTickets;
 use crate::http::client::ClientInfo;
@@ -96,7 +97,8 @@ fn event(type_: AccessAuditEventType, at: i64) -> AccessAuditEvent {
 pub struct AccessService {
     home: std::path::PathBuf,
     now: Clock,
-    pub devices: DeviceStore,
+    pub devices: Arc<DeviceStore>,
+    pub push: PushService,
     pub pairing: PairingCodes,
     pub audit: Arc<AuditLog>,
     pub sockets: DeviceSockets,
@@ -117,10 +119,13 @@ impl AccessService {
         now: Clock,
     ) -> Result<Arc<Self>, DeviceError> {
         let paths = HomePaths::new(home);
-        let devices = DeviceStore::open(paths.devices, now.clone()).await?;
+        let devices = Arc::new(DeviceStore::open(paths.devices, now.clone()).await?);
+        let vapid = paths.secrets.join("vapid-keys.json");
+        let push = PushService::new(devices.clone(), vapid, now.clone());
         Ok(Arc::new(AccessService {
             home: home.to_owned(),
             devices,
+            push,
             pairing: PairingCodes::default(),
             audit: Arc::new(AuditLog::new(paths.access_audit)),
             sockets: DeviceSockets::default(),

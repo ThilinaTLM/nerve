@@ -8,10 +8,11 @@ use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum::{Extension, extract::Request};
 use nerve_contracts::{
-    PairRedeemRequest, PairingCodeCreateRequest, RenameDeviceRequest, RevokeAllDevicesRequest,
+    PairRedeemRequest, PairingCodeCreateRequest, PushSubscription, RenameDeviceRequest,
+    RevokeAllDevicesRequest,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -66,6 +67,16 @@ impl Ctx {
         }
     }
 
+    fn device(&self) -> Result<&str, HttpError> {
+        self.session()?.device_id().ok_or_else(|| {
+            HttpError::new(
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
+                "Push notifications are only available to paired devices.",
+            )
+        })
+    }
+
     fn session(&self) -> Result<&Principal, HttpError> {
         self.principal.as_ref().ok_or_else(|| {
             HttpError::new(
@@ -114,6 +125,12 @@ fn bounded(value: &str, max: usize) -> Result<&str, HttpError> {
 pub fn router(service: Arc<AccessService>) -> Router {
     Router::new()
         .route("/api/access/session", get(session))
+        .route("/api/access/push", get(push_state))
+        .route(
+            "/api/access/push/subscription",
+            put(subscribe).delete(unsubscribe),
+        )
+        .route("/api/access/push/test", post(push_test))
         .route("/api/access/pair", post(pair))
         .route("/api/access/pairing-codes", post(pairing_code))
         .route("/api/access/socket-tickets", post(ticket))
@@ -142,6 +159,36 @@ fn grant(issued: crate::access::service::IssuedGrant) -> Reply {
         response.headers_mut().append(header::SET_COOKIE, value);
     }
     Ok(response)
+}
+
+async fn push_state(State(access): Service, request: Request) -> Reply {
+    let ctx = Ctx::of(&request)?;
+    ok(&access.push.state(ctx.device()?).await?)
+}
+
+async fn subscribe(State(access): Service, request: Request) -> Reply {
+    let ctx = Ctx::of(&request)?;
+    let device = ctx.device()?;
+    let subscription: PushSubscription = parse(request.into_body()).await?;
+    if !subscription.endpoint.starts_with("https://")
+        || url::Url::parse(&subscription.endpoint).is_err()
+        || subscription.keys.p256dh.is_empty()
+        || subscription.keys.auth.is_empty()
+    {
+        return Err(invalid());
+    }
+    ok(&access.push.subscribe(device, subscription).await?)
+}
+
+async fn unsubscribe(State(access): Service, request: Request) -> Reply {
+    let ctx = Ctx::of(&request)?;
+    ok(&access.push.unsubscribe(ctx.device()?).await?)
+}
+
+async fn push_test(State(access): Service, request: Request) -> Reply {
+    let ctx = Ctx::of(&request)?;
+    access.push.send_test(ctx.device()?).await?;
+    ok(&json!({ "ok": true }))
 }
 
 async fn pair(State(access): Service, request: Request) -> Reply {

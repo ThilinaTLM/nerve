@@ -15,6 +15,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpListener;
+use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
 use super::app::Front;
@@ -54,6 +55,7 @@ pub async fn serve(
     listener: TcpListener,
     front: Arc<Front>,
     via_tunnel: bool,
+    tls: Option<TlsAcceptor>,
     stop: CancellationToken,
 ) {
     loop {
@@ -66,10 +68,27 @@ pub async fn serve(
                 let _ = stream.set_nodelay(true);
                 let conn = ConnInfo {
                     peer: Some(peer.ip()),
-                    tls: false,
+                    tls: tls.is_some(),
                     via_tunnel,
                 };
-                tokio::spawn(connection(stream, front.clone(), conn, stop.child_token()));
+                let (front, stop) = (front.clone(), stop.child_token());
+                match tls.clone() {
+                    None => drop(tokio::spawn(connection(stream, front, conn, stop))),
+                    Some(acceptor) => drop(tokio::spawn(async move {
+                        // The handshake gets the same bound as the headers.
+                        let handshake =
+                            tokio::time::timeout(HEADER_TIMEOUT, acceptor.accept(stream));
+                        let accepted = tokio::select! {
+                            () = stop.cancelled() => return,
+                            accepted = handshake => accepted,
+                        };
+                        match accepted {
+                            Ok(Ok(stream)) => connection(stream, front, conn, stop).await,
+                            Ok(Err(error)) => tracing::debug!(%error, "a TLS handshake failed"),
+                            Err(_) => {}
+                        }
+                    })),
+                }
             }
             Err(error) => {
                 // Out of file descriptors, or a connection reset before accept.

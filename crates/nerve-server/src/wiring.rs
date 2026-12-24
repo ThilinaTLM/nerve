@@ -8,6 +8,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::middleware::from_fn_with_state;
 use axum::routing::any;
+use tokio_util::task::TaskTracker;
 
 use crate::access::service::AccessService;
 use crate::daemon::{Stop, Storage};
@@ -16,8 +17,9 @@ use crate::diagnostics::layer::LogSink;
 use crate::diagnostics::log_store::LogStore;
 use crate::http::auth::{self, ApiGate};
 use crate::http::static_files::StaticFiles;
-use crate::http::{boot, routes};
+use crate::http::{boot, detach, routes};
 use crate::lifecycle::startup::Controls;
+use crate::network::Network;
 
 /// `logging.retentionDays`, until area 04 reads the saved setting.
 const RETENTION_DAYS: u64 = 14;
@@ -29,6 +31,9 @@ pub struct Shell {
     files: Arc<StaticFiles>,
     /// `None` with application logging off.
     logs: Option<LogSink>,
+    network: Arc<Network>,
+    /// Changes that outlive their client.
+    changes: TaskTracker,
     controls: OnceLock<Arc<dyn Controls>>,
     storage: OnceLock<nerve_storage::db::Db>,
 }
@@ -40,6 +45,7 @@ impl Shell {
         access: Option<Arc<AccessService>>,
         files: Arc<StaticFiles>,
         logs: Option<LogSink>,
+        network: Arc<Network>,
     ) -> Self {
         Shell {
             home,
@@ -47,6 +53,8 @@ impl Shell {
             access,
             files,
             logs,
+            network,
+            changes: TaskTracker::new(),
             controls: OnceLock::new(),
             storage: OnceLock::new(),
         }
@@ -81,11 +89,15 @@ impl Shell {
                 .route("/api/logs/{*rest}", any(StatusCode::NOT_FOUND)),
         };
         Ok(router
+            .merge(routes::mobile::router(self.network.mobile_https()))
             .fallback_service(boot::static_router(self.files.clone(), self.access.clone()))
+            .layer(from_fn_with_state(self.changes.clone(), detach::mutations))
             .layer(from_fn_with_state(self.gate.clone(), auth::require)))
     }
 
     pub async fn shutdown(&self) {
+        self.changes.close();
+        self.changes.wait().await;
         if let Some(store) = self.logs.as_ref().and_then(|sink| sink.get()) {
             store.flush().await;
         }

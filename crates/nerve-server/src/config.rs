@@ -7,6 +7,7 @@ use anyhow::{Context, bail};
 
 const DEFAULT_HOST: &str = "127.0.0.1";
 const DEFAULT_PORT: u16 = 3747;
+const DEFAULT_HTTPS_PORT: u16 = 3748;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bootstrap {
@@ -18,6 +19,8 @@ pub struct Bootstrap {
     pub allowed_hosts: String,
     /// `NERVE_LOGGING_ENABLED`: the application log and its routes.
     pub logging: bool,
+    /// The port of mobile HTTPS, when `--mobile-https` or `NERVE_MOBILE_HTTPS`.
+    pub mobile_https: Option<u16>,
 }
 
 /// `name=value` or `name value`, as the old server reads its arguments.
@@ -82,6 +85,13 @@ pub fn resolve(args: &[String], env: impl Fn(&str) -> Option<String>) -> anyhow:
         (None, Some(raw)) => port(&raw, "NERVE_PORT")?,
         (None, None) => DEFAULT_PORT,
     };
+    let mobile_https = args.iter().any(|arg| arg == "--mobile-https")
+        || boolean(&env, "NERVE_MOBILE_HTTPS")?.unwrap_or(false);
+    let https_port = match (argument(args, "--https-port"), set("NERVE_HTTPS_PORT")) {
+        (Some(raw), _) => self::port(raw, "--https-port")?,
+        (None, Some(raw)) => self::port(&raw, "NERVE_HTTPS_PORT")?,
+        (None, None) => DEFAULT_HTTPS_PORT,
+    };
     let loopback = host == "localhost"
         || host
             .parse::<std::net::IpAddr>()
@@ -97,6 +107,7 @@ pub fn resolve(args: &[String], env: impl Fn(&str) -> Option<String>) -> anyhow:
         allow_remote,
         allowed_hosts: env("NERVE_ALLOWED_HOSTS").unwrap_or_default(),
         logging: boolean(&env, "NERVE_LOGGING_ENABLED")?.unwrap_or(false),
+        mobile_https: mobile_https.then_some(https_port),
     })
 }
 
