@@ -325,6 +325,21 @@ fn windows_finds_git_bash() {
 }
 
 #[test]
+fn windows_reads_its_folders_in_any_case() {
+    let system = "C:\\Program Files\\Git\\bin\\bash.exe";
+    assert_eq!(
+        config(
+            Platform::Windows,
+            &[system],
+            &[("PROGRAMFILES", "C:\\Program Files")],
+            None,
+            nothing
+        ),
+        Ok(system.to_string())
+    );
+}
+
+#[test]
 fn windows_skips_the_wsl_launcher() {
     let wsl = "C:\\Windows\\System32\\bash.exe";
     let msys = "D:\\msys64\\usr\\bin\\bash.exe";

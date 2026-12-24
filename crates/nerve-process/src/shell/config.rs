@@ -3,6 +3,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use super::{Environment, Platform, process_environment};
+use crate::executable::environment_value;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ShellConfig {
@@ -112,7 +113,8 @@ fn find_bash_on_path(env: &Environment, lookup: &ShellLookup<'_>) -> Option<Stri
                 Platform::Linux => true,
                 Platform::Windows => {
                     // The WSL launcher is a different operating system.
-                    let root = env.get("SystemRoot").or_else(|| env.get("WINDIR"));
+                    let root = environment_value(env, "SystemRoot")
+                        .or_else(|| environment_value(env, "WINDIR"));
                     let is_wsl = root.filter(|root| !root.is_empty()).is_some_and(|root| {
                         normalize_windows(path)
                             == normalize_windows(&format!("{root}\\System32\\bash.exe"))
@@ -159,7 +161,8 @@ pub fn resolve_shell_config(
             Err(ShellError(format!("Custom shell path not found: {custom}")))
         };
     }
-    let value = |name: &str| env.get(name).filter(|value| !value.is_empty());
+    // Windows names are in any case: a Git Bash parent passes `PROGRAMFILES`.
+    let value = |name: &str| environment_value(env, name).filter(|value| !value.is_empty());
 
     if lookup.platform == Platform::Windows {
         let mut candidates = Vec::new();

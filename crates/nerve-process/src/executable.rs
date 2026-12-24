@@ -150,7 +150,14 @@ fn home(locator: &Locator) -> PathBuf {
 }
 
 fn conventional_directories(env: &Environment, home: &Path) -> Vec<PathBuf> {
-    let set = |name: &str| env.get(name).filter(|value| !value.is_empty());
+    let set = |name: &str| {
+        let value = if cfg!(windows) {
+            environment_value(env, name)
+        } else {
+            env.get(name).map(String::as_str)
+        };
+        value.filter(|value| !value.is_empty())
+    };
     let under = |name: &str, child: &str| set(name).map(|value| Path::new(value).join(child));
     let explicit = [
         set("PNPM_HOME").map(PathBuf::from),
@@ -307,8 +314,14 @@ fn terminate(child: &mut Child) {
     #[cfg(windows)]
     if let Some(pid) = child.id() {
         // Shims run through cmd.exe, so the whole tree goes.
+        use std::os::windows::process::CommandExt;
+        // Its report must not reach the server's output.
         let _ = std::process::Command::new("taskkill")
             .args(["/pid", &pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
             .status();
     }
 }
