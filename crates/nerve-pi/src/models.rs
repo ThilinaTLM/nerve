@@ -189,6 +189,13 @@ impl Models {
         self.call("warming.evaluate", params).await
     }
 
+    /// The dev and end-to-end scripted provider; only with test providers on. `params` is
+    /// `{ provider?, model?, steps }`; returns the model.
+    pub async fn register_scripted(&self, params: Value) -> Result<Value, CallError> {
+        let mut result = self.call("test.scripted.register", params).await?;
+        Ok(result["model"].take())
+    }
+
     /// Frees provider state of ended conversations. Best effort.
     pub async fn cleanup_sessions(&self, ids: &[String]) {
         let params = json!({ "sessionIds": ids });

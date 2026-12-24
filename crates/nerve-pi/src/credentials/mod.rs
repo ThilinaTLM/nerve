@@ -9,7 +9,7 @@ mod store;
 pub use bridge::BridgeHost;
 pub use envelope::{CredentialKey, EnvelopeError, PublicCredentialKey, SecretEnvelope};
 pub use providers::{
-    CodexAccess, ProviderCredentials, ProviderError, ProviderMetadata, chatgpt_account_id,
-    env_var_name,
+    CodexAccess, ProviderCredentials, ProviderError, ProviderMetadata, Transcription,
+    TranscriptionResponse, chatgpt_account_id, env_var_name,
 };
 pub use store::{CredentialStore, CredentialType, Lease};

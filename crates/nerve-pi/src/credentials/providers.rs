@@ -6,6 +6,7 @@ use super::store::{CredentialStore, CredentialType};
 use crate::catalog::{BuiltinProvider, Catalog, Snapshot};
 use crate::effects::AccountEffects;
 use crate::ports::SecretError;
+use crate::sidecar::frame::Binary;
 use crate::sidecar::{CallError, Sidecar};
 use nerve_compat::{base64, order, text};
 use nerve_storage::secrets::SecretStore;
@@ -140,6 +141,48 @@ fn list(
         .collect()
 }
 
+/// A recording to transcribe; the caller owns the URL, the form fields and the meaning of
+/// the response.
+pub struct Transcription {
+    pub url: String,
+    pub access_token: String,
+    pub account_id: String,
+    pub fields: Vec<(String, String)>,
+    pub file_name: String,
+    pub mime_type: String,
+    pub audio: Vec<u8>,
+}
+
+/// Any HTTP status.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptionResponse {
+    pub status: u16,
+    pub status_text: String,
+    pub body: String,
+}
+
+pub(crate) async fn transcribe(
+    sidecar: &Sidecar,
+    request: Transcription,
+    cancel: CancellationToken,
+) -> Result<TranscriptionResponse, CallError> {
+    let params = json!({
+        "url": request.url,
+        "accessToken": request.access_token,
+        "accountId": request.account_id,
+        "fields": request.fields,
+        "fileName": request.file_name,
+        "mimeType": request.mime_type,
+        "audio": null,
+    });
+    let audio = [Binary::new(["p", "audio"], request.audio)];
+    let result = sidecar
+        .call_with_binaries("chatgpt.transcribe", params, &audio, cancel)
+        .await?;
+    serde_json::from_value(result).map_err(|error| CallError::Protocol(error.to_string()))
+}
+
 pub struct ProviderCredentials {
     store: Arc<CredentialStore>,
     secrets: SecretStore,
@@ -227,6 +270,16 @@ impl ProviderCredentials {
         self.effects.provider_credentials_changed(provider).await;
     }
 
+    /// ChatGPT's dictation request, sent by the sidecar. It reads and refreshes no
+    /// credential and does not retry.
+    pub async fn transcribe(
+        &self,
+        request: Transcription,
+        cancel: CancellationToken,
+    ) -> Result<TranscriptionResponse, CallError> {
+        transcribe(&self.sidecar, request, cancel).await
+    }
+
     /// The UUID of this installation that some sign-ins require, created once.
     pub async fn device_id(&self) -> Result<String, SecretError> {
         let failed = |error: nerve_storage::secrets::SecretError| SecretError(error.to_string());
@@ -299,3 +352,7 @@ impl ProviderCredentials {
 #[cfg(test)]
 #[path = "tests/providers.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/transcribe.rs"]
+mod transcribe_tests;
