@@ -501,6 +501,13 @@ These are TypeScript changes on `main`, made before `rust-migration-base` is tag
 
 Tests: `ls\npwd`, `ls\n`, `ls *`, `ls &>/dev/null`, `cat 'a\nrm x'`, `ls # a; rm x` stay `read`; every F7 row above, `ls\nrm x` and `ls # a\nrm x` become `command`; `rm -rf` stays `destructive`.
 
+Decisions made while implementing F7 (port `splitCommandLines`, `hasUnlabellableSyntax` and their tests as written):
+
+- Each line is parsed on its own and the entries are concatenated with a `;` operator, instead of joining the text with `;`. Joining would turn `ls;\npwd` into `;;`.
+- All comments are removed by the splitter, also trailing ones. A `#` inside a word is escaped (except after `$` or `${`), because `shell-quote` treats it as a comment and would hide what follows.
+- The splitter also tracks `$'...'` quoting. `;;&` and `<<-` are rejected with `;;` and `<<`.
+- The substitution check runs on the raw text and again on the split lines, because an apostrophe in a comment hides a backtick on a later line from the first.
+
 ## 4. Rust design
 
 ### Modules
