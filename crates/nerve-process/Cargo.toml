@@ -7,6 +7,8 @@ publish.workspace = true
 description = "Contained child processes"
 
 [dependencies]
+nerve-compat = { workspace = true }
+serde = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = [
   "io-util",
@@ -31,6 +33,9 @@ windows-sys = { workspace = true, features = [
   "Win32_System_Threading",
   "Win32_System_Diagnostics_ToolHelp",
 ] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
 
 [lints]
 workspace = true
