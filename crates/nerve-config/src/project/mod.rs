@@ -1,8 +1,10 @@
 //! Lazy, per-file upgrades of project configuration. Nothing here scans projects or watches
 //! files. Port of `project-migration.ts`.
 
+pub mod convert;
 pub mod files;
 mod legacy;
+pub mod types;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
