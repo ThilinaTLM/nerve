@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import ignore from "ignore";
 
@@ -55,17 +55,26 @@ export async function listUnignoredEntries(
       .filter((line): line is string => Boolean(line));
     if (patterns.length > 0) matcher.add(patterns);
   }
-  return entries
-    .filter(
-      (entry) =>
-        !entry.name.startsWith(".") &&
-        entry.name !== "node_modules" &&
-        !matcher.ignores(entry.isDirectory() ? `${entry.name}/` : entry.name),
-    )
-    .map((entry) => ({
-      name: entry.name,
-      // A symlink to a directory counts as a directory; the caller resolves it.
-      isDirectory: entry.isDirectory() || entry.isSymbolicLink(),
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const listed = await Promise.all(
+    entries
+      .filter(
+        (entry) =>
+          !entry.name.startsWith(".") &&
+          entry.name !== "node_modules" &&
+          !matcher.ignores(entry.isDirectory() ? `${entry.name}/` : entry.name),
+      )
+      .map(async (entry) => ({
+        name: entry.name,
+        // A symlink to a file is a file, so its target's content is part of
+        // what is reviewed. Any other link is left to the caller to resolve.
+        isDirectory:
+          entry.isDirectory() ||
+          (entry.isSymbolicLink() &&
+            !(await stat(join(dir, entry.name)).then(
+              (target) => target.isFile(),
+              () => false,
+            ))),
+      })),
+  );
+  return listed.sort((a, b) => a.name.localeCompare(b.name));
 }
