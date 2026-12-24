@@ -6,7 +6,8 @@
 
 use super::blob::{BlobError, CredentialBlob, open_credential, seal_credential};
 use super::provider::{
-    Applied, ApplyRequest, CredentialProvider, Outcome, ProviderAccount, ProviderError,
+    Applied, ApplyRequest, CredentialCode, CredentialProvider, Outcome, ProviderAccount,
+    ProviderError,
 };
 use super::repository::{self, AccountRow, AccountStatus, CredentialWrite};
 use crate::signin::SignInInteraction;
@@ -32,8 +33,8 @@ const UNREADABLE: &str = "The stored credential could not be read.";
 pub trait Definitions: Send + Sync {
     /// The kind an account uses; `None` when its extension is gone or off.
     fn kind(&self, row: &AccountRow) -> Option<Arc<Value>>;
-    /// The extension that defines the kind, when it has credential code.
-    fn extension_id(&self, _row: &AccountRow) -> Option<String> {
+    /// The credential code of the extension that defines the kind.
+    fn credentials(&self, _row: &AccountRow) -> Option<Arc<CredentialCode>> {
         None
     }
     fn provider(&self, kind: &Value) -> Arc<dyn CredentialProvider>;
@@ -65,6 +66,18 @@ pub enum AccountState {
     Unavailable,
     /// Refreshing failed for network reasons; the credential is unchanged.
     Unreachable,
+}
+
+impl AccountState {
+    pub fn name(self) -> &'static str {
+        match self {
+            AccountState::Ready => "ready",
+            AccountState::NeedsSignIn => "needs_sign_in",
+            AccountState::Failed => "failed",
+            AccountState::Unavailable => "unavailable",
+            AccountState::Unreachable => "unreachable",
+        }
+    }
 }
 
 /// What an account can do right now, with the provider's message when it cannot.
@@ -240,7 +253,7 @@ impl CredentialVault {
             id: row.id.clone(),
             kind,
             fields: row.fields.clone(),
-            extension_id: self.definitions.extension_id(row),
+            credentials: self.definitions.credentials(row),
         }
     }
 

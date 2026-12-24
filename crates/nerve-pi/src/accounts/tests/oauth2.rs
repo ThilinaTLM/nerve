@@ -44,7 +44,7 @@ fn account(provider: Value) -> ProviderAccount {
         id: "a".into(),
         kind: Arc::new(kind),
         fields: Map::new(),
-        extension_id: None,
+        credentials: None,
     }
 }
 

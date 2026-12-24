@@ -123,7 +123,7 @@ impl Fixture {
             id: id.to_owned(),
             kind: self.kind.clone(),
             fields: Map::new(),
-            extension_id: None,
+            credentials: None,
         }
     }
 

@@ -13,14 +13,27 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+/// The credential code of an installed extension, as the extension host loaded it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CredentialCode {
+    pub extension_id: String,
+    /// The classic script of `dist/credentials.js`.
+    pub bundle: String,
+    /// SHA-256 of `bundle`: what consent covers and what a credential records.
+    pub sha256: String,
+    /// `signIn`, `refresh`, `apply`, `revoke`.
+    pub operations: Vec<String>,
+}
+
 /// The account a provider works for: what the host knows besides the credential.
 #[derive(Debug, Clone)]
 pub struct ProviderAccount {
     pub id: String,
     pub kind: Arc<Value>,
     pub fields: Map<String, Value>,
-    /// Set when the kind is defined by an extension with credential code.
-    pub extension_id: Option<String>,
+    /// The credential code of the extension that defines the kind, for
+    /// `provider: "extension"`.
+    pub credentials: Option<Arc<CredentialCode>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
