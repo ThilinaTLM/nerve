@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { toolCallSchema } from "@nervekit/contracts/core";
 import { registerAgentScriptedProvider } from "@nervekit/harness/models";
 import { executeEdit } from "@nervekit/tools/execution";
 import { ConversationCore } from "../core.js";
@@ -289,4 +290,78 @@ test("a model call to a tool its request did not offer fails without executing",
   } finally {
     await core.close();
   }
+});
+
+test("a call to a tool that was not offered stays refused after a crash", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "nerve-unoffered-crash-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const provider = registerAgentScriptedProvider({
+    provider: `unoffered-crash-${randomUUID()}`,
+    model: "test",
+    steps: [
+      {
+        type: "toolCalls",
+        calls: [
+          {
+            id: "provider_unoffered",
+            name: "web_fetch",
+            args: { url: "https://example.com" },
+          },
+        ],
+      },
+    ],
+  });
+  t.after(() => provider.unregister());
+  let executed = false;
+  const config = () => {
+    const result = options(
+      directory,
+      join(directory, "core.sqlite"),
+      { resolve: async () => ({ model: provider.getModel("test")! }) },
+      {
+        execute: async () => {
+          executed = true;
+          return { kind: "completed", result: { content: "fetched" } };
+        },
+        isReplaySafe: () => false,
+      },
+    );
+    result.turnResources.prepare = async (input) => ({
+      systemPrompt: "Test",
+      tools: allTools(input).filter((tool) => tool.name !== "web_fetch"),
+    });
+    return result;
+  };
+  const first = new ConversationCore(config());
+  // The failure never reaches disk: the crash window.
+  first.assets.write = () => new Promise<never>(() => {});
+  await first.start();
+  await createConversation(first, "conv_unoffered");
+  first.submitInput({
+    conversationId: "conv_unoffered",
+    inputId: "input_unoffered",
+    text: "Fetch it",
+    source: "user",
+  });
+  await waitUntil(
+    () => first.getSnapshot("conv_unoffered").toolCalls.length === 1,
+  );
+  const [row] = first.getSnapshot("conv_unoffered").toolCalls;
+  assert.ok(toolCallSchema.safeParse(row).success);
+
+  const restarted = config();
+  const second = new ConversationCore(restarted);
+  t.after(() => second.close());
+  await second.start();
+  assert.equal(executed, false);
+  const response = restarted.storage.events
+    .since("conv_unoffered", 0)
+    .find((event) => event.type === "tool_call_response");
+  if (response?.type !== "tool_call_response") assert.fail("Missing response");
+  assert.equal(response.payload.outcome, "failed");
+  assert.equal(response.payload.supervision, null);
+  assert.match(
+    JSON.stringify(response.payload.agentProjection),
+    /web_fetch: not available in this conversation/,
+  );
 });

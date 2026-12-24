@@ -15,6 +15,11 @@ import type { ConversationEvent, ToolCall } from "@nervekit/contracts/core";
 import { BackgroundPromotion } from "./background-promotion.js";
 import type { CoreToolContext } from "./core-tool.js";
 import type { ToolCallServiceOptions } from "./tool-call-types.js";
+import {
+  isUnadvertised,
+  notOffered,
+  unadvertisedSupervision,
+} from "./unadvertised.js";
 import { ToolCallSettlement } from "./tool-call-settlement.service.js";
 import {
   ToolCallInteractions,
@@ -29,8 +34,6 @@ export const stoppedCallText =
 export class ToolCallService {
   private closed = false;
   private readonly requestCaptures = new Map<string, string>();
-  /** Model calls naming a tool their request did not offer; in memory like request captures. */
-  private readonly unadvertised = new Set<string>();
   private readonly presentedApprovals = new Map<string, ToolApprovalBinding>();
   private readonly workers = new Map<string, Promise<void>>();
   private readonly stopping = new Set<string>();
@@ -98,7 +101,11 @@ export class ToolCallService {
             toolName: block.name,
             arguments: block.arguments,
             state: "supervising",
-            supervision: null,
+            // Stored on the row: recovery must still refuse it after a restart.
+            supervision:
+              advertisedTools && !advertisedTools.has(block.name)
+                ? unadvertisedSupervision(block.name)
+                : null,
             interaction: null,
             executionClaim: null,
             updatedAt: new Date().toISOString(),
@@ -108,9 +115,6 @@ export class ToolCallService {
       if (requestCaptureId)
         for (const row of rows)
           this.requestCaptures.set(row.id, requestCaptureId);
-      if (advertisedTools)
-        for (const row of rows)
-          if (!advertisedTools.has(row.toolName)) this.unadvertised.add(row.id);
       return rows;
     });
   }
@@ -129,7 +133,6 @@ export class ToolCallService {
       for (const id of ids) {
         this.stopping.delete(id);
         this.requestCaptures.delete(id);
-        this.unadvertised.delete(id);
         this.presentedApprovals.delete(id);
       }
     }
@@ -327,7 +330,6 @@ export class ToolCallService {
           this.controllers.delete(id);
           if (this.closed || !this.options.storage.toolCalls.get(id)) {
             this.requestCaptures.delete(id);
-            this.unadvertised.delete(id);
             this.presentedApprovals.delete(id);
           }
         }),
@@ -417,9 +419,9 @@ export class ToolCallService {
         return;
       }
       // Advertising is not authorization: a model can name a tool it was not offered.
-      if (this.unadvertised.has(id)) {
+      if (isUnadvertised(call)) {
         await this.settlement.settle(call, "failed", {
-          content: `${call.toolName}: not available in this conversation`,
+          content: notOffered(call.toolName),
         });
         return;
       }
