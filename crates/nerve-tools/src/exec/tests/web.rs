@@ -1,0 +1,138 @@
+//! Parity with the TypeScript `web_fetch` (`tests/golden/web.mjs`).
+
+use std::path::PathBuf;
+
+use nerve_compat::json::canonical_by_locale;
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+use super::*;
+use crate::compat_js::CompatBundle;
+
+/// Serves the golden file's routes, and one body over the download limit.
+async fn serve(routes: Value) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let routes = routes.clone();
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                let mut chunk = [0; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let read = stream.read(&mut chunk).await.unwrap_or(0);
+                    if read == 0 {
+                        return;
+                    }
+                    request.extend_from_slice(&chunk[..read]);
+                }
+                let request = String::from_utf8_lossy(&request);
+                let target = request.split(' ').nth(1).unwrap_or("/");
+                let path = target.split('?').next().unwrap_or("/");
+                let (status, headers, body) = match path {
+                    "/huge" => (
+                        200,
+                        "content-type: text/plain\r\n".to_owned(),
+                        "x".repeat(MAX_RESPONSE_BYTES + 1),
+                    ),
+                    path => {
+                        let route = &routes[path];
+                        let headers = route[1]
+                            .as_object()
+                            .unwrap()
+                            .iter()
+                            .map(|(k, v)| format!("{k}: {}\r\n", v.as_str().unwrap()))
+                            .collect();
+                        (
+                            route[0].as_u64().unwrap(),
+                            headers,
+                            route[2].as_str().unwrap().to_owned(),
+                        )
+                    }
+                };
+                let length = if status == 204 {
+                    String::new()
+                } else {
+                    format!("content-length: {}\r\n", body.len())
+                };
+                let head =
+                    format!("HTTP/1.1 {status} X\r\n{headers}{length}connection: close\r\n\r\n");
+                let _ = stream.write_all(head.as_bytes()).await;
+                if status != 204 {
+                    let _ = stream.write_all(body.as_bytes()).await;
+                }
+            });
+        }
+    });
+    origin
+}
+
+fn context(directory: PathBuf) -> WebContext {
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+    WebContext {
+        guard: UrlGuard::default(),
+        network: NetworkSettings::default(),
+        html: HtmlHost::new(CompatBundle::load(&assets).unwrap()),
+        artifact_dir: Some(directory),
+        allow_private_network: true,
+        cancel: CancellationToken::new(),
+    }
+}
+
+/// Replaces the run's values as the generator does.
+fn normalize(value: &Value, origin: &str, directory: &str) -> Value {
+    let text = value
+        .to_string()
+        .replace(origin, "$ORIGIN")
+        .replace(directory, "$DIR");
+    let mut parts = text.split("$DIR/");
+    let mut out = parts.next().unwrap().to_owned();
+    for part in parts {
+        out.push_str("$DIR/$HASH");
+        out.push_str(&part[12..]);
+    }
+    serde_json::from_str(&out).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn web_fetch_matches_typescript() {
+    let golden: Value =
+        serde_json::from_str(include_str!("../../../tests/golden/web.json")).unwrap();
+    let origin = serve(golden["routes"].clone()).await;
+    let directory = std::env::temp_dir().join(format!("nerve-web-test-{}", std::process::id()));
+    for case in golden["cases"].as_array().unwrap() {
+        let mut context = context(directory.clone());
+        context.allow_private_network = case["guarded"] != true;
+        let mut args = case["args"].clone();
+        let url = args["url"].as_str().unwrap().replace("$ORIGIN", &origin);
+        args["url"] = if case["refused"] == true {
+            "http://127.0.0.1:1/".into()
+        } else {
+            url.into()
+        };
+        let actual = match web_fetch(&context, &args).await {
+            Ok(result) => json!({ "result": result }),
+            Err(ToolError::Failed {
+                code,
+                message,
+                details,
+                ..
+            }) => json!({ "error": { "code": code, "message": message, "details": details } }),
+            Err(error) => panic!("{error}"),
+        };
+        let actual = normalize(&actual, &origin, &directory.to_string_lossy());
+        let key = if case.get("result").is_some() {
+            "result"
+        } else {
+            "error"
+        };
+        assert_eq!(
+            canonical_by_locale(&actual[key]),
+            canonical_by_locale(&case[key]),
+            "{}",
+            case["args"]
+        );
+    }
+    std::fs::remove_dir_all(&directory).unwrap();
+}

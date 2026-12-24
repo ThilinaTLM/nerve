@@ -8,6 +8,7 @@ pub mod path;
 mod queue;
 pub mod read;
 pub mod search;
+pub mod web;
 pub mod write;
 
 use std::path::PathBuf;
