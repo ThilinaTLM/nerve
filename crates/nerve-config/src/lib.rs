@@ -7,8 +7,10 @@
 //! Locks a database job may take, and therefore never held while waiting for the database:
 //! the trust mirror ([`trust`]) and the generation counters ([`fence`]).
 
+pub mod agent;
 pub mod extensions;
 pub mod fence;
 pub mod ports;
+pub mod schema;
 
 pub use fence::{Counter, Fence};
