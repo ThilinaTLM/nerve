@@ -1,8 +1,8 @@
 name: "Release: Cut"
 run-name: ${{ inputs.dry_run && 'Release dry run' || 'Cut release' }} v${{ inputs.version }} (${{ github.ref_name }})
 
-# Bump commit, full tests and packaging, then fast-forward main, tag and create
-# a draft GitHub release holding the tested tarballs. Nothing is tagged until
+# Bump commit, full tests and packaging, then fast-forward the branch the cut was
+# started from, tag and create a draft GitHub release holding the tested tarballs. Nothing is tagged until
 # the release commit has passed everything. Release: Publish takes it from there.
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
         type: string
         required: true
       dry_run:
-        description: Test the release commit only; do not move main, tag or create a release
+        description: Test the release commit only; do not move the branch, tag or create a release
         type: boolean
         default: false
 
@@ -40,12 +40,15 @@ jobs:
       sha: ${{ steps.commit.outputs.sha }}
 
     steps:
-      # Real cuts start from main HEAD. Dry runs may start from any branch, to
-      # test a candidate or changes to this workflow.
-      - name: Require main for a real release
-        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
+      # Real cuts start from the HEAD of a release branch: main, release/0.44
+      # (fixes and rollback for the TypeScript line) or rust-migration. Dry runs
+      # may start from any branch, to test a candidate or changes to this workflow.
+      - name: Require a release branch for a real release
+        if: >-
+          ${{ !inputs.dry_run &&
+          !contains(fromJSON('["refs/heads/main", "refs/heads/release/0.44", "refs/heads/rust-migration"]'), github.ref) }}
         run: |
-          echo "Releases are cut from main; run from main or set dry_run." >&2
+          echo "Releases are cut from main, release/0.44 or rust-migration; run from one of them or set dry_run." >&2
           exit 1
 
       - name: Check out release base
@@ -89,6 +92,8 @@ jobs:
     permissions:
       contents: read
 
+  # Linux runners are named: the runner's glibc is the lowest one the shipped
+  # binaries run on, and ubuntu-latest moves.
   native-prebuilds:
     name: Native prebuild (${{ matrix.target }})
     needs: prepare
@@ -96,7 +101,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             node_arch: x64
           - os: ubuntu-24.04-arm
@@ -161,7 +166,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
@@ -405,7 +410,7 @@ jobs:
   # Every step is idempotent, so "Re-run failed jobs" can finish a partly
   # completed finalize.
   finalize:
-    name: Fast-forward main, tag and draft release
+    name: Fast-forward the branch, tag and draft release
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     needs:
@@ -442,19 +447,20 @@ jobs:
           node scripts/release/release-artifacts.ts checksums release/assets "${VERSION}"
           node scripts/release/release-artifacts.ts verify release/assets "${VERSION}"
 
-      # Fails when main moved during the run: the tag must point at the tested
-      # commit, so rerun the cut from the new main.
-      - name: Fast-forward main to the release commit
+      # Fails when the branch moved during the run: the tag must point at the
+      # tested commit, so rerun the cut from the new head.
+      - name: Fast-forward the branch to the release commit
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          current="$(gh api "repos/${GH_REPO}/git/ref/heads/main" -q .object.sha)"
+          current="$(gh api "repos/${GH_REPO}/git/ref/heads/${BRANCH}" -q .object.sha)"
           if [ "${current}" = "${SHA}" ]; then
-            echo "main already points at ${SHA}"
+            echo "${BRANCH} already points at ${SHA}"
           else
-            gh api -X PATCH "repos/${GH_REPO}/git/refs/heads/main" -f sha="${SHA}" -F force=false >/dev/null
-            echo "main fast-forwarded to ${SHA}"
+            gh api -X PATCH "repos/${GH_REPO}/git/refs/heads/${BRANCH}" -f sha="${SHA}" -F force=false >/dev/null
+            echo "${BRANCH} fast-forwarded to ${SHA}"
           fi
 
       # The v* tag ruleset admits only the nervekit-release app.
