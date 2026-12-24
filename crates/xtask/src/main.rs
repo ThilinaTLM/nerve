@@ -4,6 +4,8 @@ use std::process::ExitCode;
 
 mod check;
 mod dev;
+#[cfg(feature = "compare")]
+mod fake_provider;
 mod inventory;
 mod run;
 mod test;
@@ -12,7 +14,8 @@ const USAGE: &str = "usage: xtask <command>
   dev [--slot N] [app args]
   check [rust] [desktop] [web]
   test [--full | <package>...]
-  inventory [--reference DIR] [--out DIR]";
+  inventory [--reference DIR] [--out DIR]
+  fake-provider --script FILE [--port N]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -21,6 +24,10 @@ fn main() -> ExitCode {
         Some("check") => finish(check::run_check(&args.collect::<Vec<_>>())),
         Some("test") => finish(test::run_tests(&args.collect::<Vec<_>>())),
         Some("inventory") => inventory::run(args),
+        #[cfg(feature = "compare")]
+        Some("fake-provider") => fake_provider::run(args.collect()),
+        #[cfg(not(feature = "compare"))]
+        Some("fake-provider") => with_compare_feature(),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE
@@ -33,6 +40,34 @@ fn finish(result: Result<(), String>) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("xtask: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Runs the same command line in an `xtask` built with the `compare` feature.
+#[cfg(not(feature = "compare"))]
+fn with_compare_feature() -> ExitCode {
+    let status = std::process::Command::new(env!("CARGO"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "run",
+            "--quiet",
+            "--package",
+            "xtask",
+            "--features",
+            "compare",
+            "--",
+        ])
+        .args(std::env::args_os().skip(1))
+        .status();
+    match status {
+        Ok(status) => status
+            .code()
+            .and_then(|code| u8::try_from(code).ok())
+            .map_or(ExitCode::FAILURE, ExitCode::from),
+        Err(error) => {
+            eprintln!("xtask: cannot run cargo: {error}");
             ExitCode::FAILURE
         }
     }
