@@ -741,20 +741,18 @@ impl FilesPanel {
         let prefs = self.prefs;
         let this = cx.entity().downgrade();
         let dismiss = this.clone();
-        let switch = |id: &'static str,
-                      label: &'static str,
-                      on: bool,
-                      change: fn(&mut Preferences, bool)| {
+        let check = |id: &'static str,
+                     label: &'static str,
+                     on: bool,
+                     change: fn(&mut Preferences, bool)| {
             let this = this.clone();
-            Switch::new(id, label, on)
-                .full_width()
-                .on_toggle(move |value, _, cx| {
-                    let _ = this.update(cx, |p, cx| {
-                        let mut prefs = p.prefs;
-                        change(&mut prefs, value);
-                        p.set_preferences(prefs, cx);
-                    });
-                })
+            CheckRow::new(id, label, on).on_toggle(move |value, _, cx| {
+                let _ = this.update(cx, |p, cx| {
+                    let mut prefs = p.prefs;
+                    change(&mut prefs, value);
+                    p.set_preferences(prefs, cx);
+                });
+            })
         };
         Popover::new(
             "files-options-popover",
@@ -773,25 +771,25 @@ impl FilesPanel {
                     .w(rems(16.))
                     .p_2()
                     .gap_1()
-                    .child(switch(
+                    .child(check(
                         "hide-ignored",
                         "Hide ignored files",
                         prefs.hide_ignored,
                         |p, v| p.hide_ignored = v,
                     ))
-                    .child(switch(
+                    .child(check(
                         "show-dotfiles",
                         "Show dotfiles",
                         prefs.show_dotfiles,
                         |p, v| p.show_dotfiles = v,
                     ))
-                    .child(switch(
+                    .child(check(
                         "auto-reveal",
                         "Auto reveal active file",
                         prefs.auto_reveal,
                         |p, v| p.auto_reveal = v,
                     ))
-                    .child(switch(
+                    .child(check(
                         "compact-folders",
                         "Compact folders",
                         prefs.compact_folders,
