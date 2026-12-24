@@ -18,9 +18,13 @@ Rust client on `gpui`. Cost must follow what changed on screen, so state is spli
 - Labels of actions (buttons, menu entries) never end with an ellipsis, also when a dialog follows: "Add server". Only text about something in progress does: "Loading…".
 - A global that changes appearance calls `cx.refresh_windows()` when it changes, because cached views do not observe globals.
 
+**Designing**
+
+- Wireframes and layout options are mocks in `crates/nerve-lab/mocks/` (gitignored), not HTML or product code. Use the `gpui-mock` skill.
+
 **Browser build**
 
-- Every crate except `nerve-desktop` and `nerve-web-serve` must also build for `wasm32-unknown-unknown`. Take clocks from `web_time`, not `std::time` (std's compile there but panic). After changing Rust code, run `pnpm gpui:check-web`.
+- Every crate except `nerve-desktop`, `nerve-lab` and `nerve-web-serve` must also build for `wasm32-unknown-unknown`. Take clocks from `web_time`, not `std::time` (std's compile there but panic). After changing Rust code, run `pnpm gpui:check-web`.
 - Threads, files, processes, sockets and C libraries go in a module of their own, with a stand-in of the same API in `crates/nerve-app/src/unavailable/` and its dependency behind `cfg(not(target_family = "wasm"))`.
 - Views contain no `cfg`. A view that offers something a browser lacks asks `capabilities()` and leaves the control out.
 

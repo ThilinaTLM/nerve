@@ -17,6 +17,21 @@ pub fn word_range_at(text: &str, offset: usize) -> Range<usize> {
     offset..offset
 }
 
+/// The sentence containing `offset`, without the space after it. A sentence
+/// ends with its line at the latest.
+pub fn sentence_range_at(text: &str, offset: usize) -> Range<usize> {
+    let line = line_start(text, offset)..line_end(text, offset);
+    let mut found = line.start..line.start;
+    for (start, sentence) in text[line.clone()].split_sentence_bound_indices() {
+        let start = line.start + start;
+        if start > offset {
+            break;
+        }
+        found = start..start + sentence.trim_end().len();
+    }
+    found
+}
+
 /// Where the line containing `offset` starts.
 pub fn line_start(text: &str, offset: usize) -> usize {
     text[..offset].rfind('\n').map(|ix| ix + 1).unwrap_or(0)
@@ -29,3 +44,7 @@ pub fn line_end(text: &str, offset: usize) -> usize {
         .map(|ix| offset + ix)
         .unwrap_or(text.len())
 }
+
+#[cfg(test)]
+#[path = "tests/text_units.rs"]
+mod tests;

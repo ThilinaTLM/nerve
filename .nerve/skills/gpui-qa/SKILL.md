@@ -1,7 +1,7 @@
 ---
 name: gpui-qa
 description: >-
-  Use when you need to see or check the native GPUI client (`packages/nerve-gpui`, binary `nerve-gpui`): screenshots, clicking or typing in its UI, reading its accessibility tree, recording an interaction or animation, comparing screenshots, checking layout at desktop window sizes, or measuring performance (slow or laggy UI, frame times, needless re-renders, CPU profiles, a user's trace file). Runs the client in a private Xvfb display against a dev-slot daemon on Linux. For the Electron/web app use nerve-qa instead; for Rust logic use `cargo test`.
+  Use when you need to see or check the native GPUI client (`packages/nerve-gpui`, binary `nerve-gpui`): screenshots, clicking or typing in its UI, reading its accessibility tree, recording an interaction or animation, comparing screenshots, checking layout at desktop window sizes, or measuring performance (slow or laggy UI, frame times, needless re-renders, CPU profiles, a user's trace file). Runs the client in a private Xvfb display against a dev-slot daemon on Linux. To design something new use gpui-mock; for the Electron/web app use nerve-qa; for Rust logic use `cargo test`.
 ---
 
 # GPUI QA
@@ -31,6 +31,7 @@ The tree comes from GPUI's AccessKit output: only elements with an `.id(..)` **a
    - `--theme NAME` (`nerve-dark` default, `nerve-light`, `melange-dark`, `melange-light`, `graphite`, `indigo`), `--light` for `nerve-light`, `--scale 2` for HiDPI.
    - `--no-a11y` runs as most users do, with views cached (`nerve_ui::components::cached_view`). It has no tree, only `X,Y` targets and `shot`. After changing a cached view, compare its `shot` with one from a normal session: layout or stale-content bugs in cached views show only here.
    - Parallel sessions: `--session NAME` before the command on every call (`$D --session wide tree`).
+   - Mock lab: `$D start --lab MOCK [--option ID|all] [--state ID] [--lab-size panel|narrow|phone|laptop|desktop] [--alone]` instead of `--slot`. It builds and runs a mock from `crates/nerve-lab/mocks/` and needs neither step 1 nor step 2. Making mocks: the `gpui-mock` skill.
 5. **Observe:** `$D tree -i` lists interactive elements as `e12 button 'Send' [x, y, w, h] [states]`. Drop `-i` to see containers too, such as the `log 'Transcript'`. Each session has a fresh HOME, so the dock layout (`~/.config/nerve-gpui/layout.json`) starts at the defaults.
 6. **Act** on a ref from the last `tree`/`find`, a selector, or `X,Y`. Every action waits for the UI to settle before it returns.
 7. **Verify** with a fresh `tree`, `find`, `wait`, `shot` or `diff`. Look at screenshots yourself with your image reader. A command that exited 0 only means the input was sent.
