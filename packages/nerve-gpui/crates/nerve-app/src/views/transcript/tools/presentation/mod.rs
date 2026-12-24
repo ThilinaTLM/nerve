@@ -292,7 +292,9 @@ fn draft_meta(name: &str, source: &ArgSource, secondary: &[Chip]) -> Vec<Chip> {
         .collect()
 }
 
-fn arg_section(body: &ArgBody) -> Option<Section> {
+/// The section of a call's arguments. Code stays plain while it is `drafting`:
+/// every chunk would be parsed anew, and the colours would flicker.
+fn arg_section(body: &ArgBody, drafting: bool) -> Option<Section> {
     match body {
         ArgBody::None => None,
         ArgBody::Code {
@@ -303,7 +305,7 @@ fn arg_section(body: &ArgBody) -> Option<Section> {
         } => Some(Section::Code {
             label: *label,
             text: text.clone(),
-            language: language.highlight_name(),
+            language: language.highlight_name().filter(|_| !drafting),
             tail: *tail,
         }),
         ArgBody::DiffSections { sections, tail } => Some(Section::Diffs {
@@ -619,7 +621,7 @@ pub fn present(row: &ToolRow, ctx: &PresentCtx) -> ToolPresentation {
 
     let mut body = Vec::new();
     if sections.argument_visible
-        && let Some(section) = arg_section(&arguments.body)
+        && let Some(section) = arg_section(&arguments.body, drafting)
     {
         body.push(section);
     }

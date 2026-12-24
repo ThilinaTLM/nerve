@@ -134,7 +134,8 @@ impl OutputBlock {
         self
     }
 
-    /// The text is still growing: appended text fades in.
+    /// The text is still growing: appended text fades in, and code stays plain
+    /// until it is complete (each chunk would be parsed anew and flicker).
     pub fn live(mut self, live: bool) -> Self {
         self.live = live;
         self
@@ -178,6 +179,7 @@ impl RenderOnce for OutputBlock {
             OutputKind::Code(language) => {
                 let spans = language
                     .as_ref()
+                    .filter(|_| !self.live)
                     .and_then(|lang| highlight::highlighted(&visible, lang, cx));
                 let runs = match spans {
                     Some(spans) => code_runs(&visible, &spans, cx),
