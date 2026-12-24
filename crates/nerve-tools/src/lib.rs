@@ -6,5 +6,6 @@ mod error;
 pub mod exec;
 pub mod output;
 pub mod policy;
+pub mod projection;
 
 pub use error::ToolError;
