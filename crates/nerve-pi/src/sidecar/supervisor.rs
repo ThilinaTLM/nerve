@@ -15,6 +15,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
+use tokio::task::{JoinHandle, JoinSet};
 use tokio_util::sync::CancellationToken;
 
 const MERGE_ABOVE: usize = 64;
@@ -409,6 +410,8 @@ impl Sidecar {
 struct Process {
     child: Child,
     connection: Arc<Connection>,
+    /// Ends once the output is read and every handler it started is done.
+    reader: JoinHandle<()>,
 }
 
 fn spawn(config: &SidecarConfig, host: &Arc<dyn SidecarHost>) -> std::io::Result<Process> {
@@ -440,8 +443,9 @@ fn spawn(config: &SidecarConfig, host: &Arc<dyn SidecarHost>) -> std::io::Result
     });
     let reader = connection.clone();
     let host = host.clone();
-    tokio::spawn(async move {
+    let reading = tokio::spawn(async move {
         let mut running: HashMap<u64, CancellationToken> = HashMap::new();
+        let mut handlers = JoinSet::new();
         let (done, mut finished) = mpsc::unbounded_channel::<u64>();
         loop {
             // The reader never waits for a consumer or a handler.
@@ -451,7 +455,8 @@ fn spawn(config: &SidecarConfig, host: &Arc<dyn SidecarHost>) -> std::io::Result
             }
             match frame {
                 Ok(Some((frame, _))) => {
-                    dispatch(&reader, &host, frame, &mut running, &done);
+                    dispatch(&reader, &host, frame, &mut running, &done, &mut handlers);
+                    while handlers.try_join_next().is_some() {}
                 }
                 Ok(None) => break,
                 Err(error) => {
@@ -464,6 +469,7 @@ fn spawn(config: &SidecarConfig, host: &Arc<dyn SidecarHost>) -> std::io::Result
             token.cancel();
         }
         reader.close();
+        while handlers.join_next().await.is_some() {}
     });
     tokio::spawn(async move {
         let mut lines = BufReader::new(stderr).lines();
@@ -471,7 +477,11 @@ fn spawn(config: &SidecarConfig, host: &Arc<dyn SidecarHost>) -> std::io::Result
             tracing::warn!(component = "pi-sidecar", "{line}");
         }
     });
-    Ok(Process { child, connection })
+    Ok(Process {
+        child,
+        connection,
+        reader: reading,
+    })
 }
 
 fn dispatch(
@@ -480,6 +490,7 @@ fn dispatch(
     mut frame: Value,
     running: &mut HashMap<u64, CancellationToken>,
     done: &mpsc::UnboundedSender<u64>,
+    handlers: &mut JoinSet<()>,
 ) {
     let Some(id) = frame["id"].as_u64() else {
         return;
@@ -527,7 +538,7 @@ fn dispatch(
             let connection = connection.clone();
             let host = host.clone();
             let done = done.clone();
-            tokio::spawn(async move {
+            handlers.spawn(async move {
                 let response = match host.request(method, params, token).await {
                     Ok(value) => json!({ "k": "res", "id": id, "ok": value }),
                     Err(error) => json!({ "k": "res", "id": id, "err": error }),
@@ -648,6 +659,8 @@ async fn supervise(config: SidecarConfig, host: Arc<dyn SidecarHost>, shared: Ar
                 };
                 let _ = process.child.kill().await;
                 process.connection.close();
+                // No handler may take a lease after `exited` released them all.
+                let _ = (&mut process.reader).await;
                 host.exited();
                 outcome
             }
