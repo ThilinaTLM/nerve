@@ -403,12 +403,13 @@ Taken while implementing; they stand unless changed here.
 - **Git reads** (`nerve_git::git::read`) replaced the addon's operation handles with a permit held by the blocking read.
 - **Isolated reader:** the server's hidden subcommand calls `git::read::run_reader_child(input)` with the input as one argument; `IsolatedReader::new(ReaderLaunch)` is given that command. Tests use the `reader_child` example. Failure frames carry the category only.
 - **`GitRemotes`:** `nerve_git::cli::remote_urls(directory)` reads them; `nerve-workspace` implements the core trait, because it takes a project ID.
+- **Read admission:** `run_scheduled` takes a closure that returns a future, not an async closure: with an async closure the reads could not be spawned.
 - **Trash** keeps the OS commands. **Detached launch** takes the `Command` prepared by area 07's executable resolution.
 - **Locked crate versions** are kept.
 
 ## Status
 
-- Done: N0, S1, S2, S4, S5, S6, S7, and `desktop/{trash,launch}` of W7 and W9.
-- Open: W1–W6, W8, W10 and the rest of W7 and W9. They wait for the `nerve-contracts` domain types to be committed (W8 only needs S1).
+- Done: N0, S1, S2, S4, S5, S6, S7, `desktop/{trash,launch}` of W7 and W9, and the read backend of W1 (`git::read`: backend, batcher, observation).
+- Open: the rest of W1 (project read cache, git service, stash, branches, worktrees and other mutations) and W2–W10. Nothing blocks them.
 - The TypeScript native addon can no longer be built from this branch. `packages/native` scripts, `scripts/impact`, their tests and `.github/workflows/ci.yml` still name `crates/nerve-native`.
 - Built and tested on Linux only; not compared with the reference.
