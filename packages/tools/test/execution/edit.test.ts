@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { ToolExecutionError } from "../../src/execution/errors/tool-error.js";
@@ -21,6 +21,59 @@ async function rejectsWithCode(
 }
 
 describe("edit executor", () => {
+  it("refuses a file that is not valid UTF-8 and leaves it untouched", async () => {
+    const project = await createTempProject();
+    // Latin-1 "é" far from the edited text.
+    const bytes = Buffer.concat([
+      Buffer.from("alpha\n"),
+      Buffer.alloc(10_000, "x"),
+      Buffer.from([0x0a, 0x63, 0x61, 0x66, 0xe9, 0x0a]),
+    ]);
+    const file = join(project.root, "latin1.txt");
+    await writeFile(file, bytes);
+    const error = await rejectsWithCode(
+      executeEdit(
+        { path: "latin1.txt", edits: [{ oldText: "alpha", newText: "beta" }] },
+        { cwd: project.root },
+      ),
+      "EDIT_BINARY_FILE",
+    );
+    assert.equal(
+      error.message,
+      "latin1.txt is not valid UTF-8; editing it would corrupt it.",
+    );
+    assert.equal(error.retryable, false);
+    assert.deepEqual(error.details.operations, [
+      {
+        index: 0,
+        type: "replace_text",
+        source: "edits",
+        sourceIndex: 0,
+        status: "not_applied",
+      },
+    ]);
+    assert.deepEqual(await readFile(file), bytes);
+  });
+  it("keeps multi-byte text, the BOM and CRLF, and reports NUL bytes as binary", async () => {
+    const project = await createTempProject();
+    const file = join(project.root, "utf8.txt");
+    await writeFile(file, "\uFEFFcafé 😀\r\nalpha\r\n");
+    await executeEdit(
+      { path: "utf8.txt", edits: [{ oldText: "alpha", newText: "βήτα" }] },
+      { cwd: project.root },
+    );
+    assert.equal(await readFile(file, "utf8"), "\uFEFFcafé 😀\r\nβήτα\r\n");
+
+    await writeFile(join(project.root, "nul.bin"), Buffer.from([0x00, 0xe9]));
+    const error = await rejectsWithCode(
+      executeEdit(
+        { path: "nul.bin", edits: [{ oldText: "a", newText: "b" }] },
+        { cwd: project.root },
+      ),
+      "EDIT_BINARY_FILE",
+    );
+    assert.equal(error.message, "nul.bin appears to be a binary file.");
+  });
   it("reports atomic failures without claiming earlier edits were applied", async () => {
     const project = await createTempProject();
     await project.write("atomic.txt", "alpha beta");
