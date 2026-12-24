@@ -2018,6 +2018,12 @@ impl Hub {
         let Some(conversation_id) = self.viewed_conversation(cx).map(str::to_string) else {
             return;
         };
+        self.stop_conversation(conversation_id, cx);
+    }
+
+    /// Stops a conversation's run and its background work: the one on screen,
+    /// or a sub-agent.
+    pub fn stop_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         let client = self.client.clone();
         // The activity row says "Stopping…" until the status leaves running.
         self.change_conversation(&conversation_id, cx, |c| assign(&mut c.stopping, true));

@@ -74,9 +74,11 @@ that no longer matches what you see.
   holding `{}` as `daemon.json` (as the fixture). Buttons at the top switch
   states (`button=Many` wraps the chips, `button=Sub-agent`,
   `button=Latest only`); `button=Toggle running` / `Toggle stopping` show
-  the composer's Stop growing into the send cluster. Island triggers are
-  `button:Agents:` / `button:Commands:`. Clicks only log, so nothing runs.
-  (confirmed 2026-12-19)
+  the composer's Stop growing into the send cluster. The island's tabs are
+  `button:Agents:` / `button:Commands:`, its rows `list item`s with a
+  `button:Stop <name>`. Clicks only log, so nothing runs. Running rows pulse,
+  so `shot` waits out its settle timeout: use `record` for states that last
+  seconds, such as the armed Stop. (confirmed 2026-12-24)
 - **Prompt suggestions depend on the project's git state:** the nerve
   project shows "Commit N changes" / "Create a PR"; a clean project shows
   none. (confirmed 2026-12-17)

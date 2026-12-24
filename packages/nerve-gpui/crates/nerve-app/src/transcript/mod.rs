@@ -21,7 +21,7 @@ use nerve_client::contracts::{
     ToolCall, ToolCallInteraction, ToolCallState,
 };
 
-pub use messages::RunContext;
+pub use messages::{RunContext, parse_ms};
 use rows::ToolSupervision;
 pub use rows::{LiveOutput, Row, RowChange, RowKey, ToolKey, ToolStatus};
 

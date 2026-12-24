@@ -21,15 +21,16 @@ use web_time::{Instant, SystemTime, UNIX_EPOCH};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Hsla, InteractiveElement, IntoElement,
     ParentElement, PathBuilder, Pixels, Point, Render, SharedString, StatefulInteractiveElement,
-    StyleRefinement, Styled, Task, TimedTransformation, Transformation, Window, canvas, div, point,
-    prelude::FluentBuilder, px, rems, size, svg,
+    StyleRefinement, Styled, Task, TextRun, TimedTransformation, Transformation, Window, canvas,
+    div, font, point, prelude::FluentBuilder, px, rems, size, svg,
 };
 use nerve_ui::motion::{ACTIVITY_REVEAL, Crossfade, EASE_OUT, SHIMMER_PERIOD, Tween};
 use nerve_ui::prelude::*;
-use nerve_ui::style::radius;
+use nerve_ui::style::{FONT_MONO, FONT_SANS};
 
 use super::messages::{MessageIntent, send};
 use super::rows::Settled;
+use crate::background_work::{model_label, running_time, tip};
 use crate::transcript::activity::{
     ActivityTone, PendingKind, PendingWork, RunActivityKind, RunActivityView, TICK_MS,
 };
@@ -45,8 +46,6 @@ const REVEAL_RISE: f32 = 4.;
 const TICK: Duration = Duration::from_millis(TICK_MS as u64);
 /// One comet turn at rate 1.
 const COMET_PERIOD_MS: f32 = 1300.;
-/// Chips beyond this collapse into a `+N` chip.
-const MAX_CHIPS: usize = 4;
 /// The spinner and status glyph (`size-3.5`).
 const GLYPH: gpui::Rems = rems(0.875);
 
@@ -88,6 +87,8 @@ pub struct ActivityRow {
     view: RunActivityView,
     shown: Shown,
     ticker: Option<Task<()>>,
+    /// The row's width at the last layout: the chips that fit depend on it.
+    width: Option<Pixels>,
 }
 
 impl ActivityRow {
@@ -97,6 +98,7 @@ impl ActivityRow {
             shown: shown(&view, now_ms()),
             view: view.clone(),
             ticker: None,
+            width: None,
         };
         row.sync_ticker(cx);
         row
@@ -231,7 +233,7 @@ pub fn render(
 }
 
 impl Render for ActivityRow {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
         let view = &self.view;
         if !view.mounted {
@@ -274,6 +276,7 @@ impl Render for ActivityRow {
             .id(gpui::ElementId::Name(self.id.clone()))
             .role(gpui::Role::Status)
             .aria_label(status_name(view))
+            .relative()
             .w_full()
             .h(ROW_HEIGHT)
             .gap_2()
@@ -282,7 +285,22 @@ impl Render for ActivityRow {
             .child(glyph(view, self.shown.countdown, reduce, cx))
             .children(label_el)
             .when(view.kind == RunActivityKind::Waiting, |el| {
-                el.child(pending_chips(&self.id, &view.pending, cx))
+                el.child(width_probe({
+                    let row = cx.weak_entity();
+                    move |width, _, cx| {
+                        let _ = row.update(cx, |row, cx| {
+                            if row.width.replace(width) != Some(width) {
+                                cx.notify();
+                            }
+                        });
+                    }
+                }))
+                .child(pending_chips(
+                    &self.id,
+                    &view.pending,
+                    self.width,
+                    window,
+                ))
             })
             .children(
                 self.shown
@@ -521,8 +539,6 @@ fn stroke(points: &[Point<Pixels>], width: Pixels, color: Hsla, window: &mut Win
     }
 }
 
-/// The work the conversation still waits for: sub-agents (open them) and
-/// background commands, at most four and then `+N`.
 /// The row's accessible name: the label, with what it waits for.
 fn status_name(view: &RunActivityView) -> String {
     let label = view.label.clone().unwrap_or_else(|| "Agent working".into());
@@ -533,65 +549,162 @@ fn status_name(view: &RunActivityView) -> String {
     format!("{label} {}", work.join(", "))
 }
 
-fn pending_chips(id: &SharedString, pending: &[PendingWork], cx: &App) -> AnyElement {
-    let c = &cx.theme().colors;
-    let overflow = pending.len().saturating_sub(MAX_CHIPS);
-    let chip = |ix: usize, item: &PendingWork| {
-        let agent = item.kind == PendingKind::Agent;
-        let target = item.id.clone();
-        div()
-            .id(gpui::ElementId::Name(format!("{id}:pending:{ix}").into()))
-            .h_flex()
-            .flex_none()
-            .max_w(rems(12.))
-            .gap_1()
-            .px_1p5()
-            .h(ControlSize::Compact.height())
-            .rounded(radius::MD)
-            .bg(c.element.background)
-            .text_role(TextRole::Caption)
-            .text_color(c.text.default)
-            .tooltip(Tooltip::text(if agent {
-                format!("Open {}", item.label)
-            } else {
-                format!("Background command: {}", item.label)
-            }))
-            .when(agent, |el| {
-                el.cursor_pointer()
-                    .hover(|s| s.bg(c.element.hover))
-                    .on_click(move |_, window, cx| {
-                        send(MessageIntent::OpenConversation(target.clone()), window, cx)
-                    })
-                    .child(StatusDot::new(Tone::Info))
+/// The most a chip takes, and what it has around its name: padding, border,
+/// glyph and gap.
+const CHIP_MAX: f32 = 12.;
+const CHIP_CHROME: f32 = 2.25;
+/// The gap between chips.
+const CHIP_GAP: f32 = 0.25;
+/// What the row shows beside the chips: the spinner, "Waiting for" and the
+/// timer, with their gaps.
+const BESIDE_CHIPS: f32 = 10.;
+/// Room for "+N".
+const MORE: f32 = 2.5;
+
+/// How many of `widths`, with a gap after each, fit in `room`. When not all
+/// do, `more` is kept free. At least one chip shows, truncated if need be.
+fn fitting(widths: &[Pixels], gap: Pixels, room: Pixels, more: Pixels) -> usize {
+    let count = |room: Pixels| {
+        let mut used = px(0.);
+        widths
+            .iter()
+            .take_while(|width| {
+                used += **width + gap;
+                used <= room
             })
-            .when(!agent, |el| {
-                el.child(Icon::new(IconName::Terminal).size(IconSize::XSmall))
-            })
-            .child(
-                div()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .when(!agent, |el| el.font_mono())
-                    .child(item.label.clone()),
-            )
+            .count()
     };
+    match count(room) {
+        all if all == widths.len() => all,
+        _ => count(room - more).max(1),
+    }
+}
+
+fn chip_role(item: &PendingWork) -> (TextRole, &'static str) {
+    match item.kind {
+        PendingKind::Agent => (TextRole::Caption, FONT_SANS),
+        PendingKind::Command => (TextRole::Code, FONT_MONO),
+    }
+}
+
+fn chip_width(item: &PendingWork, window: &Window) -> Pixels {
+    let rem = window.rem_size();
+    let (role, family) = chip_role(item);
+    let run = TextRun {
+        len: item.label.len(),
+        font: font(family),
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let label: SharedString = item.label.clone().into();
+    let text = window
+        .text_system()
+        .shape_line(label, role.size().to_pixels(rem), &[run], None)
+        .width;
+    (text + rems(CHIP_CHROME).to_pixels(rem)).min(rems(CHIP_MAX).to_pixels(rem))
+}
+
+/// The work the conversation still waits for: as many chips as the row has
+/// room for, then `+N`. A chip opens its sub-agent, or its command's output.
+fn pending_chips(
+    id: &SharedString,
+    pending: &[PendingWork],
+    row: Option<Pixels>,
+    window: &Window,
+) -> AnyElement {
+    let rem = window.rem_size();
+    let length = |rems: f32| gpui::rems(rems).to_pixels(rem);
+    let fit = row.map_or(1, |row| {
+        let widths: Vec<_> = pending.iter().map(|p| chip_width(p, window)).collect();
+        fitting(
+            &widths,
+            length(CHIP_GAP),
+            row - length(BESIDE_CHIPS),
+            length(MORE),
+        )
+    });
+    let rest = &pending[fit.min(pending.len())..];
     h_flex()
         .min_w_0()
-        .gap_1()
-        .overflow_hidden()
+        .gap(rems(CHIP_GAP))
         .children(
             pending
                 .iter()
-                .take(MAX_CHIPS)
+                .take(fit)
                 .enumerate()
-                .map(|(ix, item)| chip(ix, item)),
+                .map(|(ix, item)| pending_chip(id, ix, item)),
         )
-        .when(overflow > 0, |el| {
-            el.child(Badge::new(format!("+{overflow}")))
+        .when(!rest.is_empty(), |el| {
+            let names: Vec<_> = rest.iter().map(|item| item.label.as_str()).collect();
+            el.child(
+                div()
+                    .id(gpui::ElementId::Name(format!("{id}:more").into()))
+                    .flex_none()
+                    .tooltip(Tooltip::text(format!(
+                        "{} more\n{}",
+                        rest.len(),
+                        names.join("\n")
+                    )))
+                    .child(Badge::new(format!("+{}", rest.len()))),
+            )
         })
         .into_any_element()
+}
+
+fn pending_chip(id: &SharedString, ix: usize, item: &PendingWork) -> impl IntoElement + use<> {
+    let agent = item.kind == PendingKind::Agent;
+    let target = item.id.clone();
+    let tooltip = {
+        let item = item.clone();
+        move |cx: &App| {
+            let model = model_label(item.model.as_ref(), cx);
+            tip(&item.title, model, running_time(item.since_ms))
+        }
+    };
+    div()
+        .id(gpui::ElementId::Name(
+            format!("{id}:pending-tip:{ix}").into(),
+        ))
+        .flex_initial()
+        .min_w_0()
+        .max_w(rems(CHIP_MAX))
+        .tooltip(Tooltip::live(tooltip))
+        .child(
+            ButtonLike::new(
+                gpui::ElementId::Name(format!("{id}:pending:{ix}").into()),
+                format!("Open {}", item.label),
+            )
+            .style(ButtonStyle::Filled)
+            .size(ControlSize::Compact)
+            .full_width()
+            .on_click(move |_, window, cx| {
+                let target = target.clone();
+                let intent = if agent {
+                    MessageIntent::OpenConversation(target)
+                } else {
+                    MessageIntent::OpenTask(target)
+                };
+                send(intent, window, cx)
+            })
+            .child(if agent {
+                StatusDot::new(Tone::Info).pulse(true).into_any_element()
+            } else {
+                Icon::new(IconName::Terminal)
+                    .size(IconSize::XSmall)
+                    .color(Tone::Info)
+                    .pulse(true)
+                    .into_any_element()
+            })
+            .child(
+                div().min_w_0().child(
+                    Label::new(item.label.clone())
+                        .role(chip_role(item).0)
+                        .truncate(),
+                ),
+            ),
+        )
 }
 
 #[cfg(test)]

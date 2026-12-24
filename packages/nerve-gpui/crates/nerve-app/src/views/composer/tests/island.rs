@@ -5,16 +5,15 @@ use super::*;
 #[test]
 fn fold_hides_only_a_settled_tail_of_more_than_one() {
     let items: Vec<bool> = (0..7).map(|_| false).collect();
-    // Seven rows: six visible plus one is never folded alone.
-    assert_eq!(fold(&items, |p| *p).1.len(), 0);
-    let items: Vec<bool> = (0..9).map(|_| false).collect();
+    // One row over the budget is never folded alone.
+    assert_eq!(fold(&items[..4], |p| *p).1.len(), 0);
     let (rows, folded) = fold(&items, |p| *p);
-    assert_eq!((rows.len(), folded.len()), (6, 3));
-    // A pinned (live) row past the budget stays visible.
-    let mut items: Vec<bool> = (0..12).map(|_| false).collect();
+    assert_eq!((rows.len(), folded.len()), (3, 4));
+    // Pinned (live) rows stay, and the budget counts from the last one.
+    let mut items: Vec<bool> = (0..15).map(|_| false).collect();
     items[8] = true;
     let (rows, folded) = fold(&items, |p| *p);
-    assert_eq!((rows.len(), folded.len()), (9, 3));
+    assert_eq!((rows.len(), folded.len()), (12, 3));
 }
 
 fn bash(id: &str, status: AsyncBashStatus, started: &str, finished: Option<&str>) -> AsyncBash {

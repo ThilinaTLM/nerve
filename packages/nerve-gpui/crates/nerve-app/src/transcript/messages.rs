@@ -13,6 +13,8 @@ use nerve_client::contracts::{
 };
 use serde_json::Value;
 
+use crate::background_work::{AgentModel, agent_since, command_summary};
+
 use super::Transcript;
 use super::activity::{
     ActiveRun, ActiveRunStatus, ActivitySource, ActivityTracker, CompactionActivity, PendingKind,
@@ -56,9 +58,6 @@ impl RunContext {
     }
 }
 
-/// Longest background command text kept in a chip (`COMMAND_LABEL_CHARS`).
-const COMMAND_LABEL_CHARS: usize = 48;
-
 /// Sub-agents and background commands the conversation still waits for
 /// (`pendingWork` in `agent-team.ts`).
 pub fn pending_work(
@@ -73,13 +72,19 @@ pub fn pending_work(
                 ConversationSummaryStatus::Running | ConversationSummaryStatus::Waiting
             ) || child.pending_work
         })
-        .map(|child| PendingWork {
-            kind: PendingKind::Agent,
-            id: child.id.clone(),
-            label: match child.title.trim() {
-                "" => "Sub-agent".to_string(),
-                title => title.to_string(),
-            },
+        .map(|child| {
+            let name = match child.title.trim() {
+                "" => "Sub-agent",
+                title => title,
+            };
+            PendingWork {
+                kind: PendingKind::Agent,
+                id: child.id.clone(),
+                label: name.to_string(),
+                title: name.to_string(),
+                model: AgentModel::of(child),
+                since_ms: parse_ms(agent_since(child)),
+            }
         });
     let commands = async_bash
         .iter()
@@ -87,19 +92,12 @@ pub fn pending_work(
         .map(|task| PendingWork {
             kind: PendingKind::Command,
             id: task.id.clone(),
-            label: command_label(&task.command),
+            label: command_summary(&task.command),
+            title: task.command.trim().to_string(),
+            model: None,
+            since_ms: parse_ms(&task.started_at),
         });
     agents.chain(commands).collect()
-}
-
-fn command_label(command: &str) -> String {
-    let line = command.trim().split('\n').next().unwrap_or_default();
-    if line.chars().count() > COMMAND_LABEL_CHARS {
-        let cut: String = line.chars().take(COMMAND_LABEL_CHARS - 1).collect();
-        format!("{cut}…")
-    } else {
-        line.to_string()
-    }
 }
 
 /// Milliseconds since the epoch of an RFC 3339 time.

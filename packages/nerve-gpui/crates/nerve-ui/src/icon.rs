@@ -1,8 +1,12 @@
 //! Lucide icons (ISC), rendered as monochrome masks in the text colour.
 
-use gpui::{App, IntoElement, RenderOnce, Styled, Window, svg};
+use gpui::{
+    App, Easing, IntoElement, RenderOnce, Styled, TimedTransformation, Transformation, Window,
+    prelude::FluentBuilder, svg,
+};
 
 use crate::label::TextColor;
+use crate::motion::PULSE_PERIOD;
 use crate::style::IconSize;
 
 /// Declares `IconName` and embeds each icon's SVG from `assets/icons`, so
@@ -293,6 +297,7 @@ pub struct Icon {
     name: IconName,
     size: IconSize,
     color: TextColor,
+    pulse: bool,
 }
 
 impl Icon {
@@ -301,6 +306,7 @@ impl Icon {
             name,
             size: IconSize::default(),
             color: TextColor::Muted,
+            pulse: false,
         }
     }
 
@@ -314,6 +320,13 @@ impl Icon {
         self.color = color.into();
         self
     }
+
+    /// Fades in and out for work in progress, as a pulsing `StatusDot`:
+    /// nothing re-renders per frame, and it is still under reduced motion.
+    pub fn pulse(mut self, pulse: bool) -> Self {
+        self.pulse = pulse;
+        self
+    }
 }
 
 impl RenderOnce for Icon {
@@ -323,6 +336,14 @@ impl RenderOnce for Icon {
             .flex_none()
             .size(self.size.rems())
             .text_color(self.color.hsla(cx))
+            .when(self.pulse && !cx.reduce_motion(), |el| {
+                el.with_timed_transformation(
+                    TimedTransformation::new(PULSE_PERIOD)
+                        .to(Transformation::alpha(0.4))
+                        .with_easing(Easing::EaseInOut)
+                        .alternate(),
+                )
+            })
     }
 }
 

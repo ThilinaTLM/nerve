@@ -26,11 +26,17 @@ fn pending() -> Vec<PendingWork> {
             kind: PendingKind::Agent,
             id: "c1".into(),
             label: "auth-research".into(),
+            title: "auth-research".into(),
+            model: None,
+            since_ms: None,
         },
         PendingWork {
             kind: PendingKind::Command,
             id: "b1".into(),
             label: "pnpm test".into(),
+            title: "pnpm test".into(),
+            model: None,
+            since_ms: None,
         },
     ]
 }

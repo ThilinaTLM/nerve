@@ -15,9 +15,10 @@ pub fn status_glyph(status: AsyncBashStatus) -> AnyElement {
             .into_any_element()
     };
     match status {
-        AsyncBashStatus::Running => Spinner::new()
+        AsyncBashStatus::Running => Icon::new(IconName::Terminal)
             .size(IconSize::XSmall)
             .color(Tone::Info)
+            .pulse(true)
             .into_any_element(),
         AsyncBashStatus::Completed => icon(IconName::CircleCheck, Tone::Success.into()),
         AsyncBashStatus::Failed => icon(IconName::CircleX, Tone::Destructive.into()),

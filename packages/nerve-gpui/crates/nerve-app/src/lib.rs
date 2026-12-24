@@ -14,6 +14,7 @@ mod attention;
 mod audio;
 mod backend;
 mod background_commands;
+mod background_work;
 mod capabilities;
 mod code_syntax;
 mod command_output;

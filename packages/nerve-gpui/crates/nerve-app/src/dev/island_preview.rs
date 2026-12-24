@@ -14,14 +14,14 @@ use gpui::{
     Styled, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, rems, size,
 };
 use gpui_platform::application;
-use nerve_client::contracts::AsyncBashStatus;
 use nerve_ui::prelude::*;
 use nerve_ui::style::CONTENT_INSET;
 use nerve_ui::{Assets, Theme, ThemeId};
 
+use crate::relative_time::now_ms;
 use crate::views::composer::{
-    AgentEntry, AgentState, CommandEntry, HeaderActions, HeaderLayout, HeaderModel, Section,
-    SuggestionEntry, render_header, stop_button,
+    HeaderActions, HeaderLayout, HeaderModel, Section, SuggestionEntry, WorkEntry, WorkState,
+    render_header, stop_button,
 };
 use crate::views::transcript::LatestLink;
 
@@ -158,77 +158,41 @@ impl Preview {
             suggestion("Write tests", IconName::Lightbulb),
             suggestion("Explain the diff", IconName::Lightbulb),
         ];
-        let agent = |id: &str, name: &str, profile: Option<&str>, state: AgentState| AgentEntry {
-            id: id.into(),
-            name: name.to_string().into(),
-            profile: profile.map(|p| p.to_string().into()),
-            state,
-            viewed: false,
-        };
-        let command =
-            |id: &str, cmd: &str, status: AsyncBashStatus, exit: Option<i64>| CommandEntry {
+        let entry = |id: &str, name: &str, model: Option<&str>, state: WorkState, ago: i64| {
+            let since_ms = now_ms() - ago * 1000;
+            WorkEntry {
                 id: id.into(),
-                command: cmd.to_string().into(),
-                status,
-                exit_code: exit,
-            };
+                name: name.to_string().into(),
+                title: name.to_string().into(),
+                model: model.map(|model| model.to_string().into()),
+                ended_at: chrono::DateTime::from_timestamp_millis(since_ms)
+                    .map(|time| time.to_rfc3339()),
+                state,
+                since_ms: Some(since_ms),
+                viewed: false,
+            }
+        };
+        let (opus, luna) = (Some("Opus 5.6 med"), Some("GPT-6 Luna low"));
         let agents = vec![
-            agent(
-                "a1",
-                "Review the auth module",
-                Some("reviewer"),
-                AgentState::Working,
-            ),
-            agent("a2", "Write migration tests", None, AgentState::Working),
-            agent(
-                "a3",
-                "Explore the repository layout",
-                Some("explorer"),
-                AgentState::Idle,
-            ),
+            entry("a1", "auth-review", opus, WorkState::Running, 316),
+            entry("a2", "migration-tests", luna, WorkState::Waiting, 48),
+            entry("a3", "explore-layout", luna, WorkState::Done, 700),
         ];
+        let failed = WorkState::Failed("Exit 1".into());
         let commands = vec![
-            command(
-                "c1",
-                "pnpm test --filter api",
-                AsyncBashStatus::Completed,
-                Some(0),
-            ),
-            command(
-                "c2",
-                "cargo clippy --all-targets -- -D warnings",
-                AsyncBashStatus::Completed,
-                Some(1),
-            ),
-            command(
-                "c3",
-                "git fetch origin && git status",
-                AsyncBashStatus::Completed,
-                Some(0),
-            ),
+            entry("c2", "cargo clippy --all-targets", None, failed, 240),
+            entry("c1", "pnpm test --filter api", None, WorkState::Done, 500),
+            entry("c3", "git fetch origin", None, WorkState::Stopped, 900),
         ];
         let mut many_agents = agents.clone();
-        many_agents.insert(
-            0,
-            agent(
-                "a0",
-                "Answer the API design question",
-                None,
-                AgentState::NeedsYou,
-            ),
-        );
         for i in 4..11 {
-            many_agents.push(agent(
-                &format!("a{i}"),
-                &format!("Earlier research task {i}"),
-                Some("explorer"),
-                AgentState::Idle,
-            ));
+            let (id, name) = (format!("a{i}"), format!("earlier-research-{i}"));
+            many_agents.push(entry(&id, &name, luna, WorkState::Done, 1000 * i));
         }
         let mut many_commands = commands.clone();
         many_commands.insert(
             0,
-            command("c0", "pnpm dev --slot 4", AsyncBashStatus::Running, None),
+            entry("c0", "pnpm dev --slot 4", None, WorkState::Running, 4000),
         );
         let (suggestions, agents, commands, lead) = match self.state {
             State::Empty | State::Latest => (vec![], vec![], vec![], None),
@@ -292,7 +256,8 @@ impl Preview {
             toggle_folded: plain(|this, _| this.show_folded = !this.show_folded),
             open_agent: log("open"),
             open_command: log("open command"),
-            stop_command: log("stop"),
+            stop_command: log("stop command"),
+            stop_agent: log("stop"),
             send: log("send"),
             draft: log("draft"),
             latest_exited: plain(|this, _| this.latest_mounted = false),

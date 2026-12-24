@@ -3,6 +3,7 @@
 //! prompts are transcript rows with their own actions, as on the web.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement,
@@ -12,7 +13,7 @@ use nerve_ui::motion::{CUBIC_OUT, TOOLBAR_REVEAL, Tween};
 use nerve_ui::prelude::*;
 
 use super::island::{
-    self, AgentEntry, HeaderActions, HeaderModel, Section, SuggestionEntry, render_header,
+    self, HeaderActions, HeaderModel, Section, SuggestionEntry, WorkEntry, render_header,
 };
 use super::{Composer, Panel};
 use crate::views::transcript::LatestLink;
@@ -80,14 +81,12 @@ impl Composer {
                     .map(|t| t.read(cx).children.clone())
                     .unwrap_or_else(|| own.children.clone());
                 (
-                    children
-                        .iter()
-                        .map(|a| AgentEntry::of(a, &viewed))
-                        .collect(),
+                    island::agent_entries(&children, &viewed, self.state.read(cx)),
                     island::command_entries(&own.async_bash),
                 )
             })
             .unwrap_or_default();
+        self.tick_activity(&agents, &commands, cx);
         let latest_shown = self
             .latest
             .as_ref()
@@ -112,6 +111,32 @@ impl Composer {
             show_folded: self.show_folded,
             latest,
             layout: self.header_layout.clone(),
+        }
+    }
+
+    /// Keeps the running times of the open list current.
+    fn tick_activity(
+        &mut self,
+        agents: &[WorkEntry],
+        commands: &[WorkEntry],
+        cx: &mut Context<Self>,
+    ) {
+        let listed = match self.panel {
+            Some(Panel::Activity(Section::Agents)) => agents,
+            Some(Panel::Activity(Section::Commands)) => commands,
+            _ => &[],
+        };
+        if !listed.iter().any(|entry| entry.state.live()) {
+            self.activity_tick = None;
+        } else if self.activity_tick.is_none() {
+            self.activity_tick = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            }));
         }
     }
 
@@ -151,6 +176,9 @@ impl Composer {
             open_command: with(|this, id, window, cx| {
                 this.close_panel(window, cx);
                 this.hub.update(cx, |s, cx| s.open_task(&id, cx));
+            }),
+            stop_agent: with(|this, id, _, cx| {
+                this.hub.update(cx, |s, cx| s.stop_conversation(id, cx));
             }),
             stop_command: with(|this, id, _, cx| {
                 let Some(conversation) = this.conversation_id().map(str::to_string) else {
@@ -213,8 +241,9 @@ pub(crate) fn latest_segment(
     latest: &Entity<LatestLink>,
     shown: bool,
     on_exited: impl Fn(&mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    island::latest_capsule_segment(latest, shown, Rc::new(on_exited))
+    cx: &App,
+) -> AnyElement {
+    island::latest_capsule_segment(latest, shown, false, Rc::new(on_exited), cx)
 }
 
 /// A toolbar control that grows in from zero width and collapses back
