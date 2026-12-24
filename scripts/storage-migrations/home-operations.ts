@@ -21,11 +21,17 @@ import { DatabaseSync } from "node:sqlite";
 import { daemonFileSchema } from "../../packages/contracts/src/domains/status/status.js";
 import { acquireStorageHomeLock } from "../../packages/workbench-server/src/infrastructure/storage-bootstrap/home-lock.js";
 import { inspectNerveHome } from "../../packages/workbench-server/src/infrastructure/storage-bootstrap/state-layout.js";
+import {
+  removeOAuthSignIns,
+  type RemovedSignIns,
+} from "./remove-oauth-sign-ins.js";
 
 export async function cloneNerveHome(input: {
   source: string;
   destination: string;
-}): Promise<void> {
+  /** Copied tokens can invalidate the source's when either side refreshes. */
+  keepOAuthSignIns?: boolean;
+}): Promise<RemovedSignIns> {
   const source = await realpath(resolve(input.source));
   if (!(await lstat(source)).isDirectory())
     throw new Error("Source home must be a directory");
@@ -49,6 +55,7 @@ export async function cloneNerveHome(input: {
     | Awaited<ReturnType<typeof acquireStorageHomeLock>>
     | undefined;
   let created = false;
+  let removed: RemovedSignIns = { providers: [], accounts: [] };
   try {
     const daemon = await readFile(join(source, "daemon.json"), "utf8").catch(
       (error: NodeJS.ErrnoException) => {
@@ -101,6 +108,8 @@ export async function cloneNerveHome(input: {
       });
     }
     await chmod(destination, 0o700);
+    if (!input.keepOAuthSignIns)
+      removed = await removeOAuthSignIns(destination);
     // A current home may not have opened the core yet. Its daemon initializes it.
     const sqlite = join(destination, "data", "core.sqlite");
     const databaseEntry = await lstat(sqlite).catch(
@@ -127,6 +136,7 @@ export async function cloneNerveHome(input: {
     await destinationLock?.release();
     await sourceLock.release();
   }
+  return removed;
 }
 
 async function canonicalPath(path: string): Promise<string> {
