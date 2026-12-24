@@ -5,10 +5,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use axum::Router;
+use axum::http::StatusCode;
 use axum::middleware::from_fn_with_state;
+use axum::routing::any;
 
 use crate::access::service::AccessService;
 use crate::daemon::{Stop, Storage};
+use crate::diagnostics::layer::LogSink;
+use crate::diagnostics::log_store::LogStore;
 use crate::http::auth::{self, ApiGate};
 use crate::http::static_files::StaticFiles;
 use crate::http::{boot, routes};
@@ -19,6 +23,8 @@ pub struct Shell {
     gate: ApiGate,
     access: Option<Arc<AccessService>>,
     files: Arc<StaticFiles>,
+    /// `None` with application logging off.
+    logs: Option<LogSink>,
     controls: OnceLock<Arc<dyn Controls>>,
     storage: OnceLock<nerve_storage::db::Db>,
 }
@@ -29,12 +35,14 @@ impl Shell {
         gate: ApiGate,
         access: Option<Arc<AccessService>>,
         files: Arc<StaticFiles>,
+        logs: Option<LogSink>,
     ) -> Self {
         Shell {
             home,
             gate,
             access,
             files,
+            logs,
             controls: OnceLock::new(),
             storage: OnceLock::new(),
         }
@@ -55,12 +63,25 @@ impl Shell {
         if let Some(access) = &self.access {
             router = router.merge(routes::access::router(access.clone()));
         }
+        router = match &self.logs {
+            Some(sink) => {
+                let store = LogStore::open(self.home.join("logs")).await?;
+                let _ = sink.set(store.clone());
+                router.merge(routes::logs::router(store))
+            }
+            None => router
+                .route("/api/logs", any(StatusCode::NOT_FOUND))
+                .route("/api/logs/{*rest}", any(StatusCode::NOT_FOUND)),
+        };
         Ok(router
             .fallback_service(boot::static_router(self.files.clone(), self.access.clone()))
             .layer(from_fn_with_state(self.gate.clone(), auth::require)))
     }
 
     pub async fn shutdown(&self) {
+        if let Some(store) = self.logs.as_ref().and_then(|sink| sink.get()) {
+            store.flush().await;
+        }
         if let Some(db) = self.storage.get() {
             db.close();
         }

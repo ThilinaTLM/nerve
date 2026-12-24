@@ -22,6 +22,7 @@ use crate::access::clock;
 use crate::access::service::AccessService;
 use crate::assets::Assets;
 use crate::config::Bootstrap;
+use crate::diagnostics::layer::LogSink;
 use crate::http::app::Front;
 use crate::http::auth::ApiGate;
 use crate::http::client::ClientResolution;
@@ -44,6 +45,8 @@ pub struct Options {
     pub node: Option<OsString>,
     /// The supervisor ends stdin to ask for a shutdown.
     pub stop_on_stdin_close: bool,
+    /// Where `tracing` events go once the application log is open.
+    pub log_sink: LogSink,
 }
 
 /// Cancelled once: by a signal, the supervisor, or a fatal error.
@@ -213,6 +216,7 @@ pub async fn run(options: Options) -> anyhow::Result<()> {
         assets,
         node,
         stop_on_stdin_close,
+        log_sink,
     } = options;
     let stop = Stop::default();
     let started_at = nerve_compat::date::to_iso_string(now_ms()).unwrap_or_default();
@@ -299,7 +303,13 @@ pub async fn run(options: Options) -> anyhow::Result<()> {
         token_failure,
         lock: Mutex::new(Some(lock)),
         front: front.clone(),
-        wiring: wiring::Shell::new(home.clone(), gate.clone(), access.clone(), files.clone()),
+        wiring: wiring::Shell::new(
+            home.clone(),
+            gate.clone(),
+            access.clone(),
+            files.clone(),
+            bootstrap.logging.then_some(log_sink),
+        ),
         stop: stop.clone(),
     };
     let startup = Startup::new(lifecycle, server);

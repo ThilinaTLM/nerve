@@ -16,6 +16,8 @@ pub struct Bootstrap {
     pub allow_remote: bool,
     /// `NERVE_ALLOWED_HOSTS`.
     pub allowed_hosts: String,
+    /// `NERVE_LOGGING_ENABLED`: the application log and its routes.
+    pub logging: bool,
 }
 
 /// `name=value` or `name value`, as the old server reads its arguments.
@@ -94,6 +96,7 @@ pub fn resolve(args: &[String], env: impl Fn(&str) -> Option<String>) -> anyhow:
         port,
         allow_remote,
         allowed_hosts: env("NERVE_ALLOWED_HOSTS").unwrap_or_default(),
+        logging: boolean(&env, "NERVE_LOGGING_ENABLED")?.unwrap_or(false),
     })
 }
 

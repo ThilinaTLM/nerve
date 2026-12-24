@@ -7,6 +7,7 @@ pub mod access;
 pub mod assets;
 pub mod config;
 pub mod daemon;
+pub mod diagnostics;
 pub mod env;
 pub mod http;
 pub mod lifecycle;

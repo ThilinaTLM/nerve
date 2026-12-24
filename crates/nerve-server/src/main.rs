@@ -1,8 +1,12 @@
 use std::process::ExitCode;
 
 use nerve_server::daemon::{self, Options};
+use nerve_server::diagnostics::layer::{ApplicationLogLayer, LogSink};
 use nerve_server::{assets, config, env};
 use nerve_storage::paths::resolve_home;
+use tracing_subscriber::Layer;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
 const SHUTDOWN_ON_STDIN_CLOSE: &str = "NERVE_SHUTDOWN_ON_STDIN_CLOSE";
 
@@ -21,15 +25,19 @@ fn main() -> ExitCode {
         env::prepare_network_environment();
     }
     // `NERVE_LOG` filters as `RUST_LOG` would. Writing to a closed pipe is ignored.
-    tracing_subscriber::fmt()
+    let log_sink = LogSink::default();
+    let printed = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
-        .with_env_filter(
+        .with_filter(
             tracing_subscriber::EnvFilter::try_from_env("NERVE_LOG")
                 .unwrap_or_else(|_| "info".into()),
-        )
+        );
+    tracing_subscriber::registry()
+        .with(printed)
+        .with(ApplicationLogLayer(log_sink.clone()))
         .init();
     env::raise_file_limit();
-    match run(args, stop_on_stdin_close) {
+    match run(args, stop_on_stdin_close, log_sink) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("[nerve] {error:#}");
@@ -38,13 +46,14 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(args: Vec<String>, stop_on_stdin_close: bool) -> anyhow::Result<()> {
+fn run(args: Vec<String>, stop_on_stdin_close: bool, log_sink: LogSink) -> anyhow::Result<()> {
     let options = Options {
         home: resolve_home(std::env::var_os("NERVE_HOME")),
         bootstrap: config::resolve(&args, |name| std::env::var(name).ok())?,
         assets: assets::Assets::locate(std::env::var_os("NERVE_ASSETS_DIR")),
         node: std::env::var_os("NERVE_NODE"),
         stop_on_stdin_close,
+        log_sink,
     };
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
