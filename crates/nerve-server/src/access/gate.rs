@@ -321,7 +321,7 @@ fn bearer(headers: &HeaderMap) -> Option<String> {
 }
 
 /// Compares digests in constant time, so the length does not leak either.
-fn tokens_equal(left: &str, right: &str) -> bool {
+pub(super) fn tokens_equal(left: &str, right: &str) -> bool {
     Sha256::digest(left.as_bytes())
         .ct_eq(&Sha256::digest(right.as_bytes()))
         .into()

@@ -323,6 +323,19 @@ pub async fn run(options: Options) -> anyhow::Result<()> {
         version: VERSION.to_owned(),
     })?;
     watch_stop_requests(stop.clone(), stop_on_stdin_close)?;
+    if let Some(code) = access
+        .as_ref()
+        .and_then(|access| access.first_run_code(bootstrap.allow_remote))
+    {
+        let link = code.links.first().map_or(
+            "the Nerve web UI and choose \u{201c}Pair this device\u{201d}",
+            |link| link.url.as_str(),
+        );
+        println!(
+            "[nerve] Pairing code: {} (valid 10 minutes). Open {link}. More: `npx @nervekit/web@latest pair`.",
+            code.code
+        );
+    }
 
     let starting = tokio::spawn({
         let startup = startup.clone();

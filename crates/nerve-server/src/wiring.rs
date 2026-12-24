@@ -56,7 +56,7 @@ impl Shell {
             router = router.merge(routes::access::router(access.clone()));
         }
         Ok(router
-            .fallback_service(boot::static_router(self.files.clone()))
+            .fallback_service(boot::static_router(self.files.clone(), self.access.clone()))
             .layer(from_fn_with_state(self.gate.clone(), auth::require)))
     }
 

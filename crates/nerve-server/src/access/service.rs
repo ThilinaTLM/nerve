@@ -18,7 +18,8 @@ use super::audit::AuditLog;
 use super::clock::Clock;
 use super::cookies;
 use super::devices::{DeviceError, DeviceStore, NewDevice, Verdict};
-use super::gate::{AccessGate, DeviceAuth, Devices, Principal};
+use super::gate::{AccessGate, DeviceAuth, Devices, Principal, tokens_equal};
+use super::limiter::FailureLimiter;
 use super::pairing::{PairingCodes, Redeem};
 use super::sockets::DeviceSockets;
 use super::tickets::SocketTickets;
@@ -101,6 +102,8 @@ pub struct AccessService {
     pub sockets: DeviceSockets,
     tickets: SocketTickets,
     local_token: Arc<Mutex<String>>,
+    /// Throttles `?token=` links.
+    links: FailureLimiter,
     public_url: Option<url::Url>,
     notifier: OnceLock<Arc<dyn AccessNotifier>>,
     origins: OnceLock<Arc<dyn ShareOrigins>>,
@@ -123,6 +126,7 @@ impl AccessService {
             sockets: DeviceSockets::default(),
             tickets: SocketTickets::default(),
             local_token: Arc::new(Mutex::new(local_token)),
+            links: FailureLimiter::new(10, 30, std::time::Duration::from_secs(600)),
             public_url,
             now,
             notifier: OnceLock::new(),
@@ -324,6 +328,58 @@ impl AccessService {
                 Err(error)
             }
         }
+    }
+
+    /// An old `?token=` link: from this machine, with the current token, it
+    /// pairs a device with a cookie. `None` when the page is served as is.
+    pub async fn redeem_link(&self, token: &str, meta: RequestMeta<'_>) -> Option<IssuedGrant> {
+        if !meta.client.local_eligible {
+            return None;
+        }
+        let ip = &meta.client.ip;
+        let now = std::time::Instant::now();
+        if self.links.check(ip, now).is_some() {
+            return None;
+        }
+        let current = self
+            .local_token
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if !tokens_equal(token, &current) {
+            self.links.record_failure(ip, now);
+            self.failed(meta, "legacy_token").await;
+            return None;
+        }
+        let agent = meta.user_agent.unwrap_or_default().to_lowercase();
+        let mobile = ["mobile", "android", "iphone", "ipad"]
+            .iter()
+            .any(|word| agent.contains(word));
+        let kind = if mobile {
+            DeviceKind::Mobile
+        } else {
+            DeviceKind::Browser
+        };
+        self.issue(
+            "Legacy link",
+            kind,
+            DeviceMethod::LegacyToken,
+            CredentialDelivery::Cookie,
+            meta,
+        )
+        .await
+        .map_err(|error| tracing::warn!("cannot redeem a token link: {}", error.message))
+        .ok()
+    }
+
+    /// The pairing code a first remote start prints, while nothing is paired.
+    pub fn first_run_code(&self, remote: bool) -> Option<PairingCode> {
+        if (!remote && self.public_url.is_none()) || self.devices.active_count() > 0 {
+            return None;
+        }
+        self.create_pairing_code(PairingPurpose::Browser, 600)
+            .map_err(|error| tracing::warn!("cannot create a pairing code: {}", error.message))
+            .ok()
     }
 
     async fn failed(&self, meta: RequestMeta<'_>, detail: &str) {

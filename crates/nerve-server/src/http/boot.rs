@@ -6,7 +6,8 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::{Method, StatusCode, header};
+use axum::http::request::Parts;
+use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -15,10 +16,11 @@ use serde_json::json;
 
 use super::auth::{self, ApiGate};
 use super::body;
+use super::client::{ClientInfo, header_value};
 use super::error::{HttpError, json_response};
 use super::routes;
 use super::static_files::StaticFiles;
-use crate::access::service::AccessService;
+use crate::access::service::{AccessService, RequestMeta};
 use crate::lifecycle::startup::Controls;
 
 /// A retry request names ids only.
@@ -34,8 +36,8 @@ pub fn router(
     let websocket = controls.clone();
     let mut router = lifecycle_routes(controls);
     // The web client resolves its session before it polls the lifecycle.
-    if let Some(access) = access {
-        router = router.merge(routes::access::router(access));
+    if let Some(access) = &access {
+        router = router.merge(routes::access::router(access.clone()));
     }
     router
         .route(
@@ -59,7 +61,7 @@ pub fn router(
                 }
             }),
         )
-        .fallback_service(static_router(files))
+        .fallback_service(static_router(files, access))
         .layer(from_fn_with_state(gate, auth::require))
         .layer(axum::extract::DefaultBodyLimit::disable())
 }
@@ -99,15 +101,23 @@ pub fn lifecycle_routes(controls: Arc<dyn Controls>) -> Router {
 }
 
 /// Static files for every other `GET`.
-pub fn static_router(files: Arc<StaticFiles>) -> Router {
+pub fn static_router(files: Arc<StaticFiles>, access: Option<Arc<AccessService>>) -> Router {
     Router::new().fallback(move |request: Request| {
         let files = files.clone();
+        let access = access.clone();
+        // The body is not `Sync`, so only the head is kept across awaits.
+        let (request, _) = request.into_parts();
         async move {
-            if request.method() != Method::GET && request.method() != Method::HEAD {
+            if request.method != Method::GET && request.method != Method::HEAD {
                 return (StatusCode::NOT_FOUND, "404 Not Found").into_response();
             }
+            if let Some(access) = &access
+                && let Some(redirect) = token_link(access, &request).await
+            {
+                return redirect;
+            }
             let brotli = request
-                .headers()
+                .headers
                 .get(header::ACCEPT_ENCODING)
                 .and_then(|value| value.to_str().ok())
                 .is_some_and(|value| {
@@ -115,9 +125,57 @@ pub fn static_router(files: Arc<StaticFiles>) -> Router {
                         .split(',')
                         .any(|item| item.split(';').next().map(str::trim) == Some("br"))
                 });
-            files.serve(request.uri().path(), brotli).await
+            files.serve(request.uri.path(), brotli).await
         }
     })
+}
+
+/// `?token=` on a page: pair with a cookie and drop the token from the URL.
+async fn token_link(access: &AccessService, request: &Parts) -> Option<Response> {
+    let (token, rest) = split_token(request.uri.query()?)?;
+    let client = request.extensions.get::<ClientInfo>()?.clone();
+    let user_agent = header_value(&request.headers, header::USER_AGENT.as_str());
+    let meta = RequestMeta {
+        client: &client,
+        user_agent: user_agent.as_deref(),
+    };
+    let issued = access.redeem_link(&token, meta).await?;
+    let mut location = request.uri.path().to_owned();
+    // `//host` would be another origin.
+    while location.starts_with("//") {
+        location.remove(0);
+    }
+    if !rest.is_empty() {
+        location.push('?');
+        location.push_str(&rest);
+    }
+    let mut response = StatusCode::FOUND.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::LOCATION, HeaderValue::from_str(&location).ok()?);
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(
+        header::SET_COOKIE,
+        HeaderValue::from_str(&issued.cookie?).ok()?,
+    );
+    Some(response)
+}
+
+/// The `token` parameter and the query without it.
+fn split_token(query: &str) -> Option<(String, String)> {
+    let mut rest = url::form_urlencoded::Serializer::new(String::new());
+    let mut token = None;
+    for (name, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        if name == "token" {
+            token.get_or_insert(value.into_owned());
+        } else {
+            rest.append_pair(&name, &value);
+        }
+    }
+    let token = token.filter(|token| !token.is_empty())?;
+    Some((token, rest.finish()))
 }
 
 async fn retry(State(controls): State<Arc<dyn Controls>>, request: Body) -> Response {
