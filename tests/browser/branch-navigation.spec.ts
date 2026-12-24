@@ -97,7 +97,7 @@ test("selecting a previous head updates the visible path without deleting other 
       retained.some(
         (event) =>
           event.type === "user_message" &&
-          event.preview.includes("Later branch prompt"),
+          event.text.includes("Later branch prompt"),
       ),
     ).toBe(true);
   } finally {
