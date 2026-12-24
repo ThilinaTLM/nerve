@@ -23,6 +23,9 @@ import {
 export type { CoreToolContext } from "./core-tool.js";
 export type { ToolCallServiceOptions } from "./tool-call-types.js";
 
+export const stoppedCallText =
+  "Tool call cancelled by the user. Effects already performed are not undone.";
+
 export class ToolCallService {
   private closed = false;
   private readonly requestCaptures = new Map<string, string>();
@@ -231,6 +234,22 @@ export class ToolCallService {
         ? this.options.storage.toolCalls.listAll()
         : this.options.storage.toolCalls.list(conversationId);
     for (const call of calls) {
+      if (this.wasStopped(call)) {
+        const unknown =
+          call.state === "running" &&
+          !this.options.host.isReplaySafe(call.toolName);
+        await this.settlement.settle(
+          call,
+          unknown ? "indeterminate" : "cancelled",
+          {
+            content: unknown
+              ? "Execution was interrupted; its external effect is unknown."
+              : stoppedCallText,
+          },
+          call.executionClaim,
+        );
+        continue;
+      }
       if (
         call.state === "awaiting_input" ||
         call.state === "awaiting_approval"
@@ -271,6 +290,32 @@ export class ToolCallService {
       ids.push(call.id);
     }
     await this.start(ids);
+  }
+
+  /** Whether the execution that requested the call was stopped before it settled. */
+  private wasStopped(call: ToolCall): boolean {
+    const source =
+      call.assistantEventId &&
+      this.options.storage.events.get(call.assistantEventId);
+    if (!source) return false;
+    for (const event of this.options.storage.events.since(
+      call.conversationId,
+      source.sequence,
+    )) {
+      if (
+        event.type !== "system_event" ||
+        event.payload.subtype !== "execution_state"
+      )
+        continue;
+      const { transition } = event.payload;
+      if (
+        transition !== "started" &&
+        transition !== "retrying" &&
+        transition !== "waiting"
+      )
+        return transition === "cancelled";
+    }
+    return false;
   }
 
   private startOne(id: string): Promise<void> {

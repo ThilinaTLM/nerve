@@ -1,7 +1,10 @@
 import { publishSummary } from "./publish-summary.js";
 import type { CoreStorage } from "../storage/core-storage.js";
 import type { InputQueueService } from "../inputs/input-queue.service.js";
-import type { ToolCallService } from "../tool-calls/tool-call.service.js";
+import {
+  stoppedCallText,
+  type ToolCallService,
+} from "../tool-calls/tool-call.service.js";
 import type { AsyncBashService } from "../async-bash/async-bash.service.js";
 import type { CompactionOperations } from "./compaction-operations.js";
 import type { CoreEmitter } from "./core-change.js";
@@ -135,14 +138,32 @@ export class ConversationScheduler {
     });
     publishSummary(this.options.storage, this.options.emit, id);
   }
-  private async cancelOne(
-    id: string,
-    pause: boolean,
-    reason: string,
-  ): Promise<void> {
-    this.stopping.add(id);
+  /**
+   * Stores the outcome before anything is aborted, so a crash in between cannot
+   * resume the work. `ids` are lead first: a paused lead gets no child notices.
+   */
+  private markCancelled(ids: readonly string[], pause: boolean): void {
+    for (const id of ids) this.stopping.add(id);
     try {
-      if (pause) this.setPaused(id, true);
+      this.options.storage.transaction(() => {
+        if (pause) for (const id of ids) this.setPaused(id, true);
+        for (const id of ids) {
+          const executionId = openExecutionId(this.options.storage, id);
+          if (executionId)
+            this.options.status.transition(id, {
+              subtype: "execution_state",
+              transition: "cancelled",
+              executionId,
+            });
+        }
+      });
+    } catch (error) {
+      for (const id of ids) this.stopping.delete(id);
+      throw error;
+    }
+  }
+  private async cancelOne(id: string, reason: string): Promise<void> {
+    try {
       this.options.compactions.cancelQueued(id);
       const slot = this.slots.get(id);
       const operation = this.options.compactions.get(id);
@@ -152,13 +173,6 @@ export class ConversationScheduler {
       if (slot)
         await slot.done.catch((error) => {
           if (!slot.controller.signal.aborted) throw error;
-        });
-      const executionId = openExecutionId(this.options.storage, id);
-      if (executionId)
-        this.options.status.transition(id, {
-          subtype: "execution_state",
-          transition: "cancelled",
-          executionId,
         });
     } finally {
       this.stopping.delete(id);
@@ -195,21 +209,18 @@ export class ConversationScheduler {
   async stop(id: string): Promise<void> {
     if (!this.options.storage.conversations.get(id)) return;
     const ids = [id, ...this.options.storage.descendantConversationIds(id)];
+    this.markCancelled(ids, true);
     await Promise.all(
       ids.map((conversationId) =>
-        this.cancelOne(
-          conversationId,
-          true,
-          "Tool call cancelled by the user. Effects already performed are not undone.",
-        ),
+        this.cancelOne(conversationId, stoppedCallText),
       ),
     );
     await this.options.asyncBash.cancelForConversations(ids);
   }
   async forcePush(id: string): Promise<void> {
+    this.markCancelled([id], false);
     await this.cancelOne(
       id,
-      false,
       "Tool call cancelled for a replacement prompt. Effects already performed are not undone.",
     );
     this.setPaused(id, false);

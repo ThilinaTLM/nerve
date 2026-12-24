@@ -704,3 +704,76 @@ void test(
     );
   },
 );
+
+for (const phase of ["in admission", "running replay-safe"] as const)
+  void test(
+    `a tool stopped while ${phase} does not run after a crash`,
+    { timeout: 5000 },
+    async (t) => {
+      const directory = await mkdtemp(join(tmpdir(), "nerve-stop-crash-"));
+      t.after(() => rm(directory, { recursive: true, force: true }));
+      const database = join(directory, "core.sqlite");
+      const admitting = phase === "in admission";
+      const never = () => new Promise<never>(() => {});
+      let dispatched = 0;
+      const host: ToolHostPort = {
+        execute: async () => {
+          dispatched++;
+          // Only the first run hangs, so a wrong re-run ends and is asserted.
+          if (!admitting && dispatched === 1) return never();
+          return { kind: "completed", result: { content: "ran" } };
+        },
+        isReplaySafe: () => !admitting,
+      };
+      const provider = scripted([
+        {
+          type: "toolCalls",
+          calls: [{ id: "call", name: "read", args: { path: "a.txt" } }],
+        },
+      ]);
+      const config = options(directory, database, provider.models, host);
+      let evaluating = false;
+      if (admitting)
+        config.permissions.evaluate = async () => {
+          evaluating = true;
+          return never();
+        };
+      const first = new ConversationCore(config);
+      await first.start();
+      await createConversation(first, "conv_stop");
+      first.submitInput({
+        conversationId: "conv_stop",
+        inputId: "input_stop",
+        text: "Read it",
+        source: "user",
+      });
+      await waitUntil(() => (admitting ? evaluating : dispatched === 1));
+      // The cancelled response never reaches disk: the crash window.
+      first.assets.write = never;
+      void first.stop("conv_stop");
+
+      const after = options(directory, database, scripted([]).models, host);
+      const second = new ConversationCore(after);
+      t.after(() => second.close());
+      const before = dispatched;
+      await second.start();
+      assert.equal(dispatched, before);
+      const events = second.getEventsSince("conv_stop", 0);
+      assert.deepEqual(
+        events.flatMap((event) =>
+          event.type === "tool_call_response" ? [event.payload.outcome] : [],
+        ),
+        ["cancelled"],
+      );
+      assert.deepEqual(
+        events.flatMap((event) =>
+          event.type === "system_event" &&
+          event.payload.subtype === "execution_state"
+            ? [event.payload.transition]
+            : [],
+        ),
+        ["started", "cancelled"],
+      );
+      assert.equal(second.getSnapshot("conv_stop").toolCalls.length, 0);
+    },
+  );
