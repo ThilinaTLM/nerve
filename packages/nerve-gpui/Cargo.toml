@@ -1,5 +1,5 @@
-# Separate workspace: GPUI tracks the latest stable Rust, which is newer than
-# the toolchain pinned for packages/native.
+# Separate workspace: GPUI tracks the latest stable Rust, so its toolchain can
+# move ahead of the one pinned for packages/native.
 [workspace]
 members = ["crates/*"]
 resolver = "2"

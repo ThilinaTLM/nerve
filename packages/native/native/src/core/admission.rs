@@ -6,7 +6,7 @@ pub(crate) struct ActivePermit<'a>(&'a AtomicUsize);
 impl<'a> ActivePermit<'a> {
     pub(crate) fn acquire(active: &'a AtomicUsize, maximum: usize) -> Option<Self> {
         active
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |active| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |active| {
                 (active < maximum).then_some(active + 1)
             })
             .ok()
