@@ -214,6 +214,14 @@ impl ProviderCredentials {
         Ok(())
     }
 
+    /// Removes the stored credentials of a custom provider that was deleted; the deletion
+    /// of the provider is what gets announced.
+    pub async fn forget(&self, provider: &str) -> Result<(), SecretError> {
+        self.store.delete(provider).await?;
+        self.catalog.bump();
+        Ok(())
+    }
+
     async fn changed(&self, provider: &str) {
         self.catalog.bump();
         self.effects.provider_credentials_changed(provider).await;
