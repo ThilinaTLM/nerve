@@ -7,6 +7,13 @@ publish.workspace = true
 description = "Git reads, CLI Git and repository lanes"
 
 [dependencies]
+nerve-compat = { workspace = true }
+nerve-files = { workspace = true }
+nerve-process = { workspace = true }
+regex = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tokio-util = { workspace = true }
 gix = { workspace = true, features = [
   "status",
   "revision",
@@ -17,6 +24,12 @@ gix = { workspace = true, features = [
   "sha1",
   "sha256",
 ] }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true
