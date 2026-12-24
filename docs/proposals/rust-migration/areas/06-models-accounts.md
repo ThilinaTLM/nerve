@@ -652,3 +652,31 @@ No question is open. Decisions taken for this area:
 - F2 (commit `62cd98179`): the merge rule in the catalog behaviour row. A client still cannot remove a `{credential}` header except by replacing it with a literal one or deleting the entry.
 - F3 (commit `b81207392`): only the Google name changed.
 - P8: the request goes through the sidecar from the first version (package 14, wave 3, so that 10.7 can use it). The request description is in 4.7.
+
+## 9. Status
+
+Packages 1 to 14 are written, as far as they need no other area. `cargo test -p nerve-pi` has 72 tests and `js/pi-sidecar/test` 26. Not done:
+
+- Wiring in `nerve-server`: the `Models`, `ModelCatalog`, `ExtensionModels` and `ProviderCredentials` adapters, operation registration and auth routes (`operations.rs`), and `storage copy`.
+- The comparison scenarios and the full-catalog differential test (they need a server), and the second-agent review of packages 1 to 9, 11, 13 and 14.
+- The Rust tests cover the main behaviour, not every ported case. Nothing ran against a real provider.
+
+Ports the server implements:
+
+| Trait | Needs |
+| --- | --- |
+| `ports::{HeaderSecrets, ProviderKeys, Notices}`, `effects::AccountEffects` | secrets, client notices |
+| `images::ImageCodec` | `nerve-media` |
+| `accounts::service::AccountHost` | extension kinds (08), projects, `validateField` (`nerve_config`) |
+| `accounts::uses::PlatformUseInputs` | extension enablement (04, 08) |
+| `accounts::extension::CredentialRuntime` | the credential sandbox (08); it computes body digests from the bytes and validates `ui.loopback` options |
+| `accounts::health::AccountTests` | the `test` hook (08); maps `ACCOUNT_INCOMPLETE` to 400 |
+| `accounts::refresh::JobNotices` | background job notices (10) |
+| `hosts::CurrentProviders`, `provider_catalog::ProviderConfig` | `providers.json` (04); `update` is one serialized, validated settings mutation |
+
+Decisions taken while implementing:
+
+- `nerve-pi` passes provider, model and kind data as ordered JSON and does not depend on `nerve-contracts`.
+- Parameter and `providers.json` schemas are applied outside the crate; `provider_catalog` only edits.
+- `ExtensionModels.text.default_model` is the adapter's: it reads only the agent configuration. `accounts/account-ports.ts` has no Rust counterpart: `AccountsReader` already has those methods.
+- A sign-in request the SSRF guard refuses reaches credential code as `DENIED` (the reference throws a plain error with the same message).
