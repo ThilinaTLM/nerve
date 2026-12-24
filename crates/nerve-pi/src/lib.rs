@@ -12,3 +12,4 @@ pub mod images;
 pub mod models;
 pub mod ports;
 pub mod sidecar;
+pub mod signin;
