@@ -11,12 +11,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { randomUUID } from "node:crypto";
+import { registerAgentScriptedProvider } from "@nervekit/harness/models";
 import type { ConversationEvent } from "@nervekit/contracts/core";
 import { buildModelMessages } from "../context/context-projection.js";
 import { ConversationCore } from "../core.js";
 import {
   createConversation,
   options,
+  waitUntil,
   type TestOptions,
 } from "../runtime/lifecycle-test-helpers.js";
 import { forkTitle } from "./conversation-fork.js";
@@ -466,5 +469,68 @@ void test("startup removes only well-formed conversation directories without a r
   } finally {
     await core.close();
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+void test("a fork from inside a finished execution is idle, also after a restart", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "conv-fork-open-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const provider = registerAgentScriptedProvider({
+    provider: `fork-open-${randomUUID()}`,
+    model: "test",
+    steps: [{ type: "assistantText", text: "answer" }],
+  });
+  t.after(() => provider.unregister());
+  const open = () =>
+    new ConversationCore(
+      options(
+        directory,
+        join(directory, "core.sqlite"),
+        { resolve: async () => ({ model: provider.getModel("test")! }) },
+        {
+          execute: async () => {
+            throw new Error("No tools expected");
+          },
+          isReplaySafe: () => false,
+        },
+      ),
+    );
+  let core = open();
+  try {
+    await core.start();
+    await createConversation(core, "conv_source");
+    core.submitInput({
+      conversationId: "conv_source",
+      inputId: "input_source",
+      text: "Question",
+      source: "user",
+    });
+    const completed = () =>
+      core
+        .getEventsSince("conv_source", 0)
+        .some(
+          (event) =>
+            event.type === "system_event" &&
+            event.payload.subtype === "execution_state" &&
+            event.payload.transition === "completed",
+        );
+    await waitUntil(completed);
+    const point = core
+      .getEventsSince("conv_source", 0)
+      .find((event) => event.type === "assistant_message")!;
+    const fork = await core.fork("conv_source", point.id);
+    const id = fork.conversation.id;
+    const messages = () =>
+      buildModelMessages(
+        core.getHistory(id, { limit: 100 }).reverse() as ConversationEvent[],
+      );
+    const copied = messages();
+    await core.close();
+    core = open();
+    await core.start();
+    assert.equal(core.getSnapshot(id).conversation.status, "idle");
+    assert.deepEqual(messages(), copied);
+  } finally {
+    await core.close();
   }
 });
