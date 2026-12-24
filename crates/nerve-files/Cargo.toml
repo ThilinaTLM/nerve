@@ -12,6 +12,7 @@ grep-matcher = { workspace = true }
 grep-regex = { workspace = true }
 grep-searcher = { workspace = true }
 ignore = { workspace = true }
+nerve-compat = { workspace = true }
 notify = { workspace = true }
 thiserror = { workspace = true }
 nucleo-matcher = { workspace = true }

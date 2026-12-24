@@ -21,10 +21,7 @@ impl Default for State {
     }
 }
 impl State {
-    pub(super) fn is_closed(&self) -> bool {
-        self.closed.is_cancelled()
-    }
-    /// Never locks/drops heavy state on the Node thread.
+    /// Only sets the flag; `dispose` frees the documents on a blocking thread.
     pub(super) fn close(&self) {
         self.closed.cancel();
     }

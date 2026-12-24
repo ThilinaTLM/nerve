@@ -24,6 +24,7 @@ publish = false
 # Workspace crates.
 nerve-app = { path = "crates/nerve-app", default-features = false }
 nerve-client = { path = "crates/nerve-client" }
+nerve-compat = { path = "crates/nerve-compat" }
 nerve-contracts = { path = "crates/nerve-contracts" }
 nerve-contracts-derive = { path = "crates/nerve-contracts-derive" }
 nerve-ui = { path = "crates/nerve-ui" }

@@ -1,10 +1,15 @@
 //! Retained completion ranking. All text is JavaScript UTF-16, cased/collated by the caller.
+mod api;
 pub mod document;
-#[allow(dead_code)] // Used by the index facade (package 09 S1).
 mod index;
+mod normalize;
 mod text;
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 
+pub use api::{
+    SearchDocument, SearchField, SearchFieldMatch, SearchIndex, SearchIndexError, SearchItem,
+    SearchQuery, SearchResult, SearchUpdate,
+};
 pub use text::Text;
 #[derive(Clone, Debug)]
 pub struct Candidate {
