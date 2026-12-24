@@ -2,6 +2,7 @@ use super::*;
 use crate::accounts::provider::{Ready, StaticProvider};
 use crate::accounts::repository::NewAccount;
 use crate::ports::PortFuture;
+use crate::test_support::Recorder;
 use serde_json::{Map, json};
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
@@ -79,6 +80,7 @@ struct Fixture {
     vault: CredentialVault,
     now: Arc<AtomicI64>,
     kind: Arc<Value>,
+    effects: Arc<Recorder>,
 }
 
 impl Fixture {
@@ -92,17 +94,26 @@ impl Fixture {
             Arc::new(move || now.load(Ordering::SeqCst))
         };
         let kind = Arc::new(kind);
+        let effects = Arc::new(Recorder::default());
         let kinds = Kinds {
             kind: Some(kind.clone()),
             provider,
         };
-        let vault = CredentialVault::new(db.clone(), key, Arc::new(kinds), clock, true);
+        let vault = CredentialVault::new(
+            db.clone(),
+            key,
+            Arc::new(kinds),
+            clock,
+            true,
+            effects.clone(),
+        );
         Fixture {
             _home: home,
             db,
             vault,
             now,
             kind,
+            effects,
         }
     }
 
@@ -230,6 +241,11 @@ async fn refreshes_before_expiry_once_and_reuses_it_after_a_rejection() {
     let retry = fixture.vault.refresh_after_rejection(&account, started);
     assert!(retry.await.unwrap());
     assert_eq!(provider.refreshes.load(Ordering::SeqCst), 1);
+    // A refresh is not an account change.
+    assert_eq!(
+        fixture.effects.take(),
+        [r#"credential_refreshed Account("a")"#]
+    );
 }
 
 #[tokio::test]

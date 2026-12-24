@@ -318,7 +318,7 @@ impl ProviderCredentials {
         }))
     }
 
-    pub(crate) fn store(&self) -> &CredentialStore {
+    pub(crate) fn store(&self) -> &Arc<CredentialStore> {
         &self.store
     }
 

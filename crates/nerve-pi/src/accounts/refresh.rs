@@ -3,6 +3,8 @@
 
 use super::service::{AccountError, AccountsService};
 use super::vault::AccountState;
+use crate::ports::Notices;
+use serde_json::json;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
@@ -21,16 +23,19 @@ pub trait JobNotices: Send + Sync {
 }
 
 /// One run: refreshes what is due, reports the accounts that need the user and returns the
-/// job's summary. `changed` is told the kind and id of each, so open views reload them.
+/// job's summary. Each of those is a changed account: its effects, then the client notice.
 pub async fn run(
     accounts: &AccountsService,
     notices: &dyn JobNotices,
-    changed: impl Fn(&str, &str),
+    client: &dyn Notices,
     cancel: CancellationToken,
 ) -> Result<String, AccountError> {
     let sweep = accounts.vault.refresh_due(cancel).await?;
     for problem in &sweep.problems {
-        changed(&problem.kind, &problem.id);
+        let effects = &accounts.vault.effects;
+        effects.account_changed(&problem.kind, &problem.id).await;
+        let data = json!({ "kind": problem.kind, "accountId": problem.id });
+        client.publish("accounts.changed", data).await;
         let title = match problem.state {
             AccountState::NeedsSignIn => format!("{} needs sign-in", problem.name),
             _ => format!("{} stopped working", problem.name),

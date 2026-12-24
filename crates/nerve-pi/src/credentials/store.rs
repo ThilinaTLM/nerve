@@ -6,7 +6,7 @@ use crate::ports::{HeaderSecrets, PortFuture, ProviderKeys, SecretError};
 use nerve_compat::{json as compat_json, order};
 use nerve_storage::secrets::SecretStore;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -54,11 +54,24 @@ pub struct Lease {
     pub credential: Option<Value>,
 }
 
+pub(crate) struct SigningIn {
+    store: Arc<CredentialStore>,
+    provider: String,
+}
+
+impl Drop for SigningIn {
+    fn drop(&mut self) {
+        self.store.signing_in.lock().unwrap().remove(&self.provider);
+    }
+}
+
 pub struct CredentialStore {
     secrets: SecretStore,
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     leases: Mutex<HashMap<String, Held>>,
     next_lease: AtomicU64,
+    /// Providers whose sign-in is running: what it writes is not a refresh.
+    signing_in: Mutex<HashSet<String>>,
 }
 
 impl CredentialStore {
@@ -68,6 +81,7 @@ impl CredentialStore {
             locks: Mutex::default(),
             leases: Mutex::default(),
             next_lease: AtomicU64::new(1),
+            signing_in: Mutex::default(),
         }
     }
 
@@ -174,6 +188,27 @@ impl CredentialStore {
     pub fn oldest_lease(&self) -> Option<Duration> {
         let leases = self.leases.lock().unwrap();
         leases.values().map(|held| held.since.elapsed()).max()
+    }
+
+    /// Held while the sidecar signs `provider` in.
+    pub(crate) fn signing_in(self: &Arc<Self>, provider: &str) -> SigningIn {
+        self.signing_in.lock().unwrap().insert(provider.to_owned());
+        SigningIn {
+            store: self.clone(),
+            provider: provider.to_owned(),
+        }
+    }
+
+    /// The provider of a lease, if committing `next` to it refreshes its sign-in.
+    pub(crate) fn refreshes(&self, lease: &str, next: &Value) -> Option<String> {
+        let leases = self.leases.lock().unwrap();
+        let held = leases.get(lease)?;
+        let current = held.current.as_ref()?;
+        let refreshed = current["type"] == "oauth"
+            && next["type"] == "oauth"
+            && current["access"] != next["access"]
+            && !self.signing_in.lock().unwrap().contains(&held.provider);
+        refreshed.then(|| held.provider.clone())
     }
 
     pub async fn set_api_key(&self, provider: &str, key: &str) -> Result<(), SecretError> {

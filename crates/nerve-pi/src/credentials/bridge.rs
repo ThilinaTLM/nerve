@@ -2,6 +2,7 @@
 //! cache of pi's dynamic catalogs (`pi-ai-models-store.ts`).
 
 use super::store::CredentialStore;
+use crate::effects::{AccountEffects, CredentialOwner};
 use crate::sidecar::protocol::{ErrorCode, WireError};
 use crate::sidecar::{HostFuture, SidecarHost};
 use nerve_storage::files::{atomic_write_json, read_json};
@@ -13,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 pub struct BridgeHost {
     store: Arc<CredentialStore>,
+    effects: Arc<dyn AccountEffects>,
     models_path: PathBuf,
     /// Serializes the read-modify-write of the models cache.
     models: tokio::sync::Mutex<()>,
@@ -27,9 +29,14 @@ fn internal(error: impl std::fmt::Display) -> WireError {
 
 impl BridgeHost {
     /// `models_path` is `cache/pi-ai-models.json` of the home.
-    pub fn new(store: Arc<CredentialStore>, models_path: PathBuf) -> BridgeHost {
+    pub fn new(
+        store: Arc<CredentialStore>,
+        models_path: PathBuf,
+        effects: Arc<dyn AccountEffects>,
+    ) -> BridgeHost {
         BridgeHost {
             store,
+            effects,
             models_path,
             models: tokio::sync::Mutex::default(),
         }
@@ -70,7 +77,14 @@ impl BridgeHost {
             "cred.commit" => {
                 let next = Some(params["credential"].take()).filter(|value| !value.is_null());
                 let lease = params["lease"].as_str().unwrap_or_default();
+                let refreshed = next
+                    .as_ref()
+                    .and_then(|next| self.store.refreshes(lease, next));
                 let credential = self.store.commit(lease, next).await.map_err(internal)?;
+                if let Some(provider) = refreshed {
+                    let owner = CredentialOwner::Provider(&provider);
+                    self.effects.credential_refreshed(owner).await;
+                }
                 Ok(json!({ "credential": credential }))
             }
             "cred.delete" => {

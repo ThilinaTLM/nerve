@@ -7,6 +7,7 @@ use crate::accounts::health::IntegrationHealth;
 use crate::accounts::service::{AccountError, AccountsService, SaveAccount};
 use crate::catalog::{Catalog, custom_entry};
 use crate::credentials::{CredentialKey, EnvelopeError, ProviderCredentials, SecretEnvelope};
+use crate::effects::AccountEffects;
 use crate::ports::{HeaderSecrets, Notices};
 use crate::provider_catalog::{self, Edit, ProviderConfig};
 use crate::signin::{FlowResponse, SignInError, SignInService, account_subject, sign_in_provider};
@@ -104,6 +105,7 @@ pub struct Operations {
     pub catalog: Arc<Catalog>,
     pub usage: Arc<UsageService>,
     pub notices: Arc<dyn Notices>,
+    pub effects: Arc<dyn AccountEffects>,
 }
 
 impl Operations {
@@ -112,6 +114,7 @@ impl Operations {
     }
 
     async fn account_changed(&self, kind: &str, id: &str) {
+        self.effects.account_changed(kind, id).await;
         let data = json!({ "kind": kind, "accountId": id });
         self.publish("accounts.changed", data).await;
     }
@@ -195,6 +198,7 @@ impl Operations {
         let flow = self.accounts.sign_in_flow(kind, id).await?;
         let name = flow.account_name().to_owned();
         let (health, notices) = (self.health.clone(), self.notices.clone());
+        let effects = self.effects.clone();
         let (kind_owned, id_owned) = (kind.to_owned(), id.to_owned());
         let started = self
             .sign_in
@@ -206,6 +210,7 @@ impl Operations {
                 move |_| {
                     Box::pin(async move {
                         health.forget(&kind_owned, &id_owned);
+                        effects.account_changed(&kind_owned, &id_owned).await;
                         let data = json!({ "kind": kind_owned, "accountId": id_owned });
                         notices.publish("accounts.changed", data).await;
                     })
@@ -223,6 +228,7 @@ impl Operations {
     }
 
     async fn catalog_changed(&self, provider: &str) {
+        self.effects.provider_catalog_changed(provider).await;
         let data = json!({ "provider": provider });
         self.publish("providers.catalog_changed", data.clone())
             .await;
@@ -230,6 +236,10 @@ impl Operations {
     }
 
     /// An operation of `METHODS`.
+    ///
+    /// The server runs this, and every route handler below, on its own task: a client that
+    /// goes away must not drop a change half way, between the write, its effects and its
+    /// notice.
     pub async fn call(&self, method: &str, params: &Value) -> Result<Value, OperationError> {
         match method {
             "model.list" => self.model_list().await,
@@ -438,3 +448,7 @@ impl Operations {
         Ok(json!({ "ok": true }))
     }
 }
+
+#[cfg(test)]
+#[path = "tests/operations.rs"]
+mod tests;

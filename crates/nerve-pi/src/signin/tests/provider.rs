@@ -1,39 +1,9 @@
 use super::*;
 use crate::catalog::Catalog;
 use crate::credentials::{BridgeHost, CredentialStore};
-use crate::effects::AccountEffects;
-use crate::ports::PortFuture;
-use crate::test_support::{real_sidecar, token_server};
+use crate::test_support::{Recorder, real_sidecar, token_server};
 use nerve_storage::secrets::SecretStore;
-use std::sync::Mutex;
 use std::time::Duration;
-
-#[derive(Default)]
-struct Recorded(Mutex<Vec<String>>);
-
-impl Recorded {
-    fn push(&self, entry: String) {
-        self.0.lock().unwrap().push(entry);
-    }
-}
-
-impl Notices for Recorded {
-    fn publish<'a>(&'a self, kind: &'a str, _: Value) -> PortFuture<'a, ()> {
-        self.push(kind.to_owned());
-        Box::pin(async {})
-    }
-}
-
-impl AccountEffects for Recorded {
-    fn provider_credentials_changed<'a>(&'a self, _: &'a str) -> PortFuture<'a, ()> {
-        self.push("credentials_changed".to_owned());
-        Box::pin(async {})
-    }
-    fn provider_signed_in<'a>(&'a self, provider: &'a str) -> PortFuture<'a, ()> {
-        self.push(format!("signed_in {provider}"));
-        Box::pin(async {})
-    }
-}
 
 async fn until(flows: &SignInService, id: &str, ready: impl Fn(&Value) -> bool) -> Value {
     for _ in 0..2000 {
@@ -58,10 +28,11 @@ async fn signs_in_through_the_real_sidecar_and_stores_the_credential() {
     let home = tempfile::tempdir().unwrap();
     let secrets = SecretStore::new(home.path());
     let store = Arc::new(CredentialStore::new(secrets.clone()));
-    let host = BridgeHost::new(store.clone(), home.path().join("cache/models.json"));
+    let recorded = Arc::new(Recorder::default());
+    let path = home.path().join("cache/models.json");
+    let host = BridgeHost::new(store.clone(), path, recorded.clone());
     let sidecar = Arc::new(Sidecar::start(config, Arc::new(host)));
     let catalog = Arc::new(Catalog::default());
-    let recorded = Arc::new(Recorded::default());
     let credentials = Arc::new(ProviderCredentials::new(
         store.clone(),
         secrets.clone(),
@@ -113,12 +84,12 @@ async fn signs_in_through_the_real_sidecar_and_stores_the_credential() {
     }
     let after: Vec<_> = entries()
         .into_iter()
-        .skip_while(|entry| entry != "signed_in nerve-test-oauth")
+        .skip_while(|entry| entry != "provider_signed_in nerve-test-oauth")
         .collect();
     assert_eq!(
         after,
         [
-            "signed_in nerve-test-oauth",
+            "provider_signed_in nerve-test-oauth",
             "auth.oauth_login_succeeded",
             "auth.providers_changed",
             "providers.catalog_changed",

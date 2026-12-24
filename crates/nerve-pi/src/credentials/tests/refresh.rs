@@ -22,7 +22,9 @@ async fn one_refresh_serves_concurrent_requests_and_none_is_sent_with_refresh_of
             .commit(&lease.id, Some(expired.clone()))
             .await
             .unwrap();
-        let host = BridgeHost::new(store.clone(), home.path().join("cache/models.json"));
+        let effects = Arc::new(crate::test_support::Recorder::default());
+        let path = home.path().join("cache/models.json");
+        let host = BridgeHost::new(store.clone(), path, effects.clone());
         let (_bundle, mut config) = real_sidecar();
         config.env = vec![("NERVE_TEST_OAUTH_URL".into(), url.clone())];
         config.test_providers = true;
@@ -50,6 +52,12 @@ async fn one_refresh_serves_concurrent_requests_and_none_is_sent_with_refresh_of
                 Some(expired.clone())
             );
         }
+        // One refresh, reported as nothing else.
+        let expected: &[&str] = match refresh {
+            true => &["credential_refreshed Provider(\"nerve-test-oauth\")"],
+            false => &[],
+        };
+        assert_eq!(effects.take(), expected);
         sidecar.shutdown().await;
         assert_eq!(store.oldest_lease(), None);
         assert_eq!(requests.load(Ordering::SeqCst), 1);

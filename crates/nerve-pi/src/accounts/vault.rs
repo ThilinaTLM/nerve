@@ -10,6 +10,7 @@ use super::provider::{
     ProviderError,
 };
 use super::repository::{self, AccountRow, AccountStatus, CredentialWrite};
+use crate::effects::{AccountEffects, CredentialOwner};
 use crate::signin::SignInInteraction;
 use nerve_compat::date;
 use nerve_storage::db::{Db, DbError};
@@ -154,6 +155,7 @@ pub struct CredentialVault {
     refreshed_at: Arc<Mutex<HashMap<String, i64>>>,
     /// Off with `NERVE_OAUTH_REFRESH=off`: no provider's `refresh` is ever called.
     oauth_refresh: bool,
+    pub(crate) effects: Arc<dyn AccountEffects>,
 }
 
 impl CredentialVault {
@@ -163,6 +165,7 @@ impl CredentialVault {
         definitions: Arc<dyn Definitions>,
         clock: Clock,
         oauth_refresh: bool,
+        effects: Arc<dyn AccountEffects>,
     ) -> CredentialVault {
         CredentialVault {
             db,
@@ -173,6 +176,7 @@ impl CredentialVault {
             touched: Arc::default(),
             refreshed_at: Arc::default(),
             oauth_refresh,
+            effects,
         }
     }
 
@@ -526,6 +530,8 @@ impl CredentialVault {
                     )
                     .await?;
                     self.mark_refreshed(&account.id);
+                    let owner = CredentialOwner::Account(&account.id);
+                    self.effects.credential_refreshed(owner).await;
                     return Ok(Refreshed::Done);
                 }
                 let message = "The service granted fewer permissions than needed. Sign in again.";

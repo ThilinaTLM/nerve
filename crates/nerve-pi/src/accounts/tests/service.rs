@@ -2,6 +2,7 @@ use super::*;
 use crate::accounts::health::{AccountTests, IntegrationHealth, TestResult};
 use crate::accounts::refresh::{self, JobNotices};
 use crate::accounts::uses::PlatformUseInputs;
+use crate::test_support::Recorder;
 use serde_json::json;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -70,8 +71,17 @@ async fn fixture() -> Fixture {
     db.call(move |session| Ok::<_, VaultError>(session.conn().execute_batch(project)?))
         .await
         .unwrap();
-    let accounts =
-        AccountsService::new(db, key, Arc::new(host), providers, None, clock, true).unwrap();
+    let accounts = AccountsService::new(AccountsDeps {
+        db,
+        key,
+        host: Arc::new(host),
+        providers,
+        uses: None,
+        clock,
+        oauth_refresh: true,
+        effects: Arc::new(Recorder::default()),
+    })
+    .unwrap();
     Fixture {
         _home: home,
         accounts: Arc::new(accounts),
@@ -214,7 +224,8 @@ impl JobNotices for Silent {
 #[tokio::test]
 async fn an_idle_sweep_says_so() {
     let Fixture { accounts, .. } = &fixture().await;
-    let summary = refresh::run(accounts, &Silent, |_, _| {}, CancellationToken::new()).await;
+    let client = Recorder::default();
+    let summary = refresh::run(accounts, &Silent, &client, CancellationToken::new()).await;
     assert_eq!(summary.unwrap(), "Nothing to refresh.");
 }
 

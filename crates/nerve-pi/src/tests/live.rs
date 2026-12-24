@@ -103,7 +103,11 @@ async fn a_live_stream_matches_the_references() {
         .unwrap()
         .expect("the copy has a key");
     let store = Arc::new(CredentialStore::new(secrets));
-    let host = BridgeHost::new(store, home.join("cache/pi-ai-models.json"));
+    let host = BridgeHost::new(
+        store,
+        home.join("cache/pi-ai-models.json"),
+        Arc::new(crate::test_support::Recorder::default()),
+    );
     let (_bundle, mut config) = crate::test_support::real_sidecar();
     config.oauth_refresh = false;
     let sidecar = Arc::new(Sidecar::start(config, Arc::new(host)));

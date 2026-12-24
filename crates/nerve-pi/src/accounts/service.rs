@@ -9,6 +9,7 @@ use super::provider::{
 use super::repository::{self, AccountRow, AccountStatus, NewAccount};
 use super::uses::{PlatformUses, with_scope_union};
 use super::vault::{AccountState, Clock, CredentialVault, Definitions, VaultError, VaultState};
+use crate::effects::AccountEffects;
 use crate::ports::PortFuture;
 use crate::signin::SignInInteraction;
 use nerve_compat::{date, text, utf16};
@@ -179,6 +180,19 @@ fn assert_unique_kinds(definitions: &[AccountDefinition]) -> Result<(), String> 
     Ok(())
 }
 
+pub struct AccountsDeps {
+    pub db: Db,
+    pub key: MasterKey,
+    pub host: Arc<dyn AccountHost>,
+    pub providers: Providers,
+    /// Absent: definitions are used as declared.
+    pub uses: Option<Arc<PlatformUses>>,
+    pub clock: Clock,
+    /// Off with `NERVE_OAUTH_REFRESH=off`.
+    pub oauth_refresh: bool,
+    pub effects: Arc<dyn AccountEffects>,
+}
+
 pub struct AccountsService {
     db: Db,
     kinds: Arc<Kinds>,
@@ -187,15 +201,17 @@ pub struct AccountsService {
 }
 
 impl AccountsService {
-    pub fn new(
-        db: Db,
-        key: MasterKey,
-        host: Arc<dyn AccountHost>,
-        providers: Providers,
-        uses: Option<Arc<PlatformUses>>,
-        clock: Clock,
-        oauth_refresh: bool,
-    ) -> Result<AccountsService, String> {
+    pub fn new(deps: AccountsDeps) -> Result<AccountsService, String> {
+        let AccountsDeps {
+            db,
+            key,
+            host,
+            providers,
+            uses,
+            clock,
+            oauth_refresh,
+            effects,
+        } = deps;
         assert_unique_kinds(&host.definitions())?;
         let kinds = Arc::new(Kinds {
             host,
@@ -203,8 +219,14 @@ impl AccountsService {
             providers,
             plain: Arc::new(StaticProvider),
         });
-        let vault =
-            CredentialVault::new(db.clone(), key, kinds.clone(), clock.clone(), oauth_refresh);
+        let vault = CredentialVault::new(
+            db.clone(),
+            key,
+            kinds.clone(),
+            clock.clone(),
+            oauth_refresh,
+            effects,
+        );
         Ok(AccountsService {
             db,
             kinds,

@@ -5,7 +5,14 @@ fn host() -> (tempfile::TempDir, BridgeHost) {
     let home = tempfile::tempdir().unwrap();
     let store = Arc::new(CredentialStore::new(SecretStore::new(home.path())));
     let path = home.path().join("cache/pi-ai-models.json");
-    (home, BridgeHost::new(store, path))
+    (
+        home,
+        BridgeHost::new(
+            store,
+            path,
+            Arc::new(crate::test_support::Recorder::default()),
+        ),
+    )
 }
 
 async fn ask(host: &BridgeHost, method: &str, params: Value) -> Result<Value, WireError> {

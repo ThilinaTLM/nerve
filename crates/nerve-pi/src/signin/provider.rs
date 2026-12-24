@@ -89,7 +89,9 @@ pub async fn sign_in_provider(
                     .device_id()
                     .await
                     .map_err(|error| error.to_string())?;
+                let signing_in = credentials.store().signing_in(&id);
                 run_login(credentials.sidecar(), &id, &device_id, &interaction).await?;
+                drop(signing_in);
                 // pi refreshed the dynamic catalogs; a new account can have other models.
                 credentials
                     .reload_catalog()

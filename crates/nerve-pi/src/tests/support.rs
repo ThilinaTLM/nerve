@@ -131,3 +131,45 @@ pub(crate) fn png_size(data: &[u8]) -> (u32, u32) {
     let at = |from: usize| u32::from_be_bytes(data[from..from + 4].try_into().expect("size"));
     (at(16), at(20))
 }
+
+/// Records effects and client notices in one list, in the order they happen.
+#[derive(Default)]
+pub(crate) struct Recorder(pub std::sync::Mutex<Vec<String>>);
+
+impl Recorder {
+    fn push(&self, entry: String) -> crate::ports::PortFuture<'_, ()> {
+        self.0.lock().unwrap().push(entry);
+        Box::pin(async {})
+    }
+
+    pub(crate) fn take(&self) -> Vec<String> {
+        std::mem::take(&mut self.0.lock().unwrap())
+    }
+}
+
+impl crate::effects::AccountEffects for Recorder {
+    fn provider_credentials_changed<'a>(&'a self, id: &'a str) -> crate::ports::PortFuture<'a, ()> {
+        self.push(format!("provider_credentials_changed {id}"))
+    }
+    fn provider_signed_in<'a>(&'a self, id: &'a str) -> crate::ports::PortFuture<'a, ()> {
+        self.push(format!("provider_signed_in {id}"))
+    }
+    fn provider_catalog_changed<'a>(&'a self, id: &'a str) -> crate::ports::PortFuture<'a, ()> {
+        self.push(format!("provider_catalog_changed {id}"))
+    }
+    fn account_changed<'a>(&'a self, _: &'a str, id: &'a str) -> crate::ports::PortFuture<'a, ()> {
+        self.push(format!("account_changed {id}"))
+    }
+    fn credential_refreshed<'a>(
+        &'a self,
+        owner: crate::effects::CredentialOwner<'a>,
+    ) -> crate::ports::PortFuture<'a, ()> {
+        self.push(format!("credential_refreshed {owner:?}"))
+    }
+}
+
+impl crate::ports::Notices for Recorder {
+    fn publish<'a>(&'a self, kind: &'a str, _: Value) -> crate::ports::PortFuture<'a, ()> {
+        self.push(kind.to_owned())
+    }
+}
