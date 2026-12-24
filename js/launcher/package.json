@@ -1,0 +1,12 @@
+{
+  "name": "@nervekit/launcher",
+  "version": "0.44.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}
