@@ -147,6 +147,7 @@ export function testConfiguration(
       agents.set(forkId, { ...snapshot(sourceId) });
     },
     async initializeConversation(input) {
+      if (agents.has(input.id)) return;
       const value = await port.prepareCreation(input);
       agents.set(input.id, {
         model: value.model,

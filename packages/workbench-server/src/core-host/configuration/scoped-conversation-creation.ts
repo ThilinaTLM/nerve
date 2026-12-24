@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import {
   childLaunchOverridesSchema,
   freezeChildPreferences,
@@ -15,6 +16,21 @@ import type {
 import type { AgentConfigurationService } from "../../infrastructure/configuration/agent-configuration/agent-configuration-service.js";
 import type { ExtensionSettingsService } from "../../infrastructure/configuration/extensions/extension-settings-service.js";
 import { requireReady } from "./scoped-agent-configuration.js";
+
+const conversationScope = (conversationId: string) => ({
+  scope: "conversation" as const,
+  conversationId,
+});
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
 
 /** Preflight advertises names; new-child creation revalidates them at the actual launch boundary. */
 export function scopedConversationCreation(
@@ -207,6 +223,9 @@ export function scopedConversationCreation(
   };
   const initializeConversation: AgentConfigurationPort["initializeConversation"] =
     async (input) => {
+      // The core repeats this for a creation it cannot prove finished.
+      if (await exists(service.paths.agent(conversationScope(input.id))))
+        return;
       const { child, resolved } = await resolveCreationInput(input);
       // A sub-agent's extension settings are frozen like its tool settings:
       // user → project → child profile at creation, never the parent's layer.

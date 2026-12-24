@@ -123,8 +123,12 @@ export function createDelegationTools(
         Awaited<ReturnType<SubagentHost["resolveProfile"]>>
       >();
       const seen = new Set<string>();
-      const plan: { assignment: Assignment; existing?: ConversationSummary }[] =
-        [];
+      const plan: {
+        assignment: Assignment;
+        existing?: ConversationSummary;
+        /** Set for an existing child that a crash may have left unconfigured. */
+        unfinished?: string;
+      }[] = [];
       for (const [index, assignment] of assignments.entries()) {
         const name = text(assignment?.name).trim();
         const label = name || `assignment ${index + 1}`;
@@ -136,12 +140,26 @@ export function createDelegationTools(
         seen.add(key(name));
         const existing = name ? findChild(parentId, name) : undefined;
         const profile = text(assignment?.profile);
-        if (existing) {
-          const current = profileOf(parentId, existing);
-          if (profile && current && profile !== current)
-            errors.push(
-              `${label}: is a ${current} sub-agent; profile ${profile} does not match`,
-            );
+        let unfinished: string | undefined;
+        const current = existing ? profileOf(parentId, existing) : null;
+        if (existing && profile && current && profile !== current)
+          errors.push(
+            `${label}: is a ${current} sub-agent; profile ${profile} does not match`,
+          );
+        else if (existing) {
+          if (core.isBlank(existing.id))
+            unfinished = current || profile || undefined;
+          if (unfinished && !resolved.has(unfinished))
+            try {
+              resolved.set(
+                unfinished,
+                await host.resolveProfile({ parentId, profile: unfinished }),
+              );
+            } catch (error) {
+              errors.push(
+                `${label}: ${error instanceof Error ? error.message : String(error)}`,
+              );
+            }
         } else if (!profile)
           errors.push(
             `${label}: profile is required for a new sub-agent (usable: ${usable.join(", ") || "none"})`,
@@ -157,7 +175,7 @@ export function createDelegationTools(
               `${label}: ${error instanceof Error ? error.message : String(error)}`,
             );
           }
-        plan.push({ assignment, existing });
+        plan.push({ assignment, existing, unfinished });
       }
       if (errors.length) {
         const message = `subagent_prompt rejected; nothing was created or queued:
@@ -178,7 +196,8 @@ ${errors.map((line) => `- ${line}`).join("\n")}`;
       const details: z.infer<typeof subagentPromptResultDetailsSchema> = {
         assignments: [],
       };
-      for (const [index, { assignment, existing }] of plan.entries()) {
+      for (const [index, entry] of plan.entries()) {
+        const { assignment, existing, unfinished } = entry;
         try {
           const message = context
             ? `${context}\n\n${assignment.prompt}`
@@ -193,6 +212,15 @@ ${errors.map((line) => `- ${line}`).join("\n")}`;
               wakeWhenIdle: true,
             });
           if (existing) {
+            if (unfinished)
+              await core.initializeBlankConversation({
+                id: existing.id,
+                projectId,
+                parentConversationId: parentId,
+                parentToolCallId: existing.parentToolCallId,
+                title: existing.title,
+                application: resolved.get(unfinished)!.application,
+              });
             const state = childState(existing, runningBash(existing.id).length);
             submit(existing.id);
             if (existing.paused) core.resume(existing.id);

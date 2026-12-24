@@ -69,3 +69,49 @@ for (const fails of [false, true])
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+void test("a create repeated after a crash initializes the half-created conversation once", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "nerve-creation-crash-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const config = () =>
+    options(
+      directory,
+      join(directory, "core.sqlite"),
+      {
+        resolve: async () => {
+          throw new Error("No model expected");
+        },
+      },
+      {
+        execute: async () => {
+          throw new Error("No tools expected");
+        },
+        isReplaySafe: () => false,
+      },
+    );
+  const crashed = config();
+  let entered = false;
+  crashed.configuration.initializeConversation = () => {
+    entered = true;
+    return new Promise<never>(() => {});
+  };
+  const first = new ConversationCore(crashed);
+  first.projects.create({ id: "p", name: "Project", directory });
+  void first.createConversation({ id: "new", projectId: "p" });
+  await waitUntil(() => entered);
+
+  // The first core is abandoned, as in a crash.
+  const after = config();
+  const initialized: string[] = [];
+  after.configuration.initializeConversation = async ({ id }) => {
+    initialized.push(id);
+  };
+  const second = new ConversationCore(after);
+  t.after(async () => {
+    await second.close();
+    await first.close();
+  });
+  await second.start();
+  await second.createConversation({ id: "new", projectId: "p" });
+  assert.deepEqual(initialized, ["new"]);
+});

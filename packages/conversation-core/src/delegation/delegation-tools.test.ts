@@ -258,6 +258,7 @@ async function fixture() {
     configuration,
     dataDir,
     initialized,
+    storage,
     host,
     queue,
     lead,
@@ -758,6 +759,43 @@ void test("failed stop attempts retain a per-name outcome and reason", async () 
     assert.ok(typeof stopped.runMs === "number" && stopped.runMs >= 0);
   } finally {
     f.core.stop = stop;
+    await f.cleanup();
+  }
+});
+
+void test("a follow-up initializes a sub-agent that a crash left half-created", async () => {
+  const f = await fixture();
+  try {
+    f.queue("child-explore", { type: "assistantText", text: "first" });
+    const created = await f.lead("subagent_prompt", explore());
+    await waitFor(() => f.notices().length === 1);
+    // What a crash between insert and initialization leaves: the row only.
+    const child = f.storage.conversations.get(f.child("a").id)!;
+    f.storage.conversations.insert(
+      {
+        ...child,
+        id: "conv_half",
+        headEventId: null,
+        parentToolCallId: created.toolCallId,
+        title: "half",
+        status: "idle",
+        statusEventSequence: 0,
+        nextInputSequence: 1,
+        lastUserMessageAt: null,
+      },
+      { conversationId: "conv_half", workingDirectory: f.dataDir },
+    );
+    f.queue("child-explore", { type: "assistantText", text: "second" });
+    const followUp = await f.lead("subagent_prompt", {
+      assignments: [{ name: "half", profile: "explore", prompt: "again" }],
+    });
+    assert.equal(followUp.outcome, "completed");
+    assert.deepEqual(f.initialized.at(-1), {
+      parentId: LEAD,
+      childId: "conv_half",
+      profile: "explore",
+    });
+  } finally {
     await f.cleanup();
   }
 });
