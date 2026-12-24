@@ -35,6 +35,8 @@ pub struct MigrationProgress {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Operation<'a> {
     Migrate,
+    /// Admission and planning only.
+    Plan,
     Discard(&'a [String]),
     Rollback,
 }
@@ -62,6 +64,7 @@ impl Migrator {
         })?;
         let request = match operation {
             Operation::Migrate => json!({"op": "migrate", "home": home}),
+            Operation::Plan => json!({"op": "migrate", "home": home, "dryRun": true}),
             Operation::Discard(ids) => json!({"op": "discard", "home": home, "ids": ids}),
             Operation::Rollback => json!({"op": "rollback", "home": home}),
         };

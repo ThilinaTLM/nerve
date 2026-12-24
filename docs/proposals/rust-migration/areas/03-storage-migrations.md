@@ -106,7 +106,7 @@ Users return to the 0.44.x release cut from `rust-migration-base` ([verification
 | Wait 10 s polling every 50 ms (migration and recovery use 0 s). Messages: "Nerve storage is locked by live process N." or "Nerve storage has an unreadable lock; remove it only after confirming no process owns the home." Code `STORAGE_HOME_LOCKED` | Elapsed time alone never steals a lock                                  | `sb/startup-lock.ts`, `sb/home-lock.ts:46`, `:85`                 | keep                                                              |
 | A stale lock is removed only if its token still matches what was read                                                                                                                                                                                  | Do not delete a newer lock                                              | `sb/home-lock.ts:78`                                              | keep                                                              |
 | An unreadable or empty lock (crash between create and write) is never reclaimed                                                                                                                                                                        | Unknown owner                                                           | `sb/home-lock.ts:85`                                              | keep                                                              |
-| A lock file holding a bare integer is a legacy PID lock: alive check only, no boot check                                                                                                                                                               | Old releases                                                            | `sb/home-lock.ts:116`                                             | keep                                                              |
+| A lock file holding a bare integer parses as JSON and is therefore unreadable, not a legacy PID lock                                                                                                                                                   | Old releases                                                            | `sb/home-lock.ts:116`                                             | keep                                                              |
 | An owner recorded before the current boot (10 s slack, `now - uptime`) is dead even if its pid exists. For `daemon.json` use `lastHeartbeatAt`, else `startedAt`                                                                                       | PID reuse after an unclean reboot blocked startup                       | `sb/daemon-lease-owner.ts:5`, `:37`; commit 1c31b5adb             | keep                                                              |
 | "Alive" in the home lock treats `EPERM` as alive; the lease monitor treats every error as dead                                                                                                                                                         | Reason unknown                                                          | `sb/home-lock.ts:178`; `daemon-lease-monitor.ts` `isProcessAlive` | keep both                                                         |
 | Claim: conflict if a parsable `daemon.json` has **our own pid** or a live owner: `[DAEMON_LEASE_CONFLICT] A live Nerve daemon already owns daemon.json.` Otherwise delete the file. An unparsable file is deleted silently                             | One daemon per home; desktop and GPUI read the code                     | `daemon-lease-monitor.ts:62`, `:124`                              | keep                                                              |
@@ -359,8 +359,7 @@ Area 05's random-order tests use this ([section 4 there](05-conversation-engine.
 ```
 js/migrator/
   entry.ts            new code: protocol and supervision only
-  build.mjs           esbuild, run against the reference worktree
-  native-stub.cjs     replaces @nervekit/native
+  build.mjs           esbuild, run against the reference worktree; stubs @nervekit/native
   dist/main.js        committed artifact
   dist/package.json   {"type":"module"}
   dist/main.js.sha256
@@ -375,7 +374,7 @@ js/migrator/
 - Check that bundled code does not read files relative to `import.meta.url` on any migration path.
 - CI verifies the artifact's SHA-256 and that its `metadata` output equals `migrations.lock.json` and the Rust copy. Nobody edits `dist/` by hand. The server package ships `dist/` as `migrator/` beside the binary ([Server package layout](../interfaces.md#server-package-layout)); `cargo xtask js build` copies it and does not rebuild it. A home step fixed on `main` after the base: rebuild from a checkout of the commit with the fix (the reference stays as it is), record that commit in `source.json` and in [verification.md](../verification.md#fixes-made-on-main).
 
-**Protocol.** `node main.js`. One request line on stdin: `{op: "migrate"|"discard"|"rollback"|"metadata", home, ids?}`. Stdin then stays open. Stdout carries JSON lines `{type: "progress"|"log"|"done"|"error", …}` as `MigrationWorkerMessage` does today; `entry.ts` redirects every `console` method to stderr. Rust passes stderr through unchanged.
+**Protocol.** `node main.js`. One request line on stdin: `{op: "migrate"|"discard"|"rollback"|"metadata", home, ids?, freshHomeClass?, dryRun?}`. Stdin then stays open. Stdout carries JSON lines `{type: "progress"|"log"|"done"|"error", …}` as `MigrationWorkerMessage` does today; `entry.ts` redirects every `console` method to stderr. Rust passes stderr through unchanged.
 
 **Supervision.**
 
@@ -481,6 +480,17 @@ Commands of package 7. `xtask` never links a server crate, `nerve-storage` inclu
 | `cargo xtask storage migrator-check`                             | No server code: the artifact's SHA-256, and its `metadata` output against `migrations.lock.json` |
 
 `storage checksums` and `storage check` cover Rust home steps. There are none, so they are built with the first one.
+
+### Decisions made while implementing
+
+- `Db::call_critical` is for engine jobs: a panic ends the process. `call` returns an error. A panicking after-commit hook is always fatal. The job gate is behind the feature `test-gate`.
+- The master key is published only if missing, so the first creator wins.
+- Rust writes the manifest of a fresh home itself and starts no Node process. Node runs only for a home with pending steps or without a ledger.
+- A dry run of a home without a ledger asks the migrator (`dryRun`), because only the frozen code can admit it.
+- `nerve-storage` declares its own daemon-file, report and failure types until those of `nerve-contracts` are committed. `unseen_upgrade_reports` returns raw values; the caller decodes them.
+- `Prepared { fresh, ran_steps, unfinished }`: the server finishes settings and secrets under the same lock.
+- `tools::copy_home` does not remove OAuth sign-ins; the caller does. `tools::rehearse` takes that removal as a callback and deletes the copy if it fails.
+- Rehearsal redirects the project documents of `domain_documents`, as released, so it works on homes from before the upgrade steps and fails on newer ones.
 
 ## 7. Tests
 

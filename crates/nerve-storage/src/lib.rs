@@ -19,5 +19,6 @@ mod random;
 pub mod secrets;
 mod time;
 pub mod token;
+pub mod tools;
 
 pub use error::StorageError;

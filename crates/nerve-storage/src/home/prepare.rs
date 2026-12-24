@@ -110,6 +110,44 @@ impl<'lock> Home<'lock> {
         })
     }
 
+    /// What an upgrade would do, without writing. Only the migrator can admit a home
+    /// that has no ledger yet, so it is asked for a dry run.
+    pub(crate) async fn plan_offline(
+        &self,
+        migrator: &Migrator,
+        cancel: &CancellationToken,
+    ) -> Result<Prepared, StorageError> {
+        let manifest = read_manifest(&self.paths)?;
+        let fresh = manifest.is_none();
+        let ran_steps = self.pending_steps()?;
+        if manifest.is_some_and(|manifest| manifest.migrations.is_none()) {
+            migrator
+                .run(self.lock, Operation::Plan, |_| {}, cancel)
+                .await?;
+        }
+        Ok(Prepared {
+            fresh,
+            ran_steps,
+            unfinished: fresh,
+        })
+    }
+
+    /// The pending steps and nothing else.
+    pub(crate) async fn upgrade(
+        &self,
+        migrator: &Migrator,
+        progress: impl FnMut(MigrationProgress) + Send,
+        cancel: &CancellationToken,
+    ) -> Result<(), StorageError> {
+        if read_manifest(&self.paths)?.is_some() && self.pending_steps().is_ok_and(|s| s.is_empty())
+        {
+            return self.recover_cleanup();
+        }
+        migrator
+            .run(self.lock, Operation::Migrate, progress, cancel)
+            .await
+    }
+
     /// Records that the user gives up `ids` of the last failure. The next run skips them.
     pub async fn discard_failed(
         &self,
