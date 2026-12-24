@@ -302,7 +302,7 @@ impl Render for ToolDetails {
             .size(DialogSize::Wide)
             .leading(StatusGlyph::new("details-glyph", glyph_spec(&self.pres)))
             .title_adornment(Badge::new(badge).tone(badge_tone))
-            .when(!description.is_empty(), |d| d.description(description))
+            .when(!description.is_empty(), |d| d.context(description))
             .when_some(result_text, |d, text| {
                 d.header_action(CopyButton::new("details-copy-result", text).label("Copy result"))
             });
@@ -340,7 +340,7 @@ impl Render for ToolDetails {
                 let tabs = self.tabs(details);
                 let tab = self.tab.filter(|t| tabs.contains(t)).unwrap_or(tabs[0]);
                 let pane = self.pane_text(tab, details);
-                let mut col = v_flex().gap_3();
+                let mut col = v_flex().gap_2();
                 if let Some((label, text)) = self.command() {
                     let long = text.lines().count() > COMMAND_CLAMP_LINES
                         || text.len() > COMMAND_CLAMP_CHARS;
@@ -355,52 +355,40 @@ impl Render for ToolDetails {
                     };
                     let expanded = self.command_expanded;
                     col = col.child(
-                        v_flex()
-                            .gap_1p5()
-                            .child(
-                                h_flex()
-                                    .justify_between()
-                                    .child(GroupLabel::new(label))
-                                    .child(
-                                        h_flex()
-                                            .gap_1()
-                                            .when(long, |el| {
-                                                el.child(
-                                                    Button::new(
-                                                        "details-command-toggle",
-                                                        if expanded {
-                                                            "Show less"
-                                                        } else {
-                                                            "Show all"
-                                                        },
-                                                    )
-                                                    .size(ControlSize::Small)
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.command_expanded =
-                                                            !this.command_expanded;
-                                                        cx.notify();
-                                                    })),
-                                                )
-                                            })
-                                            .child(
-                                                CopyButton::new("details-copy-command", text)
-                                                    .label(format!(
-                                                        "Copy {}",
-                                                        label.to_lowercase()
-                                                    )),
-                                            ),
-                                    ),
-                            )
+                        h_flex()
+                            .items_start()
+                            .gap_1()
+                            .rounded(radius::MD)
+                            .bg(c.surface.field)
+                            .pl_2()
+                            .pr_1()
+                            .py_1()
                             .child(
                                 div()
-                                    .rounded(radius::MD)
-                                    .border_1()
-                                    .border_color(c.border.default)
-                                    .bg(c.surface.well)
-                                    .px_2p5()
-                                    .py_2()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .py_0p5()
                                     .text_role(TextRole::Code)
                                     .child(shown),
+                            )
+                            .when(long, |el| {
+                                el.child(
+                                    Button::new(
+                                        "details-command-toggle",
+                                        if expanded { "Show less" } else { "Show all" },
+                                    )
+                                    .size(ControlSize::Small)
+                                    .on_click(cx.listener(
+                                        |this, _, _, cx| {
+                                            this.command_expanded = !this.command_expanded;
+                                            cx.notify();
+                                        },
+                                    )),
+                                )
+                            })
+                            .child(
+                                CopyButton::new("details-copy-command", text)
+                                    .label(format!("Copy {}", label.to_lowercase())),
                             ),
                     );
                 }
@@ -409,87 +397,75 @@ impl Render for ToolDetails {
                     col = col.child(
                         div()
                             .rounded(radius::MD)
-                            .border_1()
-                            .border_color(tone.border)
                             .bg(tone.background)
-                            .px_2p5()
-                            .py_2()
+                            .px_2()
+                            .py_1p5()
                             .text_role(TextRole::Ui)
                             .text_color(tone.fg)
                             .child(error.clone()),
                     );
                 }
                 let wrap = self.wrap;
+                let picker = SegmentedControl::new("details-tabs", "Tool details section")
+                    .options(tabs.iter().map(|&t| {
+                        let option = SegmentOption::new(t.id(), t.label());
+                        match t {
+                            Tab::RawResult => option
+                                .count(format_byte_size(self.pane_text(t, details).len() as f64)),
+                            _ => option,
+                        }
+                    }))
+                    .selected(Some(tab.id()))
+                    .size(ControlSize::Medium)
+                    .on_select({
+                        let this = cx.weak_entity();
+                        let tabs = tabs.clone();
+                        move |id, _, cx| {
+                            let picked = tabs.iter().copied().find(|t| t.id() == id.as_ref());
+                            this.update(cx, |this, cx| {
+                                this.tab = picked;
+                                cx.notify();
+                            })
+                            .ok();
+                        }
+                    });
                 let tab_bar = h_flex()
-                    .bg(c.surface.chrome_track)
-                    .border_b_1()
-                    .border_color(c.border.default)
-                    .pr_1p5()
-                    .child(
-                        div().flex_1().p_1().child(
-                            SegmentedControl::new("details-tabs", "Tool details section")
-                                .options(tabs.iter().map(|&t| {
-                                    let label = match t {
-                                        Tab::RawResult => format!(
-                                            "{}  {}",
-                                            t.label(),
-                                            format_byte_size(
-                                                self.pane_text(t, details).len() as f64
-                                            )
-                                        ),
-                                        _ => t.label().to_string(),
-                                    };
-                                    SegmentOption::new(t.id(), label)
-                                }))
-                                .selected(Some(tab.id()))
-                                .size(ControlSize::Small)
-                                .on_select({
-                                    let this = cx.weak_entity();
-                                    let tabs = tabs.clone();
-                                    move |id, _, cx| {
-                                        let picked =
-                                            tabs.iter().copied().find(|t| t.id() == id.as_ref());
-                                        this.update(cx, |this, cx| {
-                                            this.tab = picked;
-                                            cx.notify();
-                                        })
-                                        .ok();
-                                    }
-                                }),
-                        ),
-                    )
+                    .flex_wrap()
+                    .gap_1()
+                    .child(picker)
+                    .child(div().flex_1())
                     .child(
                         IconButton::new("details-wrap", IconName::Menu, "Wrap lines")
-                            .size(ControlSize::Small)
+                            .tooltip(None)
                             .selected(wrap)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.wrap = !this.wrap;
                                 cx.notify();
                             })),
                     )
-                    .child(CopyButton::new("details-copy-pane", pane.clone()));
-                col.child(
-                    v_flex()
-                        .rounded(radius::MD)
-                        .border_1()
-                        .border_color(c.border.default)
-                        .overflow_hidden()
-                        .child(tab_bar)
-                        .child(
-                            div()
-                                .bg(c.surface.well)
-                                .p_3()
-                                .text_role(TextRole::Code)
-                                .text_color(c.syntax.plain)
-                                .when(!wrap, |el| el.whitespace_nowrap().overflow_x_hidden())
-                                .child(if pane.is_empty() {
-                                    "No content.".to_string()
-                                } else {
-                                    pane
-                                }),
-                        ),
-                )
-                .into_any_element()
+                    // In line with the copy button of the command above.
+                    .child(
+                        div()
+                            .mr_1()
+                            .child(CopyButton::new("details-copy-pane", pane.clone())),
+                    );
+                col.child(tab_bar)
+                    .child(
+                        div()
+                            .rounded(radius::MD)
+                            .bg(c.surface.field)
+                            .px_2()
+                            .py_1p5()
+                            .text_role(TextRole::Code)
+                            .text_color(c.syntax.plain)
+                            .when(!wrap, |el| el.whitespace_nowrap().overflow_x_hidden())
+                            .child(if pane.is_empty() {
+                                "No content.".to_string()
+                            } else {
+                                pane
+                            }),
+                    )
+                    .into_any_element()
             }
         };
         let id = self.row.record_id.clone().unwrap_or_default();

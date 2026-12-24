@@ -205,8 +205,11 @@ impl Render for KeyValueEditor {
             .map(|(ix, row)| {
                 let (id, secret) = (row.id, row.secret);
                 let number = ix + 1;
+                // Narrow, the checkbox and Remove go below the two fields.
                 h_flex()
-                    .gap_2()
+                    .flex_wrap()
+                    .gap_x_2()
+                    .gap_y_1()
                     .w_full()
                     .child(
                         div()
@@ -214,7 +217,12 @@ impl Render for KeyValueEditor {
                             .w(rems(9.))
                             .child(TextInput::new(&row.key)),
                     )
-                    .child(div().flex_1().min_w_0().child(TextInput::new(&row.value)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(rems(9.))
+                            .child(TextInput::new(&row.value)),
+                    )
                     .child(
                         ButtonLike::new(
                             SharedString::from(format!("mcp-{noun}-secret-{id}")),
@@ -248,7 +256,8 @@ impl Render for KeyValueEditor {
             .w_full()
             .when(!rows.is_empty(), |el| el.children(rows))
             .child(
-                h_flex().child(
+                // The button's padding is taken back.
+                h_flex().ml(rems(-0.375)).child(
                     Button::new(
                         SharedString::from(format!("mcp-{noun}-add")),
                         format!("Add {noun}"),

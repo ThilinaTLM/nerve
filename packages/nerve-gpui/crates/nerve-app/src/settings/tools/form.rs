@@ -2,12 +2,11 @@
 //! web's `ToolConfigForm`): the Tools page's dialog and a profile's change use
 //! the same form, so both configure a tool the same way.
 
-use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, IntoElement, ParentElement, Render,
-    SharedString, Styled, Window, div,
+    SharedString, Styled, Window, div, rems,
 };
-use nerve_ui::components::Select;
+use nerve_ui::components::{FormField, Select};
 use nerve_ui::prelude::*;
 use serde_json::{Value, json};
 
@@ -173,17 +172,9 @@ impl ToolForm {
 
     fn form(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let muted = cx.theme().colors.text.muted;
-        let danger = cx.theme().status(Tone::Destructive).fg;
-        let note = move |text: &'static str| div().text_color(muted).child(text);
-        let error = move |text: &'static str| div().text_color(danger).child(text);
-        let field = |label: &'static str| v_flex().gap_1p5().child(label);
-        let number = |input: &Entity<TextArea>| {
-            h_flex()
-                .gap_2()
-                .child(div().flex_1().min_w_0().child(TextInput::new(input)))
-                .child(note("seconds"))
+        let seconds = |input: &Entity<TextArea>| {
+            TextInput::new(input).suffix(div().pr_1().text_color(muted).child("seconds"))
         };
-        let mut body = Vec::new();
         match self.tool.id {
             "bash" => {
                 let this = cx.weak_entity();
@@ -196,60 +187,48 @@ impl ToolForm {
                 .on_toggle(move |on, _, cx| {
                     let _ = this.update(cx, |this, cx| this.set_auto(on, cx));
                 });
-                body.push(
-                    h_flex()
-                        .justify_between()
-                        .gap_4()
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .gap_1()
-                                .child("Automatic backgrounding")
-                                .child(note(
-                                    "Promote calls still running after the delay to a \
-                                     background run.",
-                                )),
-                        )
-                        .child(toggle)
+                let bad_after = (self.auto && self.after_ms(cx).is_none())
+                    .then_some("Enter a whole number from 1 to 86,400.");
+                let mut body = vec![
+                    FormField::new("Auto background")
+                        // The switch's own padding is taken back.
+                        .control(h_flex().ml(rems(-0.5)).child(toggle))
+                        .hint("Promote calls still running after the delay to a background run.")
                         .into_any_element(),
-                );
-                body.push(
-                    field("Background after")
-                        .child(number(&self.after))
-                        .when(self.auto && self.after_ms(cx).is_none(), |el| {
-                            el.child(error("Enter a whole number from 1 to 86,400."))
-                        })
+                    seconds(&self.after)
+                        .label("Delay")
+                        .error(bad_after)
                         .into_any_element(),
-                );
+                ];
                 if !self.auto {
+                    let bad_timeout = self
+                        .timeout_ms(cx)
+                        .is_none()
+                        .then_some("Enter a whole number from 1 to 3,600.");
                     body.push(
-                        field("Maximum timeout")
-                            .child(note(
+                        seconds(&self.timeout)
+                            .label("Maximum timeout")
+                            .hint(
                                 "Agent calls must set a timeout up to this limit; your own \
                                  commands use it as their timeout.",
-                            ))
-                            .child(number(&self.timeout))
-                            .when(self.timeout_ms(cx).is_none(), |el| {
-                                el.child(error("Enter a whole number from 1 to 3,600."))
-                            })
+                            )
+                            .error(bad_timeout)
                             .into_any_element(),
                     );
                 }
                 body.push(
-                    field("Shell")
-                        .child(TextInput::new(&self.shell))
+                    TextInput::new(&self.shell)
+                        .label("Shell")
                         .into_any_element(),
                 );
+                body
             }
-            "python_exec" => body.push(
-                field("Python executable")
-                    .child(TextInput::new(&self.python))
-                    .child(note(
-                        "Leave empty to auto-detect from the project and system PATH.",
-                    ))
+            "python_exec" => vec![
+                TextInput::new(&self.python)
+                    .label("Executable")
+                    .hint("Leave empty to auto-detect from the project and system PATH.")
                     .into_any_element(),
-            ),
+            ],
             "plan_present" => {
                 let this = cx.weak_entity();
                 let options = self
@@ -271,24 +250,28 @@ impl ToolForm {
                         cx.notify();
                     });
                 });
-                body.push(
-                    field("After approval switch to")
-                        .child(select)
-                        .child(note(
-                            "Chosen when the plan is presented, so editing this while you \
-                             review it does not change where approval goes.",
-                        ))
+                vec![
+                    FormField::new("After approval")
+                        .control(select)
+                        .hint(
+                            "The profile to switch to. Chosen when the plan is presented, so \
+                             editing this while you review it does not change where approval goes.",
+                        )
                         .into_any_element(),
-                );
+                ]
             }
-            _ => body.push(note("Nothing to configure.").into_any_element()),
+            _ => vec![
+                div()
+                    .text_color(muted)
+                    .child("Nothing to configure.")
+                    .into_any_element(),
+            ],
         }
-        body
     }
 }
 
 impl Render for ToolForm {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        v_flex().gap_4().children(self.form(cx))
+        v_flex().w_full().gap_2().children(self.form(cx))
     }
 }

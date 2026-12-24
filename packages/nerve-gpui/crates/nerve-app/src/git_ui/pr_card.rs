@@ -14,7 +14,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_client::contracts::{GithubChecksSummary, GithubChecksSummaryStatus, GithubPr};
-use nerve_ui::components::{DiffStat, IconButton};
+use nerve_ui::components::{DiffStat, IconButton, panel_card};
 use nerve_ui::prelude::*;
 use nerve_ui::style::{FONT_SANS, radius};
 use nerve_ui::{IconSize, Spinner};
@@ -224,7 +224,7 @@ impl RenderOnce for PrCard {
         };
         let drag_label = SharedString::from(format!("#{} {}", pr.number, pr.title));
         // The card is a raised surface; hover steps over it like the web's `bg-hover`.
-        let (card_bg, hover) = (c.surface.card, c.surface.card.blend(c.ghost.hover));
+        let hover = c.surface.card.blend(c.ghost.hover);
         let focus = c.border.focused;
         let number = pr.number;
 
@@ -427,19 +427,11 @@ impl RenderOnce for PrCard {
         let on_open = self.on_open;
         let on_menu = self.on_menu;
         let key_open = on_open.clone();
-        div()
+        panel_card(cx)
             .id(SharedString::from(format!("{id}-card")))
             .role(Role::ListItem)
             .aria_label(format!("#{number} {}", pr.title))
             .tab_index(0)
-            .v_flex()
-            .min_w_0()
-            .gap_1()
-            .px_2p5()
-            .py_2()
-            .rounded(radius::MD)
-            .bg(card_bg)
-            .text_role(TextRole::Ui)
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
             .focus_visible(move |s| s.border_1().border_color(focus))

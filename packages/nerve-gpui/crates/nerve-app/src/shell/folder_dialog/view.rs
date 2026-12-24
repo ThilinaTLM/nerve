@@ -25,6 +25,9 @@ const BODY_CHROME: f32 = 9.;
 /// What a phone's rows, places and buttons keep from the screen's sides.
 const PHONE_SIDE: Rems = rems(0.75);
 
+/// From a place's edge to its text: a button's padding and border.
+const PLACE_INSET: Rems = rems(0.5625);
+
 impl FolderDialog {
     // ---------- the parts both layouts have ----------
 
@@ -290,7 +293,7 @@ impl FolderDialog {
             .aria_label("Folders")
             .relative()
             .size_full()
-            .when(!phone, |el| el.px_2())
+            .when(!phone, |el| el.px_1())
             .child(list)
             .child(Scrollbar::new(
                 "folder-list-scrollbar",
@@ -307,7 +310,7 @@ impl FolderDialog {
             && ix == self.highlighted
             && matches!(self.editing, None | Some(Editing::Search));
         let (hover, pressed, selected) = (c.ghost.hover, c.ghost.active, c.ghost.selected);
-        let card = c.surface.card;
+        let block = c.surface.field;
         let follows = |ix: Option<usize>| {
             matches!(ix.and_then(|ix| self.shown.get(ix)), Some(Item::Folder(_)))
         };
@@ -360,7 +363,7 @@ impl FolderDialog {
             .map(|el| match phone {
                 // The rows of a group are one block.
                 true => el
-                    .bg(card)
+                    .bg(block)
                     .when(!follows(ix.checked_sub(1)), |el| el.rounded_t(radius::MD))
                     .when(!follows(Some(ix + 1)), |el| el.rounded_b(radius::MD)),
                 false => el.rounded(radius::MD),
@@ -573,7 +576,12 @@ impl FolderDialog {
             (!rows.is_empty()).then(|| {
                 v_flex()
                     .gap_px()
-                    .child(GroupLabel::new(title).dense())
+                    .child(
+                        div()
+                            .px(PLACE_INSET)
+                            .pb_0p5()
+                            .child(GroupLabel::new(title).flush()),
+                    )
                     .children(rows)
             })
         };
@@ -585,12 +593,12 @@ impl FolderDialog {
             .aria_label("Places")
             .flex_none()
             .w(rems(12.))
+            // The places' text starts where the title does.
+            .ml(-PLACE_INSET)
             .h_full()
             .overflow_y_scroll()
             .gap_3()
-            .p_2()
-            .border_r_1()
-            .border_color(cx.theme().colors.border.variant)
+            .pt_1()
             .children(places)
             .children(projects)
             .into_any_element()
@@ -598,21 +606,18 @@ impl FolderDialog {
 
     fn dialog(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let room = visible(window).size.height / window.rem_size() - BODY_CHROME;
-        let line = cx.theme().colors.border.variant;
+        let block = cx.theme().colors.surface.field;
+        let field = matches!(self.editing, Some(Editing::Path | Editing::Search));
         let body = v_flex()
-            // Over the shell's padding: the places and the list reach the
-            // dialog's edges.
-            .mx(rems(-0.75))
-            .my(rems(-0.75))
             // One height, so the dialog stays put from folder to folder.
             .h(rems(room.clamp(10., BODY_HEIGHT)))
+            .gap_2()
             .child(
-                div()
+                h_flex()
                     .flex_none()
-                    .px_2()
-                    .py_1p5()
-                    .border_b_1()
-                    .border_color(line)
+                    .min_h(ControlSize::Large.height())
+                    // The path, as if in a field.
+                    .when(!field, |el| el.px_0p5().rounded(radius::MD).bg(block))
                     .child(self.path_bar(false, cx)),
             )
             .child(
@@ -620,33 +625,43 @@ impl FolderDialog {
                     .flex_1()
                     .min_h_0()
                     .items_stretch()
+                    .gap_2()
                     .child(self.sidebar(cx))
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
                             .min_h_0()
+                            .gap_2()
                             .when(self.editing == Some(Editing::NewFolder), |el| {
-                                el.child(div().flex_none().px_2().pt_2().child(self.new_folder(cx)))
+                                el.child(div().flex_none().child(self.new_folder(cx)))
                             })
-                            .child(div().flex_1().min_h_0().py_2().child(self.list(false, cx))),
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .py_1()
+                                    .rounded(radius::MD)
+                                    .bg(block)
+                                    .child(self.list(false, cx)),
+                            ),
                     ),
             );
         DialogShell::new("folder-dialog", &self.focus, "Open folder")
-            .description(self.computer())
+            .context(self.computer())
             .child(body)
-            .footer(self.new_folder_button(ControlSize::Large, cx))
+            .footer(self.new_folder_button(ControlSize::Medium, cx))
             .footer(div().flex_1())
             .footer(
                 Button::new("folder-dialog-cancel", "Cancel")
-                    .size(ControlSize::Large)
+                    .style(ButtonStyle::Outlined)
                     .on_click(|_, window, cx| ModalLayer::close(window, cx)),
             )
             .footer(
                 h_flex()
                     .max_w(relative(0.5))
                     .min_w_0()
-                    .child(self.open_button(ControlSize::Large, cx)),
+                    .child(self.open_button(ControlSize::Medium, cx)),
             )
             .into_any_element()
     }
@@ -715,7 +730,7 @@ impl FolderDialog {
                             div()
                                 // The path, as if in a field.
                                 .when(!field, |el| {
-                                    el.px_1().rounded(radius::MD).bg(c.surface.well_chrome)
+                                    el.px_1().rounded(radius::MD).bg(c.surface.field)
                                 })
                                 .child(self.path_bar(true, cx)),
                         ),
@@ -776,7 +791,7 @@ fn group_row(title: &'static str, count: usize, phone: bool) -> AnyElement {
 /// Rows without names, once the first folder takes long.
 fn skeleton(slow: bool, phone: bool, cx: &Context<FolderDialog>) -> AnyElement {
     let color = cx.theme().colors.element.background;
-    let side = if phone { PHONE_SIDE } else { rems(1.) };
+    let side = if phone { PHONE_SIDE } else { rems(0.75) };
     v_flex()
         .id("folder-loading")
         .role(Role::Status)

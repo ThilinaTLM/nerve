@@ -16,7 +16,7 @@ use gpui::{
 };
 use nerve_client::contracts::GithubPr;
 use nerve_ui::components::{
-    EmptyState, SearchField, SegmentOption, SegmentedControl, panel_scroll_body,
+    EmptyState, OptionsMenu, SearchField, SegmentOption, SegmentedControl, panel_scroll_body,
 };
 use nerve_ui::prelude::*;
 
@@ -59,7 +59,7 @@ pub struct PullRequestsPanel {
     query: String,
     /// The card whose check runs are listed: (repository, number).
     expanded: Option<(String, u64)>,
-    filters: filters::FilterMenu,
+    filters: Entity<OptionsMenu>,
     menu: Entity<PrMenu>,
     scroll: ScrollHandle,
     visible: bool,
@@ -106,7 +106,7 @@ impl PullRequestsPanel {
             search,
             query: String::new(),
             expanded: None,
-            filters: filters::FilterMenu::default(),
+            filters: Self::filter_menu(cx),
             menu,
             scroll: ScrollHandle::new(),
             visible: false,
@@ -327,7 +327,7 @@ impl PullRequestsPanel {
         viewer: Option<String>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let filters = self.filter_button(cx);
+        let filters = self.filters.clone().into_any_element();
         PanelHeader::new("Pull requests")
             .when_some(matches.filter(|n| *n > 0), |h, n| h.count(n.to_string()))
             .actions(

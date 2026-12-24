@@ -10,7 +10,7 @@ use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, IntoElement, ParentElement,
     Render, SharedString, Styled, Subscription, Task, Window, div, prelude::FluentBuilder,
 };
-use nerve_ui::components::TextInput;
+use nerve_ui::components::{FormField, TextInput};
 use nerve_ui::motion::Spinner;
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::{TextArea, TextAreaEvent};
@@ -276,10 +276,9 @@ impl SignInPanel {
                                 area.set_masked(false, cx)
                             });
                             body.push(
-                                v_flex()
-                                    .gap_1()
-                                    .child(text(&manual["label"]))
-                                    .child(TextInput::new(&self.answer))
+                                FormField::new(text(&manual["label"]))
+                                    .stacked()
+                                    .control(TextInput::new(&self.answer))
                                     .into_any_element(),
                             );
                         }
@@ -299,36 +298,36 @@ impl SignInPanel {
                         let copied = self.copied == Some(Copied::Code(code.clone()));
                         let weak = weak.clone();
                         let value = code.clone();
-                        body.push(line("Enter this code:"));
-                        body.push(
-                            h_flex()
-                                .gap_2()
-                                .child(div().font_mono().text_role(TextRole::Heading).child(code))
-                                .child(
-                                    IconButton::new(
-                                        "sign-in-copy-code",
-                                        if copied {
-                                            IconName::Check
-                                        } else {
-                                            IconName::Copy
-                                        },
-                                        "Copy device code",
-                                    )
-                                    .on_click(
-                                        move |_, _, cx| {
-                                            let value = Copied::Code(value.clone());
-                                            weak.update(cx, |this, cx| this.copy(value, cx)).ok();
-                                        },
-                                    ),
-                                )
-                                .into_any_element(),
-                        );
                         let left = seconds_remaining(interaction["expiresAt"].as_str(), Utc::now());
                         counting = left.is_some_and(|left| left > 0);
-                        body.extend(left.map(|left| match left {
-                            0 => line("Code expired. Waiting for the provider…"),
-                            left => line(&format!("Expires in {left}s")),
-                        }));
+                        let expiry = left.map(|left| match left {
+                            0 => "Code expired. Waiting for the provider…".to_string(),
+                            left => format!("Expires in {left}s"),
+                        });
+                        let code = h_flex()
+                            .gap_2()
+                            .child(div().font_mono().text_role(TextRole::Heading).child(code))
+                            .child(
+                                IconButton::new(
+                                    "sign-in-copy-code",
+                                    if copied {
+                                        IconName::Check
+                                    } else {
+                                        IconName::Copy
+                                    },
+                                    "Copy device code",
+                                )
+                                .on_click(move |_, _, cx| {
+                                    let value = Copied::Code(value.clone());
+                                    weak.update(cx, |this, cx| this.copy(value, cx)).ok();
+                                }),
+                            );
+                        body.push(
+                            FormField::new("Enter this code")
+                                .control(code)
+                                .when_some(expiry, FormField::hint)
+                                .into_any_element(),
+                        );
                     }
                     "text_input" => {
                         body.push(
@@ -404,11 +403,7 @@ impl SignInPanel {
 impl Render for SignInPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         nerve_ui::perf_rendered!();
-        v_flex()
-            .w_full()
-            .gap_3()
-            .children(self.body(cx))
-            .when(false, |el| el)
+        v_flex().w_full().gap_2().children(self.body(cx))
     }
 }
 

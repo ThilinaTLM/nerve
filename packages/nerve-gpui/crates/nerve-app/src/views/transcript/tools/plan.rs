@@ -175,6 +175,22 @@ impl Review {
     }
 }
 
+struct ReviewButtons {
+    accept: AnyElement,
+    reject: AnyElement,
+}
+
+impl ReviewButtons {
+    /// Side by side in the card, the main one first.
+    fn row(self) -> AnyElement {
+        h_flex()
+            .gap_2()
+            .child(self.accept)
+            .child(self.reject)
+            .into_any_element()
+    }
+}
+
 /// Accept & Implement and Reject Plan: live while the review waits,
 /// disabled afterwards with the chosen one checked.
 fn review_buttons(
@@ -183,7 +199,7 @@ fn review_buttons(
     prefix: &str,
     on_done: impl Fn(&mut Window, &mut App) + Clone + 'static,
     cx: &App,
-) -> AnyElement {
+) -> ReviewButtons {
     let busy = review.state.read(cx).busy;
     let pending = status == PlanStatus::Pending && review.confirmation.is_some();
     let disabled = !pending || busy.is_some();
@@ -240,61 +256,58 @@ fn review_buttons(
     } else {
         c.text.default
     };
-    h_flex()
-        .gap_2()
-        .child(
-            SplitButton::new(
-                ElementId::Name(format!("{prefix}:accept").into()),
-                "Accept & Implement",
-                "Accept options",
-            )
-            .style(accept_style)
-            // The chosen action keeps its tint (the web's aria-disabled
-            // look); a disabled button would fade it to grey.
-            .disabled(disabled && !accepted)
-            .when(!accepted, |el| {
-                el.on_click(move |_, window, cx| accept_click(window, cx))
-                    .menu(menu)
-            })
-            .when(accepted, |el| {
-                el.child(
-                    Icon::new(IconName::Check)
-                        .size(IconSize::Small)
-                        .color(accept_fg),
-                )
-            })
-            .when(busy == Some(Busy::Accepting), |el| {
-                el.child(Spinner::new().size(IconSize::Small).color(accept_fg))
-            })
-            .child(div().child(accept_label)),
+    ReviewButtons {
+        accept: SplitButton::new(
+            ElementId::Name(format!("{prefix}:accept").into()),
+            "Accept & Implement",
+            "Accept options",
         )
-        .child(
-            ButtonLike::new(
-                ElementId::Name(format!("{prefix}:reject").into()),
-                "Reject Plan",
+        .style(accept_style)
+        // The chosen action keeps its tint (the web's aria-disabled
+        // look); a disabled button would fade it to grey.
+        .disabled(disabled && !accepted)
+        .when(!accepted, |el| {
+            el.on_click(move |_, window, cx| accept_click(window, cx))
+                .menu(menu)
+        })
+        .when(accepted, |el| {
+            el.child(
+                Icon::new(IconName::Check)
+                    .size(IconSize::Small)
+                    .color(accept_fg),
             )
-            .style(ButtonStyle::Outlined)
-            .disabled(disabled && !rejected)
-            .when(!rejected, |el| {
-                el.on_click(move |_, window, cx| reject(window, cx))
-            })
-            .when(rejected, |el| {
-                el.child(
-                    Icon::new(IconName::Check)
-                        .size(IconSize::Small)
-                        .color(reject_fg),
-                )
-            })
-            .when(busy == Some(Busy::Rejecting), |el| {
-                el.child(Spinner::new().size(IconSize::Small).color(reject_fg))
-            })
-            .child(div().child(if busy == Some(Busy::Rejecting) {
-                "Rejecting…"
-            } else {
-                "Reject Plan"
-            })),
+        })
+        .when(busy == Some(Busy::Accepting), |el| {
+            el.child(Spinner::new().size(IconSize::Small).color(accept_fg))
+        })
+        .child(div().child(accept_label))
+        .into_any_element(),
+        reject: ButtonLike::new(
+            ElementId::Name(format!("{prefix}:reject").into()),
+            "Reject Plan",
         )
-        .into_any_element()
+        .style(ButtonStyle::Outlined)
+        .disabled(disabled && !rejected)
+        .when(!rejected, |el| {
+            el.on_click(move |_, window, cx| reject(window, cx))
+        })
+        .when(rejected, |el| {
+            el.child(
+                Icon::new(IconName::Check)
+                    .size(IconSize::Small)
+                    .color(reject_fg),
+            )
+        })
+        .when(busy == Some(Busy::Rejecting), |el| {
+            el.child(Spinner::new().size(IconSize::Small).color(reject_fg))
+        })
+        .child(div().child(if busy == Some(Busy::Rejecting) {
+            "Rejecting…"
+        } else {
+            "Reject Plan"
+        }))
+        .into_any_element(),
+    }
 }
 
 fn status_chip(status: PlanStatus) -> Vec<Chip> {
@@ -364,13 +377,9 @@ pub(super) fn render(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> O
         sections,
         chips: status_chip(review.status),
         actions,
-        buttons: Some(review_buttons(
-            &handle,
-            review.status,
-            &format!("plan:{id}"),
-            |_, _| {},
-            cx,
-        )),
+        buttons: Some(
+            review_buttons(&handle, review.status, &format!("plan:{id}"), |_, _| {}, cx).row(),
+        ),
     })
 }
 
@@ -387,7 +396,8 @@ pub(super) fn panel(row: &ToolRow, id: &str, view: EntityId, cx: &mut App) -> Op
     };
     let c = cx.theme().colors.clone();
     let title = review.name();
-    let actions = review_buttons(&handle, review.status, &format!("plan:{id}"), |_, _| {}, cx);
+    let actions =
+        review_buttons(&handle, review.status, &format!("plan:{id}"), |_, _| {}, cx).row();
     let open = h_flex()
         .id(ElementId::Name(format!("plan-open:{id}").into()))
         .role(gpui::Role::Button)
@@ -482,15 +492,16 @@ impl Render for PlanSheet {
         };
         let error = self.handle.state.read(cx).error.clone();
         let chip = status.chip();
+        let ReviewButtons { accept, reject } =
+            review_buttons(&self.handle, status, "plan-sheet", ModalLayer::close, cx);
         DialogShell::new("plan-sheet", &self.focus, title)
             .size(DialogSize::Wide)
-            .when_some(self.review.path.clone(), |d, path| d.description(path))
+            .when_some(self.review.path.clone(), |d, path| d.context(path))
             .when_some(chip, |d, chip| {
                 d.title_adornment(Badge::new(chip.text).tone(chip_tone(chip.tone)))
             })
             .child(
                 div()
-                    .px_1()
                     .text_role(TextRole::Body)
                     .text_color(c.text.default)
                     .child(self.doc.render(cx)),
@@ -498,21 +509,21 @@ impl Render for PlanSheet {
             .when_some(error, |d, error| {
                 d.child(
                     div()
-                        .px_2p5()
-                        .py_2()
-                        .rounded(radius::SM)
+                        .px_2()
+                        .py_1p5()
+                        .rounded(radius::MD)
                         .bg(c.destructive.background)
                         .text_color(c.destructive.fg)
                         .child(error),
                 )
             })
-            .footer(review_buttons(
-                &self.handle,
-                status,
-                "plan-sheet",
-                ModalLayer::close,
-                cx,
-            ))
+            .footer(
+                Button::new("plan-sheet-close", "Close")
+                    .style(ButtonStyle::Outlined)
+                    .on_click(|_, window, cx| ModalLayer::close(window, cx)),
+            )
+            .footer(reject)
+            .footer(accept)
     }
 }
 

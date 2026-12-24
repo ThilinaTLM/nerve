@@ -5,9 +5,11 @@ use gpui::{
     Render, Styled as _, Window, div,
 };
 use nerve_ui::components::{
-    Button, ButtonStyle, DialogShell, ModalLayer, ModalOptions, Select, TextInput,
+    Button, ButtonStyle, DialogShell, DialogSize, FormField, ModalLayer, ModalOptions, Select,
+    TextInput,
 };
 use nerve_ui::prelude::*;
+use nerve_ui::style::radius;
 
 use super::model::Form;
 use super::page::SuggestionsPage;
@@ -136,7 +138,6 @@ impl CreateDialog {
 
 impl Render for CreateDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().colors.text.muted;
         let danger = cx.theme().status(Tone::Destructive).fg;
         let id = self.project.as_ref().map(|p| p.0.as_str());
         let form = self.form(cx);
@@ -184,38 +185,13 @@ impl Render for CreateDialog {
             scope = scope.detail("project", format!("Only in {project}"));
         }
 
-        let field = |label: &'static str| v_flex().gap_1p5().child(label);
-        let body = v_flex()
-            .gap_4()
-            .child(field("Scope").child(scope))
-            .child(
-                field("Name").child(TextInput::new(&self.name)).child(
-                    div()
-                        .text_color(muted)
-                        .child("Use lowercase letters, numbers, and single hyphens."),
-                ),
-            )
-            .child(field("Label").child(TextInput::new(&self.label)))
-            .child(field("Description (optional)").child(TextInput::new(&self.description)))
-            .child(field("Prompt").child(TextInput::new(&self.prompt).min_lines(7.).max_lines(14.)))
-            .child(
-                v_flex()
-                    .gap_2()
-                    .p_3()
-                    .rounded_md()
-                    .bg(cx.theme().colors.surface.well)
-                    .text_color(muted)
-                    .child(div().font_mono().child(destination))
-                    .child(
-                        "The generated Markdown works immediately. Edit it later to add advanced \
-                         conditions or a trusted JavaScript predicate.",
-                    ),
-            )
-            .children(
-                self.error
-                    .clone()
-                    .map(|error| div().text_color(danger).child(error)),
-            );
+        let file = div()
+            .px_2()
+            .py_1p5()
+            .rounded(radius::MD)
+            .bg(cx.theme().colors.surface.field)
+            .font_mono()
+            .child(destination);
 
         let this = cx.weak_entity();
         DialogShell::new(
@@ -226,7 +202,33 @@ impl Render for CreateDialog {
         .description(
             "Create a reusable composer prompt in your user profile or the current project.",
         )
-        .child(body)
+        .size(DialogSize::Medium)
+        .child(FormField::new("Scope").control(scope))
+        .child(
+            TextInput::new(&self.name)
+                .label("Name")
+                .hint("Use lowercase letters, numbers, and single hyphens."),
+        )
+        .child(TextInput::new(&self.label).label("Label"))
+        .child(
+            TextInput::new(&self.description)
+                .label("Description")
+                .hint("Optional."),
+        )
+        .child(
+            FormField::new("Prompt")
+                .stacked()
+                .control(TextInput::new(&self.prompt).min_lines(7.).max_lines(14.)),
+        )
+        .child(FormField::new("File").control(file).hint(
+            "The generated Markdown works immediately. Edit it later to add advanced conditions \
+             or a trusted JavaScript predicate.",
+        ))
+        .children(
+            self.error
+                .clone()
+                .map(|error| div().text_color(danger).child(error)),
+        )
         .footer(
             Button::new("suggestion-create-cancel", "Cancel")
                 .style(ButtonStyle::Outlined)

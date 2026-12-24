@@ -3,8 +3,8 @@
 //! `LaunchFolderDialog`).
 
 use gpui::{
-    App, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement,
-    ParentElement, Render, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder,
+    App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Render,
+    SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::{TextArea, TextAreaEvent};
@@ -45,24 +45,12 @@ fn field<T: 'static>(
     (input, subscription)
 }
 
-fn labelled(label: &'static str, content: impl IntoElement, cx: &App) -> impl IntoElement {
-    v_flex()
-        .gap_1()
-        .child(
-            div()
-                .text_role(TextRole::Ui)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(cx.theme().colors.text.default)
-                .child(label),
-        )
-        .child(content)
-}
-
-fn hint(text: &'static str, cx: &App) -> impl IntoElement {
+/// Why saving failed, under the fields.
+fn failure(error: SharedString, cx: &App) -> impl IntoElement + use<> {
     div()
         .text_role(TextRole::Caption)
-        .text_color(cx.theme().colors.text.muted)
-        .child(text)
+        .text_color(cx.theme().colors.destructive.fg)
+        .child(error)
 }
 
 fn folder_options(folders: &[FolderOption]) -> Vec<(SharedString, SharedString)> {
@@ -135,6 +123,7 @@ impl DefinitionDialog {
         cx: &mut App,
     ) {
         let view = cx.new(|cx| Self::new(model, mode, folders, project_cwd, window, cx));
+        let name = view.read(cx).name.focus_handle(cx);
         ModalLayer::open(
             view,
             ModalOptions {
@@ -144,6 +133,7 @@ impl DefinitionDialog {
             window,
             cx,
         );
+        window.focus(&name, cx);
     }
 
     fn new(
@@ -205,7 +195,9 @@ impl DefinitionDialog {
             format!("Default: {project_cwd}")
         };
         let (cwd, s4) = field(&placeholder, &cwd, true, Self::save, window, cx);
-        window.focus(&name.focus_handle(cx), cx);
+        cwd.update(cx, |input, cx| {
+            input.set_accessible_name("Working directory", cx)
+        });
         Self {
             focus: cx.focus_handle(),
             model,
@@ -274,26 +266,19 @@ impl DefinitionDialog {
         );
     }
 
-    fn texts(&self) -> (&'static str, &'static str, &'static str) {
+    /// The title, what is worth knowing beyond it, and the main button.
+    fn texts(&self) -> (&'static str, Option<&'static str>, &'static str) {
         match &self.mode {
-            DefinitionMode::Create { .. } => (
-                "Create launch",
-                "Create a reusable launch configuration for this workspace.",
-                "Create launch",
-            ),
+            DefinitionMode::Create { .. } => ("Create launch", None, "Create launch"),
             DefinitionMode::Edit(_) => (
                 "Edit launch",
-                "Update this launch configuration and its launch policy. Existing runs keep their original command.",
+                Some("Existing runs keep their original command."),
                 "Save launch",
             ),
-            DefinitionMode::Duplicate(_) => (
-                "Duplicate launch",
-                "Create a new launch configuration from this saved launch.",
-                "Create duplicate",
-            ),
+            DefinitionMode::Duplicate(_) => ("Duplicate launch", None, "Create duplicate"),
             DefinitionMode::SaveRun { .. } => (
                 "Save as launch configuration",
-                "Create a reusable definition from this run. The run stays linked to it.",
+                Some("The run stays linked to the new launch."),
                 "Save launch",
             ),
         }
@@ -333,78 +318,63 @@ impl Render for DefinitionDialog {
                 cx.notify();
             });
         };
-        let c = cx.theme().colors.clone();
         DialogShell::new("launch-definition-dialog", &self.focus, title)
             .size(DialogSize::Small)
-            .description(description)
+            .when_some(description, |d, text| d.description(text))
+            .child(TextInput::new(&self.name).label("Name"))
+            .when(!editing, |d| {
+                d.child(
+                    FormField::new("Folder").control(
+                        Select::new(
+                            "launch-folder",
+                            "Launch folder",
+                            folder_options(&self.folders),
+                            self.folder.clone(),
+                        )
+                        .full_width()
+                        .on_change(set_folder),
+                    ),
+                )
+            })
             .child(
-                v_flex()
-                    .gap_3()
-                    .child(TextInput::new(&self.name).label("Name"))
-                    .when(!editing, |el| {
-                        el.child(labelled(
-                            "Folder",
-                            Select::new(
-                                "launch-folder",
-                                "Launch folder",
-                                folder_options(&self.folders),
-                                self.folder.clone(),
-                            )
-                            .full_width()
-                            .on_change(set_folder),
-                            cx,
-                        ))
-                    })
-                    .child(
+                FormField::new("Command")
+                    .control(
                         TextInput::new(&self.command)
-                            .label("Command")
-                            .hint("This is the shell command run by the play button.")
                             .min_lines(3.)
                             .max_lines(6.),
                     )
-                    .child(
-                        TextInput::new(&self.port)
-                            .label("Port")
-                            .hint("Optional TCP port to check before this launch starts.")
-                            .error(port_error),
-                    )
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .child(labelled(
-                                "Run policy",
-                                Select::new(
-                                    "launch-run-policy",
-                                    "Launch run policy",
-                                    vec![
-                                        ("single".into(), "Single run".into()),
-                                        ("concurrent".into(), "Concurrent runs".into()),
-                                    ],
-                                    self.policy.clone(),
-                                )
-                                .full_width()
-                                .on_change(set_policy),
-                                cx,
-                            ))
-                            .child(hint(
-                                "Single run focuses an existing process. Concurrent runs may start another process.",
-                                cx,
-                            )),
-                    )
-                    .child(
-                        TextInput::new(&self.cwd)
-                            .label("Working directory")
-                            .hint("Leave blank to use the project directory. Relative paths resolve from it."),
-                    )
-                    .when_some(self.error.clone(), |el, error| {
-                        el.child(
-                            div()
-                                .text_role(TextRole::Caption)
-                                .text_color(c.destructive.fg)
-                                .child(error),
-                        )
-                    }),
+                    .hint("This is the shell command run by the play button.")
+                    .stacked(),
             )
+            .child(
+                TextInput::new(&self.port)
+                    .label("Port")
+                    .hint("Optional TCP port to check before this launch starts.")
+                    .error(port_error),
+            )
+            .child(
+                FormField::new("Run policy")
+                    .control(
+                        Select::new(
+                            "launch-run-policy",
+                            "Launch run policy",
+                            vec![
+                                ("single".into(), "Single run".into()),
+                                ("concurrent".into(), "Concurrent runs".into()),
+                            ],
+                            self.policy.clone(),
+                        )
+                        .full_width()
+                        .on_change(set_policy),
+                    )
+                    .hint("Single run focuses an existing process. Concurrent runs may start another process."),
+            )
+            .child(
+                TextInput::new(&self.cwd)
+                    .label("Directory")
+                    .hint("Where the command runs. Leave blank to use the project directory. Relative paths resolve from it."),
+            )
+            .children(self.error.clone().map(|error| failure(error, cx)))
             .footer(
                 Button::new("launch-definition-cancel", "Cancel")
                     .style(ButtonStyle::Outlined)
@@ -461,7 +431,6 @@ impl FolderDialog {
                 FolderMode::Rename { label, .. } => (label.clone(), None),
             };
             let (name, subscription) = field("Services", &initial, true, Self::save, window, cx);
-            window.focus(&name.focus_handle(cx), cx);
             Self {
                 focus: cx.focus_handle(),
                 model,
@@ -474,6 +443,7 @@ impl FolderDialog {
                 _subscription: subscription,
             }
         });
+        let name = view.read(cx).name.focus_handle(cx);
         ModalLayer::open(
             view,
             ModalOptions {
@@ -483,6 +453,7 @@ impl FolderDialog {
             window,
             cx,
         );
+        window.focus(&name, cx);
     }
 
     fn label(&self, cx: &App) -> String {
@@ -554,7 +525,6 @@ impl Render for FolderDialog {
                 cx.notify();
             });
         };
-        let c = cx.theme().colors.clone();
         DialogShell::new(
             "launch-folder-dialog",
             &self.focus,
@@ -571,36 +541,25 @@ impl Render for FolderDialog {
             "Folder names must be unique within their parent."
         })
         .child(
-            v_flex()
-                .gap_3()
-                .child(
-                    TextInput::new(&self.name)
-                        .label("Name")
-                        .error(duplicate.then_some("A folder with this name already exists here.")),
-                )
-                .when(create, |el| {
-                    el.child(labelled(
-                        "Location",
-                        Select::new(
-                            "launch-folder-parent",
-                            "Folder location",
-                            folder_options(&self.folders),
-                            self.parent.clone(),
-                        )
-                        .full_width()
-                        .on_change(set_parent),
-                        cx,
-                    ))
-                })
-                .when_some(self.error.clone(), |el, error| {
-                    el.child(
-                        div()
-                            .text_role(TextRole::Caption)
-                            .text_color(c.destructive.fg)
-                            .child(error),
-                    )
-                }),
+            TextInput::new(&self.name)
+                .label("Name")
+                .error(duplicate.then_some("A folder with this name already exists here.")),
         )
+        .when(create, |d| {
+            d.child(
+                FormField::new("Location").control(
+                    Select::new(
+                        "launch-folder-parent",
+                        "Folder location",
+                        folder_options(&self.folders),
+                        self.parent.clone(),
+                    )
+                    .full_width()
+                    .on_change(set_parent),
+                ),
+            )
+        })
+        .children(self.error.clone().map(|error| failure(error, cx)))
         .footer(
             Button::new("launch-folder-cancel", "Cancel")
                 .style(ButtonStyle::Outlined)

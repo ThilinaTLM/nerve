@@ -26,6 +26,8 @@ pub enum ButtonStyle {
     /// variant (`bg-input/30`, `hover:bg-input/50`), e.g. prompt
     /// suggestion chips.
     Soft,
+    /// The chosen segment of a [`SegmentedControl`](super::SegmentedControl).
+    Segment,
     /// Tinted with a status tone (e.g. "1 approval").
     Tinted(Tone),
     /// Solid accent fill for the one primary action in a view.
@@ -71,9 +73,16 @@ impl ButtonStyle {
                 border: Some(c.border.default),
             },
             ButtonStyle::Soft => StateColors {
-                bg: c.border.input.opacity(0.3),
+                bg: c.surface.field,
                 hover: c.border.input.opacity(0.5),
                 active: c.border.input.opacity(0.6),
+                fg: c.text.default,
+                border: None,
+            },
+            ButtonStyle::Segment => StateColors {
+                bg: c.text.default.opacity(0.14),
+                hover: c.text.default.opacity(0.14),
+                active: c.text.default.opacity(0.14),
                 fg: c.text.default,
                 border: None,
             },

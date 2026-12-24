@@ -1,12 +1,9 @@
 use super::*;
 
 #[test]
-fn zoom_reads_as_the_web_percentage_and_level() {
+fn zoom_reads_as_the_web_percentage() {
     assert_eq!(zoom_percent(16.), 100);
     assert_eq!(zoom_percent(18.), 113);
-    assert_eq!(zoom_level_label(16.), "0");
-    assert_eq!(zoom_level_label(18.), "+2");
-    assert_eq!(zoom_level_label(14.), "-2");
 }
 
 #[test]

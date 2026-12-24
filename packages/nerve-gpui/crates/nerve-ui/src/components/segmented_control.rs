@@ -5,9 +5,10 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::components::ButtonLike;
+use crate::components::{ButtonLike, ButtonStyle, Tooltip};
+use crate::icon::{Icon, IconName};
 use crate::label::{Label, TextColor};
-use crate::style::{ControlSize, StyledExt, radius};
+use crate::style::{ControlSize, IconSize, StyledExt, radius};
 use crate::theme::ActiveTheme;
 
 type SelectHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
@@ -17,6 +18,8 @@ type SelectHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>;
 pub struct SegmentOption {
     pub id: SharedString,
     pub label: SharedString,
+    pub icon: Option<IconName>,
+    pub count: Option<SharedString>,
     pub disabled: bool,
 }
 
@@ -25,8 +28,23 @@ impl SegmentOption {
         Self {
             id: id.into(),
             label: label.into(),
+            icon: None,
+            count: None,
             disabled: false,
         }
+    }
+
+    /// Shows the icon alone; the label becomes the tooltip and the
+    /// accessible name.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Muted text after the label or icon: a count or a size.
+    pub fn count(mut self, count: impl Into<SharedString>) -> Self {
+        self.count = Some(count.into());
+        self
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -79,7 +97,6 @@ impl SegmentedControl {
         self
     }
 
-    /// `Compact` (20px) by default.
     /// Loose chips without a track: the selected one is tinted and keeps
     /// the default text colour (the model picker's reasoning levels).
     pub fn chips(mut self) -> Self {
@@ -87,6 +104,8 @@ impl SegmentedControl {
         self
     }
 
+    /// The size of a segment, `Compact` by default. `Medium` segments make a
+    /// track as high as a field.
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = size;
         self
@@ -110,37 +129,52 @@ impl SegmentedControl {
 
 impl RenderOnce for SegmentedControl {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let track = cx.theme().colors.element.background;
+        let track = cx.theme().colors.surface.field;
         let segments = self.options.into_iter().map(|option| {
             let selected = self.selected.as_ref() == Some(&option.id);
             let color = if option.disabled {
                 TextColor::Disabled
-            } else if selected && self.chips {
-                TextColor::Default
             } else if selected {
-                TextColor::Accent
+                TextColor::Default
             } else {
                 TextColor::Muted
             };
             let mut button = ButtonLike::new(
                 SharedString::from(format!("{}-{}", self.id, option.id)),
-                option.label.clone(),
+                match &option.count {
+                    Some(count) => SharedString::from(format!("{}, {count}", option.label)),
+                    None => option.label.clone(),
+                },
             )
             .role(Role::RadioButton)
             .size(self.size)
-            .selected(selected)
+            .selected(selected && self.chips)
+            .when(selected && !self.chips, |el| el.style(ButtonStyle::Segment))
             .toggled(selected)
             .disabled(option.disabled);
             if let Some(handler) = self.on_select.clone().filter(|_| !selected) {
                 let id = option.id.clone();
                 button = button.on_click(move |_, window, cx| handler(&id, window, cx));
             }
-            let button = button.child(Label::new(option.label).color(color));
+            let button = match option.icon {
+                Some(icon) => button.child(Icon::new(icon).size(IconSize::Medium).color(color)),
+                None => button.child(Label::new(option.label.clone()).color(color)),
+            }
+            .when_some(option.count, |el, count| {
+                el.child(Label::new(count).color(TextColor::Muted))
+            });
             if self.full_width {
                 let button = button.full_width().center_content();
                 return div().flex_1().child(button).into_any_element();
             }
-            button.into_any_element()
+            match option.icon {
+                Some(_) => div()
+                    .id(SharedString::from(format!("{}-{}-tip", self.id, option.id)))
+                    .tooltip(Tooltip::text(option.label))
+                    .child(button)
+                    .into_any_element(),
+                None => button.into_any_element(),
+            }
         });
         div()
             .id(self.id.clone())

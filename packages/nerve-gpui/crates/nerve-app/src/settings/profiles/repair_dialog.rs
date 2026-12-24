@@ -2,10 +2,10 @@
 //! `ConfigurationRepairDialog`): preview a complete replacement, then confirm.
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement,
-    Render, Styled, Subscription, WeakEntity, Window, div,
+    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, IntoElement,
+    ParentElement, Render, Subscription, WeakEntity, Window, div,
 };
-use nerve_ui::components::{Callout, DialogShell, DialogSize, ModalLayer, ModalOptions};
+use nerve_ui::components::{Callout, DialogShell, DialogSize, FormField, ModalLayer, ModalOptions};
 use nerve_ui::prelude::*;
 use serde_json::{Value, json};
 
@@ -13,7 +13,6 @@ use super::page::ProfilesPage;
 use super::repair::Repair;
 use crate::settings::api::Method;
 use crate::settings::layered::Layer;
-use crate::settings::ui::EntityRow;
 
 struct RepairDialog {
     page: WeakEntity<ProfilesPage>,
@@ -164,17 +163,20 @@ impl RepairDialog {
     }
 }
 
+/// A read-only value of the repair.
+fn fact(label: &'static str, value: String) -> FormField {
+    FormField::new(label).control(value)
+}
+
 impl Render for RepairDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut body = v_flex()
-            .gap_2()
-            .child(EntityRow::new("Repair target", self.described.clone()));
+        let mut body: Vec<AnyElement> = Vec::new();
         let error = self
             .parse_error
             .map(str::to_string)
             .or_else(|| self.repair.error.clone());
         if let Some(error) = error {
-            body = body.child(Callout::new("repair-error", Tone::Destructive, error));
+            body.push(Callout::new("repair-error", Tone::Destructive, error).into_any_element());
         }
         let text = |value: &Value| value.as_str().unwrap_or("").to_string();
         if let Some(result) = &self.repair.result {
@@ -182,42 +184,49 @@ impl Render for RepairDialog {
                 .as_str()
                 .unwrap_or("No original file")
                 .to_string();
-            body = body
-                .child(Callout::new(
+            body.extend([
+                Callout::new(
                     "repair-saved",
                     Tone::Success,
                     "Repair saved. Trust was not granted by this repair.",
-                ))
-                .child(EntityRow::new("Original-byte backup", backup))
-                .child(EntityRow::new("Receipt", text(&result["receiptPath"])))
-                .child(EntityRow::new(
-                    "Directory durability",
-                    text(&result["durability"]),
-                ));
+                )
+                .into_any_element(),
+                fact("Backup", backup)
+                    .hint("The original bytes.")
+                    .into_any_element(),
+                fact("Receipt", text(&result["receiptPath"])).into_any_element(),
+                fact("Durability", text(&result["durability"]))
+                    .hint("Of the directory.")
+                    .into_any_element(),
+            ]);
         } else {
-            body = body
-                .child("Replacement JSON")
-                .child(TextInput::new(&self.text).min_lines(10.).max_lines(14.));
+            body.push(
+                FormField::new("Replacement JSON")
+                    .stacked()
+                    .control(
+                        div()
+                            .font_mono()
+                            .child(TextInput::new(&self.text).min_lines(10.).max_lines(14.)),
+                    )
+                    .into_any_element(),
+            );
             if let Some(preview) = &self.repair.preview {
                 let paths = preview["changedPaths"].as_array().into_iter().flatten();
-                body = body
-                    .child(EntityRow::new(
-                        "Source digest",
-                        text(&preview["sourceDigest"]),
-                    ))
-                    .child(EntityRow::new(
-                        "Candidate digest",
-                        text(&preview["candidateDigest"]),
-                    ))
-                    .child("Changed fields")
-                    .children(paths.map(|path| {
-                        let path = text(path);
-                        div().child(if path.is_empty() {
-                            "/".to_string()
-                        } else {
-                            path
-                        })
-                    }));
+                let paths = paths.map(|path| {
+                    let path = text(path);
+                    div().child(if path.is_empty() {
+                        "/".to_string()
+                    } else {
+                        path
+                    })
+                });
+                body.extend([
+                    fact("Source digest", text(&preview["sourceDigest"])).into_any_element(),
+                    fact("Candidate digest", text(&preview["candidateDigest"])).into_any_element(),
+                    FormField::new("Changed fields")
+                        .control(v_flex().children(paths))
+                        .into_any_element(),
+                ]);
                 let diagnostics: Vec<String> = preview["resolution"]["diagnostics"]
                     .as_array()
                     .into_iter()
@@ -225,26 +234,26 @@ impl Render for RepairDialog {
                     .map(|d| format!("{}: {}", text(&d["code"]), text(&d["pointer"])))
                     .collect();
                 if !diagnostics.is_empty() {
-                    body = body.child(Callout::new(
-                        "repair-diagnostics",
-                        Tone::Warning,
-                        diagnostics.join(" · "),
-                    ));
+                    body.push(
+                        Callout::new("repair-diagnostics", Tone::Warning, diagnostics.join(" · "))
+                            .into_any_element(),
+                    );
                 }
             }
         }
         let done = self.repair.result.is_some();
         let mut shell =
             DialogShell::new("profile-repair-dialog", &self.focus, "Repair configuration")
+                .context(self.described.clone())
                 .size(DialogSize::Default)
                 .description(
                     "Preview a complete replacement; omitted fields are removed. Only explicit \
-             confirmation writes it with an original-byte backup and receipt. Dismissal does not \
+             confirmation writes it with an original-byte backup and receipt. Cancelling does not \
              repair, reset or grant trust.",
                 )
-                .child(body)
+                .children(body)
                 .footer(
-                    Button::new("repair-dismiss", if done { "Close" } else { "Dismiss" })
+                    Button::new("repair-dismiss", if done { "Close" } else { "Cancel" })
                         .style(ButtonStyle::Outlined)
                         .disabled(self.repair.busy)
                         .on_click(|_, window, cx| ModalLayer::close(window, cx)),

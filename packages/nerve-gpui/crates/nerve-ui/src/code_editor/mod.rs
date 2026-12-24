@@ -235,6 +235,8 @@ pub struct CodeEditor {
     indent: Indent,
     crlf: bool,
     applied_theme: Option<ThemeId>,
+    /// Drawn as a field of a dialog.
+    as_field: bool,
     last_cursor: Option<CursorInfo>,
     search: SearchState,
     marks: Option<Marks>,
@@ -342,6 +344,7 @@ impl CodeEditor {
             },
             crlf: false,
             applied_theme: None,
+            as_field: false,
             last_cursor: None,
             search: SearchState::default(),
             marks: None,
@@ -986,16 +989,34 @@ impl CodeEditor {
         }
     }
 
+    /// Gives the editor the background of a text field in a dialog.
+    pub fn set_as_field(&mut self, cx: &mut Context<Self>) {
+        self.as_field = true;
+        self.applied_theme = None;
+        cx.notify();
+    }
+
+    fn background(&self, cx: &App) -> gpui::Hsla {
+        let surface = &cx.theme().colors.surface;
+        if self.as_field {
+            // Opaque, because the gutter covers text that scrolls under it.
+            surface.elevated.blend(surface.field)
+        } else {
+            surface.editor
+        }
+    }
+
     /// Applies the theme to the engine: colors, highlight styles, scrollbar.
     fn apply_theme(&mut self, cx: &mut Context<Self>) {
         let theme = cx.theme();
         let id = theme.id;
         let c = theme.colors.clone();
+        let background = self.background(cx);
         {
             let tokens = &mut gpui_base::Theme::global_mut(cx).tokens.colors;
             tokens.foreground = c.text.default;
-            tokens.background = c.surface.editor;
-            tokens.surface = c.surface.editor;
+            tokens.background = background;
+            tokens.surface = background;
             tokens.border = c.border.default;
             tokens.selection = c.text_selection;
             tokens.muted_foreground = c.text.muted;
@@ -1005,7 +1026,7 @@ impl CodeEditor {
         let style = InputEditorStyle {
             foreground: c.text.default,
             muted_foreground: c.text.muted,
-            background: c.surface.editor,
+            background,
             border: c.border.default,
             selection: c.text_selection,
             caret: c.text.accent,
@@ -1099,7 +1120,7 @@ impl Render for CodeEditor {
                 }
             }))
             .size_full()
-            .bg(c.surface.editor)
+            .bg(self.background(cx))
             .text_color(c.text.default)
             .font_family(crate::style::FONT_MONO)
             .text_size(TextRole::Code.size())

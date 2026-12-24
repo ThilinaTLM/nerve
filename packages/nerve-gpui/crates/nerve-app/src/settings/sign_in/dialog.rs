@@ -5,7 +5,7 @@ use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement,
     Render, SharedString, Subscription, Window,
 };
-use nerve_ui::components::{DialogShell, ModalLayer, ModalOptions};
+use nerve_ui::components::{DialogShell, DialogSize, ModalLayer, ModalOptions};
 use nerve_ui::prelude::*;
 
 use super::{ACCOUNT_DESCRIPTION, SignIn, SignInPanel};
@@ -69,6 +69,7 @@ impl Render for SignInDialog {
         nerve_ui::perf_rendered!();
         let shell = DialogShell::new("sign-in", &self.focus, self.title.clone())
             .description(ACCOUNT_DESCRIPTION)
+            .size(DialogSize::Small)
             .child(self.panel.clone());
         let panel = self.panel.read(cx);
         if panel.flow().read(cx).succeeded() {

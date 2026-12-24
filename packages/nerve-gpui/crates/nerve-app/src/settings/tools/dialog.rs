@@ -5,10 +5,10 @@ use std::rc::Rc;
 
 use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement,
-    Render, SharedString, Styled, Window,
+    Render, SharedString, Styled, Window, div,
 };
 use nerve_ui::components::{
-    DialogShell, DialogSize, ModalLayer, ModalOptions, SegmentOption, SegmentedControl,
+    DialogShell, DialogSize, FormField, ModalLayer, ModalOptions, SegmentOption, SegmentedControl,
 };
 use nerve_ui::prelude::*;
 use serde_json::Value;
@@ -112,10 +112,10 @@ impl ToolDialog {
 
 impl Render for ToolDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().colors.text.muted;
         let layer = self.input.layered.then(|| {
             let this = cx.weak_entity();
             let control = SegmentedControl::new("tool-layer", "Applies to")
+                .size(ControlSize::Medium)
                 .options([
                     SegmentOption::new("user", "User").disabled(self.input.user_locked),
                     SegmentOption::new("project", "Project").disabled(self.input.locked),
@@ -132,11 +132,7 @@ impl Render for ToolDialog {
                     };
                     let _ = this.update(cx, |this, cx| this.load(layer, cx));
                 });
-            h_flex()
-                .gap_2()
-                .text_color(muted)
-                .child("Applies to")
-                .child(control)
+            FormField::new("Applies to").control(h_flex().child(control))
         });
         let auto_detect = (self.input.tool.id == "python_exec").then(|| {
             let form = self.form.clone();
@@ -145,16 +141,16 @@ impl Render for ToolDialog {
                 .on_click(move |_, _, cx| form.update(cx, |form, cx| form.auto_detect(cx)))
         });
         let this = cx.weak_entity();
-        let body = v_flex().gap_4().children(layer).child(self.form.clone());
         let title = format!("Configure {}", self.input.tool.label);
         let mut shell = DialogShell::new("tool-config-dialog", &self.focus, title)
-            .size(DialogSize::Default)
-            .child(body);
+            .size(DialogSize::Small)
+            .children(layer)
+            .child(self.form.clone());
         if !self.input.layered {
             shell = shell.description("Applies to every project unless it changes this.");
         }
         if let Some(button) = auto_detect {
-            shell = shell.footer(button);
+            shell = shell.footer(div().mr_auto().child(button));
         }
         shell
             .footer(

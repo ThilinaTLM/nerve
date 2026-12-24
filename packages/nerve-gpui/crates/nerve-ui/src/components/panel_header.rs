@@ -68,10 +68,10 @@ impl RenderOnce for PanelHeader {
                 .gap_3()
                 .map(|el| match self.leading {
                     Some(leading) => el.pl_1p5().gap_1p5().child(leading),
-                    None => el.pl_2p5(),
+                    None => el.pl_3(),
                 })
                 .when(has_actions, |el| el.pr_1p5())
-                .when(!has_actions, |el| el.pr_2p5())
+                .when(!has_actions, |el| el.pr_3())
                 .py_1()
                 .child(div().flex_1().min_w_0().child(title.truncate()))
                 .children(count.map(|c| div().flex_none().child(c)))

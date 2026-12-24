@@ -30,7 +30,7 @@ use web_time::Instant;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyBinding, ParentElement, Pixels, Point, Render, SharedString, Styled,
-    Subscription, Window, actions, anchored, deferred, div, prelude::FluentBuilder, rems,
+    Subscription, Window, actions, anchored, deferred, div,
 };
 use nerve_ui::components::tree::{
     DropEffect, DropTarget, EditTarget, Placeholder, TreeEvent, TreeView,
@@ -129,7 +129,7 @@ pub struct FilesPanel {
     pending_select: Option<(String, Instant)>,
     menu: Option<MenuState>,
     menu_focus: FocusHandle,
-    more_open: bool,
+    options_menu: Entity<OptionsMenu>,
     /// Issues already posted: (project, message).
     reported_issues: HashSet<(String, String)>,
     _subscriptions: Vec<Subscription>,
@@ -226,7 +226,7 @@ impl FilesPanel {
             pending_select: None,
             menu: None,
             menu_focus: cx.focus_handle(),
-            more_open: false,
+            options_menu: Self::options_menu(cx),
             reported_issues: HashSet::new(),
             _subscriptions: subscriptions,
         };
@@ -736,74 +736,24 @@ impl FilesPanel {
         }
     }
 
-    fn more_button(&self, cx: &mut Context<Self>) -> AnyElement {
-        let open = self.more_open;
-        let prefs = self.prefs;
-        let this = cx.entity().downgrade();
-        let dismiss = this.clone();
-        let check = |id: &'static str,
-                     label: &'static str,
-                     on: bool,
-                     change: fn(&mut Preferences, bool)| {
-            let this = this.clone();
-            CheckRow::new(id, label, on).on_toggle(move |value, _, cx| {
-                let _ = this.update(cx, |p, cx| {
-                    let mut prefs = p.prefs;
-                    change(&mut prefs, value);
-                    p.set_preferences(prefs, cx);
-                });
-            })
-        };
-        Popover::new(
-            "files-options-popover",
-            IconButton::new("files-options", IconName::Ellipsis, "Files options")
-                .size(ControlSize::Medium)
-                .selected(open)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.more_open = !this.more_open;
-                    cx.notify();
-                })),
-        )
-        .placement(PopoverPlacement::BelowEnd)
-        .when(open, |p| {
-            p.content(
-                v_flex()
-                    .w(rems(16.))
-                    .p_2()
-                    .gap_1()
-                    .child(check(
-                        "hide-ignored",
-                        "Hide ignored files",
-                        prefs.hide_ignored,
-                        |p, v| p.hide_ignored = v,
-                    ))
-                    .child(check(
-                        "show-dotfiles",
-                        "Show dotfiles",
-                        prefs.show_dotfiles,
-                        |p, v| p.show_dotfiles = v,
-                    ))
-                    .child(check(
-                        "auto-reveal",
-                        "Auto reveal active file",
-                        prefs.auto_reveal,
-                        |p, v| p.auto_reveal = v,
-                    ))
-                    .child(check(
-                        "compact-folders",
-                        "Compact folders",
-                        prefs.compact_folders,
-                        |p, v| p.compact_folders = v,
-                    )),
+    fn options_menu(cx: &mut Context<Self>) -> Entity<OptionsMenu> {
+        let (panel, choose) = (cx.weak_entity(), cx.weak_entity());
+        cx.new(|_| {
+            OptionsMenu::new(
+                "files-options",
+                IconName::Ellipsis,
+                "Files options",
+                move |cx| {
+                    let read = panel.read_with(cx, |this, _| this.prefs.sections());
+                    read.unwrap_or_default()
+                },
+                move |id, _, cx| {
+                    let _ = choose.update(cx, |this, cx| {
+                        this.set_preferences(this.prefs.toggled(id), cx);
+                    });
+                },
             )
         })
-        .on_dismiss(move |_, cx| {
-            let _ = dismiss.update(cx, |p, cx| {
-                p.more_open = false;
-                cx.notify();
-            });
-        })
-        .into_any_element()
     }
 
     fn header(&self, has_project: bool, busy: bool, cx: &mut Context<Self>) -> impl IntoElement {
@@ -853,7 +803,7 @@ impl FilesPanel {
                 )
                 .into_any_element()
         });
-        actions.push(self.more_button(cx));
+        actions.push(self.options_menu.clone().into_any_element());
         PanelHeader::new("Files").actions(actions)
     }
 

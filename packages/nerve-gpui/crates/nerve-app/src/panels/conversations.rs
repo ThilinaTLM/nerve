@@ -15,7 +15,7 @@ use gpui::{
     AnyElement, App, AppContext, Bounds, ClickEvent, Context, Entity, FocusHandle,
     InteractiveElement, IntoElement, ListAlignment, ListOffset, ListState, ParentElement, Pixels,
     Point, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, anchored, deferred, div, list, prelude::FluentBuilder, px, rems,
+    Window, anchored, deferred, div, list, prelude::FluentBuilder, px,
 };
 use nerve_client::contracts::{ConversationSummary, ConversationUpdateParamsPatch};
 use nerve_ui::components::{PANEL_BODY_BOTTOM_PADDING, panel_scroll_body};
@@ -38,6 +38,10 @@ use crate::shell::panel::Panel;
 
 /// The "Hide completed" preference's key in [`LocalStorage`].
 const HIDE_COMPLETED_KEY: &str = "conversations.hideCompleted";
+
+// Rows of the options menu.
+const HIDE_COMPLETED: &str = "hide-completed";
+const CLEAN_UP: &str = "clean-up";
 
 /// One item of the virtualised list.
 #[derive(Clone)]
@@ -90,7 +94,7 @@ pub struct ConversationsPanel {
     views: HashMap<String, ProjectView>,
     /// The scroll position to apply at the next rebuild.
     restore_scroll: Option<ListOffset>,
-    settings_open: bool,
+    options: Entity<OptionsMenu>,
     /// The row whose context menu is open, and where.
     menu: Option<(Rc<ConversationSummary>, Point<Pixels>)>,
     /// Focused while the menu is open, so Escape reaches it.
@@ -149,7 +153,7 @@ impl ConversationsPanel {
             project: None,
             views: HashMap::new(),
             restore_scroll: None,
-            settings_open: false,
+            options: Self::options_menu(cx),
             menu: None,
             menu_focus: cx.focus_handle(),
             rename: None,
@@ -307,7 +311,7 @@ impl ConversationsPanel {
         }
         self.menu = None;
         self.rename = None;
-        self.settings_open = false;
+        self.options.update(cx, |menu, cx| menu.close(cx));
         let view = project.as_ref().and_then(|p| self.views.get(p));
         let query = view.map(|v| v.query.clone()).unwrap_or_default();
         self.restore_scroll = Some(view.map(|v| v.scroll).unwrap_or(ListOffset {
@@ -327,69 +331,55 @@ impl ConversationsPanel {
         self.rebuild(cx);
     }
 
-    fn settings_button(&self, cx: &mut Context<Self>) -> AnyElement {
-        let open = self.settings_open;
-        let hide = self.hide_completed;
-        let this = cx.entity().downgrade();
-        let dismiss = this.clone();
-        let clean_up = this.clone();
-        let can_clean_up = !self.conversations(cx).is_empty();
-        Popover::new(
-            "conversation-settings-popover",
-            IconButton::new(
+    fn options_menu(cx: &mut Context<Self>) -> Entity<OptionsMenu> {
+        let (panel, choose) = (cx.weak_entity(), cx.weak_entity());
+        cx.new(|_| {
+            OptionsMenu::new(
                 "conversation-settings",
                 IconName::Settings,
                 "Conversation settings",
-            )
-            .size(ControlSize::Medium)
-            .selected(open)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.settings_open = !this.settings_open;
-                cx.notify();
-            })),
-        )
-        .placement(PopoverPlacement::BelowEnd)
-        .when(open, |p| {
-            p.content(
-                v_flex()
-                    .w(rems(16.))
-                    .p_2()
-                    .gap_1()
-                    .child(GroupLabel::new("Conversation list").dense())
-                    .child(
-                        Switch::new("hide-completed", "Hide completed", hide)
-                            .description("Done conversations stay searchable.")
-                            .full_width()
-                            .on_toggle(move |on, _, cx| {
-                                let _ = this.update(cx, |p, cx| p.set_hide_completed(on, cx));
-                            }),
-                    )
-                    .child(Divider::horizontal())
-                    .child(
-                        Button::new("clean-up", "Clean up conversations")
-                            .icon(IconName::Trash2)
-                            .disabled(!can_clean_up)
-                            .on_click(move |_, window, cx| {
-                                let _ = clean_up.update(cx, |p, cx| {
-                                    p.settings_open = false;
-                                    let project =
-                                        p.hub.read(cx).selected_project(cx).map(str::to_string);
-                                    if let Some(project) = project {
-                                        CleanUpDialog::open(p.hub.clone(), project, window, cx);
-                                    }
-                                    cx.notify();
-                                });
-                            }),
-                    ),
+                move |cx| {
+                    let Some(panel) = panel.upgrade() else {
+                        return Vec::new();
+                    };
+                    let panel = panel.read(cx);
+                    let empty = panel.conversations(cx).is_empty();
+                    vec![
+                        PickerSection::new(
+                            Some("Conversation list"),
+                            vec![
+                                PickerItem::new(HIDE_COMPLETED, "Hide completed")
+                                    .checked(panel.hide_completed),
+                            ],
+                        ),
+                        PickerSection::new(
+                            None::<&str>,
+                            vec![
+                                PickerItem::new(CLEAN_UP, "Clean up conversations")
+                                    .icon(IconName::Trash2)
+                                    .disabled(empty.then_some("No conversations"))
+                                    .action(),
+                            ],
+                        ),
+                    ]
+                },
+                move |id, window, cx| {
+                    let _ = choose.update(cx, |this, cx| match id.as_ref() {
+                        HIDE_COMPLETED => this.set_hide_completed(!this.hide_completed, cx),
+                        _ => this.clean_up(window, cx),
+                    });
+                },
             )
         })
-        .on_dismiss(move |_, cx| {
-            let _ = dismiss.update(cx, |p, cx| {
-                p.settings_open = false;
-                cx.notify();
-            });
-        })
-        .into_any_element()
+    }
+
+    fn clean_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The menu is updating while it runs this.
+        let options = self.options.clone();
+        cx.defer(move |cx| options.update(cx, |menu, cx| menu.close(cx)));
+        if let Some(project) = self.hub.read(cx).selected_project(cx).map(str::to_string) {
+            CleanUpDialog::open(self.hub.clone(), project, window, cx);
+        }
     }
 
     /// The search field's focus, for its shortcut.
@@ -736,7 +726,7 @@ impl Render for ConversationsPanel {
             .child(
                 PanelHeader::new("Conversations")
                     .when_some(self.count(cx), |h, count| h.count(count))
-                    .actions([self.settings_button(cx)])
+                    .actions([self.options.clone().into_any_element()])
                     // A phone has its own button.
                     .actions((!touch_sizes()).then(|| {
                         IconButton::new("new-conversation", IconName::Plus, "New chat")

@@ -204,7 +204,8 @@ impl Render for CleanUpDialog {
             }
         };
         let select = match self.strategy.as_ref() {
-            "olderThanDays" => Some(
+            "olderThanDays" => Some((
+                "Age",
                 Select::new(
                     "cleanup-age",
                     "Age window",
@@ -220,8 +221,9 @@ impl Render for CleanUpDialog {
                     self.older_than_days.clone(),
                 )
                 .on_change(set(|d| &mut d.older_than_days)),
-            ),
-            "keepLatest" => Some(
+            )),
+            "keepLatest" => Some((
+                "Count",
                 Select::new(
                     "cleanup-keep",
                     "Conversations to keep",
@@ -237,23 +239,20 @@ impl Render for CleanUpDialog {
                     self.keep_latest.clone(),
                 )
                 .on_change(set(|d| &mut d.keep_latest)),
-            ),
+            )),
             _ => None,
         };
         let c = cx.theme().colors.clone();
         let hub = self.hub.clone();
         DialogShell::new("cleanup-dialog", &self.focus, "Clean up conversations")
             .size(DialogSize::Small)
-            .description(if self.project_label.is_empty() {
-                "Choose how to clean up conversations.".to_string()
-            } else {
-                format!(
-                    "Choose how to clean up conversations in “{}”.",
-                    self.project_label
-                )
+            .when(!self.project_label.is_empty(), |d| {
+                d.context(self.project_label.clone())
             })
             .child(
-                RadioGroup::new(
+                // The rows bleed by their padding and border, so the radios
+                // start at the title's edge.
+                div().mx(rems(-0.5625)).child(RadioGroup::new(
                     "cleanup-strategy",
                     "Cleanup strategy",
                     STRATEGIES
@@ -262,9 +261,11 @@ impl Render for CleanUpDialog {
                         .collect(),
                     self.strategy.clone(),
                 )
-                .on_change(set(|d| &mut d.strategy)),
+                .on_change(set(|d| &mut d.strategy))),
             )
-            .when_some(select, |el, select| el.child(div().max_w(rems(18.)).child(select)))
+            .when_some(select, |d, (label, select)| {
+                d.child(FormField::new(label).control(select.full_width()))
+            })
             .child(
                 div()
                     .text_color(c.text.muted)

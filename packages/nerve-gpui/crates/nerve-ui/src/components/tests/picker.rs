@@ -84,3 +84,40 @@ fn virtual_list_height_is_rows_capped() {
     assert_eq!(virtual_list_height(3, 2., 10.), 6.);
     assert_eq!(virtual_list_height(100, 2., 10.), 10.);
 }
+
+#[gpui::test]
+fn a_radio_row_stays_on_and_an_action_row_is_not_checked(cx: &mut gpui::TestAppContext) {
+    cx.set_global(crate::Theme::new(crate::ThemeId::NerveDark));
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let window = cx.add_window(|window, cx| {
+        let mut picker = Picker::new("options", PickerMode::Multi, window, cx);
+        let rows = vec![
+            PickerItem::new("newest", "Newest").radio().checked(true),
+            PickerItem::new("reset", "Reset").action(),
+        ];
+        picker.set_sections(vec![PickerSection::new(None::<&str>, rows)], cx);
+        picker
+    });
+    let picker = window.root(cx).unwrap();
+    let seen = events.clone();
+    let _events = cx.update(|cx| {
+        cx.subscribe(&picker, move |_, event: &PickerEvent, _| {
+            seen.borrow_mut().push(event.clone())
+        })
+    });
+    picker.update(cx, |p, cx| {
+        p.confirm(0, cx);
+        p.confirm(1, cx);
+        assert!(p.item(0, 0).checked && !p.item(0, 1).checked);
+    });
+    assert_eq!(
+        *events.borrow(),
+        vec![
+            PickerEvent::Toggle {
+                id: "newest".into(),
+                checked: true
+            },
+            PickerEvent::Confirm("reset".into()),
+        ]
+    );
+}

@@ -89,8 +89,7 @@ pub fn capability_list(items: &[Item], highlight: bool, window: &Window, cx: &Ap
         .into_any_element()
 }
 
-/// "Source": the files the decision covers. `open` makes each row open its
-/// file; long lists collapse until `toggle`.
+/// "Source" on the item's Settings page: a card like the page's others.
 pub fn source_list(
     sources: &[Source],
     highlight: bool,
@@ -99,6 +98,53 @@ pub fn source_list(
     toggle: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> AnyElement {
+    let c = cx.theme().colors.clone();
+    let rows = source_rows(sources, highlight, all, open, toggle, cx);
+    source_box()
+        .border_1()
+        .border_color(c.border.default)
+        .bg(c.surface.card)
+        .children(rows.into_iter().enumerate().map(|(ix, row)| {
+            div()
+                .when(ix > 0, |el| el.border_t_1().border_color(c.border.default))
+                .child(row)
+        }))
+        .into_any_element()
+}
+
+/// "Source" in the review dialog: a read-only block on the dialog's surface.
+pub fn source_block(
+    sources: &[Source],
+    highlight: bool,
+    all: bool,
+    open: Option<OpenSource>,
+    toggle: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    source_box()
+        .bg(cx.theme().colors.surface.field)
+        .children(source_rows(sources, highlight, all, open, toggle, cx))
+        .into_any_element()
+}
+
+fn source_box() -> gpui::Stateful<gpui::Div> {
+    v_flex()
+        .id("review-sources")
+        .role(Role::List)
+        .aria_label("Source")
+        .rounded(nerve_ui::style::radius::MD)
+}
+
+/// The files the decision covers. `open` makes each row open its file; long
+/// lists collapse until `toggle`.
+fn source_rows(
+    sources: &[Source],
+    highlight: bool,
+    all: bool,
+    open: Option<OpenSource>,
+    toggle: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Vec<AnyElement> {
     let c = cx.theme().colors.clone();
     let ordered = ordered_sources(sources);
     let total = ordered.len();
@@ -194,20 +240,7 @@ pub fn source_list(
                 .into_any_element(),
         );
     }
-    v_flex()
-        .id("review-sources")
-        .role(Role::List)
-        .aria_label("Source")
-        .rounded(nerve_ui::style::radius::MD)
-        .border_1()
-        .border_color(c.border.default)
-        .bg(c.surface.card)
-        .children(rows.into_iter().enumerate().map(|(ix, row)| {
-            div()
-                .when(ix > 0, |el| el.border_t_1().border_color(c.border.default))
-                .child(row)
-        }))
-        .into_any_element()
+    rows
 }
 
 /// A sentence from the daemon, with `code` spans shown as inline code.

@@ -5,7 +5,7 @@
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
+    Styled, Subscription, Window, div, prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::components::{DialogShell, DialogSize, ModalLayer, ModalOptions};
 use nerve_ui::prelude::*;
@@ -241,22 +241,26 @@ impl BranchDialog {
         let valid = is_plausible_branch_name(&name);
         let invalid = !trimmed.is_empty() && !valid;
         let this = cx.entity().downgrade();
-        let mut input = TextInput::new(&self.name).label("Branch name").error(
+        let mut input = TextInput::new(&self.name).label("Name").error(
             invalid.then_some("Enter a valid branch name (no spaces or special characters)."),
         );
         if !invalid {
             input = input.hint(format!("Starts from {current} and switches to it."));
         }
         DialogShell::new("branch-dialog", &self.focus, "New branch")
-            .size(DialogSize::Medium)
-            .when_some(description, |d, text| d.description(text))
+            .size(DialogSize::Small)
+            .when_some(description, |d, text| d.context(text))
             .child(input)
-            .footer(Button::new("branch-create-cancel", "Cancel").on_click({
-                let this = this.clone();
-                move |_, _, cx| {
-                    let _ = this.update(cx, |d, cx| d.set_view(DialogView::Switch, cx));
-                }
-            }))
+            .footer(
+                Button::new("branch-create-cancel", "Cancel")
+                    .style(ButtonStyle::Outlined)
+                    .on_click({
+                        let this = this.clone();
+                        move |_, _, cx| {
+                            let _ = this.update(cx, |d, cx| d.set_view(DialogView::Switch, cx));
+                        }
+                    }),
+            )
             .footer(
                 Button::new("branch-create", "Create and switch")
                     .style(ButtonStyle::Solid)
@@ -312,13 +316,11 @@ impl BranchDialog {
             .role(gpui::Role::List)
             .aria_label("Branches")
             .v_flex()
-            .max_h(rems(28.))
-            .min_h(rems(12.))
+            .h(rems(24.))
             .overflow_y_scroll()
             .track_scroll(&self.list_scroll)
-            .rounded(nerve_ui::style::radius::MD)
-            .bg(c.surface.well)
-            .p_1p5();
+            // The rows' own padding brings their icons to the dialog's inset.
+            .px(px(3.));
         if loading && visible.is_empty() {
             list = list.child(
                 h_flex()
@@ -345,11 +347,11 @@ impl BranchDialog {
             );
         } else {
             for (label, rows) in shown.iter().filter(|(_, rows)| !rows.is_empty()) {
-                let mut group = GroupLabel::new(*label);
+                let mut group = GroupLabel::new(*label).flush();
                 if *label != "Current" {
                     group = group.count(rows.len());
                 }
-                list = list.child(group);
+                list = list.child(div().px(px(9.)).pt_2().pb_1().child(group));
                 for row in rows {
                     list = list.child(self.render_row(
                         row,
@@ -364,17 +366,33 @@ impl BranchDialog {
             }
         }
 
-        let counts = [
-            (Scope::Local, "Local", groups.local.len()),
-            (Scope::Remote, "Remote", groups.remote.len()),
-            (Scope::All, "All", groups.all.len()),
+        let scopes = [
+            (
+                Scope::Local,
+                "Local branches",
+                IconName::Monitor,
+                groups.local.len(),
+            ),
+            (
+                Scope::Remote,
+                "Remote branches",
+                IconName::Cloud,
+                groups.remote.len(),
+            ),
+            (
+                Scope::All,
+                "All branches",
+                IconName::Layers,
+                groups.all.len(),
+            ),
         ];
         let scope = SegmentedControl::new("branch-scope", "Branch scope")
-            .options(
-                counts
-                    .iter()
-                    .map(|(s, label, n)| SegmentOption::new(s.id(), format!("{label} {n}"))),
-            )
+            .size(ControlSize::Medium)
+            .options(scopes.map(|(scope, label, icon, count)| {
+                SegmentOption::new(scope.id(), label)
+                    .icon(icon)
+                    .count(count.to_string())
+            }))
             .selected(Some(self.scope.id()))
             .on_select({
                 let this = this.clone();
@@ -389,13 +407,17 @@ impl BranchDialog {
         let description = context
             .as_ref()
             .map(|(repo, _)| format!("{} · on {}", repo.name, Self::current_label(repo)));
-        let list = div().relative().child(list).child(Scrollbar::new(
-            "branch-dialog-scrollbar",
-            self.list_scroll.clone(),
-        ));
+        let list = div()
+            .relative()
+            .mx(rems(-0.75))
+            .child(list)
+            .child(Scrollbar::new(
+                "branch-dialog-scrollbar",
+                self.list_scroll.clone(),
+            ));
         DialogShell::new("branch-dialog", &self.focus, "Branches")
             .size(DialogSize::Medium)
-            .when_some(description, |d, text| d.description(text))
+            .when_some(description, |d, text| d.context(text))
             .header_action(
                 IconButton::new("branch-refresh", IconName::RefreshCw, "Refresh branches")
                     .size(ControlSize::Small)
@@ -407,11 +429,13 @@ impl BranchDialog {
             )
             .child(
                 h_flex()
+                    .flex_none()
+                    .flex_wrap()
                     .gap_2()
                     .child(
                         div()
                             .flex_1()
-                            .min_w_0()
+                            .min_w(rems(14.))
                             .child(SearchField::new(&self.filter)),
                     )
                     .when(loading_prs && !loading, |el| el.child(Spinner::new()))
@@ -479,97 +503,151 @@ impl BranchDialog {
                 .color(TextColor::Muted)
                 .into_any_element()
         };
-        let main = ButtonLike::new(SharedString::from(format!("branch-row-{name}")), label)
-            .size(ControlSize::Large)
-            .full_width()
-            .selected(branch.current)
-            .disabled(!enabled || branch.current || busy || elsewhere.is_some())
-            .on_click({
-                let branches = branches.clone();
-                let branch = branch.clone();
-                move |_, _, cx| branches.update(cx, |b, cx| b.switch(&branch, cx))
-            })
-            .child(lead)
-            .child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .child(name.clone()),
+        let phone = nerve_ui::phone::touch_sizes();
+        let folder = elsewhere
+            .as_deref()
+            .map(|dir| format!("Checked out in {dir}"));
+        let age = row.age.trim_end_matches(" ago").to_string();
+        let group = SharedString::from(format!("branch-row-{name}"));
+        let actions = show_actions && can_delete;
+        let delete = actions.then(|| {
+            let branch = branch.clone();
+            IconButton::new(
+                SharedString::from(format!("branch-delete-{name}")),
+                IconName::Trash2,
+                "Delete branch",
             )
-            .when(is_base, |el| el.child(Badge::new("base").tone(Tone::Info)));
-
-        let time = match &elsewhere {
-            Some(folder) => format!("in {folder}"),
-            None => row.updated_label(),
+            .tooltip(None)
+            .visible_on_hover(group.clone())
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                let _ = this.update(cx, |d, cx| {
+                    d.delete_candidate = Some(branch.clone());
+                    cx.notify();
+                });
+            })
+        });
+        // The age gives its place to Delete while the row is hovered; a
+        // finger cannot hover, so a phone shows both.
+        let end = if deleting {
+            Spinner::new().size(IconSize::Small).into_any_element()
+        } else {
+            let age = div()
+                .id(SharedString::from(format!("branch-age-{name}")))
+                .text_color(c.text.muted)
+                .tooltip(Tooltip::text(row.updated_label()))
+                .child(age);
+            if phone {
+                h_flex()
+                    .gap_1()
+                    .child(age)
+                    .child(div().w(ControlSize::Small.height()).children(delete))
+                    .into_any_element()
+            } else {
+                h_flex()
+                    .relative()
+                    .min_w(ControlSize::Small.height())
+                    .justify_end()
+                    .child(age.when(delete.is_some(), |el| {
+                        el.group_hover(group.clone(), |s| s.opacity(0.))
+                    }))
+                    .children(delete.map(|delete| {
+                        // Its icon ends where the ages do.
+                        div().absolute().right(px(-4.)).child(delete)
+                    }))
+                    .into_any_element()
+            }
         };
-        h_flex()
-            .h(rems(2.))
-            .min_w_0()
-            .gap_2()
-            .child(div().flex_1().min_w_0().child(main))
-            .when_some(row.pull_request.clone(), |el, pr| {
-                let number = pr.number;
-                let label = if pr.is_draft {
-                    format!("#{number} draft")
-                } else {
-                    format!("#{number}")
-                };
-                el.child(Badge::new(label).tone(Tone::Brand).on_click(
+        let pull_request = row.pull_request.clone().map(|pr| {
+            let number = pr.number;
+            let label = if pr.is_draft {
+                format!("#{number} draft")
+            } else {
+                format!("#{number}")
+            };
+            let branches = branches.clone();
+            div()
+                .flex_none()
+                .child(Badge::new(label).tone(Tone::Brand).on_click(
                     SharedString::from(format!("branch-pr-{name}")),
-                    {
-                        let branches = branches.clone();
-                        move |_, window, cx| {
-                            ModalLayer::close(window, cx);
-                            branches.update(cx, |b, cx| b.open_pull_request(number, cx));
-                        }
+                    move |_, window, cx| {
+                        cx.stop_propagation();
+                        ModalLayer::close(window, cx);
+                        branches.update(cx, |b, cx| b.open_pull_request(number, cx));
                     },
                 ))
+        });
+        let dimmed = elsewhere.is_some();
+        let enabled = enabled && !branch.current && !busy && !dimmed;
+        let hover = c.ghost.hover;
+        let focus = c.border.focused;
+        h_flex()
+            .id(group.clone())
+            .group(group)
+            .role(gpui::Role::ListItem)
+            .aria_label(label)
+            .flex_none()
+            .min_h(ControlSize::Large.height())
+            .min_w_0()
+            .gap_2()
+            .px_2()
+            .rounded(nerve_ui::style::radius::MD)
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .when(branch.current, |el| el.bg(c.ghost.selected))
+            .when(enabled, |el| {
+                el.tab_index(0)
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .focus_visible(move |s| s.border_color(focus))
+                    .on_click(move |_, _, cx| branches.update(cx, |b, cx| b.switch(&branch, cx)))
             })
+            .child(div().flex_none().child(lead))
             .child(
-                h_flex()
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        Label::new(name.clone())
+                            .color(if dimmed {
+                                TextColor::Muted
+                            } else {
+                                TextColor::Default
+                            })
+                            .truncate(),
+                    )
+                    // Touch has no tooltip for the icon below.
+                    .children(folder.clone().filter(|_| phone).map(|text| {
+                        Label::new(text)
+                            .role(TextRole::Caption)
+                            .color(TextColor::Muted)
+                            .truncate()
+                    })),
+            )
+            .when(is_base, |el| {
+                el.child(div().flex_none().child(Badge::new("base").tone(Tone::Info)))
+            })
+            .children(folder.filter(|_| !phone).map(|text| {
+                div()
+                    .id(SharedString::from(format!("branch-worktree-{name}")))
                     .flex_none()
+                    .role(gpui::Role::Image)
+                    .aria_label(text.clone())
+                    .tooltip(Tooltip::text(text))
+                    .child(
+                        Icon::new(IconName::FolderTree)
+                            .size(IconSize::Medium)
+                            .color(TextColor::Muted),
+                    )
+            }))
+            .children(pull_request)
+            .child(
+                div()
+                    .flex_none()
+                    .min_w(rems(1.75))
+                    .flex()
                     .justify_end()
-                    .gap_1()
-                    .text_color(c.text.muted)
-                    .when(deleting, |el| el.child(Spinner::new()))
-                    .when(!deleting, |el| el.child(time))
-                    .when(show_actions, |el| {
-                        el.child(
-                            Button::new(
-                                SharedString::from(format!("branch-switch-{name}")),
-                                "Switch",
-                            )
-                            .style(ButtonStyle::Outlined)
-                            .size(ControlSize::Small)
-                            .disabled(!enabled)
-                            .on_click({
-                                let branches = branches.clone();
-                                let branch = branch.clone();
-                                move |_, _, cx| branches.update(cx, |b, cx| b.switch(&branch, cx))
-                            }),
-                        )
-                        .when(can_delete, |el| {
-                            el.child(
-                                IconButton::new(
-                                    SharedString::from(format!("branch-delete-{name}")),
-                                    IconName::Trash2,
-                                    "Delete branch",
-                                )
-                                .size(ControlSize::Small)
-                                .on_click({
-                                    let branch = branch.clone();
-                                    move |_, _, cx| {
-                                        let _ = this.update(cx, |d, cx| {
-                                            d.delete_candidate = Some(branch.clone());
-                                            cx.notify();
-                                        });
-                                    }
-                                }),
-                            )
-                        })
-                    }),
+                    .child(end),
             )
             .into_any_element()
     }

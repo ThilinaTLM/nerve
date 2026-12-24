@@ -532,16 +532,29 @@ impl StatusBar {
                 let badge = entry
                     .active
                     .then(|| Badge::new("Active").into_any_element());
-                section(Some(label), badge, ix > 0, &c)
+                v_flex()
+                    .gap_2()
+                    .px_3()
+                    .pb_3()
+                    .when(ix > 0, |el| {
+                        el.border_t_1().border_color(c.border.variant).pt_2()
+                    })
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .gap_2()
+                            .child(Label::new(label).color(TextColor::Muted).truncate())
+                            .children(badge),
+                    )
                     .children(quota_list(entry.usage, now, &c))
                     .into_any_element()
             });
-            panel(rems(20.))
+            panel(rems(18.))
                 .child(header(
                     "Subscription usage",
                     updated.map(|t| format!("Updated {t}")),
                 ))
-                .child(body().children(sections))
+                .children(sections)
         });
         Some(
             Popover::new("status-usage-popover", trigger)
@@ -556,7 +569,6 @@ impl StatusBar {
     fn layout_popover(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let rem = f32::from(window.rem_size());
         let percent = zoom_percent(rem);
-        let level = zoom_level_label(rem);
         let open = self.open == Some(Pop::Layout);
         let trigger = div()
             .id("status-layout-tip")
@@ -580,93 +592,97 @@ impl StatusBar {
             );
         let panel = open.then(|| {
             let c = cx.theme().colors.clone();
-            let zoom = |id: &'static str,
-                        icon,
-                        name: &'static str,
-                        disabled: bool,
-                        action: Box<dyn Action>| {
-                div()
-                    .id(SharedString::from(format!("{id}-tip")))
-                    .tooltip(Tooltip::text(name))
-                    .child(IconButton::new(id, icon, name).disabled(disabled).on_click(
-                        move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx),
-                    ))
+            let zoom = |id: &'static str, icon, name, disabled: bool, action: Box<dyn Action>| {
+                IconButton::new(id, icon, name)
+                    .tooltip(None)
+                    .disabled(disabled)
+                    .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
             };
             let docks = [
                 (
                     DockSide::Left,
-                    IconName::PanelLeft,
-                    "Left Panel",
+                    "Left panel",
                     ToggleLeftDock.boxed_clone(),
                     shortcut(false),
                 ),
                 (
                     DockSide::Right,
-                    IconName::PanelRight,
-                    "Right Panel",
+                    "Right panel",
                     ToggleRightDock.boxed_clone(),
                     shortcut(true),
                 ),
             ];
-            let rows = docks.into_iter().map(|(side, icon, label, action, keys)| {
+            // As an `OptionsMenu`'s rows.
+            let rows = docks.into_iter().map(|(side, label, action, keys)| {
                 let open = self.dock_open(side, cx);
                 ButtonLike::new(SharedString::from(format!("status-dock-{label}")), label)
-                    .size(ControlSize::Medium)
+                    .role(Role::CheckBox)
                     .full_width()
                     .selected(open)
                     .toggled(open)
-                    .child(
-                        Icon::new(icon)
-                            .size(IconSize::Large)
-                            .color(TextColor::Muted),
-                    )
-                    .child(div().flex_1().ml_1().child(label))
-                    .child(kbd(keys, &c))
                     .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .gap_2()
+                            .child(Checkbox::new(open))
+                            .child(div().flex_1().child(label))
+                            .child(
+                                Label::new(keys)
+                                    .role(TextRole::Caption)
+                                    .color(TextColor::Muted),
+                            ),
+                    )
             });
-            panel(rems(16.))
-                .child(header("Layout", Some(format!("Zoom {percent}%"))))
+            panel(rems(15.))
+                .child(header("Layout", None))
                 .child(
-                    body()
+                    h_flex()
+                        .pl_3()
+                        .pr_1p5()
+                        .pb_2()
+                        .child(
+                            div()
+                                .flex_1()
+                                .child(Label::new("Zoom").color(TextColor::Muted)),
+                        )
                         .child(
                             h_flex()
-                                .px_1p5()
-                                .justify_between()
-                                .gap_2()
+                                .id("status-zoom")
+                                .role(Role::Group)
+                                .aria_label("Zoom controls")
+                                .gap_0p5()
+                                .child(zoom(
+                                    "status-zoom-reset",
+                                    IconName::RotateCcw,
+                                    "Reset zoom",
+                                    rem == DEFAULT_REM_SIZE,
+                                    ZoomReset.boxed_clone(),
+                                ))
+                                .child(zoom(
+                                    "status-zoom-out",
+                                    IconName::ZoomOut,
+                                    "Zoom out",
+                                    rem <= MIN_REM_SIZE,
+                                    ZoomOut.boxed_clone(),
+                                ))
                                 .child(
-                                    h_flex()
-                                        .id("status-zoom")
-                                        .gap_1()
-                                        .aria_label("Zoom controls")
-                                        .child(zoom(
-                                            "status-zoom-out",
-                                            IconName::ZoomOut,
-                                            "Zoom out",
-                                            rem <= MIN_REM_SIZE,
-                                            ZoomOut.boxed_clone(),
-                                        ))
-                                        .child(zoom(
-                                            "status-zoom-reset",
-                                            IconName::RotateCcw,
-                                            "Reset zoom",
-                                            rem == DEFAULT_REM_SIZE,
-                                            ZoomReset.boxed_clone(),
-                                        ))
-                                        .child(zoom(
-                                            "status-zoom-in",
-                                            IconName::ZoomIn,
-                                            "Zoom in",
-                                            rem >= MAX_REM_SIZE,
-                                            ZoomIn.boxed_clone(),
-                                        )),
+                                    div()
+                                        .w(rems(2.75))
+                                        .flex()
+                                        .justify_center()
+                                        .child(format!("{percent}%")),
                                 )
-                                .child(
-                                    Label::new(format!("Zoom level {level}"))
-                                        .color(TextColor::Muted),
-                                ),
-                        )
-                        .child(section(Some("Panels".into()), None, true, &c).children(rows)),
+                                .child(zoom(
+                                    "status-zoom-in",
+                                    IconName::ZoomIn,
+                                    "Zoom in",
+                                    rem >= MAX_REM_SIZE,
+                                    ZoomIn.boxed_clone(),
+                                )),
+                        ),
                 )
+                .child(strip(&c).v_flex().items_start().gap_px().children(rows))
         });
         Popover::new("status-layout-popover", trigger)
             .placement(PopoverPlacement::AboveEnd)
@@ -682,6 +698,8 @@ impl StatusBar {
         let health = connection.health();
         let (tone, summary) = (health.tone(), health.summary());
         let owned = connection.owns_daemon();
+        // The status below was read when the daemon last answered.
+        let connected = connection.is_connected();
         let daemon_home = hub.daemon.home().map(Path::to_path_buf);
         let open = self.open == Some(Pop::Daemon);
         let daemon_status = open.then(|| connection.status().cloned()).flatten();
@@ -706,56 +724,69 @@ impl StatusBar {
                     .on_click(cx.listener(|this, _, _, cx| this.toggle(Pop::Daemon, cx))),
             );
         let panel = open.then(|| {
+            let c = cx.theme().colors.clone();
             let status = daemon_status.as_ref();
-            let (version, outdated) = status
-                .map(|s| version_label(&s.version, self.latest_release.as_deref()))
-                .unzip();
             let uptime = status
                 .and_then(|s| DateTime::parse_from_rfc3339(&s.started_at).ok())
                 .and_then(|t| {
                     let minutes = (Utc::now() - t.with_timezone(&Utc)).num_seconds() as f64 / 60.;
                     usage::format_duration_minutes(minutes)
                 });
-            let index = status.map(|s| {
-                if s.storage.index_healthy {
-                    ("Healthy", Tone::Success)
-                } else {
-                    ("Rebuilding", Tone::Warning)
+            let index = match status {
+                Some(s) if connected && s.storage.index_healthy => (Tone::Success, "Healthy"),
+                Some(_) if connected => (Tone::Warning, "Rebuilding"),
+                _ => (Tone::Neutral, "Unknown"),
+            };
+            let version = match status {
+                Some(s) => {
+                    let (label, outdated) =
+                        version_label(&s.version, self.latest_release.as_deref());
+                    (
+                        if outdated { Tone::Info } else { Tone::Success },
+                        label.into(),
+                    )
                 }
-            });
+                None => (Tone::Neutral, SharedString::from("Unknown")),
+            };
             let home = status.map(|s| s.storage.home.clone());
-            panel(rems(16.))
-                .child(header("Nerve daemon", None))
+            let user_home = status.map(|s| s.storage.user_home.as_str());
+            panel(rems(18.))
+                .child(header(
+                    "Nerve daemon",
+                    uptime.filter(|_| connected).map(|t| format!("Up {t}")),
+                ))
                 .child(
-                    body().child(
-                        v_flex()
-                            .px_1p5()
-                            .py_0p5()
-                            .gap_1()
-                            .child(property(
-                                "Version",
-                                version,
-                                outdated.filter(|o| *o).map(|_| Tone::Warning),
-                                false,
-                            ))
-                            .child(property("Uptime", uptime, None, false))
-                            .child(property(
-                                "Index",
-                                index.map(|(l, _)| l.to_string()),
-                                index.map(|(_, t)| t),
-                                false,
-                            ))
-                            .child(
-                                div()
-                                    .id("status-data-dir")
-                                    .when_some(home.clone(), |el, home| {
-                                        el.tooltip(Tooltip::text(home))
-                                    })
-                                    .child(property("Data dir", home, None, true)),
-                            ),
-                    ),
+                    v_flex()
+                        .px_3()
+                        .pb_2()
+                        .child(check("Connection", tone, summary))
+                        .child(check("Search index", index.0, index.1))
+                        .child(check("Version", version.0, version.1))
+                        .children(home.map(|home| {
+                            h_flex()
+                                .min_w_0()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("status-data-dir")
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_role(TextRole::Code)
+                                        .text_color(c.text.muted)
+                                        .tooltip(Tooltip::text(home.clone()))
+                                        .child(tilde_path(&home, user_home)),
+                                )
+                                .child(
+                                    // Its icon ends at the inset, as the values do.
+                                    div().mr(px(-4.)).child(
+                                        CopyButton::new("status-copy-data-dir", home)
+                                            .label("Copy data folder path"),
+                                    ),
+                                )
+                        })),
                 )
-                .child(self.daemon_actions(owned, daemon_home.clone(), cx))
+                .children(self.daemon_actions(owned, daemon_home.clone(), cx))
         });
         Popover::new("status-daemon-popover", trigger)
             .placement(PopoverPlacement::AboveEnd)
@@ -771,55 +802,47 @@ impl StatusBar {
         owned: bool,
         home: Option<PathBuf>,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let logs = home.as_ref().map(|home| home.join("logs"));
-        let crashes = home
-            .map(|home| home.join("crashes"))
-            .filter(|dir| dir.is_dir());
-        h_flex()
-            .px_1p5()
-            .pt_1()
-            .gap_1()
-            .flex_wrap()
-            .map(|el| {
-                #[cfg(target_family = "wasm")]
-                let el = el.child(
-                    Button::new("status-daemon-change", "Change server")
-                        .size(ControlSize::Compact)
-                        .style(ButtonStyle::Outlined)
-                        .on_click(|_, _, cx| crate::web::change_server(cx)),
-                );
-                el
-            })
-            .when(owned, |el| {
-                el.child(
-                    Button::new("status-daemon-restart", "Restart")
-                        .icon(IconName::RotateCcw)
-                        .size(ControlSize::Compact)
-                        .style(ButtonStyle::Outlined)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.open = None;
-                            this.hub.read(cx).connection.read(cx).restart_daemon();
-                            cx.notify();
-                        })),
-                )
-            })
-            .when_some(logs, |el, logs| {
-                el.child(
-                    Button::new("status-daemon-logs", "Logs")
-                        .size(ControlSize::Compact)
-                        .style(ButtonStyle::Outlined)
-                        .on_click(move |_, _, cx| cx.open_with_system(&logs)),
-                )
-            })
-            .when_some(crashes, |el, crashes| {
-                el.child(
+    ) -> Option<AnyElement> {
+        let mut actions: Vec<Button> = Vec::new();
+        #[cfg(target_family = "wasm")]
+        actions.push(
+            Button::new("status-daemon-change", "Change server")
+                .on_click(|_, _, cx| crate::web::change_server(cx)),
+        );
+        if owned {
+            actions.push(
+                Button::new("status-daemon-restart", "Restart")
+                    .icon(IconName::RotateCcw)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open = None;
+                        this.hub.read(cx).connection.read(cx).restart_daemon();
+                        cx.notify();
+                    })),
+            );
+        }
+        if let Some(home) = home {
+            let logs = home.join("logs");
+            actions.push(
+                Button::new("status-daemon-logs", "Logs")
+                    .icon(IconName::FileText)
+                    .on_click(move |_, _, cx| cx.open_with_system(&logs)),
+            );
+            let crashes = home.join("crashes");
+            if crashes.is_dir() {
+                actions.push(
                     Button::new("status-daemon-crashes", "Crash reports")
-                        .size(ControlSize::Compact)
-                        .style(ButtonStyle::Outlined)
+                        .icon(IconName::TriangleAlert)
                         .on_click(move |_, _, cx| cx.open_with_system(&crashes)),
-                )
-            })
+                );
+            }
+        }
+        (!actions.is_empty()).then(|| {
+            strip(&cx.theme().colors)
+                .flex_wrap()
+                .gap_0p5()
+                .children(actions)
+                .into_any_element()
+        })
     }
 
     /// The active file tab's cursor and format (Zed's status bar items):
@@ -1003,16 +1026,6 @@ pub(super) fn zoom_percent(rem: f32) -> u32 {
     (rem / DEFAULT_REM_SIZE * 100.).round() as u32
 }
 
-/// Zoom steps from the default size ("0", "+2", "-1").
-pub(super) fn zoom_level_label(rem: f32) -> String {
-    let level = (rem - DEFAULT_REM_SIZE).round() as i32;
-    if level > 0 {
-        format!("+{level}")
-    } else {
-        level.to_string()
-    }
-}
-
 /// A dock toggle's key binding, as the web formats it.
 fn shortcut(right: bool) -> &'static str {
     match (cfg!(target_os = "macos"), right) {
@@ -1075,11 +1088,13 @@ pub(super) fn version_outdated(current: &str, latest: &str) -> bool {
     }
 }
 
-// Popover panel parts (ui-kit's `popover-panel`): header, body, sections,
-// meters and properties.
+// Popover panel parts. Header, rows and strips start at the same inset (`px_3`),
+// so the three popovers line up.
 
 fn panel(width: gpui::Rems) -> gpui::Div {
-    v_flex().w(width).text_role(TextRole::Ui)
+    v_flex()
+        .w(nerve_ui::phone::panel_width(width))
+        .text_role(TextRole::Ui)
 }
 
 fn header(title: &'static str, meta: Option<String>) -> PanelHeader {
@@ -1088,30 +1103,41 @@ fn header(title: &'static str, meta: Option<String>) -> PanelHeader {
         .when_some(meta, |h, meta| h.count(meta))
 }
 
-fn body() -> gpui::Div {
-    v_flex().gap_2().px_2().pb_2()
+/// Controls under a hairline at the end of a panel. The controls' own padding
+/// brings their content to the panel's inset.
+fn strip(c: &nerve_ui::theme::Colors) -> gpui::Div {
+    h_flex()
+        .px(px(3.))
+        .py_1()
+        .border_t_1()
+        .border_color(c.border.variant)
 }
 
-/// A group in a panel: a muted label with an optional trailing action
-/// (a badge), and a hairline above it when it follows another group.
-fn section(
-    label: Option<String>,
-    action: Option<AnyElement>,
-    separated: bool,
-    c: &nerve_ui::theme::Colors,
-) -> gpui::Div {
-    v_flex()
-        .gap_1()
-        .when(separated, |el| {
-            el.border_t_1().border_color(c.border.variant).pt_2()
-        })
-        .when(label.is_some() || action.is_some(), |el| {
-            el.child(
-                GroupLabel::new(label.unwrap_or_default())
-                    .dense()
-                    .when_some(action, |g, action| g.trailing(action)),
-            )
-        })
+/// One part of the daemon with its state.
+fn check(name: &'static str, tone: Tone, value: impl Into<SharedString>) -> gpui::Div {
+    let icon = match tone {
+        Tone::Success => IconName::CircleCheck,
+        Tone::Info => IconName::Info,
+        Tone::Neutral => IconName::CircleDashed,
+        _ => IconName::TriangleAlert,
+    };
+    h_flex()
+        .h(rems(1.5))
+        .gap_2()
+        .child(
+            div()
+                .flex_none()
+                .child(Icon::new(icon).size(IconSize::Medium).color(tone)),
+        )
+        .child(div().flex_none().child(name))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .justify_end()
+                .child(Label::new(value).color(TextColor::Muted).truncate()),
+        )
 }
 
 fn meter(
@@ -1125,13 +1151,16 @@ fn meter(
     let fraction = (percent.unwrap_or(0.).clamp(0., 100.) / 100.) as f32;
     v_flex()
         .gap_1()
-        .px_1p5()
-        .py_0p5()
         .child(
             h_flex()
-                .justify_between()
-                .gap_4()
-                .child(Label::new(label).color(TextColor::Muted).truncate())
+                .gap_2()
+                .child(div().flex_none().child(label))
+                .child(div().flex_1().min_w_0().children(caption.map(|text| {
+                    Label::new(text)
+                        .role(TextRole::Caption)
+                        .color(TextColor::Muted)
+                        .truncate()
+                })))
                 .child(div().flex_none().child(value)),
         )
         .child(
@@ -1148,7 +1177,6 @@ fn meter(
                         .w(relative(fraction)),
                 ),
         )
-        .children(caption.map(|t| Label::new(t).color(TextColor::Muted)))
 }
 
 /// One provider's quotas: meters, uncapped consumption, then unlimited items.
@@ -1173,18 +1201,7 @@ fn quota_list(
         .collect();
     for quota in usage::consumption_quotas(usage) {
         let tone = (quota.exhausted == Some(true)).then_some(Tone::Destructive);
-        rows.push(
-            div()
-                .px_1p5()
-                .py_0p5()
-                .child(property(
-                    &quota.label,
-                    Some(usage::consumption_value(quota)),
-                    tone,
-                    false,
-                ))
-                .into_any_element(),
-        );
+        rows.push(property(&quota.label, usage::consumption_value(quota), tone).into_any_element());
         if let Some(caption) = usage::quota_caption(quota, now) {
             rows.push(muted_line(caption));
         }
@@ -1199,44 +1216,22 @@ fn quota_list(
 }
 
 fn muted_line(text: String) -> AnyElement {
-    div()
-        .px_1p5()
-        .child(Label::new(text).color(TextColor::Muted))
-        .into_any_element()
+    Label::new(text).color(TextColor::Muted).into_any_element()
 }
 
 /// A label and its value on one line; the value truncates.
-fn property(label: &str, value: Option<String>, tone: Option<Tone>, mono: bool) -> gpui::Div {
-    let value = Label::new(value.unwrap_or_else(|| "—".to_string()))
-        .color(tone.map_or(TextColor::Default, TextColor::Status))
-        .truncate();
+fn property(label: &str, value: String, tone: Option<Tone>) -> gpui::Div {
     h_flex()
         .justify_between()
         .gap_4()
+        .child(div().flex_none().child(label.to_string()))
         .child(
-            div()
-                .flex_none()
-                .child(Label::new(label.to_string()).color(TextColor::Muted)),
+            div().min_w_0().flex_shrink(1.).child(
+                Label::new(value)
+                    .color(tone.map_or(TextColor::Default, TextColor::Status))
+                    .truncate(),
+            ),
         )
-        .child(
-            div()
-                .min_w_0()
-                .flex_shrink(1.)
-                .child(if mono { value.mono() } else { value }),
-        )
-}
-
-/// A key binding in a bordered cap.
-fn kbd(keys: &'static str, c: &nerve_ui::theme::Colors) -> gpui::Div {
-    div()
-        .flex_none()
-        .px_1()
-        .rounded(radius::SM)
-        .border_1()
-        .border_color(c.border.default)
-        .text_role(TextRole::Caption)
-        .text_color(c.text.muted)
-        .child(keys)
 }
 
 #[cfg(test)]

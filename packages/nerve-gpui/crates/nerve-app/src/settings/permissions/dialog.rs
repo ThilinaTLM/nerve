@@ -2,8 +2,8 @@
 //! Saving is refused until the rule is one the daemon accepts.
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement,
-    ParentElement, Render, Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
+    App, AppContext as _, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement,
+    Render, Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_ui::components::{Callout, DialogShell, DialogSize, ModalLayer, ModalOptions};
 use nerve_ui::prelude::*;
@@ -216,12 +216,14 @@ impl Render for RuleDialog {
             Tone::Success
         });
         let toolbar = h_flex()
+            .flex_wrap()
             .justify_between()
-            .gap_3()
+            .gap_x_3()
+            .gap_y_1()
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().font_weight(FontWeight::MEDIUM).child("Rule JSON"))
+                    .child(div().text_color(colors.text.muted).child("Rule JSON"))
                     .child(
                         h_flex()
                             .gap_1()
@@ -247,7 +249,7 @@ impl Render for RuleDialog {
             .or_else(|| self.server_error.clone())
             .map(|text| Callout::new("rule-error", Tone::Destructive, text));
         let requirements = v_flex()
-            .gap_1p5()
+            .gap_1()
             .child(
                 // The button's padding is taken back, so its chevron starts
                 // where the labels above do.
@@ -273,8 +275,9 @@ impl Render for RuleDialog {
                         .map(|line| div().text_color(colors.text.muted).child(line)),
                 )
             });
-        let body = v_flex()
-            .gap_3()
+        DialogShell::new("permission-rule-dialog", &self.focus, title)
+            .context(format!("{} · {level}", self.rule_set_name))
+            .size(DialogSize::Medium)
             .child(toolbar)
             .child(
                 div()
@@ -290,20 +293,17 @@ impl Render for RuleDialog {
                      intentional.",
                 )
             }))
-            .child(requirements);
-        let dialog = DialogShell::new("permission-rule-dialog", &self.focus, title)
-            .size(DialogSize::Medium)
-            .description(format!("{} · {level}", self.rule_set_name))
-            .child(body)
+            .child(requirements)
             .when(editing, |el| {
                 el.footer(
-                    Button::new("rule-delete", "Delete rule")
-                        .style(ButtonStyle::Destructive)
-                        .disabled(self.busy)
-                        .on_click(cx.listener(|this, _, window, cx| this.delete(window, cx))),
+                    div().mr_auto().child(
+                        Button::new("rule-delete", "Delete rule")
+                            .style(ButtonStyle::Destructive)
+                            .disabled(self.busy)
+                            .on_click(cx.listener(|this, _, window, cx| this.delete(window, cx))),
+                    ),
                 )
-            });
-        dialog
+            })
             .footer(
                 Button::new("rule-cancel", "Cancel")
                     .style(ButtonStyle::Outlined)

@@ -1,16 +1,17 @@
-//! A bordered single-line or short multi-line field around a [`TextArea`],
-//! with an optional label, leading icon, hint and error (the ui-kit's
-//! `Input` and field composites). The caller owns the `TextArea` entity.
+//! A single-line or short multi-line field around a [`TextArea`], with an
+//! optional label, leading icon, hint and error (the ui-kit's `Input` and
+//! field composites). The caller owns the `TextArea` entity.
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, px, rems,
+    AnyElement, App, Entity, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
+    div, prelude::FluentBuilder, px, rems,
 };
 
-use crate::focus::focus_on_mouse_down;
+use super::form_field::field_box;
+use crate::components::FormField;
 use crate::icon::{Icon, IconName};
 use crate::label::TextColor;
-use crate::style::{ControlSize, IconSize, StyledExt, TextRole, radius};
+use crate::style::{ControlSize, IconSize, StyledExt, TextRole};
 use crate::text_area::{EditingMenu, TextArea};
 use crate::theme::ActiveTheme;
 
@@ -50,6 +51,7 @@ impl TextInput {
         self
     }
 
+    /// Makes the field a [`FormField`] with this label.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
@@ -88,103 +90,69 @@ impl TextInput {
 
 impl RenderOnce for TextInput {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let c = cx.theme().colors.clone();
-        let focused = self
-            .input
-            .read(cx)
-            .focus_handle_ref()
-            .contains_focused(window, cx);
-        let border = if self.error.is_some() {
-            c.destructive.border
-        } else if focused {
-            c.border.focused
-        } else {
-            c.border.input
-        };
         let line = TextRole::Ui.line_height();
-        // As high as a button beside it, for a finger.
-        let pad = if crate::phone::touch_sizes() {
-            rems((ControlSize::Medium.height().0 - line.0) / 2.)
-        } else {
-            rems(0.25)
-        };
+        // One line makes the field as high as a large control; its border
+        // takes 2px.
+        let pad = rems((ControlSize::Large.height().0 - line.0 - 2. / 16.) / 2.);
         let handle = self.input.read(cx).focus_handle_ref().clone();
-        div()
-            .v_flex()
-            .gap_1()
-            .when_some(self.label, |el, label| {
+        let field = field_box(&handle, self.error.is_some(), window, cx)
+            .items_start()
+            .w_full()
+            .py(pad)
+            .editing_menu(&self.input)
+            .when_some(self.icon, |el, icon| {
                 el.child(
-                    div()
-                        .text_role(TextRole::Ui)
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(c.text.default)
-                        .child(label),
+                    div().h(line).h_flex().child(
+                        Icon::new(icon)
+                            .size(IconSize::Small)
+                            .color(TextColor::Muted),
+                    ),
                 )
             })
             .child(
                 div()
-                    .h_flex()
-                    .items_start()
-                    .gap_1p5()
-                    .px_2()
-                    .py(pad)
-                    .min_h(rems(1.5))
-                    .rounded(radius::MD)
-                    .border_1()
-                    .border_color(border)
-                    .bg(c.surface.well)
-                    .text_role(TextRole::Ui)
-                    .text_color(c.text.default)
-                    // A click anywhere in the box (padding, the empty lines
-                    // under the text) focuses the field, and no focusable
-                    // ancestor (a transcript, a list) takes focus after it.
-                    .on_mouse_down(MouseButton::Left, focus_on_mouse_down(handle))
-                    .editing_menu(&self.input)
-                    .when_some(self.icon, |el, icon| {
-                        el.child(
-                            div().h(line).h_flex().child(
-                                Icon::new(icon)
-                                    .size(IconSize::Small)
-                                    .color(TextColor::Muted),
-                            ),
-                        )
-                    })
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .min_h(rems(line.0 * self.min_lines))
-                            .max_h(rems(line.0 * self.max_lines.max(self.min_lines)))
-                            .overflow_hidden()
-                            .child(self.input),
-                    )
-                    .when_some(self.suffix, |el, suffix| {
-                        el.child(
-                            div()
-                                .h(line)
-                                .flex_none()
-                                .h_flex()
-                                .gap_px()
-                                .mr(px(-4.))
-                                .child(suffix),
-                        )
-                    }),
+                    .flex_1()
+                    .min_w_0()
+                    .min_h(rems(line.0 * self.min_lines))
+                    .max_h(rems(line.0 * self.max_lines.max(self.min_lines)))
+                    .overflow_hidden()
+                    .child(self.input),
             )
-            .when_some(self.hint.filter(|_| self.error.is_none()), |el, hint| {
+            .when_some(self.suffix, |el, suffix| {
+                el.child(
+                    div()
+                        .h(line)
+                        .flex_none()
+                        .h_flex()
+                        .gap_px()
+                        .mr(px(-4.))
+                        .child(suffix),
+                )
+            });
+        if let Some(label) = self.label {
+            return FormField::new(label)
+                .control(field)
+                .when_some(self.hint, FormField::hint)
+                .error(self.error)
+                .into_any_element();
+        }
+        let c = &cx.theme().colors;
+        let (note, color) = match self.error {
+            Some(error) => (Some(error), c.destructive.fg),
+            None => (self.hint, c.text.muted),
+        };
+        div()
+            .v_flex()
+            .gap_1()
+            .child(field)
+            .when_some(note, |el, note| {
                 el.child(
                     div()
                         .text_role(TextRole::Caption)
-                        .text_color(c.text.muted)
-                        .child(hint),
+                        .text_color(color)
+                        .child(note),
                 )
             })
-            .when_some(self.error, |el, error| {
-                el.child(
-                    div()
-                        .text_role(TextRole::Caption)
-                        .text_color(c.destructive.fg)
-                        .child(error),
-                )
-            })
+            .into_any_element()
     }
 }

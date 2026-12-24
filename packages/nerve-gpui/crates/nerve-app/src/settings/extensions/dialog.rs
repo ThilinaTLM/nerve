@@ -9,8 +9,8 @@ use gpui::{
     Subscription, Window, div, prelude::FluentBuilder, rems,
 };
 use nerve_ui::components::{
-    DialogShell, DialogSize, ModalLayer, ModalOptions, RadioGroup, RadioOption, Select, Switch,
-    TextInput,
+    DialogShell, DialogSize, FormField, ModalLayer, ModalOptions, RadioGroup, RadioOption, Select,
+    Switch, TextInput,
 };
 use nerve_ui::prelude::*;
 use nerve_ui::text_area::TextArea;
@@ -283,29 +283,8 @@ impl AccountDialog {
         window.focus(&view.read(cx).focus.clone(), cx);
     }
 
-    fn labelled(
-        label: &str,
-        control: impl IntoElement,
-        help: Option<AnyElement>,
-        cx: &App,
-    ) -> AnyElement {
-        v_flex()
-            .w_full()
-            .gap_1()
-            .child(
-                div()
-                    .text_role(TextRole::Caption)
-                    .text_color(cx.theme().colors.text.muted)
-                    .child(label.to_string()),
-            )
-            .child(control)
-            .children(help)
-            .into_any_element()
-    }
-
     /// Help text with its `http(s)` URLs as links.
     fn help(text: &str, id: &str, cx: &App) -> AnyElement {
-        let colors = &cx.theme().colors;
         let link = cx.theme().status(Tone::Info).fg;
         let mut parts = Vec::new();
         for (index, (part, is_link)) in account_form::help_parts(text).into_iter().enumerate() {
@@ -332,20 +311,17 @@ impl AccountDialog {
             .flex()
             .flex_wrap()
             .whitespace_normal()
-            .text_role(TextRole::Caption)
-            .text_color(colors.text.muted)
             .children(parts)
             .into_any_element()
     }
 
     fn form(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let page = cx.weak_entity();
-        let mut body = vec![Self::labelled(
-            "Account name",
-            TextInput::new(&self.name),
-            None,
-            cx,
-        )];
+        let mut body = vec![
+            TextInput::new(&self.name)
+                .label("Account name")
+                .into_any_element(),
+        ];
         for (key, field, value) in &self.fields {
             let help = field
                 .description
@@ -376,7 +352,9 @@ impl AccountDialog {
                 }
                 FieldInput::Switch(on) => {
                     let (weak, key) = (page.clone(), key.clone());
+                    // The switch's own padding is taken back.
                     h_flex()
+                        .ml(rems(-0.5))
                         .child(
                             Switch::new(
                                 SharedString::from(format!("account-{key}")),
@@ -394,7 +372,12 @@ impl AccountDialog {
                         .into_any_element()
                 }
             };
-            body.push(Self::labelled(&field.label, control, help, cx));
+            body.push(
+                FormField::new(field.label.clone())
+                    .control(control)
+                    .when_some(help, FormField::hint)
+                    .into_any_element(),
+            );
         }
         if let (None, Some(project)) = (&self.account, &self.project) {
             let weak = page.clone();
@@ -421,18 +404,22 @@ impl AccountDialog {
                     .ok();
                 },
             );
-            // The rows' padding is taken back, so the marks start under the labels.
+            // The rows' padding is taken back, so the marks start where the fields do.
             let group = div().mx(rems(-0.5)).child(group);
-            body.push(Self::labelled("Available to", group, None, cx));
+            body.push(
+                FormField::new("Available to")
+                    .control(group)
+                    .into_any_element(),
+            );
         }
         for (name, secret, area) in &self.secrets {
             let help = secret.help.as_ref().map(|text| Self::help(text, name, cx));
-            body.push(Self::labelled(
-                &secret.label,
-                TextInput::new(area),
-                help,
-                cx,
-            ));
+            body.push(
+                FormField::new(secret.label.clone())
+                    .control(TextInput::new(area))
+                    .when_some(help, FormField::hint)
+                    .into_any_element(),
+            );
         }
         body
     }
@@ -511,7 +498,8 @@ impl Render for AccountDialog {
         let mut dialog = DialogShell::new("account-dialog", &self.focus, title)
             .size(DialogSize::Medium)
             .when_some(description, |el, text| el.description(text))
-            .child(v_flex().w_full().gap_3().children(body).children(error));
+            .children(body)
+            .children(error);
         for button in footer {
             dialog = dialog.footer(button);
         }
