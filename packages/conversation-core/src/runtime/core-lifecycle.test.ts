@@ -9,6 +9,8 @@ import { registerAgentScriptedProvider } from "@nervekit/harness/models";
 import type { ConversationEvent } from "@nervekit/contracts/core";
 import { createId } from "@nervekit/contracts";
 import { ConversationCore } from "../core.js";
+import { createDelegationTools } from "../delegation/delegation-tools.js";
+import type { SubagentHost } from "../delegation/subagent-host.js";
 import {
   waitUntil,
   options,
@@ -618,5 +620,87 @@ void test(
       await core.close();
       await rm(directory, { recursive: true, force: true });
     }
+  },
+);
+
+function scripted(
+  steps: Parameters<typeof registerAgentScriptedProvider>[0]["steps"],
+) {
+  const provider = registerAgentScriptedProvider({
+    provider: `recovery-${randomUUID()}`,
+    model: "test",
+    steps,
+  });
+  const calls = { count: 0 };
+  const models: ModelPort = {
+    resolve: async () => {
+      calls.count++;
+      return { model: provider.getModel("test")! };
+    },
+  };
+  return { provider, models, calls };
+}
+const noTools: ToolHostPort = {
+  execute: async () => {
+    throw new Error("No tools expected");
+  },
+  isReplaySafe: () => false,
+};
+
+void test(
+  "restart wakes an idle parent that sorts before its interrupted sub-agent",
+  { timeout: 5000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), "nerve-parent-wake-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const database = join(directory, "core.sqlite");
+    const host = {} as SubagentHost;
+    const crashed = scripted([{ type: "waitForAbort" }]);
+    const first = new ConversationCore(
+      options(directory, database, crashed.models, noTools),
+    );
+    createDelegationTools(first, host);
+    await first.start();
+    await createConversation(first, "conv_a_parent");
+    await first.createConversation({
+      id: "conv_b_child",
+      projectId: "proj_test",
+      parentConversationId: "conv_a_parent",
+    });
+    first.submitInput({
+      conversationId: "conv_b_child",
+      inputId: "input_child",
+      text: "Work",
+      source: "parent_conversation",
+      senderConversationId: "conv_a_parent",
+    });
+    await waitUntil(() => crashed.calls.count === 1);
+
+    // The first core is abandoned, as in a crash.
+    const restarted = scripted([{ type: "assistantText", text: "Noted" }]);
+    const second = new ConversationCore(
+      options(directory, database, restarted.models, noTools),
+    );
+    createDelegationTools(second, host);
+    t.after(async () => {
+      await second.close();
+      await first.close();
+    });
+    await second.start();
+    await waitUntil(() =>
+      second
+        .getEventsSince("conv_a_parent", 0)
+        .some((event) => event.type === "assistant_message"),
+    );
+    assert.equal(restarted.calls.count, 1);
+    assert.ok(
+      second
+        .getEventsSince("conv_a_parent", 0)
+        .some(
+          (event) =>
+            event.type === "system_event" &&
+            event.payload.subtype === "task_result",
+        ),
+    );
   },
 );

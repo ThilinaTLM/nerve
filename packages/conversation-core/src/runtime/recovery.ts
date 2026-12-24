@@ -33,12 +33,14 @@ function needsRecovery(input: RecoveryInput, id: string): boolean {
 }
 
 export async function recoverCore(input: RecoveryInput): Promise<void> {
-  const recovered: string[] = [];
+  // Every conversation that passed, not only the recovered ones: recovering a
+  // sub-agent queues a notice for a parent that may already have been visited.
+  const healthy: string[] = [];
   for (const { id } of input.storage.conversations.identities()) {
     try {
       if (!input.storage.conversations.get(id)) continue;
       if (!needsRecovery(input, id)) {
-        input.status.refresh(id);
+        if (input.status.refresh(id)) healthy.push(id);
         continue;
       }
       // Containment: never resume or settle work in a conversation whose history
@@ -55,13 +57,13 @@ export async function recoverCore(input: RecoveryInput): Promise<void> {
           executionId,
         });
       else if (!input.status.refresh(id)) continue;
-      recovered.push(id);
+      healthy.push(id);
     } catch (error) {
       input.storage.conversations.reportFailure(id, "recovery", error);
     }
   }
   input.scheduler.enable();
-  for (const id of recovered) {
+  for (const id of healthy) {
     try {
       // Recovery only starts providers for queued input, never to repair an old execution.
       if (input.inputs.hasDeliverable(id, EXECUTION_START))
