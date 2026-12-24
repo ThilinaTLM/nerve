@@ -74,7 +74,7 @@ fn decode(kind: u8, payload: &[u8]) -> Result<Frame> {
             let header: SpeechStreamHeader =
                 serde_json::from_slice(payload).context("reading the speech header")?;
             Frame::Header {
-                sample_rate: u32::try_from(header.sample_rate.get())?,
+                sample_rate: u32::try_from(header.sample_rate)?,
             }
         }
         2 => {

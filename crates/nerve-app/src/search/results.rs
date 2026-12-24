@@ -78,7 +78,7 @@ impl From<FilesystemProjectContentSearchResult> for Results {
                         });
                         let (text, ranges) = preview(&found.text, ranges);
                         Hit {
-                            line: u32::try_from(found.line.get()).unwrap_or(u32::MAX),
+                            line: u32::try_from(found.line).unwrap_or(u32::MAX),
                             text: text.into(),
                             ranges,
                         }

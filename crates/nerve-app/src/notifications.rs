@@ -255,7 +255,10 @@ fn activity_item(activity: &Activity, children: &[&Activity], input: &Input) -> 
         .iter()
         .filter(|c| c.status == ActivityStatus::Succeeded)
         .count();
-    let unreadable = activity.unreadable_conversations.clone();
+    let unreadable = activity
+        .unreadable_conversations
+        .clone()
+        .unwrap_or_default();
     let context = if unreadable.is_empty() {
         [
             project_name,
@@ -276,6 +279,7 @@ fn activity_item(activity: &Activity, children: &[&Activity], input: &Input) -> 
     };
     let progress = activity
         .progress
+        .as_ref()
         .map(|p| (p.completed, p.total))
         .or_else(|| {
             (!children.is_empty()).then_some((finished_children as f64, children.len() as f64))

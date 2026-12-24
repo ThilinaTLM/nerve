@@ -6339,10 +6339,12 @@ name = "nerve-config"
 version = "0.44.2"
 dependencies = [
  "async-trait",
+ "futures",
  "indexmap",
  "nerve-compat",
  "nerve-contracts",
  "nerve-storage",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -6424,6 +6426,8 @@ dependencies = [
  "nerve-files",
  "nerve-process",
  "regex",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -6584,6 +6588,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "unicode-normalization",
+ "url",
 ]
 
 [[package]]
@@ -6626,16 +6631,21 @@ name = "nerve-workspace"
 version = "0.44.2"
 dependencies = [
  "async-trait",
+ "libc",
  "nerve-compat",
  "nerve-contracts",
  "nerve-net",
  "nerve-process",
+ "nerve-storage",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

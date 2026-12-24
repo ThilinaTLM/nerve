@@ -17,7 +17,7 @@ fn failed(code: &str, message: &str, discardable: Vec<Discardable>) -> ServerLif
             report_path: None,
             retryable: true,
             rollback_available: Some(true),
-            discardable,
+            discardable: Some(discardable),
         }),
     }
 }

@@ -132,7 +132,7 @@ impl PromptEditor {
                     project_id,
                     conversation_id,
                     q: query.clone(),
-                    limit: LIMIT.try_into().expect("non-zero"),
+                    limit: LIMIT,
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {

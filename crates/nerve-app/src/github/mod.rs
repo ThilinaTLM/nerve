@@ -555,7 +555,7 @@ impl PrModel {
         let (workbench, repo) = (self.workbench.clone(), repo.to_string());
         cx.spawn(async move |this, cx| {
             let params = nerve_client::contracts::GithubPrRefreshParams {
-                number: number.and_then(std::num::NonZeroU64::new),
+                number: number.filter(|n| *n > 0),
                 project_id: project.clone(),
                 repo: repo.clone(),
             };
@@ -585,7 +585,7 @@ impl PrModel {
             .changed
             .iter()
             .chain(&notice.checks_changed)
-            .map(|n| n.get())
+            .copied()
             .collect();
         numbers.sort_unstable();
         numbers.dedup();
@@ -635,7 +635,7 @@ impl PrModel {
         let project = self.project.clone().unwrap_or_default();
         let workbench = self.workbench.clone();
         let params = nerve_client::contracts::GithubPrInitialGetParams {
-            number: std::num::NonZeroU64::new(number).unwrap_or(std::num::NonZeroU64::MIN),
+            number: number.max(1),
             project_id: project,
             repo: repo.to_string(),
         };
@@ -744,15 +744,11 @@ impl PrModel {
 
 fn sync_params(project: &str, interest: &Interest) -> GithubPrWatchSyncParams {
     GithubPrWatchSyncParams {
-        active_pr: interest.active_pr.and_then(std::num::NonZeroU64::new),
+        active_pr: interest.active_pr.filter(|n| *n > 0),
         branch: interest.branch.clone(),
         list: interest.list,
         project_id: project.to_string(),
-        prs: interest
-            .prs
-            .iter()
-            .filter_map(|n| std::num::NonZeroU64::new(*n))
-            .collect(),
+        prs: interest.prs.iter().copied().filter(|n| *n > 0).collect(),
         repo: interest.repo.clone(),
         visible: interest.visible,
     }

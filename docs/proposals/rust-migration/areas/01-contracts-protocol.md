@@ -285,6 +285,17 @@ The catalog also lists the operations of the conversations channel (`conversatio
 
 **Errors.** `ApiError { status: u16, code: String, message, retryable: Option<bool>, details, recovery }` with `to_wire()`. Handlers return it, and every crate's error type converts into it. The generated type of the REST error envelope is `ApiErrorBody`.
 
+### Decisions of the implementation
+
+- **The types are maintained by hand from now on.** They were generated once. Names follow the exported schema; an inline shape is named by its owner and property.
+- **Path names are kept as aliases only where a client uses one** (`ConversationSummaryPendingInputVariant0Kind`), besides `{Method}Params` and `{Method}Result`.
+- **`crate::Record<V>`** (`IndexMap`) is `z.record`: it keeps the object's order. **`crate::lit`** holds literals (`True`, `False`, `Int<N>`).
+- **A nullable field that is not optional** is `Option<T>` and plain serde also accepts it absent. `decode` must reject that.
+- **Plain serde does not tell apart untagged union variants whose fields are all optional** (unknown fields are ignored). Server code must use `decode` for such unions.
+- **An optional params schema** (`z.object({…}).optional()`) is the plain type; `OperationSpec::params_optional` records that `params` may be absent.
+- **Where typify flattened shapes, the types do not:** an optional array is `Option<Vec<T>>`, an optional nullable field `Option<Option<T>>`, an untagged object union has one struct per variant. Code that only asks `.is_some()` must `flatten()` first.
+- **The `extensions.ui.*` operations stay in the catalog** until the client stops calling `extensions.ui.contributions` (P1; areas 08 and 11).
+
 ### `nerve-protocol`
 
 Transport-neutral. Features: default = codec, envelope, client state (builds for wasm); `server` adds Tokio and the server ports.

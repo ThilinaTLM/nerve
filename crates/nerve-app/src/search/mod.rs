@@ -10,7 +10,6 @@ pub mod file_query;
 pub mod highlight;
 pub mod results;
 
-use std::num::NonZeroU64;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -95,9 +94,9 @@ impl Request {
             case_sensitive: on(self.query.case_sensitive),
             whole_word: on(self.query.whole_word),
             include_ignored: on(self.query.include_ignored),
-            include: parse_globs(&self.query.include),
-            exclude: parse_globs(&self.query.exclude),
-            max_results: NonZeroU64::new(MAX_RESULTS),
+            include: Some(parse_globs(&self.query.include)).filter(|g| !g.is_empty()),
+            exclude: Some(parse_globs(&self.query.exclude)).filter(|g| !g.is_empty()),
+            max_results: Some(MAX_RESULTS),
         }
     }
 }

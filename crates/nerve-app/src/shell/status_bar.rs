@@ -527,7 +527,10 @@ impl StatusBar {
         let panel = open.then(|| {
             let updated = usage::last_updated(&entries);
             let sections = entries.iter().enumerate().map(|(ix, entry)| {
-                let label = match entry.usage.and_then(|u| u.plan_type.as_deref()) {
+                let label = match entry
+                    .usage
+                    .and_then(|u| u.plan_type.as_ref().and_then(Option::as_deref))
+                {
                     Some(plan) => format!("{} · {plan}", provider_label(entry.provider)),
                     None => provider_label(entry.provider).to_string(),
                 };

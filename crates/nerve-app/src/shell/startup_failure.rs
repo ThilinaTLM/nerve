@@ -117,7 +117,7 @@ impl RenderOnce for StartupFailure {
             }
             _ => None,
         };
-        let discardable = failure.map_or(&[][..], |f| &f.discardable);
+        let discardable = failure.map_or(&[][..], |f| f.discardable.as_deref().unwrap_or_default());
         let plan = DiscardPlan::new(discardable);
 
         let list = (kind == FailureKind::Discardable).then(|| {

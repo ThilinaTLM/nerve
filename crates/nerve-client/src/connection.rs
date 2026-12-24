@@ -381,8 +381,8 @@ async fn session(
         session_id: session_id.clone(),
     });
 
-    let heartbeat_interval = Duration::from_millis(welcome.heartbeat.interval_ms.get());
-    let heartbeat_timeout = Duration::from_millis(welcome.heartbeat.timeout_ms.get());
+    let heartbeat_interval = Duration::from_millis(welcome.heartbeat.interval_ms);
+    let heartbeat_timeout = Duration::from_millis(welcome.heartbeat.timeout_ms);
     // How often heartbeats and request deadlines are checked.
     let check_interval = heartbeat_interval
         .min(Duration::from_secs(5))
@@ -418,10 +418,9 @@ async fn session(
                 let correlation = message.reply_to.clone().or(message.correlation_id.clone());
                 match message.kind.as_str() {
                     "response" => {
-                        let Some((method, _, reply)) = correlation.and_then(|id| pending.remove(&id)) else { continue };
+                        let Some((_, _, reply)) = correlation.and_then(|id| pending.remove(&id)) else { continue };
                         let result = match serde_json::from_value::<ResponseData>(message.data) {
-                            Ok(data) if data.ok => Ok(data.result),
-                            Ok(_) => Err(ClientError::Protocol { code: "NOT_OK".into(), message: format!("{method} failed"), details: Default::default() }),
+                            Ok(data) => Ok(data.result),
                             Err(e) => Err(ClientError::Decode(e.to_string())),
                         };
                         let _ = reply.send(result);
@@ -433,7 +432,7 @@ async fn session(
                             None => ("UNKNOWN".to_string(), "protocol error".to_string(), false),
                         };
                         if let Some((_, _, reply)) = correlation.and_then(|id| pending.remove(&id)) {
-                            let _ = reply.send(Err(ClientError::Protocol { code: code.clone(), message: text.clone(), details: error.map(|e| e.details).unwrap_or_default() }));
+                            let _ = reply.send(Err(ClientError::Protocol { code: code.clone(), message: text.clone(), details: error.and_then(|e| e.details).map(|d| d.into_iter().collect()).unwrap_or_default() }));
                         } else {
                             log::error!("nerve-client: {code}: {text}");
                         }
@@ -447,7 +446,7 @@ async fn session(
                             let events_out = batch
                                 .events
                                 .into_iter()
-                                .map(|e| StreamEvent { seq: e.seq.get(), event_type: e.type_, data: e.data })
+                                .map(|e| StreamEvent { seq: e.seq, event_type: e.type_, data: e.data })
                                 .collect();
                             let _ = events.unbounded_send(ClientEvent::StreamEvents { stream: batch.stream, events: events_out });
                         }

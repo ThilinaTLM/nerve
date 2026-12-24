@@ -1,27 +1,34 @@
-//! Nerve's wire and domain contracts for Rust clients.
+//! Nerve's wire and domain contracts: the source of truth for Protocol v1 and the
+//! shapes the server stores.
 //!
-//! The types are generated at build time from the zod schemas in
-//! `packages/contracts` (see `build.rs`), so a contracts change is picked up
-//! by the next `cargo build`. Building needs Node and `pnpm install` at the
-//! repository root.
+//! The types in `domains/`, `operations.rs`, `events.rs` and `defaults.rs` were
+//! generated once from the Zod schemas of `packages/contracts` and are now
+//! maintained by hand. Names follow the schema; types that the GPUI client knew
+//! under the name of an operation or a property path keep it as an alias.
+//!
+//! - Plain serde reads leniently: unknown fields are ignored and no limit is
+//!   checked. Clients use it.
+//! - `#[contract(..)]` records each schema constraint. It does nothing yet; the
+//!   server's `decode` will enforce it.
+//! - An absent optional field is `None`. A field that may be absent or `null` is
+//!   `Option<Option<T>>`: `None` is absent, `Some(None)` is `null`.
 
-#[allow(clippy::all, unused, irrefutable_let_patterns)]
-mod generated {
-    include!(concat!(env!("OUT_DIR"), "/generated.rs"));
-}
+// The server's one-of variants differ widely in size, as the schemas do.
+#![allow(clippy::large_enum_variant)]
 
-pub use generated::*;
+#[macro_use]
+mod macros;
+mod meta;
+mod values;
+pub use meta::*;
+pub use values::*;
+pub(crate) use values::{default_value, num, presence};
 
-use serde::{Serialize, de::DeserializeOwned};
+mod domains;
+pub use domains::*;
 
-/// A protocol operation: its method name and its params/result types.
-pub trait Operation {
-    const METHOD: &'static str;
-    type Params: Serialize;
-    type Result: DeserializeOwned;
-}
-
-/// A notification payload carried in `event.notify`.
-pub trait Notice: DeserializeOwned {
-    const TYPE: &'static str;
-}
+mod defaults;
+mod events;
+pub use events::*;
+mod catalog;
+pub use catalog::*;

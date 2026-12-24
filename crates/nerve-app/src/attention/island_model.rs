@@ -121,7 +121,7 @@ fn work_row(activity: &Activity) -> WorkRow {
         title,
         detail,
         status,
-        progress: activity.progress.map(|p| (p.completed, p.total)),
+        progress: activity.progress.as_ref().map(|p| (p.completed, p.total)),
         cancellable: status == WorkStatus::Running && activity.actions.cancel,
         icon: match activity.kind.as_str() {
             "files.copy" => IconName::Copy,

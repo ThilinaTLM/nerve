@@ -72,7 +72,6 @@ impl Workspace {
                 .map(|s| {
                     s.summaries
                         .iter()
-                        .filter(|r| r.is_repo)
                         .map(|r| r.relative_path.clone())
                         .collect()
                 })

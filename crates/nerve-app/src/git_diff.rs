@@ -166,14 +166,15 @@ impl GitDiffPane {
                     Ok(diff) => {
                         this.loaded = true;
                         let (path, content) = match diff {
-                            GitFileDiffGetResult::Variant0 {
-                                path,
-                                original,
-                                modified,
-                                ..
-                            } => (path, DiffContent::Text { original, modified }),
-                            GitFileDiffGetResult::Variant1 { path, .. } => {
-                                (path, DiffContent::Binary)
+                            GitFileDiffGetResult::Variant0(text) => (
+                                text.path,
+                                DiffContent::Text {
+                                    original: text.original,
+                                    modified: text.modified,
+                                },
+                            ),
+                            GitFileDiffGetResult::Variant1(binary) => {
+                                (binary.path, DiffContent::Binary)
                             }
                         };
                         this.view.update(cx, |view, cx| {

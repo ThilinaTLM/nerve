@@ -1,0 +1,17 @@
+#[allow(unused_imports)]
+use crate::*;
+use nerve_contracts_derive::Contract;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
+pub struct ApiErrorError {
+    pub code: ::std::string::String,
+    pub message: ::std::string::String,
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub details: ::std::option::Option<::serde_json::Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
+pub struct ApiError {
+    pub error: ApiErrorError,
+}

@@ -52,7 +52,8 @@ impl AgentModel {
 pub fn agent_since(summary: &ConversationSummary) -> &str {
     summary
         .last_parent_prompt_at
-        .as_deref()
+        .as_ref()
+        .and_then(Option::as_deref)
         .unwrap_or(&summary.created_at)
 }
 

@@ -126,6 +126,7 @@ fn result_text_blocks(result: &StoredToolResult) -> Option<String> {
     let texts: Vec<&str> = result
         .content_blocks
         .iter()
+        .flatten()
         .filter_map(|block| match block {
             ContentBlock::Text { text, .. } => Some(text.as_str()),
             ContentBlock::Image { .. } => None,

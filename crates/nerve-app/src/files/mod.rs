@@ -31,7 +31,6 @@ pub mod previews;
 pub mod refresh;
 
 use std::collections::{HashMap, HashSet};
-use std::num::NonZeroU64;
 use std::ops::Range;
 use std::path::PathBuf;
 
@@ -48,8 +47,9 @@ use nerve_client::contracts::{
     FilesystemProjectEntriesCreateParams, FilesystemProjectEntriesCreateParamsKind,
     FilesystemProjectEntriesDeleteParams, FilesystemProjectEntriesListParams,
     FilesystemProjectEntriesMoveParams, FilesystemProjectEntriesTrashParams,
-    FilesystemProjectMonitorClearParams, FilesystemProjectMonitorSyncParams,
-    FilesystemProjectPathsSearchParams, FilesystemProjectPathsSearchParamsKindsItem,
+    FilesystemProjectEntry, FilesystemProjectMonitorClearParams,
+    FilesystemProjectMonitorSyncParams, FilesystemProjectPathsSearchParams,
+    FilesystemProjectPathsSearchParamsKindsItem,
 };
 
 use self::cache::{Entry, EntryKind, LoadKind, LoadRequest, Loaded, PAGE_SIZE, ProjectCache};
@@ -920,8 +920,8 @@ impl FilesModel {
         };
         let workbench = self.workbench.clone();
         let params = FilesystemProjectPathsSearchParams {
-            kinds: vec![FilesystemProjectPathsSearchParamsKindsItem::File],
-            limit: NonZeroU64::new(limit),
+            kinds: Some(vec![FilesystemProjectPathsSearchParamsKindsItem::File]),
+            limit: Some(limit),
             project_id,
             query: query.to_string(),
         };
@@ -973,7 +973,7 @@ async fn fetch_pages(
         let result = workbench
             .request::<FilesystemProjectEntriesList>(&FilesystemProjectEntriesListParams {
                 cursor: cursor.clone(),
-                limit: NonZeroU64::new(PAGE_SIZE),
+                limit: Some(PAGE_SIZE),
                 path: (!path.is_empty()).then(|| path.to_string()),
                 project_id: project_id.to_string(),
             })
@@ -993,36 +993,20 @@ async fn fetch_pages(
     })
 }
 
-macro_rules! entry_from {
-    ($item:ty, $kind:ident) => {
-        impl From<$item> for Entry {
-            fn from(item: $item) -> Self {
-                use nerve_client::contracts::$kind as K;
-                Entry {
-                    path: item.path,
-                    name: item.name,
-                    kind: match item.kind {
-                        K::File => EntryKind::File,
-                        K::Directory => EntryKind::Directory,
-                        K::Other => EntryKind::Other,
-                    },
-                    symlink: item.symlink,
-                    ignored: item.ignored,
-                }
-            }
+/// The list, create and move operations share one entry type.
+impl From<FilesystemProjectEntry> for Entry {
+    fn from(item: FilesystemProjectEntry) -> Self {
+        use nerve_client::contracts::FilesystemProjectEntriesListResultEntriesItemKind as K;
+        Entry {
+            path: item.path,
+            name: item.name,
+            kind: match item.kind {
+                K::File => EntryKind::File,
+                K::Directory => EntryKind::Directory,
+                K::Other => EntryKind::Other,
+            },
+            symlink: item.symlink,
+            ignored: item.ignored,
         }
-    };
+    }
 }
-
-entry_from!(
-    nerve_client::contracts::FilesystemProjectEntriesListResultEntriesItem,
-    FilesystemProjectEntriesListResultEntriesItemKind
-);
-entry_from!(
-    nerve_client::contracts::FilesystemProjectEntriesCreateResultEntry,
-    FilesystemProjectEntriesCreateResultEntryKind
-);
-entry_from!(
-    nerve_client::contracts::FilesystemProjectEntriesMoveResultEntry,
-    FilesystemProjectEntriesMoveResultEntryKind
-);

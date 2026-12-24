@@ -342,7 +342,7 @@ impl GitPanel {
         self.git
             .read(cx)
             .snapshot()
-            .map(|s| s.summaries.iter().filter(|r| r.is_repo).cloned().collect())
+            .map(|s| s.summaries.clone())
             .unwrap_or_default()
     }
 
@@ -562,7 +562,7 @@ impl GitPanel {
                     // Like the web, whose changes come from the overview: no ignored paths.
                     .filter(|c| !c.is_ignored())
                     .collect();
-                for e in &response.errors {
+                for e in response.errors.iter().flatten() {
                     self.fail(
                         "Could not read a repository",
                         format!("{}: {}", e.repo, e.message),
@@ -794,7 +794,7 @@ impl GitPanel {
                 Area::Staged => GitStashCreateParamsArea::Staged,
                 Area::Unstaged => GitStashCreateParamsArea::Unstaged,
             },
-            paths,
+            paths: (!paths.is_empty()).then_some(paths),
             project_id: project,
             repo,
         };

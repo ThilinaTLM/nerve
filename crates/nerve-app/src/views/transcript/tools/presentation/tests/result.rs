@@ -33,7 +33,7 @@ fn stored_image_results_keep_asset_references() {
     let value = json!({ "contentBlocks": [{ "type": "image", "assetId": "asset_image", "mimeType": "image/png" }] });
     let result = parse_tool_result(&value).unwrap();
     assert!(matches!(
-        result.content_blocks[0],
+        result.content_blocks.as_deref().unwrap()[0],
         ContentBlock::Image { ref asset_id, .. } if asset_id == "asset_image"
     ));
 }

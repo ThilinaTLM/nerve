@@ -37,7 +37,7 @@ fn text_order(a: &str, b: &str) -> std::cmp::Ordering {
 pub fn build_groups(repos: &[GitRepo]) -> Vec<Group> {
     let mut order: Vec<String> = Vec::new();
     let mut members: HashMap<String, Vec<GitRepo>> = HashMap::new();
-    for repo in repos.iter().filter(|r| r.is_repo) {
+    for repo in repos {
         if !members.contains_key(&repo.worktree_group) {
             order.push(repo.worktree_group.clone());
         }

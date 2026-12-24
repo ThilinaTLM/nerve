@@ -6,7 +6,6 @@
 //! its own goes in a model, not here.
 
 use std::collections::HashSet;
-use std::num::NonZeroU64;
 
 use futures::StreamExt;
 use gpui::{AppContext, Context, Entity, EventEmitter, Task};
@@ -626,11 +625,11 @@ impl Hub {
                 if let Some(conversation) = self.conversation(&notice.conversation_id, cx) {
                     conversation.update(cx, |c, cx| {
                         c.change_transcript(cx, |t| match notice.tool_call {
-                            ConversationToolCallNoticeToolCall::ToolCall(call) => {
+                            ConversationToolCallNoticeToolCall::Variant0(call) => {
                                 t.set_tool_state(call)
                             }
-                            ConversationToolCallNoticeToolCall::Object { id, .. } => {
-                                t.remove_tool_state(&id)
+                            ConversationToolCallNoticeToolCall::Variant1(removed) => {
+                                t.remove_tool_state(&removed.id)
                             }
                         })
                     });
@@ -1610,7 +1609,7 @@ impl Hub {
                         .request::<ConversationGetHistory>(&ConversationGetHistoryParams {
                             conversation_id: id.clone(),
                             before_event_id: before.clone(),
-                            limit: NonZeroU64::new(500).unwrap(),
+                            limit: 500,
                         })
                         .await?
                         .0;

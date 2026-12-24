@@ -177,7 +177,7 @@ fn repo(path: &str, group: &str, dir: &str, branch: Option<&str>) -> GitRepo {
         has_github_remote: false,
         has_remote: false,
         has_upstream: false,
-        is_repo: true,
+        is_repo: Default::default(),
         merged_to_base: false,
         name: "app".into(),
         on_base_branch: false,

@@ -43,7 +43,7 @@ impl FailureKind {
             } else {
                 Self::HomeDamaged
             }
-        } else if failure.discardable.is_empty() {
+        } else if failure.discardable.as_ref().is_none_or(Vec::is_empty) {
             Self::Generic
         } else {
             Self::Discardable
@@ -67,7 +67,8 @@ impl FailureKind {
                 "Nerve undid the upgrade and your data is back to how it was.".into()
             }
             Self::Discardable => {
-                let one = failure.is_some_and(|f| f.discardable.len() == 1);
+                let one =
+                    failure.is_some_and(|f| f.discardable.as_ref().is_some_and(|d| d.len() == 1));
                 let restore = failure.is_some_and(can_roll_back);
                 format!(
                     "Nerve can continue without {}. Review {} below{}.",

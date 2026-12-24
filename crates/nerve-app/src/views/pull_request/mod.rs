@@ -247,7 +247,7 @@ impl PullRequestPane {
 
     fn params(&self) -> GithubPrInitialGetParams {
         GithubPrInitialGetParams {
-            number: std::num::NonZeroU64::new(self.tab.number).unwrap_or(std::num::NonZeroU64::MIN),
+            number: self.tab.number.max(1),
             project_id: self.project.clone(),
             repo: self.tab.repo.clone(),
         }

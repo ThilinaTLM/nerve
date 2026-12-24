@@ -368,9 +368,7 @@ impl FilePane {
 
     fn query(&self) -> FilesystemFileQuery {
         FilesystemFileQuery {
-            line: self
-                .pending_line
-                .and_then(|l| std::num::NonZeroU64::new(u64::from(l))),
+            line: self.pending_line.map(u64::from),
             path: self.tab.path.clone(),
             project_id: self.tab.project_id.clone(),
         }
@@ -423,7 +421,7 @@ impl FilePane {
             let language = language_for_path(&doc.response.path);
             let editable = doc.editable();
             let reason = doc.read_only_reason();
-            let line_start = doc.response.line_start.map_or(1, |l| l.get() as usize);
+            let line_start = doc.response.line_start.map_or(1, |l| l as usize);
             let editor = self.editor(cx);
             editor.update(cx, |e, cx| {
                 if in_place {

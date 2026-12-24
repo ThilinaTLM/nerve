@@ -129,7 +129,7 @@ impl Conversation {
         self.async_bash = snapshot.async_bash;
         self.children = snapshot.children;
         self.working_directory = snapshot.config.working_directory;
-        self.compaction = snapshot.compaction;
+        self.compaction = snapshot.compaction.flatten();
         self.loaded = true;
         self.error = None;
         self.sync_context(cx);

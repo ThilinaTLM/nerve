@@ -5,7 +5,6 @@
 //! and real data.
 
 use std::collections::BTreeMap;
-use std::num::NonZeroU64;
 
 use futures::StreamExt;
 use nerve_client::contracts::operations::{
@@ -88,7 +87,7 @@ fn main() -> anyhow::Result<()> {
                         .request::<ConversationGetHistory>(&ConversationGetHistoryParams {
                             conversation_id: conversation.id.clone(),
                             before_event_id: before.clone(),
-                            limit: NonZeroU64::new(1000).unwrap(),
+                            limit: 1000,
                         })
                         .await;
                     match page {

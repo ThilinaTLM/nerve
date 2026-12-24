@@ -251,13 +251,13 @@ pub fn file_diff_params(
     Some(GithubPrFileDiffGetParams {
         project_id: project.to_string(),
         repo: repo.to_string(),
-        number: number.try_into().ok()?,
+        number,
         path: file.path.clone(),
         previous_path: file.previous_path.clone(),
         status: serde_json::from_value(serde_json::to_value(file.status).ok()?).ok()?,
         expected_base_ref_oid: core.base_ref_oid.clone(),
         expected_head_ref_oid: core.head_ref_oid.clone(),
-        expected_head_repository: core.head_repository.clone(),
+        expected_head_repository: core.head_repository.clone().flatten(),
     })
 }
 

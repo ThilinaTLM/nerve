@@ -127,7 +127,7 @@ fn plays_pauses_and_highlights_the_source_sentence(cx: &mut TestAppContext) {
     let spoken = "It is 5 milliseconds.";
     assert_eq!(
         h.texts.borrow()[0],
-        json!({ "text": format!("{spoken} Then more."), "voice": "a", "speed": 1.0 })
+        json!({ "text": format!("{spoken} Then more."), "voice": "a", "speed": 1 })
     );
     h.answer(0, 0..spoken.len(), cx);
     assert_eq!(h.state(&source, cx).unwrap().phase, Phase::Playing);
@@ -166,7 +166,7 @@ fn a_new_voice_restarts_the_block_and_off_stops(cx: &mut TestAppContext) {
     );
     assert_eq!(
         h.texts.borrow()[1],
-        json!({ "text": "Two.", "voice": "b", "speed": 1.0 })
+        json!({ "text": "Two.", "voice": "b", "speed": 1 })
     );
     h.set(json!({ "enabled": false, "engine": engine }), cx);
     assert!(h.state(&message("a"), cx).is_none());

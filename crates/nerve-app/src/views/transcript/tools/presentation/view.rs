@@ -416,7 +416,7 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
             );
             let rel_path = relative_path(path.as_deref(), cwd);
             let image = result.as_ref().and_then(|r| {
-                r.content_blocks.iter().find_map(|b| match b {
+                r.content_blocks.iter().flatten().find_map(|b| match b {
                     ContentBlock::Image {
                         asset_id,
                         mime_type,
@@ -491,7 +491,7 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
             ToolView::Bash(BashView {
                 command: string_arg(&args, "command"),
                 exit_code: exit_code(result.as_ref().and_then(|r| r.exit_code).or(details_exit)),
-                signal: typed.as_ref().and_then(|d| d.signal.clone()),
+                signal: typed.as_ref().and_then(|d| d.signal.clone().flatten()),
                 background,
                 output: text,
                 output_line_count,
@@ -552,7 +552,7 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
                 rel_script_path: relative_path(script_path.as_deref(), cwd),
                 script_path,
                 exit_code: exit_code(result.as_ref().and_then(|r| r.exit_code)),
-                signal: typed.as_ref().and_then(|d| d.signal.clone()),
+                signal: typed.as_ref().and_then(|d| d.signal.clone().flatten()),
                 output: text,
                 output_line_count,
                 saved_to: typed.as_ref().and_then(|d| d.full_output_path.clone()),
@@ -568,7 +568,7 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
                     .unwrap_or(false),
                 env_keys: typed
                     .as_ref()
-                    .map(|d| d.env_keys.clone())
+                    .and_then(|d| d.env_keys.clone())
                     .unwrap_or_default(),
                 artifact_dir: typed.as_ref().and_then(|d| d.artifact_dir.clone()),
                 artifacts: super::python::artifacts(
@@ -693,7 +693,7 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
                 .unwrap_or_else(|| cwd.to_string());
             let mut groups: Vec<MatchGroup> = Vec::new();
             let mut total = 0;
-            for m in result.iter().flat_map(|r| r.matches.iter()) {
+            for m in result.iter().flat_map(|r| r.matches.iter().flatten()) {
                 total += 1;
                 let open_path = resolve_tool_path(Some(&m.path), &root).unwrap_or(m.path.clone());
                 let entry = Match {
@@ -736,7 +736,10 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
                     )
                 })
                 .unwrap_or_else(|| cwd.to_string());
-            let entries = result.as_ref().map(|r| r.entries.as_slice()).unwrap_or(&[]);
+            let entries = result
+                .as_ref()
+                .and_then(|r| r.entries.as_deref())
+                .unwrap_or_default();
             let paths: Vec<String> = entries.iter().map(|e| e.path.clone()).collect();
             let open_paths = entries
                 .iter()
@@ -764,7 +767,7 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
             let base = path.clone().unwrap_or_else(|| cwd.to_string());
             let entries: Vec<LsEntry> = result
                 .iter()
-                .flat_map(|r| r.entries.iter())
+                .flat_map(|r| r.entries.iter().flatten())
                 .map(|e| LsEntry {
                     path: e.path.clone(),
                     kind: match e.kind {
@@ -823,7 +826,7 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
                         outcome: enum_text(&c.outcome).unwrap_or_default(),
                         error: c.error.clone(),
                         duration_ms: Some(c.duration_ms),
-                        targets: c.targets.clone(),
+                        targets: c.targets.clone().unwrap_or_default(),
                         edit: c.edit.as_ref().map(|e| super::quick_script::CallEdit {
                             files: e.files,
                             added: e.added,
@@ -853,7 +856,10 @@ pub fn parse_tool_view(input: &ParseInput) -> ToolView {
                     .map(|s| s.operations.clone())
                     .unwrap_or_default(),
                 artifacts: artifact_list(details.as_ref().and_then(|d| d.get("artifacts"))),
-                created: data.as_ref().map(|d| d.created.clone()).unwrap_or_default(),
+                created: data
+                    .as_ref()
+                    .and_then(|d| d.created.clone())
+                    .unwrap_or_default(),
             })
         }
         name => {

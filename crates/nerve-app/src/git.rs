@@ -106,7 +106,7 @@ impl GitWorkspace {
             let params = GitWorkspaceWatchSyncParams {
                 project_id: project_id.clone(),
                 visible: true,
-                detail: Vec::new(),
+                detail: None,
                 hint: None,
             };
             if let Err(e) = workbench.request::<GitWorkspaceWatchSync>(&params).await {
@@ -130,7 +130,7 @@ impl GitWorkspace {
             let params = GitWorkspaceWatchSyncParams {
                 project_id,
                 visible: true,
-                detail: Vec::new(),
+                detail: None,
                 hint: Some(repo),
             };
             if let Err(e) = workbench.request::<GitWorkspaceWatchSync>(&params).await {

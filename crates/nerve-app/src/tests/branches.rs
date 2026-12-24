@@ -1,5 +1,5 @@
 use super::*;
-use nerve_client::contracts::EventTreeNodeType::{self as Type, *};
+use nerve_client::contracts::ConversationEventType::{self as Type, *};
 
 /// (id, previous, type, text).
 pub fn tree(events: &[(&str, &str, Type, &str)]) -> Branches {

@@ -114,7 +114,7 @@ pub fn window_display(window_minutes: Option<f64>, label: &str) -> (String, Stri
 }
 
 fn is_count(quota: &Quota) -> bool {
-    quota.limit.is_some()
+    quota.limit.flatten().is_some()
 }
 
 fn unlimited(quota: &Quota) -> bool {
@@ -178,7 +178,9 @@ pub fn consumption_quotas(usage: Option<&Usage>) -> Vec<&Quota> {
         .map(|u| {
             u.quotas
                 .iter()
-                .filter(|q| unlimited(q) && (q.used.is_some() || q.exhausted == Some(true)))
+                .filter(|q| {
+                    unlimited(q) && (q.used.flatten().is_some() || q.exhausted == Some(true))
+                })
                 .collect()
         })
         .unwrap_or_default()
@@ -189,7 +191,7 @@ pub fn unlimited_summary(usage: Option<&Usage>) -> Option<String> {
     let labels: Vec<&str> = usage?
         .quotas
         .iter()
-        .filter(|q| unlimited(q) && q.used.is_none() && q.exhausted != Some(true))
+        .filter(|q| unlimited(q) && q.used.flatten().is_none() && q.exhausted != Some(true))
         .map(|q| q.label.as_str())
         .collect();
     let list = match labels.as_slice() {
@@ -306,7 +308,7 @@ pub fn meter_tone(quota: &Quota) -> MeterTone {
 
 /// Meter headline: "960 / 1,500" for allowances, "42%" for time windows.
 pub fn meter_value(quota: &Quota) -> String {
-    match (quota.limit, quota.used) {
+    match (quota.limit.flatten(), quota.used.flatten()) {
         (Some(limit), Some(used)) => format!("{} / {}", format_count(used), format_count(limit)),
         _ => percent_label(quota.used_percent),
     }
@@ -338,7 +340,7 @@ pub fn quota_caption(quota: &Quota, now: DateTime<Utc>) -> Option<String> {
         } else {
             "Limit reached".to_string()
         })
-    } else if let (Some(limit), Some(used)) = (quota.limit, quota.used) {
+    } else if let (Some(limit), Some(used)) = (quota.limit.flatten(), quota.used.flatten()) {
         Some(format!("{} left", format_count((limit - used).max(0.))))
     } else {
         None
@@ -349,7 +351,7 @@ pub fn quota_caption(quota: &Quota, now: DateTime<Utc>) -> Option<String> {
 
 /// Consumption headline for an uncapped quota, e.g. "343 credits used".
 pub fn consumption_value(quota: &Quota) -> String {
-    match quota.used {
+    match quota.used.flatten() {
         None => "—".to_string(),
         Some(used) => match &quota.unit {
             Some(unit) => format!("{} {unit} used", format_count(used)),
@@ -363,7 +365,7 @@ pub fn consumption_chip_value(quota: &Quota) -> String {
     if quota.exhausted == Some(true) {
         return "limit reached".to_string();
     }
-    match quota.used {
+    match quota.used.flatten() {
         None => "included".to_string(),
         Some(used) => {
             let unit = if quota.unit.as_deref() == Some("credits") {

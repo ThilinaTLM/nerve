@@ -9,7 +9,8 @@ use nerve_client::contracts::operations::{
 use nerve_client::contracts::{
     ActivityCancelParams, ActivityListParams, ActivityUpdatedNotice, GitOperationBulkStartParams,
     GitOperationBulkStartParamsKind, GitOperationCancelParams, GitOperationStartParams,
-    GitOperationStartParamsVariant0Kind, GitOperationStartParamsVariant1Kind,
+    GitOperationStartParamsVariant0, GitOperationStartParamsVariant0Kind,
+    GitOperationStartParamsVariant1, GitOperationStartParamsVariant1Kind,
 };
 
 use super::remote::{SyncClick, op_state, sync_click};
@@ -101,13 +102,15 @@ impl GitPanel {
         };
         let repo = repo.to_string();
         let params = match op {
-            RemoteOp::SwitchBase => GitOperationStartParams::Variant1 {
-                base_branch: None,
-                kind: GitOperationStartParamsVariant1Kind::SwitchBaseAndPull,
-                project_id,
-                repo,
-            },
-            other => GitOperationStartParams::Variant0 {
+            RemoteOp::SwitchBase => {
+                GitOperationStartParams::Variant1(GitOperationStartParamsVariant1 {
+                    base_branch: None,
+                    kind: GitOperationStartParamsVariant1Kind::SwitchBaseAndPull,
+                    project_id,
+                    repo,
+                })
+            }
+            other => GitOperationStartParams::Variant0(GitOperationStartParamsVariant0 {
                 kind: match other {
                     RemoteOp::Fetch => GitOperationStartParamsVariant0Kind::Fetch,
                     RemoteOp::Pull => GitOperationStartParamsVariant0Kind::Pull,
@@ -116,7 +119,7 @@ impl GitPanel {
                 },
                 project_id,
                 repo,
-            },
+            }),
         };
         let client = self.hub.read(cx).workbench.clone();
         cx.spawn(async move |this, cx| {
