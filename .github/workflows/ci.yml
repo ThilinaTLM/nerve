@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - main
+      - rust-migration
   schedule:
     - cron: "23 2 * * *"
   workflow_dispatch:

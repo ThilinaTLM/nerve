@@ -35,6 +35,7 @@ fn status_follows_the_switch_the_choice_and_availability() {
 
 #[test]
 fn the_sample_prompt_is_the_one_the_daemon_sends() {
-    let contracts = include_str!("../../../../../../packages/contracts/src/domains/settings/settings.ts");
+    let contracts =
+        include_str!("../../../../../../packages/contracts/src/domains/settings/settings.ts");
     assert!(contracts.contains(&format!("\"{SAMPLE_PROMPT}\"")));
 }

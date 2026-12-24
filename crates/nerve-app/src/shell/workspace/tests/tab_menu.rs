@@ -4,14 +4,14 @@ fn shortcuts() -> Shortcuts {
     Shortcuts::for_platform(true)
 }
 
-fn item<'a>(items: &'a [TabMenuItem], action: TabMenuAction) -> &'a TabMenuItem {
+fn item(items: &[TabMenuItem], action: TabMenuAction) -> &TabMenuItem {
     items
         .iter()
         .find(|entry| matches!(entry, TabMenuItem::Item { action: a, .. } if *a == action))
         .expect("the menu has this action")
 }
 
-fn label<'a>(items: &'a [TabMenuItem], action: TabMenuAction) -> &'a str {
+fn label(items: &[TabMenuItem], action: TabMenuAction) -> &str {
     match item(items, action) {
         TabMenuItem::Item { label, .. } => label,
         TabMenuItem::Separator => unreachable!(),

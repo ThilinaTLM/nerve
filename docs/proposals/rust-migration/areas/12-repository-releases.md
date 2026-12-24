@@ -342,6 +342,44 @@ approved: [{ at: "replies/*/error/message", kind: "changed", reason: "Schema err
 
 After the stable release the reference comparison is deleted with the reference; the fake provider and `--candidate-only` stay.
 
+### Writing comparison scenarios
+
+A scenario is `crates/xtask/scenarios/<area>/<name>.json5`. Files starting with `_` are only included by others. Start from `12/turn.json5`; `12/_setup.json5` gives a fake custom provider (`fake` / `fake-model`), a project (`proj_compare`, directory `${project}`, with `notes.txt`) and a supervised conversation (`conv_compare`).
+
+```sh
+cargo xtask compare 12/turn --self                                # first: must pass, repeatedly
+cargo xtask compare 12/turn --candidate target/agents/02/debug/nerve-server
+cargo xtask compare --all --self
+cargo xtask compare --list        # and --coverage, after `cargo xtask inventory`
+```
+
+| Key | Content |
+| --- | --- |
+| `include` | Files merged in first; this file's provider rules are tried before theirs |
+| `setup` | Steps run once on the reference. Both sides start from a copy of the result, so ids match |
+| `provider` | Rules `{ when, times?, respond }`, first match wins |
+| `steps` | What both servers do |
+| `needs` | Operations used besides those in `rpc` steps. A candidate that lacks one is reported `not yet`, not failed |
+| `approved` | `{ at, kind, reason, ref, approvedBy? }`; `kind: "drop"` needs `approvedBy` |
+| `normalize` | `{ at, rule, reason }` with `ignore`, `drop`, `unordered` or `lastOnly` |
+
+`when`: `lastUser` (the newest message is the user's and contains this), `toolResultFor` (the newest is the result of this call), `model`, `system`, `body` (substrings). `respond`: `thinking`, `text`, `toolCalls`, `usage`, `stop`; pacing `gate`, `gateAfter`, `delayMs`, `chunkBytes`; faults `status` with `headers` and `body`, `streamError`, `cutAfter`; `raw` for a wire format without an encoder.
+
+| Step | Example |
+| --- | --- |
+| Operation | `{ rpc: { on: "conversations", method, params }, expect: "ok", bind: { id: "$.id" } }`. `on` is `conversations` (default) or `workbench`; `expect` is `ok`, an error code, `any`, or one per side |
+| HTTP | `{ http: { method, path, body, headers, auth: "none" }, expect: 200 }` |
+| Sockets | `{ connect: "conversations", as: "second" }`, `{ disconnect: "conversations", abrupt: true }`, `{ subscribe: { stream } }`, `{ raw: { text } }` |
+| Wait | `{ wait: { event \| gate \| providerRequests \| file \| db, match? }, timeout: "30s", bind }`. `db` is SQL; a row matching `match` ends the wait. There is no sleep |
+| Gate | `{ release: "mid" }` |
+| Server | `{ server: "stop" \| "kill" \| "start" }`, `{ server: { start: { with: "other" } } }` |
+| World | `{ fs: { write, content } }`, `{ fs: { remove } }`, `{ exec: ["git", "init"] }`, `{ snapshot: "name" }` |
+| Loop | `{ forEach: "${list}", as: "item", do: [ … ] }` |
+
+`${project}`, `${home}`, `${userHome}`, `${fake}` and every bound name can be used in any string. Wait for what proves a state (a database row, a gate, a request count) before the next action, or `--self` will be flaky. Add the reads of your own stored data to `_way-back.json5`: the reference runs them on the home the candidate left.
+
+A failure names the step or the surface path (`replies/3/reply/ok/title`, `provider/1/body`), shows both values around the first differing byte, and writes `target/compare/<run>/report.md` next to each side's `capture.json`, home and the server logs. `--keep` keeps a passing run too.
+
 ### Inventory
 
 Package 12.13 writes `cargo xtask inventory`. The lists in [verification.md](../verification.md#inventory) are read from the reference. For **text the model reads**:
@@ -484,6 +522,14 @@ While the old packages are still under `packages/` (until phase 4), `release pre
 | `docs/runbooks/release.md`, `scripts/README.md`, `CONTRIBUTING.md`, `README.md`, `AGENTS.md`, `SECURITY.md`     | Rewritten; `scripts/README.md` becomes `crates/xtask/README.md`                                                                                                                                          |
 | `docs/runbooks/full-qa-plan.md`, `performance-diagnostics.md`, `storage-migration.md`                           | Rewritten for the new commands (QA plan with area 11)                                                                                                                                                    |
 | `docs/proposals/native-*.md`                                                                                    | Area 11 keeps or removes; `docs/proposals/rust-migration/` is removed after sign-off                                                                                                                     |
+
+### Decisions made while implementing
+
+- **0a, workspace.** `nerve-native` stays one `cdylib` crate with its package name until area 09 splits it. `packages/native` keeps its npm package, scripts and `prebuilds/`; impact and focused checks map `crates/nerve-native/` to it, and other `crates/` and `assets/` paths select no TypeScript package. `assets/app-icon/256x256.png` is a tracked copy; the 0.44 build keeps reading `desktop-shell`. The lock files were merged, not re-resolved, because `gix` needs the yanked `bisync` 0.3.
+- **0a, dependencies.** `[workspace.dependencies]` holds what the area plans name; all resolve on Rust 1.100.1 with permissive licences (MPL-2.0 for `nucleo-matcher`, already shipped). Not declared, because the plans keep those behaviours in JavaScript or by hand: an HTML-to-Markdown, shell parser, JSON Schema validator or `which` crate. `[workspace.lints.cargo]` allows unused workspace dependencies; each crate has `[lints] workspace = true`, or Cargo warns.
+- **0a, `xtask` and CI.** `dev` runs today's `pnpm gpui:dev` until the Rust server exists. `check [rust] [desktop] [web]` checks everything named (the change-based `check` is 12.1); `test` runs the default members, `test --full` adds the clients. `.github/workflows/rust.yml` runs them on three systems and replaces `gpui-web.yml`; `ci.yml` also runs on pushes to `rust-migration`.
+- **12.0.** The dist-tag rule is `publishDistTag` in `scripts/release/release-artifacts.ts`, and it guards `latest` and `next-gpui` as well as `next`: a fix on an older line goes to `staging-X.Y`, `stable-X.Y` or `next-gpui-X.Y`. A stable publish of an older version does not take GitHub's "latest". The GPUI icon stays where the old build reads it and is un-ignored, so the fix can be picked onto `release/0.44`. The `github-pages` environment must also accept `release/0.44`, because Promote deploys the website.
+- **12.13.** `node js/tools/reference-texts/inventory.ts [--reference DIR] [--out DIR]` writes one JSON file per list to `target/inventory/reference` (generated, not checked in). Computed lists are read by importing the reference's source through `tsx` with `@nervekit/*` mapped to `src`, so the reference needs installed `node_modules` but no build. `contracts` is added to the model text roots, because its validation messages reach the model. The comparison with the Rust side (`dropped-texts.json5`, `xtask inventory`) is not written yet.
 
 ### Phase 3: `next` from the branch
 
