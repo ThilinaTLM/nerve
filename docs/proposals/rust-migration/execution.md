@@ -8,7 +8,7 @@ All work happens in the primary checkout `/home/tlm/Projects/nerve` on the branc
 
 **The user's live server runs from this checkout.** It is `packages/workbench-server/dist/main.js` on dev slot 1 (ports 43967 and 43968), started by `packages/nerve-gpui/target/release/nerve-gpui`. It hosts the session that runs these agents. Breaking it ends all work. Therefore:
 
-- **Never build, change or delete** any `packages/*/dist`, `packages/native/prebuilds`, `node_modules`, `packages/nerve-gpui/target` or anything below `data/storage-1`. So no `pnpm build`, `pnpm install`, `pnpm build:native` or `git clean` here. Source files are safe to edit; the live server does not read them.
+- **Never build, change or delete** any `packages/*/dist`, `packages/native/prebuilds`, `node_modules`, `packages/nerve-gpui/target` or anything below `data/storage-1`. So no `pnpm build`, `pnpm install`, `pnpm build:native` or `git clean` here, and no `pnpm storage:*` command, because each builds first. To copy a home, run `pnpm exec tsx scripts/storage-migrations/storage-copy.ts --from data/storage-3 --slot N`. It removes OAuth sign-ins. Source files are safe to edit; the live server does not read them.
 - Never kill by name or port (`pkill`, `killall`, `fuser -k`). Stop only processes you started, by PID.
 - A package that is removed is removed from git with `git rm --cached`; its files stay on disk until the user restarts on the new server.
 
