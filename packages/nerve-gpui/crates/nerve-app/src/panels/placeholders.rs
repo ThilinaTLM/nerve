@@ -33,7 +33,6 @@ macro_rules! placeholder_panel {
 }
 
 placeholder_panel!(SearchPanel, "search", "Search", Search, Left);
-placeholder_panel!(NotesPanel, "notes", "Scratch Notes", NotebookPen, Right);
 
 fn coming_soon(title: &'static str, icon: IconName, _cx: &App) -> impl IntoElement {
     v_flex().size_full().child(PanelHeader::new(title)).child(

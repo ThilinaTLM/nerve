@@ -285,6 +285,11 @@ const operations = [
   "launchCatalog.move",
   "project.configuration.health",
   "project.configuration.resolve",
+  // Scratch Notes panel
+  "scratchNote.list",
+  "scratchNote.create",
+  "scratchNote.update",
+  "scratchNote.delete",
   // Reviews: what waits for the user, the review dialog
   "configuration.attention",
   "configuration.review",

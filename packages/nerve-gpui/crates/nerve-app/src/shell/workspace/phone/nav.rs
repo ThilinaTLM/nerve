@@ -18,6 +18,7 @@ pub enum Work {
     Files,
     PullRequests,
     Launches,
+    Notes,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

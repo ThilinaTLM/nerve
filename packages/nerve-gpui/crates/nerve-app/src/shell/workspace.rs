@@ -203,7 +203,7 @@ impl Workspace {
             Box::new(cx.new(|cx| LaunchesPanel::new(hub.clone(), cx))),
             Box::new(cx.new(|cx| GitPanel::new(hub.clone(), cx))),
             Box::new(cx.new(|cx| PullRequestsPanel::new(hub.clone(), cx))),
-            Box::new(cx.new(|_| NotesPanel)),
+            Box::new(cx.new(|cx| NotesPanel::new(hub.clone(), window, cx))),
         ];
         let mut layout = Layout::load(cx);
         let registered: Vec<_> = panels.iter().map(|p| (p.id(), p.default_side())).collect();
@@ -651,16 +651,23 @@ impl Workspace {
         for pane in self.file_panes.values() {
             pane.update(cx, |pane, cx| pane.window_blurred(window, cx));
         }
+        let notes = self.hub.read(cx).notes.clone();
+        notes.update(cx, |notes, cx| notes.save_all(cx));
     }
 
     // ---------- closing with unsaved changes or running work ----------
 
-    /// The window is closing: allowed when no file has unsaved changes and
+    /// The window is closing: allowed when no note or file has unsaved changes and
     /// quitting stops no work; otherwise a dialog asks first.
     fn allow_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         // A repeated request waits for the answer to the open dialog.
         let asking = self.quit_dialog.as_ref().is_some_and(|d| d.is_upgradable());
         if asking && ModalLayer::is_open(cx) {
+            return false;
+        }
+        let notes = self.hub.read(cx).notes.clone();
+        if notes.read(cx).unsaved_count() > 0 {
+            self.save_notes_then_quit(window, cx);
             return false;
         }
         let keys = self.hub.read(cx).dirty_file_keys(cx);
@@ -670,6 +677,56 @@ impl Workspace {
         window.activate_window();
         self.ask_close(keys, Closing::Quit, window, cx);
         false
+    }
+
+    /// Saves the scratch notes, asks about those that cannot be saved, and
+    /// goes on with quitting.
+    fn save_notes_then_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let notes = self.hub.read(cx).notes.clone();
+        let saved = notes.update(cx, |notes, cx| notes.flush(cx));
+        cx.spawn_in(window, async move |this, cx| {
+            saved.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let unsaved = notes.read(cx).unsaved_count();
+                if unsaved == 0 {
+                    return this.quit_if_allowed(window, cx);
+                }
+                window.activate_window();
+                let this = cx.weak_entity();
+                ConfirmDialog::open(
+                    Confirm {
+                        title: match unsaved {
+                            1 => "Quit without saving a scratch note?".into(),
+                            n => format!("Quit without saving {n} scratch notes?").into(),
+                        },
+                        description: Some(
+                            "The text could not be saved, or the note changed elsewhere. \
+                             Quitting discards what you typed."
+                                .into(),
+                        ),
+                        confirm_label: "Discard and quit".into(),
+                        destructive: true,
+                    },
+                    move |window, cx| {
+                        notes.update(cx, |notes, cx| notes.discard_unsaved(cx));
+                        // The next question opens once this dialog is closed.
+                        let this = this.clone();
+                        window.defer(cx, move |window, cx| {
+                            let _ = this.update(cx, |this, cx| this.quit_if_allowed(window, cx));
+                        });
+                    },
+                    window,
+                    cx,
+                );
+            });
+        })
+        .detach();
+    }
+
+    fn quit_if_allowed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.allow_close(window, cx) {
+            cx.defer(|cx| cx.quit());
+        }
     }
 
     /// Whether quitting may go on at once; asks when it would stop work.

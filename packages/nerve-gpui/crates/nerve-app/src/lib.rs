@@ -42,6 +42,7 @@ mod markdown;
 mod media;
 mod mermaid;
 mod model;
+mod notes;
 mod notifications;
 mod open_tabs;
 mod panels;

@@ -56,6 +56,7 @@ use crate::launches::LaunchModel;
 use crate::load_timing::LoadTiming;
 use crate::local_storage::LocalStorage;
 use crate::model::assign;
+use crate::notes::NotesModel;
 use crate::open_tabs::OpenTabs;
 use crate::project_index::{ConversationList, ProjectIndex};
 use crate::send_state::SendState;
@@ -105,6 +106,8 @@ pub struct Hub {
     pub prs: Entity<PrModel>,
     /// Runs and saved launches (status bar, Launches panel, launch output).
     pub launches: Entity<LaunchModel>,
+    /// Each visited project's scratch notes, with drafts (Scratch Notes panel).
+    pub notes: Entity<NotesModel>,
     /// The selected project's directory cache and file operations.
     #[allow(dead_code)] // read by the Files panel
     pub files: Entity<FilesModel>,
@@ -300,6 +303,7 @@ impl Hub {
         let files = cx.new(|cx| FilesModel::new(&hub, &index, &git, workbench.clone(), cx));
         let prs = cx.new(|cx| PrModel::new(&hub, (&index, &open), &git, workbench.clone(), cx));
         let launches = cx.new(|cx| LaunchModel::new(&hub, &index, workbench.clone(), cx));
+        let notes = cx.new(|cx| NotesModel::new(&hub, &index, workbench.clone(), cx));
         let attention = cx.new(|cx| {
             Attention::new(
                 hub.clone(),
@@ -340,6 +344,7 @@ impl Hub {
             git,
             prs,
             launches,
+            notes,
             files,
             attention,
             inbox,
