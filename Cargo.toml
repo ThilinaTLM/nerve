@@ -1,3 +1,9 @@
 [workspace]
-members = ["packages/native/native"]
+members = ["crates/*", "packages/native/native"]
 resolver = "2"
+
+[workspace.package]
+version = "0.44.2"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
