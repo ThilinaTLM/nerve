@@ -6340,6 +6340,7 @@ version = "0.44.2"
 dependencies = [
  "async-trait",
  "futures",
+ "getrandom 0.4.4",
  "indexmap",
  "nerve-compat",
  "nerve-contracts",
@@ -6539,6 +6540,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "signal-hook",
  "socket2",
  "subtle",
  "tempfile",

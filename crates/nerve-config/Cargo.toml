@@ -8,7 +8,10 @@ description = "Scoped settings, agent profiles, trust, permission configuration,
 
 [dependencies]
 async-trait = { workspace = true }
+futures = { workspace = true }
+getrandom = { workspace = true }
 indexmap = { workspace = true }
+rusqlite = { workspace = true }
 nerve-compat = { workspace = true }
 nerve-contracts = { workspace = true }
 nerve-storage = { path = "../nerve-storage" }

@@ -8,9 +8,15 @@
 //! the trust mirror ([`trust`]) and the generation counters ([`fence`]).
 
 pub mod agent;
+pub mod error;
 pub mod extensions;
 pub mod fence;
+mod ids;
+pub mod paths;
 pub mod ports;
 pub mod schema;
+pub mod store;
+pub mod trust;
 
+pub use error::{ConfigError, Result};
 pub use fence::{Counter, Fence};
