@@ -521,6 +521,8 @@ Comparison scenarios:
 8. Refused homes: each admission kind, byte-equal messages, nothing written.
 9. Full disk and read-only home during a write of each durability class.
 
+Covered by `crates/nerve-storage/tests/reference.rs` (opt-in: `NERVE_REFERENCE=<checkout> cargo test -p nerve-storage --test reference -- --ignored`): both directions of scenario 2 up to opening the database, 3, 4 on the version 1 step fixture, 6 for the migrator, the lock of 7 and 8. Still open, because they need other areas: 1 (settings, area 04), continuing a conversation in 2 (05), 5 over HTTP and the daemon half of 6 and 7 (02). Scenario 9 is not written.
+
 ## 8. Risks and known faults
 
 Risks, handled by the design:
