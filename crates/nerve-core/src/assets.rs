@@ -300,9 +300,7 @@ impl Engine {
             self.blocking(move || {
                 ensure_directory(&data_dir, parent(&path))?;
                 match fs::remove_dir_all(&path) {
-                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                        Err(error.into())
-                    }
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
                     _ => Ok(()),
                 }
             })
@@ -408,7 +406,10 @@ fn read_page(
         .read_to_end(&mut buffer)?;
     // Trim to whole characters: a partial end is left for the next page.
     let continuation = |byte: u8| byte & 0xc0 == 0x80;
-    let from = buffer.iter().take_while(|byte| continuation(**byte)).count();
+    let from = buffer
+        .iter()
+        .take_while(|byte| continuation(**byte))
+        .count();
     let mut end = buffer.len();
     if end > from {
         let mut lead = end - 1;

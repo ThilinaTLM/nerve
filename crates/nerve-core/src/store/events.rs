@@ -11,9 +11,8 @@ use serde_json::{Value, json};
 
 fn parsed<T: DeserializeOwned>(row: &Row<'_>, name: &str) -> rusqlite::Result<T> {
     let text: String = row.get(name)?;
-    serde_json::from_value(Value::String(text)).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(0, Type::Text, Box::new(error))
-    })
+    serde_json::from_value(Value::String(text))
+        .map_err(|error| rusqlite::Error::FromSqlConversionFailure(0, Type::Text, Box::new(error)))
 }
 
 /// A row as stored, not checked against the event schema.
@@ -139,10 +138,9 @@ pub fn append(db: &Connection, input: NewEvent) -> Result<Event> {
         .prepare_cached("SELECT head_event_id FROM conversation WHERE id = ?")?
         .query_row([&input.conversation_id], |row| row.get(0))
         .map_err(|error| match error {
-            rusqlite::Error::QueryReturnedNoRows => Error::not_found(format!(
-                "Conversation not found: {}",
-                input.conversation_id
-            )),
+            rusqlite::Error::QueryReturnedNoRows => {
+                Error::not_found(format!("Conversation not found: {}", input.conversation_id))
+            }
             other => other.into(),
         })?;
     let event = Event {
@@ -226,11 +224,7 @@ const PATH_SQL: &str = "WITH RECURSIVE path(id, previous_event_id, sequence) AS 
     ) SELECT e.* FROM conversation_event e JOIN page ON e.id = page.id ORDER BY e.sequence DESC";
 
 /// The head of a page, or nothing for an empty history.
-fn page_head(
-    db: &Connection,
-    conversation_id: &str,
-    page: &HistoryPage,
-) -> Result<Option<String>> {
+fn page_head(db: &Connection, conversation_id: &str, page: &HistoryPage) -> Result<Option<String>> {
     if page.limit.is_some_and(|limit| limit <= 0) {
         return Err(Error::invalid("History limit must be a positive integer"));
     }
@@ -247,7 +241,9 @@ fn page_head(
     if let Some(head) = &head
         && !get(db, head)?.is_some_and(|event| event.conversation_id == conversation_id)
     {
-        return Err(Error::invalid("History head must belong to the conversation"));
+        return Err(Error::invalid(
+            "History head must belong to the conversation",
+        ));
     }
     Ok(head)
 }

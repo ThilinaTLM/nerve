@@ -61,7 +61,11 @@ async fn waits_for_an_approval_and_continues() {
         "resolution": { "kind": "approval", "decision": "approve" },
     }))
     .unwrap();
-    harness.engine.resolve_interaction(params.clone()).await.unwrap();
+    harness
+        .engine
+        .resolve_interaction(params.clone())
+        .await
+        .unwrap();
     harness.until(&id, idle).await;
     assert_eq!(
         harness.history(&id).await.last().map(String::as_str),
@@ -75,7 +79,11 @@ async fn waits_for_an_approval_and_continues() {
 async fn stop_cancels_the_run_and_its_waiting_call() {
     let harness = Harness::new().await;
     let id = harness.conversation().await;
-    harness.respond(tool_call("call", "ask_user", json!({ "question": "Which?" })));
+    harness.respond(tool_call(
+        "call",
+        "ask_user",
+        json!({ "question": "Which?" }),
+    ));
     harness.prompt(&id, "input", "go").await;
     harness
         .until(&id, |s| {
@@ -90,5 +98,8 @@ async fn stop_cancels_the_run_and_its_waiting_call() {
     assert_eq!(stopped.conversation.status, ConversationStatus::Idle);
     let history = harness.history(&id).await;
     assert!(history.contains(&"cancelled".to_owned()), "{history:?}");
-    assert!(history.contains(&"tool_call_response".to_owned()), "{history:?}");
+    assert!(
+        history.contains(&"tool_call_response".to_owned()),
+        "{history:?}"
+    );
 }

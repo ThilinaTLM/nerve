@@ -13,8 +13,8 @@ use crate::store;
 use crate::turn::{Prepared, TurnError, request_input};
 use crate::unit::Unit;
 use nerve_contracts::{
-    AssistantMessagePayload, CompactionOperationReason,
-    ConversationEventType, LlmRepresentation, ModelSelection,
+    AssistantMessagePayload, CompactionOperationReason, ConversationEventType, LlmRepresentation,
+    ModelSelection,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -101,12 +101,7 @@ impl Engine {
             }
         };
         let ended = self.run_loop(id, cancel, &execution, resumed).await;
-        let shutdown = || {
-            matches!(
-                cancel.reason(),
-                Some(Reason::Shutdown | Reason::Discard)
-            )
-        };
+        let shutdown = || matches!(cancel.reason(), Some(Reason::Shutdown | Reason::Discard));
         let (transition, failure) = match ended {
             Ok(Ended::Waiting) => return Ok(()),
             Ok(Ended::Completed) => ("completed", None),
@@ -382,7 +377,11 @@ impl Engine {
         );
         let prepared: Prepared = self.prepare_request(input, &cancel.token).await?;
         *capture_id = Some(prepared.capture_id.clone());
-        let advertised = prepared.tools.iter().map(|tool| tool.name.clone()).collect();
+        let advertised = prepared
+            .tools
+            .iter()
+            .map(|tool| tool.name.clone())
+            .collect();
         let settings = abortable(cancel, ports.configuration.capture_compaction(id))
             .await?
             .map_err(Halt::from)?;
@@ -512,8 +511,7 @@ impl Engine {
         let head = self
             .read_db(move |db| Ok(store::conversations::require(db, &key)?.head_event_id))
             .await?;
-        let Some(operation) =
-            self.begin_compaction(id, &pending.id, execution.clone(), head)
+        let Some(operation) = self.begin_compaction(id, &pending.id, execution.clone(), head)
         else {
             return Ok(None);
         };
@@ -542,4 +540,3 @@ fn throttled(message: &Value) -> bool {
     message["stopReason"] == "error"
         && (error.contains("throttling") || error.contains("service unavailable"))
 }
-

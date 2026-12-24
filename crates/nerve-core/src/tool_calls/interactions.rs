@@ -271,9 +271,7 @@ impl Engine {
             }),
             kind => match self.resolve_core_tool(call, resolution).await? {
                 CoreResolution::Result(result) => Ok(Outcome::Settle("completed", result)),
-                transition if kind == Some("plan_review") => {
-                    transition_outcome(call, transition)
-                }
+                transition if kind == Some("plan_review") => transition_outcome(call, transition),
                 CoreResolution::Transition { .. } => {
                     Err(Error::conflict("Unexpected profile transition"))
                 }

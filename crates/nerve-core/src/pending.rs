@@ -3,12 +3,9 @@
 use crate::engine::Engine;
 use crate::error::{Error, Result};
 use crate::event::Event;
-use crate::live::Cancel;
 use crate::ports::{BackgroundProcess, ModelRequest};
 use crate::unit::Unit;
-use nerve_contracts::{
-    CacheWarmingMode, CompactionOperation, CompactionOperationReason, ModelSelection,
-};
+use nerve_contracts::{CacheWarmingMode, ModelSelection};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -48,17 +45,6 @@ impl Engine {
 
     pub(crate) async fn recover_commands(&self, _conversation_id: &str) -> Result<()> {
         Ok(())
-    }
-
-    pub(crate) async fn run_compaction(
-        &self,
-        _conversation_id: &str,
-        _cancel: &Cancel,
-        _reason: CompactionOperationReason,
-        _execution_id: Option<String>,
-        _operation: Option<CompactionOperation>,
-    ) -> Result<ModelSelection> {
-        Err(Error::internal("Compaction is not ported yet"))
     }
 
     pub(crate) async fn adopt_command(

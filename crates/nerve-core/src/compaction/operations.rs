@@ -6,8 +6,7 @@ use crate::engine::Engine;
 use crate::error::{Error, Result};
 use nerve_compat::utf16;
 use nerve_contracts::{
-    CompactionOperation, CompactionOperationReason as Reason,
-    CompactionOperationStatus as Status,
+    CompactionOperation, CompactionOperationReason as Reason, CompactionOperationStatus as Status,
 };
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,9 +47,8 @@ fn tail(text: &str) -> String {
 }
 
 fn busy(operation: Option<&CompactionOperation>) -> bool {
-    operation.is_some_and(|operation| {
-        matches!(operation.status, Status::Running | Status::Stopping)
-    })
+    operation
+        .is_some_and(|operation| matches!(operation.status, Status::Running | Status::Stopping))
 }
 
 impl Engine {

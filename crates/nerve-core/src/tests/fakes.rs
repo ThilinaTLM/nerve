@@ -128,10 +128,7 @@ impl Configuration for Fakes {
     async fn resolve_config(&self, context: ContextRow) -> PortResult<ConversationConfig> {
         Ok(config(&context.conversation_id, &context.working_directory))
     }
-    async fn prepare_creation(
-        &self,
-        _input: &CreateConversation,
-    ) -> PortResult<CreationDefaults> {
+    async fn prepare_creation(&self, _input: &CreateConversation) -> PortResult<CreationDefaults> {
         Ok(CreationDefaults {
             working_directory: "/work".into(),
         })
@@ -158,11 +155,7 @@ impl Configuration for Fakes {
     ) -> PortResult<ConversationSetAgentProfileResult> {
         Err(PortError::new("no profiles"))
     }
-    async fn plan_approval_profile(
-        &self,
-        _id: &str,
-        _capture: Option<&str>,
-    ) -> PortResult<String> {
+    async fn plan_approval_profile(&self, _id: &str, _capture: Option<&str>) -> PortResult<String> {
         Ok("coding".into())
     }
     async fn read_plan(
@@ -229,7 +222,10 @@ impl Permissions for Fakes {
 #[async_trait]
 impl Models for Fakes {
     async fn resolve(&self, _selection: &ModelSelection) -> PortResult<ResolvedModel> {
-        Ok(ResolvedModel::default())
+        Ok(ResolvedModel {
+            model: json!({ "contextWindow": 100_000, "maxTokens": 8_000 }),
+            ..ResolvedModel::default()
+        })
     }
     async fn stream(
         &self,
@@ -357,7 +353,7 @@ pub struct Harness {
     pub fakes: Arc<Fakes>,
     pub project_id: String,
     /// Removed when the harness is dropped.
-    pub home: tempfile::TempDir,
+    _home: tempfile::TempDir,
 }
 
 impl Harness {
@@ -365,8 +361,11 @@ impl Harness {
         let home = tempfile::tempdir().unwrap();
         let data_dir = home.path().join("data");
         std::fs::create_dir_all(&data_dir).unwrap();
-        let db = Db::open(data_dir.join("nerve.sqlite"), Arc::new(|error| panic!("{error}")))
-            .unwrap();
+        let db = Db::open(
+            data_dir.join("nerve.sqlite"),
+            Arc::new(|error| panic!("{error}")),
+        )
+        .unwrap();
         let fakes = Arc::new(Fakes::default());
         let engine = Engine::new(Options {
             db,
@@ -402,7 +401,7 @@ impl Harness {
             engine,
             fakes,
             project_id: project.id,
-            home,
+            _home: home,
         }
     }
 

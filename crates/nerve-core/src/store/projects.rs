@@ -24,7 +24,13 @@ pub fn list(db: &Connection) -> Result<Vec<Project>> {
 pub fn insert(db: &Connection, row: &Project) -> Result<()> {
     db.execute(
         "INSERT INTO project (id, name, directory, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-        params![row.id, row.name, row.directory, row.created_at, row.updated_at],
+        params![
+            row.id,
+            row.name,
+            row.directory,
+            row.created_at,
+            row.updated_at
+        ],
     )?;
     Ok(())
 }

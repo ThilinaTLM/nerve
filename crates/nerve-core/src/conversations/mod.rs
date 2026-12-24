@@ -194,10 +194,7 @@ impl Engine {
             created_at: now.clone(),
             updated_at: now,
         };
-        let working_directory = input
-            .working_directory
-            .clone()
-            .unwrap_or(default_directory);
+        let working_directory = input.working_directory.clone().unwrap_or(default_directory);
         let engine = self.clone();
         self.unit(move |unit| {
             if store::projects::get(unit.db, &row.project_id)?.is_none() {

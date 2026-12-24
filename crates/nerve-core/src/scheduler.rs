@@ -139,7 +139,8 @@ impl Unit<'_> {
     fn release_stopping(&mut self, id: &str) {
         let key = id.to_owned();
         self.memory(move |live| {
-            if let std::collections::btree_map::Entry::Occupied(mut entry) = live.stopping.entry(key)
+            if let std::collections::btree_map::Entry::Occupied(mut entry) =
+                live.stopping.entry(key)
             {
                 *entry.get_mut() -= 1;
                 if *entry.get() == 0 {
@@ -235,10 +236,9 @@ impl Engine {
         for id in &ids {
             self.abort_compaction(id);
         }
-        let results = futures::future::join_all(
-            ids.iter().map(|id| self.cancel_one(id, STOPPED_CALL_TEXT)),
-        )
-        .await;
+        let results =
+            futures::future::join_all(ids.iter().map(|id| self.cancel_one(id, STOPPED_CALL_TEXT)))
+                .await;
         results.into_iter().collect::<Result<()>>()?;
         self.cancel_commands(&ids).await
     }

@@ -71,16 +71,14 @@ impl Unit<'_> {
             }
             let name = block["name"].as_str().unwrap_or_default();
             // Stored on the row: recovery must still refuse it after a restart.
-            let supervision = advertised
-                .filter(|tools| !tools.contains(name))
-                .map(|_| {
-                    json!({
-                        "decision": "deny",
-                        "reason": not_offered(name),
-                        "suggestedRules": [],
-                        "authority": { "role": UNADVERTISED },
-                    })
-                });
+            let supervision = advertised.filter(|tools| !tools.contains(name)).map(|_| {
+                json!({
+                    "decision": "deny",
+                    "reason": not_offered(name),
+                    "suggestedRules": [],
+                    "authority": { "role": UNADVERTISED },
+                })
+            });
             let row: ToolCall = serde_json::from_value(json!({
                 "id": self.engine.new_id("tool"),
                 "conversationId": conversation_id,
@@ -125,7 +123,8 @@ impl Unit<'_> {
 impl Engine {
     pub(crate) async fn call(&self, id: &str) -> Result<Option<ToolCall>> {
         let id = id.to_owned();
-        self.read_db(move |db| store::tool_calls::get(db, &id)).await
+        self.read_db(move |db| store::tool_calls::get(db, &id))
+            .await
     }
 
     /// Whether the engine may no longer act for this call.

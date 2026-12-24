@@ -1,3 +1,5 @@
+#[path = "compaction.rs"]
+mod compaction;
 #[path = "fakes.rs"]
 mod fakes;
 #[path = "run.rs"]

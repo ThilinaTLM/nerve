@@ -1,13 +1,11 @@
 //! One model request: capture the configuration, project the context and stream.
 
+use crate::context::ProjectionOptions;
 use crate::engine::Engine;
 use crate::event::Event;
 use crate::live::{ActiveRequest, Cancel};
-use crate::ports::{
-    ModelRequest, ResolvedModel, RequestInput, StreamEvent, StreamSink, ToolSpec,
-};
+use crate::ports::{ModelRequest, RequestInput, ResolvedModel, StreamEvent, StreamSink, ToolSpec};
 use crate::runner::Halt;
-use crate::context::ProjectionOptions;
 use nerve_contracts::{
     CacheWarmingMode, ConversationConfig, LiveDelta, ModelSelection, ThinkingLevel,
 };
@@ -123,8 +121,7 @@ impl Engine {
         self.load_projection(path, &mut options)
             .await
             .map_err(Halt::from)?;
-        let messages =
-            crate::context::build_model_messages(path, &options).map_err(Halt::from)?;
+        let messages = crate::context::build_model_messages(path, &options).map_err(Halt::from)?;
         let messages = ports
             .models
             .prepare_images(messages, &prepared.resolved.model)

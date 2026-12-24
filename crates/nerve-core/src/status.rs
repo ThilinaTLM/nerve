@@ -2,10 +2,10 @@
 
 use crate::change::Change;
 use crate::error::Result;
+use crate::event::Event;
 use crate::store;
 use crate::store::events::NewEvent;
 use crate::unit::Unit;
-use crate::event::Event;
 use nerve_contracts::{
     ConversationEventType, ConversationStatus, LlmRepresentation, ToolCallState,
 };

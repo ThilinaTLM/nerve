@@ -7,8 +7,8 @@ use crate::event::Event;
 use crate::store;
 use crate::unit::Unit;
 use nerve_contracts::{
-    ConversationEventType, DeliveryTarget, InputSource, InputSubmitParams, InputSubmitParamsSource, LlmRepresentation,
-    QueuedInput, QueuedInputContent, SystemNotice,
+    ConversationEventType, DeliveryTarget, InputSource, InputSubmitParams, InputSubmitParamsSource,
+    LlmRepresentation, QueuedInput, QueuedInputContent, SystemNotice,
 };
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -120,7 +120,11 @@ impl Unit<'_> {
                 && queued.delivery_target == input.delivery_target
                 && queued.target_execution_id == input.target_execution_id
                 && queued.wake_when_idle == input.wake_when_idle;
-            return if same { Ok(Some(queued)) } else { Err(reused()) };
+            return if same {
+                Ok(Some(queued))
+            } else {
+                Err(reused())
+            };
         }
         if let Some(event) = store::events::find_by_input_id(self.db, &input.input_id)? {
             let matches = event.conversation_id == input.conversation_id
@@ -183,7 +187,8 @@ impl Unit<'_> {
                     && match row.delivery_target {
                         DeliveryTarget::NextTurn => true,
                         DeliveryTarget::SpecificExecution => {
-                            row.target_execution_id.is_some() && row.target_execution_id == execution
+                            row.target_execution_id.is_some()
+                                && row.target_execution_id == execution
                         }
                         DeliveryTarget::NextExecution => {
                             start

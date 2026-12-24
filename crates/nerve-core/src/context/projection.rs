@@ -24,7 +24,8 @@ pub struct Projected<'a> {
     pub message: Value,
 }
 
-pub const SUMMARY_PREFIX: &str = "The conversation history before this point was compacted into the following summary:
+pub const SUMMARY_PREFIX: &str =
+    "The conversation history before this point was compacted into the following summary:
 
 <summary>
 ";
@@ -33,7 +34,10 @@ pub const SUMMARY_SUFFIX: &str = "
 
 /// The last compaction and the events that are still in the context after it.
 pub fn select_context_events(path: &[Event]) -> Result<(Option<&Event>, Vec<&Event>)> {
-    let Some(index) = path.iter().rposition(|event| event.kind == Kind::Compaction) else {
+    let Some(index) = path
+        .iter()
+        .rposition(|event| event.kind == Kind::Compaction)
+    else {
         return Ok((None, path.iter().collect()));
     };
     let compaction = &path[index];
@@ -164,10 +168,9 @@ pub fn project_model_messages<'a>(
                                 && response.payload.get("toolName") == block.get("name")
                         });
                     let content = match response {
-                        Some(response) => resolve_projection(
-                            response.payload.get("agentProjection"),
-                            options,
-                        ),
+                        Some(response) => {
+                            resolve_projection(response.payload.get("agentProjection"), options)
+                        }
                         None => json!([{ "type": "text", "text": "Tool call was interrupted" }]),
                     };
                     let failed = response
@@ -190,8 +193,7 @@ pub fn project_model_messages<'a>(
                 if event.text("origin") == Some("user")
                     && event.llm_representation == LlmRepresentation::User
                 {
-                    let content =
-                        resolve_projection(event.payload.get("agentProjection"), options);
+                    let content = resolve_projection(event.payload.get("agentProjection"), options);
                     add(event, user(content, event));
                 }
             }

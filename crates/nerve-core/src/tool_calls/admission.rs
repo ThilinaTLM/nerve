@@ -158,7 +158,12 @@ impl Engine {
         }))
     }
 
-    async fn settle_content(&self, call: &ToolCall, outcome: &'static str, content: String) -> Result<()> {
+    async fn settle_content(
+        &self,
+        call: &ToolCall,
+        outcome: &'static str,
+        content: String,
+    ) -> Result<()> {
         self.settle(call, outcome, json!({ "content": content }), None)
             .await
     }
@@ -227,8 +232,7 @@ impl Engine {
             .await?
             .is_some();
         let tool = call.tool_name.clone();
-        if child
-            && (tool == "ask_user" || tool == "plan_present" || tool.starts_with("subagent_"))
+        if child && (tool == "ask_user" || tool == "plan_present" || tool.starts_with("subagent_"))
         {
             let reason =
                 "Child agents cannot ask users, present plans, or delegate/manage sub-agents.";
@@ -405,7 +409,12 @@ impl Engine {
     }
 
     /// Applies the decision to the row in one step with reading it.
-    async fn admit(&self, id: &str, cancel: &Cancel, admission: Box<dyn Admission>) -> Result<Step> {
+    async fn admit(
+        &self,
+        id: &str,
+        cancel: &Cancel,
+        admission: Box<dyn Admission>,
+    ) -> Result<Step> {
         let id = id.to_owned();
         let cancel = cancel.clone();
         self.unit(move |unit| {
@@ -455,7 +464,8 @@ impl Engine {
                 unit.memory(move |live| {
                     live.presented.remove(&key);
                 });
-                let reason = reason.unwrap_or_else(|| "Denied by current permission policy.".into());
+                let reason =
+                    reason.unwrap_or_else(|| "Denied by current permission policy.".into());
                 return Ok(Step::Deny(Box::new(call), reason));
             }
             if verdict == SupervisionDecision::Approval && !granted {

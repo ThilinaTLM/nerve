@@ -85,8 +85,7 @@ impl Engine {
         &self,
         work: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + 'static {
-        self.db()
-            .call_critical(move |session| work(session.conn()))
+        self.db().call_critical(move |session| work(session.conn()))
     }
 }
 

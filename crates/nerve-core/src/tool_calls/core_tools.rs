@@ -85,7 +85,10 @@ pub(crate) fn normalize_user_input(arguments: &Map<String, Value>) -> Result<Use
         ids.insert(id.to_owned());
     }
     if ids.len() != count {
-        return Err(refinement(&[json!("questions")], "Question ids must be unique"));
+        return Err(refinement(
+            &[json!("questions")],
+            "Question ids must be unique",
+        ));
     }
     Ok(request)
 }
@@ -121,7 +124,10 @@ fn normalize_answer(value: &Value) -> Option<Value> {
 fn answers(call: &ToolCall, resolution: &Value) -> Result<Value> {
     let interaction = serde_json::to_value(&call.interaction)?;
     let request = if interaction["kind"] == "user_input" {
-        interaction["request"].as_object().cloned().unwrap_or_default()
+        interaction["request"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default()
     } else {
         call.arguments.clone()
     };

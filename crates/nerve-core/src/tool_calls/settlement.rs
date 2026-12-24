@@ -477,9 +477,13 @@ impl Engine {
                 .flatten()
                 .map(str::to_owned);
             let interaction = serde_json::to_value(&row.interaction)?;
-            let started = unit.engine.live().started.get(&row.id).cloned().or_else(|| {
-                (row.state == ToolCallState::Running).then(|| row.updated_at.clone())
-            });
+            let started = unit
+                .engine
+                .live()
+                .started
+                .get(&row.id)
+                .cloned()
+                .or_else(|| (row.state == ToolCallState::Running).then(|| row.updated_at.clone()));
             let mut payload = Map::new();
             let mut put = |key: &str, value: Value| {
                 payload.insert(key.into(), value);

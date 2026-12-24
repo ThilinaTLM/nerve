@@ -38,9 +38,8 @@ pub fn from_key(
         resource_key: resource_key.to_owned(),
         kind: kind.to_owned(),
         relationship,
-        url: github.map(|(host, container, number)| {
-            format!("https://{host}/{container}/{path}/{number}")
-        }),
+        url: github
+            .map(|(host, container, number)| format!("https://{host}/{container}/{path}/{number}")),
         container: github.map_or(resource_key, |found| found.1).to_owned(),
         identifier: github.map_or(resource_key, |found| found.2).to_owned(),
     }
@@ -143,7 +142,15 @@ pub fn copy(
             "INSERT INTO conversation_reference
       (conversation_id, provider, resource_key, kind, relationship, source_event_id, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)",
-            params![target_id, provider, key, kind, relationship, event_id, created_at],
+            params![
+                target_id,
+                provider,
+                key,
+                kind,
+                relationship,
+                event_id,
+                created_at
+            ],
         )?;
     }
     Ok(())

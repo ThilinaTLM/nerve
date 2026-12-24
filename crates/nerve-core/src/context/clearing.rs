@@ -120,7 +120,8 @@ fn is_clearable(item: &Projected<'_>) -> bool {
         return false;
     }
     // Images have no single readable file to point back to.
-    item.event.text("toolCallId").is_some() && blocks(item.event).all(|block| block["type"] == "text")
+    item.event.text("toolCallId").is_some()
+        && blocks(item.event).all(|block| block["type"] == "text")
 }
 
 /// Replacement content for a cleared result: size, recovery path and the process status line.
@@ -144,12 +145,9 @@ pub fn cleared_tool_output_text(response: &Event, output_path: Option<&str>) -> 
     let notice =
         format!("[Older tool output cleared from context: {size}, {lines} lines. {recovery}]");
     // Their projection ends with the process footer (`exit 1 · 12.4s`).
-    let status = matches!(
-        profile(response),
-        Some("process_output" | "script_output")
-    )
-    .then(|| nerve_compat::text::trim_end(&text).rsplit('\n').next())
-    .flatten();
+    let status = matches!(profile(response), Some("process_output" | "script_output"))
+        .then(|| nerve_compat::text::trim_end(&text).rsplit('\n').next())
+        .flatten();
     match status {
         Some(status) if !status.is_empty() && utf16::len(status) <= STATUS_LINE_MAX_CHARS => {
             format!("{notice}\n{status}")

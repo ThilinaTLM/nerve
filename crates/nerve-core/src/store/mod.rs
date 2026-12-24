@@ -19,9 +19,8 @@ use serde_json::Value;
 /// A stored JSON column. Lone surrogates, which JavaScript could write, are replaced.
 pub(crate) fn json_column(row: &Row<'_>, name: &str) -> rusqlite::Result<Value> {
     let text: String = row.get(name)?;
-    nerve_compat::json::parse(&text).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(0, Type::Text, Box::new(error))
-    })
+    nerve_compat::json::parse(&text)
+        .map_err(|error| rusqlite::Error::FromSqlConversionFailure(0, Type::Text, Box::new(error)))
 }
 
 pub(crate) fn optional_json_column(row: &Row<'_>, name: &str) -> rusqlite::Result<Option<Value>> {
