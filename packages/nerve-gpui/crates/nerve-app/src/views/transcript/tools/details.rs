@@ -149,7 +149,11 @@ impl ToolDetails {
 
     fn pane_text(&self, tab: Tab, details: &ToolCallGetDetailsResult) -> String {
         match tab {
-            Tab::AgentPreview => agent_preview_text(&details.agent_projection),
+            // Without escape codes: no font has them, and looking for one in every
+            // installed font blocks the window for seconds.
+            Tab::AgentPreview => {
+                super::ansi::visible_text(&agent_preview_text(&details.agent_projection))
+            }
             Tab::Arguments => serde_json::to_string_pretty(&self.row.arguments).unwrap_or_default(),
             Tab::RawResult => serde_json::to_string_pretty(&details.result).unwrap_or_default(),
         }
