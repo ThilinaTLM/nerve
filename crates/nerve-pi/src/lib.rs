@@ -1,0 +1,8 @@
+//! Models and accounts: pi-ai runs in a Node sidecar (`js/pi-sidecar`); credentials and
+//! accounts are handled here.
+//!
+//! Plan: `docs/proposals/rust-migration/areas/06-models-accounts.md`.
+//!
+//! Locks a database job may take, and therefore never held while waiting for `Db`: none.
+
+pub mod sidecar;
