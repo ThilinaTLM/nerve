@@ -14,6 +14,7 @@ nerve-net = { path = "../nerve-net" }
 nerve-storage = { path = "../nerve-storage" }
 regex = { workspace = true }
 reqwest = { workspace = true }
+rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
 sha2 = { workspace = true }

@@ -4,7 +4,9 @@
 //! Plan: `docs/proposals/rust-migration/areas/06-models-accounts.md`.
 //!
 //! Locks a database job may take, and therefore never held while waiting for `Db`: none.
+//! The account locks of the vault are held across database jobs; no job takes them.
 
+pub mod accounts;
 pub mod catalog;
 pub mod credentials;
 pub mod effects;
