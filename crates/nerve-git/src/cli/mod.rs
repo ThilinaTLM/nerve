@@ -5,6 +5,7 @@ mod command;
 mod errors;
 mod observed;
 mod progress;
+mod remotes;
 
 pub use command::{
     COMMAND_TIMEOUT, CommandOptions, CommandOutput, MAX_BUFFER, NETWORK_DEADLINE,
@@ -15,3 +16,4 @@ pub use errors::{
 };
 pub use observed::{CommandObservation, run_observed};
 pub use progress::{GitProgress, ProgressParser};
+pub use remotes::remote_urls;
