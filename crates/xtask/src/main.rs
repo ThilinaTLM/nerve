@@ -3,6 +3,7 @@
 use std::process::ExitCode;
 
 mod check;
+mod clean_agents;
 #[cfg(feature = "compare")]
 mod compare;
 mod dev;
@@ -15,6 +16,7 @@ mod test;
 const USAGE: &str = "usage: xtask <command>
   dev [--slot N] [app args]
   check [rust] [desktop] [web]
+  clean-agents [--below GB] [--stale-hours N] [--dry-run]
   test [--full | <package>...]
   inventory [--reference DIR] [--out DIR]
   compare <scenario>... | --all | --list | --coverage
@@ -27,6 +29,7 @@ fn main() -> ExitCode {
     match args.next().as_deref() {
         Some("dev") => finish(dev::run_dev(&args.collect::<Vec<_>>())),
         Some("check") => finish(check::run_check(&args.collect::<Vec<_>>())),
+        Some("clean-agents") => finish(clean_agents::run_clean(&args.collect::<Vec<_>>())),
         Some("test") => finish(test::run_tests(&args.collect::<Vec<_>>())),
         Some("inventory") => inventory::run(args),
         #[cfg(feature = "compare")]
