@@ -40,7 +40,7 @@ export async function executeEdit(
     const edits = parseEdits(args);
 
     return await withFileMutationQueue(path, async () => {
-      const raw = await readFile(path, "utf8").catch((error: unknown) => {
+      const bytes = await readFile(path).catch((error: unknown) => {
         if (isErrnoException(error) && error.code === "ENOENT") {
           throw editError(
             "EDIT_FILE_NOT_FOUND",
@@ -50,13 +50,14 @@ export async function executeEdit(
         }
         throw error;
       });
-      if (raw.includes("\0")) {
+      if (bytes.includes(0)) {
         throw editError(
           "EDIT_BINARY_FILE",
           `${shown} appears to be a binary file.`,
           { path },
         );
       }
+      const raw = decodeUtf8(bytes, shown, path);
 
       const bom = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
       const withoutBom = bom ? raw.slice(1) : raw;
@@ -152,6 +153,22 @@ export async function executeEdit(
         operations,
       },
       error instanceof ToolExecutionError && error.retryable,
+    );
+  }
+}
+
+/** Refuses other encodings: writing replacement characters back would corrupt the file. */
+function decodeUtf8(bytes: Uint8Array, shown: string, path: string): string {
+  try {
+    // `ignoreBOM` keeps the BOM in the text; `executeEdit` preserves it.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    );
+  } catch {
+    throw editError(
+      "EDIT_BINARY_FILE",
+      `${shown} is not valid UTF-8; editing it would corrupt it.`,
+      { path },
     );
   }
 }
