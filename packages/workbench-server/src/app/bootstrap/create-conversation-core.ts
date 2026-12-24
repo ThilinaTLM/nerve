@@ -81,7 +81,7 @@ import { createExecutionAdmission } from "../../core-host/permissions/execution-
 import type { RuntimeDeps } from "./create-runtime-services.js";
 import { cacheWarmingHost } from "./cache-warming.js";
 import {
-  discoverFileSkillNames,
+  fileSkillRefresh,
   skillNames,
   resourceGenerationOf,
   referenceAvailable,
@@ -445,7 +445,10 @@ export function createConversationCore(
     projectMigration.register(type);
   const discoveredSkills = new Map<string, string[]>();
   const mcpServerNames = new McpServerNames(mcpCatalog);
-  const discoveries = new Map<string, Promise<void>>();
+  const refreshFileSkills = fileSkillRefresh(
+    deps.storage.paths.home,
+    (projectId, names) => void discoveredSkills.set(projectId, names),
+  );
   const resourceFingerprint = () =>
     JSON.stringify({
       discoveredSkills: [...discoveredSkills],
@@ -505,16 +508,10 @@ export function createConversationCore(
         projectId,
         storage.projects.get(projectId)!.directory,
       );
-      const key = `${projectId}:${storage.projects.get(projectId)!.directory}`;
-      let pending = discoveries.get(key);
-      if (!pending) {
-        pending = discoverFileSkillNames(
-          storage.projects.get(projectId)!.directory,
-          deps.storage.paths.home,
-        ).then((names) => void discoveredSkills.set(projectId, names));
-        discoveries.set(key, pending);
-      }
-      return pending;
+      await refreshFileSkills(
+        projectId,
+        storage.projects.get(projectId)!.directory,
+      );
     },
     captureResources: (projectId) => {
       const generation = resourceGeneration();
