@@ -21,6 +21,7 @@ function installed(name, version) {
 }
 
 const VERSIONS = {
+  diff: "8.0.4",
   "node-html-markdown": "2.0.0",
   "shell-quote": "1.12.0",
   typebox: "1.3.7",

@@ -1,6 +1,7 @@
 // The JavaScript libraries whose behaviour the tools keep, run in QuickJS.
 // `build.mjs` bundles this file into `assets/compat.bundle.js`.
 import "./globals.js";
+import { formatPatch, OMIT_HEADERS, structuredPatch } from "diff";
 import { Minimatch } from "./vendor/node-minimatch.cjs";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { parse as shellParse } from "shell-quote";
@@ -62,6 +63,15 @@ globalThis.compat = {
       (_key, value) =>
         typeof value === "string" ? value.toWellFormed() : value,
     );
+  },
+
+  // `generateDiffString` of `edit`.
+  diff(before, after) {
+    const patch = structuredPatch("", "", before, after, undefined, undefined, {
+      context: 3,
+    });
+    const diff = formatPatch(patch, OMIT_HEADERS).toWellFormed();
+    return diff.endsWith("\n") ? diff.slice(0, -1) : diff;
   },
 
   htmlToMarkdown(source) {

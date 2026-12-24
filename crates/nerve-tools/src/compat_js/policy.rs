@@ -9,6 +9,7 @@ use super::engine::{CompatBundle, Engine, JsError};
 
 const SHELL_LIMIT: Duration = Duration::from_secs(1);
 const CALL_LIMIT: Duration = Duration::from_secs(10);
+const DIFF_LIMIT: Duration = Duration::from_secs(60);
 const MEMORY_LIMIT: usize = 256 * 1024 * 1024;
 const STACK_LIMIT: usize = 4 * 1024 * 1024;
 const THREAD_STACK: usize = 8 * 1024 * 1024;
@@ -111,6 +112,14 @@ impl PolicyHost {
             engine.call("checkArguments", (schema, arguments))
         })?;
         errors.as_deref().map(from_json).transpose()
+    }
+
+    /// The unified diff that `edit` reports, without file headers.
+    pub fn diff(&self, before: &str, after: &str) -> Result<String, JsError> {
+        let (before, after) = (before.to_owned(), after.to_owned());
+        self.run(DIFF_LIMIT, move |engine| {
+            engine.call("diff", (before, after))
+        })
     }
 
     fn run<T: Send + 'static>(
