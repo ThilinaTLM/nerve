@@ -6,13 +6,13 @@
 
 ## Problem
 
-The client is developed on Linux. Nothing checks it on pull requests, and by reading the code, system notifications cannot work on either other platform as shipped.
+The client is developed on Linux. Pull requests check only its browser build, and by reading the code, system notifications cannot work on either other platform as shipped.
 
 ## Current state
 
 **Built**
 
-- `.github/workflows/ci.yml` has no job for `nerve-gpui`, on any platform, and `scripts/checks` (`pnpm check:focused`) does not run Cargo for it. Tests and Clippy run only where a developer runs them.
+- `.github/workflows/gpui-web.yml` runs Clippy on the shared crates for `wasm32-unknown-unknown` on Ubuntu, for every pull request that touches the client. Nothing on a pull request builds the desktop binary or runs the Rust tests: `ci.yml` has no job for `nerve-gpui`, and `scripts/checks` (`pnpm check:focused`) does not run Cargo for it.
 - `.github/workflows/release-cut.yml` builds `nerve-gpui` for six targets (Linux, Windows, macOS; x64 and arm64), packs them, and installs them on `windows-latest` and `macos-latest`, where `scripts/release/verify-npm-tarballs.ts` runs `nerve-gpui --help`. A dry run of 2026-12-19 (run 50514586690) passed all of this; 24 commits have changed the client since, not verified on those platforms. Earlier that day both Windows builds failed, which only the release workflow could show.
 - No GPUI package is on npm yet (`npm view @nervekit/desktop@next-gpui` finds none, 2026-12-23).
 
@@ -25,7 +25,7 @@ The client is developed on Linux. Nothing checks it on pull requests, and by rea
 
 **Not built**
 
-- The app-icon count: `attention/system.rs` has an empty `count` outside Linux and FreeBSD ([native-notifications.md](native-notifications.md#count-on-the-app-icon)).
+- The app-icon count: `attention/system.rs` has an empty `count` outside Linux and FreeBSD.
 - Process containment is Linux only by design (`nerve-client/src/daemon.rs`).
 
 ## Goals

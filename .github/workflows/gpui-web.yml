@@ -1,7 +1,7 @@
 name: GPUI web check
 
 # Keeps the crates of the native client that are shared with the browser
-# building for wasm32-unknown-unknown (docs/proposals/native-web-client.md).
+# building for wasm32-unknown-unknown (packages/nerve-gpui/README.md).
 on:
   pull_request:
     paths: &paths
