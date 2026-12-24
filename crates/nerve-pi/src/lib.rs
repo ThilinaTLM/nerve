@@ -7,6 +7,7 @@
 
 pub mod catalog;
 pub mod credentials;
+pub mod effects;
 pub mod images;
 pub mod models;
 pub mod ports;

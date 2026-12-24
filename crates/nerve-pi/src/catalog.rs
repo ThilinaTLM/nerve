@@ -47,11 +47,37 @@ pub fn clamp_thinking_level(model: &Value, requested: &str) -> &'static str {
         .unwrap_or(fallback)
 }
 
+/// A built-in provider and how it can be signed in to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuiltinProvider {
+    pub id: String,
+    pub name: String,
+    pub supports_api_key: bool,
+    /// What the OAuth sign-in is called, if the provider has one.
+    pub oauth_name: Option<String>,
+}
+
+impl BuiltinProvider {
+    fn parse(value: &Value) -> Option<BuiltinProvider> {
+        let id = value["id"].as_str()?;
+        let oauth = &value["oauth"];
+        Some(BuiltinProvider {
+            id: id.to_owned(),
+            name: value["name"].as_str().unwrap_or(id).to_owned(),
+            supports_api_key: value["supportsApiKey"] == true,
+            oauth_name: oauth["loginLabel"]
+                .as_str()
+                .or_else(|| oauth["name"].as_str())
+                .map(str::to_owned),
+        })
+    }
+}
+
 /// The catalog of one `catalog.get` answer.
 #[derive(Debug, Default)]
 pub struct Snapshot {
     /// Built-in providers, in pi's order.
-    providers: Vec<String>,
+    providers: Vec<BuiltinProvider>,
     /// Faux, dev bench, then built-in models, without the listing-only members.
     models: Vec<Value>,
     /// Indexes into `models` of the dev bench models.
@@ -64,7 +90,7 @@ impl Snapshot {
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|provider| provider["id"].as_str().map(str::to_owned))
+            .filter_map(BuiltinProvider::parse)
             .collect();
         let mut snapshot = Snapshot {
             providers,
@@ -84,7 +110,11 @@ impl Snapshot {
     }
 
     pub fn is_builtin_provider(&self, provider: &str) -> bool {
-        self.providers.iter().any(|id| id == provider)
+        self.providers.iter().any(|known| known.id == provider)
+    }
+
+    pub fn providers(&self) -> &[BuiltinProvider] {
+        &self.providers
     }
 
     fn find(&self, provider: &str, model_id: &str) -> Option<&Value> {

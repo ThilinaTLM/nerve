@@ -3,8 +3,13 @@
 
 mod bridge;
 mod envelope;
+mod providers;
 mod store;
 
 pub use bridge::BridgeHost;
 pub use envelope::{CredentialKey, EnvelopeError, PublicCredentialKey, SecretEnvelope};
+pub use providers::{
+    CodexAccess, ProviderCredentials, ProviderError, ProviderMetadata, chatgpt_account_id,
+    env_var_name,
+};
 pub use store::{CredentialStore, CredentialType, Lease};
