@@ -18,9 +18,8 @@ pub async fn read(
     too_large: HttpError,
 ) -> Result<Bytes, HttpError> {
     let limited = Limited::new(body, limit.unwrap_or(usize::MAX));
-    let failed = |message: String| {
-        HttpError::new(StatusCode::BAD_REQUEST, "INVALID_REQUEST", message)
-    };
+    let failed =
+        |message: String| HttpError::new(StatusCode::BAD_REQUEST, "INVALID_REQUEST", message);
     match tokio::time::timeout(RECEIVE_TIMEOUT, limited.collect()).await {
         Ok(Ok(collected)) => Ok(collected.to_bytes()),
         Ok(Err(error)) if error.is::<LengthLimitError>() => Err(too_large),

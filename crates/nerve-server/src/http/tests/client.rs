@@ -3,7 +3,12 @@ use super::*;
 fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
     pairs
         .iter()
-        .map(|(name, value)| (header::HeaderName::from_static(name), value.parse().unwrap()))
+        .map(|(name, value)| {
+            (
+                header::HeaderName::from_static(name),
+                value.parse().unwrap(),
+            )
+        })
         .collect()
 }
 
@@ -68,7 +73,10 @@ fn a_tunnel_request_is_remote_and_secure() {
         ..from("127.0.0.1")
     };
     let client = resolve(
-        &headers(&[("host", "localhost"), ("x-forwarded-for", "9.9.9.9, 100.64.0.1")]),
+        &headers(&[
+            ("host", "localhost"),
+            ("x-forwarded-for", "9.9.9.9, 100.64.0.1"),
+        ]),
         conn,
         &ClientResolution::default(),
     );

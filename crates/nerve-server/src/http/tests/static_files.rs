@@ -34,21 +34,34 @@ async fn marks_the_page_and_keeps_versioned_files_for_good() {
     assert!(text(page).await.contains(DAEMON_MARKER));
 
     let wasm = files.serve("/0123456789abcdef/app.wasm", true).await;
-    assert_eq!(header_of(&wasm, header::CONTENT_TYPE), Some("application/wasm"));
+    assert_eq!(
+        header_of(&wasm, header::CONTENT_TYPE),
+        Some("application/wasm")
+    );
     assert_eq!(header_of(&wasm, header::CONTENT_ENCODING), Some("br"));
     assert_eq!(
         header_of(&wasm, header::CACHE_CONTROL),
         Some("public, max-age=31536000, immutable")
     );
     assert_eq!(text(wasm).await, "small");
-    assert_eq!(text(files.serve("/0123456789abcdef/app.wasm", false).await).await, "plain");
+    assert_eq!(
+        text(files.serve("/0123456789abcdef/app.wasm", false).await).await,
+        "plain"
+    );
 }
 
 #[tokio::test]
 async fn an_unknown_path_is_the_app_and_an_unknown_file_is_missing() {
     let (_dir, files) = client(&[("index.html", "<head></head>app")]);
-    assert!(text(files.serve("/conversations/1", false).await).await.contains("app"));
-    assert_eq!(files.serve("/missing.js", false).await.status(), StatusCode::NOT_FOUND);
+    assert!(
+        text(files.serve("/conversations/1", false).await)
+            .await
+            .contains("app")
+    );
+    assert_eq!(
+        files.serve("/missing.js", false).await.status(),
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]
@@ -65,5 +78,8 @@ async fn a_symlink_out_of_the_directory_is_not_followed() {
     let (dir, files) = client(&[("index.html", "<head></head>")]);
     let outside = tempfile::NamedTempFile::new().unwrap();
     std::os::unix::fs::symlink(outside.path(), dir.path().join("secret.txt")).unwrap();
-    assert_eq!(files.serve("/secret.txt", false).await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        files.serve("/secret.txt", false).await.status(),
+        StatusCode::NOT_FOUND
+    );
 }

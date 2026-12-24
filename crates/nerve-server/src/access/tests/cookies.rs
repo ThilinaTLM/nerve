@@ -23,3 +23,11 @@ fn a_malformed_escape_fails() {
     assert_eq!(parse(&headers("x=%2")), Err(MalformedCookie));
     assert_eq!(parse(&headers("x=%zz")), Err(MalformedCookie));
 }
+
+#[test]
+fn writes_http_dates() {
+    assert_eq!(
+        http_date(1_767_225_600_000).as_deref(),
+        Some("Thu, 01 Jan 2026 00:00:00 GMT")
+    );
+}

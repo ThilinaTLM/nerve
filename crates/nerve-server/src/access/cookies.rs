@@ -70,6 +70,23 @@ fn encode(value: &str) -> String {
     out
 }
 
+/// Unix milliseconds as `Date.toUTCString` writes them.
+pub fn http_date(ms: i64) -> Option<String> {
+    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let iso = nerve_compat::date::to_iso_string(ms)?;
+    let (year, rest) = iso.split_once('-')?;
+    let (month, rest) = rest.split_once('-')?;
+    let (day, rest) = rest.split_once('T')?;
+    let time = rest.get(..8)?;
+    // 1 January 1970 was a Thursday.
+    let weekday = DAYS[(ms.div_euclid(86_400_000) + 4).rem_euclid(7) as usize];
+    let month = MONTHS.get(month.parse::<usize>().ok()?.checked_sub(1)?)?;
+    Some(format!("{weekday}, {day} {month} {year} {time} GMT"))
+}
+
 /// The session cookie of a device. `expires` is an HTTP date.
 pub fn session(credential: &str, expires: &str, secure: bool) -> String {
     let (name, flag) = if secure {

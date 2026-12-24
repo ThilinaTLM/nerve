@@ -24,7 +24,10 @@ const WINDOW: Duration = Duration::from_secs(10 * 60);
 pub enum Principal {
     /// This machine, by the daemon token.
     Local,
-    Device { id: String, via: Via },
+    Device {
+        id: String,
+        via: Via,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,7 +177,9 @@ impl AccessGate {
         }
         // Funnel adds this header: the request came from the public internet.
         if client.via_tunnel && headers.contains_key("tailscale-funnel-request") {
-            return Err(forbidden("Public Tailscale Funnel requests are not allowed."));
+            return Err(forbidden(
+                "Public Tailscale Funnel requests are not allowed.",
+            ));
         }
 
         let bearer = bearer(headers);
@@ -196,7 +201,9 @@ impl AccessGate {
         let is_local_token = |value: &str| token.as_deref().is_some_and(|t| tokens_equal(value, t));
         // A proxy that adds the local token must not make another page the owner.
         if web_client && bearer.as_deref().is_some_and(is_local_token) {
-            return Err(forbidden("The local token is not accepted from another origin."));
+            return Err(forbidden(
+                "The local token is not accepted from another origin.",
+            ));
         }
         let ticket = ticket.filter(|_| websocket);
         if ticket.is_none() && bearer.is_none() && session.is_none() && local_cookie.is_none() {
@@ -236,10 +243,7 @@ impl AccessGate {
             return Ok(admit(holder));
         }
 
-        let candidates = [
-            (bearer.as_deref(), Via::Bearer),
-            (session, Via::Cookie),
-        ];
+        let candidates = [(bearer.as_deref(), Via::Bearer), (session, Via::Cookie)];
         let mut expired = false;
         for (credential, via) in candidates {
             let Some(credential) = credential.filter(|value| value.starts_with("nd_")) else {
@@ -255,7 +259,9 @@ impl AccessGate {
             let safe = [Method::GET, Method::HEAD, Method::OPTIONS].contains(method);
             let same_origin_proof = same_origin_site || !other_origin;
             if via == Via::Cookie && (websocket || !safe) && !same_origin_proof {
-                return Err(forbidden("Cookie-authenticated requests must be same-origin."));
+                return Err(forbidden(
+                    "Cookie-authenticated requests must be same-origin.",
+                ));
             }
             match self
                 .devices
@@ -284,7 +290,7 @@ impl AccessGate {
         if expired {
             // Not a guessing attempt, so not counted.
             let mut error = unauthorized("This device's access has expired. Pair it again.");
-            error.details = Some(json!({ "reason": "device_expired" }));
+            error.details = Some(Box::new(json!({ "reason": "device_expired" })));
             return Err(error);
         }
         self.limiter.record_failure(&client.ip, now);

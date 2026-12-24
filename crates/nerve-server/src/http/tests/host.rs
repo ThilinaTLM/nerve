@@ -14,7 +14,13 @@ fn list(bound: &str, sources: Arc<dyn HostSources>) -> HostAllowlist {
 #[test]
 fn accepts_loopback_names_configured_hosts_and_the_bound_address() {
     let allow = list("10.0.0.2", Arc::new(NoHostSources));
-    for host in ["localhost:43967", "127.0.0.1", "[::1]:80", "my.box.", "10.0.0.2"] {
+    for host in [
+        "localhost:43967",
+        "127.0.0.1",
+        "[::1]:80",
+        "my.box.",
+        "10.0.0.2",
+    ] {
         assert!(allow.allows(host, false), "{host}");
     }
     for host in ["", "127.evil.example", "192.168.1.5", "evil.example"] {

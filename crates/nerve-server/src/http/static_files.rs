@@ -35,11 +35,7 @@ impl StaticFiles {
         let brotli = brotli && requested != "/index.html";
         if let Some(root) = &self.root {
             match find(root, requested, brotli).await {
-                Found::File {
-                    body,
-                    brotli,
-                    name,
-                } => return file_response(&name, body, brotli),
+                Found::File { body, brotli, name } => return file_response(&name, body, brotli),
                 Found::Escape => return not_found(),
                 Found::Missing => {}
             }

@@ -1,0 +1,401 @@
+//! The daemon process: claim the home, listen, prepare storage, mount.
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use anyhow::Context;
+use futures::future::BoxFuture;
+use nerve_contracts::ServerLifecycleFailure;
+use nerve_storage::db::Db;
+use nerve_storage::home::{Home, HomeClass, classify_failure};
+use nerve_storage::lease::{DaemonFile, DaemonLease};
+use nerve_storage::lock::HomeLock;
+use nerve_storage::migrator::Migrator;
+use nerve_storage::paths::HomePaths;
+use nerve_storage::secrets::SecretStore;
+use nerve_storage::{StorageError, token};
+use tokio_util::sync::CancellationToken;
+
+use crate::access::clock;
+use crate::access::service::AccessService;
+use crate::assets::Assets;
+use crate::config::Bootstrap;
+use crate::http::app::Front;
+use crate::http::auth::ApiGate;
+use crate::http::client::ClientResolution;
+use crate::http::host::{HostAllowlist, NoHostSources};
+use crate::http::static_files::StaticFiles;
+use crate::http::{boot, listener};
+use crate::lifecycle::startup::{Phases, Progress, Startup};
+use crate::lifecycle::{Lifecycle, VERSION};
+use crate::wiring;
+
+const LOCK_TIMEOUT: Duration = Duration::from_secs(10);
+const SHUTDOWN_CAP: Duration = Duration::from_secs(2);
+
+/// What `main` read before the runtime started.
+pub struct Options {
+    pub home: PathBuf,
+    pub bootstrap: Bootstrap,
+    pub assets: Assets,
+    /// `NERVE_NODE`.
+    pub node: Option<OsString>,
+    /// The supervisor ends stdin to ask for a shutdown.
+    pub stop_on_stdin_close: bool,
+}
+
+/// Cancelled once: by a signal, the supervisor, or a fatal error.
+#[derive(Clone, Default)]
+pub struct Stop {
+    token: CancellationToken,
+    fatal: Arc<OnceLock<String>>,
+}
+
+impl Stop {
+    pub fn token(&self) -> CancellationToken {
+        self.token.clone()
+    }
+
+    pub fn request(&self) {
+        self.token.cancel();
+    }
+
+    pub fn fatal(&self, message: String) {
+        tracing::error!("{message}");
+        let _ = self.fatal.set(message);
+        self.token.cancel();
+    }
+}
+
+pub struct Storage {
+    pub db: Db,
+    pub secrets: SecretStore,
+}
+
+struct Server {
+    home: PathBuf,
+    assets: Assets,
+    node: PathBuf,
+    /// Why the home has no usable token.
+    token_failure: Option<ServerLifecycleFailure>,
+    /// The startup lock of the first storage phase; retries take it again.
+    lock: Mutex<Option<HomeLock>>,
+    front: Arc<Front>,
+    wiring: wiring::Shell,
+    stop: Stop,
+}
+
+impl Server {
+    async fn take_lock(&self) -> Result<HomeLock, StorageError> {
+        let held = self.lock.lock().unwrap_or_else(|e| e.into_inner()).take();
+        match held {
+            Some(lock) => Ok(lock),
+            None => HomeLock::acquire(&self.home, LOCK_TIMEOUT, &self.stop.token).await,
+        }
+    }
+
+    fn migrator(&self) -> Migrator {
+        Migrator {
+            node: self.node.clone(),
+            script: self.assets.migrator(),
+        }
+    }
+
+    fn failure(&self, error: &StorageError) -> ServerLifecycleFailure {
+        lifecycle_failure(error, &self.home)
+    }
+
+    async fn prepare(
+        &self,
+        discard: Vec<String>,
+        progress: Progress,
+    ) -> Result<Storage, StorageError> {
+        let lock = self.take_lock().await?;
+        let home = Home::new(&lock);
+        let migrator = self.migrator();
+        let cancel = &self.stop.token;
+        if !discard.is_empty() {
+            home.discard_failed(&discard, &migrator, cancel).await?;
+        }
+        let report = move |step: nerve_storage::migrator::MigrationProgress| {
+            progress(nerve_contracts::ServerLifecycleProgress {
+                label: step.label.unwrap_or(step.description),
+                step: step.step,
+                done: step.done,
+                total: step.total,
+            });
+        };
+        let prepared = home
+            .prepare(HomeClass::Standard, &migrator, report, cancel)
+            .await?;
+        let secrets = SecretStore::new(&self.home);
+        secrets
+            .initialize_or_validate(prepared.unfinished)
+            .await
+            .map_err(|error| StorageError::Migration(error.to_string()))?;
+        let stop = self.stop.clone();
+        let db = Db::open(
+            HomePaths::new(&self.home).sqlite,
+            Arc::new(move |message: &str| stop.fatal(format!("database failure: {message}"))),
+        )
+        .map_err(|error| StorageError::Migration(error.to_string()))?;
+        Ok(Storage { db, secrets })
+    }
+}
+
+fn lifecycle_failure(error: &StorageError, home: &std::path::Path) -> ServerLifecycleFailure {
+    let classified = classify_failure(error, home);
+    // Both types are the wire shape.
+    serde_json::to_value(&classified)
+        .and_then(serde_json::from_value)
+        .unwrap_or(ServerLifecycleFailure {
+            code: classified.code,
+            message: classified.message,
+            step: None,
+            phase: None,
+            report_path: None,
+            retryable: false,
+            discardable: None,
+            rollback_available: None,
+        })
+}
+
+impl Phases for Server {
+    type Storage = Storage;
+
+    fn storage(
+        &self,
+        discard: Vec<String>,
+        progress: Progress,
+    ) -> BoxFuture<'_, Result<Storage, ServerLifecycleFailure>> {
+        Box::pin(async move {
+            if let Some(failure) = &self.token_failure {
+                return Err(failure.clone());
+            }
+            // The lock is released when it goes out of scope, also on failure:
+            // offline tools may run while the daemon sits failed.
+            self.prepare(discard, progress)
+                .await
+                .map_err(|error| self.failure(&error))
+        })
+    }
+
+    fn mount(&self, storage: Storage) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(async move {
+            let router = self.wiring.mount(storage, self.stop.clone()).await?;
+            self.front.serve_full(router);
+            Ok(())
+        })
+    }
+
+    fn rollback(&self) -> BoxFuture<'_, Result<(), String>> {
+        Box::pin(async move {
+            let lock = self.take_lock().await.map_err(|e| e.to_string())?;
+            Home::new(&lock)
+                .rollback(&self.migrator(), &self.stop.token)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    fn fatal(&self, error: anyhow::Error) {
+        self.stop.fatal(format!("startup failed: {error:#}"));
+    }
+}
+
+/// Runs until asked to stop. `Err` is a fatal path.
+pub async fn run(options: Options) -> anyhow::Result<()> {
+    let Options {
+        home,
+        bootstrap,
+        assets,
+        node,
+        stop_on_stdin_close,
+    } = options;
+    let stop = Stop::default();
+    let started_at = nerve_compat::date::to_iso_string(now_ms()).unwrap_or_default();
+    let daemon_id = format!("daemon_{}", random_hex()?);
+
+    if let Some(parent) = home.parent() {
+        nerve_storage::files::ensure_dir(parent, 0o700)
+            .with_context(|| format!("cannot create {}", parent.display()))?;
+    }
+    let lock = HomeLock::acquire(&home, LOCK_TIMEOUT, &stop.token).await?;
+    let (token, token_failure) = match token::ensure_local_token(&home).await {
+        Ok(token) => (Some(token), None),
+        Err(
+            error @ (StorageError::HomeUnsupported { .. }
+            | StorageError::TokenMissing
+            | StorageError::TokenEmpty(_)),
+        ) => {
+            let mut failure = lifecycle_failure(&error, &home);
+            failure.code = error.code().to_owned();
+            failure.retryable = false;
+            (None, Some(failure))
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let (lease, stale) = DaemonLease::claim(&home)?;
+    for previous in &stale {
+        tracing::warn!(
+            last_heartbeat_at = previous.last_heartbeat_at.as_deref(),
+            "the previous daemon did not exit cleanly"
+        );
+    }
+
+    // Created before storage opens: devices authenticate during an upgrade too.
+    let access = match &token {
+        Some(token) => {
+            Some(AccessService::open(&home, token.clone(), None, clock::system()).await?)
+        }
+        None => None,
+    };
+    let gate = match &access {
+        Some(access) => ApiGate::Gate(access.gate()),
+        None => ApiGate::LoopbackOnly,
+    };
+    let socket = listener::bind(&bootstrap.host, bootstrap.port)
+        .await
+        .with_context(|| format!("cannot listen on {}:{}", bootstrap.host, bootstrap.port))?;
+    let port = socket.local_addr()?.port();
+    let address = format!("{}:{port}", bootstrap.host);
+    let files = Arc::new(StaticFiles::new(assets.web(), address.clone()));
+    let allowlist = HostAllowlist::new(
+        &bootstrap.host,
+        &bootstrap.allowed_hosts,
+        Arc::new(NoHostSources),
+    );
+
+    let lifecycle = Arc::new(Lifecycle::new(started_at.clone()));
+    let node = node
+        .filter(|value| !value.is_empty())
+        .map_or_else(|| PathBuf::from("node"), PathBuf::from);
+    // The front needs the boot router, which needs the sequence, which needs the
+    // front to attach the full one.
+    let boot_slot: Arc<OnceLock<axum::Router>> = Arc::default();
+    let slot = boot_slot.clone();
+    let front = Front::new(
+        allowlist,
+        ClientResolution::default,
+        axum::Router::new().fallback_service(tower::service_fn(move |request| {
+            let router = slot.get().cloned();
+            async move {
+                use tower::ServiceExt;
+                match router {
+                    Some(router) => router.oneshot(request).await,
+                    None => Ok(axum::response::IntoResponse::into_response(
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                    )),
+                }
+            }
+        })),
+    );
+    let server = Server {
+        home: home.clone(),
+        assets,
+        node,
+        token_failure,
+        lock: Mutex::new(Some(lock)),
+        front: front.clone(),
+        wiring: wiring::Shell::new(home.clone(), gate.clone(), access.clone(), files.clone()),
+        stop: stop.clone(),
+    };
+    let startup = Startup::new(lifecycle, server);
+    startup.phases().wiring.set_controls(startup.clone());
+    let _ = boot_slot.set(boot::router(startup.clone(), gate, access.clone(), files));
+
+    let serving = tokio::spawn(listener::serve(socket, front, false, stop.token()));
+    lease.publish(DaemonFile {
+        daemon_id,
+        pid: f64::from(std::process::id()),
+        host: bootstrap.host.clone(),
+        port: f64::from(port),
+        url: format!("http://{address}"),
+        mobile_https: None,
+        started_at,
+        last_heartbeat_at: None,
+        crash_reported_at: None,
+        crash_report_path: None,
+        argv: None,
+        data_dir: home.display().to_string(),
+        version: VERSION.to_owned(),
+    })?;
+    watch_stop_requests(stop.clone(), stop_on_stdin_close)?;
+
+    let starting = tokio::spawn({
+        let startup = startup.clone();
+        async move { startup.start().await }
+    });
+    stop.token.cancelled().await;
+
+    // A blocked runtime cannot defeat the cap.
+    let failed = stop.fatal.get().is_some();
+    std::thread::spawn(move || {
+        std::thread::sleep(SHUTDOWN_CAP);
+        std::process::exit(i32::from(failed));
+    });
+    let _ = starting.await;
+    let _ = serving.await;
+    startup.phases().wiring.shutdown().await;
+    if let Some(access) = &access
+        && let Err(error) = access.devices.flush().await
+    {
+        tracing::warn!(%error, "could not write devices.json");
+    }
+    lease.close()?;
+    match stop.fatal.get() {
+        Some(message) => anyhow::bail!("{message}"),
+        None => Ok(()),
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+fn random_hex() -> anyhow::Result<String> {
+    let mut bytes = [0u8; 12];
+    getrandom::fill(&mut bytes).map_err(|error| anyhow::anyhow!("no random bytes: {error}"))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// SIGINT, SIGTERM, SIGBREAK and, when asked for, the end of stdin.
+fn watch_stop_requests(stop: Stop, stdin: bool) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        for kind in [SignalKind::interrupt(), SignalKind::terminate()] {
+            let mut signals = signal(kind)?;
+            let stop = stop.clone();
+            tokio::spawn(async move {
+                signals.recv().await;
+                stop.request();
+            });
+        }
+    }
+    #[cfg(windows)]
+    {
+        let mut interrupt = tokio::signal::windows::ctrl_c()?;
+        let mut terminate = tokio::signal::windows::ctrl_break()?;
+        let stop = stop.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = interrupt.recv() => {}
+                _ = terminate.recv() => {}
+            }
+            stop.request();
+        });
+    }
+    if stdin {
+        // A blocking read cannot be cancelled, so it gets its own thread.
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+            stop.request();
+        });
+    }
+    Ok(())
+}

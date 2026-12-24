@@ -18,7 +18,10 @@ fn hides_capability_ids() {
         loggable(&format!("/ext-frame/{token}/index.html")),
         "/ext-frame/:token/index.html"
     );
-    assert_eq!(loggable("/html-preview/abc/document"), "/html-preview/:id/document");
+    assert_eq!(
+        loggable("/html-preview/abc/document"),
+        "/html-preview/:id/document"
+    );
     assert_eq!(
         loggable("/api/filesystem/html-preview/abc"),
         "/api/filesystem/html-preview/:id"
