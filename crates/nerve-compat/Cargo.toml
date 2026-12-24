@@ -1,0 +1,32 @@
+[package]
+name = "nerve-compat"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.100"
+license.workspace = true
+publish.workspace = true
+description = "Helpers that behave exactly like JavaScript"
+
+[features]
+# Time-bounded ECMAScript regular expressions for patterns from users, models and files.
+# Builds QuickJS (C), so it is not for WebAssembly.
+bounded-regex = ["dep:rquickjs"]
+
+[dependencies]
+icu_collator = "2.4"
+icu_normalizer = "2.4"
+regress = "0.12"
+rquickjs = { version = "0.14", optional = true }
+ryu-js = "1.0"
+serde = { workspace = true }
+serde_json = { workspace = true, features = [
+  "preserve_order",
+  "float_roundtrip",
+] }
+thiserror = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+serde = { workspace = true }
