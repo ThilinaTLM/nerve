@@ -11,6 +11,7 @@ description = "Models and accounts: the pi-ai sidecar, credentials and accounts"
 nerve-compat = { path = "../nerve-compat" }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
+sha2 = { workspace = true }
 thiserror = "2"
 tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-util = "0.7"
