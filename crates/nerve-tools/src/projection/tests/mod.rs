@@ -154,3 +154,19 @@ fn script_text_matches_typescript() {
         check_text(&projected, case);
     }
 }
+
+#[test]
+fn user_projections_match_typescript() {
+    let golden: Value =
+        serde_json::from_str(include_str!("../../../tests/golden/user-projection.json")).unwrap();
+    for (index, case) in golden.as_array().unwrap().iter().enumerate() {
+        let input = expand(&case["input"]);
+        let args = input["args"].as_object().cloned().unwrap_or_default();
+        let projection = user_projection(input["tool"].as_str().unwrap(), &args, &input["result"]);
+        same(
+            &projection,
+            &case["projection"],
+            &format!("case {index}: {}", case["input"]),
+        );
+    }
+}

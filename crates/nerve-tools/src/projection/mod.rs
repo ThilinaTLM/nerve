@@ -7,6 +7,7 @@ mod process_output;
 mod profiles;
 mod projector;
 mod strategies;
+mod user;
 mod values;
 
 use nerve_contracts::{
@@ -22,6 +23,7 @@ pub use process_output::{
     process_footer, process_output, process_text,
 };
 pub use projector::project;
+pub use user::user_projection;
 
 /// A block of a model-visible result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
