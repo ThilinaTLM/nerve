@@ -669,8 +669,6 @@ fn pending_work_waits_after_the_turn() {
     let work = pending_work(&[], std::slice::from_ref(&bash));
     assert_eq!(work.len(), 1);
     assert_eq!(work[0].kind, PendingKind::Command);
-    assert_eq!(work[0].label.chars().count(), 48);
-    assert!(work[0].label.ends_with('…'));
     let mut transcript = Transcript::default();
     transcript.sync(
         RunContext {

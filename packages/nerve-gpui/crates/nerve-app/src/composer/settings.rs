@@ -87,6 +87,16 @@ impl ThinkingLevel {
         }
     }
 
+    /// A short word after a model's name, as in "Opus 5.6 med"; none for off.
+    pub fn word(self) -> Option<&'static str> {
+        match self {
+            Self::Off => None,
+            Self::Minimal => Some("min"),
+            Self::Medium => Some("med"),
+            _ => Some(self.key()),
+        }
+    }
+
     /// The nearest supported level at or below `self`, else the lowest
     /// supported one (the web's `clampThinkingLevelForModel`).
     pub fn clamp_to(self, supported: &[ThinkingLevel]) -> ThinkingLevel {

@@ -1,9 +1,12 @@
 //! A text tooltip: `.tooltip(Tooltip::text("…"))` on any stateful element.
 //! Lines split on `\n`; the first is the title.
 
+use std::rc::Rc;
+use std::time::Duration;
+
 use gpui::{
     AnyView, App, AppContext, Context, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
-    Render, SharedString, Styled, TextRun, Window, div, px, rems,
+    Render, SharedString, Styled, Task, TextRun, Window, div, px, rems,
 };
 
 use crate::style::{Elevation, FONT_SANS, StyledExt, TextRole, h_flex, radius};
@@ -12,6 +15,14 @@ use crate::theme::ActiveTheme;
 pub struct Tooltip {
     lines: Vec<SharedString>,
     shortcut: Option<SharedString>,
+    /// Keeps the text of a [`Tooltip::live`] current.
+    _refresh: Option<Task<()>>,
+}
+
+fn lines(text: &str) -> Vec<SharedString> {
+    text.split('\n')
+        .map(|l| SharedString::from(l.to_string()))
+        .collect()
 }
 
 impl Tooltip {
@@ -26,12 +37,41 @@ impl Tooltip {
     ) -> impl Fn(&mut Window, &mut App) -> AnyView {
         let text: SharedString = text.into();
         move |_, cx| {
-            let lines = text
-                .split('\n')
-                .map(|l| SharedString::from(l.to_string()))
-                .collect();
-            let shortcut = shortcut.clone();
-            cx.new(|_| Tooltip { lines, shortcut }).into()
+            let (lines, shortcut) = (lines(&text), shortcut.clone());
+            cx.new(|_| Tooltip {
+                lines,
+                shortcut,
+                _refresh: None,
+            })
+            .into()
+        }
+    }
+
+    /// A tooltip whose text is made when it opens and again every second: a
+    /// running time.
+    pub fn live(
+        text: impl Fn(&App) -> String + 'static,
+    ) -> impl Fn(&mut Window, &mut App) -> AnyView {
+        let text = Rc::new(text);
+        move |_, cx| {
+            let text = text.clone();
+            cx.new(|cx| Tooltip {
+                lines: lines(&text(cx)),
+                shortcut: None,
+                _refresh: Some(cx.spawn(async move |this, cx| {
+                    loop {
+                        cx.background_executor().timer(Duration::from_secs(1)).await;
+                        let alive = this.update(cx, |this: &mut Self, cx| {
+                            this.lines = lines(&text(cx));
+                            cx.notify();
+                        });
+                        if alive.is_err() {
+                            break;
+                        }
+                    }
+                })),
+            })
+            .into()
         }
     }
 }

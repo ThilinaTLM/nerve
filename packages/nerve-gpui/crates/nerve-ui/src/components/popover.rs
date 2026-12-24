@@ -296,7 +296,7 @@ impl RenderOnce for Popover {
 
 /// Moves focus to the next (or previous) tab stop if it is inside the panel
 /// with `focus`; otherwise focus stays where it was.
-fn step_within(focus: &FocusHandle, forward: bool, window: &mut Window, cx: &mut App) {
+pub(super) fn step_within(focus: &FocusHandle, forward: bool, window: &mut Window, cx: &mut App) {
     let Some(before) = window.focused(cx) else {
         return;
     };

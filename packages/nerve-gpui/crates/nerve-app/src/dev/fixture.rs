@@ -138,14 +138,15 @@ impl Render for FixtureRoot {
         self.latest_mounted |= shown;
         let exited = cx.weak_entity();
         let island = self.latest_mounted.then(|| {
-            island_frame(cx).child(latest_segment(&self.latest, shown, move |_, cx| {
+            let exit = move |_: &mut Window, cx: &mut App| {
                 exited
                     .update(cx, |this, cx| {
                         this.latest_mounted = false;
                         cx.notify();
                     })
                     .ok();
-            }))
+            };
+            island_frame(cx).child(latest_segment(&self.latest, shown, exit, cx))
         });
         v_flex()
             .key_context("Workspace")

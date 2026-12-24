@@ -1,35 +1,41 @@
-//! The composer's header row, as the web's: prompt suggestion chips on the
-//! left (wrapping onto more rows when they do not fit) and the activity
-//! island (Back to lead, Agents, Commands, Jump to latest) at the top right;
-//! on a narrow row the island drops its labels. Rendered from plain data
-//! (`HeaderModel`) and callbacks (`HeaderActions`), so the composer and the
-//! dev preview (`NERVE_GPUI_ISLAND_PREVIEW`) share it.
+//! The composer's header row: small prompt suggestion chips on the left
+//! (wrapping onto more rows when they do not fit) and the activity capsule at
+//! the right (Back to lead, sub-agents, commands, Jump to latest). The capsule
+//! is one flat bar of counts as high as the chips; opening it grows the same
+//! surface into the list, with the counts as its tabs
+//! ([`ExpandingBar`](nerve_ui::prelude::ExpandingBar)). Rendered from plain
+//! data (`HeaderModel`) and callbacks (`HeaderActions`), so the composer and
+//! the dev preview (`NERVE_GPUI_ISLAND_PREVIEW`) share it.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, ParentElement, Pixels,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
-    prelude::FluentBuilder, rems,
+    AnyElement, App, Bounds, ElementId, Entity, InteractiveElement, IntoElement, ParentElement,
+    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas,
+    div, prelude::FluentBuilder, px, rems,
 };
 use nerve_client::contracts::ConversationSummaryStatus;
 use nerve_client::contracts::{AsyncBash, AsyncBashStatus, ConversationSummary};
-use nerve_ui::motion::{CUBIC_OUT, EDGE_SLIDE, Tween};
+use nerve_ui::motion::{BAR_GROW, CUBIC_OUT, EDGE_SLIDE, EMPHASIZED_OUT, Tween};
 use nerve_ui::prelude::*;
+use nerve_ui::style::radius;
 
+use crate::background_work::{AgentModel, agent_since, command_summary, running_time, tip};
+use crate::composer::state::ComposerState;
+use crate::relative_time::{RelativeStyle, now_ms, relative_time_label};
+use crate::transcript::parse_ms;
 use crate::views::transcript::LatestLink;
 
-/// The chips' and the island's control height: the web's `h-control`, as
-/// the composer toolbar.
+/// The chips and the closed capsule.
+const CHIP: ControlSize = ExpandingBar::CLOSED;
+/// A list's rows.
 const ROW: ControlSize = ControlSize::Large;
-/// The island's labels give way to icon and count below this row width, in
-/// rem (the web's `@max-sm`).
-const COMPACT_BELOW: f32 = 24.;
-/// How far the island is lifted above the chips' row, in rem.
-const ISLAND_LIFT: f32 = 0.375;
-/// Rows a list shows before older settled ones fold (the web's 6).
-const VISIBLE_ROWS: usize = 6;
+/// The open list's width and most height, in rem.
+const LIST_WIDTH: f32 = 22.;
+const LIST_HEIGHT: f32 = 17.;
+/// Finished rows a list shows before older ones fold.
+const SETTLED_ROWS: usize = 3;
 
 // --- data -------------------------------------------------------------------
 
@@ -39,54 +45,63 @@ pub(crate) enum Section {
     Commands,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AgentState {
-    Working,
-    NeedsYou,
-    /// Idle on its own background work: still busy.
+/// How one sub-agent or command stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum WorkState {
+    Running,
+    /// A sub-agent idle on its own background work: still busy.
     Waiting,
-    Failed,
+    Failed(SharedString),
     Stopped,
-    Idle,
+    Done,
 }
 
-impl AgentState {
-    pub(crate) fn of(summary: &ConversationSummary) -> Self {
-        if summary.pending_input.is_some() {
-            return AgentState::NeedsYou;
-        }
+impl WorkState {
+    fn of_agent(summary: &ConversationSummary) -> Self {
         match summary.status {
-            ConversationSummaryStatus::Running => AgentState::Working,
-            ConversationSummaryStatus::Waiting => AgentState::Waiting,
-            ConversationSummaryStatus::Failed => AgentState::Failed,
-            ConversationSummaryStatus::Interrupted => AgentState::Stopped,
-            ConversationSummaryStatus::Idle => AgentState::Idle,
+            ConversationSummaryStatus::Running => Self::Running,
+            ConversationSummaryStatus::Waiting => Self::Waiting,
+            _ if summary.pending_work => Self::Waiting,
+            ConversationSummaryStatus::Failed => Self::Failed("Error".into()),
+            ConversationSummaryStatus::Interrupted => Self::Stopped,
+            ConversationSummaryStatus::Idle => Self::Done,
         }
     }
 
-    fn label(self) -> &'static str {
+    fn of_command(command: &AsyncBash) -> Self {
+        match command.status {
+            AsyncBashStatus::Running => Self::Running,
+            AsyncBashStatus::Completed => match command.exit_code {
+                Some(0) | None => Self::Done,
+                Some(code) => Self::Failed(format!("Exit {code}").into()),
+            },
+            AsyncBashStatus::Failed => Self::Failed("Failed".into()),
+            AsyncBashStatus::TimedOut => Self::Failed("Timed out".into()),
+            AsyncBashStatus::Cancelled => Self::Stopped,
+            AsyncBashStatus::Lost => Self::Failed("Lost".into()),
+        }
+    }
+
+    pub(crate) fn live(&self) -> bool {
+        matches!(self, Self::Running | Self::Waiting)
+    }
+
+    fn failed(&self) -> bool {
+        matches!(self, Self::Failed(_))
+    }
+
+    fn label(&self) -> SharedString {
         match self {
-            AgentState::Working => "Running",
-            AgentState::NeedsYou => "Needs you",
-            AgentState::Waiting => "Waiting for background work",
-            AgentState::Failed => "Error",
-            AgentState::Stopped => "Aborted",
-            AgentState::Idle => "Idle",
+            Self::Running => "Running".into(),
+            Self::Waiting => "Waiting for background work".into(),
+            Self::Failed(why) => why.clone(),
+            Self::Stopped => "Stopped".into(),
+            Self::Done => "Finished".into(),
         }
     }
 
-    fn live(self) -> bool {
-        matches!(self, AgentState::Working | AgentState::Waiting)
-    }
-
-    fn settled(self) -> bool {
-        matches!(
-            self,
-            AgentState::Idle | AgentState::Stopped | AgentState::Failed
-        )
-    }
-
-    fn glyph(self) -> AnyElement {
+    /// Live work pulses, a dot for a sub-agent and a prompt for a command.
+    fn glyph(&self, section: Section) -> AnyElement {
         let icon = |name: IconName, color: TextColor| {
             Icon::new(name)
                 .size(IconSize::Small)
@@ -94,114 +109,124 @@ impl AgentState {
                 .into_any_element()
         };
         match self {
-            AgentState::Working => Spinner::new()
-                .size(IconSize::Small)
-                .color(Tone::Info)
-                .into_any_element(),
-            AgentState::NeedsYou => icon(IconName::MessageCircleQuestion, Tone::Warning.into()),
-            AgentState::Waiting => icon(IconName::Clock, Tone::Info.into()),
-            AgentState::Failed => icon(IconName::CircleAlert, Tone::Destructive.into()),
-            AgentState::Stopped => icon(IconName::CircleOff, TextColor::Muted),
-            AgentState::Idle => icon(IconName::CircleCheck, TextColor::Muted),
+            Self::Running | Self::Waiting => live_glyph(section, rems(0.5), IconSize::Small),
+            Self::Failed(_) => icon(IconName::CircleAlert, Tone::Destructive.into()),
+            Self::Stopped => icon(IconName::Minus, TextColor::Muted),
+            Self::Done => icon(IconName::Check, TextColor::Muted),
         }
     }
 }
 
+fn live_glyph(section: Section, dot: gpui::Rems, icon: IconSize) -> AnyElement {
+    match section {
+        Section::Agents => StatusDot::new(Tone::Info)
+            .size(dot)
+            .pulse(true)
+            .into_any_element(),
+        Section::Commands => Icon::new(IconName::Terminal)
+            .size(icon)
+            .color(Tone::Info)
+            .pulse(true)
+            .into_any_element(),
+    }
+}
+
+/// One sub-agent or background command in a list.
 #[derive(Clone, Debug)]
-pub(crate) struct AgentEntry {
+pub(crate) struct WorkEntry {
     pub id: String,
+    /// The sub-agent's name, or the part of the command that says what it does.
     pub name: SharedString,
-    pub profile: Option<SharedString>,
-    pub state: AgentState,
+    /// The name, or the whole command.
+    pub title: SharedString,
+    /// "Opus 5.6 med"; none for a command.
+    pub model: Option<SharedString>,
+    pub state: WorkState,
+    pub since_ms: Option<i64>,
+    /// RFC 3339, once it no longer runs.
+    pub ended_at: Option<String>,
     /// The conversation on screen.
     pub viewed: bool,
 }
 
-impl AgentEntry {
-    pub(crate) fn of(summary: &ConversationSummary, viewed: &str) -> Self {
-        let name = summary.title.trim();
+impl WorkEntry {
+    fn agent(summary: &ConversationSummary, viewed: &str, state: &ComposerState) -> Self {
+        let name: SharedString = match summary.title.trim() {
+            "" => "Sub-agent".into(),
+            title => title.to_string().into(),
+        };
         Self {
             id: summary.id.clone(),
-            name: if name.is_empty() {
-                "Sub-agent".into()
-            } else {
-                name.to_string().into()
-            },
-            profile: summary.agent_profile.clone().map(Into::into),
-            state: AgentState::of(summary),
+            title: name.clone(),
+            name,
+            model: AgentModel::of(summary).map(|model| model.label(state).into()),
+            state: WorkState::of_agent(summary),
+            since_ms: parse_ms(agent_since(summary)),
+            ended_at: Some(summary.updated_at.clone()),
             viewed: summary.id == viewed,
         }
     }
-}
 
-#[derive(Clone, Debug)]
-pub(crate) struct CommandEntry {
-    pub id: String,
-    pub command: SharedString,
-    pub status: AsyncBashStatus,
-    pub exit_code: Option<i64>,
-}
-
-impl CommandEntry {
-    fn running(&self) -> bool {
-        self.status == AsyncBashStatus::Running
-    }
-
-    fn first_line(&self) -> SharedString {
-        let line = self.command.trim().lines().next().unwrap_or("");
-        if line.is_empty() {
-            "(empty command)".into()
-        } else {
-            line.to_string().into()
-        }
-    }
-
-    fn label(&self) -> String {
-        match self.status {
-            AsyncBashStatus::Running => "Running".into(),
-            AsyncBashStatus::Completed => match self.exit_code {
-                Some(0) | None => "Completed".into(),
-                Some(code) => format!("Exit {code}"),
-            },
-            AsyncBashStatus::Failed => "Failed".into(),
-            AsyncBashStatus::TimedOut => "Timed out".into(),
-            AsyncBashStatus::Cancelled => "Cancelled".into(),
-            #[allow(unreachable_patterns)]
-            _ => "Lost".into(),
-        }
-    }
-
-    fn failed(&self) -> bool {
-        match self.status {
-            AsyncBashStatus::Completed => self.exit_code.unwrap_or(0) != 0,
-            AsyncBashStatus::Failed | AsyncBashStatus::TimedOut => true,
-            _ => false,
-        }
-    }
-
-    fn glyph(&self) -> AnyElement {
-        let icon = |name: IconName, color: TextColor| {
-            Icon::new(name)
-                .size(IconSize::Small)
-                .color(color)
-                .into_any_element()
+    fn command(command: &AsyncBash) -> Self {
+        let name = match command_summary(&command.command) {
+            name if name.is_empty() => "(empty command)".to_string(),
+            name => name,
         };
-        match self.status {
-            AsyncBashStatus::Running => Spinner::new()
-                .size(IconSize::Small)
-                .color(Tone::Info)
-                .into_any_element(),
-            AsyncBashStatus::TimedOut => icon(IconName::ClockAlert, Tone::Warning.into()),
-            AsyncBashStatus::Cancelled => icon(IconName::CircleOff, TextColor::Muted),
-            _ if self.failed() => icon(IconName::CircleAlert, Tone::Destructive.into()),
-            _ => icon(IconName::CircleCheck, Tone::Success.into()),
+        Self {
+            id: command.id.clone(),
+            name: name.into(),
+            title: command.command.trim().to_string().into(),
+            model: None,
+            state: WorkState::of_command(command),
+            since_ms: parse_ms(&command.started_at),
+            ended_at: command.finished_at.clone(),
+            viewed: false,
         }
     }
+
+    /// The time so far, or how it ended and when.
+    fn time(&self, style: RelativeStyle) -> Option<String> {
+        if self.state.live() {
+            return running_time(self.since_ms);
+        }
+        let ended = relative_time_label(self.ended_at.as_deref(), style, now_ms());
+        (!ended.is_empty()).then_some(ended)
+    }
+
+    fn tip(&self) -> String {
+        let model = self.model.as_ref().map(ToString::to_string);
+        let time = match (&self.state, self.time(RelativeStyle::Long)) {
+            (state, time) if state.live() => time,
+            (state, Some(time)) => Some(format!("{} {time}", state.label())),
+            (state, None) => Some(state.label().to_string()),
+        };
+        tip(&self.title, model, time)
+    }
+}
+
+/// The lead's sub-agents: live ones first, then the most recently finished.
+pub(crate) fn agent_entries(
+    agents: &[ConversationSummary],
+    viewed: &str,
+    state: &ComposerState,
+) -> Vec<WorkEntry> {
+    let mut entries: Vec<_> = agents
+        .iter()
+        .map(|agent| WorkEntry::agent(agent, viewed, state))
+        .collect();
+    entries.sort_by(|a, b| {
+        let live = b.state.live().cmp(&a.state.live());
+        live.then_with(|| match a.state.live() {
+            true => std::cmp::Ordering::Equal,
+            false => b.ended_at.cmp(&a.ended_at),
+        })
+    });
+    entries
 }
 
 /// Every running command plus the five most recently settled (the web's
 /// `islandCommands`).
-pub(crate) fn command_entries(commands: &[AsyncBash]) -> Vec<CommandEntry> {
+pub(crate) fn command_entries(commands: &[AsyncBash]) -> Vec<WorkEntry> {
     let mut running: Vec<_> = commands
         .iter()
         .filter(|c| c.status == AsyncBashStatus::Running)
@@ -221,12 +246,7 @@ pub(crate) fn command_entries(commands: &[AsyncBash]) -> Vec<CommandEntry> {
     running
         .into_iter()
         .chain(settled)
-        .map(|c| CommandEntry {
-            id: c.id.clone(),
-            command: c.command.clone().into(),
-            status: c.status,
-            exit_code: c.exit_code,
-        })
+        .map(WorkEntry::command)
         .collect()
 }
 
@@ -239,23 +259,31 @@ pub(crate) struct SuggestionEntry {
     pub detail: SharedString,
 }
 
-/// Rows to show and rows folded behind "Show N older": the visible prefix
-/// extends through the last pinned item, and a single overflow row is
-/// never folded alone.
+/// Rows to show and rows folded behind "N older": every row up to the last
+/// pinned one, and a few after it. A single row is never folded alone.
 fn fold<T>(items: &[T], pinned: impl Fn(&T) -> bool) -> (&[T], &[T]) {
     let last_pinned = items.iter().rposition(pinned).map_or(0, |i| i + 1);
-    let budget = VISIBLE_ROWS.max(last_pinned);
-    if items.len() <= budget + 1 {
+    let shown = last_pinned + SETTLED_ROWS;
+    if items.len() <= shown + 1 {
         (items, &[])
     } else {
-        items.split_at(budget)
+        items.split_at(shown)
     }
 }
 
-/// The header row's width at the last layout; a change re-renders the owner.
+type Place = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+/// What the header row keeps between renders.
 #[derive(Default)]
 pub(crate) struct HeaderLayout {
+    /// The row's width at the last layout; a change re-renders the owner.
     row: Cell<Option<Pixels>>,
+    /// The list on show, kept while the capsule closes.
+    section: Cell<Option<Section>>,
+    /// The bar and its two tabs, for the highlight that slides between them.
+    bar: Place,
+    tabs: [Place; 2],
+    slide: RefCell<Tween>,
 }
 
 pub(crate) struct HeaderModel {
@@ -264,8 +292,8 @@ pub(crate) struct HeaderModel {
     pub suggestions_enabled: bool,
     /// The agent is running: suggestions queue instead of sending.
     pub busy: bool,
-    pub agents: Vec<AgentEntry>,
-    pub commands: Vec<CommandEntry>,
+    pub agents: Vec<WorkEntry>,
+    pub commands: Vec<WorkEntry>,
     /// The lead conversation, when a sub-agent is on screen.
     pub lead: Option<String>,
     pub open: Option<Section>,
@@ -288,6 +316,7 @@ pub(crate) struct HeaderActions {
     pub open_agent: WithId,
     pub open_command: WithId,
     pub stop_command: WithId,
+    pub stop_agent: WithId,
     /// Send (or queue) a suggestion's prompt.
     pub send: WithId,
     /// Put a suggestion's prompt in the editor.
@@ -298,12 +327,11 @@ pub(crate) struct HeaderActions {
 }
 
 impl HeaderModel {
-    fn agents_running(&self) -> usize {
-        self.agents.iter().filter(|a| a.state.live()).count()
-    }
-
-    fn commands_running(&self) -> usize {
-        self.commands.iter().filter(|c| c.running()).count()
+    fn entries(&self, section: Section) -> &[WorkEntry] {
+        match section {
+            Section::Agents => &self.agents,
+            Section::Commands => &self.commands,
+        }
     }
 
     fn has_island(&self) -> bool {
@@ -311,15 +339,6 @@ impl HeaderModel {
             || !self.commands.is_empty()
             || self.lead.is_some()
             || self.latest.is_some()
-    }
-
-    /// The triggers drop their labels on a row narrower than 24rem (the
-    /// web's `@max-sm/conversation-activity`).
-    fn compact(&self, rem: Pixels) -> bool {
-        self.layout
-            .row
-            .get()
-            .is_some_and(|w| w < rems(COMPACT_BELOW).to_pixels(rem))
     }
 
     fn hint(&self) -> &'static str {
@@ -331,39 +350,10 @@ impl HeaderModel {
     }
 }
 
-/// `"2/3"` while some run, else the total.
-fn count(running: usize, total: usize) -> String {
-    if running > 0 {
-        format!("{running}/{total}")
-    } else {
-        total.to_string()
-    }
-}
-
-/// Records its parent's width; a change calls `relayout` after the frame.
-fn probe(layout: Rc<HeaderLayout>, relayout: Callback) -> impl IntoElement {
-    canvas(
-        move |bounds, window, cx| {
-            if layout.row.get() != Some(bounds.size.width) {
-                layout.row.set(Some(bounds.size.width));
-                let relayout = relayout.clone();
-                window.defer(cx, move |window, cx| relayout(window, cx));
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .inset_0()
-}
-
 // --- rendering --------------------------------------------------------------
 
-/// The header row above the composer card, as the web's composer header:
-/// the suggestion chips wrap on the left and the activity island sits at
-/// the top right, lifted 6 px (`-translate-y-1.5`) so it lines up with the
-/// first row of chips. The row is empty (zero height) when neither shows;
-/// the composer keeps its gap to the card either way, as the web's grid
-/// does.
+/// The header row above the composer card. It is empty (zero height) when
+/// neither part shows; the composer keeps its gap to the card either way.
 pub(crate) fn render_header(
     model: &HeaderModel,
     actions: &HeaderActions,
@@ -372,17 +362,24 @@ pub(crate) fn render_header(
 ) -> AnyElement {
     let suggestions = (model.suggestions_enabled && !model.suggestions.is_empty())
         .then(|| suggestion_chips(model, actions, cx));
-    let compact = model.compact(window.rem_size());
-    let island = render_island(model, actions, compact, cx);
+    let island = render_island(model, actions, window, cx);
     h_flex()
         .id("composer-header")
         .relative()
         .w_full()
         .min_w_0()
-        .items_start()
+        // Beside the last line of wrapped chips, next to the card.
+        .items_end()
         .justify_between()
         .gap_2()
-        .child(probe(model.layout.clone(), actions.relayout.clone()))
+        .child(width_probe({
+            let (layout, relayout) = (model.layout.clone(), actions.relayout.clone());
+            move |width, window, cx| {
+                if layout.row.replace(Some(width)) != Some(width) {
+                    relayout(window, cx);
+                }
+            }
+        }))
         .child(
             div()
                 .flex_1()
@@ -390,13 +387,7 @@ pub(crate) fn render_header(
                 .overflow_hidden()
                 .children(suggestions),
         )
-        .children(island.map(|island| {
-            div()
-                .flex_none()
-                .relative()
-                .top(rems(-ISLAND_LIFT))
-                .child(island)
-        }))
+        .children(island)
         .into_any_element()
 }
 
@@ -455,12 +446,12 @@ fn suggestion_chip(
                 SharedString::from(format!("{}. {}", s.label, model.hint())),
             )
             .style(ButtonStyle::Soft)
-            .size(ROW)
+            .size(CHIP)
             .muted()
             .on_click(move |_, window, cx| send(prompt.clone(), window, cx))
             .child(
                 Icon::new(s.icon)
-                    .size(IconSize::Medium)
+                    .size(IconSize::XSmall)
                     .color(c.text.accent),
             )
             .child(
@@ -469,512 +460,471 @@ fn suggestion_chip(
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
+                    .text_role(TextRole::Caption)
                     .child(s.label.clone()),
             ),
         )
         .into_any_element()
 }
 
-/// A titled list: header (title, live count) and scrolling rows.
-fn list_panel(
-    title: &'static str,
-    running: Option<usize>,
-    width: gpui::Rems,
-    rows: Vec<AnyElement>,
+// --- the lists ---------------------------------------------------------------
+
+fn older_toggle(folded: usize, shown: bool, actions: &HeaderActions) -> AnyElement {
+    let toggle = actions.toggle_folded.clone();
+    let label = if shown {
+        "Show less".to_string()
+    } else {
+        format!("{folded} older")
+    };
+    ButtonLike::new("activity-folded", label.clone())
+        .size(ROW)
+        .expanded(shown)
+        .full_width()
+        .muted()
+        .on_click(move |_, window, cx| toggle(window, cx))
+        .child(label)
+        .into_any_element()
+}
+
+/// Glyph, name, a sub-agent's model, and the time or how it ended. Stop takes
+/// the time's place while the pointer is on a running row.
+fn work_row(
+    section: Section,
+    ix: usize,
+    entry: &WorkEntry,
+    actions: &HeaderActions,
     cx: &App,
 ) -> AnyElement {
     let c = cx.theme().colors.clone();
-    v_flex()
-        .id(SharedString::from(format!("{title}-list")))
-        .role(Role::List)
-        .aria_label(title)
-        .w(nerve_ui::phone::panel_width(width))
-        .text_role(TextRole::Ui)
+    let (open, stop, kind) = match section {
+        Section::Agents => (&actions.open_agent, &actions.stop_agent, "agent"),
+        Section::Commands => (&actions.open_command, &actions.stop_command, "command"),
+    };
+    let (open, stop) = (open.clone(), stop.clone());
+    let dismiss = actions.dismiss.clone();
+    let (open_id, stop_id) = (entry.id.clone(), entry.id.clone());
+    let group: SharedString = format!("activity-{kind}-{ix}").into();
+    let live = entry.state.live();
+    let bright = live || entry.viewed || entry.state.failed();
+    let end = match &entry.state {
+        WorkState::Failed(why) => Label::new(why.clone()).color(Tone::Destructive),
+        WorkState::Stopped => Label::new("Stopped").color(TextColor::Muted),
+        _ => Label::new(entry.time(RelativeStyle::Compact).unwrap_or_default())
+            .color(TextColor::Muted),
+    }
+    .role(TextRole::Caption);
+    let tooltip = {
+        let entry = entry.clone();
+        move |_: &App| entry.tip()
+    };
+    h_flex()
+        .id(group.clone())
+        .group(group.clone())
+        .role(Role::ListItem)
+        .aria_label(SharedString::from(format!(
+            "Open {}: {}",
+            entry.name,
+            entry.state.label()
+        )))
+        .tooltip(Tooltip::live(tooltip))
+        .flex_none()
+        .w_full()
+        .h(ROW.height())
+        .px_2()
+        .gap_2()
+        .rounded(radius::MD)
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .when(entry.viewed, |el| el.bg(c.ghost.selected))
+        .cursor_pointer()
+        .tab_index(0)
+        .hover(|st| st.bg(c.ghost.hover))
+        .focus_visible(|st| st.border_color(c.border.focused))
+        .on_click(move |_, window, cx| {
+            dismiss(window, cx);
+            open(open_id.clone(), window, cx);
+        })
         .child(
             h_flex()
-                .h(rems(1.75))
-                .px_2p5()
-                .gap_2()
-                .border_b_1()
-                .border_color(c.border.variant)
-                .child(Label::new(title).weight(gpui::FontWeight::MEDIUM))
-                .when_some(running.filter(|r| *r > 0), |el, running| {
-                    el.child(
-                        h_flex()
-                            .gap_1()
-                            .child(Spinner::new().size(IconSize::XSmall).color(Tone::Info))
-                            .child(
-                                Label::new(format!("{running} running"))
-                                    .role(TextRole::Caption)
-                                    .color(Tone::Info),
-                            ),
-                    )
-                }),
+                .flex_none()
+                .w(rems(0.875))
+                .justify_center()
+                .child(entry.state.glyph(section)),
         )
         .child(
-            v_flex()
-                .id(SharedString::from(format!("{title}-rows")))
-                .max_h(rems(18.))
-                .overflow_y_scroll()
-                .p_1()
-                .gap_px()
-                .children(rows),
+            div().flex_1().min_w_0().child(
+                Label::new(entry.name.clone())
+                    .role(match section {
+                        Section::Agents => TextRole::Ui,
+                        Section::Commands => TextRole::Code,
+                    })
+                    .color(if bright {
+                        TextColor::Default
+                    } else {
+                        TextColor::Muted
+                    })
+                    .truncate(),
+            ),
+        )
+        .when_some(entry.model.clone(), |el, model| {
+            el.child(
+                div().flex_none().max_w(rems(9.)).child(
+                    Label::new(model)
+                        .role(TextRole::Caption)
+                        .color(TextColor::Muted)
+                        .truncate(),
+                ),
+            )
+        })
+        .child(
+            h_flex()
+                .flex_none()
+                .min_w(rems(2.25))
+                .justify_end()
+                .child(if live {
+                    ConfirmButton::new(
+                        format!("activity-{kind}-stop-{}", entry.id),
+                        IconName::Square,
+                        format!("Stop {}", entry.name),
+                        move |window, cx| stop(stop_id.clone(), window, cx),
+                    )
+                    .in_place_of(group, end)
+                    .into_any_element()
+                } else {
+                    end.into_any_element()
+                }),
         )
         .into_any_element()
 }
 
-fn folded_toggle(folded: usize, shown: bool, actions: &HeaderActions) -> AnyElement {
-    let toggle = actions.toggle_folded.clone();
-    ButtonLike::new(
-        "activity-folded",
-        SharedString::from(format!(
-            "{} {folded} older",
-            if shown { "Hide" } else { "Show" }
-        )),
-    )
-    .expanded(shown)
-    .full_width()
-    .muted()
-    .on_click(move |_, window, cx| toggle(window, cx))
-    .child(
-        div().w(rems(0.875)).flex_none().child(
-            Icon::new(if shown {
-                IconName::ChevronDown
-            } else {
-                IconName::ChevronRight
-            })
-            .size(IconSize::Small)
-            .color(TextColor::Muted),
-        ),
-    )
-    .child(format!(
-        "{} {folded} older",
-        if shown { "Hide" } else { "Show" }
-    ))
-    .into_any_element()
-}
-
-fn agent_rows(model: &HeaderModel, actions: &HeaderActions) -> Vec<AnyElement> {
-    let (rows, folded) = fold(&model.agents, |a| a.viewed || !a.state.settled());
-    let row = |ix: usize, agent: &AgentEntry| {
-        let open = actions.open_agent.clone();
-        let dismiss = actions.dismiss.clone();
-        let id = agent.id.clone();
-        let name = match &agent.profile {
-            Some(p) => format!("Open {} ({p}): {}", agent.name, agent.state.label()),
-            None => format!("Open {}: {}", agent.name, agent.state.label()),
-        };
-        div()
-            .id(("activity-agent-wrap", ix))
-            .w_full()
-            .tooltip(Tooltip::text(format!(
-                "{}\n{}",
-                agent.name,
-                agent.state.label()
-            )))
-            .child(
-                ButtonLike::new(("activity-agent", ix), SharedString::from(name))
-                    .role(Role::ListItem)
-                    .full_width()
-                    .selected(agent.viewed)
-                    .on_click(move |_, window, cx| {
-                        dismiss(window, cx);
-                        open(id.clone(), window, cx)
-                    })
-                    .child(
-                        h_flex()
-                            .flex_none()
-                            .w(rems(0.875))
-                            .justify_center()
-                            .child(agent.state.glyph()),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .child(agent.name.clone()),
-                    )
-                    .when_some(agent.profile.clone(), |el, p| {
-                        el.child(div().max_w(rems(6.)).overflow_hidden().child(Badge::new(p)))
-                    }),
-            )
-            .into_any_element()
-    };
-    let mut out: Vec<_> = rows.iter().enumerate().map(|(ix, a)| row(ix, a)).collect();
-    if !folded.is_empty() {
-        out.push(folded_toggle(folded.len(), model.show_folded, actions));
-        if model.show_folded {
-            out.extend(
-                folded
-                    .iter()
-                    .enumerate()
-                    .map(|(ix, a)| row(rows.len() + ix, a)),
-            );
-        }
-    }
-    out
-}
-
-fn command_rows(model: &HeaderModel, actions: &HeaderActions, cx: &App) -> Vec<AnyElement> {
-    let c = cx.theme().colors.clone();
-    let (rows, folded) = fold(&model.commands, CommandEntry::running);
-    let row = |ix: usize, command: &CommandEntry| {
-        let stop = actions.stop_command.clone();
-        let open = actions.open_command.clone();
-        let dismiss = actions.dismiss.clone();
-        let id = command.id.clone();
-        let open_id = command.id.clone();
-        let label = command.label();
-        h_flex()
-            .id(("activity-command", ix))
-            .role(Role::ListItem)
-            .aria_label(SharedString::from(format!(
-                "Open command tab: {} ({label})",
-                command.first_line()
-            )))
-            .tooltip(Tooltip::text(command.command.clone()))
-            .w_full()
-            .h(ROW.height())
-            .px_2()
-            .gap_2()
-            .rounded(nerve_ui::style::radius::MD)
-            .cursor_pointer()
-            .hover(|st| st.bg(c.ghost.hover))
-            .on_click(move |_, window, cx| {
-                dismiss(window, cx);
-                open(open_id.clone(), window, cx);
-            })
-            .child(
-                h_flex()
-                    .flex_none()
-                    .w(rems(0.875))
-                    .justify_center()
-                    .child(command.glyph()),
-            )
-            .child(
-                div().flex_1().min_w_0().child(
-                    Label::new(command.first_line())
-                        .role(TextRole::Code)
-                        .truncate(),
-                ),
-            )
-            .when(!command.running(), |el| {
-                el.child(Label::new(label.clone()).role(TextRole::Caption).color(
-                    if command.failed() {
-                        TextColor::Status(Tone::Destructive)
-                    } else {
-                        TextColor::Muted
-                    },
-                ))
-            })
-            .when(command.running(), |el| {
-                el.child(
-                    IconButton::new(
-                        ("activity-command-stop", ix),
-                        IconName::Square,
-                        "Stop command",
-                    )
-                    .size(ControlSize::Compact)
-                    .on_click(move |_, window, cx| {
-                        cx.stop_propagation();
-                        stop(id.clone(), window, cx);
-                    }),
-                )
-            })
-            .into_any_element()
-    };
-    let mut out: Vec<_> = rows.iter().enumerate().map(|(ix, c)| row(ix, c)).collect();
-    if !folded.is_empty() {
-        out.push(folded_toggle(folded.len(), model.show_folded, actions));
-        if model.show_folded {
-            out.extend(
-                folded
-                    .iter()
-                    .enumerate()
-                    .map(|(ix, c)| row(rows.len() + ix, c)),
-            );
-        }
-    }
-    out
-}
-
-fn section_list(
+/// One section's rows, scrolling, and their height.
+fn work_list(
     section: Section,
     model: &HeaderModel,
     actions: &HeaderActions,
     cx: &App,
-) -> AnyElement {
-    match section {
-        Section::Agents => list_panel(
-            "Agents",
-            Some(model.agents_running()),
-            rems(22.),
-            agent_rows(model, actions),
-            cx,
-        ),
-        Section::Commands => list_panel(
-            "Commands",
-            Some(model.commands_running()),
-            rems(26.),
-            command_rows(model, actions, cx),
-            cx,
-        ),
+) -> (gpui::Rems, AnyElement) {
+    let entries = model.entries(section);
+    let (shown, folded) = fold(entries, |entry| entry.viewed || entry.state.live());
+    let visible = if model.show_folded { entries } else { shown };
+    let mut rows: Vec<_> = visible
+        .iter()
+        .enumerate()
+        .map(|(ix, entry)| work_row(section, ix, entry, actions, cx))
+        .collect();
+    if !folded.is_empty() {
+        rows.push(older_toggle(folded.len(), model.show_folded, actions));
     }
+    // The rows and the list's padding.
+    let height = (rows.len() as f32 * ROW.height().0 + 0.5).min(LIST_HEIGHT);
+    let name = match section {
+        Section::Agents => "Agents",
+        Section::Commands => "Commands",
+    };
+    let list = v_flex()
+        .id(SharedString::from(format!("{name}-rows")))
+        .role(Role::List)
+        .aria_label(name)
+        .size_full()
+        .overflow_y_scroll()
+        .p_1()
+        .children(rows)
+        .into_any_element();
+    (rems(height), list)
 }
 
-/// What an activity trigger shows: a spinner while some run, the section
-/// icon with an attention dot, the label (not when compact) and the count.
-struct TriggerContent {
-    icon: IconName,
-    label: &'static str,
-    running: usize,
-    total: usize,
-    attention: Option<Tone>,
-}
+// --- the capsule -------------------------------------------------------------
 
-fn activity_triggers(model: &HeaderModel) -> Vec<(Section, TriggerContent)> {
-    let mut out = Vec::new();
-    if !model.agents.is_empty() {
-        let attention = if model.agents.iter().any(|a| a.state == AgentState::NeedsYou) {
-            Some(Tone::Warning)
-        } else if model.agents.iter().any(|a| a.state == AgentState::Failed) {
-            Some(Tone::Destructive)
-        } else {
-            None
-        };
-        out.push((
-            Section::Agents,
-            TriggerContent {
-                icon: IconName::Users,
-                label: "Agents",
-                running: model.agents_running(),
-                total: model.agents.len(),
-                attention,
-            },
-        ));
-    }
-    if !model.commands.is_empty() {
-        out.push((
-            Section::Commands,
-            TriggerContent {
-                icon: IconName::Terminal,
-                label: "Commands",
-                running: model.commands_running(),
-                total: model.commands.len(),
-                attention: model
-                    .commands
-                    .iter()
-                    .any(CommandEntry::failed)
-                    .then_some(Tone::Destructive),
-            },
-        ));
-    }
-    out
-}
-
-/// As the web's trigger: a spinner while some run, the section icon, the
-/// label (not when compact) and the count, all in the text colour.
-fn trigger_children(content: &TriggerContent, compact: bool, cx: &App) -> Vec<AnyElement> {
-    let c = cx.theme().colors.clone();
-    let mut out = Vec::new();
-    if content.running > 0 {
-        out.push(
-            Spinner::new()
-                .size(IconSize::Medium)
-                .color(TextColor::Default)
-                .into_any_element(),
-        );
-    }
-    out.push(
-        div()
-            .relative()
-            .flex_none()
-            .child(
-                Icon::new(content.icon)
-                    .size(IconSize::Medium)
-                    .color(TextColor::Default),
-            )
-            .when_some(content.attention, |el, tone| {
-                el.child(
-                    div()
-                        .absolute()
-                        .top(rems(-0.125))
-                        .right(rems(-0.1875))
-                        .size(rems(0.4375))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(c.surface.elevated)
-                        .bg(cx.theme().status(tone).fg),
-                )
-            })
-            .into_any_element(),
-    );
-    if !compact {
-        out.push(div().child(content.label).into_any_element());
-    }
-    out.push(
-        div()
-            .flex_none()
-            .child(count(content.running, content.total))
-            .into_any_element(),
-    );
-    out
-}
-
-fn trigger_name(content: &TriggerContent) -> SharedString {
-    format!(
-        "{}: {} running, {} retained",
-        content.label, content.running, content.total
-    )
-    .into()
-}
-
-// --- the island -------------------------------------------------------------
-
-/// The island's frame, as the web's dock: a popover-coloured capsule with
-/// a border and a small shadow, one control high plus its border.
+/// The closed capsule's look, for a strip that has only some of its segments
+/// (the transcript fixture).
 pub(crate) fn capsule_frame(cx: &App) -> gpui::Stateful<gpui::Div> {
-    let c = &cx.theme().colors;
     h_flex()
         .id("activity-island")
         .role(Role::Group)
         .aria_label("Conversation activity and navigation")
         .flex_none()
-        .rounded_md()
-        .border_1()
-        .border_color(c.border.default)
-        .bg(c.surface.elevated)
-        .shadow_sm()
+        .h(CHIP.height())
+        .rounded(radius::MD)
+        .bg(cx.theme().colors.element.background)
         .overflow_hidden()
 }
 
-/// A square segment with one icon in the text colour (Back to lead, Jump to
-/// latest): the web's ghost `size="icon"` button.
+/// One part of the bar, as high as it.
+fn segment(
+    id: &'static str,
+    name: impl Into<SharedString>,
+    cx: &App,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    let c = cx.theme().colors.clone();
+    h_flex()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(name.into())
+        .relative()
+        .h_full()
+        .justify_center()
+        .rounded(radius::MD)
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .cursor_pointer()
+        .tab_index(0)
+        .focus_visible(move |st| st.border_color(c.border.focused))
+        .on_click(move |_, window, cx| on_click(window, cx))
+}
+
+/// A square segment with one icon (Back to lead, Jump to latest).
 fn icon_segment(
     id: &'static str,
     icon: IconName,
     name: &'static str,
+    cx: &App,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    div()
-        .id(SharedString::from(format!("{id}-tip")))
-        .flex_none()
+) -> AnyElement {
+    let hover = cx.theme().colors.ghost.hover;
+    segment(id, name, cx, on_click)
+        .w(CHIP.height())
+        .hover(move |st| st.bg(hover))
         .tooltip(Tooltip::text(name))
         .child(
-            ButtonLike::new(id, name)
-                .size(ROW)
-                .square()
-                .on_click(move |_, window, cx| on_click(window, cx))
-                .child(
-                    Icon::new(icon)
-                        .size(IconSize::Large)
-                        .color(TextColor::Default),
-                ),
+            Icon::new(icon)
+                .size(IconSize::Small)
+                .color(TextColor::Default),
         )
+        .into_any_element()
 }
 
-/// The capsule: Back to lead, Agents, Commands and Jump to latest. Back
-/// and Jump to latest slide in and out from their edge; Agents and
-/// Commands open their lists. As on the web, only Back carries a visible
-/// divider (the triggers' own transparent border hides the others).
+/// Records where its parent is.
+fn place(slot: Place) -> impl IntoElement {
+    canvas(move |bounds, _, _| slot.set(Some(bounds)), |_, _, _, _| {})
+        .absolute()
+        .inset_0()
+}
+
+/// A section's count, and while the list is open its label too: then it is
+/// one of the list's tabs.
+fn tab(section: Section, model: &HeaderModel, actions: &HeaderActions, cx: &App) -> AnyElement {
+    let c = cx.theme().colors.clone();
+    let entries = model.entries(section);
+    let running = entries.iter().filter(|e| e.state.live()).count();
+    let failed = entries.iter().any(|e| e.state.failed());
+    let open = model.open.is_some();
+    let selected = model.open == Some(section);
+    let (id, label, icon) = match section {
+        Section::Agents => ("activity-agents", "Agents", IconName::Bot),
+        Section::Commands => ("activity-commands", "Commands", IconName::Terminal),
+    };
+    let name = format!("{label}: {running} running, {} retained", entries.len());
+    let toggle = actions.toggle.clone();
+    let count = if running > 0 { running } else { entries.len() };
+    segment(id, name, cx, move |window, cx| toggle(section, window, cx))
+        .aria_expanded(selected)
+        .flex_auto()
+        .px_1p5()
+        .gap_1()
+        .text_role(TextRole::Caption)
+        .text_color(if open && !selected {
+            c.text.muted
+        } else {
+            c.text.default
+        })
+        .hover(move |st| {
+            let st = st.text_color(c.text.default);
+            if open { st } else { st.bg(c.ghost.hover) }
+        })
+        .child(place(
+            model.layout.tabs[(section == Section::Commands) as usize].clone(),
+        ))
+        .child(if running > 0 {
+            live_glyph(section, rems(0.375), IconSize::XSmall)
+        } else {
+            Icon::new(icon)
+                .size(IconSize::XSmall)
+                .color(TextColor::Muted)
+                .into_any_element()
+        })
+        .when(open, |el| el.child(label))
+        .child(
+            Label::new(count.to_string())
+                .role(TextRole::Caption)
+                .color(TextColor::Muted),
+        )
+        .when(failed, |el| el.child(StatusDot::new(Tone::Destructive)))
+        .into_any_element()
+}
+
+/// The selected tab's fill, sliding from one tab to the other.
+fn highlight(
+    model: &HeaderModel,
+    section: Section,
+    window: &mut Window,
+    cx: &App,
+) -> Option<AnyElement> {
+    let layout = &model.layout;
+    let target = (section == Section::Commands) as usize;
+    let mut slide = layout.slide.borrow_mut();
+    if model.open.is_none() {
+        *slide = Tween::at(target as f32);
+        return None;
+    }
+    let now = cx.background_executor().now();
+    let frame = slide.frame(
+        now,
+        target as f32,
+        BAR_GROW,
+        EMPHASIZED_OUT,
+        cx.reduce_motion(),
+    );
+    if frame.animating {
+        window.request_animation_frame();
+    }
+    let bar = layout.bar.get()?;
+    let to = layout.tabs[target].get()?;
+    // With one section there is nowhere to slide from.
+    let (from, share) = match model.agents.is_empty() || model.commands.is_empty() {
+        true => (to, 1.),
+        false => (
+            layout.tabs[1 - target].get().unwrap_or(to),
+            1. - (frame.value - target as f32).abs(),
+        ),
+    };
+    let left = from.left() + (to.left() - from.left()) * share - bar.left();
+    let width = from.size.width + (to.size.width - from.size.width) * share;
+    let inset = px(2.);
+    Some(
+        div()
+            .absolute()
+            .top(inset)
+            .bottom(inset)
+            .left(left + inset)
+            .w(width - inset * 2.)
+            .rounded(radius::MD)
+            .bg(cx.theme().colors.ghost.selected)
+            .into_any_element(),
+    )
+}
+
+/// The capsule: Back to lead, the two counts and Jump to latest. Back and
+/// Jump to latest slide in and out from their edge.
 fn render_island(
     model: &HeaderModel,
     actions: &HeaderActions,
-    compact: bool,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> Option<AnyElement> {
-    model.has_island().then(|| {
-        let c = cx.theme().colors.clone();
-        let mut row = capsule_frame(cx);
-        if let Some(lead) = model.lead.clone() {
-            let open = actions.open_agent.clone();
-            row = row.child(EdgeSlide {
-                id: "activity-back-edge".into(),
-                present: true,
-                width: rems(ROW.height().0) + rems(1. / 16.),
-                on_exited: None,
-                child: h_flex()
-                    .flex_none()
-                    .border_r_1()
-                    .border_color(c.border.default)
-                    .child(icon_segment(
-                        "activity-back",
-                        IconName::ArrowLeft,
-                        "Back to lead",
-                        move |window, cx| open(lead.clone(), window, cx),
-                    ))
-                    .into_any_element(),
-            });
+    if !model.has_island() {
+        return None;
+    }
+    let divider = cx.theme().colors.border.default;
+    // The list that opened last stays while the capsule closes.
+    let layout = &model.layout;
+    if model.open.is_some() {
+        layout.section.set(model.open);
+    }
+    let section = layout
+        .section
+        .get()
+        .filter(|section| !model.entries(*section).is_empty());
+    let mut bar = h_flex()
+        .relative()
+        .size_full()
+        .child(place(layout.bar.clone()));
+    if let Some(section) = section {
+        bar = bar.children(highlight(model, section, window, cx));
+    }
+    if let Some(lead) = model.lead.clone() {
+        let open = actions.open_agent.clone();
+        bar = bar.child(EdgeSlide {
+            id: "activity-back-edge".into(),
+            present: true,
+            width: CHIP.height() + rems(1. / 16.),
+            on_exited: None,
+            child: h_flex()
+                .flex_none()
+                .h_full()
+                .border_r_1()
+                .border_color(divider)
+                .child(icon_segment(
+                    "activity-back",
+                    IconName::ArrowLeft,
+                    "Back to lead",
+                    cx,
+                    move |window, cx| open(lead.clone(), window, cx),
+                ))
+                .into_any_element(),
+        });
+    }
+    for section in [Section::Agents, Section::Commands] {
+        if !model.entries(section).is_empty() {
+            bar = bar.child(tab(section, model, actions, cx));
         }
-        for (section, content) in activity_triggers(model) {
-            let open = model.open == Some(section);
-            let toggle = actions.toggle.clone();
-            let dismiss = actions.dismiss.clone();
-            let trigger = ButtonLike::new(
-                match section {
-                    Section::Agents => "activity-agents",
-                    Section::Commands => "activity-commands",
-                },
-                trigger_name(&content),
-            )
-            .size(ROW)
-            .expanded(open)
-            .selected(open)
-            .children(trigger_children(&content, compact, cx))
-            .on_click(move |_, window, cx| toggle(section, window, cx));
-            row = row.child(
-                Popover::new(
-                    match section {
-                        Section::Agents => "activity-agents-popover",
-                        Section::Commands => "activity-commands-popover",
-                    },
-                    trigger,
-                )
-                .placement(PopoverPlacement::AboveEnd)
-                .list_navigation()
-                .when(open, |p| {
-                    p.content(section_list(section, model, actions, cx))
-                })
-                .on_dismiss(move |w, cx| dismiss(w, cx)),
-            );
-        }
-        if let Some((latest, shown)) = &model.latest {
-            row = row.child(latest_capsule_segment(
-                latest,
-                *shown,
-                actions.latest_exited.clone(),
-            ));
-        }
-        row.into_any_element()
-    })
+    }
+    if let Some((latest, shown)) = &model.latest {
+        let alone = model.agents.is_empty() && model.commands.is_empty();
+        bar = bar.child(latest_capsule_segment(
+            latest,
+            *shown,
+            !alone,
+            actions.latest_exited.clone(),
+            cx,
+        ));
+    }
+    let dismiss = actions.dismiss.clone();
+    let row = layout.row.get();
+    let width = row.map_or(LIST_WIDTH, |row| (row / window.rem_size()).min(LIST_WIDTH));
+    let mut capsule = ExpandingBar::new("activity-capsule")
+        .open(model.open.is_some())
+        .width(rems(width))
+        .on_dismiss(move |window, cx| dismiss(window, cx))
+        .child(bar);
+    if let Some(section) = section {
+        let (height, list) = work_list(section, model, actions, cx);
+        capsule = capsule.content(height, move |_, _| list);
+    }
+    Some(
+        div()
+            .id("activity-island")
+            .role(Role::Group)
+            .aria_label("Conversation activity and navigation")
+            .flex_none()
+            .child(capsule)
+            .into_any_element(),
+    )
 }
 
 /// The capsule's "Jump to latest" segment, sliding in from the end.
 pub(crate) fn latest_capsule_segment(
     latest: &Entity<LatestLink>,
     shown: bool,
+    divider: bool,
     on_exited: Callback,
+    cx: &App,
 ) -> AnyElement {
     let latest = latest.downgrade();
     EdgeSlide {
         id: "jump-to-latest-edge".into(),
         present: shown,
-        width: rems(ROW.height().0),
+        width: CHIP.height() + rems(1. / 16.),
         on_exited: Some(on_exited),
-        child: icon_segment(
-            "jump-to-latest",
-            IconName::ArrowDown,
-            "Jump to latest",
-            move |_, cx| {
-                if let Some(latest) = latest.upgrade() {
-                    latest.update(cx, |latest, cx| latest.jump(cx));
-                }
-            },
-        )
-        .into_any_element(),
+        child: h_flex()
+            .flex_none()
+            .h_full()
+            .when(divider, |el| {
+                el.border_l_1()
+                    .border_color(cx.theme().colors.border.default)
+            })
+            .child(icon_segment(
+                "jump-to-latest",
+                IconName::ArrowDown,
+                "Jump to latest",
+                cx,
+                move |_, cx| {
+                    if let Some(latest) = latest.upgrade() {
+                        latest.update(cx, |latest, cx| latest.jump(cx));
+                    }
+                },
+            ))
+            .into_any_element(),
     }
     .into_any_element()
 }
@@ -1017,6 +967,7 @@ impl RenderOnce for EdgeSlide {
         h_flex()
             .id(self.id)
             .flex_none()
+            .h_full()
             .w(rems(self.width.0 * frame.value))
             .overflow_hidden()
             .opacity((frame.value * 20.).min(1.))

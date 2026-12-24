@@ -584,6 +584,12 @@ impl IconButton {
         self
     }
 
+    /// See [`ButtonLike::track_focus`].
+    pub fn track_focus(mut self, handle: &FocusHandle) -> Self {
+        self.base = self.base.track_focus(handle);
+        self
+    }
+
     /// See [`ButtonLike::visible_on_hover`].
     pub fn visible_on_hover(mut self, group: impl Into<SharedString>) -> Self {
         self.base = self.base.visible_on_hover(group);

@@ -22,7 +22,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable,
     InteractiveElement, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render,
-    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div,
+    StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, div,
     prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::prelude::*;
@@ -30,8 +30,8 @@ use nerve_ui::style::CONTENT_INSET;
 
 pub(crate) use self::chips::{island_frame, latest_segment, stop_button};
 pub(crate) use self::island::{
-    AgentEntry, AgentState, CommandEntry, HeaderActions, HeaderLayout, HeaderModel, Section,
-    SuggestionEntry, render_header,
+    HeaderActions, HeaderLayout, HeaderModel, Section, SuggestionEntry, WorkEntry, WorkState,
+    render_header,
 };
 use self::pickers::Pickers;
 use crate::agent_view::ComposerControls;
@@ -119,6 +119,8 @@ pub struct Composer {
     /// Older settled rows of the open island list are unfolded.
     show_folded: bool,
     header_layout: std::rc::Rc<HeaderLayout>,
+    /// Runs while the open list has running times to count.
+    activity_tick: Option<Task<()>>,
     /// A sent message being edited (`edit.rs`); its text replaces the draft.
     edit: Option<EditTarget>,
     /// The session-details button just copied (shows a check for 1.2 s).
@@ -261,6 +263,7 @@ impl Composer {
             stop_mounted: false,
             show_folded: false,
             header_layout: Default::default(),
+            activity_tick: None,
             edit: None,
             session_copied: false,
             session_copied_generation: 0,

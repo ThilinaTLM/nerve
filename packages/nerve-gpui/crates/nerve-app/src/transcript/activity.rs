@@ -11,6 +11,8 @@
 //! from its own timer. [`ActivityTracker::next_wake`] says when the kind can
 //! next change.
 
+use crate::background_work::AgentModel;
+
 /// Wait before any label appears, so fast replies never flash the slot.
 pub const SHOW_DELAY_MS: i64 = 300;
 /// Once an active label is shown, keep it at least this long.
@@ -63,9 +65,13 @@ pub struct PendingWork {
     pub kind: PendingKind,
     pub id: String,
     pub label: String,
+    /// The whole command, or the sub-agent's name.
+    pub title: String,
+    pub model: Option<AgentModel>,
+    pub since_ms: Option<i64>,
 }
 
-/// An elapsed timer: `m:ss` since `since_ms`, shown from `after_ms` on.
+/// An elapsed timer: `m:ss` (`h:mm:ss` from an hour) since `since_ms`, shown from `after_ms` on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ElapsedClock {
     pub since_ms: i64,
@@ -84,7 +90,12 @@ pub struct RetryClock {
 /// `m:ss` (`formatElapsedClock`).
 pub fn format_elapsed_clock(ms: i64) -> String {
     let total = (ms.max(0)) / 1000;
-    format!("{}:{:02}", total / 60, total % 60)
+    let (hours, minutes, seconds) = (total / 3600, total / 60 % 60, total % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
+    }
 }
 
 /// What the activity row shows (`RunActivityView`).
