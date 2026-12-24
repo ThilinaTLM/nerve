@@ -31,18 +31,6 @@ impl CurrentProviders for Nothing {
     }
 }
 
-struct Codec;
-
-impl crate::images::ImageCodec for Codec {
-    fn prepare<'a>(
-        &'a self,
-        _: &'a [u8],
-        _: &'a crate::images::ImagePolicy,
-    ) -> crate::images::CodecFuture<'a> {
-        unreachable!("no image reaches the codec")
-    }
-}
-
 #[tokio::test]
 async fn a_text_call_streams_and_an_unknown_model_is_denied() {
     let (_bundle, config) = crate::test_support::real_sidecar();
@@ -54,7 +42,7 @@ async fn a_text_call_streams_and_an_unknown_model_is_denied() {
         Arc::new(Nothing),
     );
     models.load_catalog().await.unwrap();
-    let images = Arc::new(ImagePreparer::new(Arc::new(Codec)));
+    let images = Arc::new(ImagePreparer::default());
     let hosts = ModelHosts::new(models, Arc::new(Nothing), images);
     let seen = Mutex::new(String::new());
     let on_delta = |_: &'static str, delta: &str| seen.lock().unwrap().push_str(delta);

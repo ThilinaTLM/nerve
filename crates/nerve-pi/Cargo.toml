@@ -10,6 +10,7 @@ description = "Models and accounts: the pi-ai sidecar, credentials and accounts"
 [dependencies]
 aws-lc-rs = { workspace = true }
 nerve-compat = { path = "../nerve-compat" }
+nerve-media = { path = "../nerve-media" }
 nerve-net = { path = "../nerve-net" }
 nerve-storage = { path = "../nerve-storage" }
 regex = { workspace = true }
@@ -26,6 +27,7 @@ url = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+image = { workspace = true, features = ["png"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 

@@ -9,6 +9,7 @@ default-members = [
   "crates/nerve-git",
   "crates/nerve-media",
   "crates/nerve-net",
+  "crates/nerve-pi",
   "crates/nerve-process",
   "crates/nerve-sandbox",
   "crates/nerve-server",

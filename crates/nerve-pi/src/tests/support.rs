@@ -102,3 +102,32 @@ pub(crate) async fn token_server() -> (String, Arc<AtomicUsize>) {
     .await;
     (url, requests)
 }
+
+/// 1x1 GIF89a.
+pub(crate) const TINY_GIF: &[u8] = b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xff\xff\xff!\xf9\x04\x01\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x01D\0;";
+
+/// An 8-bit RGB PNG; `noisy` makes it incompressible.
+pub(crate) fn png(width: u32, height: u32, noisy: bool) -> Vec<u8> {
+    let mut state = 12345_u32;
+    let image = image::RgbImage::from_fn(width, height, |_, _| {
+        image::Rgb(std::array::from_fn(|_| {
+            if !noisy {
+                return 0x60;
+            }
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 24) as u8
+        }))
+    });
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .expect("a png");
+    bytes.into_inner()
+}
+
+/// Width and height from a PNG header.
+pub(crate) fn png_size(data: &[u8]) -> (u32, u32) {
+    assert!(data.starts_with(b"\x89PNG"), "not a png");
+    let at = |from: usize| u32::from_be_bytes(data[from..from + 4].try_into().expect("size"));
+    (at(16), at(20))
+}

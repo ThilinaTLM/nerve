@@ -1,120 +1,111 @@
+//! Port of `harness/test/models/image-normalization.test.ts`.
+
 use super::*;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-/// Answers from the first byte: `c` changes, `j` is a jpeg, `x` fails, else png as is.
-#[derive(Default)]
-struct Codec {
-    calls: AtomicUsize,
-}
-
-impl ImageCodec for Codec {
-    fn prepare<'a>(&'a self, bytes: &'a [u8], _: &'a ImagePolicy) -> CodecFuture<'a> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        let answer = |mime: &str, changed| {
-            Ok(PreparedImage {
-                data: b"small".to_vec(),
-                mime_type: mime.to_owned(),
-                changed,
-            })
-        };
-        let result = match bytes.first() {
-            Some(b'c') => answer("image/jpeg", true),
-            Some(b'j') => answer("image/jpeg", false),
-            Some(b'x') => Err("e".repeat(300)),
-            _ => answer("image/png", false),
-        };
-        Box::pin(async { result })
-    }
-}
-
-fn preparer() -> (Arc<Codec>, ImagePreparer) {
-    let codec = Arc::new(Codec::default());
-    (codec.clone(), ImagePreparer::new(codec))
-}
+use crate::test_support::{TINY_GIF, png, png_size};
 
 fn image(bytes: &[u8], mime_type: &str) -> Value {
-    json!({ "type": "image", "data": base64::encode(bytes), "mimeType": mime_type, "extra": 1 })
+    json!({ "type": "image", "data": base64::encode(bytes), "mimeType": mime_type })
 }
 
 fn user(content: Vec<Value>) -> Value {
     json!({ "role": "user", "content": content, "timestamp": 1 })
 }
 
-#[tokio::test]
-async fn only_user_and_tool_result_images_are_prepared_and_results_are_cached() {
-    let (codec, preparer) = preparer();
-    let messages = vec![
-        json!({ "role": "user", "content": "text" }),
-        json!({ "role": "assistant", "content": [image(b"c", "image/png")] }),
-        user(vec![image(b"c", "image/png"), image(b"ok", "image/png")]),
-        json!({ "role": "toolResult", "content": [image(b"j", "image/jpg"), image(b"j", "text/x")] }),
-    ];
-    let out = preparer
-        .prepare(messages.clone(), "anthropic-messages", "claude")
-        .await;
-    assert_eq!(out[..2], messages[..2]);
-    assert_eq!(
-        out[2]["content"][0],
-        json!({ "type": "image", "data": base64::encode(b"small"), "mimeType": "image/jpeg" })
-    );
-    assert_eq!(out[2]["content"][1], messages[2]["content"][1]);
-    assert_eq!(out[3]["content"][0], messages[3]["content"][0]);
-    // The cache key is the data: the second jpeg reuses the first one's outcome.
-    assert_eq!(out[3]["content"][1]["mimeType"], "text/x");
-    assert_eq!(codec.calls.load(Ordering::SeqCst), 3);
-    preparer
-        .prepare(messages, "anthropic-messages", "claude")
-        .await;
-    assert_eq!(codec.calls.load(Ordering::SeqCst), 3);
+fn output(block: &Value) -> Vec<u8> {
+    base64::decode(block["data"].as_str().unwrap())
+}
+
+const ANTHROPIC: (&str, &str) = ("anthropic-messages", "claude-sonnet");
+
+async fn prepare_for(model: (&str, &str), messages: &[Value]) -> Vec<Value> {
+    ImagePreparer::default()
+        .prepare(messages.to_vec(), model.0, model.1)
+        .await
 }
 
 #[tokio::test]
-async fn a_wrong_declared_type_is_relabelled_and_other_members_stay() {
-    let (_, preparer) = preparer();
-    let out = preparer
-        .prepare(
-            vec![user(vec![image(b"j", "image/png")])],
-            "openai-responses",
-            "gpt",
-        )
-        .await;
+async fn fits_a_tall_png_to_2000px_with_over_20_images() {
+    let tall = image(&png(1280, 2600, false), "image/png");
+    let small = image(&png(12, 8, false), "image/png");
+    let messages = [
+        json!({ "role": "toolResult", "toolCallId": "read", "toolName": "read",
+            "content": [{ "type": "text", "text": "Read image" }, tall], "isError": false,
+            "timestamp": 1 }),
+        user(vec![small; 20]),
+    ];
+    let out = prepare_for(ANTHROPIC, &messages).await;
+    assert_eq!(out[1], messages[1]);
+    let block = &out[0]["content"][1];
+    assert_eq!(block["mimeType"], "image/png");
+    assert_eq!(png_size(&output(block)), (985, 2000));
+}
+
+#[tokio::test]
+async fn relabels_an_image_whose_declared_type_does_not_match_its_bytes() {
+    let mut block = image(&png(12, 8, false), "image/jpeg");
+    block["extra"] = 1.into();
+    let out = prepare_for(ANTHROPIC, &[user(vec![block.clone()])]).await;
+    block["mimeType"] = "image/png".into();
+    assert_eq!(out[0]["content"][0], block);
+}
+
+#[tokio::test]
+async fn leaves_compliant_images_and_other_messages_unchanged() {
+    let messages = [
+        user(vec![image(&png(2600, 1800, false), "image/png")]),
+        json!({ "role": "user", "content": "text" }),
+        // Only user and tool result images are prepared.
+        json!({ "role": "assistant", "content": [image(b"not an image", "image/png")] }),
+    ];
+    assert_eq!(prepare_for(ANTHROPIC, &messages).await, messages);
+}
+
+#[tokio::test]
+async fn re_encodes_images_over_the_byte_limit_as_jpeg() {
+    let noisy = image(&png(1200, 1200, true), "image/png");
+    assert!(noisy["data"].as_str().unwrap().len() > 4_000_000);
+    let model = ("openai-completions", "some-model");
+    let out = prepare_for(model, &[user(vec![noisy])]).await;
     let block = &out[0]["content"][0];
     assert_eq!(block["mimeType"], "image/jpeg");
-    assert_eq!(block["extra"], 1);
+    assert!(block["data"].as_str().unwrap().len() <= 4_000_000);
 }
 
 #[tokio::test]
-async fn a_failed_image_becomes_the_placeholder() {
-    let (_, preparer) = preparer();
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    png.extend([0, 0, 0, 13]);
-    png.extend(b"IHDR");
-    png.extend(640u32.to_be_bytes());
-    png.extend(480u32.to_be_bytes());
-    let mut broken = png.clone();
-    broken[0] = b'x';
-    let out = preparer
-        .prepare(
-            vec![user(vec![image(&broken, &"m".repeat(120))])],
-            "mystery",
-            "model",
-        )
-        .await;
+async fn replaces_an_undecodable_image_with_a_text_placeholder() {
+    let broken = image(b"not an image at all", "image/png");
+    let out = prepare_for(ANTHROPIC, &[user(vec![broken])]).await;
+    let block = out[0]["content"][0].as_object().unwrap();
+    assert_eq!(block.keys().collect::<Vec<_>>(), ["type", "text"]);
+    let text = block["text"].as_str().unwrap();
+    let start = "[Image omitted: could not be prepared for this model (image/png): ";
+    assert!(text.starts_with(start) && text.ends_with(']'), "{text}");
     assert_eq!(
-        out[0]["content"][0],
-        json!({
-            "type": "text",
-            "text": format!(
-                "[Image omitted: could not be prepared for this model ({}): {}]",
-                "m".repeat(100),
-                "e".repeat(200)
-            ),
-        })
-    );
-    assert_eq!(
-        omitted_text(&base64::encode(&png), "image/png", "bad"),
+        omitted_text(&base64::encode(&png(640, 480, false)), "image/png", "bad"),
         "[Image omitted: could not be prepared for this model (640x480 image/png): bad]"
     );
+}
+
+#[tokio::test]
+async fn converts_a_gif_for_google_and_keeps_it_for_anthropic() {
+    let messages = [user(vec![image(TINY_GIF, "image/gif")])];
+    let out = prepare_for(("google-generative-ai", "gemini"), &messages).await;
+    let block = &out[0]["content"][0];
+    assert_eq!(block["mimeType"], "image/png");
+    assert_eq!(png_size(&output(block)), (1, 1));
+    assert_eq!(prepare_for(ANTHROPIC, &messages).await, messages);
+}
+
+#[tokio::test]
+async fn results_are_cached_per_image_and_limits() {
+    let preparer = ImagePreparer::default();
+    let messages = vec![user(vec![image(&png(9000, 4, false), "image/png")])];
+    let (api, id) = ANTHROPIC;
+    let first = preparer.prepare(messages.clone(), api, id).await;
+    assert_eq!(preparer.prepare(messages.clone(), api, id).await, first);
+    assert_eq!(preparer.cache.lock().unwrap().entries.len(), 1);
+    preparer.prepare(messages, "openai-responses", "gpt").await;
+    assert_eq!(preparer.cache.lock().unwrap().entries.len(), 2);
 }
 
 #[test]
@@ -127,7 +118,7 @@ fn reads_jpeg_and_webp_dimensions() {
     webp.resize(24, 0);
     webp.extend([9, 0, 0, 4, 0, 0]);
     assert_eq!(dimensions(&webp), Some((10, 5)));
-    assert_eq!(dimensions(b"GIF89a"), None);
+    assert_eq!(dimensions(TINY_GIF), None);
 }
 
 #[test]
