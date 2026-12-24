@@ -1,6 +1,6 @@
 //! Model-image preparation: decode the first frame, fit inside a dimension
-//! limit, and re-encode under a base64 size limit. Plain Rust; the N-API
-//! adapter is `napi.rs`.
+//! limit, and re-encode under a base64 size limit.
+mod api;
 mod transform;
 
 use image::codecs::jpeg::JpegEncoder;
@@ -9,7 +9,8 @@ use image::imageops::FilterType;
 use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Limits};
 use std::io::Cursor;
 
-pub use transform::{image_info, transform_image};
+pub use api::{info, prepare_async, transform};
+pub use transform::{Crop, Fit, Info, Resize, Transform, Transformed, image_info, transform_image};
 
 /// Largest accepted encoded input.
 pub const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
@@ -68,6 +69,7 @@ impl Format {
     }
 }
 
+#[derive(Clone, Debug)]
 pub struct Options {
     pub max_dimension: u32,
     pub max_base64_bytes: usize,
@@ -75,6 +77,18 @@ pub struct Options {
     pub accepted_formats: Vec<Format>,
     /// Formats the encoder may produce (png and/or jpeg), in preference order.
     pub output_formats: Vec<Format>,
+}
+
+impl Options {
+    /// The default formats: PNG, JPEG and WebP may stay; PNG and JPEG are produced.
+    pub fn new(max_dimension: u32, max_base64_bytes: usize) -> Self {
+        Self {
+            max_dimension,
+            max_base64_bytes,
+            accepted_formats: vec![Format::Png, Format::Jpeg, Format::Webp],
+            output_formats: vec![Format::Png, Format::Jpeg],
+        }
+    }
 }
 
 pub struct Prepared {

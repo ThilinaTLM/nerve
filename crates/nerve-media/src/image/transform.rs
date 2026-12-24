@@ -1,5 +1,5 @@
 //! General-purpose image operations for the quick-script sandbox: inspect, or
-//! crop → resize → encode. Plain Rust; the N-API adapter is `napi.rs`.
+//! crop → resize → encode.
 use super::{Format, JPEG_QUALITY, encode, reader};
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageDecoder};

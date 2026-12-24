@@ -10,12 +10,16 @@ description = "Image work, archive extraction, speech and transcription"
 # Speech synthesis and transcription load ONNX Runtime.
 speech = ["dep:ort", "dep:misaki-rs", "dep:unicode-normalization"]
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+
 [dependencies]
 flate2 = { workspace = true, features = ["rust_backend"] }
 image = { workspace = true, features = ["png", "jpeg", "gif", "webp"] }
 misaki-rs = { workspace = true, optional = true }
 ort = { workspace = true, features = ["std", "load-dynamic"], optional = true }
 tar = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync"] }
 unicode-normalization = { workspace = true, optional = true }
 zip = { workspace = true, features = ["deflate"] }
 
