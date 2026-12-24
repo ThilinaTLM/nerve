@@ -12,7 +12,7 @@
 //!   the runtime is closed: in-flight invocations fail and the thread exits.
 //! - Preludes may only define globals; `invoke` calls one by name as `fn(args, invocation)`.
 
-use super::{LimitedAllocator, describe, describe_value};
+use crate::limited::{LimitedAllocator, describe, describe_value};
 use rquickjs::{Context, Ctx, Function, Persistent, Promise, Runtime, function::Opt};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -21,6 +21,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+/// "No time limit" as a deadline: the caller's own cancellation ends such an invocation.
+const LONGEST: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
 #[derive(Clone, Debug)]
 pub(crate) struct RuntimeLimits {
@@ -57,19 +60,6 @@ pub(crate) enum Settlement {
     Cancelled,
     MemoryLimit,
     Disposed,
-}
-
-impl Settlement {
-    pub(crate) fn as_str(&self) -> &'static str {
-        match self {
-            Self::Value(_) => "completed",
-            Self::Failed(_) => "failed",
-            Self::TimedOut => "timed_out",
-            Self::Cancelled => "cancelled",
-            Self::MemoryLimit => "memory_limit",
-            Self::Disposed => "disposed",
-        }
-    }
 }
 
 pub(crate) enum Event {
@@ -288,11 +278,10 @@ fn serve(
                     let mut state = state.borrow_mut();
                     state.calls.insert(invocation, 0);
                 }
-                shared
-                    .active
-                    .lock()
-                    .unwrap()
-                    .insert(invocation, Instant::now() + limits.time_per_invocation);
+                shared.active.lock().unwrap().insert(
+                    invocation,
+                    Instant::now() + limits.time_per_invocation.min(LONGEST),
+                );
                 context.with(|ctx| {
                     let started = run_invocation
                         .clone()

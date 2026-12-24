@@ -1,0 +1,65 @@
+{"code":"","out":""}
+{"code":"  ","out":"  "}
+{"code":"\n","out":"\n"}
+{"code":"#!/usr/bin/env node\nlet a: number = 1","out":"#!/usr/bin/env node\nlet a         = 1"}
+{"code":"﻿let a: number = 1","out":"let a         = 1"}
+{"code":"enum A {}","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","TypeScript enum is not supported in strip-only mode"]}
+{"code":"const enum A { x }","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","TypeScript enum is not supported in strip-only mode"]}
+{"code":"declare enum A { x }","out":"                    "}
+{"code":"namespace N {}","out":"              "}
+{"code":"namespace N { export const a = 1 }","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","TypeScript namespace declaration is not supported in strip-only mode"]}
+{"code":"module M {}","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","`module` keyword is not supported. Use `namespace` instead."]}
+{"code":"module M { export const a = 1 }","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","`module` keyword is not supported. Use `namespace` instead."]}
+{"code":"declare module 'x' { export const a: number }","out":"                                             "}
+{"code":"declare global { interface Window { a: 1 } }","out":"                                            "}
+{"code":"class C { constructor(private a: number) {} }","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","TypeScript parameter property is not supported in strip-only mode"]}
+{"code":"class C { constructor(readonly a) {} }","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","TypeScript parameter property is not supported in strip-only mode"]}
+{"code":"import x = require('y')","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","TypeScript import equals declaration is not supported in strip-only mode"]}
+{"code":"export = 1","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","TypeScript export assignment is not supported in strip-only mode"]}
+{"code":"const x: = 1","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Unexpected token `=`. Expected an identifier, void, yield, null, await, break, a string literal, a numeric literal, true, false, `, -, import, this, typeof, {, [, ("]}
+{"code":"return 1","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Return statement is not allowed here"]}
+{"code":"<a/>","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Expression expected"]}
+{"code":"const a = <div/>","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Expression expected"]}
+{"code":"const a = <number>b","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`."]}
+{"code":"let a = (","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Expression expected"]}
+{"code":"}","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Expression expected"]}
+{"code":"const s = 'abc","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Unterminated string constant"]}
+{"code":"/* x","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Unterminated block comment"]}
+{"code":"`abc","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Unterminated template"]}
+{"code":"@dec class C {}","out":"@dec class C {}"}
+{"code":"class C { @dec m() {} }","out":"class C { @dec m() {} }"}
+{"code":"abstract class C { abstract m(): void; private x?: string; declare y: number }","out":"         class C {                             x         ;                   }"}
+{"code":"function f(this: Window, a?: number): asserts a is number {}","out":"function f(              a         )                      {}"}
+{"code":"const f = <T,>(a: T): T => a","out":"const f =     (a   )    => a"}
+{"code":"let x = y as unknown as string","out":"let x = y                     "}
+{"code":"let x = y satisfies Z","out":"let x = y            "}
+{"code":"let x = y!","out":"let x = y "}
+{"code":"let x = a\n<T>(1)","out":"let x = a\n   (1)"}
+{"code":"foo<string>\n(1)","out":"foo        \n(1)"}
+{"code":"const a = 1\nfoo as any\n[1].map(x => x)","out":"const a = 1\nfoo ;     \n[1].map(x => x)"}
+{"code":"const x = y as any\n(1)","out":"const x = y ;     \n(1)"}
+{"code":"let a\n: number\n= 1","out":"let a\n        \n= 1"}
+{"code":"const f = (a): a is\nstring => true","out":"const f = (a       \n     ) => true"}
+{"code":"const f = ():\nnumber => 1","out":"const f = (  \n     ) => 1"}
+{"code":"function f<\nT\n>(\n) {}","out":"function f \n \n (\n) {}"}
+{"code":"async\n<T>(a) => a","out":"async\n   (a) => a"}
+{"code":"yield = 1","out":"yield = 1"}
+{"code":"return\n","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Return statement is not allowed here"]}
+{"code":"await sdk.files.read('a')","out":"await sdk.files.read('a')"}
+{"code":"const x = 1; x","out":"const x = 1; x"}
+{"code":"import type { A } from 'b'; export type { A }","out":"                                             "}
+{"code":"import { type A, b } from 'c'","out":"import {         b } from 'c'"}
+{"code":"type é = string; const 𝒳: é = '𝒳𝒳'","out":"                 const 𝒳    = '𝒳𝒳'"}
+{"code":"const a: '😀' = '😀' as const; a","out":"const a    ﻿  = '😀'         ; a"}
+{"code":"interface I { a: 1 }\nI","out":"                    \nI"}
+{"code":"const a : number = 1","out":"const a          = 1"}
+{"code":"enum A {}\nconst x: = 1","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Unexpected token `=`. Expected an identifier, void, yield, null, await, break, a string literal, a numeric literal, true, false, `, -, import, this, typeof, {, [, ("]}
+{"code":"with (a) {}","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'."]}
+{"code":"var yield: number = 010","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Legacy octal literals are not available when targeting ECMAScript 5 and higher"]}
+{"code":"for await (const x of y) {}","out":"for await (const x of y) {}"}
+{"code":"export default interface I {}","out":"                             "}
+{"code":"public x","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Expected ';', '}' or <eof>"]}
+{"code":"let x: number satisfies","err":["ERR_INVALID_TYPESCRIPT_SYNTAX","Expected a semicolon"]}
+{"code":"a?.b!!.c<d>?.()","out":"a?.b  .c<d>?.()"}
+{"code":"let { a, b }: { a: number; b: string } = c","out":"let { a, b }                           = c"}
+{"code":"if (a) enum B {}","err":["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX","TypeScript enum is not supported in strip-only mode"]}

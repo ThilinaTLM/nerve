@@ -7,8 +7,17 @@ publish.workspace = true
 description = "The QuickJS engine"
 
 [dependencies]
+async-trait = { workspace = true }
 rquickjs = { workspace = true, features = ["allocator"] }
+serde_json = { workspace = true }
+swc_common = { workspace = true }
+swc_ts_fast_strip = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [lints]
 workspace = true
-

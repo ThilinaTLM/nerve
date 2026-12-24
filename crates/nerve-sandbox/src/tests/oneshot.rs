@@ -224,7 +224,7 @@ fn panic_in_the_engine_thread_becomes_a_failed_outcome() {
 }
 
 mod persistent_runtime {
-    use super::super::persistent::{self, Command, Event, RuntimeLimits, Settlement, Shared};
+    use crate::persistent::{self, Command, Event, RuntimeLimits, Settlement, Shared};
     use std::sync::Arc;
     use std::sync::mpsc::{Receiver, Sender, channel};
     use std::time::Duration;

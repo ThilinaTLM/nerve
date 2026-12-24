@@ -31,6 +31,7 @@ nerve-client = { path = "crates/nerve-client" }
 nerve-compat = { path = "crates/nerve-compat" }
 nerve-contracts = { path = "crates/nerve-contracts" }
 nerve-contracts-derive = { path = "crates/nerve-contracts-derive" }
+nerve-protocol = { path = "crates/nerve-protocol" }
 nerve-ui = { path = "crates/nerve-ui" }
 nerve-sandbox = { path = "crates/nerve-sandbox" }
 nerve-process = { path = "crates/nerve-process" }
@@ -155,7 +156,9 @@ zip = { version = "9.9", default-features = false }
 
 # Scripting (area 08).
 rquickjs = "0.14"
-swc_ts_fast_strip = "62"
+# The version Node's `amaro` wraps, so that type stripping prints what Node prints.
+swc_ts_fast_strip = "=53.0.0"
+swc_common = "23"
 
 # Repository tools (`xtask`).
 clap = "4.6"
