@@ -1,0 +1,16 @@
+[package]
+name = "nerve-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Outgoing network access: the address guard and the HTTP client"
+
+[dependencies]
+serde_json = { workspace = true }
+thiserror = "2"
+tokio = { version = "1", features = ["net"] }
+url = "2.5"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
