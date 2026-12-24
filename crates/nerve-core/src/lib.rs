@@ -10,13 +10,36 @@
 //! Locks a database job may take, and therefore never held while waiting for
 //! [`nerve_storage::db::Db`]: none yet.
 
+pub mod assets;
 pub mod change;
 pub mod clock;
+pub mod compaction;
+pub mod context;
+pub mod engine;
 pub mod error;
 pub mod event;
+pub mod inputs;
+mod live;
+mod runner;
+mod scheduler;
+mod status;
+mod turn;
+mod pending;
+mod conversations;
+mod recovery;
+mod tool_calls;
 pub mod ports;
+mod unit;
+pub mod store;
 
 pub use change::{Change, ChangeSink, ToolCallChange};
+pub use engine::{Engine, Options, Ports};
+pub use inputs::{Notice, Submitted};
+pub use conversations::NewProject;
 pub use clock::{Clock, IdSource, RandomIds, SystemClock};
 pub use error::{Error, ErrorKind, Result};
 pub use event::Event;
+
+#[cfg(test)]
+#[path = "tests/lib.rs"]
+mod tests;

@@ -7,6 +7,8 @@ publish.workspace = true
 description = "Conversations and the agent runtime"
 
 [dependencies]
+futures.workspace = true
+sha2.workspace = true
 async-trait = { workspace = true }
 getrandom = { workspace = true }
 nerve-compat = { workspace = true }

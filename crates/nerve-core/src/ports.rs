@@ -410,6 +410,9 @@ pub struct Projected {
 
 #[async_trait]
 pub trait ToolCatalog: Send + Sync {
+    /// The definition of a tool the engine runs itself (`ask_user`, `plan_present`,
+    /// delegation, `async_bash`); without one the engine does not offer it.
+    fn definition(&self, tool_name: &str) -> Option<ToolSpec>;
     /// The field errors of arguments that do not match the tool's schema after
     /// normalization.
     async fn argument_errors(
