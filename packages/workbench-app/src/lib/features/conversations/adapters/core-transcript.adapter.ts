@@ -526,7 +526,8 @@ export function committedTranscript(input: {
           id: e.id,
           previousEventId: e.previousEventId,
           type: e.type,
-          preview: eventEntry(e).text,
+          text: eventEntry(e).text,
+          toolCalls: 0,
           createdAt: e.createdAt,
         })),
     events,
@@ -560,7 +561,7 @@ export function committedTranscript(input: {
             ? "assistant"
             : "system",
       kind: "message",
-      text: n.preview,
+      text: n.text,
       createdAt: n.createdAt,
     },
     childEntryIds: childIdsOf.get(n.id) ?? [],

@@ -127,7 +127,7 @@ impl Composer {
                 )
                 .child(
                     div().flex_1().min_w_0().truncate().child(
-                        Label::new("Sending branches the conversation from here")
+                        Label::new("Sending starts a new branch at that message")
                             .role(TextRole::Caption)
                             .color(TextColor::Muted),
                     ),

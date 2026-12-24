@@ -9,7 +9,7 @@ use gpui::{
     Window, div, prelude::FluentBuilder, px, rems,
 };
 use nerve_ui::motion::{MotionBudget, MotionProfile, PresenceFrame, PresenceState};
-use nerve_ui::style::CONTENT_INSET;
+use nerve_ui::style::{CONTENT_INSET, v_flex};
 
 use super::cache::RowState;
 use super::select::slots;
@@ -27,6 +27,8 @@ pub struct RowContext {
     /// The conversation's working directory (tool paths show relative to it).
     pub cwd: gpui::SharedString,
     pub conversation_id: gpui::SharedString,
+    /// How many other branches start at this message of yours.
+    pub other_branches: usize,
     /// The member a fold took in a moment ago, which its fold animates.
     pub absorbing: Option<crate::transcript::rows::RowKey>,
     /// The transcript's list (expanding a row away from the end pauses
@@ -76,6 +78,14 @@ fn gap_above(row: &Row, prev: Option<&Row>) -> gpui::Rems {
     }
 }
 
+/// The stored event of a message of yours.
+pub fn message_event(row: &RowKind) -> Option<&str> {
+    match row {
+        RowKind::User { event_id, .. } => event_id.as_deref(),
+        _ => None,
+    }
+}
+
 /// The row inside the transcript column, with an element id from its key (never
 /// from the list index) so element state follows the row.
 pub fn render_row(
@@ -96,14 +106,32 @@ pub fn render_row(
     };
     let entrance = entrance(row, state, window, cx);
     let body = match &row.kind {
-        RowKind::User { text, queued, .. } => messages::user_bubble(
-            &row.key,
+        RowKind::User {
             text,
-            queued.as_ref(),
-            &mut state.message,
-            window,
-            cx,
-        ),
+            queued,
+            event_id,
+        } => {
+            let bubble = messages::user_bubble(
+                &row.key,
+                text,
+                queued.as_ref(),
+                &mut state.message,
+                window,
+                cx,
+            );
+            match event_id {
+                Some(event) if ctx.other_branches > 0 => {
+                    let link = messages::branches_link(event, ctx.other_branches);
+                    v_flex()
+                        .w_full()
+                        .gap_1()
+                        .child(bubble)
+                        .child(link)
+                        .into_any_element()
+                }
+                _ => bubble,
+            }
+        }
         RowKind::Text {
             text, streaming, ..
         } => messages::assistant_text(

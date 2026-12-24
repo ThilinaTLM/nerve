@@ -329,7 +329,10 @@ export const eventTreeNodeSchema = z.object({
   id: z.string(),
   previousEventId: z.string().nullable(),
   type: conversationEventTypeSchema,
-  preview: z.string(),
+  /** The message as the user wrote it, or the agent's without thinking; empty for other events. */
+  text: z.string(),
+  /** Tool calls the agent made in this message. */
+  toolCalls: z.number().int().nonnegative(),
   createdAt: z.string().datetime(),
 });
 export type AssistantContent = z.infer<typeof assistantContentSchema>;

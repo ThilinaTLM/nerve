@@ -31,7 +31,10 @@ import {
   conversationSnapshotSchema,
   conversationSummarySchema,
 } from "../src/domains/core/conversation.js";
-import { transferredConversationEventSchema } from "../src/domains/core/event.js";
+import {
+  eventTreeNodeSchema,
+  transferredConversationEventSchema,
+} from "../src/domains/core/event.js";
 import { liveDeltaSchema } from "../src/domains/core/live.js";
 import { projectSchema } from "../src/domains/core/project.js";
 import { queuedInputSchema } from "../src/domains/core/input.js";
@@ -161,6 +164,7 @@ const operations = [
   "conversation.getSnapshot",
   "conversation.getHistory",
   "conversation.getEventsSince",
+  "conversation.getTree",
   "conversation.continue",
   "conversation.stop",
   // Conversations panel: rename, pin, mark done, clear a failure; delete
@@ -458,6 +462,7 @@ const named: Record<string, z.ZodType> = {
   ConversationSummary: conversationSummarySchema,
   ConversationSnapshot: conversationSnapshotSchema,
   ConversationEvent: transferredConversationEventSchema,
+  EventTreeNode: eventTreeNodeSchema,
   LiveDelta: liveDeltaSchema,
   ToolCall: toolCallSchema,
   QueuedInput: queuedInputSchema,

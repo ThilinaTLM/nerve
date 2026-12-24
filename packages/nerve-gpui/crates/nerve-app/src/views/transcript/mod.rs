@@ -36,6 +36,7 @@ use gpui::{
 };
 use nerve_ui::prelude::*;
 
+use crate::branches::Branches;
 use crate::conversation::{Conversation, TranscriptModel};
 use crate::transcript::RowChange;
 use crate::transcript::fold::FoldedRows;
@@ -96,6 +97,8 @@ pub struct TranscriptView {
     conversation: Entity<Conversation>,
     transcript: Entity<TranscriptModel>,
     list_state: ListState,
+    /// The branches the rows were last measured with.
+    branches: Option<Rc<Branches>>,
     /// The transcript the list was last synced with.
     epoch: u64,
     /// Rows in the list.
@@ -166,7 +169,11 @@ impl TranscriptView {
         let observe = [
             cx.observe(&transcript, |this, _, cx| this.sync(cx)),
             // Whether it is loaded, and what cards say about its sub-agents.
-            cx.observe(&conversation, |_, _, cx| cx.notify()),
+            cx.observe(&conversation, |this, _, cx| {
+                this.sync_branches(cx);
+                this.reveal_message(cx);
+                cx.notify();
+            }),
         ];
         let release = cx.on_release(|this, cx| {
             this.stop_reading(cx);
@@ -190,6 +197,7 @@ impl TranscriptView {
         });
         let reading = reading::ReadingView::new(&conversation.read(cx).id.clone(), cx);
         let mut view = Self {
+            branches: conversation.read(cx).branches.clone(),
             conversation,
             transcript,
             scroll: ScrollController::new(list_state.clone()),
@@ -241,6 +249,7 @@ impl TranscriptView {
             .update(cx, |t, _| (t.transcript().epoch(), t.take_changes()));
         if epoch != self.epoch {
             self.reload(epoch, cx);
+            self.reveal_message(cx);
             self.schedule_absorb(cx);
             cx.notify();
             return;
@@ -361,6 +370,50 @@ impl TranscriptView {
         }
     }
 
+    /// Shows the message the conversation was opened at. Until its branch is
+    /// loaded the request waits.
+    fn reveal_message(&mut self, cx: &mut Context<Self>) {
+        let Some(message) = self.conversation.read(cx).reveal.clone() else {
+            return;
+        };
+        let rows = self.transcript.read(cx).transcript().rows();
+        let found = (0..self.folded.len()).find(|ix| {
+            (self.folded.row(*ix, rows))
+                .is_some_and(|row| rows::message_event(&row.kind) == Some(message.as_str()))
+        });
+        if let Some(ix) = found {
+            self.conversation.update(cx, |c, _| c.reveal = None);
+            self.reading.scrolled_away();
+            self.scroll.reveal_far(ix);
+            cx.notify();
+        }
+    }
+
+    /// Measures the messages again that gained or lost other branches.
+    fn sync_branches(&mut self, cx: &mut Context<Self>) {
+        let branches = self.conversation.read(cx).branches.clone();
+        let same = match (&branches, &self.branches) {
+            (Some(new), Some(old)) => Rc::ptr_eq(new, old),
+            (new, old) => new.is_none() && old.is_none(),
+        };
+        if same {
+            return;
+        }
+        let others = |branches: &Option<Rc<Branches>>, event: &str| {
+            branches.as_ref().map_or(0, |b| b.others(event))
+        };
+        let rows = self.transcript.read(cx).transcript().rows();
+        for ix in 0..self.folded.len() {
+            if let Some(row) = self.folded.row(ix, rows)
+                && let Some(event) = rows::message_event(&row.kind)
+                && others(&branches, event) != others(&self.branches, event)
+            {
+                self.list_state.remeasure_items(ix..ix + 1);
+            }
+        }
+        self.branches = branches;
+    }
+
     /// Scrolls to your previous (-1) or next (1) message, counted from the
     /// reading line below the top fade.
     pub fn step_message(&mut self, direction: isize, cx: &mut Context<Self>) {
@@ -388,7 +441,10 @@ impl TranscriptView {
         };
         if let Some(target) = target {
             self.reading.scrolled_away();
-            self.scroll.reveal(target);
+            match self.list_state.bounds_for_item(target) {
+                Some(_) => self.scroll.reveal(target),
+                None => self.scroll.reveal_far(target),
+            }
             cx.notify();
         }
     }
@@ -412,6 +468,9 @@ impl TranscriptView {
             settled: self.settled_handler(&row.key),
             cwd: self.conversation.read(cx).working_directory.clone().into(),
             conversation_id: self.conversation.read(cx).id.clone().into(),
+            other_branches: (self.branches.as_ref())
+                .zip(rows::message_event(&row.kind))
+                .map_or(0, |(branches, event)| branches.others(event)),
         };
         if select::is_card(&row.kind) {
             self.select.cards.drew(ix, &row.key);

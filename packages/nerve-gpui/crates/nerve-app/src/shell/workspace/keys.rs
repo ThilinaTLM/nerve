@@ -42,6 +42,11 @@ impl Workspace {
                 this.search_in_files(window, cx);
             }
         }))
+        .on_action(cx.listener(|this, _: &ToggleHistory, _, cx| {
+            if this.menu.is_none() {
+                this.toggle_history(cx);
+            }
+        }))
         .on_action(cx.listener(|this, _: &PreviousTab, window, cx| {
             this.step_tab(-1, window, cx);
         }))
@@ -82,6 +87,17 @@ impl Workspace {
                 cx.propagate();
             }
         }))
+    }
+
+    /// From a conversation to its branches and back.
+    fn toggle_history(&mut self, cx: &mut Context<Self>) {
+        self.hub.update(cx, |hub, cx| {
+            if let Some(id) = hub.active_history(cx).map(str::to_string) {
+                hub.open_conversation(id, cx);
+            } else if let Some(id) = hub.active_conversation(cx).map(str::to_string) {
+                hub.open_history(&id, None, cx);
+            }
+        });
     }
 
     /// Escape that nothing else used: nothing to dismiss, so it ends a
@@ -153,6 +169,10 @@ impl Workspace {
             TabKey::RequestPreview(_) => self
                 .preview_panes
                 .get(key.id())
+                .map(|pane| pane.read(cx).focus_handle(cx)),
+            TabKey::History(id) => self
+                .history_panes
+                .get(id)
                 .map(|pane| pane.read(cx).focus_handle(cx)),
             TabKey::ToolCall(id) => self
                 .tool_panes

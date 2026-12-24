@@ -3,19 +3,29 @@
 //! changes the transcript many times a second and the rest rarely, so views
 //! that show only a conversation's state must not observe the transcript.
 
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{AppContext, Context, Entity, Task};
-use nerve_client::contracts::ConversationSnapshot;
+use nerve_client::contracts::operations::ConversationGetTree;
 use nerve_client::contracts::{
     AsyncBash, AsyncBashStatus, CompactionOperation, ConversationEvent, ConversationSummary,
     ConversationSummaryStatus, LiveDelta, QueuedInput,
 };
+use nerve_client::contracts::{ConversationGetTreeParams, ConversationSnapshot};
 use nerve_client::{StreamEvent, conversation_stream};
 
+use crate::branches::{Branches, SetAside};
+use crate::hub::DaemonAccess;
 use crate::load_timing::LoadTiming;
 use crate::model::assign;
 use crate::transcript::{ContextTokens, RowChange, RunContext, Transcript};
+
+/// The user went to another branch: the heads before and after.
+pub struct Switched {
+    pub from: String,
+    pub to: String,
+}
 
 pub struct Conversation {
     pub id: String,
@@ -36,6 +46,17 @@ pub struct Conversation {
     pub stopping: bool,
     /// The context the latest response used, copied from the transcript.
     pub context: Option<ContextTokens>,
+    /// Every branch. It may lag behind the transcript while a run writes.
+    pub branches: Option<Rc<Branches>>,
+    pub branches_failed: bool,
+    branches_task: Option<Task<()>>,
+    /// What follows the head on other branches, after a rewind.
+    pub set_aside: Option<SetAside>,
+    pub switched: Option<Switched>,
+    /// A message of yours the transcript should show, once it has it.
+    pub reveal: Option<String>,
+    /// A message of yours the History tab should show.
+    pub graph_at: Option<String>,
     /// Counts loads, so that only the latest one applies.
     generation: u64,
 }
@@ -54,6 +75,13 @@ impl Conversation {
             compaction: None,
             stopping: false,
             context: None,
+            branches: None,
+            branches_failed: false,
+            branches_task: None,
+            set_aside: None,
+            switched: None,
+            reveal: None,
+            graph_at: None,
             generation: 0,
         }
     }
@@ -106,6 +134,8 @@ impl Conversation {
         self.error = None;
         self.sync_context(cx);
         self.sync_run(status, cx);
+        self.sync_set_aside(cx);
+        self.load_branches(cx);
         cx.notify();
         true
     }
@@ -171,11 +201,19 @@ impl Conversation {
         if stream != conversation_stream(&self.id) || !self.loaded {
             return false;
         }
+        let asked = events.iter().any(|e| {
+            e.event_type == "conversation.event"
+                && e.data.get("type").and_then(|t| t.as_str()) == Some("user_message")
+        });
         let gap = self
             .transcript
             .update(cx, |t, cx| t.apply_stream(stream, events, cx));
-        if self.sync_context(cx) {
+        if self.sync_context(cx) | self.sync_set_aside(cx) {
             cx.notify();
+        }
+        // It may have started a branch.
+        if asked && !gap {
+            self.load_branches(cx);
         }
         gap
     }
@@ -183,6 +221,40 @@ impl Conversation {
     fn sync_context(&mut self, cx: &Context<Self>) -> bool {
         let context = self.transcript.read(cx).transcript().context_tokens();
         assign(&mut self.context, context)
+    }
+
+    /// Loads every branch; a load under way starts over.
+    pub fn load_branches(&mut self, cx: &mut Context<Self>) {
+        // Fixtures have no daemon.
+        let Some(client) = cx.try_global::<DaemonAccess>().map(|d| d.client.clone()) else {
+            return;
+        };
+        let params = ConversationGetTreeParams {
+            conversation_id: self.id.clone(),
+        };
+        self.branches_task = Some(cx.spawn(async move |this, cx| {
+            let loaded = client.request::<ConversationGetTree>(&params).await;
+            let _ = this.update(cx, |this, cx| {
+                this.branches_task = None;
+                this.branches_failed = loaded.is_err();
+                match loaded {
+                    Ok(nodes) => {
+                        this.branches = Some(Rc::new(Branches::new(nodes.0)));
+                        this.sync_set_aside(cx);
+                    }
+                    Err(e) => log::warn!("could not load the branches of {}: {e}", this.id),
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn sync_set_aside(&mut self, cx: &Context<Self>) -> bool {
+        let head = self.transcript.read(cx).transcript().head();
+        let set_aside = (self.branches.as_ref())
+            .zip(head)
+            .and_then(|(branches, head)| branches.set_aside(head));
+        assign(&mut self.set_aside, set_aside)
     }
 
     pub fn has_stoppable_work(&self) -> bool {

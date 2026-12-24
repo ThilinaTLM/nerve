@@ -159,7 +159,11 @@ fn macos_leaves_option_letters_and_system_keys_alone(cx: &mut TestAppContext) {
                     binding.action().name()
                 );
             }
-            let system = m.platform && !m.alt && !m.control && ["h", "m", "`"].contains(&&*key.key);
+            // ⇧⌘H is free: only ⌘H hides the app.
+            let system = m.platform
+                && !m.alt
+                && !m.control
+                && (["m", "`"].contains(&&*key.key) || key.key == "h" && !m.shift);
             assert!(!system, "{key:?} belongs to macOS");
         }
     });

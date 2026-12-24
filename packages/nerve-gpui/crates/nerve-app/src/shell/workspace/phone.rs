@@ -815,7 +815,11 @@ impl Workspace {
                     .into_any_element(),
             );
         }
-        let title = plain_title(&title);
+        let title = match key {
+            // The line below names the conversation.
+            TabKey::History(_) => "History".into(),
+            _ => plain_title(&title),
+        };
         let header = self.phone_header(title.into(), Some(detail), buttons, cx);
         let (content, composer) = self.tab_content(window, cx);
         let body = v_flex().size_full().child(content).into_any_element();

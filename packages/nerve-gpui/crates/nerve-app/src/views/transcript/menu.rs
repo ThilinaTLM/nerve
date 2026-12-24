@@ -6,8 +6,6 @@
 //! are disabled while the conversation has stoppable work or a fork in
 //! flight (`rewindLocked`).
 //!
-//! Not here, by design: History (no history view yet).
-//!
 //! [`menu_model`] is pure: a [`Target`] (what was clicked, built by
 //! [`target_for`]) and a [`MenuContext`] give the items. The view keeps the
 //! open menu in [`MenuState`] and runs the chosen [`MenuAction`].

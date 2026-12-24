@@ -271,6 +271,9 @@ pub enum Tab {
     Compare(CompareTab),
     RequestPreview(RequestPreviewTab),
     ToolCall(ToolCallTab),
+    /// The graph of a conversation's branches, by conversation id. Not kept
+    /// over a restart, and closed with its conversation.
+    History(String),
     Settings(SettingsTab),
 }
 
@@ -296,6 +299,8 @@ pub enum TabKey {
     RequestPreview(String),
     /// A tool call id.
     ToolCall(String),
+    /// A conversation id.
+    History(String),
     /// See [`SettingsTab::id`].
     Settings(String),
 }
@@ -315,6 +320,7 @@ impl TabKey {
             | TabKey::Compare(id)
             | TabKey::RequestPreview(id)
             | TabKey::ToolCall(id)
+            | TabKey::History(id)
             | TabKey::Settings(id) => id,
         }
     }
@@ -334,6 +340,7 @@ impl Tab {
             Tab::Compare(compare) => TabKey::Compare(compare.id()),
             Tab::RequestPreview(preview) => TabKey::RequestPreview(preview.id()),
             Tab::ToolCall(call) => TabKey::ToolCall(call.id.clone()),
+            Tab::History(id) => TabKey::History(id.clone()),
             Tab::Settings(settings) => TabKey::Settings(settings.id()),
         }
     }
@@ -496,6 +503,18 @@ impl Session {
     }
 
     /// Opens (or finds) the tool call's tab and activates it.
+    fn open_history(&mut self, conversation_id: &str) {
+        let key = TabKey::History(conversation_id.to_string());
+        if self.position(&key).is_none() {
+            let beside = self
+                .position(&TabKey::Conversation(conversation_id.to_string()))
+                .map_or(self.items.len(), |ix| ix + 1);
+            self.items
+                .insert(beside, Tab::History(conversation_id.to_string()));
+        }
+        self.activate(key);
+    }
+
     fn open_tool_call(&mut self, call: ToolCallTab) {
         let key = TabKey::ToolCall(call.id.clone());
         if self.position(&key).is_none() {
@@ -788,6 +807,7 @@ impl Tabs {
                     | Tab::Compare(_)
                     | Tab::RequestPreview(_)
                     | Tab::ToolCall(_)
+                    | Tab::History(_)
                     | Tab::Settings(_) => None,
                 })
                 .collect()
@@ -826,6 +846,12 @@ impl Tabs {
     /// activates it.
     pub fn open_tool_call(&mut self, call: ToolCallTab) {
         self.opening().open_tool_call(call);
+    }
+
+    /// Opens a conversation's branches next to its own tab (unless already
+    /// open) and activates them.
+    pub fn open_history(&mut self, conversation_id: &str) {
+        self.opening().open_history(conversation_id);
     }
 
     /// Keeps a preview tab open; `false` when it was not a preview.
@@ -1133,9 +1159,9 @@ impl Tabs {
 
     /// Closes a conversation in every project (it was deleted).
     pub fn close_conversation_everywhere(&mut self, id: &str) {
-        let key = TabKey::Conversation(id.to_string());
         for session in self.sessions.values_mut() {
-            session.close(&key);
+            session.close(&TabKey::History(id.to_string()));
+            session.close(&TabKey::Conversation(id.to_string()));
         }
     }
 
@@ -1241,7 +1267,10 @@ impl Tabs {
                     .filter(|t| {
                         !matches!(
                             t,
-                            Tab::Compare(_) | Tab::RequestPreview(_) | Tab::ToolCall(_)
+                            Tab::Compare(_)
+                                | Tab::RequestPreview(_)
+                                | Tab::ToolCall(_)
+                                | Tab::History(_)
                         )
                     })
                     .collect();
@@ -1283,7 +1312,10 @@ impl Tabs {
                             page: s.page.clone(),
                             item: s.item.clone(),
                         },
-                        Tab::Compare(_) | Tab::RequestPreview(_) | Tab::ToolCall(_) => {
+                        Tab::Compare(_)
+                        | Tab::RequestPreview(_)
+                        | Tab::ToolCall(_)
+                        | Tab::History(_) => {
                             unreachable!("filtered out above")
                         }
                     })

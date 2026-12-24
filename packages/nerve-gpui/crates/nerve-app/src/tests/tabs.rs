@@ -542,3 +542,21 @@ fn a_tool_call_takes_the_previewed_calls_place_and_is_not_restored() {
     let saved = tabs.snapshot();
     assert_eq!(saved["p"].tabs.len(), 1);
 }
+
+#[test]
+fn history_opens_beside_its_conversation_and_closes_with_it() {
+    let mut tabs = Tabs::default();
+    tabs.select_project("p");
+    tabs.open_conversation("a");
+    tabs.open_conversation("b");
+    tabs.open_history("a");
+    tabs.open_history("a");
+    let history = TabKey::History("a".into());
+    assert_eq!((tabs.items().len(), tabs.position(&history)), (3, Some(1)));
+    assert_eq!(tabs.active(), Some(&history));
+    assert_eq!(tabs.snapshot()["p"].tabs.len(), 2);
+
+    tabs.close_conversation_everywhere("a");
+    let b = TabKey::Conversation("b".into());
+    assert_eq!((tabs.items().len(), tabs.active()), (1, Some(&b)));
+}

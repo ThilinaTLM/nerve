@@ -240,6 +240,9 @@ pub struct ScrollController {
     latest: LatestTracker,
     fades: EdgeFades,
     jump: Option<Jump>,
+    /// A row put at the very top that still has to come clear of the fade,
+    /// and whether the rows around it are laid out.
+    revealing: Option<(usize, bool)>,
 }
 
 impl ScrollController {
@@ -249,6 +252,7 @@ impl ScrollController {
             latest: LatestTracker::default(),
             fades: EdgeFades::default(),
             jump: None,
+            revealing: None,
         }
     }
 
@@ -281,6 +285,7 @@ impl ScrollController {
     /// following.
     pub fn scrolled(&mut self) {
         self.jump = None;
+        self.revealing = None;
         self.resume_if_near_end();
     }
 
@@ -324,6 +329,19 @@ impl ScrollController {
         self.resume_if_near_end();
     }
 
+    /// [`Self::reveal`] for a row anywhere in the list. Rows never drawn have
+    /// no height yet, so the row goes to the top first, which the list can do
+    /// without heights, and gets its margin once its neighbours are laid out.
+    pub fn reveal_far(&mut self, ix: usize) {
+        self.jump = None;
+        self.list.pause_following_tail();
+        self.list.scroll_to(ListOffset {
+            item_ix: ix,
+            offset_in_item: px(0.),
+        });
+        self.revealing = Some((ix, false));
+    }
+
     /// "Jump to latest".
     pub fn jump_to_latest(&mut self, reduce_motion: bool, now: Instant) {
         let plan = plan_jump(self.distance_from_end(), self.viewport());
@@ -345,6 +363,14 @@ impl ScrollController {
     /// before the list lays out.
     pub fn frame(&mut self, now: Instant, reduce_motion: bool) -> Frame {
         let mut animating = false;
+        match self.revealing.take() {
+            Some((ix, false)) => {
+                self.revealing = Some((ix, true));
+                animating = true;
+            }
+            Some((ix, true)) => self.reveal(ix),
+            None => {}
+        }
         if let Some(jump) = &self.jump {
             let progress = now.saturating_duration_since(jump.started).as_secs_f32()
                 / JUMP_DURATION.as_secs_f32();

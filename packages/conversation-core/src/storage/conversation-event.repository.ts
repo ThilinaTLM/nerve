@@ -4,6 +4,7 @@ import {
   transferConversationEvent,
   type TransferredConversationEvent,
   type ConversationEvent,
+  type ConversationEventType,
   type ConversationAgentUsage,
   type ConversationUsageSummary,
   type EventTreeNode,
@@ -327,40 +328,55 @@ export class ConversationEventRepository {
     return event?.type === "tool_call_response" ? event : null;
   }
 
-  /** Cache refreshes are left out; their successors link to the nearest kept ancestor. */
+  /**
+   * Every branch, for drawing them; tool output and thinking stay in the database.
+   * Cache refreshes are left out; their successors link to the nearest kept ancestor.
+   */
   treeNodes(conversationId: string): EventTreeNode[] {
     // Sequence order visits every predecessor before its successors.
     const hidden = new Map<string, string | null>();
     const nodes: EventTreeNode[] = [];
     for (const row of this.db.sqlite
-      .prepare(
-        "SELECT * FROM conversation_event WHERE conversation_id = ? ORDER BY sequence",
-      )
+      .prepare(TREE_NODES_SQL)
       .iterate(conversationId)) {
-      const event = this.mapEvent(row);
-      const previous = event.previousEventId;
+      const id = String(row.id);
+      const previous =
+        row.previous_event_id === null ? null : String(row.previous_event_id);
       const previousEventId =
         previous !== null && hidden.has(previous)
           ? hidden.get(previous)!
           : previous;
-      if (
-        event.type === "system_event" &&
-        event.payload.subtype === "cache_warm"
-      ) {
-        hidden.set(event.id, previousEventId);
+      if (row.cache_warm) {
+        hidden.set(id, previousEventId);
         continue;
       }
       nodes.push({
-        id: event.id,
+        id,
         previousEventId,
-        type: event.type,
-        preview: preview(event),
-        createdAt: event.createdAt,
+        type: row.event_type as ConversationEventType,
+        text: String(row.text ?? ""),
+        toolCalls: Number(row.tool_calls ?? 0),
+        createdAt: String(row.created_at),
       });
     }
     return nodes;
   }
 }
+
+const TREE_NODES_SQL = `
+SELECT id, previous_event_id, event_type, created_at,
+  event_type = 'system_event' AND payload ->> '$.subtype' = 'cache_warm' AS cache_warm,
+  CASE event_type
+    WHEN 'user_message' THEN payload ->> '$.originalText'
+    WHEN 'assistant_message' THEN (
+      SELECT group_concat(value ->> '$.text', char(10) || char(10))
+      FROM json_each(payload, '$.content') WHERE value ->> '$.type' = 'text')
+  END AS text,
+  CASE event_type WHEN 'assistant_message' THEN (
+    SELECT count(*) FROM json_each(payload, '$.content')
+    WHERE value ->> '$.type' = 'toolCall')
+  END AS tool_calls
+FROM conversation_event WHERE conversation_id = ? ORDER BY sequence`;
 
 function mapEvent(row: Record<string, SQLOutputValue>): ConversationEvent {
   return conversationEventSchema.parse(rawEvent(row));
@@ -385,41 +401,6 @@ function rawEvent(row: Record<string, SQLOutputValue>) {
     payload: JSON.parse(String(row.payload)),
     createdAt: row.created_at,
   };
-}
-
-function preview(event: ConversationEvent): string {
-  let text: string;
-  switch (event.type) {
-    case "user_message":
-      text = event.payload.text;
-      break;
-    case "assistant_message":
-      text = event.payload.content
-        .map((block) =>
-          block.type === "text"
-            ? block.text
-            : block.type === "thinking"
-              ? block.thinking
-              : block.name,
-        )
-        .join(" ");
-      break;
-    case "system_event":
-      text =
-        event.payload.subtype === "execution_state"
-          ? event.payload.transition
-          : event.payload.subtype === "cache_warm"
-            ? "Prompt cache refreshed"
-            : event.payload.text;
-      break;
-    case "tool_call_response":
-      text = `${event.payload.toolName}: ${event.payload.outcome}`;
-      break;
-    case "compaction":
-      text = event.payload.summary;
-      break;
-  }
-  return text.replace(/\s+/g, " ").slice(0, 120);
 }
 
 /**

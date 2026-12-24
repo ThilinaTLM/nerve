@@ -232,6 +232,7 @@ impl StatusBar {
             | TabKey::PullRequest(_)
             | TabKey::RequestPreview(_)
             | TabKey::ToolCall(_)
+            | TabKey::History(_)
             | TabKey::Settings(_) => return None,
         };
         let state = workspace.read(cx).composer.read(cx).state().clone();
