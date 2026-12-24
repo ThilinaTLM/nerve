@@ -1,11 +1,18 @@
 //! Ignore-aware project file primitives: directory listing, a fuzzy path index
 //! and content search.
 pub mod agent_search;
+mod api;
 pub mod content;
 pub mod listing;
 pub mod path_index;
 
 use std::path::{Component, Path, PathBuf};
+
+pub use agent_search::{FindOptions, FindOutput, GrepLine, GrepOptions, GrepOutput};
+pub use api::{SearchError, find_files, grep, list_directory, search_content};
+pub use content::{ContentOptions, ContentSearchOutput};
+pub use listing::{DirectoryEntry, EntryKind};
+pub use path_index::{PathIndex, PathKind, PathMatch, PathSearchOutput};
 
 /// Validates a project-relative path ("" is the root) and joins it to `root`.
 pub fn resolve_relative(root: &Path, relative: &str) -> Result<PathBuf, String> {
