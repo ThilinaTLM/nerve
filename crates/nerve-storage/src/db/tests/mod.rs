@@ -393,3 +393,19 @@ async fn the_gate_runs_jobs_in_the_order_the_test_chooses() {
     assert!(seen.lock().unwrap().is_empty());
     assert_eq!(count_in(&path), 0);
 }
+
+#[tokio::test]
+async fn a_job_may_drop_the_last_handle() {
+    let (_directory, path) = temporary();
+    let db = Db::open(&path, fatal().0).unwrap();
+    let held = db.clone();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let result = db.call(move |session| {
+        released.recv().unwrap();
+        drop(held);
+        insert(session, "a")
+    });
+    drop(db);
+    release.send(()).unwrap();
+    result.await.unwrap();
+}

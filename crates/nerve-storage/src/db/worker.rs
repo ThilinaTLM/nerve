@@ -132,7 +132,10 @@ impl Submitter {
                 // The thread is gone already when this fails.
                 let _ = queue.send(Message::Close);
                 let thread = thread.lock().unwrap_or_else(PoisonError::into_inner).take();
+                // A job that held the last handle drops it on the database thread, which
+                // cannot join itself. It stops at the message above.
                 if let Some(thread) = thread
+                    && thread.thread().id() != std::thread::current().id()
                     && thread.join().is_err()
                 {
                     tracing::error!("the database thread panicked");
