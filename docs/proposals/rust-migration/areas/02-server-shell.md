@@ -680,3 +680,16 @@ Risks handled by the design: SIGUSR2 kills an unprepared process; axum's 2 MB de
 Questions for the user:
 
 1. **May `NODE_TLS_REJECT_UNAUTHORIZED=0` stop working for the Rust server?** (README question S4.) It works today without any code. **Recommendation:** yes, drop it, and name `NODE_EXTRA_CA_CERTS` in the release note. The sidecar and child tools still get the variable.
+
+## 9. Implementation decisions
+
+Done: package 1, package 2 (stand-ins: `config.rs` for area 04, no containment call), package 3 and the logging part of package 7.
+
+- **Browser client marker.** A daemon serving `index.html` adds `<meta name="nerve-server" content="daemon">` (`DAEMON_MARKER`; area 11 reads it). `/index.html` is served unchanged. The script CSP gains `'wasm-unsafe-eval'`.
+- **Idle connections.** Hyper's 60 s header-read timeout covers them; there is no separate 5 s keep-alive timeout.
+- **Body limits** come from a helper per route; there is no default limit.
+- **Assets** are under `NERVE_ASSETS_DIR`, else the executable's directory. A missing manifest is not refused yet; do that when `xtask` builds the JavaScript.
+- **Validation.** Access and log routes check ranges and lengths by hand until contract `decode` enforces them.
+- **Application log.** The `tracing` layer records `info` and above from `nerve*` targets. Only the print layer mirrors to stderr, except for records posted by a client. Retention is a fixed 14 days until area 04 offers the saved setting.
+- **Diagnostic report.** A `signal-hook` thread writes memory, threads and Tokio metrics. Open sockets and critical task names are added with the WebSocket channels.
+- **Critical tasks** run through `Stop::spawn_critical`. A fatal stop writes a crash report, marks `daemon.json` and leaves it in place.
