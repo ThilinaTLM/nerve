@@ -25,7 +25,7 @@ import type { ToolCallService } from "../tool-calls/tool-call.service.js";
 import type { CompactionOperations } from "./compaction-operations.js";
 import type { CoreEmitter } from "./core-change.js";
 import { StaleRequestCaptureError, type ModelTurn } from "./model-turn.js";
-import type { StatusService } from "./status.js";
+import { openExecutionId, type StatusService } from "./status.js";
 import { abortable } from "./abortable.js";
 import { shutdownReason } from "./shutdown.js";
 import { hasRejectedPlan } from "./plan-rejection.js";
@@ -472,6 +472,8 @@ export class ConversationRunner {
           message: error instanceof Error ? error.message : String(error),
         };
     }
+    // Stop and force push record the outcome themselves before they abort.
+    if (openExecutionId(storage, id) !== executionId) return;
     status.transition(id, {
       subtype: "execution_state",
       transition,
