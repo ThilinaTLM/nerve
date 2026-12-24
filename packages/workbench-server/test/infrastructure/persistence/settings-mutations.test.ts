@@ -164,3 +164,60 @@ test("provider catalog and settings mutations share serialization without lost u
   assert.equal(storage.settings.desktop.closeToTray, true);
   await assertReload(storage);
 });
+
+test("catalog saves keep the stored credential header references", async () => {
+  const storage = await createStorage();
+  const reference = { credential: "provider:local:apiKey" };
+  const provider = {
+    id: "local",
+    displayName: "Local",
+    api: "openai-completions" as const,
+    baseUrl: "http://127.0.0.1:1/v1",
+  };
+  storage.configuration = {
+    ...storage.configuration,
+    providers: {
+      ...storage.configuration.providers,
+      providers: [
+        {
+          ...provider,
+          headers: { "X-Key": reference, "X-Replaced": reference },
+        },
+      ],
+      models: [],
+    },
+  };
+  const catalog = new ProviderCatalogStore(storage);
+  const model = {
+    provider: "local",
+    modelId: "one",
+    name: "One",
+    reasoning: false,
+    supportedThinkingLevels: ["off" as const],
+    input: ["text" as const],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 0,
+    maxTokens: 0,
+  };
+  await catalog.upsertModel(model);
+  const stored = storage.configuration.providers.models[0];
+  storage.configuration.providers.models[0] = {
+    ...stored,
+    headers: { "X-Model-Key": reference },
+  };
+
+  await catalog.upsertProvider({
+    ...provider,
+    headers: { "x-replaced": "literal" },
+  });
+  await catalog.upsertModel(model);
+
+  assert.deepEqual(storage.configuration.providers.providers[0].headers, {
+    "X-Key": reference,
+    "x-replaced": { value: "literal" },
+  });
+  assert.deepEqual(storage.configuration.providers.models[0].headers, {
+    "X-Model-Key": reference,
+  });
+  await assertReload(storage);
+});

@@ -38,8 +38,7 @@ export class ProviderCatalogStore {
       const validated = providerCatalogSchema.parse(
         update(toCatalog(this.storage.configuration.providers)),
       );
-      const authentication =
-        this.storage.configuration.providers.authentication;
+      const stored = this.storage.configuration.providers;
       this.storage.configuration = await writeHomeConfiguration(
         this.storage.paths,
         {
@@ -48,13 +47,29 @@ export class ProviderCatalogStore {
             version: 1,
             providers: validated.providers.map(({ headers, ...provider }) => ({
               ...provider,
-              headers: mapLiteralHeaders(headers),
+              headers: storedHeaders(
+                headers,
+                stored.providers.find((item) => item.id === provider.id)
+                  ?.headers,
+              ),
             })),
-            models: validated.models.map(({ headers, ...model }) => ({
-              ...model,
-              ...(headers ? { headers: mapLiteralHeaders(headers) } : {}),
-            })),
-            authentication,
+            models: validated.models.map(({ headers, ...model }) => {
+              const merged = storedHeaders(
+                headers ?? {},
+                stored.models.find(
+                  (item) =>
+                    item.provider === model.provider &&
+                    item.modelId === model.modelId,
+                )?.headers,
+              );
+              return {
+                ...model,
+                ...(headers || Object.keys(merged).length > 0
+                  ? { headers: merged }
+                  : {}),
+              };
+            }),
+            authentication: stored.authentication,
           },
         },
         ["providers"],
@@ -228,10 +243,25 @@ async function resolveHeaders(
   return output;
 }
 
-function mapLiteralHeaders(
-  headers: Record<string, string>,
-): Record<string, { value: string }> {
-  return Object.fromEntries(
-    Object.entries(headers).map(([name, value]) => [name, { value }]),
+/**
+ * The headers to write for an entry: the literal ones from the catalog, plus the
+ * `{ credential }` references already stored. Catalog reads hide the references,
+ * so a save cannot carry them back. A literal header of the same name replaces one.
+ */
+function storedHeaders(
+  literal: Record<string, string>,
+  previous: Record<string, HeaderConfig> = {},
+): Record<string, HeaderConfig> {
+  const literalNames = new Set(
+    Object.keys(literal).map((name) => name.toLowerCase()),
   );
+  return Object.fromEntries([
+    ...Object.entries(previous).filter(
+      ([name, source]) =>
+        "credential" in source && !literalNames.has(name.toLowerCase()),
+    ),
+    ...Object.entries(literal).map(
+      ([name, value]) => [name, { value }] as const,
+    ),
+  ]);
 }
