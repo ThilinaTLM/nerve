@@ -378,6 +378,19 @@ for (const reason of ["threshold", "overflow"] as const) {
         f.core.getSnapshot("conversation").compaction?.status,
         "completed",
       );
+      const checkpoint = f.core
+        .getEventsSince("conversation", 0)
+        .find((event) => event.type === "compaction");
+      assert.ok(checkpoint?.type === "compaction");
+      const details = checkpoint.payload.details as Record<string, unknown>;
+      assert.equal(details.reason, reason);
+      assert.ok(Number(details.tokensAfter) > Number(details.retainedTokens));
+      assert.ok(Number(details.tokensAfter) < checkpoint.payload.tokensBefore);
+      assert.ok(Number(details.compactedMessages) > 0);
+      assert.deepEqual(details.policy, {
+        contextWindow: 100_000,
+        thresholdTokens: 80_000,
+      });
       assert.equal(
         f.core
           .getEventsSince("conversation", 0)

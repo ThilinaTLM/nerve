@@ -1,4 +1,5 @@
 import type {
+  CompactionOperation,
   CompactionPayload,
   ConversationEvent,
   Usage,
@@ -19,6 +20,7 @@ import {
   calculateContextTokens,
   estimateRetainedContextTokens,
 } from "@nervekit/harness/compaction";
+import { createCompactionSummaryMessage } from "@nervekit/harness/messages";
 import type { PiModel } from "../ports.js";
 import {
   buildModelMessages,
@@ -108,6 +110,8 @@ export function prepareCompaction(
 }
 
 export interface RunCompactionInput extends ProjectionOptions {
+  /** What triggered it; stored with the checkpoint for its transcript card. */
+  reason: CompactionOperation["reason"];
   path: ConversationEvent[];
   model: PiModel;
   apiKey?: string;
@@ -145,11 +149,35 @@ export async function runCompaction(
     onProgress: input.onProgress,
   });
   if (!summary.ok) throw summary.error;
+  const policy = deriveAutoCompactionPolicy(
+    input.model.contextWindow,
+    input.autoSettings,
+  );
+  // Conversation-only estimate, matching context usage until the next response.
+  const tokensAfter =
+    preparation.retainedTokens +
+    estimateRetainedContextTokens([
+      createCompactionSummaryMessage(
+        summary.value,
+        preparation.tokensBefore,
+        new Date(0).toISOString(),
+      ),
+    ]);
   return {
     summary: summary.value,
     firstKeptEventId: preparation.firstKeptEventId,
     tokensBefore: preparation.tokensBefore,
     details: {
+      reason: input.reason,
+      tokensAfter,
+      compactedMessages: preparation.messagesToSummarize.length,
+      // An unknown window has no threshold to compare against.
+      ...(policy.contextWindow > 0 && {
+        policy: {
+          contextWindow: policy.contextWindow,
+          thresholdTokens: policy.thresholdTokens,
+        },
+      }),
       retainedTokens: preparation.retainedTokens,
       retentionBudgetExceeded:
         preparation.retainedTokens > settings.keepRecentTokens,

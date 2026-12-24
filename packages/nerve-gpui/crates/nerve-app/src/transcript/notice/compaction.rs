@@ -11,11 +11,13 @@ use super::{
     NoticeGlyph, NoticeKind, NoticeSection, NoticeTone, format_tokens, logical_lines,
 };
 
-fn reason_label(reason: Option<&str>) -> &'static str {
-    match reason {
-        Some("threshold") => "auto compact",
-        Some("overflow") => "overflow recovery",
-        _ => "manual",
+/// `None` for checkpoints stored without their trigger.
+fn reason_label(reason: Option<&str>) -> Option<&'static str> {
+    match reason? {
+        "manual" => Some("manual"),
+        "threshold" => Some("auto compact"),
+        "overflow" => Some("overflow recovery"),
+        _ => None,
     }
 }
 
@@ -30,12 +32,12 @@ fn header(
     glyph: NoticeGlyph,
     busy: bool,
     badge: &str,
-    arg: &str,
+    arg: Option<&str>,
     status_label: &str,
 ) -> Notice {
     let mut notice = Notice::new(NoticeKind::Compaction, tone, glyph, badge, status_label);
     notice.busy = busy;
-    notice.arg = Some(arg.to_string());
+    notice.arg = arg.map(str::to_string);
     notice
 }
 
@@ -132,8 +134,9 @@ pub fn compaction_event(summary: &str, tokens_before: u64, details: Option<&Valu
             acc("retainedTokens"),
             acc("retainedMessages"),
         ) {
-            (Some(summary_tokens), Some(retained), Some(messages)) => format!(
-                "{reason} · Conversation estimate: {} summary + {} retained across {messages} messages. Excludes system/tool/provider overhead.{}",
+            (Some(summary_tokens), Some(retained), Some(messages)) => Some(format!(
+                "{}Conversation estimate: {} summary + {} retained across {messages} messages. Excludes system/tool/provider overhead.{}",
+                reason.map(|r| format!("{r} · ")).unwrap_or_default(),
                 format_tokens(summary_tokens),
                 format_tokens(retained),
                 if exceeded {
@@ -141,12 +144,12 @@ pub fn compaction_event(summary: &str, tokens_before: u64, details: Option<&Valu
                 } else {
                     ""
                 }
-            ),
-            _ => reason.to_string(),
+            )),
+            _ => reason.map(str::to_string),
         };
         out.details = Some(NoticeDetails {
             title: "Compaction summary".to_string(),
-            description: Some(description),
+            description,
             text: full.to_string(),
             language: Some("markdown"),
         });

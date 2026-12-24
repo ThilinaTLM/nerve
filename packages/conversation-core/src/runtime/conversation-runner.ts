@@ -117,6 +117,7 @@ export class ConversationRunner {
       const autoSettings = structuredClone(capture.settings);
       const payload = await abortable(
         runCompaction({
+          reason: operation.reason,
           path,
           ...projectionOptions,
           toolOutputClearing: toolOutputClearingPolicy(

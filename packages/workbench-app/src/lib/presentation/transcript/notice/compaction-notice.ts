@@ -7,14 +7,16 @@ export type CompactionNoticeHeader = {
   glyph: CardGlyph;
   busy: boolean;
   badge: string;
-  arg: string;
+  /** Absent for checkpoints stored without their trigger. */
+  arg?: string;
   statusLabel: string;
 };
 
-function reasonLabel(notice: CompactionNotice): string {
+function reasonLabel(notice: CompactionNotice): string | undefined {
   if (notice.reason === "threshold") return "auto compact";
   if (notice.reason === "overflow") return "overflow recovery";
-  return "manual";
+  if (notice.reason === "manual") return "manual";
+  return undefined;
 }
 
 export function compactionNoticeHeader(
