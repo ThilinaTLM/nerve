@@ -6891,6 +6891,7 @@ dependencies = [
  "nerve-compat",
  "nerve-contracts",
  "nerve-storage",
+ "regex",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -6910,6 +6911,18 @@ dependencies = [
  "nerve-app",
  "nerve-client",
  "nerve-ui",
+]
+
+[[package]]
+name = "nerve-extensions"
+version = "0.44.2"
+dependencies = [
+ "async-trait",
+ "nerve-compat",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -7027,6 +7040,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "nerve-protocol"
+version = "0.44.2"
+dependencies = [
+ "async-trait",
+ "futures",
+ "log",
+ "nerve-compat",
+ "nerve-contracts",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "web-time",
+]
+
+[[package]]
 name = "nerve-sandbox"
 version = "0.44.2"
 dependencies = [
@@ -7058,6 +7089,7 @@ dependencies = [
  "nerve-compat",
  "nerve-contracts",
  "nerve-net",
+ "nerve-protocol",
  "nerve-storage",
  "rcgen",
  "reqwest",
@@ -7111,16 +7143,19 @@ dependencies = [
  "nerve-contracts",
  "nerve-files",
  "nerve-net",
+ "nerve-process",
  "reqwest",
  "rquickjs",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "unicode-normalization",
  "url",
+ "uuid",
 ]
 
 [[package]]

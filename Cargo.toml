@@ -5,6 +5,7 @@ default-members = [
   "crates/nerve-config",
   "crates/nerve-contracts",
   "crates/nerve-core",
+  "crates/nerve-extensions",
   "crates/nerve-files",
   "crates/nerve-git",
   "crates/nerve-media",
