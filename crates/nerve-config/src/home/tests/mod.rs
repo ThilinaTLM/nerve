@@ -1,0 +1,80 @@
+use super::*;
+
+fn home(dir: &Path) -> HomeSettings {
+    HomeSettings::new(HomePaths::new(dir))
+}
+
+#[tokio::test]
+async fn an_invalid_document_reads_as_default_and_refuses_saves_until_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = home(dir.path());
+    settings.load(true).await.unwrap();
+    let ui = settings.path(HomeDocument::Ui).to_path_buf();
+    let good = std::fs::read_to_string(&ui).unwrap();
+    assert!(good.ends_with("}\n"));
+    std::fs::write(&ui, "{broken").unwrap();
+    let documents = settings.read_all().await;
+    assert_eq!(
+        documents.get(HomeDocument::Ui),
+        &defaults::USER_CONFIGURATION["ui"]
+    );
+    // A repaired file still needs an explicit reload.
+    std::fs::write(&ui, &good).unwrap();
+    assert_eq!(settings.health().await.len(), 1);
+    let error = settings
+        .save_settings(documents.settings().unwrap())
+        .await
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("Cannot save invalid settings: ui: ")
+    );
+    settings.reload(HomeDocument::Ui).await;
+    assert!(settings.health().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_save_writes_only_changed_documents() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = home(dir.path());
+    let documents = settings.load(true).await.unwrap();
+    let daemon = settings.path(HomeDocument::Daemon).to_path_buf();
+    let before = std::fs::metadata(&daemon).unwrap().modified().unwrap();
+    let mut value = serde_json::to_value(documents.settings().unwrap()).unwrap();
+    value["ui"]["zoomLevel"] = 2.into();
+    let written = settings
+        .save_settings(schema::decode(&value).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(written.get(HomeDocument::Ui)["appearance"]["zoomLevel"], 2);
+    assert_eq!(
+        std::fs::metadata(&daemon).unwrap().modified().unwrap(),
+        before
+    );
+}
+
+#[tokio::test]
+async fn reset_quarantines_the_original() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = home(dir.path());
+    settings.load(true).await.unwrap();
+    let error = settings.reset(HomeDocument::Daemon).await.unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "daemon settings are no longer invalid. Reload first."
+    );
+    std::fs::write(settings.path(HomeDocument::Daemon), "nope").unwrap();
+    settings.reset(HomeDocument::Daemon).await.unwrap();
+    let entry = std::fs::read_dir(dir.path().join("quarantine/settings"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(
+        std::fs::read_to_string(entry.join("payload/daemon.json")).unwrap(),
+        "nope"
+    );
+    assert!(settings.health().await.is_empty());
+}

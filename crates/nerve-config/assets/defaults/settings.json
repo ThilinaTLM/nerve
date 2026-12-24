@@ -1,0 +1,113 @@
+{
+  "defaultPermissionRuleSetId": "autonomous",
+  "defaultThinkingLevel": "off",
+  "application": {
+    "network": {
+      "host": "127.0.0.1",
+      "port": 3747,
+      "allowRemote": false,
+      "mobileHttps": false,
+      "httpsPort": 3748
+    },
+    "diagnostics": {
+      "loggingEnabled": false
+    },
+    "daemon": {
+      "startupTimeoutMs": 60000,
+      "maxOldSpaceMb": 4096
+    },
+    "resources": {
+      "mode": "automatic",
+      "maxConcurrentModelRuns": 10,
+      "maxParallelToolsPerRun": 3,
+      "maxActiveProcesses": 16
+    },
+    "electron": {
+      "ozonePlatform": "auto",
+      "fontRenderHinting": "slight"
+    }
+  },
+  "ui": {
+    "zoomLevel": 0
+  },
+  "desktop": {
+    "closeToTray": false,
+    "headerType": "auto"
+  },
+  "notifications": {
+    "systemEnabled": true,
+    "soundsEnabled": true,
+    "events": {
+      "question": "bell",
+      "planReview": "chime",
+      "approval": "bell",
+      "completed": "success",
+      "failed": "alert"
+    }
+  },
+  "conversationTitles": {
+    "enabled": false,
+    "model": null
+  },
+  "transcription": {
+    "enabled": false,
+    "model": null,
+    "languages": [],
+    "vocabulary": []
+  },
+  "speech": {
+    "enabled": false,
+    "engine": null,
+    "voice": null,
+    "speed": 1,
+    "highlight": true
+  },
+  "compaction": {
+    "auto": true,
+    "profile": "balanced",
+    "customTriggerPercent": 80,
+    "triggerTokenLimit": null
+  },
+  "logging": {
+    "level": "info",
+    "retentionDays": 14,
+    "maxBufferedLogs": 2000
+  },
+  "retry": {
+    "enabled": true,
+    "maxRetries": 3,
+    "baseDelayMs": 2000
+  },
+  "permissions": {
+    "exceptions": []
+  },
+  "tools": {
+    "disabled": [
+      "plan_present",
+      "subagent_prompt",
+      "subagent_status",
+      "subagent_stop"
+    ],
+    "bash": {
+      "autoPromotion": {
+        "enabled": true,
+        "afterMs": 120000
+      },
+      "maxTimeoutMs": 900000
+    },
+    "pythonExec": {},
+    "planPresent": {
+      "approvalProfile": "coding"
+    }
+  },
+  "skills": {
+    "disabled": [],
+    "nerve": {
+      "enabled": []
+    },
+    "agentBrowser": {
+      "enabled": []
+    }
+  },
+  "scopedModels": []
+}
