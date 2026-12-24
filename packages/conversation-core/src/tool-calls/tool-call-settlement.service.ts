@@ -6,6 +6,7 @@ import type { ToolExecutionResultPayload } from "@nervekit/contracts/tools";
 import type { ToolCallServiceOptions } from "./tool-call-types.js";
 import { planImplementationInput } from "./plan-review-result.js";
 import { prepareToolResult } from "./tool-result.service.js";
+import { isUnadvertised } from "./unadvertised.js";
 
 export class ToolCallSettlement {
   private readonly settlements = new Map<string, Promise<void>>();
@@ -149,7 +150,7 @@ export class ToolCallSettlement {
           agentProjection: prepared.agentProjection,
           agentProjectionSnapshot: prepared.agentProjectionSnapshot,
           userProjection: prepared.userProjection,
-          supervision: row.supervision,
+          supervision: isUnadvertised(row) ? null : row.supervision,
           interactionResolution: row.interaction?.resolution ?? null,
           resolutionRequestId: row.interaction?.resolutionRequestId ?? null,
           assetIds,
