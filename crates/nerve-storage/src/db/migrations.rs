@@ -100,7 +100,7 @@ fn apply(connection: &mut Connection) -> Result<(), DbError> {
         transaction.execute_batch(step.sql)?;
         transaction.execute(
             "INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (?, ?, ?, ?)",
-            (step.version, step.name, checksum(step.sql), now()),
+            (step.version, step.name, checksum(step.sql), crate::time::now_iso()),
         )?;
     }
     if changed
@@ -130,11 +130,4 @@ fn refuse_unexported_conversations(connection: &Connection) -> Result<(), DbErro
         ));
     }
     Ok(())
-}
-
-fn now() -> String {
-    let since_epoch = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    nerve_compat::date::to_iso_string(since_epoch.as_millis() as i64).unwrap_or_default()
 }
