@@ -2,17 +2,34 @@
 
 How the work is split between agents and in which order. Part of the [Rust migration](README.md). Nothing here starts before the user says so.
 
-## Before phase 0
+## Rules for everyone working in this checkout
 
-- [ ] The user answered the questions that block work (marked in the [README](README.md#questions-for-the-user)).
-- [ ] The fixes listed in [verification.md](verification.md#fixes-made-on-main) are on `main`, and a 0.44.x release was cut from that commit. It becomes the base.
-- [ ] At least 200 GB of disk is free. The two `target` directories hold about 234 GB of build output that can be rebuilt.
-- [ ] The nine npm placeholders for that release exist (question W3).
-- [ ] Dev slot 3 is stopped while it is copied.
+All work happens in the primary checkout `/home/tlm/Projects/nerve` on the branch `rust-migration`. There is one pull request at the end. Nobody merges, rebases, switches branches, stashes, resets or pushes, except the coordinator.
 
-### Work on `main` before the base
+**The user's live server runs from this checkout.** It is `packages/workbench-server/dist/main.js` on dev slot 1 (ports 43967 and 43968), started by `packages/nerve-gpui/target/release/nerve-gpui`. It hosts the session that runs these agents. Breaking it ends all work. Therefore:
 
-Each fix is one small TypeScript change with its own test, reviewed by a second agent. The area plan describes it.
+- **Never build, change or delete** any `packages/*/dist`, `packages/native/prebuilds`, `node_modules`, `packages/nerve-gpui/target` or anything below `data/storage-1`. So no `pnpm build`, `pnpm install`, `pnpm build:native` or `git clean` here. Source files are safe to edit; the live server does not read them.
+- Never kill by name or port (`pkill`, `killall`, `fuser -k`). Stop only processes you started, by PID.
+- A package that is removed is removed from git with `git rm --cached`; its files stay on disk until the user restarts on the new server.
+
+**The reference** is the old server with the approved fixes, built in `.nerve/worktrees/reference` on the branch `release/0.44` (`main` plus the fix commits). Read it for behaviour and run it for comparisons. Only the coordinator changes it.
+
+**Commits.** Commit often, only your own paths, with `git commit -m "..." -- <paths>` (add new files first with `git add <paths>`). Other agents and the user have uncommitted changes in the same index: never use `git add -A`, `git commit -a`, `git stash` or `git checkout -- .`. If `index.lock` exists, wait a second and try again. Every commit compiles for the crates it touches.
+
+**Builds.**
+
+- Use your own target directory: `CARGO_TARGET_DIR=/home/tlm/Projects/nerve/target/agents/<your area>`. Agents then never wait for each other's builds.
+- `cargo` runs with `-j 6` and only on your crates (`-p`). Never build the whole workspace; the coordinator does.
+- Prefix every shell command that can hang with `timeout`.
+- If another area's crate does not compile, wait a few minutes and try again before you report it; its author is probably in the middle of an edit. Keep that window short yourself: a crate that others use must compile again within minutes.
+
+**Dev slots.** Agents use slot 60 plus their area number (area 05 uses slot 65, area 12 slot 72; extra slots are 80 and above). Slot 1 is forbidden. Slot 3 is the source of test credentials and is only copied, never run or changed. The only model for real tests is `hy4-flash` from the provider `opencode-go`. Never use an OAuth sign-in from a copy.
+
+**Machine.** 20 cores and 38 GB of memory. At most eight agents compile at once.
+
+### TypeScript fixes made first
+
+Each is a small change with its own test, in its own commit whose title starts with `fix`, so that it can be picked onto `release/0.44` alone.
 
 | Change                                       | Described in |
 | -------------------------------------------- | ------------ |
@@ -22,24 +39,6 @@ Each fix is one small TypeScript change with its own test, reviewed by a second 
 | F5                                           | 04           |
 | F6, F7                                       | 07           |
 | Release workflows, runner pin and GPUI icon  | 12.0         |
-
-These are the only TypeScript changes. Only the approved F items are made. The coordinator tags `rust-migration-base` after all of them are on `main` and CI is green.
-
-## Limits of the machine
-
-20 cores, 38 GB of memory. Cargo lets one build at a time use a `target` directory, so agents in one worktree wait for each other, and every further worktree costs disk.
-
-| Worktree    | Areas                                               |
-| ----------- | --------------------------------------------------- |
-| `reference` | Old server for comparison, at `rust-migration-base` |
-| `engine`    | 01, 03, 04, 05                                      |
-| `services`  | 02, 06, 07, 08, 09, 10                              |
-| `clients`   | 11, 12                                              |
-
-- **At most eight agents work at once:** three each in `engine` and `services`, two in `clients`. Reduce it when builds queue or memory runs short. Set `build.jobs = 6` in each worktree.
-- Agents build and test only their own crate (`cargo test -p <crate>`).
-- **Every finished package is merged to `rust-migration` at once** by the coordinator, and every agent updates its worktree before it starts a package. No branch lives longer than one package, because areas need each other's finished crates and problems between them must show early.
-- **The skeleton must keep working.** CI runs one conversation through it on every merge, and more of the real parts replace fakes as they land.
 
 ## Waves
 
@@ -65,8 +64,8 @@ In wave 3, 01.7 is merged before 11.9, 11.17 and 11.18 start, because it changes
 Each package goes to one agent, which gets:
 
 1. The package number and its area plan, with [README](README.md), [foundation](foundation.md), [interfaces](interfaces.md) and [verification](verification.md) to read first.
-2. Its worktree and the files it may change.
-3. The path of the reference worktree, whose code it reads for behaviour.
+2. The files it may change.
+3. The reference, whose code it reads for behaviour.
 4. What earlier packages finished and what is still a fake.
 
 The agent finishes when the package's "Done when" holds, its crate passes `cargo fmt`, Clippy and tests, the behaviour table has a test named for each row it covered, and it has committed. It replies with what it built, rows it could not cover, differences from the plan, and requests to other areas.
