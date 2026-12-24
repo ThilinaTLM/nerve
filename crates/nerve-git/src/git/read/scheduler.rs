@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::cli::GitError;
 use crate::git::{ErrorDetail, ErrorKind};
-use crate::lanes::{GitCtx, GitLanes};
+use crate::lanes::GitLanes;
 
 /// The message of a full read queue.
 pub const QUEUE_FULL: &str = "Git operation queue is full";
@@ -38,30 +38,25 @@ impl From<GitError> for ErrorDetail {
 /// Runs a discovery, snapshot or metadata read in turn. Only a retryable capacity
 /// rejection is retried (the change monitor shares the native cap). The deadline,
 /// at most 120 s from now, covers waiting and reading.
-pub async fn run_scheduled<T>(
+pub async fn run_scheduled<T, F>(
     cancel: &CancellationToken,
     deadline: Option<Instant>,
-    mut run: impl AsyncFnMut(CancellationToken) -> Result<T, ErrorDetail>,
-) -> Result<T, ErrorDetail> {
+    mut run: impl FnMut(CancellationToken) -> F,
+) -> Result<T, ErrorDetail>
+where
+    F: Future<Output = Result<T, ErrorDetail>>,
+{
     let latest = Instant::now() + DEADLINE;
     let deadline = deadline.map_or(latest, |deadline| deadline.min(latest));
-    let expired = || {
-        ErrorDetail::new(
-            ErrorKind::LimitExceeded,
-            "Native Git read deadline exceeded. Retry after other work finishes.",
-            true,
-        )
-    };
-    let combined = cancel.child_token();
     if deadline <= Instant::now() {
         return Err(expired());
     }
-    let ctx = GitCtx::new(combined.clone());
-    let work = READS.with_network_permit(&ctx, async |_| {
+    let combined = cancel.child_token();
+    let work = async {
+        let _permit = READS.network_permit(&combined).await?;
         let mut delay = FIRST_RETRY;
         loop {
-            let result = run(combined.clone()).await;
-            match result {
+            match run(combined.clone()).await {
                 Err(error) if error.category == ErrorKind::LimitExceeded && error.retryable => {
                     tokio::select! {
                         () = combined.cancelled() => return Err(GitError::Cancelled.into()),
@@ -72,7 +67,7 @@ pub async fn run_scheduled<T>(
                 result => return result,
             }
         }
-    });
+    };
     tokio::pin!(work);
     let result = tokio::select! {
         biased;
@@ -90,18 +85,22 @@ pub async fn run_scheduled<T>(
     result
 }
 
+fn expired() -> ErrorDetail {
+    ErrorDetail::new(
+        ErrorKind::LimitExceeded,
+        "Native Git read deadline exceeded. Retry after other work finishes.",
+        true,
+    )
+}
+
 /// Admits one isolated read into the two that reach the reader.
 pub async fn run_isolated_read<T>(
     cancel: &CancellationToken,
-    run: impl AsyncFnOnce() -> Result<T, ErrorDetail>,
+    run: impl Future<Output = Result<T, ErrorDetail>>,
 ) -> Result<T, ErrorDetail> {
-    let ctx = GitCtx::new(cancel.clone());
-    ISOLATED
-        .with_network_permit(&ctx, async |_| {
-            if cancel.is_cancelled() {
-                return Err(GitError::Cancelled.into());
-            }
-            run().await
-        })
-        .await
+    let _permit = ISOLATED.network_permit(cancel).await?;
+    if cancel.is_cancelled() {
+        return Err(GitError::Cancelled.into());
+    }
+    run.await
 }

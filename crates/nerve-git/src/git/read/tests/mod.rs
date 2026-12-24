@@ -35,19 +35,19 @@ async fn reads_check_inputs_admission_and_cancel() {
 async fn only_capacity_rejections_are_retried_until_the_deadline() {
     let cancel = CancellationToken::new();
     let mut attempts = 0;
-    let value = run_scheduled(&cancel, None, async |_| {
+    let capacity = || ErrorDetail::new(ErrorKind::LimitExceeded, "capacity", true);
+    let value = run_scheduled(&cancel, None, |_| {
         attempts += 1;
-        if attempts < 3 {
-            Err(ErrorDetail::new(ErrorKind::LimitExceeded, "capacity", true))
+        let result = if attempts < 3 {
+            Err(capacity())
         } else {
             Ok(attempts)
-        }
+        };
+        std::future::ready(result)
     })
     .await;
     assert_eq!(value.ok(), Some(3));
-    let busy = run_scheduled::<()>(&cancel, None, async |_| {
-        Err(ErrorDetail::new(ErrorKind::LimitExceeded, "capacity", true))
-    })
-    .await;
+    let busy: Result<(), _> =
+        run_scheduled(&cancel, None, |_| std::future::ready(Err(capacity()))).await;
     assert!(busy.is_err_and(|error| error.message.contains("deadline exceeded")));
 }

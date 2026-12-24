@@ -91,6 +91,12 @@ impl GitCtx {
     }
 }
 
+/// Held until dropped.
+pub struct NetworkPermit<'a> {
+    _lane: LaneGuard,
+    _admitted: Admitted<'a>,
+}
+
 enum Request {
     /// Enters the lane queue with the key.
     Lane { network: bool, grant: Grant },
@@ -423,16 +429,28 @@ impl GitLanes {
         if ctx.network_permit {
             return run(ctx.clone()).await;
         }
-        let _admitted = self.admission.admit()?;
-        let (grant, receiver) = oneshot::channel();
-        let id = self.network_ids.fetch_add(1, Ordering::Relaxed);
-        self.queue.push(format!("git-network:{id}"), true, grant);
-        let guard = self.granted(receiver, &ctx.cancel).await?;
+        let permit = self.network_permit(&ctx.cancel).await?;
         let mut inner = ctx.clone();
         inner.network_permit = true;
         let result = run(inner).await;
-        drop(guard);
+        drop(permit);
         result
+    }
+
+    /// One permit of the network limit as a value, for work that holds no lane.
+    pub async fn network_permit(
+        &self,
+        cancel: &CancellationToken,
+    ) -> Result<NetworkPermit<'_>, GitError> {
+        let admitted = self.admission.admit()?;
+        let (grant, receiver) = oneshot::channel();
+        let id = self.network_ids.fetch_add(1, Ordering::Relaxed);
+        self.queue.push(format!("git-network:{id}"), true, grant);
+        let lane = self.granted(receiver, cancel).await?;
+        Ok(NetworkPermit {
+            _lane: lane,
+            _admitted: admitted,
+        })
     }
 
     /// Whether a network operation runs or waits in the repository's lane.
