@@ -6,9 +6,12 @@ import {
 import {
   extractSegments,
   hasCommandSubstitution,
+  hasUnlabellableSyntax,
   hasUnsafeConstructs,
   hasUnsafeRedirects,
   parseCommand,
+  type ParseEntry,
+  splitCommandLines,
 } from "./parser.js";
 import {
   getXargsInvokedCommandIndex,
@@ -68,12 +71,21 @@ export function assessShellCommand(command: string): ShellCommandAssessment {
       supported: true,
     };
   }
-  if (hasCommandSubstitution(command))
+  const lines = splitCommandLines(command);
+  // The joined lines too: a quote in a comment misleads the check of the raw text.
+  if (
+    hasCommandSubstitution(command) ||
+    hasCommandSubstitution(lines.join("\n"))
+  )
     return unsupported("Command substitution requires approval.");
-  const entries = parseCommand(command);
+  const entries = parseLines(lines);
   if (!entries?.length)
     return unsupported("The shell command could not be parsed safely.");
-  if (hasUnsafeConstructs(entries) || hasUnsafeRedirects(entries)) {
+  if (
+    hasUnsafeConstructs(entries) ||
+    hasUnsafeRedirects(entries) ||
+    hasUnlabellableSyntax(entries)
+  ) {
     return unsupported(
       "The command uses mutating or unsupported shell syntax.",
     );
@@ -100,6 +112,18 @@ export function assessShellCommand(command: string): ShellCommandAssessment {
     segments,
     supported: true,
   };
+}
+
+/** Each line is parsed alone, with `;` between them. */
+function parseLines(lines: string[]): ParseEntry[] | null {
+  const entries: ParseEntry[] = [];
+  for (const line of lines) {
+    const parsed = parseCommand(line);
+    if (!parsed) return null;
+    if (entries.length > 0) entries.push({ op: ";" });
+    entries.push(...parsed);
+  }
+  return entries;
 }
 
 function unsupported(summary: string): ShellCommandAssessment {
