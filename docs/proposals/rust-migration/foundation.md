@@ -31,8 +31,6 @@ Phase 0 ends with a small server that really works. Areas then deepen it, instea
 | `swc_ts_fast_strip` gives Node's output and errors                                                                    | 08     |
 | Atlassian and web search run in QuickJS with real response sizes                                                      | 08     |
 | `reqwest` with our own resolver, redirect rules and a proxy behaves as `web_fetch` does today; multipart uploads work | 07, 10 |
-| ChatGPT accepts dictation requests from Rust (needs the user's account)                                               | 10     |
-| Tray icon and GPUI in one process on all three systems                                                                | 11     |
 | A platform package starts through `npx` on macOS and Windows                                                          | 12     |
 
 ### 0c: one agent, in order
