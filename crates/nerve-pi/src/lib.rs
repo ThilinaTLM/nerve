@@ -10,6 +10,7 @@ pub mod accounts;
 pub mod catalog;
 pub mod credentials;
 pub mod effects;
+pub mod home_copy;
 mod ids;
 pub mod images;
 pub mod models;
