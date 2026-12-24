@@ -15,6 +15,9 @@ export default tseslint.config(
       "data/**",
       ".nerve/{scratch,tmp,worktrees}/**",
       "target/**",
+      // Generated bundles of the Rust tools.
+      "crates/nerve-tools/assets/**",
+      "crates/nerve-tools/compat/vendor/**",
       // Extension project templates are checked by `nerve-ext check` on a scaffold (SDK e2e).
       "packages/extension-sdk/templates/**",
       // Examples are built and run by the SDK tests (test/credential-examples.test.ts).

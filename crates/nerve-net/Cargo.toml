@@ -8,12 +8,12 @@ description = "Outgoing network access: the address guard and the HTTP client"
 
 [dependencies]
 serde_json = { workspace = true }
-thiserror = "2"
-tokio = { version = "1", features = ["net"] }
-url = "2.5"
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+url = { workspace = true }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true

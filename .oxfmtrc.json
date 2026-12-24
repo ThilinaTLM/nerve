@@ -13,6 +13,9 @@
   "jsdoc": false,
   "ignorePatterns": [
     "pnpm-lock.yaml",
+    "crates/nerve-tools/assets/**",
+    "crates/nerve-tools/compat/vendor/**",
+    "crates/nerve-tools/tests/golden/*.json",
     "data/**",
     "packages/workbench-server/test/extensions/installed/sdk-fixture/**",
     "packages/website/.screenshots/**",
