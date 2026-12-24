@@ -2,5 +2,6 @@
 
 mod admission;
 pub mod capabilities;
+pub mod executable;
 pub mod process;
 pub mod shell;
