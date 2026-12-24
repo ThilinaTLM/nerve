@@ -232,3 +232,28 @@ fn long_press_selects_by_word_and_opens_the_menu(cx: &mut gpui::TestAppContext) 
         assert!(a.menu.is_some());
     });
 }
+
+#[gpui::test]
+fn more_clicks_select_a_word_a_sentence_then_the_paragraph(cx: &mut gpui::TestAppContext) {
+    let (area, cx) = field(cx, "One two. Three four.\nFive");
+    let at = point(px(2.), px(4.));
+    let press = |clicks: usize, cx: &mut gpui::VisualTestContext| {
+        cx.simulate_event(MouseDownEvent {
+            position: at,
+            button: MouseButton::Left,
+            click_count: clicks,
+            ..Default::default()
+        });
+        area.read_with(cx, |a, _| a.selected_range())
+    };
+    assert_eq!(press(2, cx), 0..3);
+    assert_eq!(press(3, cx), 0..8);
+    assert_eq!(press(4, cx), 0..20);
+    // Dragging on extends by whole paragraphs, to the second line here.
+    let below = point(px(2.), px(30.));
+    cx.simulate_mouse_move(below, MouseButton::Left, gpui::Modifiers::default());
+    area.read_with(cx, |a, _| assert_eq!(a.selected_range(), 0..25));
+    cx.simulate_mouse_up(below, MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+    area.read_with(cx, |a, _| assert_eq!(a.selected_range(), 0..25));
+}

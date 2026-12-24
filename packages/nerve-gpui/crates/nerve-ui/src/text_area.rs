@@ -32,7 +32,7 @@ use gpui::{
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::text_atoms::{self, Atom, AtomRecognizer, DisplayMap, ICON_SLOT};
-use crate::text_units::{line_end, line_start, word_range_at};
+use crate::text_units::{line_end, line_start, sentence_range_at, word_range_at};
 use crate::theme::ActiveTheme;
 
 pub use self::menu::EditingMenu;
@@ -260,6 +260,9 @@ pub struct TextArea {
     /// The accessible name, when the placeholder does not say it.
     name: Option<SharedString>,
     is_selecting: bool,
+    /// What a double, triple or quadruple click selected, and its click
+    /// count: a drag from there extends by the same unit.
+    pressed_unit: Option<(Range<usize>, usize)>,
     /// The word a long press selected, while the finger is down.
     long_press: Option<Range<usize>>,
     layout: Option<Layout>,
@@ -299,6 +302,7 @@ impl TextArea {
             masked: false,
             name: None,
             is_selecting: false,
+            pressed_unit: None,
             long_press: None,
             layout: None,
             undo_stack: Vec::new(),
@@ -1076,21 +1080,33 @@ impl TextArea {
         window.focus(&self.focus_handle, cx);
         self.goal_x = None;
         let offset = self.offset_for_mouse(event.position);
+        self.is_selecting = true;
+        SELECTING.set(true);
+        self.pressed_unit = None;
         if event.click_count >= 2 {
-            let range = self.snap_out(word_range_at(&self.content, offset));
-            self.selected_range = range;
+            let unit = self.unit_at(offset, event.click_count);
+            self.pressed_unit = Some((unit.clone(), event.click_count));
+            self.selected_range = unit;
             self.selection_reversed = false;
             self.report_cursor(cx);
             cx.notify();
             return;
         }
-        self.is_selecting = true;
-        SELECTING.set(true);
         if event.modifiers.shift {
             self.select_to(offset, cx);
         } else {
             self.move_to(offset, cx);
         }
+    }
+
+    /// What `clicks` clicks at `offset` select: a word, a sentence, then the
+    /// paragraph.
+    fn unit_at(&self, offset: usize, clicks: usize) -> Range<usize> {
+        self.snap_out(match clicks {
+            2 => word_range_at(&self.content, offset),
+            3 => sentence_range_at(&self.content, offset),
+            _ => line_start(&self.content, offset)..line_end(&self.content, offset),
+        })
     }
 
     fn on_mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
@@ -1101,9 +1117,18 @@ impl TextArea {
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.is_selecting {
-            self.select_to(self.offset_for_mouse(event.position), cx);
+        if !self.is_selecting {
+            return;
         }
+        let offset = self.offset_for_mouse(event.position);
+        let Some((pressed, clicks)) = self.pressed_unit.clone() else {
+            return self.select_to(offset, cx);
+        };
+        let unit = self.unit_at(offset, clicks);
+        self.selection_reversed = unit.start < pressed.start;
+        self.selected_range = pressed.start.min(unit.start)..pressed.end.max(unit.end);
+        self.report_cursor(cx);
+        cx.notify();
     }
 }
 

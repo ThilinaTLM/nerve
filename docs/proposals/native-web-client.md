@@ -160,7 +160,7 @@ Decided 2026-12-23: the Svelte app and the Electron app stay until the GPUI clie
 
 - The desktop client run on real macOS and Windows machines.
 
-**Later:** a phone layout and installing the web app ([native-mobile-web.md](native-mobile-web.md)), Scratch Notes, push notifications, search in files, go to file, conversation history, application logs, compaction settings, and PDF, audio, video and dictation on the web.
+**Later:** a phone layout and installing the web app ([native-mobile-web.md](native-mobile-web.md)), push notifications, search in files, go to file, conversation history, application logs, compaction settings, and PDF, audio, video and dictation on the web.
 
 **Dropped:** extension UI and themes, Discover and the guided tour, HTML preview, the web app's offline mode, and passkeys. Nerve is meant for this machine, a trusted network or Tailscale, where pairing codes are enough.
 

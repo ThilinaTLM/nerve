@@ -57,6 +57,7 @@ DEFAULT_BINARY = GPUI_ROOT / "target" / "debug" / "nerve-gpui"
 # `cargo build --profile profiling -p nerve-desktop --features perf`: release
 # speed, line tables for `perf cpu`, and the app's performance trace.
 PERF_BINARY = GPUI_ROOT / "target" / "profiling" / "nerve-gpui"
+LAB_BINARY = GPUI_ROOT / "target" / "debug" / "nerve-lab"
 PERF_BUILD = "cd packages/nerve-gpui && cargo build --profile profiling -p nerve-desktop --features perf"
 # The app flushes its trace every 250 ms (nerve_ui::perf::FLUSH_INTERVAL).
 PERF_FLUSH = 0.35
@@ -434,20 +435,24 @@ class Session:
     @classmethod
     def start(cls, home: str | Path, size=(1280, 800), theme: str = "nerve-dark", scale: float = 1.0,
               name: str = "default", binary: Path = DEFAULT_BINARY, extra_args=(),
-              perf: bool = False, a11y: bool = True) -> "Session":
+              perf: bool = False, a11y: bool = True, lab: str | None = None) -> "Session":
         """`home` is the Nerve home of a running daemon (`data/storage-N` for
-        `pnpm dev --slot N`); the app connects to it over loopback."""
+        `pnpm dev --slot N`); the app connects to it over loopback. With `lab`
+        (a mock's name) the mock lab runs instead: it needs no daemon, `home`
+        is unused, and `extra_args` choose its size and theme."""
         if sys.platform != "linux":
             raise DriverError("the UI driver is Linux only (Xvfb + AT-SPI)")
         if theme not in THEMES:
             raise DriverError(f"unknown theme {theme!r}; use one of {', '.join(THEMES)}")
         _require("Xvfb", "xdotool", "import", "dbus-daemon", "gdbus")
-        binary = Path(binary)
+        if lab:
+            build_lab(lab)
+        binary = LAB_BINARY if lab else Path(binary)
         if not binary.exists():
             raise DriverError(f"{binary} missing; build it with `"
                               + (PERF_BUILD if perf else "cd packages/nerve-gpui && cargo build -p nerve-desktop") + "`")
-        daemon_home = Path(home).resolve()
-        if not (daemon_home / "daemon.json").exists():
+        daemon_home = f"mock {lab}" if lab else Path(home).resolve()
+        if not lab and not (daemon_home / "daemon.json").exists():
             raise DriverError(f"no daemon is running for {daemon_home} (no daemon.json); start one with "
                               "`pnpm dev --slot N` and pass --slot N")
         p = cls.path(name)
@@ -479,7 +484,8 @@ class Session:
             env["NERVE_GPUI_PERF"] = str(perf_file)
         pids: dict[str, int] = {}
         # --attach: the session never starts a daemon of its own.
-        args = [str(binary), "--home", str(daemon_home), "--attach", "--size", f"{size[0]}x{size[1]}", "--theme", theme]
+        args = [str(binary), "--theme", theme] if lab else [
+            str(binary), "--home", str(daemon_home), "--attach", "--size", f"{size[0]}x{size[1]}", "--theme", theme]
         args += list(extra_args)
         info = {"home": str(tmp), "daemon_home": str(daemon_home), "theme": theme, "env": env, "pids": pids,
                 "scale": scale, "binary": str(binary), "args": args, "a11y": a11y,
@@ -503,7 +509,14 @@ class Session:
         log = open(home / "app.log", "ab")
         pids["app"] = subprocess.Popen(self.info["args"], env=self.env, stdout=log,
                                        stderr=log, stdin=subprocess.DEVNULL, start_new_session=True).pid
-        self.info["window"] = self.info["main_window"] = _wait(lambda: self._find_window(), 20, "the app window")
+
+        def opened():
+            if not _alive(pids["app"]):
+                tail = (home / "app.log").read_text(errors="replace")[-1500:]
+                raise DriverError(f"the app exited before it opened a window\n{tail}")
+            return self._find_window()
+
+        self.info["window"] = self.info["main_window"] = _wait(opened, 20, "the app window")
         self.path(self.name).write_text(json.dumps(self.info, indent=2))
         # There is no window manager, so nothing focuses the window. GPUI caps
         # an inactive window at 30 fps, which halves animation frame rates.
@@ -1212,6 +1225,20 @@ def sweep(s: Session, profiles: list[str], out: Path, annotate: bool = True) -> 
     return report
 
 
+def build_lab(mock: str) -> None:
+    """Build the mock lab with `mock` compiled in, so a session never shows a stale one."""
+    out = subprocess.run(["cargo", "build", "-q", "-p", "nerve-lab"], cwd=GPUI_ROOT, capture_output=True, text=True,
+                         env={**os.environ, "NERVE_LAB_MOCK": mock})
+    if out.returncode != 0:
+        raise DriverError(f"building the mock {mock!r} failed:\n{out.stderr[-4000:]}")
+
+
+def lab_args(args) -> list[str]:
+    """The lab's own flags for `start --lab`."""
+    chosen = [f for key in ("option", "state") if getattr(args, key) for f in (f"--{key}", getattr(args, key))]
+    return [*chosen, "--size", args.lab_size, *(["--alone"] if args.alone else [])]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="uidriver.py", description=__doc__.split("\n\n")[0])
     ap.add_argument("--session", default="default", help="session name (default: default)")
@@ -1222,6 +1249,12 @@ def main(argv=None) -> int:
     target = p.add_mutually_exclusive_group(required=True)
     target.add_argument("--slot", type=int, help="connect to the `pnpm dev --slot N` daemon (data/storage-N)")
     target.add_argument("--home", type=Path, help="connect to the daemon of this Nerve home")
+    target.add_argument("--lab", metavar="MOCK", help="build and run the mock lab with this mock; no daemon")
+    p.add_argument("--lab-size", choices=("panel", "narrow", "phone", "laptop", "desktop"), default="laptop",
+                   help="with --lab: its size preset, instead of --size or --profile")
+    p.add_argument("--option", help="with --lab: the mock's option id, or `all` for side by side")
+    p.add_argument("--state", help="with --lab: the mock's state id")
+    p.add_argument("--alone", action="store_true", help="with --lab: without the stand-in app around the mock")
     p.add_argument("--size", type=_size, help="window size in logical px (default 1280x800)")
     p.add_argument("--profile", choices=sorted(PROFILES), help="use a profile's size instead of --size")
     p.add_argument("--theme", choices=THEMES, default="nerve-dark")
@@ -1320,7 +1353,7 @@ def main(argv=None) -> int:
             theme = "nerve-light" if args.light else args.theme
             binary = args.binary or (PERF_BINARY if args.perf else DEFAULT_BINARY)
             s = Session.start(home, size, theme, args.scale, args.session, binary, perf=args.perf,
-                              a11y=not args.no_a11y)
+                              a11y=not args.no_a11y, lab=args.lab, extra_args=lab_args(args) if args.lab else ())
             w, h = s.geometry()
             _emit(args, {"session": args.session, "display": s.env["DISPLAY"], "window": s.window, "size": [w, h]},
                   f"session {args.session}: {s.info['daemon_home']} {theme} {w}x{h} on private display {s.env['DISPLAY']}"

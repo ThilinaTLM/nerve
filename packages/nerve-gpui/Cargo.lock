@@ -5000,6 +5000,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nerve-lab"
+version = "0.44.1"
+dependencies = [
+ "anyhow",
+ "env_logger",
+ "gpui",
+ "gpui_platform",
+ "log",
+ "nerve-ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nerve-ui"
 version = "0.44.1"
 dependencies = [

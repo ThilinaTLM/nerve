@@ -1,0 +1,3 @@
+# Mocks are local and disposable; only the sample is tracked.
+/mocks/*
+!/mocks/sample.rs

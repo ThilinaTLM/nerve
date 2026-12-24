@@ -25,7 +25,9 @@ use super::{MenuKind, Workspace};
 use crate::conversation_list::plain_title;
 use crate::panels::conversation_dialogs::{RenameEvent, RenameForm};
 use crate::panels::conversations::conversation_entries;
-use crate::panels::{ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, PullRequestsPanel};
+use crate::panels::{
+    ConversationsPanel, FilesPanel, GitPanel, LaunchesPanel, NotesPanel, PullRequestsPanel,
+};
 use crate::shell::panel::Panel as _;
 use crate::tabs::TabKey;
 use crate::views::phone::{Inbox, PhoneSettings, Projects};
@@ -79,14 +81,16 @@ fn panel_of(part: Work) -> &'static str {
         Work::Files => FilesPanel::ID,
         Work::PullRequests => PullRequestsPanel::ID,
         Work::Launches => LaunchesPanel::ID,
+        Work::Notes => NotesPanel::ID,
     }
 }
 
-const WORK: [(Work, &str, &str); 4] = [
+const WORK: [(Work, &str, &str); 5] = [
     (Work::Changes, "changes", "Changes"),
     (Work::Files, "files", "Files"),
     (Work::PullRequests, "prs", "PRs"),
     (Work::Launches, "launches", "Launches"),
+    (Work::Notes, "notes", "Notes"),
 ];
 
 impl Workspace {
@@ -871,6 +875,7 @@ fn work_tile(
         Work::Files => IconName::FolderTree,
         Work::PullRequests => IconName::GitPullRequest,
         Work::Launches => IconName::Terminal,
+        Work::Notes => IconName::NotebookPen,
     };
     v_flex()
         .id(SharedString::from(format!("phone-tile-{id}")))

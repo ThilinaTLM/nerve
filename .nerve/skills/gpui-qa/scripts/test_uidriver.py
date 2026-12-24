@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the pure parts of uidriver (tree model, selectors, audit rules)."""
 
+import argparse
 import json
 import sys
 import tempfile
@@ -10,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from uidriver import (  # noqa: E402
     PROFILES, DriverError, Rect, Session, audit, build_tree, distinct_times, format_tree, image_diff,
-    motion_bursts, parse_selector)
+    lab_args, motion_bursts, parse_selector)
 import perftrace  # noqa: E402
 
 VIEWPORT = Rect(0, 0, 400, 300)
@@ -157,6 +158,12 @@ class FrameRateTests(unittest.TestCase):
 
     def test_no_motion_is_no_burst(self):
         self.assertEqual(motion_bursts([]), [])
+
+
+class LabArgsTests(unittest.TestCase):
+    def test_only_chosen_flags_reach_the_lab(self):
+        args = argparse.Namespace(option="all", state=None, lab_size="panel", alone=True)
+        self.assertEqual(lab_args(args), ["--option", "all", "--size", "panel", "--alone"])
 
 
 class PerfTraceTests(unittest.TestCase):
