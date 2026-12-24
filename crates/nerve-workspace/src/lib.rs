@@ -1,0 +1,10 @@
+//! The services behind the workbench panels. The traits this crate calls are in
+//! [`ports`]; `nerve-server` connects them to the other crates.
+//!
+//! Locks a database job may take: none.
+
+pub mod error;
+pub mod ports;
+pub mod process_host;
+
+pub use error::ServiceError;

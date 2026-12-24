@@ -2,6 +2,7 @@
 members = ["crates/*"]
 # A bare `cargo build` never builds GPUI. New backend crates are added here.
 default-members = [
+  "crates/nerve-config",
   "crates/nerve-contracts",
   "crates/nerve-core",
   "crates/nerve-files",
