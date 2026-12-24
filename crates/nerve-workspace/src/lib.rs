@@ -3,6 +3,7 @@
 //!
 //! Locks a database job may take: none.
 
+pub mod desktop;
 pub mod error;
 pub mod launches;
 pub mod ports;
