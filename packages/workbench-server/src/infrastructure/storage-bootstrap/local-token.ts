@@ -1,10 +1,10 @@
 import { HomeAdmissionError } from "@nervekit/contracts/settings";
-import { chmod, mkdir, readFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { atomicWriteFile } from "./file-mutations.js";
 import { pathExists, writeTextFileIfMissing } from "./json.js";
 import { storagePaths } from "./paths.js";
-import { inspectNerveHome } from "./state-layout.js";
+import { inspectNerveHome, isFreshNerveHome } from "./state-layout.js";
 
 export type LocalTokenResult =
   | { ok: true; token: string }
@@ -34,6 +34,13 @@ export async function ensureLocalToken(
         .message,
     };
   }
+  // An interrupted first start of an earlier version can leave an empty file.
+  if (
+    (await pathExists(paths.localTokenPath)) &&
+    !(await readFile(paths.localTokenPath, "utf8")).trim() &&
+    (await isFreshNerveHome(home))
+  )
+    await rm(paths.localTokenPath);
   if (!(await pathExists(paths.localTokenPath))) {
     if (inspection.kind === "current") {
       return {

@@ -1,16 +1,13 @@
 import { constants } from "node:fs";
-import {
-  access,
-  chmod,
-  mkdir,
-  open,
-  readFile,
-  writeFile,
-} from "node:fs/promises";
+import { access, chmod, mkdir, open, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import type { z } from "zod";
-import { atomicWriteFile, withFileMutation } from "./file-mutations.js";
+import {
+  atomicCreateFile,
+  atomicWriteFile,
+  withFileMutation,
+} from "./file-mutations.js";
 
 export async function pathExists(path: string): Promise<boolean> {
   try {
@@ -208,9 +205,7 @@ export async function writeTextFileIfMissing(
   mode?: number,
 ): Promise<void> {
   if (await pathExists(path)) return;
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, contents, { mode, flag: "wx" });
-  if (mode !== undefined) await chmod(path, mode);
+  await atomicCreateFile(path, contents, mode);
 }
 
 export function appendJsonLine(

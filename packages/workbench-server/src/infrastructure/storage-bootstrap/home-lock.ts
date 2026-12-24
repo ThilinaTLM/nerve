@@ -1,6 +1,6 @@
 import { open, readFile, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { join, parse, sep } from "node:path";
 import { daemonFileSchema } from "@nervekit/contracts/status";
 import { STORAGE_HOME_LOCKED_CODE } from "@nervekit/contracts/storage";
 import {
@@ -30,6 +30,17 @@ export class StorageHomeLockedError extends Error {
   }
 }
 
+/**
+ * The lock is a sibling of the home. A trailing separator in the home would
+ * put it inside, where it makes a fresh home look like unrecognized data.
+ */
+export function storageLockPath(home: string): string {
+  let end = home.length;
+  const root = parse(home).root.length;
+  while (end > root && (home[end - 1] === "/" || home[end - 1] === sep)) end--;
+  return `${home.slice(0, end)}.startup.lock`;
+}
+
 export async function acquireStorageHomeLock(
   home: string,
   options: {
@@ -39,7 +50,7 @@ export async function acquireStorageHomeLock(
     isProcessAlive?: (pid: number) => boolean;
   } = {},
 ): Promise<StorageHomeLock> {
-  const path = `${home}.startup.lock`;
+  const path = storageLockPath(home);
   const token = randomUUID();
   const now = options.now ?? (() => new Date());
   const alive = options.isProcessAlive ?? isProcessAlive;
