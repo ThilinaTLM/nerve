@@ -286,11 +286,11 @@ test("Rust inputs select native work without npm resolution expansion", () => {
     );
   }
   for (const path of [
-    "packages/native/native/src/lib.rs",
-    "packages/native/native/Cargo.toml",
-    "packages/native/native/Cargo.lock",
-    "packages/native/native/.cargo/config.toml",
-    "packages/native/native/rustfmt.toml",
+    "crates/nerve-native/src/lib.rs",
+    "crates/nerve-native/Cargo.toml",
+    "crates/nerve-native/Cargo.lock",
+    "crates/nerve-native/.cargo/config.toml",
+    "crates/nerve-native/rustfmt.toml",
   ]) {
     assert.deepEqual(
       pathScopes(path),

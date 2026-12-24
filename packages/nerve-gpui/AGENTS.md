@@ -30,7 +30,7 @@ Rust client on `gpui`. Cost must follow what changed on screen, so state is spli
 
 **Checking**
 
-- Unit tests: `cargo test -p nerve-app -p nerve-ui` in this directory.
+- Unit tests: `cargo test -p nerve-app -p nerve-ui` at the repository root.
 - A new region or model gets a render-count test for an event it must ignore (`crates/nerve-app/src/shell/tests/render_counts.rs`). Start every `impl Render` with `nerve_ui::perf_rendered!();`, or it is not counted.
 - Look at a changed region with the `gpui-qa` skill in a `--no-a11y` session. Caching is off while accessibility is on, so a normal session hides stale content and wrong sizes.
 - Measure speed with `.nerve/skills/gpui-qa/performance.md`, on the `profiling` build.

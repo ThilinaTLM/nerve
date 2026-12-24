@@ -13,10 +13,11 @@ import { SerialQueue } from "../../primitives/src/serial-queue.ts";
 import { CliError, defineCli } from "../../../scripts/cli/main.ts";
 import { runCommand } from "../../../scripts/development/owned-processes.ts";
 
-const GPUI = fileURLToPath(new URL("..", import.meta.url));
-const LAB = join(GPUI, "crates", "nerve-lab");
+/** The repository root: the Cargo workspace and its `target/`. */
+const REPO = fileURLToPath(new URL("../../..", import.meta.url));
+const LAB = join(REPO, "crates", "nerve-lab");
 const BINARY = join(
-  GPUI,
+  REPO,
   "target",
   "debug",
   process.platform === "win32" ? "nerve-lab.exe" : "nerve-lab",
@@ -37,13 +38,13 @@ async function main(args: string[]): Promise<void> {
   const rest = args.filter((arg) => arg !== "--");
   const name = rest[0] && !rest[0].startsWith("-") ? rest.shift()! : "sample";
   await requireMock(name);
-  const selections = join(GPUI, "target", "lab");
+  const selections = join(REPO, "target", "lab");
   await mkdir(selections, { recursive: true });
   const selection = ["--selection", join(selections, `${name}.json`)];
 
   const build = () =>
     runCommand("cargo", ["build", "-p", "nerve-lab"], {
-      cwd: GPUI,
+      cwd: REPO,
       env: { ...process.env, NERVE_LAB_MOCK: name },
     });
 
@@ -101,7 +102,7 @@ async function main(args: string[]): Promise<void> {
     const watchers = [
       join(LAB, "mocks"),
       join(LAB, "src"),
-      join(GPUI, "crates", "nerve-ui", "src"),
+      join(REPO, "crates", "nerve-ui", "src"),
     ].map((dir) => watch(dir, { recursive: true }, () => rebuild.schedule()));
     process.once("SIGINT", () => finish());
     process.once("SIGTERM", () => finish());

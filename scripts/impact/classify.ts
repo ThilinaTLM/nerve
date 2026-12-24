@@ -63,11 +63,24 @@ export function isProse(path: string): boolean {
   );
 }
 
+/**
+ * Rust crates and the files they include. No TypeScript package reads them,
+ * apart from the native addon crate, which belongs to `@nervekit/native`.
+ */
+function isCargoOnlyPath(path: string): boolean {
+  if (path.startsWith(BRAND_ASSET_PREFIX)) return false;
+  return (
+    (path.startsWith("crates/") && !path.startsWith("crates/nerve-native/")) ||
+    path.startsWith("assets/")
+  );
+}
+
 /** Developer tooling with no product-package consumer (see `TOOLING_SCRIPT_PREFIXES`). */
 export function isToolingPath(path: string): boolean {
   if (SPECIAL_OWNERS.has(path)) return false;
   return (
     TOOLING_ROOT_FILES.has(path) ||
+    isCargoOnlyPath(path) ||
     TOOLING_SCRIPT_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
     /^scripts\/(?:[^/]+\/)*test\//.test(path) ||
     /^scripts\/(?:.+\/)?[^/]+\.test\.ts$/.test(path) ||
@@ -442,6 +455,7 @@ export function classifyValidationImpact(
     } else if (
       /^packages\/[^/]+(?:\/|$)/.test(path) ||
       SPECIAL_OWNERS.has(path) ||
+      NATIVE_RUST_INPUT.test(path) ||
       path.startsWith(BRAND_ASSET_PREFIX)
     ) {
       result.packageInputs.push(path);

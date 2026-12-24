@@ -112,6 +112,9 @@ export function packageForPath(
   path: string,
   workspace: Workspace,
 ): string | undefined {
+  // The addon's crate lives in the Cargo workspace, outside its npm package.
+  if (path.startsWith("crates/nerve-native/"))
+    path = `packages/native/${path.slice("crates/nerve-native/".length)}`;
   for (const [name, pkg] of workspace) {
     if (path === pkg.directory || path.startsWith(`${pkg.directory}/`))
       return name;

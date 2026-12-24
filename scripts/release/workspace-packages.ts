@@ -94,8 +94,8 @@ export async function workspaceVersions(rootDirectory = repoRoot) {
     versions.set(relativePath, manifest.version);
   }
   const rustVersions = await readRustReleaseVersions(rootDirectory);
-  versions.set("packages/native/native/Cargo.toml", rustVersions.manifest);
-  versions.set("Cargo.lock (nerve-native)", rustVersions.lockfile);
+  versions.set("Cargo.toml", rustVersions.manifest);
+  versions.set("Cargo.lock (workspace crates)", rustVersions.lockfile);
   return versions;
 }
 

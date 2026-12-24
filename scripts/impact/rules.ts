@@ -322,6 +322,6 @@ export const NATIVE_TOOLCHAIN =
 export const PACKAGE_TSCONFIG =
   /^packages\/[^/]+\/(?:.*\/)?tsconfig(?:\.[^/]+)?\.json$/;
 export const NATIVE_RUST_INPUT =
-  /^packages\/native\/native\/(?:.*\.rs|(?:.*\/)?(?:Cargo\.(?:toml|lock)|rust-toolchain(?:\.toml)?|\.?rustfmt\.toml|\.cargo\/config(?:\.toml)?))$/;
+  /^crates\/nerve-native\/(?:.*\.rs|(?:.*\/)?(?:Cargo\.(?:toml|lock)|rust-toolchain(?:\.toml)?|\.?rustfmt\.toml|\.cargo\/config(?:\.toml)?))$/;
 /** Markdown the runtime ships (skills, assets, test fixtures) is not prose. */
 export const RUNTIME_MARKDOWN = /^packages\/[^/]+\/(?:src|assets|test)\//;

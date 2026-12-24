@@ -23,14 +23,13 @@ async function main(args: string[]): Promise<void> {
   const slot = resolveStorageSlot(index < 0 ? [] : rest.splice(index, 2));
   const env = developmentEnvironment(slot);
   const options = { cwd: slot.repo, env };
-  const gpui = join(slot.repo, "packages", "nerve-gpui");
   const web = join(slot.repo, "packages", "workbench-server/dist/cli/web.js");
   const launch = (launcherArgs: string[]) =>
     runCommand(process.execPath, [web, ...launcherArgs], {
       ...options,
       env: {
         ...env,
-        NERVE_WEB_SERVE: join(gpui, "target/debug/nerve-web-serve"),
+        NERVE_WEB_SERVE: join(slot.repo, "target/debug/nerve-web-serve"),
       },
     });
   await createSlotParent(slot);
@@ -41,10 +40,7 @@ async function main(args: string[]): Promise<void> {
   await assertPortFree(Number(port));
   const release = args.includes("--release");
   const dist = await buildWeb(release ? "release" : "web-dev", env);
-  await runCommand("cargo", ["build", "-p", "nerve-web-serve"], {
-    ...options,
-    cwd: gpui,
-  });
+  await runCommand("cargo", ["build", "-p", "nerve-web-serve"], options);
   await runCommand("pnpm", ["-w", "build:native"], options);
   await runCommand(
     "pnpm",

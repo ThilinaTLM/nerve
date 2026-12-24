@@ -29,7 +29,7 @@
     "dev:ui": "tsx scripts/development/dev-workbench.ts ui",
     "desktop:dev": "tsx packages/desktop-shell/scripts/dev-desktop.ts",
     "desktop:prod": "pnpm --filter @nervekit/desktop-shell dev:prod --",
-    "gpui:check-web": "cd packages/nerve-gpui && CLIPPY_CONF_DIR=\"$PWD/web-lints\" cargo clippy --locked -p nerve-client -p nerve-ui -p nerve-app -p nerve-web --target wasm32-unknown-unknown -- -D warnings",
+    "gpui:check-web": "CLIPPY_CONF_DIR=\"$PWD/crates/nerve-web/web-lints\" cargo clippy --locked -p nerve-client -p nerve-ui -p nerve-app -p nerve-web --target wasm32-unknown-unknown -- -D warnings",
     "gpui:dev": "tsx packages/nerve-gpui/scripts/dev-gpui.ts",
     "gpui:lab": "tsx packages/nerve-gpui/scripts/lab-gpui.ts",
     "gpui:web": "tsx packages/nerve-gpui/scripts/web-gpui.ts",

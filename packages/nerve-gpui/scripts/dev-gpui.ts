@@ -45,8 +45,8 @@ function splitArgs(args: string[]): {
 /** A new trace file per launch, where the gpui-qa driver keeps its traces.
  * An inherited `NERVE_GPUI_PERF` is ignored: launches started from a Nerve
  * daemon can inherit another client's file, and two writers mix their runs. */
-async function perfTrace(gpui: string, slot: number): Promise<string> {
-  const dir = join(gpui, "target", "ui-driver", "perf");
+async function perfTrace(repo: string, slot: number): Promise<string> {
+  const dir = join(repo, "target", "ui-driver", "perf");
   await mkdir(dir, { recursive: true });
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "");
   return join(dir, `slot-${slot}-${stamp}.jsonl`);
@@ -58,7 +58,6 @@ async function main(args: string[]): Promise<void> {
   // The slot's home and ports reach the daemon the client starts.
   const env = developmentEnvironment(slot);
   const options = { cwd: slot.repo, env };
-  const gpui = join(slot.repo, "packages", "nerve-gpui");
   await createSlotParent(slot);
   await runCommand("pnpm", ["-w", "build:native"], options);
   await runCommand(
@@ -87,7 +86,7 @@ async function main(args: string[]): Promise<void> {
       ]
     : ["build", ...(release ? ["--release"] : []), "-p", "nerve-desktop"];
   const targetDir = perf ? "profiling" : release ? "release" : "debug";
-  await runCommand("cargo", build, { ...options, cwd: gpui });
+  await runCommand("cargo", build, options);
   const reused = await preflightSlot(slot);
   if (reused) {
     console.log(
@@ -112,7 +111,7 @@ async function main(args: string[]): Promise<void> {
   let appEnv = env;
   let summary = "";
   if (perf) {
-    const trace = await perfTrace(gpui, slot.slot);
+    const trace = await perfTrace(slot.repo, slot.slot);
     appEnv = { ...env, NERVE_GPUI_PERF: trace };
     summary = `python3 .nerve/skills/gpui-qa/scripts/uidriver.py perf report --file ${trace} --timeline 5`;
     console.log(`[nerve] performance trace: ${trace}`);
@@ -120,9 +119,9 @@ async function main(args: string[]): Promise<void> {
   }
   // Run the binary itself, not `cargo run`, so stop signals reach the client.
   await runCommand(
-    join(gpui, "target", targetDir, "nerve-gpui"),
+    join(slot.repo, "target", targetDir, "nerve-gpui"),
     ["--home", slot.home, ...appArgs],
-    { ...options, env: appEnv, cwd: gpui },
+    { ...options, env: appEnv },
   );
   if (summary) console.log(`[nerve] summarize the trace: ${summary}`);
 }

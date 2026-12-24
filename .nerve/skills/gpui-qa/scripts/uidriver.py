@@ -42,23 +42,23 @@ import perftrace  # noqa: E402
 
 def _repo_root() -> Path:
     """The Nerve checkout: the first ancestor of this file or the working
-    directory that contains packages/nerve-gpui."""
+    directory that contains crates/nerve-app."""
     for start in (Path(__file__).resolve(), Path.cwd().resolve()):
         for candidate in (start, *start.parents):
-            if (candidate / "packages" / "nerve-gpui").is_dir():
+            if (candidate / "crates" / "nerve-app").is_dir():
                 return candidate
     return Path.cwd()
 
 
 ROOT = _repo_root()
-GPUI_ROOT = ROOT / "packages" / "nerve-gpui"
-STATE_DIR = GPUI_ROOT / "target" / "ui-driver"
-DEFAULT_BINARY = GPUI_ROOT / "target" / "debug" / "nerve-gpui"
+TARGET = ROOT / "target"
+STATE_DIR = TARGET / "ui-driver"
+DEFAULT_BINARY = TARGET / "debug" / "nerve-gpui"
 # `cargo build --profile profiling -p nerve-desktop --features perf`: release
 # speed, line tables for `perf cpu`, and the app's performance trace.
-PERF_BINARY = GPUI_ROOT / "target" / "profiling" / "nerve-gpui"
-LAB_BINARY = GPUI_ROOT / "target" / "debug" / "nerve-lab"
-PERF_BUILD = "cd packages/nerve-gpui && cargo build --profile profiling -p nerve-desktop --features perf"
+PERF_BINARY = TARGET / "profiling" / "nerve-gpui"
+LAB_BINARY = TARGET / "debug" / "nerve-lab"
+PERF_BUILD = "cargo build --profile profiling -p nerve-desktop --features perf"
 # The app flushes its trace every 250 ms (nerve_ui::perf::FLUSH_INTERVAL).
 PERF_FLUSH = 0.35
 # The app's window title (nerve-app desktop.rs). The private display holds only
@@ -450,7 +450,7 @@ class Session:
         binary = LAB_BINARY if lab else Path(binary)
         if not binary.exists():
             raise DriverError(f"{binary} missing; build it with `"
-                              + (PERF_BUILD if perf else "cd packages/nerve-gpui && cargo build -p nerve-desktop") + "`")
+                              + (PERF_BUILD if perf else "cargo build -p nerve-desktop") + "`")
         daemon_home = f"mock {lab}" if lab else Path(home).resolve()
         if not lab and not (daemon_home / "daemon.json").exists():
             raise DriverError(f"no daemon is running for {daemon_home} (no daemon.json); start one with "
@@ -1227,7 +1227,7 @@ def sweep(s: Session, profiles: list[str], out: Path, annotate: bool = True) -> 
 
 def build_lab(mock: str) -> None:
     """Build the mock lab with `mock` compiled in, so a session never shows a stale one."""
-    out = subprocess.run(["cargo", "build", "-q", "-p", "nerve-lab"], cwd=GPUI_ROOT, capture_output=True, text=True,
+    out = subprocess.run(["cargo", "build", "-q", "-p", "nerve-lab"], cwd=ROOT, capture_output=True, text=True,
                          env={**os.environ, "NERVE_LAB_MOCK": mock})
     if out.returncode != 0:
         raise DriverError(f"building the mock {mock!r} failed:\n{out.stderr[-4000:]}")

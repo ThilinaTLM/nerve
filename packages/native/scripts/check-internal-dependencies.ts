@@ -184,16 +184,18 @@ export function checkSource(path: string, source: string): string[] {
 
 export function checkTree(root: string): string[] {
   const errors: string[] = [];
+  // The crate lives in the Cargo workspace; its sources keep the `native/`
+  // prefix in messages and rules.
+  const onDisk = (path: string) =>
+    resolve(root, path.replace(/^native\//, "../../crates/nerve-native/"));
   function walk(directory: string): void {
-    for (const entry of readdirSync(resolve(root, directory), {
+    for (const entry of readdirSync(onDisk(directory), {
       withFileTypes: true,
     })) {
       const path = `${directory}/${entry.name}`;
       if (entry.isDirectory()) walk(path);
       else if ([".ts", ".rs"].includes(extname(path)))
-        errors.push(
-          ...checkSource(path, readFileSync(resolve(root, path), "utf8")),
-        );
+        errors.push(...checkSource(path, readFileSync(onDisk(path), "utf8")));
     }
   }
   walk("src");

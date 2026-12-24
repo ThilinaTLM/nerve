@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const RASTER_SIZE = 64;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repo = path.resolve(root, "../..");
 const require = createRequire(
   path.resolve(root, "../workbench-app/package.json"),
 );
@@ -49,7 +50,7 @@ const referenced = new Set<string>([
 ]);
 const ids = [...referenced].filter((id) => manifest.iconDefinitions[id]).sort();
 
-const outDir = path.join(root, "assets/file-icons");
+const outDir = path.join(repo, "assets/file-icons");
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
@@ -101,7 +102,7 @@ ${bundled
   )
   .join("")}];
 `;
-writeFileSync(path.join(root, "crates/nerve-ui/src/file_icon_data.rs"), out);
+writeFileSync(path.join(repo, "crates/nerve-ui/src/file_icon_data.rs"), out);
 console.log(
   `${bundled.length} icons of ${Object.keys(manifest.iconDefinitions).length}`,
 );

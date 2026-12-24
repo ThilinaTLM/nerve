@@ -41,8 +41,7 @@ export function assertReleaseVersion(version: string) {
 export async function workspaceManifestPaths(rootDirectory: string) {
   const packagesDirectory = join(rootDirectory, "packages");
   const entries = await readdir(packagesDirectory, { withFileTypes: true });
-  // Directories without a package.json (packages/nerve-gpui, a Cargo
-  // workspace) are not npm packages.
+  // Directories without a package.json are not npm packages.
   const packageManifests = entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(packagesDirectory, entry.name, "package.json"))
@@ -59,13 +58,7 @@ export async function workspaceManifestPaths(rootDirectory: string) {
 }
 
 export async function readRustReleaseVersions(rootDirectory: string) {
-  const manifestPath = join(
-    rootDirectory,
-    "packages",
-    "native",
-    "native",
-    "Cargo.toml",
-  );
+  const manifestPath = join(rootDirectory, "Cargo.toml");
   const lockPath = join(rootDirectory, "Cargo.lock");
   const [manifest, lockfile] = await Promise.all([
     readFile(manifestPath, "utf8"),
@@ -94,13 +87,7 @@ export async function setWorkspaceVersion(
       return { manifestPath, manifest };
     }),
   );
-  const cargoManifestPath = join(
-    rootDirectory,
-    "packages",
-    "native",
-    "native",
-    "Cargo.toml",
-  );
+  const cargoManifestPath = join(rootDirectory, "Cargo.toml");
   const cargoLockPath = join(rootDirectory, "Cargo.lock");
   const [cargoManifest, cargoLock] = await Promise.all([
     readFile(cargoManifestPath, "utf8"),
@@ -136,34 +123,44 @@ export async function setWorkspaceVersion(
   return changedPaths;
 }
 
-function cargoManifestVersion(source: string, path: string) {
-  const block = uniqueTomlBlock(
+function workspacePackageBlock(source: string, path: string) {
+  return uniqueTomlBlock(
     source,
-    /^\[package\]\s*$/gm,
+    /^\[workspace\.package\]\s*$/gm,
     path,
-    "[package]",
+    "[workspace.package]",
     /^\[/gm,
   );
-  const name = uniqueTomlString(block.text, "name", path);
-  if (name !== "nerve-native") {
-    throw new Error(
-      `${path} [package] name is ${JSON.stringify(name)}, expected "nerve-native".`,
-    );
-  }
-  return uniqueTomlString(block.text, "version", path);
 }
 
-function cargoLockVersion(source: string, path: string) {
-  const blocks = tomlBlocks(source, /^\[\[package\]\]\s*$/gm);
-  const matches = blocks.filter(
-    (block) => tomlString(block.text, "name") === "nerve-native",
+function cargoManifestVersion(source: string, path: string) {
+  return uniqueTomlString(
+    workspacePackageBlock(source, path).text,
+    "version",
+    path,
   );
-  if (matches.length !== 1) {
+}
+
+/** Lock entries of the workspace's own crates: those without a `source`. */
+function memberBlocks(source: string, path: string) {
+  const members = tomlBlocks(source, /^\[\[package\]\]\s*$/gm).filter(
+    (block) => !/^source\s*=/m.test(block.text),
+  );
+  const names = members.map((block) => tomlString(block.text, "name"));
+  if (!names.length || new Set(names).size !== names.length) {
     throw new Error(
-      `${path} must contain exactly one nerve-native package entry; found ${matches.length}.`,
+      `${path} must contain each workspace crate exactly once; found ${names.join(", ") || "none"}.`,
     );
   }
-  return uniqueTomlString(matches[0].text, "version", path);
+  return members;
+}
+
+/** The members' version, or every differing one joined. */
+function cargoLockVersion(source: string, path: string) {
+  const versions = memberBlocks(source, path).map((block) =>
+    uniqueTomlString(block.text, "version", path),
+  );
+  return [...new Set(versions)].sort().join(", ");
 }
 
 interface TomlBlock {
@@ -177,14 +174,7 @@ function replaceCargoManifestVersion(
   version: string,
   path: string,
 ) {
-  const block = uniqueTomlBlock(
-    source,
-    /^\[package\]\s*$/gm,
-    path,
-    "[package]",
-    /^\[/gm,
-  );
-  cargoManifestVersion(source, path);
+  const block = workspacePackageBlock(source, path);
   return replaceTomlString(source, block, "version", version, path);
 }
 
@@ -193,17 +183,13 @@ function replaceCargoLockVersion(
   version: string,
   path: string,
 ) {
-  const blocks = tomlBlocks(source, /^\[\[package\]\]\s*$/gm);
-  const matches = blocks.filter(
-    (block) => tomlString(block.text, "name") === "nerve-native",
-  );
-  if (matches.length !== 1) {
-    throw new Error(
-      `${path} must contain exactly one nerve-native package entry; found ${matches.length}.`,
+  // From the end, so that earlier offsets stay valid.
+  return memberBlocks(source, path)
+    .reverse()
+    .reduce(
+      (next, block) => replaceTomlString(next, block, "version", version, path),
+      source,
     );
-  }
-  uniqueTomlString(matches[0].text, "version", path);
-  return replaceTomlString(source, matches[0], "version", version, path);
 }
 
 function uniqueTomlBlock(
@@ -247,7 +233,7 @@ function uniqueTomlString(source: string, key: string, path: string) {
   ];
   if (matches.length !== 1) {
     throw new Error(
-      `${path} must declare exactly one ${key} in the native package block; found ${matches.length}.`,
+      `${path} must declare exactly one ${key} in the block; found ${matches.length}.`,
     );
   }
   return matches[0][1];
@@ -264,7 +250,7 @@ function replaceTomlString(
   const matches = [...block.text.matchAll(pattern)];
   if (matches.length !== 1) {
     throw new Error(
-      `${path} must declare exactly one ${key} in the native package block; found ${matches.length}.`,
+      `${path} must declare exactly one ${key} in the block; found ${matches.length}.`,
     );
   }
   const match = matches[0];

@@ -12,7 +12,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { brotliCompress, constants } from "node:zlib";
@@ -23,15 +23,16 @@ import {
   webPlatformPackages,
 } from "../../../scripts/release/web-builds.ts";
 
-const GPUI = dirname(dirname(fileURLToPath(import.meta.url)));
+/** The repository root: the Cargo workspace and its `target/`. */
+const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const TARGET = "wasm32-unknown-unknown";
 
 /** The tool must match the library version in Cargo.lock exactly. */
-async function wasmBindgen(gpui: string): Promise<string> {
-  const lock = await readFile(join(gpui, "Cargo.lock"), "utf8");
+async function wasmBindgen(repo: string): Promise<string> {
+  const lock = await readFile(join(repo, "Cargo.lock"), "utf8");
   const version = /name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(lock)?.[1];
   if (!version) throw new Error("Cargo.lock has no wasm-bindgen.");
-  const root = join(gpui, "target", "web-tools");
+  const root = join(repo, "target", "web-tools");
   const tool = join(root, "bin", "wasm-bindgen");
   let installed = "";
   try {
@@ -52,14 +53,14 @@ async function wasmBindgen(gpui: string): Promise<string> {
         "--root",
         root,
       ],
-      { cwd: gpui, env: process.env },
+      { cwd: repo, env: process.env },
     );
   }
   return tool;
 }
 
-/** The app's icons, shared with the Svelte client. */
-const ICONS = join(GPUI, "..", "workbench-app", "public");
+/** The app's icons, as the Svelte client has them. */
+const ICONS = join(REPO, "assets", "web-icons");
 const INSTALL_FILES = [
   "apple-touch-icon.png",
   "pwa-192x192.png",
@@ -68,7 +69,7 @@ const INSTALL_FILES = [
 ];
 
 /** The app's font in the weights `index.html` uses. */
-const FONTS = join(GPUI, "assets", "fonts");
+const FONTS = join(REPO, "assets", "fonts");
 const PAGE_FONTS = ["Outfit-Regular.ttf", "Outfit-Medium.ttf"];
 
 /** Every `text` in the page replaced; the page must have it. */
@@ -86,20 +87,20 @@ export async function buildWeb(
   profile: "release" | "web-dev",
   env: NodeJS.ProcessEnv,
 ): Promise<string> {
-  const options = { cwd: GPUI, env };
+  const options = { cwd: REPO, env };
   await runCommand("rustup", ["target", "add", TARGET], options);
   await runCommand(
     "cargo",
     ["build", "-p", "nerve-web", "--target", TARGET, "--profile", profile],
     options,
   );
-  const out = join(GPUI, "target", "web", profile);
+  const out = join(REPO, "target", "web", profile);
   const generated = join(out, "generated");
   const dist = join(out, "dist");
   await rm(out, { recursive: true, force: true });
   await mkdir(generated, { recursive: true });
   await runCommand(
-    await wasmBindgen(GPUI),
+    await wasmBindgen(REPO),
     [
       "--target",
       "web",
@@ -109,12 +110,12 @@ export async function buildWeb(
       ...(profile === "release" ? ["--remove-name-section"] : []),
       "--out-dir",
       generated,
-      join(GPUI, "target", TARGET, profile, "nerve_web.wasm"),
+      join(REPO, "target", TARGET, profile, "nerve_web.wasm"),
     ],
     options,
   );
 
-  const page = join(GPUI, "crates", "nerve-web");
+  const page = join(REPO, "crates", "nerve-web");
   const files = new Map<string, Buffer>();
   files.set("boot.js", await readFile(join(page, "boot.js")));
   for (const name of PAGE_FONTS) {
@@ -168,17 +169,17 @@ async function buildForNpm(env: NodeJS.ProcessEnv): Promise<void> {
   await mkdir(webBinariesDirectory, { recursive: true });
   for (const { rustTarget, artifact, binary } of webPlatformPackages) {
     await runCommand("rustup", ["target", "add", rustTarget], {
-      cwd: GPUI,
+      cwd: REPO,
       env,
     });
     const variable = rustTarget.toUpperCase().replaceAll("-", "_");
     await runCommand("cargo", [...BUILD_SERVE, "--target", rustTarget], {
-      cwd: GPUI,
+      cwd: REPO,
       // Rust brings its own linker and C library for these.
       env: { ...env, [`CARGO_TARGET_${variable}_LINKER`]: "rust-lld" },
     });
     await copyFile(
-      join(GPUI, "target", rustTarget, "release", binary),
+      join(REPO, "target", rustTarget, "release", binary),
       join(webBinariesDirectory, artifact),
     );
   }
@@ -192,9 +193,9 @@ await defineCli(import.meta.url, async (args) => {
     const dist = await buildWeb("release", process.env);
     const env = { ...process.env, NERVE_WEB_DIST: dist };
     if (args.includes("--npm")) return await buildForNpm(env);
-    await runCommand("cargo", BUILD_SERVE, { cwd: GPUI, env });
+    await runCommand("cargo", BUILD_SERVE, { cwd: REPO, env });
     console.log(
-      `[nerve] Built ${join(GPUI, "target", "release", "nerve-web-serve")}`,
+      `[nerve] Built ${join(REPO, "target", "release", "nerve-web-serve")}`,
     );
   } catch (error) {
     throw new CliError(`[nerve] ${(error as Error).message}`, {

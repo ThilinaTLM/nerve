@@ -40,7 +40,7 @@ from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "packages" / "ui-kit" / "node_modules" / "@fontsource" / "iosevka"
-FONTS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+FONTS = Path(__file__).resolve().parents[3] / "assets" / "fonts"
 WEIGHTS = {"Regular": 400, "Medium": 500}
 # The web's inline `code { font-size: 0.9em }` (Markdown.svelte).
 INLINE_SCALE = 0.9

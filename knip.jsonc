@@ -32,7 +32,7 @@
       "entry": ["scripts/**/*.ts"],
     },
     "packages/contracts": {
-      // Run by the native client's build (packages/nerve-gpui/crates/nerve-contracts/build.rs).
+      // Run by the native client's build (crates/nerve-contracts/build.rs).
       "entry": [
         "{test,src}/**/*.test.ts",
         "scripts/export-native-client-schema.ts",

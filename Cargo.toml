@@ -1,9 +1,62 @@
 [workspace]
-members = ["crates/*", "packages/native/native"]
-resolver = "2"
+members = ["crates/*"]
+# A bare `cargo build` never builds GPUI. New backend crates are added here.
+default-members = ["crates/nerve-contracts", "crates/nerve-native", "crates/xtask"]
+resolver = "3"
 
 [workspace.package]
 version = "0.44.2"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
+
+[workspace.dependencies]
+# Workspace crates.
+nerve-app = { path = "crates/nerve-app", default-features = false }
+nerve-client = { path = "crates/nerve-client" }
+nerve-codegen = { path = "crates/nerve-codegen" }
+nerve-contracts = { path = "crates/nerve-contracts" }
+nerve-ui = { path = "crates/nerve-ui" }
+
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = [
+  "font-kit",
+  "wayland",
+  "x11",
+] }
+gpui-base = "=1.0.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+futures = "0.3"
+anyhow = "1"
+log = "0.4"
+# `std::time` on the desktop. In a browser std's clocks compile but panic.
+web-time = "1.1"
+
+# Line tables keep file and line numbers in backtraces. Full debug info makes
+# the large crates exceed the memory a Nerve launch may use. For local
+# variables in a debugger, build with `--config 'profile.dev.package.X.debug=true'`.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# `pnpm gpui:web`: an unoptimised wasm module is too slow and large to use.
+[profile.web-dev]
+inherits = "release"
+opt-level = 1
+codegen-units = 256
+incremental = true
+
+# Performance measurement build (`.nerve/skills/gpui-qa`, "Performance"):
+# `cargo build --profile profiling -p nerve-desktop --features perf`. Release
+# speed plus line tables for `perf` stacks, in `target/profiling`.
+[profile.profiling]
+inherits = "release"
+debug = "line-tables-only"
+
+# GPUI's recommended fixes for transitive dependencies (see the gpui README).
+[patch.crates-io]
+calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
+khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42214b36347b108fd9630ca6254b96dde59e04fe" }

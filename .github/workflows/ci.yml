@@ -166,7 +166,7 @@ jobs:
           path: packages/native/prebuilds/local
           # Changes only when Rust sources, locks, the toolchain or the build
           # command change. Bump the v1 prefix to invalidate manually.
-          key: native-addon-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/native/native/**', 'packages/native/package.json') }}
+          key: native-addon-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/nerve-native/**', 'packages/native/package.json') }}
 
       - name: Set up pnpm
         if: steps.addon.outputs.cache-hit != 'true'
@@ -233,7 +233,7 @@ jobs:
           path: packages/native/prebuilds/local
           # Changes only when Rust sources, locks, the toolchain or the build
           # command change. Bump the v1 prefix to invalidate manually.
-          key: native-addon-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/native/native/**', 'packages/native/package.json') }}
+          key: native-addon-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/nerve-native/**', 'packages/native/package.json') }}
 
       - name: Set up pnpm
         if: steps.addon.outputs.cache-hit != 'true'

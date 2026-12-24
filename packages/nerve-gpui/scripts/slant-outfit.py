@@ -35,7 +35,7 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables
 
-FONTS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+FONTS = Path(__file__).resolve().parents[3] / "assets" / "fonts"
 FAMILIES = {
     "Outfit": ["Regular", "Medium", "SemiBold"],
     "Iosevka": ["Regular"],

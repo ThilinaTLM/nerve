@@ -161,14 +161,14 @@ test("contract source changes run every suite except native", () => {
 });
 
 test("Rust inputs select the native package and suite", () => {
-  const impact = suitesFor("packages/native/native/src/lib.rs");
+  const impact = suitesFor("crates/nerve-native/src/lib.rs");
   assert.ok(impact.suites.includes("native"));
   assert.ok(impact.suites.includes("migrations"));
   // cargo fmt/clippy run through the native package's `check` in the Packages
   // jobs, so a Rust input must always select the native package.
   for (const path of [
-    "packages/native/native/src/lib.rs",
-    "packages/native/native/Cargo.toml",
+    "crates/nerve-native/src/lib.rs",
+    "crates/nerve-native/Cargo.toml",
   ]) {
     assert.ok(suitesFor(path).packages.includes("@nervekit/native"), path);
   }
@@ -383,4 +383,16 @@ test("CI job names are literal so skipped checks render readably", () => {
   assert.ok(names.includes("CI / Gate"));
   for (const name of names) assert.doesNotMatch(name, /\$\{\{/, name);
   assert.doesNotMatch(workflow, /^\s+matrix:/m);
+});
+
+test("cargo crates select no TypeScript package, apart from the addon's", () => {
+  const cargo = classifyChanges(
+    ["crates/nerve-app/src/hub.rs", "assets/icons/x.svg"],
+    workspace,
+  );
+  assert.equal(cargo.full, false);
+  assert.deepEqual(cargo.packages, []);
+  const addon = classifyChanges(["crates/nerve-native/src/lib.rs"], workspace);
+  assert.equal(addon.native, true);
+  assert.equal(addon.full, false);
 });
