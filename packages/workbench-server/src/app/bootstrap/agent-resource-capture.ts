@@ -33,6 +33,28 @@ export async function discoverFileSkillNames(
     .map((skill) => skill.name);
 }
 
+/**
+ * Reads a project's file skill names on every call, so a skill added while the server runs is
+ * offered. Calls that overlap share one discovery; nothing is kept once it settles.
+ */
+export function fileSkillRefresh(
+  storageHome: string,
+  record: (projectId: string, names: string[]) => void,
+): (projectId: string, projectDirectory: string) => Promise<void> {
+  const running = new Map<string, Promise<void>>();
+  return (projectId, projectDirectory) => {
+    const key = `${projectId}:${projectDirectory}`;
+    let pending = running.get(key);
+    if (!pending) {
+      pending = discoverFileSkillNames(projectDirectory, storageHome)
+        .then((names) => record(projectId, names))
+        .finally(() => running.delete(key));
+      running.set(key, pending);
+    }
+    return pending;
+  };
+}
+
 /** The names of a skill catalog's current skills. */
 export const skillNames = (catalog: { skills: readonly Skill[] }): string[] =>
   catalog.skills.map((skill) => skill.name);
