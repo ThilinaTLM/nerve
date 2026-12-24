@@ -24,7 +24,7 @@ A started daemon needs a built `workbench-server` (`pnpm gpui:dev` builds it; `-
 
 Every staging release also publishes it as `npx @nervekit/desktop@next-gpui`: a Node launcher without Electron (`packages/desktop-shell/src/gpui/bin.ts`) runs the platform's `nerve-gpui` from `@nervekit/gpui-<triple>` with the bundled daemon (`--server dist/daemon.js`, `NERVE_NODE` set to the launcher's Node). See [the release runbook](../../docs/runbooks/release.md#packages). Linux needs the X11/Wayland, xkbcommon, fontconfig, Vulkan and ALSA runtime libraries.
 
-It is a separate Cargo workspace because GPUI tracks the newest stable Rust (`rust-toolchain.toml`), which is newer than the toolchain pinned for `packages/native`.
+It is a separate Cargo workspace because GPUI tracks the newest stable Rust (`rust-toolchain.toml`), which can move ahead of the toolchain pinned for `packages/native`.
 
 ## Crates
 

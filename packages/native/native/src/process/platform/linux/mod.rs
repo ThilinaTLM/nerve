@@ -189,7 +189,7 @@ fn parse_local_address(protocol: &str, value: &str) -> Option<(String, u16)> {
         return None;
     }
     let mut octets = [0_u8; 16];
-    for (word_index, chunk) in address.as_bytes().chunks_exact(8).enumerate() {
+    for (word_index, chunk) in address.as_bytes().as_chunks::<8>().0.iter().enumerate() {
         let chunk = std::str::from_utf8(chunk).ok()?;
         let word = u32::from_str_radix(chunk, 16).ok()?.swap_bytes();
         octets[word_index * 4..word_index * 4 + 4].copy_from_slice(&word.to_be_bytes());
