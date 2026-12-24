@@ -397,13 +397,9 @@ fn repository_errors_are_independent_and_inputs_are_bounded() {
     assert!(results[0].snapshot.is_err());
     assert!(results[1].snapshot.is_ok());
     assert_eq!(
-        snapshots(
-            vec![good; 129],
-            false,
-            Arc::new(CancelFlag::default())
-        )
-        .unwrap_err()
-        .kind,
+        snapshots(vec![good; 129], false, Arc::new(CancelFlag::default()))
+            .unwrap_err()
+            .kind,
         ErrorKind::LimitExceeded
     );
 }

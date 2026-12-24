@@ -101,11 +101,7 @@ pub struct ContainmentGuard;
 pub struct ContainmentGuard(windows::OwnedJob);
 
 impl ContainmentGuard {
-    pub fn terminate(
-        &self,
-        target: &ManagedTarget,
-        signal: &str,
-    ) -> Option<TerminationResult> {
+    pub fn terminate(&self, target: &ManagedTarget, signal: &str) -> Option<TerminationResult> {
         #[cfg(unix)]
         {
             if target.identity.starts_with("exited:") {
@@ -343,10 +339,7 @@ pub fn inspect_tcp_listeners(port: Option<u16>) -> Result<Vec<TcpListenerInfo>, 
     platform_inspect_tcp_listeners(port)
 }
 
-pub fn terminate_tcp_listener(
-    listener: &TcpListenerInfo,
-    signal: &str,
-) -> TerminationResult {
+pub fn terminate_tcp_listener(listener: &TcpListenerInfo, signal: &str) -> TerminationResult {
     let current = match platform_inspect_tcp_listeners(Some(listener.port)) {
         Ok(current) => current,
         Err(error) => {

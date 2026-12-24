@@ -7,7 +7,6 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
-use crate::runtime;
 use crate::process::platform::{self as sys_process, ContainmentGuard};
 use crate::process::{
     ActivePermit, EnforcementEntry, ExitReason, IngestResult, ManagedTarget, OutputDrain,
@@ -15,23 +14,23 @@ use crate::process::{
 };
 
 #[derive(Clone, Debug)]
-pub struct SpawnOptions {
+pub(crate) struct SpawnOptions {
     pub cwd: Option<String>,
     pub env: Option<HashMap<String, String>>,
     pub policy: ResourcePolicy,
 }
 
-pub struct ManagedProcessEvents {
+pub(crate) struct ManagedProcessEvents {
     output_ready: Arc<dyn Fn() + Send + Sync>,
     output_closed: Arc<dyn Fn() + Send + Sync>,
-    exit: Arc<dyn Fn((i32, String, String)) + Send + Sync>,
+    exit: Arc<dyn Fn((i32, String, ExitReason)) + Send + Sync>,
 }
 
 impl ManagedProcessEvents {
     pub fn new(
         output_ready: impl Fn() + Send + Sync + 'static,
         output_closed: impl Fn() + Send + Sync + 'static,
-        exit: impl Fn((i32, String, String)) + Send + Sync + 'static,
+        exit: impl Fn((i32, String, ExitReason)) + Send + Sync + 'static,
     ) -> Self {
         Self {
             output_ready: Arc::new(output_ready),
@@ -113,13 +112,13 @@ impl ManagedState {
     }
 }
 
-pub struct ManagedProcess {
+pub(crate) struct Child {
     state: Arc<ManagedState>,
     enforcement: Vec<EnforcementEntry>,
     batch_bytes: usize,
 }
 
-impl ManagedProcess {
+impl Child {
     pub fn target(&self) -> ManagedTarget {
         self.state.target.clone()
     }
@@ -142,20 +141,17 @@ impl ManagedProcess {
     pub fn enforcement(&self) -> &[EnforcementEntry] {
         &self.enforcement
     }
-
-    pub fn batch_bytes(&self) -> usize {
-        self.batch_bytes
-    }
 }
 
-pub fn spawn(
+pub(crate) fn spawn(
     command: String,
     args: Vec<String>,
     options: SpawnOptions,
     events: ManagedProcessEvents,
-) -> Result<ManagedProcess, String> {
+) -> Result<Child, String> {
     let permit = ActivePermit::acquire()?;
-    let runtime_handle = runtime::handle()?;
+    let runtime_handle = tokio::runtime::Handle::try_current()
+        .map_err(|_| "Managed processes need a Tokio runtime".to_string())?;
     let output_callback = Arc::clone(&events.output_ready);
     let output = Arc::new(OutputQueue::new(options.policy.output.clone(), move || {
         output_callback();
@@ -243,10 +239,10 @@ pub fn spawn(
             } else {
                 ExitReason::Signal
             });
-        (events.exit)((result.0, result.1, reason.as_str().to_string()));
+        (events.exit)((result.0, result.1, reason));
     });
 
-    Ok(ManagedProcess {
+    Ok(Child {
         batch_bytes: options.policy.output.batch_bytes,
         state,
         enforcement,

@@ -19,4 +19,3 @@ impl Drop for ActivePermit<'_> {
         self.0.fetch_sub(1, Ordering::AcqRel);
     }
 }
-

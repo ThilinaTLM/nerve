@@ -29,11 +29,7 @@ impl Shared {
         })
     }
 
-    pub fn transcribe(
-        &self,
-        samples: &[i16],
-        cancelled: &AtomicBool,
-    ) -> Result<String, String> {
+    pub fn transcribe(&self, samples: &[i16], cancelled: &AtomicBool) -> Result<String, String> {
         let closed = || Err("The transcription engine is closed".to_string());
         if self.closed.load(Ordering::Acquire) {
             return closed();

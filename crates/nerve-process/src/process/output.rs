@@ -82,10 +82,7 @@ pub struct OutputQueue {
 }
 
 impl OutputQueue {
-    pub fn new(
-        policy: OutputPolicy,
-        notify_ready: impl Fn() + Send + Sync + 'static,
-    ) -> Self {
+    pub fn new(policy: OutputPolicy, notify_ready: impl Fn() + Send + Sync + 'static) -> Self {
         Self {
             policy,
             state: Mutex::new(QueueState {

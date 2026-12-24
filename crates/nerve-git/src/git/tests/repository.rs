@@ -22,12 +22,7 @@ fn metadata_matches_all_detailed_fields_with_requested_history_and_stashes() {
     write(f.path.join("tracked.txt"), "stash change\n");
     f.git(&["stash", "push", "-qm", "synthetic stash"]);
     write(f.path.join(".git/MERGE_HEAD"), "synthetic marker\n");
-    let full = read_snapshot(
-        f.path(),
-        SnapshotOptions::default(),
-        &CancelFlag::default(),
-    )
-    .unwrap();
+    let full = read_snapshot(f.path(), SnapshotOptions::default(), &CancelFlag::default()).unwrap();
     let metadata = read_metadata(
         f.path(),
         MetadataOptions {
@@ -108,24 +103,16 @@ fn metadata_defaults_skip_status_history_and_stash_work_and_preserve_zero_status
     );
     // Metadata must not even decode the index.
     write(f.path.join(".git/index"), "not an index");
-    let metadata = read_metadata(
-        f.path(),
-        MetadataOptions::default(),
-        &CancelFlag::default(),
-    )
-    .unwrap();
+    let metadata =
+        read_metadata(f.path(), MetadataOptions::default(), &CancelFlag::default()).unwrap();
     let oid = metadata.head_oid.unwrap();
     std::fs::rename(
         f.path.join(".git/objects").join(&oid[..2]).join(&oid[2..]),
         f.root.join("removed-commit"),
     )
     .unwrap();
-    let metadata = read_metadata(
-        f.path(),
-        MetadataOptions::default(),
-        &CancelFlag::default(),
-    )
-    .unwrap();
+    let metadata =
+        read_metadata(f.path(), MetadataOptions::default(), &CancelFlag::default()).unwrap();
     assert!(metadata.recent_commits.is_empty());
     assert!(metadata.stashes.is_empty());
     assert!(
@@ -143,12 +130,8 @@ fn metadata_defaults_skip_status_history_and_stash_work_and_preserve_zero_status
 #[test]
 fn metadata_preserves_unborn_detached_and_explicit_ref_limit_failures() {
     let f = Fixture::new();
-    let metadata = read_metadata(
-        f.path(),
-        MetadataOptions::default(),
-        &CancelFlag::default(),
-    )
-    .unwrap();
+    let metadata =
+        read_metadata(f.path(), MetadataOptions::default(), &CancelFlag::default()).unwrap();
     assert_eq!(metadata.head_branch.as_deref(), Some("main"));
     assert!(metadata.head_oid.is_none());
     assert!(!metadata.detached);
@@ -168,13 +151,9 @@ fn metadata_preserves_unborn_detached_and_explicit_ref_limit_failures() {
     );
     f.git(&["checkout", "--detach", "-q"]);
     assert!(
-        read_metadata(
-            f.path(),
-            MetadataOptions::default(),
-            &CancelFlag::default()
-        )
-        .unwrap()
-        .detached
+        read_metadata(f.path(), MetadataOptions::default(), &CancelFlag::default())
+            .unwrap()
+            .detached
     );
 }
 #[test]
@@ -195,14 +174,7 @@ fn selected_filter_is_not_executed_by_metadata_or_guarded_monitor() {
     let f = Fixture::new();
     f.commit();
     let marker = f.selected_filter();
-    assert!(
-        read_metadata(
-            f.path(),
-            MetadataOptions::default(),
-            &CancelFlag::default()
-        )
-        .is_ok()
-    );
+    assert!(read_metadata(f.path(), MetadataOptions::default(), &CancelFlag::default()).is_ok());
     assert_eq!(
         read_monitor_snapshot(f.path()).unwrap_err().kind,
         ErrorKind::IsolationRequired
