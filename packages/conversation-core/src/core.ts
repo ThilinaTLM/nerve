@@ -444,7 +444,8 @@ export class ConversationCore {
       ? undefined
       : await this.options.configuration.prepareCreation(input);
     const created = await this.conversations.create(input, prepared);
-    if (existing) return created;
+    // A crash can leave the row without configuration; a repeated create finishes it.
+    if (existing && !this.isBlank(created.conversation.id)) return created;
     try {
       await this.options.configuration.initializeConversation({
         ...input,
@@ -455,6 +456,20 @@ export class ConversationCore {
       throw error;
     }
     return this.getSnapshot(created.conversation.id);
+  }
+  /** No history and no queued input: nothing shows that creation ever finished. */
+  isBlank(id: string): boolean {
+    return (
+      this.options.storage.events.lastSequence(id) === 0 &&
+      this.options.storage.inputs.list(id).length === 0
+    );
+  }
+  /** Finishes a creation a crash may have interrupted; a no-op once configured. */
+  async initializeBlankConversation(
+    input: CreateConversationInput & { id: string },
+  ): Promise<void> {
+    if (this.isBlank(input.id))
+      await this.options.configuration.initializeConversation(input);
   }
   listConversations(input: ListConversationsRequest) {
     return this.options.storage.conversations.list(input);

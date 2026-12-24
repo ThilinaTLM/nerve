@@ -278,3 +278,24 @@ void test("D10 child creation stores only explicit local context, separate from 
     await f.close();
   }
 });
+
+void test("initializing a conversation twice keeps the first document", async (t) => {
+  const f = await configurationFixture(t);
+  const creation = scopedConversationCreation(f.service, async () => {});
+  await creation.initializeConversation({
+    id: "new",
+    projectId: "p",
+    overrides: { model: B },
+  });
+  await creation.initializeConversation({
+    id: "new",
+    projectId: "p",
+    overrides: { model: A },
+  });
+  const state = await f.service.ensureLoaded({
+    scope: "conversation",
+    conversationId: "new",
+  });
+  if (state.status === "unavailable") assert.fail("conversation unavailable");
+  assert.deepEqual(state.value.document.overrides, { model: B });
+});
