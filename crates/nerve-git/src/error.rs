@@ -58,6 +58,14 @@ impl ErrorDetail {
     }
 }
 
+impl std::fmt::Display for ErrorDetail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ErrorDetail {}
+
 #[cfg(test)]
 #[path = "tests/error.rs"]
 mod tests;

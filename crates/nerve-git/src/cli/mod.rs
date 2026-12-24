@@ -11,6 +11,7 @@ pub use command::{
     COMMAND_TIMEOUT, CommandOptions, CommandOutput, MAX_BUFFER, NETWORK_DEADLINE,
     NETWORK_INACTIVITY, Program, TERMINATION_GRACE, run_command,
 };
+pub(crate) use command::{KillOnDrop, policy};
 pub use errors::{
     FailureCategory, GitCommandError, GitError, GitWorkflowError, SafeFailure, safe_git_failure,
 };

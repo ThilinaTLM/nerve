@@ -723,18 +723,3 @@ fn upstream_and_staged_rename_match_full_snapshot() {
     );
     assert_eq!(observed.files[0].index, "R");
 }
-#[test]
-fn admission_is_held_by_in_flight_operation_after_close() {
-    let _lock = super::super::test_support::admission_lock();
-    let a = create_operation().unwrap();
-    let b = create_operation().unwrap();
-    let in_flight = start_operation(a).unwrap();
-    close_operation(a);
-    assert!(in_flight.token.is_cancelled());
-    assert!(create_operation().is_err());
-    assert!(start_operation(a).is_err());
-    drop(in_flight);
-    let c = create_operation().unwrap();
-    close_operation(b);
-    close_operation(c);
-}

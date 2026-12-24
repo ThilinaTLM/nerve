@@ -11,9 +11,11 @@ nerve-compat = { workspace = true }
 nerve-files = { workspace = true }
 nerve-process = { workspace = true }
 regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
-tokio-util = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "io-std", "io-util", "signal"] }
+tokio-util = { workspace = true, features = ["rt"] }
 gix = { workspace = true, features = [
   "status",
   "revision",
@@ -29,7 +31,7 @@ gix = { workspace = true, features = [
 libc = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 
 [lints]
 workspace = true

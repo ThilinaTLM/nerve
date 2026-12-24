@@ -4,9 +4,11 @@ mod file_diff;
 mod model;
 pub mod project;
 mod project_status;
+pub mod read;
 mod read_context;
 mod repository;
 
+pub use crate::error::ErrorDetail;
 pub use ancestry::{check as check_ancestry, resolve_revision, validate_branch_name};
 pub use error::{ErrorKind, GitReadError};
 pub use file_diff::read as read_file_diff;

@@ -7,4 +7,3 @@ mod error;
 pub mod git;
 pub mod lanes;
 pub mod monitor_port;
-mod registry;

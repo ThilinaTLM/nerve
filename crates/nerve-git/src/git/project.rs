@@ -788,48 +788,6 @@ pub(super) fn path_text(path: &gix::bstr::BStr) -> Result<String, GitReadError> 
         .map_err(|_| GitReadError::new(ErrorKind::Unsupported, "non-UTF-8 status path"))
 }
 
-pub struct Operation {
-    pub token: Arc<CancelFlag>,
-    started: std::sync::atomic::AtomicBool,
-    _permit: ActivePermit<'static>,
-}
-fn operations() -> &'static crate::registry::HandleRegistry<Operation> {
-    static REGISTRY: std::sync::OnceLock<crate::registry::HandleRegistry<Operation>> =
-        std::sync::OnceLock::new();
-    REGISTRY.get_or_init(crate::registry::HandleRegistry::new)
-}
-pub fn create_operation() -> Result<u32, ErrorDetail> {
-    let permit = admit()?;
-    Ok(operations().insert(Arc::new(Operation {
-        token: Arc::new(CancelFlag::default()),
-        started: std::sync::atomic::AtomicBool::new(false),
-        _permit: permit,
-    })))
-}
-pub fn start_operation(id: u32) -> Result<Arc<Operation>, ErrorDetail> {
-    let operation = operations()
-        .get(id)
-        .ok_or_else(|| ErrorDetail::new(ErrorKind::InvalidInput, "unknown Git operation", false))?;
-    if operation.started.swap(true, Ordering::AcqRel) {
-        return Err(ErrorDetail::new(
-            ErrorKind::InvalidInput,
-            "Git operation already started",
-            false,
-        ));
-    }
-    Ok(operation)
-}
-pub fn cancel_operation(id: u32) {
-    if let Some(operation) = operations().get(id) {
-        operation.token.cancel();
-    }
-}
-pub fn close_operation(id: u32) {
-    if let Some(operation) = operations().remove(id) {
-        operation.token.cancel();
-    }
-}
-
 #[cfg(test)]
 #[path = "tests/project.rs"]
 mod tests;

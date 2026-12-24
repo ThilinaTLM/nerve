@@ -63,7 +63,7 @@ enum Failure {
 }
 
 /// Kills the tree if the caller abandons the command.
-struct KillOnDrop(Option<ManagedProcess>);
+pub(crate) struct KillOnDrop(pub(crate) Option<ManagedProcess>);
 
 impl Drop for KillOnDrop {
     fn drop(&mut self) {
@@ -73,7 +73,7 @@ impl Drop for KillOnDrop {
     }
 }
 
-fn policy(wall_time: Duration) -> RequestedPolicy {
+pub(crate) fn policy(wall_time: Duration) -> RequestedPolicy {
     RequestedPolicy {
         enforcement: Some(managed_process_enforcement().to_string()),
         memory_bytes: Some(1024.0 * MIB),
