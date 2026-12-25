@@ -52,14 +52,15 @@ export async function listenForLoopbackRedirect(
     settle.reject(new Error("The sign-in redirect listener was closed."));
   };
   const server: Server = createServer((request, response) => {
-    const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const reply = (status: number, message: string) => {
       response.writeHead(status, {
         "content-type": "text/html; charset=utf-8",
       });
       response.end(PAGE(message));
     };
-    if (request.method !== "GET" || url.pathname !== path)
+    // A target such as `//[` parses as no URL, and nothing catches a throw here.
+    const url = URL.parse(request.url ?? "/", "http://127.0.0.1");
+    if (!url || request.method !== "GET" || url.pathname !== path)
       return reply(404, "Not found.");
     if (url.searchParams.get("state") !== state)
       return reply(
