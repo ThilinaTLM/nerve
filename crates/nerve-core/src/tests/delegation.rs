@@ -478,7 +478,7 @@ async fn a_failed_stop_keeps_its_outcome_and_reason_per_name() {
     let child = lead.child("a").await;
     eventually!(lead.status(&child).await == ConversationStatus::Running);
     let trigger = format!(
-        "CREATE TRIGGER stuck BEFORE INSERT ON conversation_events \
+        "CREATE TRIGGER stuck BEFORE INSERT ON conversation_event \
          WHEN NEW.conversation_id = '{child}' BEGIN SELECT RAISE(ABORT, 'cannot stop'); END"
     );
     lead.h
