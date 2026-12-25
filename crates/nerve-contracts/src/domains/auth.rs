@@ -211,6 +211,7 @@ pub struct OAuthFlowInfoCancelledAccount {
 #[serde(tag = "state")]
 pub enum OAuthFlowInfo {
     #[contract(strict)]
+    #[contract(tag_at = 6)]
     #[serde(rename = "active")]
     Active {
         #[contract(starts_with = "authflow_")]
@@ -232,6 +233,7 @@ pub enum OAuthFlowInfo {
         interaction: OauthInteraction,
     },
     #[contract(strict)]
+    #[contract(tag_at = 6)]
     #[serde(rename = "succeeded")]
     Succeeded {
         #[contract(starts_with = "authflow_")]
@@ -255,6 +257,7 @@ pub enum OAuthFlowInfo {
         success_message: ::std::string::String,
     },
     #[contract(strict)]
+    #[contract(tag_at = 6)]
     #[serde(rename = "failed")]
     Failed {
         #[contract(starts_with = "authflow_")]
@@ -276,6 +279,7 @@ pub enum OAuthFlowInfo {
         failure: OauthFailure,
     },
     #[contract(strict)]
+    #[contract(tag_at = 6)]
     #[serde(rename = "cancelled")]
     Cancelled {
         #[contract(starts_with = "authflow_")]
@@ -299,6 +303,7 @@ pub enum OAuthFlowInfo {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct AuthProvidersListParams(
     pub ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 );

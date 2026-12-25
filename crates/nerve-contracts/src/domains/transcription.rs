@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct TranscriptionStatusParams(
     pub ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 );
@@ -33,6 +34,7 @@ pub struct DictationStateVariant1 {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "ready")]
 pub enum DictationState {
     Variant0(DictationStateVariant0),
     Variant1(DictationStateVariant1),
@@ -59,7 +61,7 @@ string_enum!(TranscriptionEngineState {
 #[contract(strict)]
 pub struct TranscriptionEngineStatus {
     pub state: TranscriptionEngineState,
-    #[contract(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64))]
+    #[contract(len(min = 1, max = 64), regex = "^[a-z0-9][a-z0-9.-]*$")]
     #[serde(
         rename = "packId",
         default,
@@ -79,6 +81,7 @@ pub struct TranscriptionStatusResult {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct TranscriptionUnloadParams(
     pub ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 );

@@ -24,7 +24,7 @@ string_enum!(PermissionExceptionEffect {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(custom)]
 pub struct PermissionException {
-    #[contract(starts_with = "exception_", len(max = 128))]
+    #[contract(len(max = 128), starts_with = "exception_")]
     pub id: ::std::string::String,
     #[contract(custom)]
     #[serde(serialize_with = "crate::num::js")]
@@ -344,8 +344,8 @@ string_enum!(ArgumentMatcherVariant0Operator {
 #[contract(strict)]
 pub struct ArgumentMatcherVariant0 {
     #[contract(
-        regex = r#"^args\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$"#,
-        len(min = 6, max = 512)
+        len(min = 6, max = 512),
+        regex = r#"^args\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$"#
     )]
     pub path: ::std::string::String,
     pub operator: ArgumentMatcherVariant0Operator,
@@ -384,8 +384,8 @@ impl ::std::convert::From<bool> for ArgumentMatcherVariant1ValueItem {
 #[contract(strict)]
 pub struct ArgumentMatcherVariant1 {
     #[contract(
-        regex = r#"^args\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$"#,
-        len(min = 6, max = 512)
+        len(min = 6, max = 512),
+        regex = r#"^args\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$"#
     )]
     pub path: ::std::string::String,
     pub operator: ArgumentMatcherVariant1Operator,
@@ -401,8 +401,8 @@ string_enum!(ArgumentMatcherVariant2Operator {
 #[contract(strict)]
 pub struct ArgumentMatcherVariant2 {
     #[contract(
-        regex = r#"^args\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$"#,
-        len(min = 6, max = 512)
+        len(min = 6, max = 512),
+        regex = r#"^args\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$"#
     )]
     pub path: ::std::string::String,
     pub operator: ArgumentMatcherVariant2Operator,
@@ -418,8 +418,8 @@ string_enum!(ArgumentMatcherVariant3Operator {
 #[contract(strict)]
 pub struct ArgumentMatcherVariant3 {
     #[contract(
-        regex = r#"^args\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$"#,
-        len(min = 6, max = 512)
+        len(min = 6, max = 512),
+        regex = r#"^args\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$"#
     )]
     pub path: ::std::string::String,
     pub operator: ArgumentMatcherVariant3Operator,
@@ -428,6 +428,7 @@ pub struct ArgumentMatcherVariant3 {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "operator")]
 pub enum ArgumentMatcher {
     Variant0(ArgumentMatcherVariant0),
     Variant1(ArgumentMatcherVariant1),
@@ -517,8 +518,8 @@ string_enum!(PermissionDecision {
 pub struct PermissionRule {
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     pub id: ::std::string::String,
     #[contract(trim, len(min = 1, max = 1024))]
@@ -539,8 +540,8 @@ pub struct PermissionRuleSet {
     pub schema_version: crate::lit::Int<1>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     pub id: ::std::string::String,
     #[contract(trim, len(min = 1, max = 128))]
@@ -577,8 +578,8 @@ string_enum!(RuleSetSource {
 pub struct PermissionRuleSetWithRules {
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     pub id: ::std::string::String,
     #[contract(len(min = 1, max = 128))]
@@ -601,8 +602,8 @@ pub struct PermissionRuleSetWithRules {
 pub struct PermissionOverlay {
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(rename = "ruleSetId")]
     pub rule_set_id: ::std::string::String,
@@ -759,7 +760,7 @@ string_enum!(PermissionTargetVariant2Access {
 #[contract(strict)]
 pub struct PermissionTargetVariant2 {
     pub kind: PermissionTargetVariant2Kind,
-    #[contract(url, len(max = 8192))]
+    #[contract(len(max = 8192), url)]
     #[serde(rename = "normalizedUrl")]
     pub normalized_url: ::std::string::String,
     pub access: PermissionTargetVariant2Access,
@@ -802,6 +803,7 @@ pub struct PermissionTargetVariant5 {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "kind")]
 pub enum PermissionTarget {
     Variant0(PermissionTargetVariant0),
     Variant1(PermissionTargetVariant1),
@@ -875,8 +877,8 @@ pub struct PermissionEvaluationResult {
     pub normalized_targets: ::std::vec::Vec<PermissionTarget>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(rename = "winningRuleId")]
     pub winning_rule_id: ::std::string::String,
@@ -887,8 +889,8 @@ pub struct PermissionEvaluationResult {
     pub winning_rule_origin: PermissionRuleOrigin,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(rename = "winningRuleSetId")]
     pub winning_rule_set_id: ::std::string::String,
@@ -908,8 +910,8 @@ pub struct PermissionEvaluationResult {
     pub active_rule_set_ids: ::std::vec::Vec<::std::string::String>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(rename = "selectedRuleSetId")]
     pub selected_rule_set_id: ::std::string::String,
@@ -935,8 +937,8 @@ string_enum!(PermissionOverlayOrigin {
 pub struct PermissionRuleSetSummary {
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     pub id: ::std::string::String,
     #[contract(len(min = 1, max = 128))]
@@ -1025,6 +1027,7 @@ pub struct ValueMatcherVariant3 {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "operator")]
 pub enum ValueMatcher {
     Variant0(ValueMatcherVariant0),
     Variant1(ValueMatcherVariant1),

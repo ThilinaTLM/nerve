@@ -38,7 +38,7 @@ pub struct SpeechVoice {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct PackState {
-    #[contract(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64))]
+    #[contract(len(min = 1, max = 64), regex = "^[a-z0-9][a-z0-9.-]*$")]
     pub id: ::std::string::String,
     pub kind: PackKind,
     pub title: ::std::string::String,
@@ -85,6 +85,7 @@ pub struct PackState {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct PacksListParams(pub ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 newtype!(PacksListParams, ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 
@@ -97,7 +98,7 @@ pub struct PacksListResult {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct PacksInstallParams {
-    #[contract(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64))]
+    #[contract(len(min = 1, max = 64), regex = "^[a-z0-9][a-z0-9.-]*$")]
     pub id: ::std::string::String,
 }
 
@@ -108,7 +109,7 @@ pub struct PacksInstallResult {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct PacksCancelParams {
-    #[contract(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64))]
+    #[contract(len(min = 1, max = 64), regex = "^[a-z0-9][a-z0-9.-]*$")]
     pub id: ::std::string::String,
 }
 
@@ -119,7 +120,7 @@ pub struct PacksCancelResult {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct PacksRemoveParams {
-    #[contract(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64))]
+    #[contract(len(min = 1, max = 64), regex = "^[a-z0-9][a-z0-9.-]*$")]
     pub id: ::std::string::String,
 }
 
@@ -142,8 +143,8 @@ string_enum!(InstalledPackManifestPlatform {
 #[contract(strict)]
 pub struct InstalledPackManifestFilesItem {
     #[contract(
-        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#,
-        len(min = 1, max = 256)
+        len(min = 1, max = 256),
+        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#
     )]
     pub path: ::std::string::String,
     #[contract(regex = "^[a-f0-9]{64}$")]
@@ -155,10 +156,21 @@ pub struct InstalledPackManifestFilesItem {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct InstalledPackManifest {
-    #[contract(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64))]
+    #[contract(len(min = 1, max = 64), regex = "^[a-z0-9][a-z0-9.-]*$")]
     pub id: ::std::string::String,
     #[contract(len(min = 1))]
     pub version: ::std::string::String,
+    #[contract(
+        literal_first = "any",
+        values(
+            "linux-x64",
+            "linux-arm64",
+            "darwin-x64",
+            "darwin-arm64",
+            "win32-x64",
+            "win32-arm64"
+        )
+    )]
     pub platform: InstalledPackManifestPlatform,
     #[contract(datetime)]
     #[serde(rename = "installedAt")]
@@ -193,8 +205,8 @@ pub struct PackFileExtract {
 #[contract(strict)]
 pub struct PackFile {
     #[contract(
-        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#,
-        len(min = 1, max = 256)
+        len(min = 1, max = 256),
+        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#
     )]
     pub path: ::std::string::String,
     #[contract(url)]
@@ -214,8 +226,8 @@ pub struct PackVariant {
     #[contract(items(min = 1))]
     pub files: ::std::vec::Vec<PackFile>,
     #[contract(
-        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#,
-        len(min = 1, max = 256)
+        len(min = 1, max = 256),
+        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#
     )]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub library: ::std::option::Option<::std::string::String>,
@@ -233,13 +245,13 @@ pub struct PackDefinitionSpeech {
     #[serde(rename = "sampleRate")]
     pub sample_rate: u64,
     #[contract(
-        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#,
-        len(min = 1, max = 256)
+        len(min = 1, max = 256),
+        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#
     )]
     pub model: ::std::string::String,
     #[contract(
-        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#,
-        len(min = 1, max = 256)
+        len(min = 1, max = 256),
+        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#
     )]
     #[serde(rename = "voicesDir")]
     pub voices_dir: ::std::string::String,
@@ -258,24 +270,24 @@ string_enum!(PackDefinitionTranscriptionEngine {
 #[contract(strict)]
 pub struct TranscriptionFiles {
     #[contract(
-        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#,
-        len(min = 1, max = 256)
+        len(min = 1, max = 256),
+        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#
     )]
     pub encoder: ::std::string::String,
     #[contract(
-        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#,
-        len(min = 1, max = 256)
+        len(min = 1, max = 256),
+        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#
     )]
     #[serde(rename = "decoderJoint")]
     pub decoder_joint: ::std::string::String,
     #[contract(
-        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#,
-        len(min = 1, max = 256)
+        len(min = 1, max = 256),
+        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#
     )]
     pub preprocessor: ::std::string::String,
     #[contract(
-        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#,
-        len(min = 1, max = 256)
+        len(min = 1, max = 256),
+        regex = r#"^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$"#
     )]
     pub vocab: ::std::string::String,
 }
@@ -292,7 +304,7 @@ pub struct PackDefinitionTranscription {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct PackDefinition {
-    #[contract(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64))]
+    #[contract(len(min = 1, max = 64), regex = "^[a-z0-9][a-z0-9.-]*$")]
     pub id: ::std::string::String,
     pub kind: PackKind,
     #[contract(len(min = 1, max = 64))]

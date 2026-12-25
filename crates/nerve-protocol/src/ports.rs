@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures::future::{BoxFuture, FutureExt};
-use nerve_contracts::{ApiError, EventEnvelope, Operation, PeerDescriptor};
+use nerve_contracts::{ApiError, Contract, EventEnvelope, Operation, PeerDescriptor};
 use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 
@@ -90,18 +90,19 @@ pub trait Register: OperationRegistry {
 
 impl<R: OperationRegistry + ?Sized> Register for R {}
 
-fn decode_params<P: serde::de::DeserializeOwned>(
+/// Params are untrusted: they are read as their schema says.
+fn decode_params<P: Contract + serde::de::DeserializeOwned>(
     params: Option<Value>,
     optional: bool,
 ) -> Result<P, InvalidParams> {
-    let params = match params {
-        // serde would read a struct from an array; no schema accepts one.
-        Some(Value::Null | Value::Array(_)) => return Err(InvalidParams),
-        Some(value) => value,
-        None if optional => Value::Object(Map::new()),
-        None => return Err(InvalidParams),
-    };
-    serde_json::from_value(params).map_err(|_| InvalidParams)
+    match params {
+        Some(value) => nerve_contracts::decode(&value).map_err(|_| InvalidParams),
+        // An optional params schema takes `undefined`: the empty params.
+        None if optional => {
+            serde_json::from_value(Value::Object(Map::new())).map_err(|_| InvalidParams)
+        }
+        None => Err(InvalidParams),
+    }
 }
 
 /// The sequenced events of the conversations, behind the engine's storage.

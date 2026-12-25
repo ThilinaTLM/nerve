@@ -228,8 +228,9 @@ pub struct PromptSuggestionCreateParams {
     pub project_id: ::std::option::Option<::std::string::String>,
     #[contract(
         trim,
+        len(min = 1, max = 64),
         regex = "^(?!-)(?!.*--)[a-z0-9]+(?:-[a-z0-9]+)*$",
-        len(min = 1, max = 64)
+        message = "Name must use lowercase letters, numbers, and single hyphens"
     )]
     pub name: ::std::string::String,
     #[contract(trim, len(min = 1, max = 80))]

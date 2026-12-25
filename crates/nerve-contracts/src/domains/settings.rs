@@ -677,7 +677,7 @@ pub enum TranscriptionModelSelection {
     #[contract(strict)]
     #[serde(rename = "local")]
     Local {
-        #[contract(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64))]
+        #[contract(len(min = 1, max = 64), regex = "^[a-z0-9][a-z0-9.-]*$")]
         pack: ::std::string::String,
     },
 }
@@ -803,7 +803,11 @@ pub struct PythonExecToolSettings {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct PlanPresentToolSettings {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(rename = "approvalProfile")]
     pub approval_profile: ::std::string::String,
 }
@@ -846,7 +850,11 @@ pub struct SettingsSkills {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 pub struct Settings {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "defaultAgentProfile",
         default,
@@ -855,8 +863,8 @@ pub struct Settings {
     pub default_agent_profile: ::std::option::Option<::std::string::String>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(rename = "defaultPermissionRuleSetId")]
     pub default_permission_rule_set_id: ::std::string::String,
@@ -910,6 +918,7 @@ pub struct SettingsHealth {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct SettingsGetParams(pub ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 newtype!(SettingsGetParams, ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 
@@ -1317,6 +1326,7 @@ pub struct ConversationTitlesTestResultVariant1 {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "category")]
 pub enum ConversationTitlesTestResult {
     Variant0(ConversationTitlesTestResultVariant0),
     Variant1(ConversationTitlesTestResultVariant1),
@@ -1372,7 +1382,11 @@ impl ::std::convert::From<HeaderConfigVariant1> for HeaderConfig {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct CustomProviderConfig {
-    #[contract(regex = "^[a-z0-9][a-z0-9-]*$", len(min = 1, max = 64))]
+    #[contract(
+        len(min = 1, max = 64),
+        regex = "^[a-z0-9][a-z0-9-]*$",
+        message = "Use lowercase letters, numbers, and dashes (must start with a letter or number)."
+    )]
     pub id: ::std::string::String,
     #[contract(trim, len(min = 1))]
     #[serde(rename = "displayName")]
@@ -1647,6 +1661,7 @@ pub struct NerveHomeManifestV2 {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "version")]
 pub enum NerveHomeManifest {
     Variant0(NerveHomeManifestV1),
     Variant1(NerveHomeManifestV2),
@@ -1794,8 +1809,9 @@ pub enum ColorTheme {
     Variant0(BuiltInColorTheme),
     Variant1(
         #[contract(
+            len(max = 140),
             regex = r#"^ext:[a-z][a-z0-9]*(?:-[a-z0-9]+)*\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"#,
-            len(max = 140)
+            message = "must look like ext:<extension-id>/<theme-id>"
         )]
         ::std::string::String,
     ),

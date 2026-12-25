@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct UsageSubscriptionGetParams(
     pub ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 );

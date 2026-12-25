@@ -298,6 +298,9 @@ The catalog also lists the operations of the conversations channel (`conversatio
 - **`nerve-protocol` features:** the default (`codec`, `envelope`, `ids`) builds for wasm; `server` adds the session, dispatcher, delivery, ports and fakes.
 - **Numbers are written as `JSON.stringify` writes them.** Integers of the schemas are integer types; every `f64` and every JSON value in a contract type serializes through `crate::num`, and the protocol codec encodes with `nerve_compat::json::stringify`. Other crates: hold numbers in contract types or integer types, and write JSON that reaches the wire, SQLite, a file or a digest with `nerve_compat::json::stringify` (or its canonical forms), never `serde_json::to_string` on a `Value` or an `f64` they built.
 - **Plain serde writes a tagged or flattened union tag first**, so its key order can differ from zod's. The corpus compares values.
+- **The shape runtime** (`nerve-contracts/src/shape/`): the derive turns a type into a `Shape` that `decode` and `normalize` walk as zod 4.6.7 does, with the same issues in the same order. Where the Rust type cannot say what the schema is, the attribute does: `values`, `literals`, `or_literal`, `literal_first`, `json`, `object`, `tagged`, `union`, `tag_at`, `message`, `safe`, `coerce`. The corpus is the check; a new schema construct needs a sample there.
+- **Checks written by hand (`#[contract(custom)]`) do not run yet.** `decode` accepts what the other rules accept, and the corpus test leaves those types out (packages 4a–4d).
+- **The dispatcher reads params with `decode`.**
 - **The `extensions.ui.*` operations stay in the catalog** until the client stops calling `extensions.ui.contributions` (P1; areas 08 and 11).
 
 ### `nerve-protocol`

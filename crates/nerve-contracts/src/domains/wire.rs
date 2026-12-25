@@ -65,8 +65,8 @@ pub struct NerveMessage {
     #[contract(len(min = 1, max = 256))]
     pub id: ::std::string::String,
     #[contract(
-        regex = r#"^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*$"#,
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = r#"^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*$"#
     )]
     pub kind: ::std::string::String,
     #[contract(datetime)]
@@ -117,21 +117,21 @@ string_enum!(HelloDataEncodingsItem {
 )]
 #[contract(strict)]
 pub struct BatchPreferences {
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(
         rename = "maxEvents",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub max_events: ::std::option::Option<u64>,
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(
         rename = "maxBytes",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub max_bytes: ::std::option::Option<u64>,
-    #[contract(int, range(min = 0))]
+    #[contract(int, range(min = 0), safe)]
     #[serde(
         rename = "maxDelayMs",
         default,
@@ -147,7 +147,7 @@ pub struct BatchPreferences {
 pub struct HelloDataPreferences {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub batch: ::std::option::Option<BatchPreferences>,
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(
         rename = "heartbeatIntervalMs",
         default,
@@ -183,13 +183,13 @@ string_enum!(WelcomeDataEncoding {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ProtocolLimits {
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(rename = "maxMessageBytes")]
     pub max_message_bytes: u64,
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(rename = "maxBatchEvents")]
     pub max_batch_events: u64,
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(rename = "maxBatchBytes")]
     pub max_batch_bytes: u64,
 }
@@ -197,10 +197,10 @@ pub struct ProtocolLimits {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct WelcomeDataHeartbeat {
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(rename = "intervalMs")]
     pub interval_ms: u64,
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(rename = "timeoutMs")]
     pub timeout_ms: u64,
 }
@@ -274,7 +274,7 @@ pub struct GoodbyeData {
     #[contract(len(min = 1, max = 1024))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub message: ::std::option::Option<::std::string::String>,
-    #[contract(int, range(min = 0))]
+    #[contract(int, range(min = 0), safe)]
     #[serde(
         rename = "retryAfterMs",
         default,
@@ -528,7 +528,7 @@ pub struct RequestData {
     )]
     #[serde(serialize_with = "crate::num::js")]
     pub params: ::std::option::Option<::serde_json::Value>,
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(
         rename = "timeoutMs",
         default,
@@ -762,7 +762,7 @@ string_enum!(ResponseDataMethod {
 pub struct StreamCursor {
     #[contract(len(min = 1))]
     pub stream: ::std::string::String,
-    #[contract(int, range(min = 0))]
+    #[contract(int, range(min = 0), safe)]
     #[serde(rename = "processedSeq")]
     pub processed_seq: u64,
 }
@@ -790,10 +790,10 @@ pub struct EventBatchData {
     pub batch_id: ::std::string::String,
     pub reason: EventBatchReason,
     pub events: ::std::vec::Vec<EventEnvelope>,
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(rename = "firstSeq")]
     pub first_seq: ::std::option::Option<u64>,
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     #[serde(rename = "lastSeq")]
     pub last_seq: ::std::option::Option<u64>,
 }
@@ -870,7 +870,7 @@ string_enum!(ErrorDataRecoveryAction {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct ErrorDataRecovery {
     pub action: ErrorDataRecoveryAction,
-    #[contract(int, range(min = 0))]
+    #[contract(int, range(min = 0), safe)]
     #[serde(
         rename = "retryAfterMs",
         default,
@@ -929,10 +929,10 @@ string_enum!(StreamSubscriptionMode {
 pub struct SubscribedStreamState {
     #[contract(len(min = 1))]
     pub stream: ::std::string::String,
-    #[contract(int, range(min = 0))]
+    #[contract(int, range(min = 0), safe)]
     #[serde(rename = "latestSeq")]
     pub latest_seq: u64,
-    #[contract(int, range(min = 0))]
+    #[contract(int, range(min = 0), safe)]
     #[serde(rename = "earliestAvailableSeq")]
     pub earliest_available_seq: u64,
     pub mode: StreamSubscriptionMode,
@@ -1125,10 +1125,10 @@ pub struct SnapshotCursor {
 pub struct StreamState {
     #[contract(len(min = 1))]
     pub stream: ::std::string::String,
-    #[contract(int, range(min = 0))]
+    #[contract(int, range(min = 0), safe)]
     #[serde(rename = "latestSeq")]
     pub latest_seq: u64,
-    #[contract(int, range(min = 0))]
+    #[contract(int, range(min = 0), safe)]
     #[serde(rename = "earliestAvailableSeq")]
     pub earliest_available_seq: u64,
 }

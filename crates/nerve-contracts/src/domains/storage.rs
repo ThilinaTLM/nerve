@@ -184,6 +184,7 @@ pub struct StorageUsageGetParams {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct StorageInfoParams(pub ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 newtype!(StorageInfoParams, ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 

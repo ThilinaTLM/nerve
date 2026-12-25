@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct BackgroundJobsListParams(
     pub ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 );
@@ -30,6 +31,7 @@ pub struct BackgroundJobRunOutcomeVariant1 {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "ok")]
 pub enum BackgroundJobRunOutcome {
     Variant0(BackgroundJobRunOutcomeVariant0),
     Variant1(BackgroundJobRunOutcomeVariant1),

@@ -18,7 +18,11 @@ string_enum!(PiApi {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 pub struct ProviderCatalogCustomUpsertParams {
-    #[contract(regex = "^[a-z0-9][a-z0-9-]*$", len(min = 1, max = 64))]
+    #[contract(
+        len(min = 1, max = 64),
+        regex = "^[a-z0-9][a-z0-9-]*$",
+        message = "Use lowercase letters, numbers, and dashes (must start with a letter or number)."
+    )]
     pub id: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(rename = "displayName")]

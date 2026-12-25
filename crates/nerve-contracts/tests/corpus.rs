@@ -85,13 +85,24 @@ fn whole_numbers<T: DeserializeOwned + Serialize>(out: &Value) -> Result<(), Str
 }
 
 type Check = fn(&Value) -> Result<(), String>;
+type Parse = fn(&Value) -> Result<Value, nerve_contracts::Issues>;
+
+type Entry = (
+    &'static str,
+    Check,
+    Check,
+    Parse,
+    nerve_contracts::shape::ShapeRef,
+);
 
 macro_rules! corpus_types {
     ($($name:ident),* $(,)?) => {
-        const TYPES: &[(&str, Check, Check)] = &[$((
+        const TYPES: &[Entry] = &[$((
             stringify!($name),
             round_trip::<nerve_contracts::$name>,
             whole_numbers::<nerve_contracts::$name>,
+            nerve_contracts::normalize::<nerve_contracts::$name>,
+            <nerve_contracts::$name as nerve_contracts::Contract>::shape,
         )),*];
     };
 }
@@ -110,7 +121,7 @@ fn files(dir: &Path, found: &mut Vec<PathBuf>) {
 }
 
 /// Runs a check over every accepted sample of every corpus file.
-fn each_accepted(pick: fn(&(&str, Check, Check)) -> Check) {
+fn each_accepted(pick: fn(&Entry) -> Check) {
     let mut paths = Vec::new();
     files(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus"),
@@ -120,7 +131,7 @@ fn each_accepted(pick: fn(&(&str, Check, Check)) -> Check) {
     let mut failures = Vec::new();
     for path in paths {
         let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
-        let Some(entry) = TYPES.iter().find(|(known, ..)| *known == name) else {
+        let Some(entry) = TYPES.iter().find(|entry| entry.0 == name) else {
             failures.push(format!("{name}: not listed in corpus/types.rs"));
             continue;
         };
@@ -149,10 +160,58 @@ fn each_accepted(pick: fn(&(&str, Check, Check)) -> Check) {
 
 #[test]
 fn serde_round_trips_every_accepted_sample() {
-    each_accepted(|(_, round_trip, _)| *round_trip);
+    each_accepted(|entry| entry.1);
 }
 
 #[test]
 fn whole_numbers_are_written_without_a_fraction() {
-    each_accepted(|(.., whole_numbers)| *whole_numbers);
+    each_accepted(|entry| entry.2);
+}
+
+/// Same verdict, same normalized bytes and same issues as zod. Schemas with a
+/// check written by hand that does not run yet are left out.
+#[test]
+fn reads_as_zod_does() {
+    let mut paths = Vec::new();
+    files(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus"),
+        &mut paths,
+    );
+    paths.sort();
+    let mut failures = Vec::new();
+    for path in paths {
+        let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+        let Some(&(.., parse, shape)) = TYPES.iter().find(|entry| entry.0 == name) else {
+            continue;
+        };
+        if shape().has_custom() {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for line in text.lines().skip(1).filter(|line| !line.is_empty()) {
+            let case: Value = serde_json::from_str(line).unwrap();
+            let expected = if case["ok"] == Value::Bool(true) {
+                format!("ok {}", case.get("out").unwrap_or(&case["in"]))
+            } else {
+                format!("no {}", case["issues"])
+            };
+            let read = match parse(&case["in"]) {
+                Ok(out) => format!("ok {out}"),
+                Err(issues) => format!("no {}", serde_json::to_string(&issues).unwrap()),
+            };
+            if read != expected {
+                failures.push(format!(
+                    "{name}: {}\n    zod  {expected}\n    rust {read}",
+                    case["in"]
+                ));
+                break;
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} types differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

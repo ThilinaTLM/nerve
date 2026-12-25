@@ -26,7 +26,7 @@ pub struct PlanReviewRecord {
     #[contract(starts_with = "proj_")]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z0-9][a-z0-9._-]{0,79}$", len(min = 1, max = 80))]
+    #[contract(len(min = 1, max = 80), regex = "^[a-z0-9][a-z0-9._-]{0,79}$")]
     pub slug: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]

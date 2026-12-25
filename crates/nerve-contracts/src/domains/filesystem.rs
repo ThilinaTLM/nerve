@@ -10,7 +10,7 @@ pub struct FilesystemFileQuery {
     pub project_id: ::std::string::String,
     #[contract(len(min = 1))]
     pub path: ::std::string::String,
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), coerce)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub line: ::std::option::Option<u64>,
 }
@@ -141,6 +141,7 @@ pub struct FilesystemLocation {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct FilesystemLocationsGetResult {
     pub platform: FilesystemLocationsGetResultPlatform,
+    #[contract(values("/", "\\"))]
     pub separator: ::std::string::String,
     #[contract(len(min = 1))]
     pub home: ::std::string::String,
@@ -161,6 +162,7 @@ pub struct FilesystemDirectoryQuery {
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[contract(coerce)]
     pub show_hidden: ::std::option::Option<bool>,
 }
 
@@ -223,7 +225,7 @@ pub struct FilesystemProjectEntriesListParams {
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub cursor: ::std::option::Option<::std::string::String>,
-    #[contract(int, range(gt = 0, max = 2000))]
+    #[contract(int, range(gt = 0, max = 2000), coerce)]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub limit: ::std::option::Option<u64>,
 }
@@ -564,7 +566,7 @@ pub struct HtmlPreviewResourceMessage {
     #[serde(rename = "type")]
     pub type_: HtmlPreviewResourceMessageType,
     pub category: HtmlPreviewResourceCategory,
-    #[contract(url, len(max = 4096))]
+    #[contract(len(max = 4096), url)]
     pub url: ::std::string::String,
 }
 

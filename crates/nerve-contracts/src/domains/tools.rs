@@ -1337,6 +1337,8 @@ pub struct EditOperationResultDetails {
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
+    #[contract(literals("\n", "\r\n", "\r", "mixed"))]
+    #[contract(literals("\n", "\r\n"))]
     pub line_ending: ::std::option::Option<::std::string::String>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub bom: ::std::option::Option<bool>,
@@ -1800,12 +1802,12 @@ pub enum AgentPreviewBlock {
         #[contract(len(min = 1))]
         #[serde(rename = "mimeType")]
         mime_type: ::std::string::String,
-        #[contract(int, range(min = 0))]
+        #[contract(int, range(min = 0), safe)]
         #[serde(rename = "byteLength")]
         byte_length: u64,
         #[contract(regex = "^[a-f0-9]{64}$")]
         digest: ::std::string::String,
-        #[contract(int, range(min = 0))]
+        #[contract(int, range(min = 0), safe)]
         #[serde(rename = "resultContentBlockIndex")]
         result_content_block_index: u64,
     },
@@ -2141,6 +2143,7 @@ pub struct SubagentStopResultDetails {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(tag = "type")]
+#[contract(union)]
 pub enum ToolContentBlock {
     #[serde(rename = "text")]
     Text { text: ::std::string::String },

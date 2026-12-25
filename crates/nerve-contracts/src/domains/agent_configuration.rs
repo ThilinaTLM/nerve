@@ -6,7 +6,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ProfileTarget {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     pub name: ::std::string::String,
     #[contract(regex = "^[a-f0-9]{64}$")]
     pub digest: ::std::string::String,
@@ -50,6 +54,7 @@ pub struct ProfileConfirmation {
     #[serde(rename = "expectedRevision")]
     pub expected_revision: u64,
     #[serde(rename = "expectedDigest")]
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub expected_digest: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(rename = "transitionId")]
@@ -66,6 +71,7 @@ string_enum!(PlanReviewResolutionRejectKind {
 #[serde(tag = "decision")]
 pub enum PlanReviewResolution {
     #[contract(strict)]
+    #[contract(tag_at = 1)]
     #[serde(rename = "approve")]
     Approve {
         kind: PlanReviewResolutionApproveKind,
@@ -74,6 +80,7 @@ pub enum PlanReviewResolution {
         feedback: ::std::option::Option<::std::string::String>,
     },
     #[contract(strict)]
+    #[contract(tag_at = 1)]
     #[serde(rename = "reject")]
     Reject {
         kind: PlanReviewResolutionRejectKind,
@@ -312,7 +319,11 @@ pub struct LeadSettingsOverridesToolsBash {
 )]
 #[contract(strict, custom)]
 pub struct LeadSettingsOverridesToolsPlanPresentSettings {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "approvalProfile",
         default,
@@ -461,8 +472,8 @@ pub struct LeadSettingsOverrides {
     pub reasoning_level: ::std::option::Option<ThinkingLevel>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(
         rename = "permissionRuleSetId",
@@ -534,6 +545,7 @@ pub struct AgentConfigurationGetParams {
 pub struct ConfigurationDocumentSource {
     #[contract(int, range(min = 0, max = 9007199254740991))]
     pub revision: u64,
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub digest: ::std::string::String,
     pub scope: AgentScope,
     #[contract(len(min = 1))]
@@ -573,6 +585,7 @@ pub struct AgentConfigurationSaveParams {
     #[serde(rename = "expectedRevision")]
     pub expected_revision: u64,
     #[serde(rename = "expectedDigest")]
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub expected_digest: ::std::string::String,
     pub changes: LeadSettingsOverrides,
     #[contract(each(regex = r#"^\/overrides(?:\/(?:[^~/]|~[01])*)+$"#))]
@@ -597,6 +610,7 @@ pub struct AgentConfigurationSaveResultVariant0 {
 pub struct ConfigurationVersion {
     #[contract(int, range(min = 0, max = 9007199254740991))]
     pub revision: u64,
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub digest: ::std::string::String,
 }
 
@@ -845,7 +859,11 @@ pub struct AppliedProfileRecommendationsToolsBash {
 )]
 #[contract(strict, custom)]
 pub struct AppliedProfileRecommendationsToolsPlanPresentSettings {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "approvalProfile",
         default,
@@ -967,8 +985,8 @@ pub struct AppliedProfileRecommendations {
     pub reasoning_level: ::std::option::Option<ThinkingLevel>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(
         rename = "permissionRuleSetId",
@@ -1200,7 +1218,11 @@ pub struct AppliedProfileRequirementsToolsBash {
 )]
 #[contract(strict, custom)]
 pub struct AppliedProfileRequirementsToolsPlanPresentSettings {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "approvalProfile",
         default,
@@ -1322,8 +1344,8 @@ pub struct AppliedProfileRequirements {
     pub reasoning_level: ::std::option::Option<ThinkingLevel>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(
         rename = "permissionRuleSetId",
@@ -1365,7 +1387,11 @@ pub struct AppliedProfileRequirements {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict, custom)]
 pub struct AppliedProfile {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     pub name: ::std::string::String,
     pub source: Source,
     #[contract(regex = "^[a-f0-9]{64}$")]
@@ -1395,7 +1421,11 @@ string_enum!(ConfigurationSource {
 #[contract(strict, custom)]
 pub struct FieldProvenance {
     pub source: ConfigurationSource,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub profile: ::std::option::Option<::std::string::String>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -1516,6 +1546,7 @@ pub struct ConversationDefaultsGetParams {
 pub struct ConversationDefaultsGetResultAvailableSource {
     #[contract(int, range(min = 0, max = 9007199254740991))]
     pub revision: u64,
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub digest: ::std::string::String,
     pub scope: PreferenceScope,
     #[contract(len(min = 1))]
@@ -1539,7 +1570,11 @@ pub struct ConversationDefaultsGetResultAvailableOverridesScopedModelsItem {
 )]
 #[contract(strict)]
 pub struct ConversationDefaultsGetResultAvailableOverrides {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "defaultAgentProfile",
         default,
@@ -1571,7 +1606,11 @@ pub struct ConversationDefaultsGetResultAvailableInheritedScopedModelsItem {
 )]
 #[contract(strict)]
 pub struct ConversationDefaultsGetResultAvailableInherited {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "defaultAgentProfile",
         default,
@@ -1601,7 +1640,11 @@ pub struct ConversationDefaultsGetResultAvailableEffectiveScopedModelsItem {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ConversationDefaultsGetResultAvailableEffective {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(rename = "defaultAgentProfile")]
     pub default_agent_profile: ::std::string::String,
     #[serde(
@@ -1649,7 +1692,11 @@ pub struct ConversationDefaultsSaveParamsChangesScopedModelsItem {
 )]
 #[contract(strict)]
 pub struct ConversationDefaultsSaveParamsChanges {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "defaultAgentProfile",
         default,
@@ -1678,6 +1725,7 @@ pub struct ConversationDefaultsSaveParams {
     #[serde(rename = "expectedRevision")]
     pub expected_revision: u64,
     #[serde(rename = "expectedDigest")]
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub expected_digest: ::std::string::String,
     pub changes: ConversationDefaultsSaveParamsChanges,
     pub resets: ::std::vec::Vec<ConversationDefaultsSaveParamsResetsItem>,
@@ -1693,6 +1741,7 @@ string_enum!(ConversationDefaultsSaveResultVariant0Status {
 pub struct ConversationDefaultsSaveResultVariant0Source {
     #[contract(int, range(min = 0, max = 9007199254740991))]
     pub revision: u64,
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub digest: ::std::string::String,
     pub scope: PreferenceScope,
     #[contract(len(min = 1))]
@@ -1716,7 +1765,11 @@ pub struct ConversationDefaultsSaveResultVariant0OverridesScopedModelsItem {
 )]
 #[contract(strict)]
 pub struct ConversationDefaultsSaveResultVariant0Overrides {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "defaultAgentProfile",
         default,
@@ -1766,7 +1819,11 @@ pub struct ConversationPreviewAgentProfileParams {
     #[contract(len(min = 1))]
     #[serde(rename = "conversationId")]
     pub conversation_id: ::std::string::String,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     pub profile: ::std::string::String,
 }
 
@@ -1967,7 +2024,11 @@ pub struct ProfileDefinitionRecommendationsToolsBash {
 )]
 #[contract(strict, custom)]
 pub struct ProfileDefinitionRecommendationsToolsPlanPresentSettings {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "approvalProfile",
         default,
@@ -2089,8 +2150,8 @@ pub struct ProfileDefinitionRecommendations {
     pub reasoning_level: ::std::option::Option<ThinkingLevel>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(
         rename = "permissionRuleSetId",
@@ -2322,7 +2383,11 @@ pub struct ProfileDefinitionRequirementsToolsBash {
 )]
 #[contract(strict, custom)]
 pub struct ProfileDefinitionRequirementsToolsPlanPresentSettings {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "approvalProfile",
         default,
@@ -2444,8 +2509,8 @@ pub struct ProfileDefinitionRequirements {
     pub reasoning_level: ::std::option::Option<ThinkingLevel>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(
         rename = "permissionRuleSetId",
@@ -2500,7 +2565,11 @@ pub struct ProfileDefinitionExtensions {
 pub struct ProfileDefinition {
     #[serde(rename = "schemaVersion")]
     pub schema_version: crate::lit::Int<1>,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     pub name: ::std::string::String,
     #[contract(trim, len(min = 1, max = 80))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2571,6 +2640,7 @@ pub struct ProfileTransitionPreview {
     #[serde(rename = "expectedRevision")]
     pub expected_revision: u64,
     #[serde(rename = "expectedDigest")]
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub expected_digest: ::std::string::String,
     pub recommendations: LeadSettingsOverrides,
     pub requirements: LeadSettingsOverrides,
@@ -2621,6 +2691,7 @@ pub struct ConversationSetAgentProfileParams {
     #[serde(rename = "expectedRevision")]
     pub expected_revision: u64,
     #[serde(rename = "expectedDigest")]
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub expected_digest: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(rename = "conversationId")]
@@ -2646,6 +2717,7 @@ pub struct ConversationSetAgentProfileResultAppliedSourceScope {
 pub struct ConversationSetAgentProfileResultAppliedSource {
     #[contract(int, range(min = 0, max = 9007199254740991))]
     pub revision: u64,
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub digest: ::std::string::String,
     pub scope: ConversationSetAgentProfileResultAppliedSourceScope,
     #[contract(len(min = 1))]
@@ -2735,7 +2807,11 @@ string_enum!(ProfileCatalogEntryShadows {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ProfileCatalogEntry {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     pub name: ::std::string::String,
     pub source: Source,
     pub path: ::std::string::String,
@@ -2788,7 +2864,11 @@ pub enum ScopedConfigurationTarget {
     #[serde(rename = "profile")]
     Profile {
         scope: PreferenceScope,
-        #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+        #[contract(
+            len(min = 1, max = 32),
+            regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+            message = "Name must use lowercase letters, numbers, and single hyphens"
+        )]
         name: ::std::string::String,
     },
 }
@@ -2821,7 +2901,11 @@ pub struct AgentProfilesReadParams {
     pub scope: PreferenceScope,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub role: ::std::option::Option<AgentProfilesReadParamsRole>,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     pub name: ::std::string::String,
 }
 
@@ -2860,7 +2944,11 @@ impl ::std::convert::From<ConfigurationMutationFailure> for AgentProfilesReadRes
 #[contract(strict)]
 pub struct AgentProfilesSaveParams {
     pub scope: PreferenceScope,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     pub name: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(rename = "expectedDigest")]
@@ -2902,7 +2990,11 @@ impl ::std::convert::From<ConfigurationMutationFailure> for AgentProfilesSaveRes
 #[contract(strict)]
 pub struct AgentProfilesResetParams {
     pub scope: PreferenceScope,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     pub name: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(rename = "expectedDigest")]
@@ -3091,7 +3183,11 @@ pub struct CreationPreferencesMutationChangesScopedModelsItem {
 )]
 #[contract(strict)]
 pub struct CreationPreferencesMutationChanges {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "defaultAgentProfile",
         default,
@@ -3119,6 +3215,7 @@ pub struct CreationPreferencesMutation {
     #[serde(rename = "expectedRevision")]
     pub expected_revision: u64,
     #[serde(rename = "expectedDigest")]
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub expected_digest: ::std::string::String,
     pub changes: CreationPreferencesMutationChanges,
     pub resets: ::std::vec::Vec<CreationPreferencesMutationResetsItem>,
@@ -3178,6 +3275,7 @@ pub struct AgentMutation {
     #[serde(rename = "expectedRevision")]
     pub expected_revision: u64,
     #[serde(rename = "expectedDigest")]
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub expected_digest: ::std::string::String,
     pub changes: LeadSettingsOverrides,
     #[contract(each(regex = r#"^\/overrides(?:\/(?:[^~/]|~[01])*)+$"#))]
@@ -3375,7 +3473,11 @@ pub struct AgentPreferencesOverridesToolsBash {
 )]
 #[contract(strict, custom)]
 pub struct AgentPreferencesOverridesToolsPlanPresentSettings {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "approvalProfile",
         default,
@@ -3524,8 +3626,8 @@ pub struct AgentPreferencesOverrides {
     pub reasoning_level: ::std::option::Option<ThinkingLevel>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(
         rename = "permissionRuleSetId",
@@ -3599,8 +3701,8 @@ pub struct AgentSummary {
     pub reasoning_level: ::std::option::Option<ThinkingLevel>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(
         rename = "permissionRuleSetId",
@@ -3608,7 +3710,11 @@ pub struct AgentSummary {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub permission_rule_set_id: ::std::option::Option<::std::string::String>,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "agentProfile",
         default,
@@ -3892,8 +3998,8 @@ pub struct ChildSettingsOverrides {
     pub reasoning_level: ::std::option::Option<ThinkingLevel>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(
         rename = "permissionRuleSetId",
@@ -4126,8 +4232,8 @@ pub struct CompleteChildSettings {
     pub reasoning_level: ThinkingLevel,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(rename = "permissionRuleSetId")]
     pub permission_rule_set_id: ::std::string::String,
@@ -4230,8 +4336,8 @@ pub struct ConversationAgentSummariesEntriesValue {
     pub reasoning_level: ::std::option::Option<ThinkingLevel>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(
         rename = "permissionRuleSetId",
@@ -4239,7 +4345,11 @@ pub struct ConversationAgentSummariesEntriesValue {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub permission_rule_set_id: ::std::option::Option<::std::string::String>,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "agentProfile",
         default,
@@ -4274,7 +4384,11 @@ pub struct ConversationDefaultsOverridesScopedModelsItem {
 )]
 #[contract(strict)]
 pub struct ConversationDefaultsOverrides {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "defaultAgentProfile",
         default,
@@ -4491,7 +4605,11 @@ pub struct LeadConversationAgentOverridesToolsBash {
 )]
 #[contract(strict, custom)]
 pub struct LeadConversationAgentOverridesToolsPlanPresentSettings {
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "approvalProfile",
         default,
@@ -4640,8 +4758,8 @@ pub struct LeadConversationAgentOverrides {
     pub reasoning_level: ::std::option::Option<ThinkingLevel>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(
         rename = "permissionRuleSetId",

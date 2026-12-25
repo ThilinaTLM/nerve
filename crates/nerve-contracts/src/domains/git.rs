@@ -310,6 +310,7 @@ string_enum!(GithubPrFileDiffUnavailableReason {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(tag = "kind")]
 pub enum GithubPrFileDiff {
+    #[contract(tag_at = 4)]
     #[serde(rename = "text")]
     Text {
         path: ::std::string::String,
@@ -326,6 +327,7 @@ pub enum GithubPrFileDiff {
         original: ::std::string::String,
         modified: ::std::string::String,
     },
+    #[contract(tag_at = 4)]
     #[serde(rename = "binary")]
     Binary {
         path: ::std::string::String,
@@ -340,6 +342,7 @@ pub enum GithubPrFileDiff {
         #[serde(rename = "headRefOid")]
         head_ref_oid: ::std::string::String,
     },
+    #[contract(tag_at = 4)]
     #[serde(rename = "unavailable")]
     Unavailable {
         path: ::std::string::String,
@@ -513,7 +516,9 @@ pub struct GitProjectFileStatus {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub renamed_from: ::std::option::Option<::std::string::String>,
+    #[contract(values("M", "A", "D", "R", "C", "U", "?", "!", " "))]
     pub index: ::std::string::String,
+    #[contract(values("M", "A", "D", "R", "C", "U", "?", "!", " "))]
     pub worktree: ::std::string::String,
     pub staged: bool,
     pub untracked: bool,
@@ -619,6 +624,7 @@ pub struct GitFileDiffGetResultVariant1 {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "binary")]
 pub enum GitFileDiffGetResult {
     Variant0(GitFileDiffGetResultVariant0),
     Variant1(GitFileDiffGetResultVariant1),
@@ -926,7 +932,9 @@ pub struct GitFileChange {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub renamed_from: ::std::option::Option<::std::string::String>,
+    #[contract(values("M", "A", "D", "R", "C", "U", "?", "!", " "))]
     pub index: ::std::string::String,
+    #[contract(values("M", "A", "D", "R", "C", "U", "?", "!", " "))]
     pub worktree: ::std::string::String,
     pub staged: bool,
     pub untracked: bool,
@@ -1080,7 +1088,7 @@ pub struct GithubIssueSummary {
     pub number: u64,
     #[contract(len(max = 1000))]
     pub title: ::std::string::String,
-    #[contract(url, len(max = 2048))]
+    #[contract(len(max = 2048), url)]
     pub url: ::std::string::String,
     pub state: GithubIssueSummaryState,
     #[contract(datetime)]

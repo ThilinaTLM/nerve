@@ -45,7 +45,7 @@ pub enum SpeechEngineSelection {
     #[contract(strict)]
     #[serde(rename = "local")]
     Local {
-        #[contract(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64))]
+        #[contract(len(min = 1, max = 64), regex = "^[a-z0-9][a-z0-9.-]*$")]
         pack: ::std::string::String,
     },
 }
@@ -95,6 +95,7 @@ pub struct SpeechSettingsPatch {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct SpeechStatusParams(pub ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 newtype!(SpeechStatusParams, ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 
@@ -110,7 +111,7 @@ string_enum!(SpeechEngineState {
 #[contract(strict)]
 pub struct SpeechStatusType {
     pub state: SpeechEngineState,
-    #[contract(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64))]
+    #[contract(len(min = 1, max = 64), regex = "^[a-z0-9][a-z0-9.-]*$")]
     #[serde(
         rename = "packId",
         default,
@@ -128,6 +129,7 @@ pub struct SpeechStatusResult {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct SpeechUnloadParams(pub ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 newtype!(SpeechUnloadParams, ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 

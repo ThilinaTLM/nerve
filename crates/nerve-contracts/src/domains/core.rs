@@ -149,7 +149,11 @@ pub struct ConversationSummary {
     pub pending_work: bool,
     #[serde(rename = "pendingInput")]
     pub pending_input: ::std::option::Option<ConversationSummaryPendingInput>,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "agentProfile",
         default,
@@ -204,7 +208,11 @@ pub struct ConversationHistoryConfig {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub permission_rule_set_id: ::std::option::Option<::std::string::String>,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(
         rename = "agentProfile",
         default,
@@ -333,7 +341,7 @@ pub struct UserInputOption {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct UserInputQuestion {
-    #[contract(regex = "^[a-z0-9_-]+$", len(min = 1, max = 40))]
+    #[contract(len(min = 1, max = 40), regex = "^[a-z0-9_-]+$")]
     pub id: ::std::string::String,
     pub question: ::std::string::String,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -409,6 +417,7 @@ pub struct PlanReviewRequest {
     #[serde(rename = "expectedRevision")]
     pub expected_revision: u64,
     #[serde(rename = "expectedDigest")]
+    #[contract(regex = "^[a-f0-9]{64}$", or_literal = "missing")]
     pub expected_digest: ::std::string::String,
     #[serde(rename = "assetId")]
     pub asset_id: ::std::string::String,
@@ -1137,6 +1146,7 @@ pub struct ExecutionStatePayloadVariant1 {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "transition")]
 pub enum ExecutionStatePayload {
     Variant0(ExecutionStatePayloadVariant0),
     Variant1(ExecutionStatePayloadVariant1),
@@ -1182,6 +1192,7 @@ pub struct CacheWarmPayload {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "subtype")]
 pub enum SystemEventPayload {
     Variant0(SystemEventPayloadVariant0),
     Variant1(SystemEventPayloadVariant1),
@@ -1234,6 +1245,7 @@ pub struct CompactionPayload {
     #[serde(rename = "tokensBefore")]
     pub tokens_before: u64,
     #[serde(serialize_with = "crate::num::js")]
+    #[contract(json)]
     pub details: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -1272,9 +1284,11 @@ pub struct ToolUserProjectionPreviewOverflow {
 pub struct ToolUserProjection {
     #[serde(rename = "argsPreview")]
     #[serde(serialize_with = "crate::num::js")]
+    #[contract(json)]
     pub args_preview: ::serde_json::Value,
     #[serde(rename = "resultPreview")]
     #[serde(serialize_with = "crate::num::js")]
+    #[contract(json)]
     pub result_preview: ::serde_json::Value,
     #[serde(
         rename = "previewOverflow",
@@ -1286,6 +1300,7 @@ pub struct ToolUserProjection {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "kind")]
 pub enum InteractionResolution {
     Variant0(ApprovalResolution),
     Variant1(UserInputResolution),
@@ -1598,6 +1613,7 @@ pub struct StoredToolResult {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     #[serde(serialize_with = "crate::num::js")]
+    #[contract(json)]
     pub details: ::std::option::Option<::serde_json::Value>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub path: ::std::option::Option<::std::string::String>,
@@ -2090,7 +2106,11 @@ pub struct ConversationConfig {
     pub instructions: ::std::option::Option<::std::string::String>,
     #[serde(rename = "permissionRuleSetId")]
     pub permission_rule_set_id: ::std::string::String,
-    #[contract(regex = "^[a-z0-9]+(-[a-z0-9]+)*$", len(min = 1, max = 32))]
+    #[contract(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    )]
     #[serde(rename = "agentProfile")]
     pub agent_profile: ::std::string::String,
     #[serde(rename = "workingDirectory")]
@@ -2596,7 +2616,7 @@ pub struct TrustDecision {
     #[serde(rename = "resourceKey")]
     pub resource_key: ::std::string::String,
     pub name: ::std::option::Option<::std::string::String>,
-    #[contract(regex = "^sha256:[0-9a-f]+$")]
+    #[contract(regex = "^sha256:[0-9a-f]+$", message = "Expected sha256:<hex>")]
     #[serde(rename = "contentDigest")]
     pub content_digest: ::std::string::String,
     pub status: TrustedResourceStatus,
@@ -2641,7 +2661,7 @@ pub struct TrustedResource {
     #[serde(rename = "resourceKey")]
     pub resource_key: ::std::string::String,
     pub name: ::std::option::Option<::std::string::String>,
-    #[contract(regex = "^sha256:[0-9a-f]+$")]
+    #[contract(regex = "^sha256:[0-9a-f]+$", message = "Expected sha256:<hex>")]
     #[serde(rename = "contentDigest")]
     pub content_digest: ::std::string::String,
     pub status: TrustedResourceStatus,

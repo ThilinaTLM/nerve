@@ -9,7 +9,7 @@
 //! - `ApiError`, `ids`, `paths` and `routing` are written by hand.
 //! - Plain serde reads leniently: unknown fields are ignored and no limit is
 //!   checked. Clients use it.
-//! - `#[contract(..)]` records each schema constraint. It does nothing yet; the
+//! - `#[contract(..)]` records each schema constraint. [`decode`] applies them
 //!   server's `decode` will enforce it.
 //! - An absent optional field is `None`. A field that may be absent or `null` is
 //!   `Option<Option<T>>`: `None` is absent, `Some(None)` is `null`.
@@ -24,10 +24,12 @@ mod macros;
 mod meta;
 pub mod paths;
 mod routing;
+pub mod shape;
 mod values;
 pub use error::*;
 pub use meta::*;
 pub use routing::*;
+pub use shape::{Contract, Issue, Issues, decode, normalize};
 pub use values::*;
 pub(crate) use values::{default_value, num, presence};
 

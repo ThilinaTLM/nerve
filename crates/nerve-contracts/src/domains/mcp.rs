@@ -81,7 +81,7 @@ pub struct McpServerRowServer {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct McpSecretStatus {
-    #[contract(regex = "^[A-Za-z0-9_-]+$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[A-Za-z0-9_-]+$")]
     pub name: ::std::string::String,
     pub set: bool,
 }
@@ -89,7 +89,7 @@ pub struct McpSecretStatus {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct McpServerRow {
-    #[contract(regex = "^[A-Za-z0-9_-]+$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[A-Za-z0-9_-]+$")]
     pub name: ::std::string::String,
     pub scope: Layer,
     pub inherited: bool,
@@ -136,10 +136,10 @@ pub struct McpServersListResult {
 #[contract(strict)]
 pub struct McpServersSaveParams {
     pub target: McpTarget,
-    #[contract(regex = "^[A-Za-z0-9_-]+$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[A-Za-z0-9_-]+$")]
     pub name: ::std::string::String,
     pub entry: McpServerEntry,
-    #[contract(regex = "^[A-Za-z0-9_-]+$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[A-Za-z0-9_-]+$")]
     #[serde(
         rename = "previousName",
         default,
@@ -178,7 +178,7 @@ pub enum McpServersSaveResult {
 #[contract(strict)]
 pub struct McpServersRemoveParams {
     pub target: McpTarget,
-    #[contract(regex = "^[A-Za-z0-9_-]+$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[A-Za-z0-9_-]+$")]
     pub name: ::std::string::String,
 }
 
@@ -331,7 +331,7 @@ pub struct McpGrantSnapshot {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct McpReview {
-    #[contract(regex = "^[A-Za-z0-9_-]+$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[A-Za-z0-9_-]+$")]
     pub name: ::std::string::String,
     pub scope: Layer,
     pub status: TrustState,

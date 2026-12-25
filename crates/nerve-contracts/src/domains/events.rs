@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct EventEnvelope {
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     pub seq: u64,
     #[contract(starts_with = "evt_")]
     pub id: ::std::string::String,
@@ -971,7 +971,7 @@ pub struct DaemonStartedNotice {
     #[contract(starts_with = "daemon_")]
     #[serde(rename = "daemonId")]
     pub daemon_id: ::std::string::String,
-    #[contract(int, range(gt = 0))]
+    #[contract(int, range(gt = 0), safe)]
     pub pid: u64,
     #[contract(len(min = 1, max = 253))]
     pub host: ::std::string::String,

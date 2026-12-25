@@ -26,8 +26,8 @@ pub struct PermissionRuleSaveParams {
     pub project_id: ::std::option::Option<::std::string::String>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(rename = "ruleSetId")]
     pub rule_set_id: ::std::string::String,
@@ -52,8 +52,8 @@ pub struct PermissionRuleDeleteParams {
     pub project_id: ::std::option::Option<::std::string::String>,
     #[contract(
         trim,
-        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$",
-        len(min = 1, max = 128)
+        len(min = 1, max = 128),
+        regex = "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
     )]
     #[serde(rename = "ruleSetId")]
     pub rule_set_id: ::std::string::String,

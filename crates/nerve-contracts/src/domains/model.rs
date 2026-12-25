@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct ModelListParams(pub ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 newtype!(ModelListParams, ::serde_json::Map<::std::string::String, ::serde_json::Value>);
 

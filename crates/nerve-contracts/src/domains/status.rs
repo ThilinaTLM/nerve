@@ -267,6 +267,7 @@ pub struct UpgradeReportList {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[serde(transparent)]
+#[contract(object)]
 pub struct StatusLatestReleaseGetParams(
     pub ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 );

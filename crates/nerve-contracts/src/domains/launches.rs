@@ -516,6 +516,7 @@ pub struct LaunchStartDefinitionResultVariant1 {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "disposition")]
 pub enum LaunchStartDefinitionResult {
     Variant0(LaunchStartDefinitionResultVariant0),
     Variant1(LaunchStartDefinitionResultVariant1),

@@ -10,7 +10,7 @@ pub trait Operation {
     const SCOPE: InvocationScope;
     /// Results come from trusted code on both ends and are not validated.
     const TRUSTED_RESULT: bool;
-    type Params: Serialize + DeserializeOwned;
+    type Params: crate::Contract + Serialize + DeserializeOwned;
     type Result: Serialize + DeserializeOwned;
 }
 

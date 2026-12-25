@@ -248,7 +248,7 @@ pub struct ExtensionMetadataContributes {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ExtensionMetadata {
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     pub id: ::std::string::String,
     #[contract(len(min = 1))]
     pub name: ::std::string::String,
@@ -295,7 +295,7 @@ impl ::std::convert::From<bool> for SettingFieldBooleanVisibleWhenEquals {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct SettingFieldBooleanVisibleWhen {
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     pub field: ::std::string::String,
     pub equals: SettingFieldBooleanVisibleWhenEquals,
 }
@@ -320,7 +320,7 @@ impl ::std::convert::From<bool> for SettingFieldStringVisibleWhenEquals {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct SettingFieldStringVisibleWhen {
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     pub field: ::std::string::String,
     pub equals: SettingFieldStringVisibleWhenEquals,
 }
@@ -350,7 +350,7 @@ impl ::std::convert::From<bool> for SettingFieldNumberVisibleWhenEquals {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct SettingFieldNumberVisibleWhen {
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     pub field: ::std::string::String,
     pub equals: SettingFieldNumberVisibleWhenEquals,
 }
@@ -375,7 +375,7 @@ impl ::std::convert::From<bool> for SettingFieldEnumVisibleWhenEquals {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct SettingFieldEnumVisibleWhen {
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     pub field: ::std::string::String,
     pub equals: SettingFieldEnumVisibleWhenEquals,
 }
@@ -409,7 +409,7 @@ impl ::std::convert::From<bool> for SettingFieldAccountVisibleWhenEquals {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct SettingFieldAccountVisibleWhen {
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     pub field: ::std::string::String,
     pub equals: SettingFieldAccountVisibleWhenEquals,
 }
@@ -453,7 +453,7 @@ impl ::std::convert::From<bool> for SettingFieldModelVisibleWhenEquals {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct SettingFieldModelVisibleWhen {
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     pub field: ::std::string::String,
     pub equals: SettingFieldModelVisibleWhenEquals,
 }
@@ -482,7 +482,7 @@ impl ::std::convert::From<bool> for SettingFieldImageModelVisibleWhenEquals {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct SettingFieldImageModelVisibleWhen {
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     pub field: ::std::string::String,
     pub equals: SettingFieldImageModelVisibleWhenEquals,
 }
@@ -507,7 +507,7 @@ impl ::std::convert::From<bool> for SettingFieldAgentProfileVisibleWhenEquals {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct SettingFieldAgentProfileVisibleWhen {
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     pub field: ::std::string::String,
     pub equals: SettingFieldAgentProfileVisibleWhenEquals,
 }
@@ -534,7 +534,7 @@ impl ::std::convert::From<bool> for SettingFieldPermissionRuleSetVisibleWhenEqua
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct SettingFieldPermissionRuleSetVisibleWhen {
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     pub field: ::std::string::String,
     pub equals: SettingFieldPermissionRuleSetVisibleWhenEquals,
 }
@@ -692,7 +692,10 @@ pub enum SettingField {
         advanced: ::std::option::Option<bool>,
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         kind: ::std::option::Option<SettingFieldAccountKind>,
-        #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
+        #[contract(
+            regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            message = "must be kebab-case"
+        )]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         platform: ::std::option::Option<::std::string::String>,
     },
@@ -811,16 +814,16 @@ pub enum AccountAuth {
     #[contract(strict)]
     #[serde(rename = "basic")]
     Basic {
-        #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+        #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
         user: ::std::string::String,
-        #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+        #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         secret: ::std::option::Option<::std::string::String>,
     },
     #[contract(strict)]
     #[serde(rename = "bearer")]
     Bearer {
-        #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+        #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         secret: ::std::option::Option<::std::string::String>,
     },
@@ -829,7 +832,7 @@ pub enum AccountAuth {
     Header {
         #[contract(regex = "^[A-Za-z0-9-]+$")]
         name: ::std::string::String,
-        #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+        #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         secret: ::std::option::Option<::std::string::String>,
     },
@@ -838,7 +841,7 @@ pub enum AccountAuth {
     Query {
         #[contract(len(min = 1, max = 128))]
         name: ::std::string::String,
-        #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+        #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         secret: ::std::option::Option<::std::string::String>,
     },
@@ -921,14 +924,14 @@ pub struct AccountOAuth2Provider {
     #[contract(each(len(min = 1)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub scopes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     #[serde(
         rename = "clientIdField",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub client_id_field: ::std::option::Option<::std::string::String>,
-    #[contract(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][A-Za-z0-9]*$")]
     #[serde(
         rename = "clientSecret",
         default,
@@ -942,9 +945,9 @@ pub struct AccountOAuth2Provider {
     )]
     pub authorization_params: ::std::option::Option<crate::Record<::std::string::String>>,
     #[contract(
+        len(max = 200),
         regex = r#"^\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$"#,
-        custom,
-        len(max = 200)
+        custom
     )]
     #[serde(
         rename = "redirectPath",
@@ -1398,7 +1401,7 @@ pub struct ExtensionsSaveParamsEntry {
 pub struct ExtensionsSaveParams {
     pub target: ExtensionTarget,
     pub expected: ExtensionsSaveParamsExpected,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     pub id: ::std::string::String,
     pub entry: ExtensionsSaveParamsEntry,
 }
@@ -1452,7 +1455,7 @@ pub struct ExtensionsResetParamsExpected {
 pub struct ExtensionsResetParams {
     pub target: ExtensionTarget,
     pub expected: ExtensionsResetParamsExpected,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     pub id: ::std::string::String,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub fields: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
@@ -1504,7 +1507,7 @@ pub enum ExtensionsReloadParamsTarget {
 #[contract(strict)]
 pub struct ExtensionsReloadParams {
     pub target: ExtensionsReloadParamsTarget,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub id: ::std::option::Option<::std::string::String>,
 }
@@ -1538,6 +1541,7 @@ pub struct ExtensionsUiContributionsParams {
 pub struct ExtensionUiPreviewMatch {
     #[contract(each(
         regex = r#"^\.[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)*$"#,
+        message = "must look like .csv",
         len(max = 32)
     ))]
     pub extensions: ::std::vec::Vec<::std::string::String>,
@@ -1552,13 +1556,17 @@ string_enum!(PreviewEditMode {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ExtensionUiPreview {
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     #[serde(rename = "extensionName")]
     pub extension_name: ::std::string::String,
     pub source: Layer,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(
+        len(max = 64),
+        regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+        message = "must be kebab-case"
+    )]
     pub id: ::std::string::String,
     pub label: ::std::string::String,
     #[contract(len(min = 1, max = 2048))]
@@ -1572,13 +1580,17 @@ pub struct ExtensionUiPreview {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ExtensionUiPage {
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     #[serde(rename = "extensionName")]
     pub extension_name: ::std::string::String,
     pub source: Layer,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(
+        len(max = 64),
+        regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+        message = "must be kebab-case"
+    )]
     pub id: ::std::string::String,
     pub label: ::std::string::String,
     #[contract(len(min = 1, max = 2048))]
@@ -1592,13 +1604,17 @@ pub struct ExtensionUiPage {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ExtensionUiFrameItem {
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     #[serde(rename = "extensionName")]
     pub extension_name: ::std::string::String,
     pub source: Layer,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(
+        len(max = 64),
+        regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+        message = "must be kebab-case"
+    )]
     pub id: ::std::string::String,
     pub label: ::std::string::String,
     #[contract(len(min = 1, max = 2048))]
@@ -1682,7 +1698,7 @@ pub struct ExtensionUiThemeTokens {
 #[contract(strict)]
 pub struct ExtensionUiTheme {
     pub id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     #[serde(rename = "extensionName")]
@@ -1713,7 +1729,11 @@ string_enum!(BridgeContributionKind {
 #[contract(strict)]
 pub struct ExtensionUiContributionRef {
     pub kind: BridgeContributionKind,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(
+        len(max = 64),
+        regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+        message = "must be kebab-case"
+    )]
     pub id: ::std::string::String,
 }
 
@@ -1729,7 +1749,7 @@ pub struct ExtensionsUiFileInfoParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -1781,7 +1801,7 @@ pub struct ExtensionsUiFileReadParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -1830,7 +1850,7 @@ pub struct ExtensionsUiFileWriteParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -1867,7 +1887,7 @@ pub struct ExtensionsUiSettingsGetParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -1908,7 +1928,7 @@ pub struct ExtensionsUiProjectInfoParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -1953,7 +1973,7 @@ pub struct ExtensionsUiBackendCallParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -2019,7 +2039,7 @@ pub struct ExtensionsUiChatStartConversationParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -2046,7 +2066,7 @@ pub struct ExtensionsUiChatStartConversationResult {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ExtensionsUiStoreGetParamsParams {
-    #[contract(regex = "^[A-Za-z0-9_-][A-Za-z0-9._-]*$", len(min = 1, max = 128))]
+    #[contract(len(min = 1, max = 128), regex = "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")]
     pub key: ::std::string::String,
 }
 
@@ -2056,7 +2076,7 @@ pub struct ExtensionsUiStoreGetParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -2077,6 +2097,7 @@ pub struct ExtensionsUiStoreGetParams {
 #[contract(strict)]
 pub struct ExtensionsUiStoreGetResultEntry {
     #[serde(serialize_with = "crate::num::js")]
+    #[contract(json)]
     pub value: ::serde_json::Value,
     #[contract(int, range(gt = 0))]
     pub revision: u64,
@@ -2091,7 +2112,7 @@ pub struct ExtensionsUiStoreGetResult {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ExtensionsUiStoreSetParamsParams {
-    #[contract(regex = "^[A-Za-z0-9_-][A-Za-z0-9._-]*$", len(min = 1, max = 128))]
+    #[contract(len(min = 1, max = 128), regex = "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")]
     pub key: ::std::string::String,
     #[contract(custom)]
     #[serde(serialize_with = "crate::num::js")]
@@ -2111,7 +2132,7 @@ pub struct ExtensionsUiStoreSetParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -2138,7 +2159,7 @@ pub struct ExtensionsUiStoreSetResult {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ExtensionsUiStoreDeleteParamsParams {
-    #[contract(regex = "^[A-Za-z0-9_-][A-Za-z0-9._-]*$", len(min = 1, max = 128))]
+    #[contract(len(min = 1, max = 128), regex = "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")]
     pub key: ::std::string::String,
     #[contract(int, range(min = 0))]
     #[serde(
@@ -2155,7 +2176,7 @@ pub struct ExtensionsUiStoreDeleteParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -2194,7 +2215,7 @@ pub struct ExtensionsUiStoreKeysParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -2252,7 +2273,7 @@ pub struct ExtensionsUiReportFrameErrorParams {
     #[contract(len(min = 1))]
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(rename = "extensionId")]
     pub extension_id: ::std::string::String,
     pub contribution: ExtensionUiContributionRef,
@@ -2725,6 +2746,7 @@ pub struct InstalledExtensionUiPreviewsItemMatch {
         items(min = 1, max = 32),
         each(
             regex = r#"^\.[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)*$"#,
+            message = "must look like .csv",
             len(max = 32)
         )
     )]
@@ -2734,7 +2756,11 @@ pub struct InstalledExtensionUiPreviewsItemMatch {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict, custom)]
 pub struct InstalledExtensionUiPreviewsItem {
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(
+        len(max = 64),
+        regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+        message = "must be kebab-case"
+    )]
     pub id: ::std::string::String,
     #[contract(trim, len(min = 1, max = 64))]
     pub label: ::std::string::String,
@@ -2747,11 +2773,15 @@ pub struct InstalledExtensionUiPreviewsItem {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict, custom)]
 pub struct InstalledExtensionUiPagesItem {
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(
+        len(max = 64),
+        regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+        message = "must be kebab-case"
+    )]
     pub id: ::std::string::String,
     #[contract(trim, len(min = 1, max = 64))]
     pub label: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     pub icon: ::std::string::String,
     pub entry: ::std::string::String,
     #[serde(rename = "newMenu", default = "crate::defaults::d72")]
@@ -2761,11 +2791,15 @@ pub struct InstalledExtensionUiPagesItem {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict, custom)]
 pub struct InstalledExtensionUiPanelsItem {
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(
+        len(max = 64),
+        regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+        message = "must be kebab-case"
+    )]
     pub id: ::std::string::String,
     #[contract(trim, len(min = 1, max = 64))]
     pub label: ::std::string::String,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     pub icon: ::std::string::String,
     pub entry: ::std::string::String,
 }
@@ -2773,7 +2807,11 @@ pub struct InstalledExtensionUiPanelsItem {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict, custom)]
 pub struct InstalledExtensionUiThemesItem {
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(
+        len(max = 64),
+        regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+        message = "must be kebab-case"
+    )]
     pub id: ::std::string::String,
     #[contract(trim, len(min = 1, max = 64))]
     pub label: ::std::string::String,
@@ -2803,7 +2841,7 @@ pub struct InstalledExtensionUi {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct InstalledExtensionManifest {
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(len(max = 64), regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     pub id: ::std::string::String,
     #[contract(len(min = 1))]
     pub name: ::std::string::String,
@@ -2886,7 +2924,11 @@ pub struct ThemeFileTokens {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ThemeFile {
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(
+        len(max = 64),
+        regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+        message = "must be kebab-case"
+    )]
     pub id: ::std::string::String,
     #[contract(trim, len(min = 1, max = 64))]
     pub label: ::std::string::String,
@@ -2955,12 +2997,14 @@ pub struct BridgeFrameErrorMessage {
 #[serde(tag = "type")]
 pub enum BridgeFrameMessage {
     #[contract(strict)]
+    #[contract(tag_at = 1)]
     #[serde(rename = "ready")]
     Ready {
         #[serde(rename = "nerveBridge")]
         nerve_bridge: crate::lit::Int<1>,
     },
     #[contract(strict)]
+    #[contract(tag_at = 1)]
     #[serde(rename = "request")]
     Request {
         #[serde(rename = "nerveBridge")]
@@ -2978,6 +3022,7 @@ pub enum BridgeFrameMessage {
         params: ::std::option::Option<::serde_json::Value>,
     },
     #[contract(strict)]
+    #[contract(tag_at = 1)]
     #[serde(rename = "frameError")]
     FrameError {
         #[serde(rename = "nerveBridge")]
@@ -2994,7 +3039,11 @@ string_enum!(BridgeInitType {
 #[contract(strict)]
 pub struct BridgeInitContribution {
     pub kind: BridgeContributionKind,
-    #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64))]
+    #[contract(
+        len(max = 64),
+        regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+        message = "must be kebab-case"
+    )]
     pub id: ::std::string::String,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub edit: ::std::option::Option<PreviewEditMode>,
@@ -3071,6 +3120,7 @@ pub struct BridgeResponseVariant1 {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "ok")]
 pub enum BridgeResponse {
     Variant0(BridgeResponseVariant0),
     Variant1(BridgeResponseVariant1),
