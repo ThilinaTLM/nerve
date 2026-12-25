@@ -1,0 +1,561 @@
+// Profiles and agent preferences: saves, conflicts, copies of built-ins, resets and repair.
+{
+  "include": [
+    "../12/_setup.json5"
+  ],
+  "steps": [
+    {
+      "subscribe": {
+        "stream": "global"
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.list",
+        "params": {
+          "scope": {
+            "scope": "user"
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.list",
+        "params": {
+          "scope": {
+            "scope": "project",
+            "projectId": "proj_compare"
+          },
+          "role": "child"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.save",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "name": "reviewer",
+          "expectedDigest": "missing",
+          "definition": {
+            "schemaVersion": 1,
+            "name": "reviewer",
+            "whenToUse": "Use reviewer.",
+            "usableBy": "lead",
+            "instructions": "Instructions of reviewer."
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.save",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "name": "reviewer",
+          "expectedDigest": "missing",
+          "definition": {
+            "schemaVersion": 1,
+            "name": "reviewer",
+            "whenToUse": "Use reviewer.",
+            "usableBy": "lead",
+            "instructions": "Instructions of reviewer."
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.save",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "name": "coding",
+          "expectedDigest": "missing",
+          "definition": {
+            "schemaVersion": 1,
+            "name": "coding",
+            "whenToUse": "Use coding.",
+            "usableBy": "both",
+            "instructions": "Instructions of coding.",
+            "enabled": false
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.save",
+        "params": {
+          "scope": {
+            "scope": "project",
+            "projectId": "proj_compare"
+          },
+          "name": "scout",
+          "expectedDigest": "missing",
+          "definition": {
+            "schemaVersion": 1,
+            "name": "scout",
+            "whenToUse": "Use scout.",
+            "usableBy": "subagent",
+            "instructions": "Instructions of scout."
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.save",
+        "params": {
+          "scope": {
+            "scope": "project",
+            "projectId": "proj_compare"
+          },
+          "name": "other",
+          "expectedDigest": "missing",
+          "definition": {
+            "schemaVersion": 1,
+            "name": "mismatch",
+            "whenToUse": "Use mismatch.",
+            "usableBy": "lead",
+            "instructions": "Instructions of mismatch."
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.read",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "name": "reviewer"
+        }
+      },
+      "bind": {
+        "d": "$.profile.digest"
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.delete",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "name": "reviewer",
+          "expectedDigest": "${d}"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.read",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "name": "coding"
+        }
+      },
+      "bind": {
+        "c": "$.localDigest"
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.reset",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "name": "coding",
+          "expectedDigest": "${c}"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversationDefaults.get",
+        "params": {
+          "scope": {
+            "scope": "user"
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversationDefaults.save",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "expectedRevision": 0,
+          "expectedDigest": "missing",
+          "changes": {
+            "defaultAgentProfile": "planning",
+            "scopedModels": [
+              {
+                "provider": "fake",
+                "modelId": "fake-model"
+              }
+            ]
+          },
+          "resets": []
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "conversationDefaults.save",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "expectedRevision": 0,
+          "expectedDigest": "missing",
+          "changes": {},
+          "resets": []
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.get",
+        "params": {
+          "scope": {
+            "scope": "user"
+          }
+        }
+      },
+      "bind": {
+        "rev": "$.source.revision",
+        "dig": "$.source.digest"
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.save",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "expectedRevision": "${rev}",
+          "expectedDigest": "${dig}",
+          "changes": {
+            "reasoningLevel": "low",
+            "tools": {
+              "web_fetch": {
+                "enabled": false
+              }
+            },
+            "subagents": {
+              "explore": {
+                "enabled": true
+              }
+            }
+          },
+          "resets": []
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.get",
+        "params": {
+          "scope": {
+            "scope": "project",
+            "projectId": "proj_compare"
+          }
+        }
+      },
+      "bind": {
+        "rev": "$.source.revision",
+        "dig": "$.source.digest"
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.save",
+        "params": {
+          "scope": {
+            "scope": "project",
+            "projectId": "proj_compare"
+          },
+          "expectedRevision": "${rev}",
+          "expectedDigest": "${dig}",
+          "changes": {
+            "tools": {
+              "web_search": {
+                "enabled": false
+              }
+            }
+          },
+          "resets": []
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.getEffective",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.resolveProject",
+        "params": {
+          "projectId": "proj_compare"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "project.configuration.health",
+        "params": {
+          "projectId": "proj_compare"
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "project.configuration.resolve",
+        "params": {
+          "projectId": "proj_compare"
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.list",
+        "params": {
+          "scope": {
+            "scope": "user"
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.list",
+        "params": {
+          "scope": {
+            "scope": "project",
+            "projectId": "proj_compare"
+          },
+          "role": "child"
+        }
+      }
+    },
+    {
+      "snapshot": "saved"
+    },
+    {
+      "fs": {
+        "write": "${home}/agent/agent-profiles/broken.json",
+        "content": "{ not json"
+      }
+    },
+    {
+      "fs": {
+        "write": "${home}/agent/agent-profiles/strange.json",
+        "content": "{\n  \"schemaVersion\": 1,\n  \"name\": \"strange\",\n  \"whenToUse\": \"Use strange.\",\n  \"usableBy\": \"teammate\",\n  \"instructions\": \"Instructions of strange.\",\n  \"extra\": 1\n}\n"
+      }
+    },
+    {
+      "fs": {
+        "write": "${home}/agent/agent-profiles/Bad Name.json",
+        "content": "{\n  \"schemaVersion\": 1,\n  \"name\": \"bad\",\n  \"whenToUse\": \"Use bad.\",\n  \"usableBy\": \"lead\",\n  \"instructions\": \"Instructions of bad.\"\n}\n"
+      }
+    },
+    {
+      "fs": {
+        "write": "${home}/config/agent.json",
+        "content": "{ not json"
+      }
+    },
+    {
+      "fs": {
+        "write": "${project}/.nerve/config/agent.json",
+        "content": "{\n  \"schemaVersion\": 99\n}\n"
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.reload",
+        "params": {
+          "target": {
+            "document": "agent",
+            "scope": {
+              "scope": "user"
+            }
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.reload",
+        "params": {
+          "target": {
+            "document": "agent",
+            "scope": {
+              "scope": "project",
+              "projectId": "proj_compare"
+            }
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.get",
+        "params": {
+          "scope": {
+            "scope": "user"
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.get",
+        "params": {
+          "scope": {
+            "scope": "project",
+            "projectId": "proj_compare"
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.list",
+        "params": {
+          "scope": {
+            "scope": "user"
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.list",
+        "params": {
+          "scope": {
+            "scope": "project",
+            "projectId": "proj_compare"
+          },
+          "role": "child"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentProfiles.read",
+        "params": {
+          "scope": {
+            "scope": "user"
+          },
+          "name": "broken"
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.getEffective",
+        "params": {
+          "conversationId": "conv_compare"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "configuration.attention",
+        "params": {}
+      }
+    },
+    {
+      "rpc": {
+        "method": "configuration.attention",
+        "params": {
+          "projectId": "proj_compare"
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.repairPreview",
+        "params": {
+          "target": {
+            "document": "agent",
+            "scope": {
+              "scope": "user"
+            }
+          },
+          "replacement": {
+            "schemaVersion": 1,
+            "revision": 0,
+            "overrides": {}
+          }
+        }
+      },
+      "bind": {
+        "p": "$.preview"
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.repairApply",
+        "params": {
+          "target": {
+            "document": "agent",
+            "scope": {
+              "scope": "user"
+            }
+          },
+          "sourceDigest": "${p.sourceDigest}",
+          "candidateDigest": "${p.candidateDigest}",
+          "candidateVersion": "${p.candidateVersion}",
+          "candidate": "${p.candidate}"
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "agentConfiguration.get",
+        "params": {
+          "scope": {
+            "scope": "user"
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "snapshot": "repaired"
+    }
+  ]
+}

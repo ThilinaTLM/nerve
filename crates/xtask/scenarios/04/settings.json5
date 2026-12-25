@@ -1,0 +1,245 @@
+// Every settings section saved, hand-edited, damaged and repaired, with the files written.
+{
+  "include": [
+    "../12/_setup.json5"
+  ],
+  "steps": [
+    {
+      "rpc": {
+        "method": "settings.get",
+        "params": {}
+      }
+    },
+    {
+      "rpc": {
+        "method": "settings.update",
+        "params": {
+          "ui": {
+            "zoomLevel": 2
+          },
+          "desktop": {
+            "closeToTray": false
+          },
+          "notifications": {
+            "soundsEnabled": false,
+            "events": {
+              "question": "none"
+            }
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "settings.update",
+        "params": {
+          "notifications": {
+            "events": {
+              "failed": "none"
+            }
+          },
+          "transcription": {
+            "enabled": true,
+            "languages": [
+              "en"
+            ],
+            "vocabulary": [
+              "Nerve"
+            ]
+          },
+          "logging": {
+            "level": "debug"
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "settings.update",
+        "params": {
+          "speech": {
+            "enabled": true
+          },
+          "conversationTitles": {
+            "enabled": false
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "settings.update",
+        "params": {
+          "ui": {
+            "zoomLevel": 99
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "settings.update",
+        "params": {
+          "unknown": true
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "applicationConfiguration.get",
+        "params": {}
+      }
+    },
+    {
+      "rpc": {
+        "method": "applicationConfiguration.update",
+        "params": {
+          "application": {
+            "diagnostics": {
+              "level": "debug"
+            }
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "settings.get",
+        "params": {}
+      }
+    },
+    {
+      "http": {
+        "method": "GET",
+        "path": "/api/settings"
+      }
+    },
+    {
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/health"
+      }
+    },
+    {
+      "snapshot": "saved"
+    },
+    {
+      "fs": {
+        "write": "${home}/config/ui.json",
+        "content": "{\n  \"version\": 1,\n  \"zoomLevel\": -3,\n  \"future\": {\n    \"kept\": true\n  }\n}\n"
+      }
+    },
+    {
+      "rpc": {
+        "method": "settings.get",
+        "params": {}
+      }
+    },
+    {
+      "rpc": {
+        "method": "settings.update",
+        "params": {
+          "ui": {
+            "zoomLevel": 1
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "snapshot": "handEdited"
+    },
+    {
+      "fs": {
+        "write": "${home}/config/notifications.json",
+        "content": "{ not json"
+      }
+    },
+    {
+      "fs": {
+        "write": "${home}/config/desktop.json",
+        "content": "{\n  \"version\": 99\n}\n"
+      }
+    },
+    {
+      "rpc": {
+        "method": "settings.get",
+        "params": {}
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "settings.update",
+        "params": {
+          "notifications": {
+            "soundsEnabled": true
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "settings.update",
+        "params": {
+          "desktop": {
+            "closeToTray": true
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "rpc": {
+        "method": "settings.update",
+        "params": {
+          "ui": {
+            "zoomLevel": 3
+          }
+        }
+      },
+      "expect": "any"
+    },
+    {
+      "http": {
+        "method": "GET",
+        "path": "/api/settings"
+      }
+    },
+    {
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/health"
+      }
+    },
+    {
+      "snapshot": "damaged"
+    },
+    {
+      "server": "stop"
+    },
+    {
+      "server": "start"
+    },
+    {
+      "rpc": {
+        "method": "settings.get",
+        "params": {}
+      },
+      "expect": "any"
+    },
+    {
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/health"
+      }
+    }
+  ]
+}
