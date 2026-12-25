@@ -114,6 +114,16 @@ struct Open {
     _slot: Option<OwnedSemaphorePermit>,
 }
 
+const MAX_ERROR_MESSAGE: usize = 600;
+
+fn shortened(text: String) -> String {
+    if nerve_compat::utf16::len(&text) <= MAX_ERROR_MESSAGE {
+        return text;
+    }
+    let cut = nerve_compat::utf16::truncate(&text, MAX_ERROR_MESSAGE - 1);
+    format!("{cut}… [cut at {MAX_ERROR_MESSAGE} characters]")
+}
+
 pub(crate) struct ExtensionCode {
     extension: Arc<Extension>,
     calls: Arc<Calls>,
@@ -253,10 +263,13 @@ impl ExtensionCode {
             self.stateful.store(true, Ordering::SeqCst);
         }
         if reply["ok"] != true {
-            return Err(ExtensionError::from_wire(
-                &reply["error"],
-                "Extension code failed.",
-            ));
+            let mut error = ExtensionError::from_wire(&reply["error"], "Extension code failed.");
+            // What an installed extension says reaches the model only up to a limit.
+            if !self.extension.builtin() {
+                error.message = shortened(error.message);
+                error.fix = error.fix.map(shortened);
+            }
+            return Err(error);
         }
         Ok(reply["value"].take())
     }

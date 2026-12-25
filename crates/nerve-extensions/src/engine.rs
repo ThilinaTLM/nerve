@@ -75,8 +75,8 @@ struct Scope {
 
 impl Engine {
     /// The registry of a project.
-    pub fn registry(&self, project_dir: Option<&Path>) -> Result<Arc<Registry>, String> {
-        let extensions = self.catalog.active(project_dir);
+    pub async fn registry(&self, project_dir: Option<&Path>) -> Result<Arc<Registry>, String> {
+        let extensions = self.catalog.compose(project_dir).await.extensions.clone();
         let limits: BTreeMap<String, u64> =
             extensions.iter().flat_map(|e| e.limits.clone()).collect();
         Registry::new(
@@ -87,15 +87,20 @@ impl Engine {
         .map(Arc::new)
     }
 
-    fn scope(
+    async fn scope(
         &self,
         project_dir: &Path,
         ports: HostPorts,
         progress: crate::host::Progress,
     ) -> Result<Scope, String> {
         Ok(Scope {
-            extensions: self.catalog.active(Some(project_dir)),
-            registry: self.registry(Some(project_dir))?,
+            extensions: self
+                .catalog
+                .compose(Some(project_dir))
+                .await
+                .extensions
+                .clone(),
+            registry: self.registry(Some(project_dir)).await?,
             session: ExtensionSession::new(ports, self.runtime.web.clone(), progress),
         })
     }
@@ -135,7 +140,9 @@ impl Engine {
             })
             .await?;
         let silent: crate::host::Progress = Arc::new(|_, _| false);
-        let scope = self.scope(input.project_dir, services.ports.clone(), silent)?;
+        let scope = self
+            .scope(input.project_dir, services.ports.clone(), silent)
+            .await?;
         let host = RunHost {
             cwd: input.project_dir.to_owned(),
             conversation_dir: None,
@@ -202,7 +209,9 @@ impl Engine {
             true
         });
         let project = Path::new(&call.project_dir);
-        let scope = self.scope(project, services.scope.ports.clone(), progress.clone())?;
+        let scope = self
+            .scope(project, services.scope.ports.clone(), progress.clone())
+            .await?;
         let mut ports = services.run_ports;
         ports.extension_host = Some(scope.session.clone());
         ports.set_authorizer(services.authorizer.clone());

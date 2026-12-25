@@ -1,0 +1,91 @@
+use super::*;
+use std::sync::Mutex;
+
+/// A trust store that remembers consent by digest.
+#[derive(Default)]
+struct Trust(Mutex<Vec<String>>);
+
+impl ExtensionTrust for Trust {
+    fn review(&self, _: Option<&str>, _: &str, digest: &str) -> Review {
+        let trusted = self.0.lock().unwrap().iter().any(|d| d == digest);
+        Review {
+            state: if trusted {
+                TrustState::Trusted
+            } else {
+                TrustState::NeedsReview
+            },
+            approved_grants: None,
+        }
+    }
+
+    fn trust(
+        &self,
+        _: Option<&str>,
+        _: &str,
+        _: &str,
+        digest: &str,
+        _: Value,
+    ) -> Result<(), String> {
+        self.0.lock().unwrap().push(digest.to_owned());
+        Ok(())
+    }
+
+    fn project_id_of(&self, _: &Path) -> Option<String> {
+        Some("p".into())
+    }
+}
+
+/// An extension as `nerve-ext build` leaves it.
+fn write_extension(root: &Path, id: &str) {
+    let dist = root.join(id).join("dist");
+    std::fs::create_dir_all(&dist).unwrap();
+    let namespace = format!(
+        r#"{{ "id": "{id}", "summary": "s", "types": "", "methods": {{ "get": {{ "risk": "read", "signature": "get(): Promise<string>", "parse": true, "authorize": true, "run": true }} }} }}"#
+    );
+    let manifest = format!(
+        r#"{{ "id": "{id}", "name": "Acme", "description": "d", "icon": "globe", "enabledByDefault": false, "settings": {{ "version": 1, "fields": {{}} }}, "namespaces": [{namespace}], "version": "1.0.0", "sdkVersion": "0.44.0" }}"#
+    );
+    std::fs::write(dist.join("manifest.json"), manifest).unwrap();
+    let backend = format!(
+        r#"globalThis.__nerveExtension = {{ id: "{id}", name: "Acme", description: "d", icon: "globe", enabledByDefault: false, settings: {{ version: 1, fields: {{}} }}, namespaces: [{{ id: "{id}", summary: "s", types: "", methods: {{ get: {{ risk: "read", signature: "get(): Promise<string>", parse: () => ({{}}), authorize: () => undefined, run: async () => "ok" }} }} }}] }};"#
+    );
+    std::fs::write(dist.join("backend.js"), backend).unwrap();
+}
+
+#[tokio::test]
+async fn an_installed_extension_runs_only_after_consent() {
+    let home = tempfile::tempdir().unwrap();
+    write_extension(home.path(), "acme");
+    write_extension(home.path(), "diagram");
+    let catalog = Catalog::new(Some(InstalledSources {
+        user_root: home.path().to_owned(),
+        version: "0.44.0".into(),
+        trust: Arc::new(Trust::default()),
+    }))
+    .unwrap();
+    let composed = catalog.compose(None).await;
+    let entry = |composed: &Composed, id: &str| {
+        let found = composed.entries.iter().rfind(|e| e.id == id);
+        serde_json::to_value(found.unwrap()).unwrap()
+    };
+    let pending = entry(&composed, "acme");
+    assert_eq!(pending["state"], "pending_consent", "{pending}");
+    assert_eq!(
+        pending["consent"]["text"],
+        "- Adds SDK namespace acme (operations get)"
+    );
+    assert_eq!(entry(&composed, "diagram")["state"], "invalid");
+
+    let hash = pending["consent"]["contentHash"].as_str().unwrap();
+    let target = ExtensionRef {
+        id: "acme",
+        project_dir: None,
+    };
+    let granted = catalog.grant_consent(target, hash).await.unwrap();
+    assert_eq!(granted, "granted");
+    let composed = catalog.compose(None).await;
+    let enabled = entry(&composed, "acme");
+    assert_eq!(enabled["state"], "enabled", "{enabled}");
+    assert!(composed.extensions.iter().any(|e| e.id == "acme"));
+    assert_eq!(catalog.generation(), 1);
+}
