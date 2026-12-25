@@ -659,6 +659,20 @@ impl Transcription {
                 cancel,
             )
             .await?;
+        let refused = match response.status {
+            401 => Some((
+                "CHATGPT_SUBSCRIPTION_AUTH_REJECTED",
+                "ChatGPT rejected the stored OAuth token. Reconnect OpenAI Codex auth.",
+            )),
+            429 => Some((
+                "TRANSCRIPTION_RATE_LIMITED",
+                "ChatGPT transcription is rate limited. Try again shortly.",
+            )),
+            _ => None,
+        };
+        if let Some((code, message)) = refused {
+            return Err(ServiceError::new(response.status, code, message));
+        }
         if !(200..300).contains(&response.status) {
             let detail = if response.body.is_empty() {
                 &response.status_text
