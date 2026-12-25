@@ -5,9 +5,7 @@ import { sdkVersion } from "./build.js";
 import { ExtensionProjectError } from "./problems.js";
 import { projectTemplate } from "./templates.js";
 
-export const extensionKinds = [
-  "integration",
-] as const;
+export const extensionKinds = ["integration"] as const;
 export type ExtensionKind = (typeof extensionKinds)[number];
 
 export type InitOptions = {

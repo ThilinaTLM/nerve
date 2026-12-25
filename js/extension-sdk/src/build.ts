@@ -6,9 +6,7 @@ import { createContext, runInContext } from "node:vm";
 import { build as esbuild, type Message, type Plugin } from "esbuild";
 import ts from "typescript";
 import * as api from "@nervekit/extension-api";
-import {
-  type ExtensionDefinition,
-} from "@nervekit/extension-api";
+import { type ExtensionDefinition } from "@nervekit/extension-api";
 import {
   credentialOperations,
   extensionDefinitionData,
