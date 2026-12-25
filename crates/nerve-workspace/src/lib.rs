@@ -6,8 +6,10 @@
 pub mod desktop;
 pub mod error;
 pub mod git;
+pub mod github;
 pub mod launches;
 pub mod ports;
 pub mod process_host;
+pub mod voice;
 
 pub use error::ServiceError;

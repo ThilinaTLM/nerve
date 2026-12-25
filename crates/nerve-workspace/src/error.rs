@@ -6,6 +6,8 @@ pub struct ServiceError {
     pub code: String,
     pub message: String,
     pub details: Option<Box<serde_json::Value>>,
+    /// `None` derives it from the status: 429 and 5xx are retryable.
+    pub retryable: Option<bool>,
 }
 
 impl ServiceError {
@@ -15,12 +17,19 @@ impl ServiceError {
             code: code.into(),
             message: message.into(),
             details: None,
+            retryable: None,
         }
     }
 
     /// An error without a code of its own.
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(500, "INTERNAL_ERROR", message)
+    }
+
+    #[must_use]
+    pub fn retryable(mut self) -> Self {
+        self.retryable = Some(true);
+        self
     }
 
     #[must_use]

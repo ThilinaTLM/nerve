@@ -7148,8 +7148,10 @@ dependencies = [
 name = "nerve-tools"
 version = "0.44.2"
 dependencies = [
+ "async-trait",
  "nerve-compat",
  "nerve-contracts",
+ "nerve-core",
  "nerve-files",
  "nerve-net",
  "nerve-process",
@@ -7226,6 +7228,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
  "uuid",
 ]
 

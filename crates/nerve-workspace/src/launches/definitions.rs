@@ -403,8 +403,7 @@ impl LaunchDefinitions {
             .await
             .map_err(|error| {
                 if error.code == "PROJECT_CONFIGURATION_BUSY" {
-                    ServiceError::new(409, "LAUNCH_CATALOG_BUSY", error.message)
-                        .with_details(json!({ "retryable": true }))
+                    ServiceError::new(409, "LAUNCH_CATALOG_BUSY", error.message).retryable()
                 } else {
                     error
                 }
