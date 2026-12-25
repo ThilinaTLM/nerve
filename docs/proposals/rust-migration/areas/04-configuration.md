@@ -642,7 +642,7 @@ Missing:
 
 - `core.publishAgentSummary`: `nerve-core` has no public equivalent for the agent service's `Summary` event.
 - Launches in quick_script: `bind_run_ports` takes one source, which this area sets; area 10 has to add `RunPorts::launches` there.
-- Duplicate permission rule ids and priorities: confirm that the hand-written contract checks now refuse them.
+- Tests that duplicate permission rule ids and priorities are refused (the contract checks do it now).
 
 ## To verify
 
