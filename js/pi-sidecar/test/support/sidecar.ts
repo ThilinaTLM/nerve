@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the frames and provider bodies are untyped JSON */
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -46,6 +47,7 @@ export async function startSidecar(
     stderr: "",
   };
   let nextLease = 1;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- names the answer's parameter
   let answerPrompt = (_prompt: unknown): string | Promise<string> => "code";
 
   const lock = async (provider: string) => {

@@ -19,6 +19,12 @@
     "crates/nerve-tools/compat/vendor/**",
     "crates/nerve-tools/tests/golden/*.json",
     "data/**",
+    "about.hbs",
+    "crates/xtask/inventory/**",
+    "crates/nerve-server/src/http/routes/mobile/**",
+    "assets/skills/**",
+    "crates/*/js/**",
+    "crates/**/tests/fixtures/**",
     "packages/workbench-server/test/extensions/installed/sdk-fixture/**",
     "packages/website/.screenshots/**",
     "packages/workbench-app/src/lib/app/design-lab/wireframes/**"

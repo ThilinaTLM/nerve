@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the frames and provider bodies are untyped JSON */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildDevScript } from "../src/providers/dev-bench-script.js";
