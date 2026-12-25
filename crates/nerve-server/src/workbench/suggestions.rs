@@ -1,10 +1,13 @@
 //! What prompt suggestions read from the git, project and conversation services, and
 //! `promptSuggestion.*`.
 
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
+use nerve_config::ConfigError;
 use nerve_config::agent::service::{AgentService, Effective};
+use nerve_config::resources::{Approval, ResourceContext, ResourceProvider};
 use nerve_contracts::operations::*;
 use nerve_core::store::conversations;
 use nerve_git::lanes::GitCtx;
@@ -147,6 +150,177 @@ impl SuggestionFacts for Facts {
     }
 }
 
+const APPROVAL_PLACE: &str = "Settings → Suggestions";
+
+/// Prompt suggestions in the configuration review. They are read from disk at every use,
+/// so reload equals check. The service comes later than the registry that asks.
+#[derive(Clone)]
+pub struct SuggestionResources {
+    service: Arc<OnceLock<PromptSuggestions>>,
+    /// A diagnostic outside this folder belongs to the project.
+    user_directory: PathBuf,
+}
+
+impl SuggestionResources {
+    pub fn new(home: &Path) -> Self {
+        Self {
+            service: Arc::default(),
+            user_directory: user_directory(home),
+        }
+    }
+}
+
+fn user_directory(home: &Path) -> PathBuf {
+    home.join("agent").join("suggestions")
+}
+
+/// The resource of a suggestion, from its status in the wire form.
+pub(super) fn resource(status: &Value) -> Value {
+    let source = status["sourceKind"].as_str().unwrap_or_default();
+    let overridden = status["overriddenBy"].as_str();
+    let requires_trust = status["requiresTrust"] == true;
+    let pending =
+        requires_trust && matches!(status["status"].as_str(), Some("needs_review" | "stale"));
+    let declined = requires_trust && status["status"] == "declined" && overridden.is_none();
+    let state = if overridden.is_some() {
+        "shadowed"
+    } else if pending {
+        "needs_review"
+    } else if declined {
+        "declined"
+    } else if status["enabled"] != true {
+        "disabled"
+    } else {
+        "active"
+    };
+    let mut resource = json!({
+        "kind": "prompt-suggestion",
+        "id": status["name"],
+        "scope": source,
+        "state": state,
+        "diagnostics": [],
+    });
+    if source != "builtin" {
+        resource["path"] = status["path"].clone();
+    }
+    if let Some(by) = overridden.filter(|by| *by != "builtin") {
+        resource["shadowedBy"] = by.into();
+    }
+    let waiting = pending && overridden.is_none();
+    if waiting || declined {
+        let approval = Approval::trust(APPROVAL_PLACE);
+        resource["approval"] = json!({ "kind": approval.kind, "where": approval.place });
+        resource["diagnostics"] = json!([if waiting {
+            approval.waiting()
+        } else {
+            approval.declined()
+        }]);
+    }
+    resource
+}
+
+/// The resources of one scope, with the problems of the files that have them.
+pub(super) fn resources(
+    scope: &str,
+    user_directory: &str,
+    statuses: &[Value],
+    diagnostics: &[Value],
+) -> Vec<Value> {
+    let mut found: Vec<Value> = statuses
+        .iter()
+        .filter(|status| {
+            status["sourceKind"] == scope
+                || (scope == "user" && status["sourceKind"] == "builtin")
+        })
+        .map(resource)
+        .collect();
+    for diagnostic in diagnostics {
+        let mut diagnostic = diagnostic.clone();
+        let path = diagnostic
+            .as_object_mut()
+            .and_then(|fields| fields.shift_remove("path"));
+        let Some(path) = path.as_ref().and_then(Value::as_str) else {
+            continue;
+        };
+        let owner = if path.starts_with(user_directory) {
+            "user"
+        } else {
+            "project"
+        };
+        if owner != scope {
+            continue;
+        }
+        let at = found.iter().position(|entry| entry["path"] == path);
+        let at = at.unwrap_or_else(|| {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            found.push(json!({
+                "kind": "prompt-suggestion",
+                "id": name.strip_suffix(".md").unwrap_or(name),
+                "scope": owner,
+                "path": path,
+                "state": "invalid",
+                "diagnostics": [],
+            }));
+            found.len() - 1
+        });
+        if let Some(all) = found[at]["diagnostics"].as_array_mut() {
+            all.push(diagnostic);
+        }
+    }
+    found
+}
+
+impl SuggestionResources {
+    async fn all(&self, context: &ResourceContext) -> nerve_config::Result<Vec<Value>> {
+        // Suggestions are listed for a project; with none open there is nothing to report.
+        let (Some(service), Some(project_id)) = (self.service.get(), &context.project_id) else {
+            return Ok(Vec::new());
+        };
+        let listing = service
+            .list_for_project(project_id, None)
+            .await
+            .map_err(|error| ConfigError::msg(error.message))?;
+        let listing =
+            serde_json::to_value(listing).map_err(|error| ConfigError::msg(error.to_string()))?;
+        let members = |name: &str| listing[name].as_array().cloned().unwrap_or_default();
+        Ok(resources(
+            context.scope(),
+            &self.user_directory.to_string_lossy(),
+            &members("statuses"),
+            &members("diagnostics"),
+        ))
+    }
+
+    async fn problems(&self, context: &ResourceContext) -> nerve_config::Result<Vec<Value>> {
+        let mut found = self.all(context).await?;
+        found.retain(|entry| {
+            entry["diagnostics"]
+                .as_array()
+                .is_some_and(|all| !all.is_empty())
+        });
+        Ok(found)
+    }
+}
+
+#[async_trait]
+impl ResourceProvider for SuggestionResources {
+    fn kind(&self) -> &'static str {
+        "prompt-suggestion"
+    }
+
+    async fn list(&self, context: &ResourceContext) -> nerve_config::Result<Vec<Value>> {
+        self.all(context).await
+    }
+
+    async fn check(&self, context: &ResourceContext) -> nerve_config::Result<Vec<Value>> {
+        self.problems(context).await
+    }
+
+    async fn reload(&self, context: &ResourceContext) -> nerve_config::Result<Vec<Value>> {
+        self.problems(context).await
+    }
+}
+
 pub(super) fn register(
     registry: &mut dyn OperationRegistry,
     dependencies: &Dependencies<'_>,
@@ -159,13 +333,14 @@ pub(super) fn register(
         agents: dependencies.agents.clone(),
     };
     let service = PromptSuggestions::new(SuggestionDependencies {
-        user_directory: dependencies.home.join("agent").join("suggestions"),
+        user_directory: user_directory(&dependencies.home),
         config_directory: dependencies.home.join("config"),
         facts: Arc::new(facts),
         trust: dependencies.trust.clone(),
         projects: dependencies.projects_migration.clone(),
         notices: dependencies.notices.clone(),
     });
+    let _ = dependencies.suggestion_resources.service.set(service.clone());
     let held = service.clone();
     registry.handle::<PromptSuggestionListForProject, _, _>(move |_, params| {
         let suggestions = held.clone();
@@ -222,3 +397,7 @@ pub(super) fn register(
     })?;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "tests/suggestions.rs"]
+mod tests;

@@ -229,6 +229,7 @@ impl Services {
         let mut registry = Registry::new(running);
         rpc::conversations::register(&mut registry, &engine, &hub, &effects)?;
         rpc::conversations::register_previews(&mut registry, &engine, &titles)?;
+        let suggestion_resources = workbench::SuggestionResources::new(home);
         rpc::configuration::start(
             &mut registry,
             rpc::configuration::Dependencies {
@@ -243,6 +244,7 @@ impl Services {
                 tools: tool_catalog,
                 models: catalogue.clone(),
                 providers: providers.clone(),
+                more_resources: vec![Box::new(suggestion_resources.clone())],
             },
         )?;
         // What completions depend on hears of a change before clients do.
@@ -294,6 +296,7 @@ impl Services {
             git.clone(),
             workspace_notices.clone(),
             &activities,
+            causes.path_indexes(),
         )?);
         files_git.couple(&hub, &effects);
         let jobs = rpc::jobs::start(
@@ -313,6 +316,7 @@ impl Services {
         )?;
         let projects: Arc<dyn nerve_workspace::ports::Projects> =
             Arc::new(files_git::StoredProjects(storage_db.clone()));
+        let path_indexes = causes.path_indexes();
         let workbench = Workbench::start(
             &mut registry,
             workbench::Dependencies {
@@ -337,13 +341,14 @@ impl Services {
                 credential_store: credentials,
                 credentials: accounts.credentials.clone(),
                 maintenance: maintenance.clone(),
+                suggestion_resources,
             },
         )?;
         let surface = files_git::Surface::start(
             &mut registry,
             home,
             projects,
-            workbench.path_indexes(),
+            path_indexes,
         )?;
         rpc::extensions::register(&mut registry, &tools.extensions)?;
         let missing = registry.missing();

@@ -135,6 +135,10 @@ impl Effects {
         let _ = self.configuration.set((agents, permissions));
     }
 
+    pub fn configuration(&self) -> Option<&(AgentService, PermissionSource)> {
+        self.configuration.get()
+    }
+
     pub fn bind_titles(&self, titles: Titles) {
         let _ = self.titles.set(titles);
     }

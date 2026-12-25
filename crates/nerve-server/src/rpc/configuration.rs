@@ -21,6 +21,7 @@ use nerve_config::home::resources::HostFacts;
 use nerve_config::permissions::{PermissionSource, RuleTarget};
 use nerve_config::project::Project;
 use nerve_config::resources::{
+    ResourceProvider,
     AgentResources, PermissionResources, ResourceContext, ResourceRegistry, SkillResources,
     needs_attention, reload_target,
 };
@@ -563,6 +564,8 @@ pub struct Dependencies<'a> {
     pub tools: Arc<Catalog>,
     pub models: Catalogue,
     pub providers: Arc<ProviderSettings>,
+    /// The providers of other areas, asked after these.
+    pub more_resources: Vec<Box<dyn ResourceProvider>>,
 }
 
 /// Connects the causes of configuration changes to their effects and notices, then
@@ -583,6 +586,7 @@ pub fn start(
         tools,
         models,
         providers,
+        more_resources,
     } = dependencies;
     let agents = configuration.agents.clone();
     effects.bind_configuration(agents.clone(), permissions.clone());
@@ -626,6 +630,9 @@ pub fn start(
         }),
         trust: files.trust.clone(),
     }));
+    for provider in more_resources {
+        resources.register(provider);
+    }
 
     let resources = Arc::new(resources);
     let view = Arc::new(ConfigurationView {

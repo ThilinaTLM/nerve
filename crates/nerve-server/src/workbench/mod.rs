@@ -8,6 +8,8 @@ mod maintenance;
 mod suggestions;
 mod voice;
 
+pub use self::suggestions::SuggestionResources;
+
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -54,6 +56,12 @@ impl Causes {
         })
     }
 
+    /// The path indexes of `@` completions and file search. The monitor applies what
+    /// changed to them.
+    pub fn path_indexes(&self) -> PathIndexes {
+        self.indexes.clone()
+    }
+
     fn observe(&self, kind: &str, data: &Value) {
         let project_id = data["projectId"]
             .as_str()
@@ -61,9 +69,6 @@ impl Causes {
             .map(str::to_owned);
         let cause = match kind {
             "filesystem.project.changed" => {
-                if let Some(id) = &project_id {
-                    self.indexes.changed(id, None);
-                }
                 Cause::FilesChanged {
                     project_id,
                     uncertain: data["refreshCause"] == "uncertain_poll",
@@ -161,6 +166,7 @@ pub struct Dependencies<'a> {
     pub credentials: Arc<ProviderCredentials>,
     pub projects: Arc<dyn Projects>,
     pub maintenance: Maintenance,
+    pub suggestion_resources: SuggestionResources,
 }
 
 pub struct Workbench {
@@ -202,11 +208,6 @@ impl Workbench {
 
     pub fn launches(&self) -> Launches {
         self.launches.launches().clone()
-    }
-
-    /// The path indexes `@` completions read; file search shares them.
-    pub fn path_indexes(&self) -> PathIndexes {
-        self.indexes.clone()
     }
 
     /// The speech and transcription routes and the launch logs.
