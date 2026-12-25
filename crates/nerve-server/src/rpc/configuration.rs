@@ -666,6 +666,23 @@ pub fn start(
     register(registry, &operations)
 }
 
+/// The notice of a changed document. Internal identities carry more; notices carry only
+/// the scope.
+fn notice(domain: Domain, target: &Target) -> (&'static str, Value) {
+    let scoped = json!({ "scope": target.to_json() });
+    match domain {
+        Domain::Agent => ("agentConfiguration.changed", scoped),
+        Domain::ConversationDefaults => ("conversationDefaults.changed", scoped),
+        Domain::Profiles => {
+            let data = match target {
+                Target::Project(id) => json!({ "projectId": id }),
+                _ => json!({}),
+            };
+            ("agentProfiles.changed", data)
+        }
+    }
+}
+
 /// Tells the services, then the clients, about every change of a scoped document.
 fn watch(agents: &AgentService, hub: &Arc<Hub>, effects: &Arc<Effects>) {
     let (hub, effects) = (hub.clone(), Arc::downgrade(effects));
@@ -673,31 +690,19 @@ fn watch(agents: &AgentService, hub: &Arc<Hub>, effects: &Arc<Effects>) {
         let ServiceEvent::Changed(domain, target) = event else {
             return;
         };
-        let conversation = match target {
-            Target::Conversation { id, .. } => Some(id.as_str()),
-            _ => None,
-        };
-        // Internal identities carry more; notices carry only the scope.
-        let data = json!({ "scope": target.to_json() });
-        if *domain != Domain::Agent {
-            if let Some(effects) = effects.upgrade() {
+        if let Some(effects) = effects.upgrade() {
+            if *domain == Domain::Agent {
+                let conversation = match target {
+                    Target::Conversation { id, .. } => Some(id.as_str()),
+                    _ => None,
+                };
+                effects.agent_configuration_changed(conversation);
+            } else {
                 effects.admission_invalidated();
             }
-            if *domain == Domain::ConversationDefaults {
-                hub.publish("conversationDefaults.changed", data);
-            } else {
-                let data = match target {
-                    Target::Project(id) => json!({ "projectId": id }),
-                    _ => json!({}),
-                };
-                hub.publish("agentProfiles.changed", data);
-            }
-            return;
         }
-        if let Some(effects) = effects.upgrade() {
-            effects.agent_configuration_changed(conversation);
-        }
-        hub.publish("agentConfiguration.changed", data);
+        let (event, data) = notice(*domain, target);
+        hub.publish(event, data);
     }));
 }
 
@@ -771,3 +776,7 @@ fn register(
     );
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "tests/configuration.rs"]
+mod tests;
