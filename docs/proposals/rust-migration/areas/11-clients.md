@@ -300,6 +300,12 @@ Decided while writing the code:
 - The browser's HTML preview asks for no external-resource approvals: the page is in its own tab and cannot ask the app.
 - Logs tab: its filters are a bar over the list (level, source, component, text), not the web's context menu and floating find; there is no "Copy selection". It is not restored after a restart.
 - Client log upload forwards Nerve's own `log` warnings and errors, from the desktop and the browser. Panics are not in it.
+- A folder is dropped on the title bar, not anywhere on the window: GPUI does not say what is dragged, so a window-wide target would sit over the file drops of the views.
+- The About dialog's command names the client's own package: `@nervekit/desktop` on the desktop, `@nervekit/web` in the browser.
+- The cleanup chip of the status bar shows only while a cleanup runs.
+- "Browse" needs nothing new: the folder prompt is already the native dialog when the daemon is local.
+- The editor menu keeps its Cut, Copy and Paste entries and gains "Find selection", "Replace", "Highlight occurrences" (remembered in `editor.prefs`) and the fold entries. Whether a block is folded is read from the painted rows, since the editor engine does not say.
+- The reading mark is on file tabs only, as in the web app.
 
 ## To verify
 
@@ -308,3 +314,6 @@ Written without a wasm build, test run or browser:
 - 11.1: `cargo test -p nerve-ui` (theme readability rules).
 - 11.4: `cargo xtask check web`; in Chrome, Firefox and Safari: play audio and video, open a PDF, download a text file, preview an HTML file (the server route must exist), read aloud (streamed, pause, seek), alert tones after the first tap.
 - 11.6: logs tab (filters, older pages, prune, a client warning appears), per-conversation compaction and instructions, "Open in" entries, `cargo test -p nerve-app` for `logs` and `conversation_settings`.
+- Editor menu: "Fold block" and "Unfold block" enable correctly with the block's last line on and off screen; occurrence highlights follow the selection and survive a theme change.
+- Read aloud on a Markdown preview marks its tab, and the mark leaves when reading ends.
+- A folder dropped on the title bar opens it; files dropped elsewhere still attach.
