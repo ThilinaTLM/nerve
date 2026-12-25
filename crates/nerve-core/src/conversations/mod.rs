@@ -5,6 +5,7 @@ mod fork;
 mod manage;
 mod references;
 mod title;
+pub use title::validate_title;
 
 pub(crate) use auto_title::TitleState;
 

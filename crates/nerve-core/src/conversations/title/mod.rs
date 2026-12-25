@@ -7,7 +7,8 @@ mod js;
 mod references;
 mod vocabulary;
 
-pub(crate) use ai::{has_meaningful_input, prepare_input, validate_title};
+pub use ai::validate_title;
+pub(crate) use ai::{has_meaningful_input, prepare_input};
 
 #[cfg(test)]
 #[path = "tests/mod.rs"]

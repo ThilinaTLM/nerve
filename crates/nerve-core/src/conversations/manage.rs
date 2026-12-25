@@ -31,6 +31,7 @@ pub enum PreviewTarget {
     New {
         project_id: String,
         context: ContextPatch,
+        working_directory: Option<String>,
         overrides: Option<LeadSettingsOverrides>,
         agent_profile: Option<ProfileTarget>,
     },
@@ -382,6 +383,7 @@ impl Engine {
             PreviewTarget::New {
                 project_id,
                 context,
+                working_directory,
                 overrides,
                 agent_profile,
             } => (
@@ -396,7 +398,7 @@ impl Engine {
                 },
                 overrides,
                 agent_profile,
-                None,
+                working_directory,
             ),
         };
         let key = conversation.project_id.clone();

@@ -120,7 +120,7 @@ js!(
     "giu"
 );
 
-pub(crate) fn validate_title(output: &str, source: &str) -> Option<String> {
+pub fn validate_title(output: &str, source: &str) -> Option<String> {
     let title = js::replace(&QUOTES, text::trim(output), "");
     let title = text::trim(&title);
     if title.is_empty()
