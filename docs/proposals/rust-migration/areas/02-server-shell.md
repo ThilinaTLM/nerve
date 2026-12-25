@@ -693,3 +693,12 @@ Done: package 1, package 2 (stand-ins: `config.rs` for area 04, no containment c
 - **Application log.** The `tracing` layer records `info` and above from `nerve*` targets. Only the print layer mirrors to stderr, except for records posted by a client. Retention is a fixed 14 days until area 04 offers the saved setting.
 - **Diagnostic report.** A `signal-hook` thread writes memory, threads and Tokio metrics. Open sockets and critical task names are added with the WebSocket channels.
 - **Critical tasks** run through `Stop::spawn_critical`. A fatal stop writes a crash report, marks `daemon.json` and leaves it in place.
+
+### Phase 0c skeleton
+
+Working: both channels, the engine on the real database, the sidecar, `read` with the policy of area 07, one hy4-flash prompt (`cargo run -p nerve-server --example prompt -- <home> <dir> <text>`). Also done: packages 4, 5 and the registry of package 8.
+
+- **Registry.** `rpc/registry.rs`: areas register through `OperationRegistry`. A call that is not a read runs on its own task, and so does a non-GET HTTP request, so a disconnect never stops a change halfway. A gap answers 501 `NOT_IMPLEMENTED`; the count is logged at start. The refusal to start with a gap is still to be added.
+- **Stand-ins to replace.** `adapters/configuration.rs` (fixed model hy4-flash, area 04), `adapters/permissions.rs` (built-in rule set only, area 04), `adapters/tools.rs` (`read` only, area 07), `adapters/stubs.rs`, `rpc/conversations.rs` (area 05), `config.rs`.
+- **Not yet wired.** Area 06 operations, the workbench operations, tool argument preview coalescing, protocol over HTTP, effects other than the credential epoch.
+- **Assets.** The server now needs `sandbox/compat.bundle.js` and `pi-sidecar/main.js` under the assets directory.
