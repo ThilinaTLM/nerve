@@ -298,6 +298,8 @@ Decided while writing the code:
 
 - Browser audio, video and PDF are shown by a native `<dialog>` (`nerve-app/src/browser/viewer.rs`), not an overlay positioned over the canvas, which floating GPUI layers could not stay clear of. A link, not `window.open`, so a popup blocker lets it through. The same path serves "Download" for any file a remote desktop would copy.
 - The browser's HTML preview asks for no external-resource approvals: the page is in its own tab and cannot ask the app.
+- Logs tab: its filters are a bar over the list (level, source, component, text), not the web's context menu and floating find; there is no "Copy selection". It is not restored after a restart.
+- Client log upload forwards Nerve's own `log` warnings and errors, from the desktop and the browser. Panics are not in it.
 
 ## To verify
 
@@ -305,3 +307,4 @@ Written without a wasm build, test run or browser:
 
 - 11.1: `cargo test -p nerve-ui` (theme readability rules).
 - 11.4: `cargo xtask check web`; in Chrome, Firefox and Safari: play audio and video, open a PDF, download a text file, preview an HTML file (the server route must exist), read aloud (streamed, pause, seek), alert tones after the first tap.
+- 11.6: logs tab (filters, older pages, prune, a client warning appears), per-conversation compaction and instructions, "Open in" entries, `cargo test -p nerve-app` for `logs` and `conversation_settings`.

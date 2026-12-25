@@ -39,7 +39,7 @@ pub use http::{
     ATTACHMENT_MAX_BYTES, ByteRange, HttpError, MediaRequest, MediaResponse,
     PROJECT_UPLOAD_MAX_FILE_BYTES, PROJECT_UPLOAD_MAX_FILES, PROJECT_UPLOAD_MAX_TOTAL_BYTES,
     ProjectUploadFile, SaveError, TranscriptionError, access_request, application_logs,
-    cancel_sign_in_flow,
+    cancel_sign_in_flow, submit_client_logs,
     create_html_preview, daemon_origin, delete_provider_credential, dismiss_upgrade_report,
     file_content, get_asset, get_credential_key, get_lifecycle, get_project_icon,
     get_settings_health, get_sign_in_flow, get_status, get_upgrade_reports, media,

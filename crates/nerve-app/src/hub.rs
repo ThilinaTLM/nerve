@@ -75,6 +75,8 @@ pub(crate) type EventChannel = (
 );
 
 pub struct Hub {
+    /// Sends the client's warnings to the server.
+    _client_log: Task<()>,
     client: Client,
     /// The daemon connection and its health.
     pub connection: Entity<ConnectionState>,
@@ -358,6 +360,7 @@ impl Hub {
             tab_covered: false,
             _events: pump,
             _workbench_events: workbench_pump,
+            _client_log: crate::client_log::send(cx),
         }
     }
 

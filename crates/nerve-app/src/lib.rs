@@ -19,6 +19,7 @@ mod branches;
 #[cfg(target_family = "wasm")]
 mod browser;
 mod capabilities;
+pub mod client_log;
 mod code_syntax;
 mod command_output;
 mod composer;

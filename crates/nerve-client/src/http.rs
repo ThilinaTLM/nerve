@@ -688,6 +688,20 @@ pub async fn application_logs(
         .json("reading the logs failed")
 }
 
+/// Adds this client's records to the server's application log
+/// (`POST /api/logs/client`, at most 50).
+pub async fn submit_client_logs(
+    target: &DaemonTarget,
+    request: &nerve_contracts::ClientApplicationLogRequest,
+) -> Result<()> {
+    Request::new(Method::Post, "/logs/client", FILE_TIMEOUT, "sending logs")
+        .json(serde_json::to_vec(request)?)
+        .send(target)
+        .await?
+        .success("sending logs failed")
+        .map(drop)
+}
+
 /// Why a save failed.
 #[derive(Debug, thiserror::Error)]
 pub enum SaveError {

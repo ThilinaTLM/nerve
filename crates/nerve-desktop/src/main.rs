@@ -137,7 +137,12 @@ fn main() -> Result<()> {
     nerve_ui::init_text_rendering_env();
     // The SVG parser warns about every unsupported detail of a rendered diagram.
     let log_filter = "warn,usvg=error,simplecss=error";
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(log_filter)).init();
+    let logger =
+        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(log_filter))
+            .build();
+    log::set_max_level(logger.filter());
+    // Nothing else installs one before `main`.
+    let _ = log::set_boxed_logger(Box::new(nerve_app::client_log::Forward(logger)));
     let args = parse_args()?;
     if let Some(result) = desktop::run_preview(args.theme, args.size) {
         return result;

@@ -22,6 +22,8 @@ use crate::start;
 /// WebGL2 only, and signs in to the server at `origin`: see
 /// `nerve-web/boot.js`.
 pub fn run(origin: String, webgpu: bool) {
+    // Before `web_init`, whose own console logger then stays out.
+    let _ = log::set_logger(&crate::client_log::Forward(Console));
     gpui_platform::web_init();
     let agent = web_sys::window().and_then(|w| w.navigator().user_agent().ok());
     if agent.is_some_and(|agent| agent.contains("Mac OS")) {
@@ -46,6 +48,30 @@ pub fn run(origin: String, webgpu: bool) {
             start::open(DaemonTarget::Server(origin.into()), None, window, cx);
             follow_history(cx);
         });
+}
+
+/// The browser's console.
+struct Console;
+
+impl log::Log for Console {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::max_level()
+    }
+
+    fn log(&self, record: &log::Record) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let line = JsValue::from(format!("{}: {}", record.target(), record.args()));
+        match record.level() {
+            log::Level::Error => web_sys::console::error_1(&line),
+            log::Level::Warn => web_sys::console::warn_1(&line),
+            log::Level::Info => web_sys::console::info_1(&line),
+            _ => web_sys::console::debug_1(&line),
+        }
+    }
+
+    fn flush(&self) {}
 }
 
 thread_local! {
