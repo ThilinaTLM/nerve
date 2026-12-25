@@ -7,6 +7,7 @@
 //! local. Everything else touching project files must use daemon operations.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::App;
 
@@ -22,11 +23,21 @@ pub fn show_in_file_manager(path: &Path, cx: &App) {
     cx.reveal_path(path);
 }
 
+static REMOTE: AtomicBool = AtomicBool::new(false);
+
+/// Says once, at the start, that the daemon is on another machine.
+pub fn set_daemon_remote() {
+    REMOTE.store(true, Ordering::Relaxed);
+}
+
 /// Whether the daemon runs on this machine, so project paths exist here.
-/// Never in a browser, which cannot open local paths. On the desktop this is
-/// true until remote targets exist; `NERVE_GPUI_FORCE_REMOTE=1` says no, so the remote-daemon behaviour is exercised in development.
+/// Never in a browser, which cannot open local paths, nor with `--connect`.
+/// `NERVE_GPUI_FORCE_REMOTE=1` says no too, to exercise the remote behaviour
+/// with a local daemon.
 pub fn daemon_is_local() -> bool {
-    capabilities().local_files && std::env::var_os("NERVE_GPUI_FORCE_REMOTE").is_none()
+    capabilities().local_files
+        && !REMOTE.load(Ordering::Relaxed)
+        && std::env::var_os("NERVE_GPUI_FORCE_REMOTE").is_none()
 }
 
 /// The per-session directory of downloaded copies; removed on quit.

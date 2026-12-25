@@ -14,7 +14,7 @@ use nerve_contracts::SpeechSynthesizeRequest;
 use crate::DaemonTarget;
 use crate::http::HttpError;
 #[cfg(not(target_family = "wasm"))]
-use crate::http::native::{agent, url};
+use crate::http::native::Access;
 
 /// Longest text one request accepts, in UTF-16 units (`SPEECH_TEXT_MAX_CHARS`).
 pub const SPEECH_TEXT_MAX_CHARS: usize = 20_000;
@@ -124,13 +124,16 @@ pub fn synthesize(
     request: &SpeechSynthesizeRequest,
     mut on_chunk: impl FnMut(SpeechChunk) -> ControlFlow<()>,
 ) -> Result<()> {
-    let token = target.read_token()?;
-    let mut response = agent(SYNTHESIZE_TIMEOUT)
-        .post(url(target, "/speech/synthesize")?)
-        .header("authorization", format!("Bearer {token}"))
+    let access = Access::read(target, "/speech/synthesize")?;
+    let mut call = access.agent(SYNTHESIZE_TIMEOUT).post(&access.url);
+    if let Some(token) = &access.token {
+        call = call.header("authorization", format!("Bearer {token}"));
+    }
+    let mut response = call
         .content_type("application/json")
         .send(serde_json::to_vec(request)?.as_slice())
         .context("contacting the daemon")?;
+    access.accept(response.headers());
     let status = response.status();
     if !status.is_success() {
         let text = response.body_mut().read_to_string().unwrap_or_default();

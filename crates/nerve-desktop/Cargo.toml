@@ -21,10 +21,15 @@ nerve-app = { path = "../nerve-app", default-features = false }
 nerve-client = { path = "../nerve-client" }
 nerve-ui = { path = "../nerve-ui" }
 anyhow.workspace = true
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4", default-features = false, features = [
+  "clock",
+  "std",
+] }
+dirs = "7"
 env_logger = "0.11"
 futures.workspace = true
 interprocess.workspace = true
+keyring.workspace = true
 log.workspace = true
 serde_json.workspace = true
 

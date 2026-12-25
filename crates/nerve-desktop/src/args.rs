@@ -8,6 +8,7 @@ use nerve_client::default_home;
 use nerve_ui::ThemeId;
 
 pub const USAGE: &str = "nerve-gpui [folder…] [--local] [--home <dir> | --slot <n>] [--attach] \
+[--connect <url> [--pair-code <code>]] \
 [--server <binary>] [--host <host>] [--port <n>] [--https-port <n>] [--allow-remote] \
 [--mobile-https] [--theme <name>] [--size WxH] [--version]";
 
@@ -20,6 +21,10 @@ pub struct Args {
     /// Only connect to a running daemon.
     pub attach: bool,
     pub server: Option<PathBuf>,
+    /// `--connect`: the daemon on another machine to use instead.
+    pub connect: Option<String>,
+    /// The one-time code that pairs this desktop with it.
+    pub pair_code: Option<String>,
     /// Listener flags for a daemon this app starts.
     pub daemon_args: Vec<String>,
     /// Environment for a daemon this app starts (a dev slot's ports).
@@ -43,11 +48,14 @@ pub fn parse(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Comma
         size: (1280., 840.),
         attach: false,
         server: None,
+        connect: None,
+        pair_code: None,
         daemon_args: Vec::new(),
         daemon_env: Vec::new(),
         folders: Vec::new(),
     };
     let mut home = None;
+    let mut local = false;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let (flag, inline) = match arg.split_once('=') {
@@ -63,7 +71,9 @@ pub fn parse(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Comma
         };
         match flag {
             "" | "--" => {}
-            "--local" => {}
+            "--local" => local = true,
+            "--connect" => parsed.connect = Some(value()?),
+            "--pair-code" => parsed.pair_code = Some(value()?),
             "--allow-remote" | "--mobile-https" => parsed.daemon_args.push(flag.to_string()),
             "--host" => parsed.daemon_args.extend([flag.to_string(), value()?]),
             "--port" | "--https-port" => {
@@ -106,6 +116,9 @@ pub fn parse(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Comma
                 }
             }
         }
+    }
+    if local && parsed.connect.is_some() {
+        bail!("Use either --local or --connect, not both.");
     }
     parsed.home = home.unwrap_or_else(default_home);
     Ok(Command::Run(Box::new(parsed)))

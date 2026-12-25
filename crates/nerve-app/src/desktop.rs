@@ -6,7 +6,8 @@ use anyhow::Result;
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui::{
-    App, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions, px, size,
+    App, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions,
+    px, size,
 };
 use gpui_platform::application;
 use nerve_client::DaemonTarget;
@@ -19,6 +20,8 @@ use crate::{desktop_identity, dev, files, markdown, shell, start};
 
 pub struct Options {
     pub home: PathBuf,
+    /// The daemon on another machine to use instead of the home's.
+    pub remote: Option<Remote>,
     /// Becomes the stored theme.
     pub theme: Option<ThemeId>,
     pub size: (f32, f32),
@@ -27,6 +30,12 @@ pub struct Options {
     /// Folders to open, from this launch and later ones; an empty list only
     /// asks for the window.
     pub requests: mpsc::UnboundedReceiver<Vec<PathBuf>>,
+}
+
+pub struct Remote {
+    pub target: DaemonTarget,
+    /// Where the client's own state for this daemon is kept.
+    pub storage: PathBuf,
 }
 
 /// Opens the developer window an environment variable asks for instead of the
@@ -95,7 +104,13 @@ fn prepare(cx: &mut App) {
 /// Runs the app until it quits. `daemon` is the daemon this process started.
 pub fn run(options: Options, daemon: Option<crate::OwnedDaemon>) {
     desktop_identity::register_desktop_entry();
-    let target = DaemonTarget::new(options.home.clone());
+    let (target, storage) = match &options.remote {
+        Some(remote) => {
+            files::local::set_daemon_remote();
+            (remote.target.clone(), Some(remote.storage.clone()))
+        }
+        None => (DaemonTarget::new(options.home.clone()), None),
+    };
     let app = application().with_assets(Assets);
     // macOS hands folders and re-launches to the running app.
     let open = options.open.clone();
@@ -109,7 +124,10 @@ pub fn run(options: Options, daemon: Option<crate::OwnedDaemon>) {
     });
     app.run(move |cx: &mut App| {
         setup(cx);
-        LocalStorage::init(&options.home, cx);
+        match &storage {
+            Some(dir) => LocalStorage::init_remote(dir, cx),
+            None => LocalStorage::init(&options.home, cx),
+        }
         start::init(options.theme, cx);
         cx.on_action(|_: &Quit, cx| shell::workspace::request_quit(cx));
         cx.on_app_quit(|_| {

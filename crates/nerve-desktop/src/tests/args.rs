@@ -41,3 +41,19 @@ fn bad_values_are_refused() {
     assert_eq!(message(&["--host"]), "Missing value for --host.");
     assert_eq!(message(&["--nope"]), "unknown argument --nope");
 }
+
+#[test]
+fn a_remote_daemon_is_not_also_a_local_one() {
+    let args = run(
+        &["--connect=https://host:3748", "--pair-code", "AB12"],
+        Path::new("/"),
+    )
+    .unwrap();
+    assert_eq!(args.connect.as_deref(), Some("https://host:3748"));
+    assert_eq!(args.pair_code.as_deref(), Some("AB12"));
+    let refused = run(&["--local", "--connect", "http://host"], Path::new("/")).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "Use either --local or --connect, not both."
+    );
+}

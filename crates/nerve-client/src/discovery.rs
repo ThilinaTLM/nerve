@@ -15,6 +15,9 @@ pub enum DaemonTarget {
     /// `<home>/secrets/daemon-token`.
     #[cfg(not(target_family = "wasm"))]
     Home(PathBuf),
+    /// A daemon on another machine ([`connect_remote`](crate::connect_remote)).
+    #[cfg(not(target_family = "wasm"))]
+    Server(std::sync::Arc<crate::remote::RemoteServer>),
     /// The daemon at this origin, for example `https://host:3748`. The page
     /// signed in to it and stored the credential (`web::credential`).
     #[cfg(target_family = "wasm")]
@@ -27,7 +30,6 @@ impl DaemonTarget {
         match self {
             #[cfg(not(target_family = "wasm"))]
             Self::Home(home) => Some(home),
-            #[cfg(target_family = "wasm")]
             Self::Server(_) => None,
         }
     }
@@ -54,9 +56,10 @@ impl DaemonTarget {
         Self::Home(home.into())
     }
 
+    /// For what only runs with a daemon of this machine: starting and
+    /// watching it.
     pub(crate) fn local_home(&self) -> &Path {
-        let Self::Home(home) = self;
-        home
+        self.home().expect("a daemon of a home on this machine")
     }
 
     pub(crate) fn read_daemon_file(&self) -> Result<DaemonFile> {

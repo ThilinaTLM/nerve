@@ -6,19 +6,25 @@
 //! nerve-gpui --slot 3        # <repo>/data/storage-3 on the slot's ports (`pnpm gpui:dev --slot 3` also builds and prepares it)
 //! nerve-gpui --home <dir>    # any Nerve home
 //! nerve-gpui --attach        # only connect; never start a daemon
+//! nerve-gpui --connect <url> [--pair-code <code>]  # a daemon on another machine
 //! nerve-gpui <folder>        # offer to open it, in the window already there
 //! nerve-gpui --theme graphite
 //! ```
 
 mod args;
 mod instance;
+mod keychain;
 mod logs;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 use nerve_app::{OwnedDaemon, desktop};
-use nerve_client::{Daemon, DaemonLaunch, DaemonTarget, checkout_server_main, ensure_daemon};
+use nerve_client::{
+    Daemon, DaemonLaunch, DaemonTarget, checkout_server_main, connect_remote, ensure_daemon,
+    normalize_remote_url,
+};
 
 use crate::args::{Args, Command};
 use crate::instance::Claim;
@@ -66,6 +72,30 @@ fn start_daemon(args: &Args, target: &DaemonTarget) -> Result<Option<OwnedDaemon
     })
 }
 
+/// What the device is called in the daemon's list of paired devices.
+fn device_name() -> String {
+    let host = std::process::Command::new("hostname")
+        .output()
+        .ok()
+        .and_then(|out| String::from_utf8(out.stdout).ok())
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty());
+    match host {
+        Some(host) => format!("Nerve Desktop ({host})"),
+        None => "Nerve Desktop".into(),
+    }
+}
+
+/// Where the client keeps its own state for a remote daemon, which has no
+/// home on this machine.
+fn remote_storage(origin: &str) -> PathBuf {
+    dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("nerve-gpui")
+        .join("servers")
+        .join(format!("{:016x}", instance::fnv1a(origin.as_bytes())))
+}
+
 fn main() -> Result<()> {
     nerve_ui::init_text_rendering_env();
     // The SVG parser warns about every unsupported detail of a rendered diagram.
@@ -96,7 +126,14 @@ fn main() -> Result<()> {
     }
     let profile = std::env::var("NERVE_GPUI_STORAGE").unwrap_or_default();
     // Without a claim (no writable runtime directory) the app still opens.
-    let claim = instance::claim(&args.home, &profile, &args.folders)
+    let origin = args
+        .connect
+        .as_deref()
+        .map(normalize_remote_url)
+        .transpose()?;
+    // One window per home, or per remote daemon.
+    let owner = origin.as_ref().map_or(args.home.as_path(), Path::new);
+    let claim = instance::claim(owner, &profile, &args.folders)
         .inspect_err(|e| log::warn!("single instance: {e:#}"));
     let (_instance, requests) = match claim {
         Ok(Claim::Handed) => return Ok(()),
@@ -113,15 +150,37 @@ fn main() -> Result<()> {
     if !args.folders.is_empty() {
         let _ = sender.unbounded_send(args.folders.clone());
     }
-    log::info!("Ensuring local daemon");
-    let options = desktop::Options {
+    let mut options = desktop::Options {
+        remote: None,
         home: args.home.clone(),
         theme: args.theme,
         size: args.size,
         open: sender,
         requests,
     };
-    match start_daemon(&args, &DaemonTarget::new(args.home.clone())) {
+    let started = match &origin {
+        Some(origin) => {
+            log::info!("Connecting to remote daemon {origin}");
+            connect_remote(
+                origin,
+                args.pair_code.as_deref(),
+                &device_name(),
+                Arc::new(keychain::Keychain::default()),
+            )
+            .map(|target| {
+                options.remote = Some(desktop::Remote {
+                    target,
+                    storage: remote_storage(origin),
+                });
+                None
+            })
+        }
+        None => {
+            log::info!("Ensuring local daemon");
+            start_daemon(&args, &DaemonTarget::new(args.home.clone()))
+        }
+    };
+    match started {
         Ok(daemon) => desktop::run(options, daemon),
         Err(e) => {
             log::error!("Failed during app startup: {e:#}");

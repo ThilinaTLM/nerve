@@ -16,10 +16,10 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use futures::channel::mpsc;
 
-use crate::version::{VERSION, accepts_version};
 use crate::daemon_state::DaemonState;
 use crate::discovery::{DaemonFile, DaemonTarget};
 use crate::supervisor::Supervisor;
+use crate::version::{VERSION, accepts_version};
 
 const HEALTH_TIMEOUT: Duration = Duration::from_millis(1500);
 const DEFAULT_MAX_OLD_SPACE_MB: u32 = 4096;
@@ -202,11 +202,7 @@ pub(crate) fn check_health(target: &DaemonTarget) -> HealthCheck {
     // A daemon that cannot open its home (and so has no token) still answers
     // this machine: it is up, and says what is wrong.
     let token = target.read_token().unwrap_or_default();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(HEALTH_TIMEOUT))
-        .http_status_as_error(false)
-        .build()
-        .into();
+    let agent = crate::http::native::agent(HEALTH_TIMEOUT);
     let response = agent
         .get(format!("http://127.0.0.1:{}/api/health", daemon.port))
         .header("authorization", format!("Bearer {token}"))

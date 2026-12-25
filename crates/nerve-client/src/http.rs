@@ -27,6 +27,25 @@ use native as platform;
 #[cfg(target_family = "wasm")]
 use web as platform;
 
+/// The status of `GET /api/health` with the target's credential.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn health_status(target: &DaemonTarget, timeout: Duration) -> Result<u16> {
+    let request = Request::new(Method::Get, "/health", timeout, "checking the daemon");
+    Ok(native::send_blocking(target, request, None)?.status)
+}
+
+/// The daemon's version, from `GET /api/client-config`.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn daemon_version(target: &DaemonTarget, timeout: Duration) -> Result<String> {
+    let request = Request::new(Method::Get, "/client-config", timeout, "reading the daemon");
+    let reply = native::send_blocking(target, request, None)?;
+    let body: serde_json::Value = serde_json::from_slice(&reply.body)?;
+    match body["status"]["version"].as_str() {
+        Some(version) => Ok(version.to_string()),
+        None => bail!("the daemon did not say its version"),
+    }
+}
+
 /// The daemon rejects attachments above this size (`ATTACHMENT_UPLOAD_MAX_BYTES`).
 pub const ATTACHMENT_MAX_BYTES: usize = 20 * 1024 * 1024;
 

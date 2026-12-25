@@ -27,6 +27,12 @@ impl Store {
         }
     }
 
+    pub fn for_remote(dir: &Path) -> Self {
+        let path = std::env::var_os("NERVE_GPUI_STORAGE")
+            .map_or_else(|| dir.join("local-storage.json"), PathBuf::from);
+        Self { path, home: None }
+    }
+
     /// Whether writing is safe: the daemon refuses a fresh home that holds
     /// anything it did not make, so the file waits for the home's manifest.
     pub fn ready(&mut self) -> bool {

@@ -317,6 +317,8 @@ Decided while writing the code:
 - `@file:` lists files; a mixed search still leaves them out. A query with `/` lists files, so accepting a folder keeps listing its contents.
 - Tool page: "Open in editor" is in the heading, for calls whose argument names a file.
 - The bottom dock is under the centre column, between the side docks. Its height is in rem like their widths (default 18, 8 to 44), not the web's percentage. Its status bar toggle and Layout row show only once it holds a panel; Ctrl/Cmd+J on an empty one does nothing.
+- Remote daemon (`--connect`): the keychain entry is service "Nerve remote daemon", one per origin. The client's own state for it is in the OS local data directory (`nerve-gpui/servers/<hash>`), logs stay in the home. A daemon of another Nerve version is refused at the start, as a local one is. `--token` and `NERVE_DAEMON_TOKEN` are gone (P3).
+- The system proxy (environment, macOS and Windows settings) is used for remote daemons only, and only `http://` proxies. TLS trusts the system's certificates.
 
 ## To verify
 
@@ -332,3 +334,4 @@ Written without a wasm build, test run or browser:
 - 11.9: macOS login-shell `PATH`, `open` with a folder and a Dock reopen.
 - 11.17: each row against a real daemon: a plan implemented with another model (and with a profile that requires one), an indeterminate tool call, the compaction confirm, `@file:` and `@pr:`, the tool page's id, indent toggle and "Open in editor".
 - 11.18: move a panel to the bottom (menu and drag), restart, Ctrl/Cmd+J, resize by its top edge; the drawer in a narrow window and on a phone.
+- 11.10: pair with `--pair-code`, restart without it, reconnect, rotation is stored, revoke from the server (the next start asks for a code). Repeat over HTTPS with the local CA installed and through a proxy. `cargo test -p nerve-client -p nerve-desktop`.

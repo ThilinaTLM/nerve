@@ -56,6 +56,13 @@ impl LocalStorage {
         Self::init_with(Store::for_home(home), cx);
     }
 
+    /// Loads the storage kept in `dir` for a daemon on another machine: no
+    /// home has to admit it first.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn init_remote(dir: &Path, cx: &mut App) {
+        Self::init_with(Store::for_remote(dir), cx);
+    }
+
     /// Loads the page's storage for the server at `origin`.
     #[cfg(target_family = "wasm")]
     pub fn init_browser(origin: &str, cx: &mut App) {

@@ -15,6 +15,10 @@ mod discovery;
 mod http;
 #[cfg(not(target_family = "wasm"))]
 mod login_path;
+#[cfg(not(target_family = "wasm"))]
+mod proxy;
+#[cfg(not(target_family = "wasm"))]
+mod remote;
 #[cfg_attr(target_family = "wasm", allow(dead_code))] // decoded only by `synthesize`
 mod speech;
 #[cfg(not(target_family = "wasm"))]
@@ -49,6 +53,8 @@ pub use http::{
     submit_client_logs, transcribe, upload_attachment, upload_project_files,
 };
 pub use nerve_contracts as contracts;
+#[cfg(not(target_family = "wasm"))]
+pub use remote::{CredentialStore, RemoteServer, connect_remote, normalize_remote_url};
 pub use speech::synthesize;
 pub use speech::{SPEECH_TEXT_MAX_CHARS, SpeechChunk};
 #[cfg(not(target_family = "wasm"))]

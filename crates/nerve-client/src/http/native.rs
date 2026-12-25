@@ -9,17 +9,54 @@ use anyhow::{Context as _, Result};
 use super::{Progress, Request, Response};
 use crate::DaemonTarget;
 
+/// Carries the credential's replacement (`CREDENTIAL_ROTATION_HEADER`).
+const ROTATED: &str = "x-nerve-credential";
+
+/// An agent for the daemon on this machine, never through a proxy.
 pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
-        .http_status_as_error(false)
+    config(timeout).proxy(None).build().into()
+}
+
+/// An agent for `url`: through the system's proxy unless it is loopback, with
+/// the system's certificates.
+pub(crate) fn agent_for(url: &str, timeout: Duration) -> ureq::Agent {
+    let proxy = crate::proxy::for_url(url).and_then(|proxy| {
+        let mut builder = ureq::Proxy::builder(ureq::ProxyProtocol::Http)
+            .host(&proxy.host)
+            .port(proxy.port);
+        if let Some((name, password)) = &proxy.user {
+            builder = builder.username(name).password(password);
+        }
+        builder
+            .build()
+            .inspect_err(|e| log::warn!("unusable system proxy: {e}"))
+            .ok()
+    });
+    config(timeout)
+        .proxy(proxy)
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
         .build()
         .into()
 }
 
+fn config(timeout: Duration) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
+        .http_status_as_error(false)
+}
+
 pub(crate) fn origin(target: &DaemonTarget) -> Result<String> {
-    let port = target.read_daemon_file()?.port;
-    Ok(format!("http://127.0.0.1:{port}"))
+    Ok(match target {
+        DaemonTarget::Home(_) => {
+            let port = target.read_daemon_file()?.port;
+            format!("http://127.0.0.1:{port}")
+        }
+        DaemonTarget::Server(remote) => remote.origin().to_string(),
+    })
 }
 
 pub(crate) fn url(target: &DaemonTarget, path: &str) -> Result<String> {
@@ -48,41 +85,62 @@ pub(super) fn send_blocking(
     call(Access::read(target, &request.path)?, request, progress)
 }
 
-/// Where a request goes and the token it carries, from the daemon's home.
-struct Access {
-    url: String,
-    token: Option<String>,
+/// Where a request goes and the credential it carries.
+pub(crate) struct Access {
+    pub url: String,
+    pub token: Option<String>,
+    remote: Option<std::sync::Arc<crate::remote::RemoteServer>>,
 }
 
 impl Access {
-    fn read(target: &DaemonTarget, path: &str) -> Result<Self> {
-        // A home the daemon cannot open may have no token. It then tells this
-        // machine why through its lifecycle, without one.
-        let token = match target.read_token() {
-            Err(_) if path == "/lifecycle" => None,
-            token => Some(token?),
+    pub fn read(target: &DaemonTarget, path: &str) -> Result<Self> {
+        let (token, remote) = match target {
+            // A home the daemon cannot open may have no token. It then tells
+            // this machine why through its lifecycle, without one.
+            DaemonTarget::Home(_) => match target.read_token() {
+                Err(_) if path == "/lifecycle" => (None, None),
+                token => (Some(token?), None),
+            },
+            DaemonTarget::Server(remote) => (Some(remote.credential()), Some(remote.clone())),
         };
         let url = url(target, path)?;
-        Ok(Self { url, token })
+        Ok(Self { url, token, remote })
+    }
+
+    pub fn agent(&self, timeout: Duration) -> ureq::Agent {
+        match self.remote {
+            Some(_) => agent_for(&self.url, timeout),
+            None => agent(timeout),
+        }
+    }
+
+    /// Takes the replacement credential a reply may carry.
+    pub fn accept(&self, headers: &ureq::http::HeaderMap) {
+        if let Some(remote) = &self.remote
+            && let Some(rotated) = headers.get(ROTATED).and_then(|v| v.to_str().ok())
+        {
+            remote.rotate(rotated);
+        }
     }
 }
 
 fn call(access: Access, request: Request, mut progress: Option<Progress>) -> Result<Response> {
+    let agent = access.agent(request.timeout);
     let mut call = ureq::http::Request::builder()
         .method(request.method.as_str())
-        .uri(access.url);
-    if let Some(token) = access.token {
+        .uri(&access.url);
+    if let Some(token) = &access.token {
         call = call.header("authorization", format!("Bearer {token}"));
     }
     for (name, value) in &request.headers {
         call = call.header(*name, value);
     }
-    let agent = agent(request.timeout);
     let reply = match request.body {
         Some(body) => agent.run(call.body(body)?),
         None => agent.run(call.body(())?),
     };
     let mut reply = reply.context(request.context)?;
+    access.accept(reply.headers());
     let mut response = Response {
         status: reply.status().as_u16(),
         headers: reply
