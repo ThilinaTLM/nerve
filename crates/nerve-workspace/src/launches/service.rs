@@ -147,7 +147,10 @@ struct Inner {
     /// Starts of one project definition that are still being admitted.
     pending: Mutex<HashMap<(String, String), Pending>>,
     closing: AtomicBool,
+    observer: std::sync::OnceLock<LaunchObserver>,
 }
+
+pub type LaunchObserver = Arc<dyn Fn(&str, &LaunchRecord) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Launches(Arc<Inner>);
@@ -197,6 +200,7 @@ impl Launches {
             entries: Mutex::default(),
             pending: Mutex::default(),
             closing: AtomicBool::new(false),
+            observer: std::sync::OnceLock::new(),
         }))
     }
 
@@ -254,7 +258,26 @@ impl Launches {
         self.0.logs.query(&record, query).await
     }
 
+    /// The one in-process consumer of launch changes, set at startup. It is called with
+    /// every change except output, possibly under the registry lock: it must not call back.
+    pub fn observe(&self, observer: LaunchObserver) {
+        let _ = self.0.observer.set(observer);
+    }
+
+    fn observed(&self, kind: &str, record: &LaunchRecord) {
+        if let Some(observer) = self.0.observer.get() {
+            observer(kind, record);
+        }
+    }
+
+    /// Whether something listens on a TCP port.
+    pub fn port_in_use(&self, port: u16) -> Result<bool, ServiceError> {
+        let listeners = self.0.system.listeners(Some(port));
+        Ok(!listeners.map_err(ServiceError::internal)?.is_empty())
+    }
+
     fn publish(&self, kind: &str, record: &LaunchRecord) {
+        self.observed(kind, record);
         self.0.notices.publish(kind, json!({ "launch": record }));
     }
 
@@ -271,6 +294,7 @@ impl Launches {
         {
             entry.record.updated_at = entry.record.finished_at.clone().unwrap_or_else(now_iso);
             data["launch"] = json!(entry.record);
+            self.observed(kind, &entry.record);
             self.0.notices.publish(kind, data);
         }
         Some(entry.record.clone())

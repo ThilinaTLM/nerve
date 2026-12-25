@@ -14,6 +14,7 @@ indexmap = { workspace = true }
 nerve-compat = { workspace = true, features = ["bounded-regex"] }
 nerve-config = { path = "../nerve-config" }
 nerve-contracts = { workspace = true }
+nerve-extensions = { path = "../nerve-extensions" }
 nerve-files = { workspace = true }
 nerve-git = { workspace = true }
 nerve-media = { workspace = true, features = ["speech"] }

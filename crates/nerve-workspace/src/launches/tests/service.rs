@@ -2,6 +2,8 @@ use nerve_contracts::{LaunchRuntime, LaunchVisibility};
 use nerve_process::process::TcpListenerInfo;
 
 use super::*;
+
+mod agent;
 use crate::launches::{NativeLaunchSystem, SpawnedLaunch};
 use crate::ports::NoCounters;
 

@@ -301,7 +301,7 @@ What this area requires of area 09's `process`: `spawn(SpawnSpec) -> ManagedProc
 | `launches::{logs, ports, definitions, agent}`       | `logs`: writer owned by the output task; index cache behind a mutex never held across I/O; query is pure over a snapshot. `agent`: one `LaunchRuns` for the daemon (it owns notice ownership), fed by the control tasks over an ordered channel; the agent port is built per project and caller and adapted to `Launches` (extensions) by `nerve-server`. It splits live output into 8 KiB pieces itself (a tools helper today).                                                                 |
 | `packs`                                             | One task owns install state; downloads run in a child task with a `CancellationToken`; hashing and extraction on blocking threads.                                                                                                                                                                                                                                                                                                                                                               |
 | `voice`                                             | `OnDemand<E>` as an actor (state, load, idle timer). One ordered call queue per engine (today's `SerialQueue`). Speech sessions chain: each holds its predecessor's done signal. The speech response is an `impl Stream` that synthesizes on poll; dropping it closes the session.                                                                                                                                                                                                               |
-| `completions`                                       | One actor per project (the FIFO); source loads are spawned and report back. `invalidate` and `dispose_project` are explicit calls (below).                                                                                                                                                                                                                                                                                                                                                       |
+| `completions` | One FIFO (async lock) and one bounded search index per project; source loads are spawned. `invalidate(cause)` and `dispose_project` are explicit calls (below). Searches and selections run as tasks, so a dropped caller cannot tear an index write from its revision. |
 | `suggestions`                                       | Stateless evaluation; serial writes per choices file. The user file is saved through `nerve-config`.                                                                                                                                                                                                                                                                                                                                                                                             |
 | `activity`, `jobs`, `maintenance`, `usage`, `notes` | `activity` behind a mutex, publishing in order through one channel. `jobs`: one pump task. `maintenance`: one operation task and one ordered persist/publish channel. Notes are blocking SQLite calls.                                                                                                                                                                                                                                                                                           |
 
@@ -309,11 +309,11 @@ Every service is built with `new`, `bind` and `start` ([threads and locks](../in
 
 ### Couplings
 
-Nothing here listens to client notices. Each cause calls a method, wired in `nerve-server`. A completion invalidation is a non-blocking send into the actor's queue, made **before** the cause publishes its notice, so a search that follows the notice sees it.
+Nothing here listens to client notices. Each cause calls a method, wired in `nerve-server`. A completion invalidation (`Cause`) is a synchronous call, made **before** the cause publishes its notice: access-sensitive documents are gone when it returns, so a search that follows the notice never sees them.
 
 | Cause (area)                                                     | Call                                                                                                                     |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Project files changed (09 monitor), with the uncertain-poll hint | `completions.invalidate(files)`; also `skills`, `tools`, `profiles`, without the hint                                    |
+| Project files changed (09 monitor), with the uncertain-poll hint | `completions.invalidate(Cause::FilesChanged)`: `files`, `skills`, `tools`, `profiles`, all with the hint (as the reference) |
 | Pull request state changed (09 PR sync)                          | `invalidate(pull_requests)`                                                                                              |
 | Git remote cache changed (09)                                    | `invalidate(pull_requests or issues)`, by the change's source                                                            |
 | Launch changed, output excluded (own)                            | `invalidate(launches)`; the record goes to `LaunchRuns`                                                                  |
@@ -446,3 +446,16 @@ Risks (handled by the plan):
 - `totalDownloadBytes`, offsets, limits and sorting depend on `nerve-compat`.
 
 No open questions for the user. Orphan processes after a crash stay as today and dictation clips are kept ([README](../README.md#questions-for-the-user)).
+
+## 9. Decisions taken in implementation
+
+- Ports without an owner crate are in `nerve-workspace/src/ports.rs`; completion sources in `completions::{CompletionSources, CompletionConfiguration, ConversationHistory}`. `nerve-server` adapts them. `AgentServiceConfiguration` implements the configuration port over `nerve-config`.
+- The process host is a concrete API; `nerve-server` adapts it to `nerve_core::ports` and the shell host.
+- `launches::LaunchAgent` implements `nerve_extensions::runtime::ports::LaunchesAgent`; `LaunchRuns` observes `Launches` directly, so this crate depends on `nerve-extensions`.
+- Launch records and environments are memory only; no terminal-save retry queue and no `migrateLegacy`. A spawn failure fails the launch synchronously with a message.
+- Launch definition files are behind `DefinitionFiles`; health, reset and reload belong to the project configuration service.
+- Retryability of a `ServiceError` follows its status (429, 5xx) unless set.
+- "Terminals" is area 09's open-in-editor/terminal.
+- The `ChatGpt` implementation (sidecar and accounts) is `nerve-server`'s. The `nerve-media` `speech` feature is always on.
+- The usage cache is `<dataDir>/cache/usage`, passed in by the caller. Maintenance state is memory only, as before. The default scratch note title is "Untitled note".
+- Prompt suggestion frontmatter is parsed and written with `saphyr`; the YAML is not byte-identical to the JavaScript `yaml` library's. `enable-js` runs as a `nerve-sandbox` predicate.

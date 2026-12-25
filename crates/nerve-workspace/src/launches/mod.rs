@@ -8,6 +8,12 @@ mod service;
 mod system;
 mod working_directory;
 
+mod agent;
+mod runs;
+
+pub use agent::LaunchAgent;
+pub use runs::{LaunchCaller, LaunchRuns, Prepared, StartTarget, definition_name, run_name};
+
 pub use definitions::{
     DEFINITIONS_LEGACY_PATH, DEFINITIONS_PATH, DEFINITIONS_VERSION, DefinitionFiles, FileChange,
     FileProblem, LaunchDefinitions, catalog_revision, empty_file, migrate_v1,

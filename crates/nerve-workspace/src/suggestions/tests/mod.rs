@@ -1,5 +1,8 @@
 use std::sync::Mutex;
 
+use nerve_contracts::{PromptSuggestionSourceKind, TrustState};
+
+use super::types::{Definition, GitContext, Situation};
 use super::*;
 
 struct Facts {
@@ -243,4 +246,89 @@ async fn project_files_and_choices_are_trusted_and_predicates_run() {
         .await
         .expect("list");
     assert!(!names(&result).contains(&"hello"));
+}
+
+fn definition(script: Option<&str>) -> Definition {
+    Definition {
+        id: "suggestion".to_owned(),
+        definition_key: "user:test".to_owned(),
+        name: "test".to_owned(),
+        label: "Test".to_owned(),
+        description: None,
+        prompt: "Do something".to_owned(),
+        order: 1.0,
+        default_enabled: true,
+        enabled: true,
+        user_enabled: None,
+        project_enabled: None,
+        when: serde_json::from_value(json!({
+            "hasRepos": false, "permissionRuleSets": ["read_only"],
+        }))
+        .expect("when"),
+        enable_js: script.map(str::to_owned),
+        predicate_hash: Some("digest".to_owned()),
+        trust_id: Some("trust".to_owned()),
+        kind: PromptSuggestionSourceKind::User,
+        path: "/suggestions/test.md".to_owned(),
+        project_id: None,
+        builtin: None,
+    }
+}
+
+#[test]
+fn conditions_and_predicates_fail_closed() {
+    let situation = |rule_set: &str| Situation {
+        project: SuggestionProject {
+            id: "proj_test".to_owned(),
+            name: "Test".to_owned(),
+            dir: "/project".to_owned(),
+        },
+        conversation: Some(SuggestionConversation {
+            id: "conv_test".to_owned(),
+            title: "Test".to_owned(),
+            permission_rule_set_id: rule_set.to_owned(),
+            reasoning_level: "medium".to_owned(),
+            status: "idle".to_owned(),
+        }),
+        git: GitContext {
+            project_is_repo: false,
+            github: None,
+            repos: Vec::new(),
+        },
+    };
+    let script = "function enable(c) { return c.conversation.reasoningLevel === 'medium' && !('agent' in c); }";
+    let run = |definition: Definition, rule_set: &str, state: TrustState| {
+        evaluator::evaluate(&situation(rule_set), &[definition], &|_| state)
+    };
+    let waiting = run(
+        definition(Some(script)),
+        "read_only",
+        TrustState::NeedsReview,
+    );
+    assert_eq!(
+        (waiting.suggestions.len(), waiting.trust_requests.len()),
+        (0, 1)
+    );
+    // A decline asks nothing and runs nothing.
+    let declined = run(definition(None), "read_only", TrustState::Declined);
+    assert_eq!(
+        (declined.suggestions.len(), declined.trust_requests.len()),
+        (0, 0)
+    );
+    let trusted = run(definition(Some(script)), "read_only", TrustState::Trusted);
+    assert_eq!(trusted.suggestions.len(), 1);
+    let other = run(definition(Some(script)), "full_access", TrustState::Trusted);
+    assert!(other.suggestions.is_empty());
+    for code in [
+        "function enable() { return 'true'; }",
+        "function enable() { throw new Error('no'); }",
+        "function enable() { while (true) {} }",
+    ] {
+        let result = run(definition(Some(code)), "read_only", TrustState::Trusted);
+        assert!(result.suggestions.is_empty(), "{code}");
+    }
+    let mut builtin = definition(None);
+    builtin.kind = PromptSuggestionSourceKind::Builtin;
+    let shipped = run(builtin, "read_only", TrustState::NeedsReview);
+    assert_eq!(shipped.suggestions.len(), 1);
 }

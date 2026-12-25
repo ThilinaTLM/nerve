@@ -137,3 +137,50 @@ fn detected_urls_stop_at_escapes() {
     assert_eq!(detect_url("httpx https:// http://a b"), Some("http://a"));
     assert_eq!(detect_url("none"), None);
 }
+
+#[tokio::test]
+async fn a_capped_capture_keeps_room_for_the_notice_and_the_diagnostic() {
+    use nerve_process::process::{OutputChunk, OutputStream};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("combined");
+    let file = tokio::fs::File::create(&path).await.unwrap();
+    let mut capture = super::capture::Capture::new(file, true, None);
+    let (send, output) = tokio::sync::mpsc::channel(2);
+    for data in [b"PROBE\n".to_vec(), vec![b'x'; PROCESS_OUTPUT_LIMIT_BYTES]] {
+        let stream = OutputStream::Stdout;
+        send.send(OutputChunk { stream, data }).await.unwrap();
+    }
+    drop(send);
+    capture.drain(output).await.unwrap();
+    capture
+        .finish(Some("diagnostic\n".to_owned()))
+        .await
+        .unwrap();
+    let written = std::fs::read_to_string(&path).unwrap();
+    assert!(written.starts_with("PROBE\n"));
+    assert!(written.ends_with("capture limit]\ndiagnostic\n"));
+    assert!(written.len() <= PROCESS_OUTPUT_LIMIT_BYTES);
+}
+
+#[tokio::test]
+async fn a_capture_reports_write_errors() {
+    use nerve_process::process::{OutputChunk, OutputStream};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("combined");
+    std::fs::write(&path, "").unwrap();
+    // Opened for reading, so every write fails.
+    let file = tokio::fs::File::open(&path).await.unwrap();
+    let mut capture = super::capture::Capture::new(file, false, None);
+    let (send, output) = tokio::sync::mpsc::channel(1);
+    send.send(OutputChunk {
+        stream: OutputStream::Stdout,
+        data: b"pending".to_vec(),
+    })
+    .await
+    .unwrap();
+    drop(send);
+    let drained = capture.drain(output).await;
+    assert!(drained.is_err() || capture.finish(None).await.is_err());
+}
