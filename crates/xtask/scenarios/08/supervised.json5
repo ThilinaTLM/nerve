@@ -1,0 +1,93 @@
+// Admission of the calls of a script that needs approval.
+{
+  "include": [
+    "../12/_setup.json5"
+  ],
+  "provider": [
+    {
+      "when": {
+        "lastUser": "run the scripts"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_1",
+            "name": "quick_script",
+            "args": {
+              "code": "console.log(await files.list(\".\"))"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_1"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_2",
+            "name": "quick_script",
+            "args": {
+              "code": "const name = \"write\"; await files[name](\"b.txt\", \"x\")"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_2"
+      },
+      "respond": {
+        "text": [
+          "Done."
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "rpc": {
+        "method": "conversation.create",
+        "params": {
+          "id": "conv_scripts",
+          "projectId": "proj_compare",
+          "title": "Scripts",
+          "config": {},
+          "overrides": {
+            "model": {
+              "provider": "fake",
+              "modelId": "fake-model"
+            },
+            "permissionRuleSetId": "supervised"
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_scripts",
+          "inputId": "input_one",
+          "text": "run the scripts",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "providerRequests": 3
+      },
+      "timeout": "90s"
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_scripts' AND status = 'idle'"
+      },
+      "timeout": "60s"
+    }
+  ]
+}

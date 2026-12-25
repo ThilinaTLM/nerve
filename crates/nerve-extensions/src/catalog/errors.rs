@@ -34,7 +34,7 @@ fn truncated(text: &str) -> String {
         .chars()
         .take_while(|c| {
             units += c.len_utf16();
-            units <= MESSAGE - 1
+            units < MESSAGE
         })
         .collect();
     format!("{head}\u{2026} [cut at {MESSAGE} characters]")

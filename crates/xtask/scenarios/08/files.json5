@@ -1,0 +1,173 @@
+// The runtime namespaces on files, artifacts and the libraries.
+{
+  "include": [
+    "../12/_setup.json5"
+  ],
+  "provider": [
+    {
+      "when": {
+        "lastUser": "run the scripts"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_1",
+            "name": "quick_script",
+            "args": {
+              "code": "await files.write(\"a.txt\", \"alpha\\nbeta\\n\"); console.log(await files.read(\"a.txt\")); console.log(await files.edit(\"a.txt\", [{oldText:\"beta\", newText:\"gamma\"}])); console.log(await files.search(\"gamma\")); console.log(await files.list(\".\"));"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_1"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_2",
+            "name": "quick_script",
+            "args": {
+              "code": "const art = await artifacts.write(\"t.csv\", \"a,b\\n1,2\\n\"); console.log(art); console.log(await artifacts.read(art.handle ?? \"t.csv\"));"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_2"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_3",
+            "name": "quick_script",
+            "args": {
+              "code": "const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[\"a\"],[1]]), \"S\"); console.log(XLSX.utils.sheet_to_csv(wb.Sheets.S)); console.log(Papa.parse(\"x,y\\n1,2\", {header:true}).data); const z = new JSZip(); z.file(\"f\",\"g\"); console.log(Object.keys(z.files)); console.log(typeof docx.Document, typeof mammoth.extractRawText, typeof PptxGenJS);"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_3"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_4",
+            "name": "quick_script",
+            "args": {
+              "code": "await files.read(\"missing.txt\")"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_4"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_5",
+            "name": "quick_script",
+            "args": {
+              "code": "console.log(await files.edit(\"a.txt\", [{oldText:\"nothing here\", newText:\"x\"}]))"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_5"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_6",
+            "name": "quick_script",
+            "args": {
+              "code": "await files.nope()"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_6"
+      },
+      "respond": {
+        "toolCalls": [
+          {
+            "id": "call_7",
+            "name": "quick_script",
+            "args": {
+              "code": "await files.write({path: 5})"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "toolResultFor": "call_7"
+      },
+      "respond": {
+        "text": [
+          "Done."
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "rpc": {
+        "method": "conversation.create",
+        "params": {
+          "id": "conv_scripts",
+          "projectId": "proj_compare",
+          "title": "Scripts",
+          "config": {},
+          "overrides": {
+            "model": {
+              "provider": "fake",
+              "modelId": "fake-model"
+            },
+            "permissionRuleSetId": "autonomous"
+          }
+        }
+      }
+    },
+    {
+      "rpc": {
+        "method": "input.submit",
+        "params": {
+          "conversationId": "conv_scripts",
+          "inputId": "input_one",
+          "text": "run the scripts",
+          "source": "user"
+        }
+      }
+    },
+    {
+      "wait": {
+        "providerRequests": 8
+      },
+      "timeout": "90s"
+    },
+    {
+      "wait": {
+        "db": "SELECT * FROM conversation WHERE id = 'conv_scripts' AND status = 'idle'"
+      },
+      "timeout": "60s"
+    }
+  ]
+}
