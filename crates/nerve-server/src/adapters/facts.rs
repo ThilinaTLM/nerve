@@ -146,6 +146,14 @@ impl ResourceSource for NoResources {
     }
 }
 
+/// An enum of the contracts as its wire word.
+fn word(value: &impl serde::Serialize) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 pub struct CatalogTools(pub Arc<Catalog>);
 
 #[async_trait]
@@ -169,13 +177,17 @@ impl BuiltinTools for CatalogTools {
         self.0
             .all()
             .iter()
-            .map(|definition| ToolFacts {
-                name: definition.name.clone(),
-                group: serde_json::to_value(definition.group)
-                    .ok()
-                    .and_then(|group| group.as_str().map(str::to_owned))
-                    .unwrap_or_default(),
-                primary_arguments: definition.permission_metadata.primary_arguments.clone(),
+            .map(|definition| {
+                let facts = &definition.permission_metadata;
+                ToolFacts {
+                    name: definition.name.clone(),
+                    kind: word(&facts.kind),
+                    groups: facts.groups.clone(),
+                    base_risk: word(&facts.base_risk),
+                    primary_arguments: facts.primary_arguments.clone(),
+                    target_kinds: facts.target_kinds.iter().map(word).collect(),
+                    extension_id: definition.extension.as_ref().map(|e| e.id.clone()),
+                }
             })
             .collect()
     }
