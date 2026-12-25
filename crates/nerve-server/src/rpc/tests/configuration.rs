@@ -9,10 +9,10 @@ use super::*;
 fn every_configuration_notice_parses_its_public_schema() {
     let targets = [
         Target::User,
-        Target::Project("p".into()),
+        Target::Project("proj_p".into()),
         Target::Conversation {
-            project_id: "p".into(),
-            id: "c".into(),
+            project_id: "proj_p".into(),
+            id: "conv_c".into(),
             child: false,
         },
     ];
