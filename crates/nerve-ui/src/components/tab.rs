@@ -27,6 +27,7 @@ pub struct Tab {
     selected: bool,
     italic: bool,
     glyph: Option<AnyElement>,
+    mark: Option<AnyElement>,
     glyph_button: Option<(ElementId, SharedString, AnyElement, ClickHandler)>,
     close: Option<(ElementId, SharedString, ClickHandler)>,
 }
@@ -39,6 +40,7 @@ impl Tab {
             selected: false,
             italic: false,
             glyph: None,
+            mark: None,
             glyph_button: None,
             close: None,
         }
@@ -58,6 +60,12 @@ impl Tab {
     /// The status glyph at the start.
     pub fn glyph(mut self, glyph: impl IntoElement) -> Self {
         self.glyph = Some(glyph.into_any_element());
+        self
+    }
+
+    /// A small mark before the title, beside the glyph.
+    pub fn mark(mut self, mark: impl IntoElement) -> Self {
+        self.mark = Some(mark.into_any_element());
         self
     }
 
@@ -166,6 +174,9 @@ impl RenderOnce for Tab {
                     })
                     .when_some(self.glyph, |el, glyph| el.child(glyph)),
             )
+            .when_some(self.mark, |el, mark| {
+                el.child(div().flex_none().flex().items_center().pl_1().child(mark))
+            })
             .child(
                 div()
                     .flex_1()

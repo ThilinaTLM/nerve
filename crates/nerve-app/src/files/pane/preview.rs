@@ -27,6 +27,8 @@ use crate::files::previews::{
 use crate::media::{AudioView, DaemonSource, MediaEvent, VideoView};
 use crate::pdf::{PdfEvent, PdfView};
 
+use crate::read_aloud::Source;
+
 /// A PDF over this size is only downloaded after the user agrees.
 const LARGE_PDF: u64 = 200 * 1024 * 1024;
 
@@ -101,6 +103,14 @@ pub(super) enum MoreAction {
 }
 
 impl FilePane {
+    /// What read aloud reads when it reads this file's Markdown preview.
+    pub fn reading_source(&self) -> Option<Source> {
+        match &self.preview {
+            Preview::Markdown(view) => Some(Source::Document(view.entity_id())),
+            _ => None,
+        }
+    }
+
     // ---------- Rendered / Source ----------
 
     /// Whether the rendered view is showing.

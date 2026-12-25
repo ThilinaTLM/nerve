@@ -34,6 +34,7 @@ use crate::files::pane::FilePane;
 use crate::git_diff::GitDiffPane;
 use crate::hub::{Hub, HubEvent};
 use crate::launch_output::{LaunchOutputPane, status::status_glyph};
+use crate::logs::LogsPane;
 use crate::mermaid::{MermaidCanvas, OpenInTab};
 use crate::model::assign;
 use crate::panels::{
@@ -41,6 +42,7 @@ use crate::panels::{
     SearchPanel,
 };
 use crate::project_index::ConversationsChanged;
+use crate::read_aloud::{self, Source};
 use crate::settings::view::{SettingsView, SettingsViewEvent};
 use crate::shell::backend_status::{Placement, backend_status};
 use crate::shell::dock::{DockSide, Layout};
@@ -50,7 +52,6 @@ use crate::shell::status_bar::StatusBar;
 use crate::tabs::{DraftTab, RequestPreviewTab, SettingsTab, Tab, TabKey, ToolCallTab};
 use crate::views::attention::ReviewMarker;
 use crate::views::composer::Composer;
-use crate::logs::LogsPane;
 use crate::views::history::HistoryPane;
 use crate::views::launchpad::Launchpad;
 use crate::views::notifications::Notifications;
@@ -202,6 +203,8 @@ pub struct Workspace {
     status_bar: Entity<StatusBar>,
     title_bar: Entity<Region<Self>>,
     tab_strip: Entity<Region<Self>>,
+    /// What read aloud reads, for the tab's mark.
+    reading_source: Option<Source>,
     phone: phone::Phone,
 }
 
@@ -379,11 +382,28 @@ impl Workspace {
             status_bar,
             title_bar: Region::new("TitleBar", Self::title_bar, cx),
             tab_strip: Region::new("TabStrip", Self::tab_bar, cx),
+            reading_source: None,
             phone: phone::Phone::default(),
         };
         this.watch_links(cx);
         this.watch_user(window, cx);
+        this.watch_reading(cx);
         this
+    }
+
+    /// Repaints the tab strip when read aloud starts or ends.
+    fn watch_reading(&mut self, cx: &mut Context<Self>) {
+        let Some(player) = read_aloud::player(cx) else {
+            return;
+        };
+        cx.observe(&player, |this, player, cx| {
+            let source = player.read(cx).source().cloned();
+            if this.reading_source != source {
+                this.reading_source = source;
+                this.tab_strip.update(cx, |_, cx| cx.notify());
+            }
+        })
+        .detach();
     }
 
     /// The projects or their conversations changed: the title bar, the
@@ -1418,6 +1438,7 @@ impl Workspace {
                         icon: None,
                         glyph: None,
                         toggle: None,
+                        reading: false,
                     }
                 }
                 Tab::Draft(draft) => CentreTab {
@@ -1429,6 +1450,7 @@ impl Workspace {
                     icon: None,
                     glyph: None,
                     toggle: None,
+                    reading: false,
                 },
                 Tab::Diagram(diagram) => CentreTab {
                     key: tab.key(),
@@ -1439,6 +1461,7 @@ impl Workspace {
                     icon: Some(IconName::Network),
                     glyph: None,
                     toggle: None,
+                    reading: false,
                 },
                 Tab::GitDiff(diff) => CentreTab {
                     key: tab.key(),
@@ -1449,6 +1472,7 @@ impl Workspace {
                     icon: Some(IconName::Diff),
                     glyph: None,
                     toggle: None,
+                    reading: false,
                 },
                 Tab::Compare(compare) => CentreTab {
                     key: tab.key(),
@@ -1459,6 +1483,7 @@ impl Workspace {
                     icon: Some(IconName::Diff),
                     glyph: None,
                     toggle: None,
+                    reading: false,
                 },
                 Tab::File(file) => {
                     let pane = self.file_panes.get(&file.id());
@@ -1498,6 +1523,9 @@ impl Workspace {
                         ),
                         unsaved: dirty,
                         icon: Some(IconName::FileText),
+                        reading: self.reading_source.is_some()
+                            && pane.and_then(|p| p.read(cx).reading_source())
+                                == self.reading_source,
                         glyph: None,
                         toggle,
                     }
@@ -1511,6 +1539,7 @@ impl Workspace {
                     icon: Some(IconName::Settings),
                     glyph: None,
                     toggle: None,
+                    reading: false,
                 },
                 Tab::RequestPreview(_) => CentreTab {
                     key: tab.key(),
@@ -1521,6 +1550,7 @@ impl Workspace {
                     icon: Some(IconName::TextAlignStart),
                     glyph: None,
                     toggle: None,
+                    reading: false,
                 },
                 Tab::History(id) => {
                     let of = hub.summary(id, cx).map(|s| s.title.clone());
@@ -1534,6 +1564,7 @@ impl Workspace {
                         icon: Some(IconName::History),
                         glyph: None,
                         toggle: None,
+                        reading: false,
                     }
                 }
                 Tab::Logs => CentreTab {
@@ -1545,6 +1576,7 @@ impl Workspace {
                     icon: Some(IconName::TextAlignStart),
                     glyph: None,
                     toggle: None,
+                    reading: false,
                 },
                 Tab::ToolCall(call) => CentreTab {
                     key: tab.key(),
@@ -1555,6 +1587,7 @@ impl Workspace {
                     icon: Some(IconName::Wrench),
                     glyph: None,
                     toggle: None,
+                    reading: false,
                 },
                 Tab::PullRequest(pr) => {
                     let summary = hub.prs.read(cx).pr(&pr.repo, pr.number);
@@ -1569,6 +1602,7 @@ impl Workspace {
                         icon: Some(IconName::GitPullRequest),
                         glyph: None,
                         toggle: None,
+                        reading: false,
                     }
                 }
                 Tab::Command(command) => {
@@ -1603,6 +1637,7 @@ impl Workspace {
                                 )
                             }),
                         toggle: None,
+                        reading: false,
                     }
                 }
                 Tab::LaunchOutput(launch) => {
@@ -1626,6 +1661,7 @@ impl Workspace {
                             )
                         }),
                         toggle: None,
+                        reading: false,
                     }
                 }
             })
@@ -1787,6 +1823,7 @@ impl Workspace {
             icon,
             glyph,
             toggle,
+            reading,
         } = tab;
         let slug = match &key {
             // Its conversation's tab has the same id.
@@ -1849,6 +1886,20 @@ impl Workspace {
                 None => tab.glyph(glyph),
             }
         };
+        let tab = tab.when(reading, |tab| {
+            tab.mark(
+                div()
+                    .id(SharedString::from(format!("tab-reading-{slug}")))
+                    .role(Role::Image)
+                    .aria_label("Reading aloud")
+                    .tooltip(Tooltip::text("Reading aloud · click to return"))
+                    .child(
+                        Icon::new(IconName::AudioLines)
+                            .size(IconSize::XSmall)
+                            .color(TextColor::Accent),
+                    ),
+            )
+        });
         tab.on_close(
             SharedString::from(format!("tab-close-{slug}")),
             format!("Close {title}"),
@@ -2323,6 +2374,8 @@ struct CentreTab {
     /// A button in the glyph slot for a file tab with both a rendered and a
     /// source view; the icon shows the current mode.
     toggle: Option<TabToggle>,
+    /// Read aloud is reading this file's preview.
+    reading: bool,
 }
 
 struct TabToggle {
