@@ -14,6 +14,7 @@ const KEY: &str = "editor.prefs";
 #[serde(default, rename_all = "camelCase")]
 pub struct EditorPrefs {
     pub wrap_lines: bool,
+    pub highlight_occurrences: bool,
     pub match_case: bool,
     pub whole_word: bool,
     pub regex: bool,
@@ -40,6 +41,14 @@ impl EditorPrefs {
         let mut prefs = Self::load(cx);
         if prefs.wrap_lines != wrap_lines {
             prefs.wrap_lines = wrap_lines;
+            prefs.save(cx);
+        }
+    }
+
+    pub fn set_highlight_occurrences(cx: &mut App, highlight: bool) {
+        let mut prefs = Self::load(cx);
+        if prefs.highlight_occurrences != highlight {
+            prefs.highlight_occurrences = highlight;
             prefs.save(cx);
         }
     }

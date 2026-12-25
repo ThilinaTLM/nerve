@@ -205,7 +205,13 @@ impl FilePane {
         let editor_pane = cx.new(|cx| CodeEditorPane::new(code_syntax::factory(), window, cx));
         let prefs = EditorPrefs::load(cx);
         editor_pane.update(cx, |pane, cx| {
-            pane.apply_prefs(prefs.wrap_lines, prefs.search_options(), window, cx)
+            pane.apply_prefs(
+                prefs.wrap_lines,
+                prefs.highlight_occurrences,
+                prefs.search_options(),
+                window,
+                cx,
+            )
         });
         let editor = editor_pane.read(cx).editor().clone();
         let subscriptions = vec![
@@ -624,6 +630,9 @@ impl FilePane {
                 }
             }
             PaneEvent::WrapChanged(wrap) => EditorPrefs::set_wrap_lines(cx, *wrap),
+            PaneEvent::HighlightOccurrencesChanged(highlight) => {
+                EditorPrefs::set_highlight_occurrences(cx, *highlight)
+            }
             PaneEvent::SearchOptionsChanged(options) => {
                 EditorPrefs::set_search_options(cx, *options)
             }

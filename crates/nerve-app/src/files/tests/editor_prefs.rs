@@ -15,6 +15,7 @@ fn older_or_partial_values_use_defaults() {
 fn search_options_round_trip() {
     let prefs = EditorPrefs {
         wrap_lines: true,
+        highlight_occurrences: true,
         match_case: true,
         whole_word: true,
         regex: true,

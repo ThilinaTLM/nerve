@@ -43,6 +43,9 @@ pub enum PaneEvent {
     /// Wrap lines was toggled from the right-click or More menu; the owner
     /// can remember it.
     WrapChanged(bool),
+    /// Highlight occurrences was toggled from the right-click menu; the owner
+    /// can remember it.
+    HighlightOccurrencesChanged(bool),
     /// The find panel's options changed; the owner can remember them.
     SearchOptionsChanged(SearchOptions),
 }
@@ -283,6 +286,7 @@ impl CodeEditorPane {
     pub fn apply_prefs(
         &mut self,
         wrap_lines: bool,
+        highlight_occurrences: bool,
         options: SearchOptions,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -291,6 +295,9 @@ impl CodeEditorPane {
             self.editor
                 .update(cx, |e, cx| e.set_soft_wrap(wrap_lines, window, cx));
         }
+        self.editor.update(cx, |e, cx| {
+            e.set_highlight_occurrences(highlight_occurrences, cx)
+        });
         self.set_search_options(options, cx);
         cx.notify();
     }
@@ -312,6 +319,14 @@ impl CodeEditorPane {
     fn toggle_wrap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wrap = !self.editor.read(cx).soft_wrap();
         self.set_wrap_lines(wrap, window, cx);
+    }
+
+    fn toggle_highlight_occurrences(&mut self, cx: &mut Context<Self>) {
+        let highlight = !self.editor.read(cx).highlight_occurrences();
+        self.editor
+            .update(cx, |e, cx| e.set_highlight_occurrences(highlight, cx));
+        cx.emit(PaneEvent::HighlightOccurrencesChanged(highlight));
+        cx.notify();
     }
 
     fn set_search_options(&mut self, options: SearchOptions, cx: &mut Context<Self>) {
@@ -606,13 +621,15 @@ impl CodeEditorPane {
             Menu::Context(at) => {
                 let mut entries = Vec::new();
                 if self.source_visible {
-                    let (dirty, read_only, wrap, selected) = {
+                    let (dirty, read_only, wrap, selected, highlight, folding) = {
                         let editor = self.editor.read(cx);
                         (
                             editor.is_dirty(),
                             editor.is_read_only(),
                             editor.soft_wrap(),
                             editor.cursor_info(cx).selected > 0,
+                            editor.highlight_occurrences(),
+                            editor.block_folding(cx),
                         )
                     };
                     entries.push(
@@ -645,6 +662,19 @@ impl CodeEditorPane {
                             .shortcut(shortcut_hint("F")),
                     );
                     entries.push(
+                        run("Find selection", |p, window, cx| {
+                            p.open_find(false, window, cx)
+                        })
+                        .icon(IconName::Search)
+                        .disabled(!selected),
+                    );
+                    if !read_only {
+                        entries.push(
+                            run("Replace", |p, window, cx| p.open_find(true, window, cx))
+                                .icon(IconName::Replace),
+                        );
+                    }
+                    entries.push(
                         run("Go to line", |p, window, cx| p.open_goto(window, cx))
                             .icon(IconName::Hash)
                             .shortcut(shortcut_hint("G")),
@@ -665,6 +695,40 @@ impl CodeEditorPane {
                     entries.push(MenuEntry::Separator);
                     entries.push(
                         run("Wrap lines", |p, window, cx| p.toggle_wrap(window, cx)).checked(wrap),
+                    );
+                    entries.push(
+                        run("Highlight occurrences", |p, _, cx| {
+                            p.toggle_highlight_occurrences(cx)
+                        })
+                        .checked(highlight),
+                    );
+                    entries.push(MenuEntry::Separator);
+                    let (can_fold, can_unfold) = folding;
+                    entries.push(
+                        run("Fold block", |p, _, cx| {
+                            p.editor.update(cx, |e, cx| e.fold_block(true, cx))
+                        })
+                        .icon(IconName::FoldVertical)
+                        .disabled(!can_fold),
+                    );
+                    entries.push(
+                        run("Unfold block", |p, _, cx| {
+                            p.editor.update(cx, |e, cx| e.fold_block(false, cx))
+                        })
+                        .icon(IconName::UnfoldVertical)
+                        .disabled(!can_unfold),
+                    );
+                    entries.push(
+                        run("Fold all", |p, _, cx| {
+                            p.editor.update(cx, |e, cx| e.fold_all(cx))
+                        })
+                        .icon(IconName::FoldVertical),
+                    );
+                    entries.push(
+                        run("Unfold all", |p, _, cx| {
+                            p.editor.update(cx, |e, cx| e.unfold_all(cx))
+                        })
+                        .icon(IconName::UnfoldVertical),
                     );
                 }
                 push_more_groups(&mut entries, &self.more_groups, &this, self.source_visible);

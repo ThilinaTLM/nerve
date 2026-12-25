@@ -120,6 +120,7 @@ impl Preview {
                 | PaneEvent::CompareRequested
                 | PaneEvent::MoreItem(_)
                 | PaneEvent::WrapChanged(_)
+                | PaneEvent::HighlightOccurrencesChanged(_)
                 | PaneEvent::SearchOptionsChanged(_) => {}
             },
         )

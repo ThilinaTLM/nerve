@@ -239,6 +239,10 @@ pub struct CodeEditor {
     as_field: bool,
     last_cursor: Option<CursorInfo>,
     search: SearchState,
+    /// Highlight the other occurrences of the selected text.
+    highlight_occurrences: bool,
+    /// The selection the occurrence highlights were computed for.
+    occurrences_key: Option<Range<usize>>,
     marks: Option<Marks>,
     /// `(cursor, length)` the bracket pair was computed for.
     bracket_key: Option<(usize, usize)>,
@@ -264,6 +268,7 @@ struct Marks {
     matches: RangeDecorationCollection,
     current: RangeDecorationCollection,
     brackets: RangeDecorationCollection,
+    occurrences: RangeDecorationCollection,
 }
 
 impl EventEmitter<CodeEditorEvent> for CodeEditor {}
@@ -304,6 +309,8 @@ impl CodeEditor {
                 if matches!(event, InputEvent::Change) {
                     this.refresh_dirty(cx);
                     this.refresh_search(cx);
+                    this.occurrences_key = None;
+                    this.refresh_occurrences(cx);
                     cx.emit(CodeEditorEvent::Changed);
                 }
             }),
@@ -322,6 +329,7 @@ impl CodeEditor {
                     cx.emit(event);
                 }
                 this.refresh_brackets(cx);
+                this.refresh_occurrences(cx);
             }),
             cx.on_focus_in(&focus, window, |_, _, cx| {
                 cx.emit(CodeEditorEvent::FocusChanged(true))
@@ -347,6 +355,8 @@ impl CodeEditor {
             as_field: false,
             last_cursor: None,
             search: SearchState::default(),
+            highlight_occurrences: false,
+            occurrences_key: None,
             marks: None,
             bracket_key: None,
             gutter_hover: Rc::new(Cell::new(false)),
@@ -581,6 +591,30 @@ impl CodeEditor {
         self.state.update(cx, |s, cx| s.unfold_all(cx));
     }
 
+    /// `(can fold, can unfold)` for the block starting on the cursor line.
+    pub fn block_folding(&self, cx: &App) -> (bool, bool) {
+        let state = self.state.read(cx);
+        let row = state.text().offset_to_point(state.cursor()).row;
+        let Some(fold) = state.fold_candidates().iter().find(|f| f.start_line == row) else {
+            return (false, false);
+        };
+        // A fold keeps its first and last line: it is folded when both are
+        // painted and the line after the first is not.
+        let folded = fold.end_line > row + 1
+            && state.row_bounds(row).is_some()
+            && state.row_bounds(fold.end_line).is_some()
+            && state.row_bounds(row + 1).is_none();
+        (!folded, folded)
+    }
+
+    /// Folds (or unfolds) the block starting on the cursor line.
+    pub fn fold_block(&mut self, fold: bool, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            let row = state.text().offset_to_point(state.cursor()).row;
+            state.set_folded(row, fold, cx);
+        });
+    }
+
     /// Folds (or unfolds) the innermost fold starting on or containing the
     /// cursor line.
     pub fn fold_at_cursor(&mut self, fold: bool, cx: &mut Context<Self>) {
@@ -769,6 +803,7 @@ impl CodeEditor {
                 matches: state.create_range_decorations_collection(Vec::new(), cx),
                 current: state.create_range_decorations_collection(Vec::new(), cx),
                 brackets: state.create_range_decorations_collection(Vec::new(), cx),
+                occurrences: state.create_range_decorations_collection(Vec::new(), cx),
             });
             self.marks = Some(marks);
         }
@@ -777,6 +812,7 @@ impl CodeEditor {
             matches: m.matches.clone(),
             current: m.current.clone(),
             brackets: m.brackets.clone(),
+            occurrences: m.occurrences.clone(),
         }
     }
 
@@ -803,6 +839,55 @@ impl CodeEditor {
             .current_match(cx)
             .map(|i| fill(self.search.matches[i].clone(), 0.5));
         marks.current.set(current.into_iter().collect(), cx);
+    }
+
+    // ----- occurrences -----
+
+    pub fn highlight_occurrences(&self) -> bool {
+        self.highlight_occurrences
+    }
+
+    pub fn set_highlight_occurrences(&mut self, highlight: bool, cx: &mut Context<Self>) {
+        self.highlight_occurrences = highlight;
+        self.occurrences_key = None;
+        self.refresh_occurrences(cx);
+        cx.notify();
+    }
+
+    fn refresh_occurrences(&mut self, cx: &mut Context<Self>) {
+        let selection = self.highlight_occurrences.then(|| {
+            let state = self.state.read(cx);
+            let selections = state.selections();
+            match selections.as_slice() {
+                [(range, _)] => range.clone(),
+                _ => 0..0,
+            }
+        });
+        let selection = selection.filter(|range| !range.is_empty());
+        if self.occurrences_key == selection {
+            return;
+        }
+        self.occurrences_key = selection.clone();
+        let found = selection.map_or_else(Vec::new, |selection| {
+            let text = self.state.read(cx).text().to_string();
+            other_occurrences(&text, selection)
+        });
+        if found.is_empty() && self.marks.is_none() {
+            return;
+        }
+        let marks = self.ensure_marks(cx);
+        let color = cx.theme().colors.text.accent.opacity(0.18);
+        marks.occurrences.set(
+            found
+                .into_iter()
+                .map(|range| {
+                    RangeDecoration::new(range)
+                        .with_style(RangeDecorationStyle::Fill)
+                        .with_color(color)
+                })
+                .collect(),
+            cx,
+        );
     }
 
     // ----- brackets -----
@@ -1217,6 +1302,28 @@ pub(crate) fn word_at(text: &str, offset: usize) -> Option<Range<usize>> {
 fn find_from(text: &str, needle: &str, from: usize) -> Option<Range<usize>> {
     let at = from + text.get(from..)?.find(needle)?;
     Some(at..at + needle.len())
+}
+
+/// The matches of the selected text outside the selection, with CodeMirror's
+/// limits: a selection of at most 200 characters, and nothing at all when
+/// there are more than 100 matches.
+fn other_occurrences(text: &str, selection: Range<usize>) -> Vec<Range<usize>> {
+    const MAX_LENGTH: usize = 200;
+    const MAX_MATCHES: usize = 100;
+    let needle = &text[selection.clone()];
+    if needle.chars().count() > MAX_LENGTH {
+        return Vec::new();
+    }
+    let found: Vec<_> = text
+        .match_indices(needle)
+        .map(|(at, found)| at..at + found.len())
+        .filter(|m| m.end <= selection.start || m.start >= selection.end)
+        .take(MAX_MATCHES + 1)
+        .collect();
+    if found.len() > MAX_MATCHES {
+        return Vec::new();
+    }
+    found
 }
 
 pub(crate) fn occurrences(text: &str, needle: &str) -> Vec<Range<usize>> {
