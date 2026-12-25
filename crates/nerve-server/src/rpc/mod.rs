@@ -4,3 +4,4 @@ pub mod accounts;
 pub mod conversations;
 pub mod platform;
 pub mod registry;
+pub mod workspace;

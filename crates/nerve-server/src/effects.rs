@@ -13,6 +13,7 @@ use nerve_pi::ports::PortFuture;
 use tokio::sync::mpsc;
 
 use crate::ws::hub::Hub;
+use nerve_workspace::activity::UnreadableConversations;
 
 /// The effects that run after their cause returned, in the order of the causes.
 #[derive(Debug, PartialEq, Eq)]
@@ -27,9 +28,15 @@ pub struct Effects {
     credential_epoch: AtomicU64,
     later: OnceLock<mpsc::UnboundedSender<Later>>,
     hub: OnceLock<Arc<Hub>>,
+    unreadable: OnceLock<Arc<UnreadableConversations>>,
 }
 
 impl Effects {
+    /// The activity that lists conversations which cannot be loaded.
+    pub fn report_unreadable(&self, activity: Arc<UnreadableConversations>) {
+        let _ = self.unreadable.set(activity);
+    }
+
     pub fn credential_epoch(&self) -> u64 {
         self.credential_epoch.load(Ordering::Acquire)
     }
@@ -94,8 +101,13 @@ impl AccountEffects for Effects {
 #[async_trait]
 impl CoreEffects for Effects {
     async fn conversations_deleted(&self, ids: &[String]) {
-        if let Some(hub) = self.hub.get() {
-            ids.iter().for_each(|id| hub.conversation_deleted(id));
+        for id in ids {
+            if let Some(hub) = self.hub.get() {
+                hub.conversation_deleted(id);
+            }
+            if let Some(unreadable) = self.unreadable.get() {
+                unreadable.forget(id).await;
+            }
         }
     }
 
@@ -105,6 +117,10 @@ impl CoreEffects for Effects {
             operation,
             "cannot read the conversation: {message}"
         );
+        if let Some(unreadable) = self.unreadable.get().cloned() {
+            let (id, message) = (conversation_id.to_owned(), message.to_owned());
+            tokio::spawn(async move { unreadable.report(&id, &message).await });
+        }
     }
 }
 
