@@ -9,9 +9,11 @@ mod system;
 mod working_directory;
 
 mod agent;
+mod config;
 mod runs;
 
 pub use agent::LaunchAgent;
+pub use config::ProjectDefinitionFiles;
 pub use runs::{LaunchCaller, LaunchRuns, Prepared, StartTarget, definition_name, run_name};
 
 pub use definitions::{
