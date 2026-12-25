@@ -2,20 +2,19 @@
 
 `src/extension.ts` default-exports `defineExtension({...})`; every field is documented on `ExtensionDefinition` (`reference/extensions/api/extension-api/definition.d.ts`). `nerve-ext build` writes the plain-data part to `dist/manifest.json` (adding `version` from `package.json` and the SDK's `sdkVersion`) and the code to `dist/backend.js`. Never edit `dist/`.
 
+An extension cannot add screens or themes to Nerve. A `ui` section in a definition is ignored.
+
 ## Decisions to make
 
 - **Id.** It is also the folder name, and settings, accounts and operations are keyed by it. Changing it later loses the user's settings and consent.
 - **`enabledByDefault`.** Use `false` for anything that reaches the network or an account, so the user turns it on deliberately.
 - **Settings vs accounts.** Settings hold plain values the user chooses (a server URL, a default project). Credentials always belong in an account kind; the user adds accounts in Settings → Accounts and the extension never sees the secret. Bump the settings `version` when a field changes meaning.
-- **Permissions.** Declare only what the feature needs. Each network origin (`network`), model service (`models`) and frame service (`frame`) is a line the user must accept.
+- **Permissions.** Declare only what the feature needs. Each network origin (`network`) and model service (`models`) is a line the user must accept.
 - **Not allowed in installed extensions:** settings `migrations`. The build reports it.
 
 ## Icons
 
-| Where                      | Accepts                                                                                                                                                                                                                                           |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The extension's `icon`     | One of `blocks`, `eye`, `globe`, `image-plus`, `layers`, `workflow`, or the path of an SVG in the extension folder (`icon.svg`: at most 16 KB, square `viewBox`, no scripts or external references). Anything else makes the extension `invalid`. |
-| A page's or panel's `icon` | Any lucide name in kebab-case (`layout-dashboard`, `list-checks`). An unknown name shows a puzzle piece.                                                                                                                                          |
+The extension's `icon` is one of `blocks`, `eye`, `globe`, `image-plus`, `layers`, `workflow`, or the path of an SVG in the extension folder (`icon.svg`: at most 16 KB, square `viewBox`, no scripts or external references). Anything else makes the extension `invalid`.
 
 ## Agent-facing text limits
 
@@ -31,7 +30,7 @@ Text a model reads is checked when the folder loads; an extension over a limit i
 | A direct tool `description`               | 800                |
 | An error message and its fix, at run time | 600 (cut)          |
 
-Namespace ids must not equal a runtime namespace (`files`, `artifacts`, `image`, `web`, `extensions`, `configuration`, `launches`, `mcp`, `libraries`), `sdk`, `host` or a global (`console`, `JSON`, ...). Account kinds, namespace ids and tool names are unique across all extensions. Each UI kind holds at most 16 contributions.
+Namespace ids must not equal a runtime namespace (`files`, `artifacts`, `image`, `web`, `extensions`, `configuration`, `launches`, `mcp`, `libraries`), `sdk`, `host` or a global (`console`, `JSON`, ...). Account kinds, namespace ids and tool names are unique across all extensions.
 
 ## Precedence and states
 

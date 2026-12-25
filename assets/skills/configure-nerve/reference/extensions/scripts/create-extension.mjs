@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Scaffolds a Nerve extension, installs its dependencies and runs `nerve-ext check`.
-//   node create-extension.mjs <id> --kind <kind>[,<kind>...]   (preview, page, panel, theme, integration)
+//   node create-extension.mjs <id> --kind integration
 //        [--scope user|project] [--project <dir>] [--dir <path>]
 // Plain Node, no dependencies. The SDK version is this Nerve's (see lib.mjs).
 import {
@@ -29,7 +29,7 @@ import {
 
 /** Dependencies of the SDK itself are fetched without running their install scripts too. */
 const NO_INSTALL_SCRIPTS = { npm_config_ignore_scripts: "true" };
-const KINDS = ["preview", "page", "panel", "theme", "integration"];
+const KINDS = ["integration"];
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 /** NERVE_EXTENSION_SDK_SPEC (maintainers): install the spec with its overrides into a temp folder, run its `nerve-ext`. */
@@ -81,7 +81,7 @@ main(() => {
   const kinds = (flags.kind ?? "").split(",").map((kind) => kind.trim());
   if (!kinds.every((kind) => KINDS.includes(kind)))
     throw new UserError(
-      `--kind must be one or more of: ${KINDS.join(", ")} (comma-separated, such as integration,panel).`,
+      "--kind must be integration.",
     );
   const scope = flags.scope ?? "user";
   if (scope !== "user" && scope !== "project")

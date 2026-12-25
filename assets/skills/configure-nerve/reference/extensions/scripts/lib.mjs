@@ -5,7 +5,7 @@
 //      dist-tag). It replaces the registry version for `init` and for the project's dependency.
 //      Dev slots set it to `file:<repo>/packages/extension-sdk` (the checkout's SDK, linked; its
 //      dependencies resolve through the workspace). For a packed SDK whose dependencies
-//      (@nervekit/extension-api, @nervekit/ui-kit) are not published, also set
+//      (@nervekit/extension-api) are not published, also set
 //      NERVE_EXTENSION_NPM_OVERRIDES to a JSON object (package -> spec); it is written to the
 //      project's package.json "overrides".
 //   2. reference/extensions/scripts/nerve-version.json ({ "version": "x.y.z" }), written next to this file when the

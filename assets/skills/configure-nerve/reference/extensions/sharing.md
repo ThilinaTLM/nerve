@@ -4,7 +4,7 @@ An extension is one self-contained folder; `dist/` is what Nerve reads.
 
 | Location | Path                                                 | Use                                                            |
 | -------- | ---------------------------------------------------- | -------------------------------------------------------------- |
-| User     | `${NERVE_HOME:-$HOME/.nerve}/agent/extensions/<id>/` | Yours, in every project. Can contribute themes.                |
+| User     | `${NERVE_HOME:-$HOME/.nerve}/agent/extensions/<id>/` | Yours, in every project.                                       |
 | Project  | `<project>/.nerve/extensions/<id>/`                  | Shared through the repository, available in that project only. |
 
 If both have the same id, the project one wins and the user one shows as `shadowed`. A built-in id cannot be reused.
