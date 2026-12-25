@@ -5,7 +5,7 @@
 //! itself, so it never migrates beside the daemon that replaces a dead one. Its stdout
 //! carries JSON lines; its stderr is this process's stderr.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
@@ -68,7 +68,7 @@ impl Migrator {
             Operation::Discard(ids) => json!({"op": "discard", "home": home, "ids": ids}),
             Operation::Rollback => json!({"op": "rollback", "home": home}),
         };
-        let mut child = Command::new(&self.node)
+        let mut child = command(&self.node)
             .arg(&self.script)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -129,7 +129,7 @@ impl Migrator {
                 "Node.js {REQUIRED_NODE} or newer is required to upgrade this Nerve home ({found})."
             ))
         };
-        let output = Command::new(&self.node)
+        let output = command(&self.node)
             .arg("--version")
             .stdin(Stdio::null())
             .output()
@@ -145,6 +145,14 @@ impl Migrator {
         }
         Ok(())
     }
+}
+
+/// Node was a thread of the released server: it must not open a console window on Windows.
+fn command(node: &Path) -> Command {
+    let mut command = Command::new(node);
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    command
 }
 
 fn failure(message: &Value) -> StorageError {
