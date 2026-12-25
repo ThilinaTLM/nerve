@@ -112,12 +112,19 @@ impl NestedAuthorizer for Broker {
                 risk,
             } => {
                 let namespace = operation.split('.').next().unwrap_or_default();
+                let project = PathBuf::from(&self.project_dir);
                 let registry = self
                     .engine
-                    .registry(Some(PathBuf::from(&self.project_dir).as_path()))
+                    .registry(Some(project.as_path()))
                     .await
                     .map_err(failed)?;
-                if namespace.is_empty() || registry.namespace(namespace).is_none() {
+                // An operation belongs to a namespace, or to an extension's own direct tool
+                // (`<extension>.<tool>`).
+                let known = registry.namespace(namespace).is_some() || {
+                    let composed = self.engine.catalog.compose(Some(project.as_path())).await;
+                    composed.extensions.iter().any(|e| e.id == namespace)
+                };
+                if namespace.is_empty() || !known {
                     return Err(denied(format!(
                         "{operation}: not available to quick_script"
                     )));

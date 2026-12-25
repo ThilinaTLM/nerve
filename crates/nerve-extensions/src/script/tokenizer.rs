@@ -94,7 +94,8 @@ fn read_escape(source: &str, at: usize, out: &mut Text) -> usize {
         }
         Some(end)
     };
-    let rest = &source[at + 2.min(source.len() - at)..];
+    // Empty when the escaped character is longer than one byte.
+    let rest = source.get(at + 2..).unwrap_or("");
     let decoded = match next {
         'u' if rest.starts_with('{') => rest
             .find('}')

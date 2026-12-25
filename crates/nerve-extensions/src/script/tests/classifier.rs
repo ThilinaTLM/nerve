@@ -71,3 +71,9 @@ async fn a_call_without_code_is_destructive() {
         (ScriptRisk::Destructive, false)
     );
 }
+
+#[test]
+fn an_escaped_non_ascii_character_is_read() {
+    let tokens = tokenize(r"'\é'", SlashAfterCloser::Division);
+    assert_eq!(tokens[0].text, "é");
+}
