@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use nerve_contracts::{ExternalTerminalStatus, ExternalTerminalStatusSource as Source};
 use nerve_contracts::{OpenProjectInTerminalRequest, OpenProjectInTerminalResponse};
 
-use super::{find, launch_target, project, start};
+use super::{Launch, System, launch_target, project};
 use crate::ServiceError;
 use crate::ports::Projects;
 
@@ -37,8 +37,8 @@ struct Launcher {
     hidden: bool,
 }
 
-async fn discover() -> Option<Launcher> {
-    if cfg!(windows) {
+async fn discover(system: &System) -> Option<Launcher> {
+    if system.os == "windows" {
         let comspec = std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into());
         return Some(Launcher {
             source: Source::System,
@@ -49,8 +49,8 @@ async fn discover() -> Option<Launcher> {
             hidden: false,
         });
     }
-    if cfg!(target_os = "macos") {
-        let path = find("/usr/bin/open".into()).await?;
+    if system.os == "macos" {
+        let path = system.find("/usr/bin/open".into()).await?;
         return Some(Launcher {
             source: Source::System,
             executable: path.to_string_lossy().into_owned(),
@@ -60,11 +60,11 @@ async fn discover() -> Option<Launcher> {
             hidden: true,
         });
     }
-    if !cfg!(target_os = "linux") {
+    if system.os != "linux" {
         return None;
     }
     for command in LINUX_TERMINALS {
-        let Some(path) = find(command.into()).await else {
+        let Some(path) = system.find(command.into()).await else {
             continue;
         };
         return Some(Launcher {
@@ -97,13 +97,19 @@ fn status(launcher: Option<&Launcher>) -> ExternalTerminalStatus {
 #[derive(Clone)]
 pub struct ProjectTerminals {
     projects: Arc<dyn Projects>,
+    system: System,
     launcher: Arc<Mutex<Option<Launcher>>>,
 }
 
 impl ProjectTerminals {
     pub fn new(projects: Arc<dyn Projects>) -> Self {
+        Self::on(projects, System::real())
+    }
+
+    pub(super) fn on(projects: Arc<dyn Projects>, system: System) -> Self {
         Self {
             projects,
+            system,
             launcher: Arc::default(),
         }
     }
@@ -117,7 +123,7 @@ impl ProjectTerminals {
     }
 
     pub async fn refresh(&self) -> ExternalTerminalStatus {
-        let found = discover().await;
+        let found = discover(&self.system).await;
         self.launcher().clone_from(&found);
         status(found.as_ref())
     }
@@ -156,7 +162,13 @@ impl ProjectTerminals {
         if launcher.directory_argument {
             args.push(dir.clone());
         }
-        start(&launcher.program, &args, Some(&target), launcher.hidden)
+        let launch = Launch {
+            program: launcher.program,
+            args,
+            directory: Some(target),
+            hidden: launcher.hidden,
+        };
+        (self.system.start)(launch)
             .map_err(|message| ServiceError::new(500, "TERMINAL_OPEN_FAILED", message))?;
         Ok(OpenProjectInTerminalResponse { project_id, dir })
     }

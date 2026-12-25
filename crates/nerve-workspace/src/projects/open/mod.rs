@@ -3,7 +3,7 @@
 mod editors;
 mod terminals;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
 
@@ -29,27 +29,62 @@ fn environment() -> Environment {
         .collect()
 }
 
-async fn find(command: String) -> Option<PathBuf> {
-    tokio::task::spawn_blocking(move || {
-        let locator = Locator {
-            env: environment(),
-            cwd: std::env::current_dir().unwrap_or_default(),
-            ..Locator::default()
-        };
-        locate(&command, &locator)
-    })
-    .await
-    .ok()
-    .flatten()
+fn find(command: &str) -> Option<PathBuf> {
+    let locator = Locator {
+        env: environment(),
+        cwd: std::env::current_dir().unwrap_or_default(),
+        ..Locator::default()
+    };
+    locate(command, &locator)
+}
+
+/// A program to start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Launch {
+    program: PathBuf,
+    args: Vec<String>,
+    directory: Option<PathBuf>,
+    /// Without a console window.
+    hidden: bool,
+}
+
+/// What the services ask of the computer.
+#[derive(Clone)]
+struct System {
+    /// `linux`, `macos` or `windows`.
+    os: &'static str,
+    /// Blocking.
+    find: Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>,
+    start: Arc<dyn Fn(Launch) -> Result<(), String> + Send + Sync>,
+}
+
+impl System {
+    fn real() -> Self {
+        Self {
+            os: std::env::consts::OS,
+            find: Arc::new(find),
+            start: Arc::new(start),
+        }
+    }
+
+    async fn find(&self, command: String) -> Option<PathBuf> {
+        let find = self.find.clone();
+        tokio::task::spawn_blocking(move || find(&command))
+            .await
+            .ok()
+            .flatten()
+    }
 }
 
 /// Starts `program` on its own, so that it outlives the daemon.
-fn start(
-    program: &Path,
-    args: &[String],
-    directory: Option<&Path>,
-    hidden: bool,
-) -> Result<(), String> {
+fn start(launch: Launch) -> Result<(), String> {
+    let Launch {
+        program,
+        args,
+        directory,
+        hidden,
+    } = launch;
+    let program = program.as_path();
     let mut command = Command::new(program);
     command
         .args(args)

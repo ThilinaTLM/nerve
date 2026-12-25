@@ -8,7 +8,7 @@ use nerve_contracts::{
 };
 use nerve_contracts::{OpenProjectInEditorRequest, OpenProjectInEditorResponse, ProjectEditor};
 
-use super::{find, launch_target, project, start};
+use super::{Launch, System, launch_target, project};
 use crate::ServiceError;
 use crate::ports::Projects;
 
@@ -95,12 +95,12 @@ fn command_launcher(source: Source, path: PathBuf) -> Launcher {
     }
 }
 
-async fn discover(editor: ProjectEditor) -> Option<Launcher> {
+async fn discover(system: &System, editor: ProjectEditor) -> Option<Launcher> {
     let definition = definition(editor.clone());
-    if let Some(path) = find(definition.command.into()).await {
+    if let Some(path) = system.find(definition.command.into()).await {
         return Some(command_launcher(Source::Path, path));
     }
-    if cfg!(target_os = "macos") {
+    if system.os == "macos" {
         let bundle = format!("{}.app", definition.mac_app);
         for app in [
             PathBuf::from("/Applications").join(&bundle),
@@ -117,7 +117,7 @@ async fn discover(editor: ProjectEditor) -> Option<Launcher> {
         }
     }
     for known in known_paths(editor) {
-        if let Some(path) = find(known.to_string_lossy().into_owned()).await {
+        if let Some(path) = system.find(known.to_string_lossy().into_owned()).await {
             return Some(command_launcher(Source::KnownPath, path));
         }
     }
@@ -153,13 +153,19 @@ struct Known {
 #[derive(Clone)]
 pub struct ProjectEditors {
     projects: Arc<dyn Projects>,
+    system: System,
     known: Arc<Mutex<Known>>,
 }
 
 impl ProjectEditors {
     pub fn new(projects: Arc<dyn Projects>) -> Self {
+        Self::on(projects, System::real())
+    }
+
+    pub(super) fn on(projects: Arc<dyn Projects>, system: System) -> Self {
         Self {
             projects,
+            system,
             known: Arc::new(Mutex::new(Known {
                 launchers: [None, None],
                 statuses: EDITORS.map(unavailable),
@@ -184,7 +190,7 @@ impl ProjectEditors {
     }
 
     async fn refresh_one(&self, index: usize, editor: ProjectEditor) -> Option<Launcher> {
-        let launcher = discover(editor.clone()).await;
+        let launcher = discover(&self.system, editor.clone()).await;
         let mut known = self.known();
         known.statuses[index] = status(editor, launcher.as_ref());
         known.launchers[index].clone_from(&launcher);
@@ -219,7 +225,13 @@ impl ProjectEditors {
         let path = target.to_string_lossy().into_owned();
         let mut args = launcher.args;
         args.push(path.clone());
-        start(&launcher.program, &args, None, true)
+        let launch = Launch {
+            program: launcher.program,
+            args,
+            directory: None,
+            hidden: true,
+        };
+        (self.system.start)(launch)
             .map_err(|message| ServiceError::new(500, "EDITOR_OPEN_FAILED", message))?;
         Ok(OpenProjectInEditorResponse {
             project_id,
