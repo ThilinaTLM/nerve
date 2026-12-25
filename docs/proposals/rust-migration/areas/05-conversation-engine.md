@@ -932,3 +932,18 @@ No question of this area is open. The five fixes are README question F1 (section
 - Titles run the reference's patterns with ECMAScript semantics and are compared with golden values (`conversations/title/tests/golden.mjs`). Runs without whitespace over 512 units are cut before derivation (8,000 for the model input), because several patterns are quadratic in them.
 - Cache warming takes pi's age limits from `Models::warming_limits` (default 60 and 30 minutes).
 - The random-order test (`src/tests/random.rs`) runs 50 seeds by default. `NERVE_SIM_SEEDS` sets the count and `NERVE_SIM_SEED` replays one. It covers prompts, stops, approvals, model answers, background commands, sub-agents and kill with restart; it does not yet change rules or compact.
+- A call that joins a settlement already under way returns when it ends, also when it failed; the reference gives every caller the error. The row stays fenced, so a repeated stop retries it.
+- A tool call's worker can be started again while it is leaving (`Worker::rerun`): JavaScript's ordering made that impossible, tasks do not.
+
+### To verify
+
+Not done in stage 1; each is work for stage 2.
+
+- `tests/tool_calls.rs` and `tool_calls/tests/` compile and have never run. Tests written earlier have not run since the later fixes, and neither has Clippy.
+- Most of the checklist in section 7 has no Rust counterpart yet.
+- The random-order test does not change rules, compact, finish background commands late, or fork.
+- Nothing ran against a real model or the running server: sub-agents, a background command reporting back, stop during a tool, fork, compaction, `kill -9` during a tool and restart, `ask_user`, `plan_present`.
+- Title generation (`nerve-server/src/adapters/titles.rs`): the limits (2 running, 8 waiting, 5 s), the cancel when titles are switched off and every `conversationTitles.test` category.
+- `conversation.previewSystemPrompt` for a new conversation: the working directory, and that tools carry only name, description and parameters.
+- The read comparison covered the facade, run loop, scheduler, inputs, recovery, status, tool calls, interactions, settlement, background commands, sub-agents, fork, references, assets, repositories and context projection. It did not re-read the functions ported from `@nervekit/harness` (cut point, token estimates, summary prompts) or the title and GitHub reference parsers, which have their own tests.
+- Error codes: only a missing asset is told apart; the reference also answers `DOMAIN_VALIDATION_FAILED` for schema errors.
