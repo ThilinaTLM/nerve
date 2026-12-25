@@ -12,6 +12,7 @@ mod dev;
 mod fake_provider;
 mod files;
 mod fix;
+mod gen_ts;
 mod inventory;
 mod js;
 mod lab;
@@ -44,6 +45,7 @@ const USAGE: &str = "usage: xtask <command>
   release list|checksums|verify|dist-tag|prepare|commit [args]
   test [--full | --base REV | <package>...]
   inventory [--reference DIR] [--out DIR]
+  gen-ts [--check]
   compare <scenario>... | --all | --list | --coverage
       (--self | --candidate PATH) [--candidate-only] [--assets DIR]
       [--reference DIR] [--keep]
@@ -76,6 +78,7 @@ fn main() -> ExitCode {
             })
         }
         Some("inventory") => inventory::run(args),
+        Some("gen-ts") => finish(gen_ts::run_gen_ts(&args.collect::<Vec<_>>())),
         #[cfg(feature = "compare")]
         Some("compare") => compare::run(args.collect()),
         #[cfg(feature = "compare")]

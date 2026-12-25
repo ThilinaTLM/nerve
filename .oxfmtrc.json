@@ -15,6 +15,7 @@
     "pnpm-lock.yaml",
     "crates/*/assets/**",
     "js/migrator/dist/**",
+    "js/generated/**",
     "crates/nerve-tools/compat/vendor/**",
     "crates/nerve-tools/tests/golden/*.json",
     "data/**",
