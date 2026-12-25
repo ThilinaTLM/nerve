@@ -140,6 +140,8 @@ pub struct Knobs {
     /// Whether the catalog's projection left the result as it was.
     pub fast_path: bool,
     pub resolve_error: Option<String>,
+    /// The process references reattachment was tried for.
+    pub reattached: Vec<String>,
 }
 
 impl Default for Knobs {
@@ -186,6 +188,7 @@ impl Default for Knobs {
             projection_error: None,
             fast_path: true,
             resolve_error: None,
+            reattached: Vec::new(),
         }
     }
 }
@@ -717,7 +720,8 @@ impl ToolHost for Fakes {
 
 #[async_trait]
 impl Processes for Fakes {
-    async fn reattach(&self, _process: &str) -> PortResult<Option<Arc<dyn BackgroundProcess>>> {
+    async fn reattach(&self, process: &str) -> PortResult<Option<Arc<dyn BackgroundProcess>>> {
+        self.knobs().reattached.push(process.into());
         Ok(None)
     }
 }
