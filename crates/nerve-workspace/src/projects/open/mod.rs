@@ -143,3 +143,7 @@ async fn launch_target(directory: PathBuf, raw: Option<&str>) -> Result<PathBuf,
     }
     Ok(target)
 }
+
+#[cfg(test)]
+#[path = "tests/mod.rs"]
+mod tests;

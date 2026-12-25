@@ -155,3 +155,7 @@ impl ProjectIcons {
         Ok(icon.await)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/mod.rs"]
+mod tests;

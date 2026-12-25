@@ -361,3 +361,7 @@ impl HtmlPreviews {
         Ok(PreviewResource { headers, body })
     }
 }
+
+#[cfg(test)]
+#[path = "tests/mod.rs"]
+mod tests;

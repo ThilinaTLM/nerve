@@ -26,3 +26,7 @@ pub mod suggestions;
 pub mod voice;
 
 pub use error::ServiceError;
+
+#[cfg(test)]
+#[path = "tests/fake_projects.rs"]
+pub(crate) mod fake_projects;

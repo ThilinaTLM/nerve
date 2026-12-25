@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock};
 
 use nerve_contracts::{ConversationReference, GitProjectReadError};
 use nerve_git::lanes::GitCtx;
+use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::git::GitService;
 use nerve_workspace::git::pr_sync::{PrSource, PrSyncService, created_pr_reference};
 use nerve_workspace::git::read_notices::GitReadNotices;
@@ -63,6 +64,7 @@ struct RepositoryNotice {
 pub(super) struct Monitored {
     git: GitService,
     pr_sync: PrSyncService,
+    indexes: PathIndexes,
     /// In order, as reads are invalidated before the sync hears.
     notices: mpsc::UnboundedSender<RepositoryNotice>,
 }
@@ -72,6 +74,7 @@ impl Monitored {
         git: GitService,
         pr_sync: PrSyncService,
         sync: Arc<OnceLock<GitWorkspaceSync>>,
+        indexes: PathIndexes,
     ) -> Self {
         let (notices, mut queued) = mpsc::unbounded_channel::<RepositoryNotice>();
         let reads = git.clone();
@@ -94,6 +97,7 @@ impl Monitored {
         Self {
             git,
             pr_sync,
+            indexes,
             notices,
         }
     }
@@ -102,6 +106,10 @@ impl Monitored {
 impl MonitorObserver for Monitored {
     fn project_notice(&self, project_id: &str, uncertain: bool) {
         self.git.invalidate_project_reads(project_id, uncertain);
+    }
+
+    fn project_paths_changed(&self, project_id: &str, paths: Option<&[String]>) {
+        self.indexes.changed(project_id, paths);
     }
 
     fn remote_refs_changed(&self, project_id: &str, repo: &str, branches: &[String]) {

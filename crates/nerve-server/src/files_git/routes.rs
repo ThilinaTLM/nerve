@@ -408,3 +408,7 @@ async fn icon(
     shared.push(("content-type", icon.mime_type.clone()));
     reply(200, shared, icon.bytes.clone().into())
 }
+
+#[cfg(test)]
+#[path = "tests/routes.rs"]
+mod tests;

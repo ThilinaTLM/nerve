@@ -20,6 +20,7 @@ use nerve_protocol::ports::{Ctx, OperationRegistry, Register, RegisterError};
 use nerve_storage::db::Db;
 use nerve_workspace::ServiceError;
 use nerve_workspace::activity::Activities;
+use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::git::background_fetch::{FetchHooks, GitBackgroundFetch, jitter};
 use nerve_workspace::git::operations::GitOperations;
 use nerve_workspace::git::pr_sync::PrSyncService;
@@ -131,6 +132,7 @@ impl FilesGit {
         git: GitService,
         notices: Arc<dyn Notices>,
         activities: &Activities,
+        indexes: PathIndexes,
     ) -> Result<Self, RegisterError> {
         let activities = Arc::new(activities.clone());
         let pr_sync = PrSyncService::new(Arc::new(git.clone()), notices.clone());
@@ -142,6 +144,7 @@ impl FilesGit {
                 git.clone(),
                 pr_sync.clone(),
                 late_sync.clone(),
+                indexes,
             )),
             notices.clone(),
         );
