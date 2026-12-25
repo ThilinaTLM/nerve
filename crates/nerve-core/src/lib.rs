@@ -23,7 +23,6 @@ pub mod error;
 pub mod event;
 pub mod inputs;
 mod live;
-mod pending;
 pub mod ports;
 mod recovery;
 mod runner;
@@ -33,6 +32,7 @@ pub mod store;
 mod tool_calls;
 mod turn;
 mod unit;
+mod warming;
 
 pub use change::{Change, ChangeSink, ToolCallChange};
 pub use clock::{Clock, IdSource, RandomIds, SystemClock};

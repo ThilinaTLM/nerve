@@ -101,6 +101,17 @@ pub struct Fakes {
     pub exit: tokio::sync::watch::Sender<Option<i64>>,
     /// Tools whose calls need an approval.
     pub approval: Mutex<Vec<String>>,
+    /// Cache warming is off until set.
+    pub warm: std::sync::atomic::AtomicBool,
+    /// The answer of the title model; titles are off without one.
+    pub title: Mutex<Option<String>>,
+}
+
+impl Fakes {
+    fn warming_mode(&self) -> nerve_contracts::CacheWarmingMode {
+        let on = self.warm.load(std::sync::atomic::Ordering::SeqCst);
+        serde_json::from_value(json!(if on { "idle" } else { "off" })).unwrap()
+    }
 }
 
 impl ChangeSink for Fakes {
@@ -145,7 +156,7 @@ impl Configuration for Fakes {
             model: model(),
             reasoning_level: ThinkingLevel::Off,
             settings: json!({}),
-            cache_warming: serde_json::from_value(json!("off")).unwrap(),
+            cache_warming: self.warming_mode(),
             tool_output_clearing: serde_json::from_value(json!("off")).unwrap(),
             is_current: Arc::new(|| true),
         })
@@ -286,6 +297,27 @@ impl Models for Fakes {
     async fn retryable(&self, _message: &str) -> bool {
         false
     }
+    async fn warming_plan(&self, _request: &ModelRequest) -> PortResult<Value> {
+        Ok(json!({ "replayable": true, "ttlMs": 60_000, "delayMs": 5 }))
+    }
+    async fn warming_evaluate(
+        &self,
+        _model: &Value,
+        _prompt_tokens: u64,
+        _phase: &str,
+    ) -> PortResult<Value> {
+        Ok(json!({ "action": "warm" }))
+    }
+    async fn warm(
+        &self,
+        _request: ModelRequest,
+        _cancel: CancellationToken,
+    ) -> PortResult<Completion> {
+        Ok(Completion {
+            message: text("."),
+            context_overflow: false,
+        })
+    }
 }
 
 #[async_trait]
@@ -408,9 +440,16 @@ impl CoreEffects for Fakes {
     }
 }
 
+#[async_trait]
 impl TitleSettingsSource for Fakes {
     fn title_settings(&self) -> TitleSettings {
-        TitleSettings::default()
+        TitleSettings {
+            enabled: self.title.lock().unwrap().is_some(),
+            model: Some(model()),
+        }
+    }
+    async fn generate_title(&self, _request: TitleRequest) -> PortResult<String> {
+        Ok(self.title.lock().unwrap().clone().unwrap_or_default())
     }
 }
 

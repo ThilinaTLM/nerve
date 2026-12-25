@@ -1,8 +1,12 @@
 //! Projects and conversations: creation and the snapshot clients load.
 
+mod auto_title;
 mod fork;
 mod manage;
 mod references;
+mod title;
+
+pub(crate) use auto_title::TitleState;
 
 pub use manage::{Configure, PreviewTarget};
 
@@ -211,6 +215,9 @@ impl Engine {
                 return Err(Error::not_found("Project not found"));
             }
             store::conversations::insert(unit.db, &row, &working_directory)?;
+            if row.parent_conversation_id.is_none() && row.title == NEW_TITLE {
+                engine.title_candidate(&row.id);
+            }
             unit.publish_summary(&row.id);
             let mut config = engine.history_config(&row.id, working_directory);
             let summary = engine.ports().configuration.summary(&row.id);

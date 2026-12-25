@@ -114,14 +114,14 @@ impl Unit<'_> {
             Change::ConversationDeleted { conversation_id }
             | Change::HeadChanged {
                 conversation_id, ..
-            } => self.cancel_warming(conversation_id),
+            } => self.engine.cancel_warming(conversation_id),
             Change::EventAppended {
                 conversation_id,
                 event,
             } => {
                 // The cached prefix no longer matches what the next request will send.
                 if event.kind == ConversationEventType::Compaction {
-                    self.cancel_warming(conversation_id);
+                    self.engine.cancel_warming(conversation_id);
                 }
                 self.extract_references(event);
                 self.refresh(conversation_id, true);

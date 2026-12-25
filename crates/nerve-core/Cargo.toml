@@ -16,6 +16,7 @@ nerve-contracts = { workspace = true }
 nerve-storage = { path = "../nerve-storage" }
 regex = { workspace = true }
 url = { workspace = true }
+unicode-segmentation = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
 thiserror = { workspace = true }

@@ -486,7 +486,7 @@ impl Engine {
                 let mut calls = Vec::new();
                 for id in &keys {
                     calls.extend(store::tool_calls::ids(unit.db, id)?);
-                    unit.cancel_warming(id);
+                    unit.engine.cancel_warming(id);
                     unit.engine.cancel_queued_compaction(id);
                     unit.stopping.insert(id.clone());
                     let key = id.clone();

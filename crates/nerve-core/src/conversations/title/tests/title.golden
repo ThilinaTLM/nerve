@@ -1,0 +1,2430 @@
+{
+ "titles": [
+  [
+   "@nervekit/contracts/core",
+   "core"
+  ],
+  [
+   "node:assert/strict",
+   "Node:strict"
+  ],
+  [
+   "node:test",
+   "Node:test"
+  ],
+  [
+   "./conversation-title.js",
+   "File Review"
+  ],
+  [
+   "conversation titles",
+   "Conversation titles"
+  ],
+  [
+   "prefers an actionable request over paths, logs, and execution details",
+   "Prefers an actionable request over paths, logs, and execution details"
+  ],
+  [
+   "$ pnpm test\npackages/workbench-app/src/main.ts:12\nPlease refactor the settings page to make loading clearer.",
+   "Refactor the settings page to make loading clearer"
+  ],
+  [
+   "Refactor the settings page to make loading clearer",
+   "Refactor the settings page to make loading clearer"
+  ],
+  [
+   "```\n$ git status --short\n M src/app.ts\n```\nOpen a pull request for the current work:\n1. Create a branch.\n2. Stage and commit changes.\n3. Push the branch.",
+   "Open a pull request for the current work"
+  ],
+  [
+   "Open a pull request for the current work",
+   "Open a pull request for the current work"
+  ],
+  [
+   "Use agent-browser core and dogfood skills.\nLogin as a merchant and create a product.",
+   "Login as a merchant and create a product"
+  ],
+  [
+   "Login as a merchant and create a product",
+   "Login as a merchant and create a product"
+  ],
+  [
+   "2026-07-19T23:15:38.400+05:30 ERROR 603979 --- startup failed\nPlease report the issue.",
+   "Report the issue"
+  ],
+  [
+   "Report the issue",
+   "Report the issue"
+  ],
+  [
+   "keeps source-backed identifiers and path basenames without inventing concepts",
+   "Keeps source-backed identifiers and path basenames without inventing concepts"
+  ],
+  [
+   "src/auth/login.ts is broken",
+   "Fix login.ts"
+  ],
+  [
+   "Fix login.ts",
+   "Fix login.ts"
+  ],
+  [
+   "Can you review `AuthService` and its login failures?",
+   "Review AuthService and its login failures"
+  ],
+  [
+   "Review AuthService and its login failures",
+   "Review AuthService and its login failures"
+  ],
+  [
+   "Please update getUserData in src/auth/user-service.ts.",
+   "Update getUserData in user-service.ts"
+  ],
+  [
+   "Update getUserData in user-service.ts",
+   "Update getUserData in user-service.ts"
+  ],
+  [
+   "prefers a specific problem statement over a generic follow-up",
+   "Prefers a specific problem statement over a generic follow-up"
+  ],
+  [
+   "I think the workflow badges we have in README are outofdate? Can you check them?",
+   "Workflow badges we have in README are out of date"
+  ],
+  [
+   "Workflow badges we have in README are out of date",
+   "Workflow badges we have in README are out of date"
+  ],
+  [
+   "normalizes request prefixes, markdown, and safe English questions",
+   "Normalizes request prefixes, markdown, and safe English questions"
+  ],
+  [
+   "## Request\nPlease improve **tool call** error display.",
+   "Improve tool call error display"
+  ],
+  [
+   "Improve tool call error display",
+   "Improve tool call error display"
+  ],
+  [
+   "How do I configure auth?",
+   "Configure auth"
+  ],
+  [
+   "Configure auth",
+   "Configure auth"
+  ],
+  [
+   "preserves non-English source text and bounds Unicode output",
+   "Preserves non-English source text and bounds Unicode output"
+  ],
+  [
+   "設定画面の読み込み状態を改善してください。",
+   "設定画面の読み込み状態を改善してください"
+  ],
+  [
+   "設定画面の読み込み状態を改善してください",
+   "設定画面の読み込み状態を改善してください"
+  ],
+  [
+   "¿Puedes revisar la configuración de autenticación?",
+   "¿Puedes revisar la configuración de autenticación"
+  ],
+  [
+   "¿Puedes revisar la configuración de autenticación",
+   "¿Puedes revisar la configuración de autenticación"
+  ],
+  [
+   "😀 multilingual settings ",
+   "😀 multilingual settings"
+  ],
+  [
+   "uses a meaningful title for greeting-only conversations",
+   "Uses a meaningful title for greeting-only conversations"
+  ],
+  [
+   "Hi",
+   "General Chat"
+  ],
+  [
+   "General Chat",
+   "General Chat"
+  ],
+  [
+   "Hello there 👋",
+   "General Chat"
+  ],
+  [
+   "Hi, can you review the settings page?",
+   "Review the settings page"
+  ],
+  [
+   "Review the settings page",
+   "Review the settings page"
+  ],
+  [
+   "uses stable fallbacks for reference-only prompts",
+   "Uses stable fallbacks for reference-only prompts"
+  ],
+  [
+   "src/main.ts",
+   "File Review"
+  ],
+  [
+   "File Review",
+   "File Review"
+  ],
+  [
+   "https://example.com/docs",
+   "example.com/docs"
+  ],
+  [
+   "example.com/docs",
+   "File Review"
+  ],
+  [
+   "./screenshot.png",
+   "Image Review"
+  ],
+  [
+   "Image Review",
+   "Image Review"
+  ],
+  [
+   "  ?  ",
+   "New Conversation"
+  ],
+  [
+   "New Conversation",
+   "New Conversation"
+  ],
+  [
+   "Review changes in https://github.com/ThilinaTLM/nerve/pull/459",
+   "Review changes in PR ThilinaTLM/nerve#459"
+  ],
+  [
+   "Review changes in PR ThilinaTLM/nerve#459",
+   "Review changes in PR ThilinaTLM/nerve#459"
+  ],
+  [
+   "Review ThilinaTLM/nerve#459",
+   "Review ThilinaTLM/nerve#459"
+  ],
+  [
+   "https://github.com/acme/api/issues/9",
+   "Issue acme/api#9"
+  ],
+  [
+   "Issue acme/api#9",
+   "Issue acme/api#9"
+  ],
+  [
+   "Investigate https://acme.atlassian.net/browse/PAY-123",
+   "Investigate PAY-123"
+  ],
+  [
+   "Investigate PAY-123",
+   "Investigate PAY-123"
+  ],
+  [
+   "Compare packages/client/src/config.ts and packages/server/src/config.ts",
+   "Compare client/src/config.ts and server/src/config.ts"
+  ],
+  [
+   "Compare client/src/config.ts and server/src/config.ts",
+   "Compare client/src/config.ts and server/src/config.ts"
+  ],
+  [
+   "Read https://docs.stripe.com/webhooks/signatures and update our handler",
+   "Read docs.stripe.com/webhooks/signatures and update our handler"
+  ],
+  [
+   "Read docs.stripe.com/webhooks/signatures and update our handler",
+   "Read signatures and update our handler"
+  ],
+  [
+   "Fix packages/ui/src/button.svelte focus ring",
+   "Fix button.svelte focus ring"
+  ],
+  [
+   "Fix button.svelte focus ring",
+   "Fix button.svelte focus ring"
+  ],
+  [
+   "https://github.com/ThilinaTLM/nerve/pull/459",
+   "PR ThilinaTLM/nerve#459"
+  ],
+  [
+   "PR ThilinaTLM/nerve#459",
+   "PR ThilinaTLM/nerve#459"
+  ],
+  [
+   "Review https://github.com/acme/api/pull/12/files#diff-abc",
+   "Review PR acme/api#12"
+  ],
+  [
+   "Review PR acme/api#12",
+   "Review PR acme/api#12"
+  ],
+  [
+   "Review https://github.com/acme/api/pull/12 and https://github.com/acme/api/pull/12/files",
+   "Review PR acme/api#12"
+  ],
+  [
+   "Compare https://github.com/acme/api/pull/12 with https://github.com/acme/web/pull/34",
+   "Compare PR acme/api#12 with PR acme/web#34"
+  ],
+  [
+   "Compare PR acme/api#12 with PR acme/web#34",
+   "Compare PR acme/api#12 with PR acme/web#34"
+  ],
+  [
+   "Check whether https://github.com/acme/api/pull/12 fixes https://github.com/acme/api/issues/9",
+   "Check whether PR acme/api#12 fixes issue acme/api#9"
+  ],
+  [
+   "Check whether PR acme/api#12 fixes issue acme/api#9",
+   "Check whether PR acme/api#12 fixes issue acme/api#9"
+  ],
+  [
+   "Review https://github.com/acme/api/pull/12 but do not merge it",
+   "Review PR acme/api#12 but do not merge it"
+  ],
+  [
+   "Review PR acme/api#12 but do not merge it",
+   "Review PR acme/api#12 but do not merge it"
+  ],
+  [
+   "Review https://github.com/acme/api/pull/12.\nFor background see https://github.com/acme/api/issues/9.",
+   "Review PR acme/api#12"
+  ],
+  [
+   "Review [Fix checkout timeout](https://github.com/acme/api/pull/12)",
+   "Review PR acme/api#12: Fix checkout timeout"
+  ],
+  [
+   "Review PR acme/api#12: Fix checkout timeout",
+   "Review PR acme/api#12: Fix checkout timeout"
+  ],
+  [
+   "Review [this](https://github.com/acme/api/pull/12)",
+   "Review PR acme/api#12"
+  ],
+  [
+   "Review #459",
+   "Review #459"
+  ],
+  [
+   "Fix PAY-123 checkout timeout",
+   "Fix PAY-123 checkout timeout"
+  ],
+  [
+   "Review https://github.acme.internal/platform/server/pull/42",
+   "Review github.acme.internal/platform/server"
+  ],
+  [
+   "Review github.acme.internal/platform/server",
+   "Review server"
+  ],
+  [
+   "Review https://github.com.evil.io/acme/api/pull/1",
+   "Review github.com.evil.io/acme/api"
+  ],
+  [
+   "Review github.com.evil.io/acme/api",
+   "Review api"
+  ],
+  [
+   "Open https://user:secret@example.com/a?token=abc",
+   "Open example.com/a"
+  ],
+  [
+   "Open example.com/a",
+   "Open a"
+  ],
+  [
+   "Review https://github.com/acme/api/pull/459-invalid",
+   "Review github.com/acme/api"
+  ],
+  [
+   "Review github.com/acme/api",
+   "Review api"
+  ],
+  [
+   "Fix the HTTP-500 on login",
+   "Fix the HTTP-500 on login"
+  ],
+  [
+   "conversation title proposal",
+   "Conversation title proposal"
+  ],
+  [
+   "@image-20261019T173104Z.png Shall we remove the outline from our button",
+   "Remove the outline from our button "
+  ],
+  [
+   "@image-20261019T154725Z.png @image-20261019T154740Z.png Are these two pull requests related?",
+   "Are these two pull requests related ?"
+  ],
+  [
+   "@queued-compaction.md Review this",
+   "Review queued-compaction.md"
+  ],
+  [
+   "Review queued-compaction.md",
+   "Review queued-compaction.md"
+  ],
+  [
+   "@proposals/ Review these and identify which are implemented",
+   "Review proposals/ and identify which are implemented"
+  ],
+  [
+   "Review proposals/ and identify which are implemented",
+   "Review proposals/ and identify which are implemented"
+  ],
+  [
+   "Composer mentions proposal",
+   "Composer mentions proposal"
+  ],
+  [
+   "Fix packages/ui/src/button.svelte. For background see docs/context.md.",
+   "Fix button.svelte"
+  ],
+  [
+   "Fix button.svelte",
+   "Fix button.svelte"
+  ],
+  [
+   "@packages/ui/src/button.svelte Review this",
+   "Review button.svelte"
+  ],
+  [
+   "Review button.svelte",
+   "Review button.svelte"
+  ],
+  [
+   "Review https://github.com/acme/api/pull/1, https://github.com/acme/api/pull/2 and https://github.com/acme/api/pull/3",
+   "Review PR acme/api#1, PR acme/api#2 and PR acme/api#3"
+  ],
+  [
+   "Review PR acme/api#1, PR acme/api#2 and PR acme/api#3",
+   "Review PR acme/api#1, PR acme/api#2 and PR acme/api#3"
+  ],
+  [
+   "@image-utils.png Review this",
+   "Review this "
+  ],
+  [
+   "Review https://www.github.com/acme/api/pull/12/checks?token=secret",
+   "Review PR acme/api#12"
+  ],
+  [
+   "https://github.com/acme/api/commit/0123456789abcdef",
+   "Commit acme/api@0123456"
+  ],
+  [
+   "Commit acme/api@0123456",
+   "Commit api@0123456"
+  ],
+  [
+   "Check https://github.com/acme/api/commit/0123456789abcdef",
+   "Check commit acme/api@0123456"
+  ],
+  [
+   "Check commit acme/api@0123456",
+   "Check commit api@0123456"
+  ],
+  [
+   "Review https://github.com/acme/api/pull/12?x=1, https://github.com/acme/api/pull/12/files#diff",
+   "Review PR acme/api#12"
+  ],
+  [
+   "Review <https://github.com/acme/api/pull/12>",
+   "Review PR acme/api#12"
+  ],
+  [
+   "Review `https://github.com/acme/api/pull/12`",
+   "Review PR acme/api#12"
+  ],
+  [
+   "Review [PR acme/api#12](https://github.com/acme/api/pull/12)",
+   "Review PR acme/api#12"
+  ],
+  [
+   "Open https://user:pw@internal.acme.dev:8443/x?token=secret#private",
+   "Open internal.acme.dev:8443/x"
+  ],
+  [
+   "Open internal.acme.dev:8443/x",
+   "Open internal.acme.dev:x"
+  ],
+  [
+   "Open https://www.example.com:443/docs/guide",
+   "Open example.com/docs/guide"
+  ],
+  [
+   "Open example.com/docs/guide",
+   "Open guide"
+  ],
+  [
+   "Open https://drive.google.com/file/d/1AbC123/view",
+   "Open drive.google.com/file"
+  ],
+  [
+   "Open drive.google.com/file",
+   "Open file"
+  ],
+  [
+   "Open https://example.com/123456789/secret",
+   "Open example.com"
+  ],
+  [
+   "Open example.com",
+   "Open example.com"
+  ],
+  [
+   "Open https://example.com/a%40token/secret",
+   "Open example.com"
+  ],
+  [
+   "Investigate https://acme.atlassian.net/jira/browse/PAY-123?secret=x",
+   "Investigate PAY-123"
+  ],
+  [
+   "Review this @queued-compaction.md",
+   "Review queued-compaction.md"
+  ],
+  [
+   "@image-20261019T173104Z.png",
+   "Image Review"
+  ],
+  [
+   "@pasted-file-20261019T173104Z.txt",
+   "File Review"
+  ],
+  [
+   "![Screenshot](https://example.com/image.png)",
+   "Image Review"
+  ],
+  [
+   "Review https://[bad",
+   "Link Review"
+  ],
+  [
+   "Link Review",
+   "Link Review"
+  ],
+  [
+   "Compare a/b/client/src/config.ts and z/b/server/src/config.ts",
+   "Compare client/src/config.ts and server/src/config.ts"
+  ],
+  [
+   "Compare a/shared/src/config.ts and b/shared/src/config.ts",
+   "Compare shared/src/config.ts and shared/src/config.ts"
+  ],
+  [
+   "Compare shared/src/config.ts and shared/src/config.ts",
+   "Compare config.ts"
+  ],
+  [
+   "Review ",
+   "New Conversation"
+  ],
+  [
+   ", ",
+   "New Conversation"
+  ],
+  [
+   "Review PR acme/api#1, PR acme/api#2 and 3 more",
+   "Review PR acme/api#1, PR acme/api#2 and 3 more"
+  ],
+  [
+   " with ",
+   "With"
+  ],
+  [
+   "Review PR acme/api#1 with PR acme/api#2 and 2 more",
+   "Review PR acme/api#1 with PR acme/api#2 and 2 more"
+  ],
+  [
+   "Composer instructions and leading filler",
+   "Composer instructions and leading filler"
+  ],
+  [
+   "Review the implementation using @skill:team-lead",
+   "Review the implementation using"
+  ],
+  [
+   "Review the implementation using",
+   "Review the implementation using"
+  ],
+  [
+   "@command:review Please inspect the settings page",
+   "Inspect the settings page"
+  ],
+  [
+   "Inspect the settings page",
+   "Inspect the settings page"
+  ],
+  [
+   "Review the implementation using @notes:design.md",
+   "Review the implementation using"
+  ],
+  [
+   "Review this @notes:design/file.md",
+   "Review file.md"
+  ],
+  [
+   "Review file.md",
+   "Review file.md"
+  ],
+  [
+   "Review this @notes:design\\file.md",
+   "Review file.md"
+  ],
+  [
+   "Looks better we should use cursor pointer. Btw we can do the implementation use @skill:team-lead",
+   "Looks better we should use cursor pointer"
+  ],
+  [
+   "Looks better we should use cursor pointer",
+   "Looks better we should use cursor pointer"
+  ],
+  [
+   "Btw",
+   "Btw"
+  ],
+  [
+   "By the way",
+   "By the way"
+  ],
+  [
+   "Ok",
+   "New Conversation"
+  ],
+  [
+   "Okay",
+   "Okay"
+  ],
+  [
+   "Also",
+   "Also"
+  ],
+  [
+   "Btw,",
+   "Btw"
+  ],
+  [
+   "By the way,",
+   "By the way"
+  ],
+  [
+   "Okay, also,",
+   "Also"
+  ],
+  [
+   "protected reference edge cases",
+   "Protected reference edge cases"
+  ],
+  [
+   "keeps an identifier whole near the hard ceiling and drops a trailing label first",
+   "Keeps an identifier whole near the hard ceiling and drops a trailing label first"
+  ],
+  [
+   "PR acme/api#123456789",
+   "PR acme/api#123456789"
+  ],
+  [
+   "lengthy descriptive label ",
+   "Lengthy descriptive label"
+  ],
+  [
+   "additional background context ",
+   "Additional background context"
+  ],
+  [
+   "cuts only on grapheme boundaries",
+   "Cuts only on grapheme boundaries"
+  ],
+  [
+   "👩🏽‍💻",
+   "New Conversation"
+  ],
+  [
+   "é",
+   "New Conversation"
+  ],
+  [
+   "a",
+   "New Conversation"
+  ],
+  [
+   "",
+   "New Conversation"
+  ],
+  [
+   "bounds pasted logs and ignores code, including an unfinished fence",
+   "Bounds pasted logs and ignores code, including an unfinished fence"
+  ],
+  [
+   "ERROR: https://github.com/acme/api/pull/12\n",
+   "ERROR: PR acme/api#12"
+  ],
+  [
+   "Fix login failures",
+   "Fix login failures"
+  ],
+  [
+   "```\n",
+   "New Conversation"
+  ],
+  [
+   "error log ",
+   "Error log"
+  ],
+  [
+   "never throws on malformed or sentinel-like input",
+   "Never throws on malformed or sentinel-like input"
+  ],
+  [
+   "https://%",
+   "Link Review"
+  ],
+  [
+   "https://[::",
+   "Link Review"
+  ],
+  [
+   "https://",
+   "Https://"
+  ],
+  [
+   "999",
+   "999"
+  ],
+  [
+   "�",
+   "New Conversation"
+  ],
+  [
+   "[broken](https://[bad)",
+   "Link Review"
+  ],
+  [
+   "@",
+   "New Conversation"
+  ],
+  [
+   "~~~\nunfinished",
+   "New Conversation"
+  ],
+  [
+   "image markers",
+   "Image markers"
+  ],
+  [
+   "@/path/screenshot.png",
+   "Image Review"
+  ],
+  [
+   "![screen](https://example.com/screen.png)",
+   "Image Review"
+  ],
+  [
+   "/tmp/screen.webp",
+   "Image Review"
+  ],
+  [
+   "collapses repeated images and preserves the marker under truncation",
+   "Collapses repeated images and preserves the marker under truncation"
+  ],
+  [
+   "the settings panel ",
+   "The settings panel"
+  ],
+  [
+   "does not allow prompt text to inject a reserved marker",
+   "Does not allow prompt text to inject a reserved marker"
+  ],
+  [
+   "Fix the button",
+   "Fix the button"
+  ],
+  [
+   "multi-sentence prompts",
+   "Multi-sentence prompts"
+  ],
+  [
+   "Create a new folder qa-sandbox in the project root and build a small Python CLI todo app there: a todo.py module with add/list/done/remove commands storing JSON, a README.md, and unit tests in test_todo.py. Run the tests with python3 -m unittest and fix any failures. Then use grep and read to review your own code, and finish with a short summary. Work step by step with separate tool calls; keep the todo list updated as you go.",
+   "Build a small Python CLI todo app"
+  ],
+  [
+   "Build a small Python CLI todo app",
+   "Build a small Python CLI todo app"
+  ],
+  [
+   "Refactor the billing invoice export to stream rows. Then run the tests. Finally, review your own changes and finish with a short summary.",
+   "Refactor the billing invoice export to stream rows"
+  ],
+  [
+   "Refactor the billing invoice export to stream rows",
+   "Refactor the billing invoice export to stream rows"
+  ],
+  [
+   "Add dark mode to the settings page. Also update the README and work step by step.",
+   "Add dark mode to the settings page"
+  ],
+  [
+   "Add dark mode to the settings page",
+   "Add dark mode to the settings page"
+  ],
+  [
+   "duplicate words at protected reference boundaries",
+   "Duplicate words at protected reference boundaries"
+  ],
+  [
+   "Can you review this github issue https://github.com/ThilinaTLM/nerve/issues/477",
+   "Review this github issue ThilinaTLM/nerve#477"
+  ],
+  [
+   "Review this github issue ThilinaTLM/nerve#477",
+   "Review this github issue ThilinaTLM/nerve#477"
+  ],
+  [
+   "Review changes in PR https://github.com/ThilinaTLM/nerve/pull/470",
+   "Review changes in PR ThilinaTLM/nerve#470"
+  ],
+  [
+   "Review changes in PR ThilinaTLM/nerve#470",
+   "Review changes in PR ThilinaTLM/nerve#470"
+  ],
+  [
+   "Review changes in pr https://github.com/acme/api/pull/470",
+   "Review changes in PR acme/api#470"
+  ],
+  [
+   "Review changes in PR acme/api#470",
+   "Review changes in PR acme/api#470"
+  ],
+  [
+   "Review this issue ISSUE https://github.com/acme/api/issues/477",
+   "Review this issue acme/api#477"
+  ],
+  [
+   "Review this issue acme/api#477",
+   "Review this issue acme/api#477"
+  ],
+  [
+   "Review review this issue",
+   "Review this issue"
+  ],
+  [
+   "Review this issue",
+   "Review this issue"
+  ],
+  [
+   "Review https://github.com/issue/issue/issues/477",
+   "Review issue issue/issue#477"
+  ],
+  [
+   "Review issue issue/issue#477",
+   "Review issue issue/issue#477"
+  ],
+  [
+   "Review PR https://github.com/PR/PR/pull/470",
+   "Review PR PR/PR#470"
+  ],
+  [
+   "Review PR PR/PR#470",
+   "Review PR PR/PR#470"
+  ],
+  [
+   "Review src/issue/issue.ts",
+   "Review issue.ts"
+  ],
+  [
+   "Review issue.ts",
+   "Review issue.ts"
+  ],
+  [
+   "./ai-title.js",
+   "File Review"
+  ],
+  [
+   "input strips fences and scaffolding, labels images and masks secrets",
+   "Input strips fences and scaffolding, labels images and masks secrets"
+  ],
+  [
+   "Fix the button @/screen.png\n```log\nprivate stack\n```\n<attachments>hidden</attachments> api_key=abcdef sk-1234567890123456",
+   "Fix the button "
+  ],
+  [
+   "[image]",
+   "New Conversation"
+  ],
+  [
+   "[secret]",
+   "New Conversation"
+  ],
+  [
+   "input samples start and end under the character cap",
+   "Input samples start and end under the character cap"
+  ],
+  [
+   "START ",
+   "START"
+  ],
+  [
+   "middle ",
+   "Middle"
+  ],
+  [
+   " END",
+   "END"
+  ],
+  [
+   "START",
+   "START"
+  ],
+  [
+   "END",
+   "END"
+  ],
+  [
+   "greetings and image-only text have no task",
+   "Greetings and image-only text have no task"
+  ],
+  [
+   "hello",
+   "General Chat"
+  ],
+  [
+   "hi",
+   "General Chat"
+  ],
+  [
+   "thanks",
+   "Thanks"
+  ],
+  [
+   "修复登录页面的按钮",
+   "修复登录页面的按钮"
+  ],
+  [
+   "output validation rejects invalid content without truncating",
+   "Output validation rejects invalid content without truncating"
+  ],
+  [
+   "NONE",
+   "NONE"
+  ],
+  [
+   "One\nTwo",
+   "One"
+  ],
+  [
+   "I cannot help with that",
+   "I cannot help with that"
+  ],
+  [
+   "Sorry, I can't",
+   "Sorry, I can't"
+  ],
+  [
+   "x",
+   "New Conversation"
+  ],
+  [
+   "Fix #999",
+   "Fix #999"
+  ],
+  [
+   "Review acme/other",
+   "Review other"
+  ],
+  [
+   "Title: fix button",
+   "Fix button"
+  ],
+  [
+   "Fix\u0000button",
+   "Fix\u0000button"
+  ],
+  [
+   "Review acme/api#481 and fix button",
+   "Review acme/api#481 and fix button"
+  ],
+  [
+   "Review acme/api#481",
+   "Review acme/api#481"
+  ],
+  [
+   "a title in a writing system the prompt doesn't use is rejected",
+   "A title in a writing system the prompt doesn't use is rejected"
+  ],
+  [
+   "[image] What do you think about the current conversation list, the side panel?",
+   "New Conversation"
+  ],
+  [
+   "Оценить текущий список бесед в боковой панели",
+   "Оценить текущий список бесед в боковой панели"
+  ],
+  [
+   "Evaluate the conversation list side panel",
+   "Evaluate the conversation list side panel"
+  ],
+  [
+   "ログイン画面のボタンを修正",
+   "ログイン画面のボタンを修正"
+  ],
+  [
+   "ログイン画面のボタンを直して",
+   "ログイン画面のボタンを直して"
+  ],
+  [
+   "Исправить README",
+   "Исправить README"
+  ],
+  [
+   "Исправь опечатку в README",
+   "Исправь опечатку в README"
+  ],
+  [
+   "common prefixed credentials and authorization schemes are masked",
+   "Common prefixed credentials and authorization schemes are masked"
+  ],
+  [
+   "Fix auth with OPENAI_API_KEY=superprivate ACCESS_TOKEN=anotherprivate Authorization: Bearer privatebearer Authorization: Basic cHJpdmF0ZQ== postgres://user:databasepassword@db.local/app",
+   "Fix auth with OPENAIAPIKEY=superprivate ACCESSTOKEN=anotherprivate Authorization"
+  ],
+  [
+   "Fix the login bug. Then review your own diff and finish with a short summary.",
+   "Fix the login bug"
+  ],
+  [
+   "How do I configure the daemon port?",
+   "Configure the daemon port"
+  ],
+  [
+   "The integration tests are failing",
+   "Fix The integration tests"
+  ],
+  [
+   "the docs are outdated",
+   "Docs are out of date"
+  ],
+  [
+   "Please can you help me to refactor `ConversationService` so it is smaller?",
+   "Refactor ConversationService so it is smaller"
+  ],
+  [
+   "Compare src/a/index.ts, src/b/index.ts and src/c/index.ts with docs/x/y.md:12",
+   "Compare a/index.ts, b/index.ts and 2 more"
+  ],
+  [
+   "Review https://github.com/a/b/pull/1 https://github.com/a/b/pull/2 https://github.com/a/b/pull/3 https://github.com/a/b/pull/4",
+   "Review PR a/b#1 PR a/b#2 and 2 more"
+  ],
+  [
+   "Implement a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 ",
+   "Implement a very long description of the behaviour 👩‍👩‍👧 a very long description of the"
+  ],
+  [
+   "token=abc123 Bearer xyz.abc sk-abcdefghijklmnop https://u:p@host/x",
+   "Token=abc123 Bearer xyz.abc sk-abcdefghijklmnop host/x"
+  ],
+  [
+   "```js\nconst password = 1\n```\nthanks",
+   "Thanks"
+  ],
+  [
+   "-----BEGIN RSA PRIVATE KEY-----\nabc\nword word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   "Abc"
+  ],
+  [
+   "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   "Word"
+  ],
+  [
+   "@skill:review <command>x</command> look at it ![a](b.png) now",
+   "<command>x</command> look at it  now"
+  ]
+ ],
+ "inputs": [
+  [
+   "@nervekit/contracts/core",
+   "@nervekit/contracts/core",
+   true
+  ],
+  [
+   "node:assert/strict",
+   "node:assert/strict",
+   true
+  ],
+  [
+   "node:test",
+   "node:test",
+   true
+  ],
+  [
+   "./conversation-title.js",
+   "./conversation-title.js",
+   true
+  ],
+  [
+   "conversation titles",
+   "conversation titles",
+   true
+  ],
+  [
+   "prefers an actionable request over paths, logs, and execution details",
+   "prefers an actionable request over paths, logs, and execution details",
+   true
+  ],
+  [
+   "$ pnpm test\npackages/workbench-app/src/main.ts:12\nPlease refactor the settings page to make loading clearer.",
+   "$ pnpm test packages/workbench-app/src/main.ts:12 Please refactor the settings page to make loading clearer.",
+   true
+  ],
+  [
+   "Refactor the settings page to make loading clearer",
+   "Refactor the settings page to make loading clearer",
+   true
+  ],
+  [
+   "```\n$ git status --short\n M src/app.ts\n```\nOpen a pull request for the current work:\n1. Create a branch.\n2. Stage and commit changes.\n3. Push the branch.",
+   "Open a pull request for the current work: 1. Create a branch. 2. Stage and commit changes. 3. Push the branch.",
+   true
+  ],
+  [
+   "Open a pull request for the current work",
+   "Open a pull request for the current work",
+   true
+  ],
+  [
+   "Use agent-browser core and dogfood skills.\nLogin as a merchant and create a product.",
+   "Use agent-browser core and dogfood skills. Login as a merchant and create a product.",
+   true
+  ],
+  [
+   "Login as a merchant and create a product",
+   "Login as a merchant and create a product",
+   true
+  ],
+  [
+   "2026-07-19T23:15:38.400+05:30 ERROR 603979 --- startup failed\nPlease report the issue.",
+   "2026-07-19T23:15:38.400+05:30 ERROR 603979 --- startup failed Please report the issue.",
+   true
+  ],
+  [
+   "Report the issue",
+   "Report the issue",
+   true
+  ],
+  [
+   "keeps source-backed identifiers and path basenames without inventing concepts",
+   "keeps source-backed identifiers and path basenames without inventing concepts",
+   true
+  ],
+  [
+   "src/auth/login.ts is broken",
+   "src/auth/login.ts is broken",
+   true
+  ],
+  [
+   "Fix login.ts",
+   "Fix login.ts",
+   true
+  ],
+  [
+   "Can you review `AuthService` and its login failures?",
+   "Can you review `AuthService` and its login failures?",
+   true
+  ],
+  [
+   "Review AuthService and its login failures",
+   "Review AuthService and its login failures",
+   true
+  ],
+  [
+   "Please update getUserData in src/auth/user-service.ts.",
+   "Please update getUserData in src/auth/user-service.ts.",
+   true
+  ],
+  [
+   "Update getUserData in user-service.ts",
+   "Update getUserData in user-service.ts",
+   true
+  ],
+  [
+   "prefers a specific problem statement over a generic follow-up",
+   "prefers a specific problem statement over a generic follow-up",
+   true
+  ],
+  [
+   "I think the workflow badges we have in README are outofdate? Can you check them?",
+   "I think the workflow badges we have in README are outofdate? Can you check them?",
+   true
+  ],
+  [
+   "Workflow badges we have in README are out of date",
+   "Workflow badges we have in README are out of date",
+   true
+  ],
+  [
+   "normalizes request prefixes, markdown, and safe English questions",
+   "normalizes request prefixes, markdown, and safe English questions",
+   true
+  ],
+  [
+   "## Request\nPlease improve **tool call** error display.",
+   "## Request Please improve **tool call** error display.",
+   true
+  ],
+  [
+   "Improve tool call error display",
+   "Improve tool call error display",
+   true
+  ],
+  [
+   "How do I configure auth?",
+   "How do I configure auth?",
+   true
+  ],
+  [
+   "Configure auth",
+   "Configure auth",
+   true
+  ],
+  [
+   "preserves non-English source text and bounds Unicode output",
+   "preserves non-English source text and bounds Unicode output",
+   true
+  ],
+  [
+   "設定画面の読み込み状態を改善してください。",
+   "設定画面の読み込み状態を改善してください。",
+   true
+  ],
+  [
+   "設定画面の読み込み状態を改善してください",
+   "設定画面の読み込み状態を改善してください",
+   true
+  ],
+  [
+   "¿Puedes revisar la configuración de autenticación?",
+   "¿Puedes revisar la configuración de autenticación?",
+   true
+  ],
+  [
+   "¿Puedes revisar la configuración de autenticación",
+   "¿Puedes revisar la configuración de autenticación",
+   true
+  ],
+  [
+   "😀 multilingual settings ",
+   "😀 multilingual settings",
+   true
+  ],
+  [
+   "uses a meaningful title for greeting-only conversations",
+   "uses a meaningful title for greeting-only conversations",
+   true
+  ],
+  [
+   "Hi",
+   "Hi",
+   false
+  ],
+  [
+   "General Chat",
+   "General Chat",
+   true
+  ],
+  [
+   "Hello there 👋",
+   "Hello there 👋",
+   false
+  ],
+  [
+   "Hi, can you review the settings page?",
+   "Hi, can you review the settings page?",
+   true
+  ],
+  [
+   "Review the settings page",
+   "Review the settings page",
+   true
+  ],
+  [
+   "uses stable fallbacks for reference-only prompts",
+   "uses stable fallbacks for reference-only prompts",
+   true
+  ],
+  [
+   "src/main.ts",
+   "src/main.ts",
+   true
+  ],
+  [
+   "File Review",
+   "File Review",
+   true
+  ],
+  [
+   "https://example.com/docs",
+   "https://example.com/docs",
+   true
+  ],
+  [
+   "example.com/docs",
+   "example.com/docs",
+   true
+  ],
+  [
+   "./screenshot.png",
+   "[image]",
+   false
+  ],
+  [
+   "Image Review",
+   "Image Review",
+   true
+  ],
+  [
+   "  ?  ",
+   "?",
+   false
+  ],
+  [
+   "New Conversation",
+   "New Conversation",
+   true
+  ],
+  [
+   "Review changes in https://github.com/ThilinaTLM/nerve/pull/459",
+   "Review changes in https://github.com/ThilinaTLM/nerve/pull/459",
+   true
+  ],
+  [
+   "Review changes in PR ThilinaTLM/nerve#459",
+   "Review changes in PR ThilinaTLM/nerve#459",
+   true
+  ],
+  [
+   "Review ThilinaTLM/nerve#459",
+   "Review ThilinaTLM/nerve#459",
+   true
+  ],
+  [
+   "https://github.com/acme/api/issues/9",
+   "https://github.com/acme/api/issues/9",
+   true
+  ],
+  [
+   "Issue acme/api#9",
+   "Issue acme/api#9",
+   true
+  ],
+  [
+   "Investigate https://acme.atlassian.net/browse/PAY-123",
+   "Investigate https://acme.atlassian.net/browse/PAY-123",
+   true
+  ],
+  [
+   "Investigate PAY-123",
+   "Investigate PAY-123",
+   true
+  ],
+  [
+   "Compare packages/client/src/config.ts and packages/server/src/config.ts",
+   "Compare packages/client/src/config.ts and packages/server/src/config.ts",
+   true
+  ],
+  [
+   "Compare client/src/config.ts and server/src/config.ts",
+   "Compare client/src/config.ts and server/src/config.ts",
+   true
+  ],
+  [
+   "Read https://docs.stripe.com/webhooks/signatures and update our handler",
+   "Read https://docs.stripe.com/webhooks/signatures and update our handler",
+   true
+  ],
+  [
+   "Read docs.stripe.com/webhooks/signatures and update our handler",
+   "Read docs.stripe.com/webhooks/signatures and update our handler",
+   true
+  ],
+  [
+   "Fix packages/ui/src/button.svelte focus ring",
+   "Fix packages/ui/src/button.svelte focus ring",
+   true
+  ],
+  [
+   "Fix button.svelte focus ring",
+   "Fix button.svelte focus ring",
+   true
+  ],
+  [
+   "https://github.com/ThilinaTLM/nerve/pull/459",
+   "https://github.com/ThilinaTLM/nerve/pull/459",
+   true
+  ],
+  [
+   "PR ThilinaTLM/nerve#459",
+   "PR ThilinaTLM/nerve#459",
+   true
+  ],
+  [
+   "Review https://github.com/acme/api/pull/12/files#diff-abc",
+   "Review https://github.com/acme/api/pull/12/files#diff-abc",
+   true
+  ],
+  [
+   "Review PR acme/api#12",
+   "Review PR acme/api#12",
+   true
+  ],
+  [
+   "Review https://github.com/acme/api/pull/12 and https://github.com/acme/api/pull/12/files",
+   "Review https://github.com/acme/api/pull/12 and https://github.com/acme/api/pull/12/files",
+   true
+  ],
+  [
+   "Compare https://github.com/acme/api/pull/12 with https://github.com/acme/web/pull/34",
+   "Compare https://github.com/acme/api/pull/12 with https://github.com/acme/web/pull/34",
+   true
+  ],
+  [
+   "Compare PR acme/api#12 with PR acme/web#34",
+   "Compare PR acme/api#12 with PR acme/web#34",
+   true
+  ],
+  [
+   "Check whether https://github.com/acme/api/pull/12 fixes https://github.com/acme/api/issues/9",
+   "Check whether https://github.com/acme/api/pull/12 fixes https://github.com/acme/api/issues/9",
+   true
+  ],
+  [
+   "Check whether PR acme/api#12 fixes issue acme/api#9",
+   "Check whether PR acme/api#12 fixes issue acme/api#9",
+   true
+  ],
+  [
+   "Review https://github.com/acme/api/pull/12 but do not merge it",
+   "Review https://github.com/acme/api/pull/12 but do not merge it",
+   true
+  ],
+  [
+   "Review PR acme/api#12 but do not merge it",
+   "Review PR acme/api#12 but do not merge it",
+   true
+  ],
+  [
+   "Review https://github.com/acme/api/pull/12.\nFor background see https://github.com/acme/api/issues/9.",
+   "Review https://github.com/acme/api/pull/12. For background see https://github.com/acme/api/issues/9.",
+   true
+  ],
+  [
+   "Review [Fix checkout timeout](https://github.com/acme/api/pull/12)",
+   "Review [Fix checkout timeout](https://github.com/acme/api/pull/12)",
+   true
+  ],
+  [
+   "Review PR acme/api#12: Fix checkout timeout",
+   "Review PR acme/api#12: Fix checkout timeout",
+   true
+  ],
+  [
+   "Review [this](https://github.com/acme/api/pull/12)",
+   "Review [this](https://github.com/acme/api/pull/12)",
+   true
+  ],
+  [
+   "Review #459",
+   "Review #459",
+   true
+  ],
+  [
+   "Fix PAY-123 checkout timeout",
+   "Fix PAY-123 checkout timeout",
+   true
+  ],
+  [
+   "Review https://github.acme.internal/platform/server/pull/42",
+   "Review https://github.acme.internal/platform/server/pull/42",
+   true
+  ],
+  [
+   "Review github.acme.internal/platform/server",
+   "Review github.acme.internal/platform/server",
+   true
+  ],
+  [
+   "Review https://github.com.evil.io/acme/api/pull/1",
+   "Review https://github.com.evil.io/acme/api/pull/1",
+   true
+  ],
+  [
+   "Review github.com.evil.io/acme/api",
+   "Review github.com.evil.io/acme/api",
+   true
+  ],
+  [
+   "Open https://user:secret@example.com/a?token=abc",
+   "Open https://[secret]@example.com/a?token=[secret]",
+   true
+  ],
+  [
+   "Open example.com/a",
+   "Open example.com/a",
+   true
+  ],
+  [
+   "Review https://github.com/acme/api/pull/459-invalid",
+   "Review https://github.com/acme/api/pull/459-invalid",
+   true
+  ],
+  [
+   "Review github.com/acme/api",
+   "Review github.com/acme/api",
+   true
+  ],
+  [
+   "Fix the HTTP-500 on login",
+   "Fix the HTTP-500 on login",
+   true
+  ],
+  [
+   "conversation title proposal",
+   "conversation title proposal",
+   true
+  ],
+  [
+   "@image-20261019T173104Z.png Shall we remove the outline from our button",
+   "[image] Shall we remove the outline from our button",
+   true
+  ],
+  [
+   "@image-20261019T154725Z.png @image-20261019T154740Z.png Are these two pull requests related?",
+   "[image] [image] Are these two pull requests related?",
+   true
+  ],
+  [
+   "@queued-compaction.md Review this",
+   "@queued-compaction.md Review this",
+   true
+  ],
+  [
+   "Review queued-compaction.md",
+   "Review queued-compaction.md",
+   true
+  ],
+  [
+   "@proposals/ Review these and identify which are implemented",
+   "@proposals/ Review these and identify which are implemented",
+   true
+  ],
+  [
+   "Review proposals/ and identify which are implemented",
+   "Review proposals/ and identify which are implemented",
+   true
+  ],
+  [
+   "Composer mentions proposal",
+   "Composer mentions proposal",
+   true
+  ],
+  [
+   "Fix packages/ui/src/button.svelte. For background see docs/context.md.",
+   "Fix packages/ui/src/button.svelte. For background see docs/context.md.",
+   true
+  ],
+  [
+   "Fix button.svelte",
+   "Fix button.svelte",
+   true
+  ],
+  [
+   "@packages/ui/src/button.svelte Review this",
+   "@packages/ui/src/button.svelte Review this",
+   true
+  ],
+  [
+   "Review button.svelte",
+   "Review button.svelte",
+   true
+  ],
+  [
+   "Review https://github.com/acme/api/pull/1, https://github.com/acme/api/pull/2 and https://github.com/acme/api/pull/3",
+   "Review https://github.com/acme/api/pull/1, https://github.com/acme/api/pull/2 and https://github.com/acme/api/pull/3",
+   true
+  ],
+  [
+   "Review PR acme/api#1, PR acme/api#2 and PR acme/api#3",
+   "Review PR acme/api#1, PR acme/api#2 and PR acme/api#3",
+   true
+  ],
+  [
+   "@image-utils.png Review this",
+   "[image] Review this",
+   true
+  ],
+  [
+   "Review https://www.github.com/acme/api/pull/12/checks?token=secret",
+   "Review https://www.github.com/acme/api/pull/12/checks?token=[secret]",
+   true
+  ],
+  [
+   "https://github.com/acme/api/commit/0123456789abcdef",
+   "https://github.com/acme/api/commit/0123456789abcdef",
+   true
+  ],
+  [
+   "Commit acme/api@0123456",
+   "Commit acme/api@0123456",
+   true
+  ],
+  [
+   "Check https://github.com/acme/api/commit/0123456789abcdef",
+   "Check https://github.com/acme/api/commit/0123456789abcdef",
+   true
+  ],
+  [
+   "Check commit acme/api@0123456",
+   "Check commit acme/api@0123456",
+   true
+  ],
+  [
+   "Review https://github.com/acme/api/pull/12?x=1, https://github.com/acme/api/pull/12/files#diff",
+   "Review https://github.com/acme/api/pull/12?x=1, https://github.com/acme/api/pull/12/files#diff",
+   true
+  ],
+  [
+   "Review <https://github.com/acme/api/pull/12>",
+   "Review <https://github.com/acme/api/pull/12>",
+   true
+  ],
+  [
+   "Review `https://github.com/acme/api/pull/12`",
+   "Review `https://github.com/acme/api/pull/12`",
+   true
+  ],
+  [
+   "Review [PR acme/api#12](https://github.com/acme/api/pull/12)",
+   "Review [PR acme/api#12](https://github.com/acme/api/pull/12)",
+   true
+  ],
+  [
+   "Open https://user:pw@internal.acme.dev:8443/x?token=secret#private",
+   "Open https://[secret]@internal.acme.dev:8443/x?token=[secret]",
+   true
+  ],
+  [
+   "Open internal.acme.dev:8443/x",
+   "Open internal.acme.dev:8443/x",
+   true
+  ],
+  [
+   "Open https://www.example.com:443/docs/guide",
+   "Open https://www.example.com:443/docs/guide",
+   true
+  ],
+  [
+   "Open example.com/docs/guide",
+   "Open example.com/docs/guide",
+   true
+  ],
+  [
+   "Open https://drive.google.com/file/d/1AbC123/view",
+   "Open https://drive.google.com/file/d/1AbC123/view",
+   true
+  ],
+  [
+   "Open drive.google.com/file",
+   "Open drive.google.com/file",
+   true
+  ],
+  [
+   "Open https://example.com/123456789/secret",
+   "Open https://example.com/123456789/secret",
+   true
+  ],
+  [
+   "Open example.com",
+   "Open example.com",
+   true
+  ],
+  [
+   "Open https://example.com/a%40token/secret",
+   "Open https://example.com/a%40token/secret",
+   true
+  ],
+  [
+   "Investigate https://acme.atlassian.net/jira/browse/PAY-123?secret=x",
+   "Investigate https://acme.atlassian.net/jira/browse/PAY-123?secret=[secret]",
+   true
+  ],
+  [
+   "Review this @queued-compaction.md",
+   "Review this @queued-compaction.md",
+   true
+  ],
+  [
+   "@image-20261019T173104Z.png",
+   "[image]",
+   false
+  ],
+  [
+   "@pasted-file-20261019T173104Z.txt",
+   "@pasted-file-20261019T173104Z.txt",
+   true
+  ],
+  [
+   "![Screenshot](https://example.com/image.png)",
+   "[image]",
+   false
+  ],
+  [
+   "Review https://[bad",
+   "Review https://[bad",
+   true
+  ],
+  [
+   "Link Review",
+   "Link Review",
+   true
+  ],
+  [
+   "Compare a/b/client/src/config.ts and z/b/server/src/config.ts",
+   "Compare a/b/client/src/config.ts and z/b/server/src/config.ts",
+   true
+  ],
+  [
+   "Compare a/shared/src/config.ts and b/shared/src/config.ts",
+   "Compare a/shared/src/config.ts and b/shared/src/config.ts",
+   true
+  ],
+  [
+   "Compare shared/src/config.ts and shared/src/config.ts",
+   "Compare shared/src/config.ts and shared/src/config.ts",
+   true
+  ],
+  [
+   "Review ",
+   "Review",
+   true
+  ],
+  [
+   ", ",
+   ",",
+   false
+  ],
+  [
+   "Review PR acme/api#1, PR acme/api#2 and 3 more",
+   "Review PR acme/api#1, PR acme/api#2 and 3 more",
+   true
+  ],
+  [
+   " with ",
+   "with",
+   true
+  ],
+  [
+   "Review PR acme/api#1 with PR acme/api#2 and 2 more",
+   "Review PR acme/api#1 with PR acme/api#2 and 2 more",
+   true
+  ],
+  [
+   "Composer instructions and leading filler",
+   "Composer instructions and leading filler",
+   true
+  ],
+  [
+   "Review the implementation using @skill:team-lead",
+   "Review the implementation using",
+   true
+  ],
+  [
+   "Review the implementation using",
+   "Review the implementation using",
+   true
+  ],
+  [
+   "@command:review Please inspect the settings page",
+   "Please inspect the settings page",
+   true
+  ],
+  [
+   "Inspect the settings page",
+   "Inspect the settings page",
+   true
+  ],
+  [
+   "Review the implementation using @notes:design.md",
+   "Review the implementation using @notes:design.md",
+   true
+  ],
+  [
+   "Review this @notes:design/file.md",
+   "Review this @notes:design/file.md",
+   true
+  ],
+  [
+   "Review file.md",
+   "Review file.md",
+   true
+  ],
+  [
+   "Review this @notes:design\\file.md",
+   "Review this @notes:design\\file.md",
+   true
+  ],
+  [
+   "Looks better we should use cursor pointer. Btw we can do the implementation use @skill:team-lead",
+   "Looks better we should use cursor pointer. Btw we can do the implementation use",
+   true
+  ],
+  [
+   "Looks better we should use cursor pointer",
+   "Looks better we should use cursor pointer",
+   true
+  ],
+  [
+   "Btw",
+   "Btw",
+   false
+  ],
+  [
+   "By the way",
+   "By the way",
+   true
+  ],
+  [
+   "Ok",
+   "Ok",
+   false
+  ],
+  [
+   "Okay",
+   "Okay",
+   true
+  ],
+  [
+   "Also",
+   "Also",
+   true
+  ],
+  [
+   "Btw,",
+   "Btw,",
+   false
+  ],
+  [
+   "By the way,",
+   "By the way,",
+   true
+  ],
+  [
+   "Okay, also,",
+   "Okay, also,",
+   true
+  ],
+  [
+   "protected reference edge cases",
+   "protected reference edge cases",
+   true
+  ],
+  [
+   "keeps an identifier whole near the hard ceiling and drops a trailing label first",
+   "keeps an identifier whole near the hard ceiling and drops a trailing label first",
+   true
+  ],
+  [
+   "PR acme/api#123456789",
+   "PR acme/api#123456789",
+   true
+  ],
+  [
+   "lengthy descriptive label ",
+   "lengthy descriptive label",
+   true
+  ],
+  [
+   "additional background context ",
+   "additional background context",
+   true
+  ],
+  [
+   "cuts only on grapheme boundaries",
+   "cuts only on grapheme boundaries",
+   true
+  ],
+  [
+   "👩🏽‍💻",
+   "👩🏽‍💻",
+   false
+  ],
+  [
+   "é",
+   "é",
+   false
+  ],
+  [
+   "a",
+   "a",
+   false
+  ],
+  [
+   "",
+   "",
+   false
+  ],
+  [
+   "bounds pasted logs and ignores code, including an unfinished fence",
+   "bounds pasted logs and ignores code, including an unfinished fence",
+   true
+  ],
+  [
+   "ERROR: https://github.com/acme/api/pull/12\n",
+   "ERROR: https://github.com/acme/api/pull/12",
+   true
+  ],
+  [
+   "Fix login failures",
+   "Fix login failures",
+   true
+  ],
+  [
+   "```\n",
+   "",
+   false
+  ],
+  [
+   "error log ",
+   "error log",
+   true
+  ],
+  [
+   "never throws on malformed or sentinel-like input",
+   "never throws on malformed or sentinel-like input",
+   true
+  ],
+  [
+   "https://%",
+   "https://%",
+   true
+  ],
+  [
+   "https://[::",
+   "https://[::",
+   true
+  ],
+  [
+   "https://",
+   "https://",
+   true
+  ],
+  [
+   "999",
+   "999",
+   false
+  ],
+  [
+   "�",
+   "�",
+   false
+  ],
+  [
+   "[broken](https://[bad)",
+   "[broken](https://[bad)",
+   true
+  ],
+  [
+   "@",
+   "@",
+   false
+  ],
+  [
+   "~~~\nunfinished",
+   "",
+   false
+  ],
+  [
+   "image markers",
+   "image markers",
+   true
+  ],
+  [
+   "@/path/screenshot.png",
+   "[image]",
+   false
+  ],
+  [
+   "![screen](https://example.com/screen.png)",
+   "[image]",
+   false
+  ],
+  [
+   "/tmp/screen.webp",
+   "[image]",
+   false
+  ],
+  [
+   "collapses repeated images and preserves the marker under truncation",
+   "collapses repeated images and preserves the marker under truncation",
+   true
+  ],
+  [
+   "the settings panel ",
+   "the settings panel",
+   true
+  ],
+  [
+   "does not allow prompt text to inject a reserved marker",
+   "does not allow prompt text to inject a reserved marker",
+   true
+  ],
+  [
+   "Fix the button",
+   "Fix the button",
+   true
+  ],
+  [
+   "multi-sentence prompts",
+   "multi-sentence prompts",
+   true
+  ],
+  [
+   "Create a new folder qa-sandbox in the project root and build a small Python CLI todo app there: a todo.py module with add/list/done/remove commands storing JSON, a README.md, and unit tests in test_todo.py. Run the tests with python3 -m unittest and fix any failures. Then use grep and read to review your own code, and finish with a short summary. Work step by step with separate tool calls; keep the todo list updated as you go.",
+   "Create a new folder qa-sandbox in the project root and build a small Python CLI todo app there: a todo.py module with add/list/done/remove commands storing JSON, a README.md, and unit tests in test_todo.py. Run the tests with python3 -m unittest and fix any failures. Then use grep and read to review your own code, and finish with a short summary. Work step by step with separate tool calls; keep the todo list updated as you go.",
+   true
+  ],
+  [
+   "Build a small Python CLI todo app",
+   "Build a small Python CLI todo app",
+   true
+  ],
+  [
+   "Refactor the billing invoice export to stream rows. Then run the tests. Finally, review your own changes and finish with a short summary.",
+   "Refactor the billing invoice export to stream rows. Then run the tests. Finally, review your own changes and finish with a short summary.",
+   true
+  ],
+  [
+   "Refactor the billing invoice export to stream rows",
+   "Refactor the billing invoice export to stream rows",
+   true
+  ],
+  [
+   "Add dark mode to the settings page. Also update the README and work step by step.",
+   "Add dark mode to the settings page. Also update the README and work step by step.",
+   true
+  ],
+  [
+   "Add dark mode to the settings page",
+   "Add dark mode to the settings page",
+   true
+  ],
+  [
+   "duplicate words at protected reference boundaries",
+   "duplicate words at protected reference boundaries",
+   true
+  ],
+  [
+   "Can you review this github issue https://github.com/ThilinaTLM/nerve/issues/477",
+   "Can you review this github issue https://github.com/ThilinaTLM/nerve/issues/477",
+   true
+  ],
+  [
+   "Review this github issue ThilinaTLM/nerve#477",
+   "Review this github issue ThilinaTLM/nerve#477",
+   true
+  ],
+  [
+   "Review changes in PR https://github.com/ThilinaTLM/nerve/pull/470",
+   "Review changes in PR https://github.com/ThilinaTLM/nerve/pull/470",
+   true
+  ],
+  [
+   "Review changes in PR ThilinaTLM/nerve#470",
+   "Review changes in PR ThilinaTLM/nerve#470",
+   true
+  ],
+  [
+   "Review changes in pr https://github.com/acme/api/pull/470",
+   "Review changes in pr https://github.com/acme/api/pull/470",
+   true
+  ],
+  [
+   "Review changes in PR acme/api#470",
+   "Review changes in PR acme/api#470",
+   true
+  ],
+  [
+   "Review this issue ISSUE https://github.com/acme/api/issues/477",
+   "Review this issue ISSUE https://github.com/acme/api/issues/477",
+   true
+  ],
+  [
+   "Review this issue acme/api#477",
+   "Review this issue acme/api#477",
+   true
+  ],
+  [
+   "Review review this issue",
+   "Review review this issue",
+   true
+  ],
+  [
+   "Review this issue",
+   "Review this issue",
+   true
+  ],
+  [
+   "Review https://github.com/issue/issue/issues/477",
+   "Review https://github.com/issue/issue/issues/477",
+   true
+  ],
+  [
+   "Review issue issue/issue#477",
+   "Review issue issue/issue#477",
+   true
+  ],
+  [
+   "Review PR https://github.com/PR/PR/pull/470",
+   "Review PR https://github.com/PR/PR/pull/470",
+   true
+  ],
+  [
+   "Review PR PR/PR#470",
+   "Review PR PR/PR#470",
+   true
+  ],
+  [
+   "Review src/issue/issue.ts",
+   "Review src/issue/issue.ts",
+   true
+  ],
+  [
+   "Review issue.ts",
+   "Review issue.ts",
+   true
+  ],
+  [
+   "./ai-title.js",
+   "./ai-title.js",
+   true
+  ],
+  [
+   "input strips fences and scaffolding, labels images and masks secrets",
+   "input strips fences and scaffolding, labels images and masks secrets",
+   true
+  ],
+  [
+   "Fix the button @/screen.png\n```log\nprivate stack\n```\n<attachments>hidden</attachments> api_key=abcdef sk-1234567890123456",
+   "Fix the button [image] api_key=[secret] [secret]",
+   true
+  ],
+  [
+   "[image]",
+   "[image]",
+   false
+  ],
+  [
+   "[secret]",
+   "[secret]",
+   false
+  ],
+  [
+   "input samples start and end under the character cap",
+   "input samples start and end under the character cap",
+   true
+  ],
+  [
+   "START ",
+   "START",
+   true
+  ],
+  [
+   "middle ",
+   "middle",
+   true
+  ],
+  [
+   " END",
+   "END",
+   false
+  ],
+  [
+   "START",
+   "START",
+   true
+  ],
+  [
+   "END",
+   "END",
+   false
+  ],
+  [
+   "greetings and image-only text have no task",
+   "greetings and image-only text have no task",
+   true
+  ],
+  [
+   "hello",
+   "hello",
+   false
+  ],
+  [
+   "hi",
+   "hi",
+   false
+  ],
+  [
+   "thanks",
+   "thanks",
+   false
+  ],
+  [
+   "修复登录页面的按钮",
+   "修复登录页面的按钮",
+   true
+  ],
+  [
+   "output validation rejects invalid content without truncating",
+   "output validation rejects invalid content without truncating",
+   true
+  ],
+  [
+   "NONE",
+   "NONE",
+   true
+  ],
+  [
+   "One\nTwo",
+   "One Two",
+   true
+  ],
+  [
+   "I cannot help with that",
+   "I cannot help with that",
+   true
+  ],
+  [
+   "Sorry, I can't",
+   "Sorry, I can't",
+   true
+  ],
+  [
+   "x",
+   "x",
+   false
+  ],
+  [
+   "Fix #999",
+   "Fix #999",
+   true
+  ],
+  [
+   "Review acme/other",
+   "Review acme/other",
+   true
+  ],
+  [
+   "Title: fix button",
+   "Title: fix button",
+   true
+  ],
+  [
+   "Fix\u0000button",
+   "Fix\u0000button",
+   true
+  ],
+  [
+   "Review acme/api#481 and fix button",
+   "Review acme/api#481 and fix button",
+   true
+  ],
+  [
+   "Review acme/api#481",
+   "Review acme/api#481",
+   true
+  ],
+  [
+   "a title in a writing system the prompt doesn't use is rejected",
+   "a title in a writing system the prompt doesn't use is rejected",
+   true
+  ],
+  [
+   "[image] What do you think about the current conversation list, the side panel?",
+   "[image] What do you think about the current conversation list, the side panel?",
+   true
+  ],
+  [
+   "Оценить текущий список бесед в боковой панели",
+   "Оценить текущий список бесед в боковой панели",
+   true
+  ],
+  [
+   "Evaluate the conversation list side panel",
+   "Evaluate the conversation list side panel",
+   true
+  ],
+  [
+   "ログイン画面のボタンを修正",
+   "ログイン画面のボタンを修正",
+   true
+  ],
+  [
+   "ログイン画面のボタンを直して",
+   "ログイン画面のボタンを直して",
+   true
+  ],
+  [
+   "Исправить README",
+   "Исправить README",
+   true
+  ],
+  [
+   "Исправь опечатку в README",
+   "Исправь опечатку в README",
+   true
+  ],
+  [
+   "common prefixed credentials and authorization schemes are masked",
+   "common prefixed credentials and authorization schemes are masked",
+   true
+  ],
+  [
+   "Fix auth with OPENAI_API_KEY=superprivate ACCESS_TOKEN=anotherprivate Authorization: Bearer privatebearer Authorization: Basic cHJpdmF0ZQ== postgres://user:databasepassword@db.local/app",
+   "Fix auth with OPENAI_API_KEY=[secret] ACCESS_TOKEN=[secret] Authorization=[secret] Authorization=[secret] postgres://[secret]@db.local/app",
+   true
+  ],
+  [
+   "Fix the login bug. Then review your own diff and finish with a short summary.",
+   "Fix the login bug. Then review your own diff and finish with a short summary.",
+   true
+  ],
+  [
+   "How do I configure the daemon port?",
+   "How do I configure the daemon port?",
+   true
+  ],
+  [
+   "The integration tests are failing",
+   "The integration tests are failing",
+   true
+  ],
+  [
+   "the docs are outdated",
+   "the docs are outdated",
+   true
+  ],
+  [
+   "Please can you help me to refactor `ConversationService` so it is smaller?",
+   "Please can you help me to refactor `ConversationService` so it is smaller?",
+   true
+  ],
+  [
+   "Compare src/a/index.ts, src/b/index.ts and src/c/index.ts with docs/x/y.md:12",
+   "Compare src/a/index.ts, src/b/index.ts and src/c/index.ts with docs/x/y.md:12",
+   true
+  ],
+  [
+   "Review https://github.com/a/b/pull/1 https://github.com/a/b/pull/2 https://github.com/a/b/pull/3 https://github.com/a/b/pull/4",
+   "Review https://github.com/a/b/pull/1 https://github.com/a/b/pull/2 https://github.com/a/b/pull/3 https://github.com/a/b/pull/4",
+   true
+  ],
+  [
+   "Implement a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 ",
+   "Implement a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧 a very long description of the behaviour 👩‍👩‍👧",
+   true
+  ],
+  [
+   "token=abc123 Bearer xyz.abc sk-abcdefghijklmnop https://u:p@host/x",
+   "token=[secret] [secret] [secret] https://[secret]@host/x",
+   true
+  ],
+  [
+   "```js\nconst password = 1\n```\nthanks",
+   "thanks",
+   false
+  ],
+  [
+   "-----BEGIN RSA PRIVATE KEY-----\nabc\nword word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   "[secret]",
+   false
+  ],
+  [
+   "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word  … rd word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+   true
+  ],
+  [
+   "@skill:review <command>x</command> look at it ![a](b.png) now",
+   "look at it [image] now",
+   true
+  ]
+ ],
+ "answers": [
+  [
+   "Fix the settings focus",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   "Fix the settings focus"
+  ],
+  [
+   "\"Fix the settings focus\"",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   "Fix the settings focus"
+  ],
+  [
+   "NONE",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   null
+  ],
+  [
+   "Sure, here it is",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   null
+  ],
+  [
+   "Title: Fix",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   null
+  ],
+  [
+   "Fix #999",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   null
+  ],
+  [
+   "Fix PR 12 and acme/api#3",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   "Fix PR 12 and acme/api#3"
+  ],
+  [
+   "修复设置",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   null
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   null
+  ],
+  [
+   "two\nlines",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   null
+  ],
+  [
+   "",
+   "Fix PR 12 in acme/api#3 and issue 4",
+   null
+  ]
+ ]
+}

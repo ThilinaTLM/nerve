@@ -191,7 +191,7 @@ impl Engine {
     pub async fn pause(&self, id: &str) -> Result<()> {
         let id = id.to_owned();
         self.unit(move |unit| {
-            unit.cancel_warming(&id);
+            unit.engine.cancel_warming(&id);
             unit.set_paused(&id, true)
         })
         .await

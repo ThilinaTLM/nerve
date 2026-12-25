@@ -28,6 +28,9 @@ pub struct Options {
     pub inline_files: bool,
 }
 
+use crate::conversations::TitleState;
+use crate::warming::Warmer;
+
 #[derive(Clone)]
 pub struct Ports {
     pub configuration: Arc<dyn Configuration>,
@@ -48,6 +51,8 @@ struct Inner {
     options: Options,
     ports: OnceLock<Ports>,
     live: Mutex<Live>,
+    titles: Mutex<TitleState>,
+    warmer: Warmer,
     /// The output lock: the execution epoch per conversation. Held while sending.
     outbox: Mutex<HashMap<String, u64>>,
     /// Set when recovery is done; nothing is launched before.
@@ -69,6 +74,8 @@ impl Engine {
                 options,
                 ports: OnceLock::new(),
                 live: Mutex::default(),
+                titles: Mutex::default(),
+                warmer: Warmer::default(),
                 outbox: Mutex::default(),
                 enabled: AtomicBool::new(false),
                 closed: AtomicBool::new(false),
@@ -116,6 +123,17 @@ impl Engine {
             .live
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn titles(&self) -> MutexGuard<'_, TitleState> {
+        self.inner
+            .titles
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn warmer(&self) -> &Warmer {
+        &self.inner.warmer
     }
 
     pub(crate) fn enabled(&self) -> bool {
@@ -215,6 +233,7 @@ impl Engine {
             return Ok(());
         }
         self.set_enabled(false);
+        self.close_warming();
         let done = {
             let live = self.live();
             for slot in live.slots.values() {
