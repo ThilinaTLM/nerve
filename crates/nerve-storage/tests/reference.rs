@@ -110,6 +110,102 @@ async fn rust_reads_a_home_the_reference_created() {
     open_database(&home).close();
 }
 
+/// A start, a row and a secret of the new storage code, after what is there was read.
+async fn use_from_rust(home: &Path, mark: &str, token: &str, probe: &mut Vec<String>) {
+    assert_eq!(start(home).await.unwrap(), token, "{mark}");
+    let secrets = SecretStore::new(home);
+    let secret = secrets.get("fixture").await.unwrap();
+    assert_eq!(secret.as_ref(), probe.last(), "{mark}");
+    let db = open_database(home);
+    let value = mark.to_owned();
+    let rows = db
+        .call(move |session| {
+            let conn = session.conn();
+            conn.execute_batch("CREATE TABLE IF NOT EXISTS probe (value TEXT)")?;
+            let rows = conn
+                .prepare("SELECT value FROM probe ORDER BY rowid")?
+                .query_map([], |row| row.get(0))?
+                .collect::<Result<Vec<String>, _>>()?;
+            conn.execute("INSERT INTO probe VALUES (?1)", [value])?;
+            Ok::<_, nerve_storage::db::DbError>(rows)
+        })
+        .await
+        .unwrap();
+    db.close();
+    assert_eq!(&rows, probe, "{mark}");
+    secrets.set("fixture", mark).await.unwrap();
+    probe.push(mark.to_owned());
+}
+
+fn use_from_reference(home: &Path, mark: &str, token: &str, probe: &mut Vec<String>) {
+    probe.push(mark.to_owned());
+    assert_eq!(
+        reference("write", home, mark),
+        json!({"token": token, "pending": [], "secret": mark, "probe": probe, "report": false}),
+        "{mark}"
+    );
+}
+
+/// Three turns of each, on one home.
+async fn take_turns(home: &Path, token: &str, rust_first: bool, probe: &mut Vec<String>) {
+    let manifest = std::fs::read(home.join("manifest.json")).unwrap();
+    for turn in 0..6 {
+        let mark = format!("turn {turn}");
+        if (turn % 2 == 0) == rust_first {
+            use_from_rust(home, &mark, token, probe).await;
+        } else {
+            use_from_reference(home, &mark, token, probe);
+        }
+        assert_eq!(
+            std::fs::read(home.join("manifest.json")).unwrap(),
+            manifest,
+            "{mark}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs NERVE_REFERENCE"]
+async fn a_new_home_goes_back_and_forth() {
+    let root = tempfile::tempdir().unwrap();
+
+    let home = root.path().join("by-rust");
+    let token = start(&home).await.unwrap();
+    let mut probe = Vec::new();
+    use_from_rust(&home, "first", &token, &mut probe).await;
+    take_turns(&home, &token, false, &mut probe).await;
+
+    let home = root.path().join("by-reference");
+    let created = reference("initialize", &home, "first");
+    let token = created["token"].as_str().unwrap();
+    let mut probe = Vec::new();
+    use_from_reference(&home, "second", token, &mut probe);
+    take_turns(&home, token, true, &mut probe).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "needs NERVE_REFERENCE"]
+async fn an_upgraded_home_goes_back_and_forth() {
+    for by_rust in [true, false] {
+        let fixture = Fixture::new();
+        let token = std::fs::read_to_string(fixture.home.join("secrets/daemon-token")).unwrap();
+        let token = token.trim();
+        let mut probe = Vec::new();
+        // The fixture has no credential store; a home of a release always has one.
+        SecretStore::new(&fixture.home).initialize().await.unwrap();
+        if by_rust {
+            start(&fixture.home).await.unwrap();
+            take_turns(&fixture.home, token, false, &mut probe).await;
+        } else {
+            let released = reference("migrate", &fixture.home, "");
+            assert!(released["error"].is_null(), "{released}");
+            take_turns(&fixture.home, token, true, &mut probe).await;
+        }
+        fixture.remove();
+    }
+}
+
 /// Run by the test below in a process of its own, which is killed.
 #[tokio::test]
 #[ignore = "a helper process"]

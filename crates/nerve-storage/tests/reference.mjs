@@ -103,8 +103,10 @@ switch (command) {
     print({ token: storage.localToken });
     break;
   }
-  // Reads what another server left in a home.
-  case "read": {
+  // Reads what another server left in a home, as a start does. "write" then
+  // leaves a secret and a database row of its own.
+  case "read":
+  case "write": {
     const { ensureLocalToken } = await server(
       "storage-bootstrap/local-token.js",
     );
@@ -121,6 +123,11 @@ switch (command) {
     );
     openCoreStorage(join(home, "data/nerve.sqlite")).close();
     const db = new DatabaseSync(join(home, "data/nerve.sqlite"));
+    if (command === "write") {
+      await secrets.set("fixture", argument);
+      db.exec("CREATE TABLE IF NOT EXISTS probe (value TEXT)");
+      db.prepare("INSERT INTO probe VALUES (?)").run(argument);
+    }
     const probe = db
       .prepare("SELECT name FROM sqlite_schema WHERE name = 'probe'")
       .get()
