@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
+use nerve_config::fence::Counter;
 use nerve_core::Engine;
 use nerve_core::ports::{CoreEffects, ProjectCleanup};
 use nerve_pi::effects::{AccountEffects, CredentialOwner};
@@ -29,6 +30,8 @@ pub struct Effects {
     credential_epoch: AtomicU64,
     later: OnceLock<mpsc::UnboundedSender<Later>>,
     hub: OnceLock<Arc<Hub>>,
+    /// Request captures are current only while it has not moved.
+    pub resources: Counter,
     /// With the runtime to report on: a failed read is noticed on the database
     /// thread.
     unreadable: OnceLock<(Arc<UnreadableConversations>, Handle)>,
@@ -74,6 +77,7 @@ impl Effects {
     fn credentials_changed(&self) -> PortFuture<'_, ()> {
         Box::pin(async {
             self.credential_epoch.fetch_add(1, Ordering::AcqRel);
+            self.resources.bump();
             self.later(Later::RetryBlockedWork);
         })
     }

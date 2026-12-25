@@ -7,8 +7,6 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nerve_config::ConfigError;
-use nerve_config::agent::resources::{ResourceSource, ResourceValues};
-use nerve_config::fence::Fence;
 use nerve_config::ports::{
     BuiltinTools, BuiltinToolsInput, ConversationFacts, ConversationRef, PortError, PortResult,
     ProjectLookup, ProjectRef, ToolFacts, ToolSpec,
@@ -42,6 +40,10 @@ impl Facts {
 
     fn memory(&self) -> MutexGuard<'_, Memory> {
         self.memory.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn working_directory_of(&self, id: &str) -> Option<String> {
+        self.memory().directories.get(id).cloned()
     }
 
     pub async fn refresh(&self) -> PortResult<()> {
@@ -128,21 +130,6 @@ impl ConversationFacts for Facts {
             })
             .await
             .map_err(failed)
-    }
-}
-
-/// Skills and servers are unknown until area 04's configuration is wired; permission
-/// decisions read only the selected rule set.
-pub struct NoResources;
-
-#[async_trait]
-impl ResourceSource for NoResources {
-    async fn prepare(&self, _project_id: &str) -> Result<(), ConfigError> {
-        Ok(())
-    }
-
-    fn capture(&self, _project_id: Option<&str>) -> (ResourceValues, Fence) {
-        (ResourceValues::default(), Fence::new())
     }
 }
 

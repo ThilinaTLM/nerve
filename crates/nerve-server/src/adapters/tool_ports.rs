@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use nerve_config::agent::documents::Files;
+use nerve_config::agent::resources::ResourceSource;
 use nerve_config::agent::service::AgentService;
 use nerve_config::paths::ConfigPaths;
 use nerve_config::permissions::{PermissionDependencies, PermissionSource};
@@ -19,13 +20,18 @@ use nerve_tools::compat_js::{CompatBundle, HtmlHost, PolicyHost};
 use nerve_tools::exec::FileQueue;
 use nerve_tools::host::{EngineHost, HostServices};
 
-use super::facts::{CatalogTools, Facts, NoResources};
+use super::facts::{CatalogTools, Facts};
 use super::permissions::SourcePermissions;
 use super::policy::{NoScripts, ToolsPolicy};
 use super::tools::{Commands, ConversationSettings, NoForeignTools};
 use crate::assets::Assets;
 
 pub struct ToolPorts {
+    /// What the agent configuration shares with permissions and tools.
+    pub agents: AgentService,
+    pub files: Files,
+    pub facts: Arc<Facts>,
+    pub source: PermissionSource,
     pub permissions: Arc<dyn Permissions>,
     pub host: Arc<dyn ToolHost>,
     pub processes: Arc<dyn Processes>,
@@ -37,6 +43,7 @@ pub async fn tool_ports(
     db: Db,
     catalog: Arc<Catalog>,
     policy_thread: PolicyHost,
+    resources: Arc<dyn ResourceSource>,
 ) -> anyhow::Result<ToolPorts> {
     let directory = assets.sandbox();
     let bundle = CompatBundle::load(&directory)
@@ -52,9 +59,9 @@ pub async fn tool_ports(
         migrations: ProjectMigration::new(home, Some(trust.clone())),
         trust,
     };
-    let agents = AgentService::new(files.clone(), Arc::new(NoResources), facts.clone());
+    let agents = AgentService::new(files.clone(), resources, facts.clone());
     let source = PermissionSource::new(PermissionDependencies {
-        files,
+        files: files.clone(),
         agents: agents.clone(),
         conversations: facts.clone(),
         engine: Arc::new(ToolsPolicy {
@@ -75,13 +82,17 @@ pub async fn tool_ports(
         guard: UrlGuard::default(),
         network: NetworkSettings::process(),
         settings: Arc::new(ConversationSettings {
-            agents,
+            agents: agents.clone(),
             facts: facts.clone(),
         }),
         shell: Arc::new(commands.clone()),
         foreign: Arc::new(NoForeignTools),
     });
     Ok(ToolPorts {
+        agents,
+        files,
+        source: source.clone(),
+        facts: facts.clone(),
         permissions: Arc::new(SourcePermissions { source, facts }),
         host: Arc::new(host),
         processes: Arc::new(commands),

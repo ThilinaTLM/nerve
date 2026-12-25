@@ -50,15 +50,22 @@ impl ProviderKeys for Secrets {
 #[derive(Clone)]
 pub struct Catalogue {
     pub models: Arc<nerve_pi::models::Models>,
+    catalog: Arc<nerve_pi::catalog::Catalog>,
     loaded: Arc<OnceCell<()>>,
 }
 
 impl Catalogue {
-    pub fn new(models: nerve_pi::models::Models) -> Self {
+    pub fn new(models: nerve_pi::models::Models, catalog: Arc<nerve_pi::catalog::Catalog>) -> Self {
         Catalogue {
+            catalog,
             models: Arc::new(models),
             loaded: Arc::default(),
         }
+    }
+
+    /// The models a user can pick, without the custom entries' secrets. Memory only.
+    pub fn listed(&self) -> Vec<nerve_pi::catalog::ListedModel> {
+        self.catalog.snapshot().list(&[])
     }
 
     pub async fn ready(&self) -> Result<(), String> {

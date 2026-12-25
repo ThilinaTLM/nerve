@@ -23,8 +23,9 @@ use tokio_util::task::TaskTracker;
 
 use crate::access::service::AccessService;
 use crate::adapters::accounts::{self, AccountsContext, ProviderSettings};
-use crate::adapters::configuration::SkeletonConfiguration;
+use crate::adapters::agent::agent_configuration;
 use crate::adapters::models::{Catalogue, PiModels, Secrets};
+use crate::adapters::resources::AgentResources;
 use crate::adapters::stubs::Stubs;
 use crate::adapters::tool_ports::tool_ports;
 use crate::assets::Assets;
@@ -99,7 +100,7 @@ impl Services {
             secrets.clone(),
             secrets.clone(),
         );
-        let catalogue = Catalogue::new(models);
+        let catalogue = Catalogue::new(models, model_catalog.clone());
         let home_settings = HomeSettings::new(HomePaths::new(home));
         home_settings
             .load(false)
@@ -122,14 +123,27 @@ impl Services {
             account_db.clone(),
             catalog.clone(),
             libraries.clone(),
+            Arc::new(AgentResources(catalogue.clone())),
         )
         .await?;
+        // Settings are resolved against the model list, also where nothing prepares it first.
+        if let Err(error) = catalogue.ready().await {
+            tracing::warn!(%error, "the model catalog cannot be loaded");
+        }
+        let configuration = Arc::new(
+            agent_configuration(
+                home,
+                &environment.assets.skills(),
+                &tools,
+                catalog.clone(),
+                effects.resources.clone(),
+            )
+            .await?,
+        );
         engine.bind(Ports {
-            configuration: Arc::new(SkeletonConfiguration {
-                catalog: catalog.clone(),
-            }),
+            configuration: configuration.clone(),
             permissions: tools.permissions,
-            delegation: stubs.clone(),
+            delegation: configuration,
             models: Arc::new(PiModels::new(catalogue.clone(), providers.clone())),
             catalog: Arc::new(EngineCatalog::new(catalog, libraries.clone())),
             host: tools.host,
