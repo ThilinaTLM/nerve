@@ -13,6 +13,7 @@
 //! (re)connect (`ConnectionState::status`); the git summaries and the launches
 //! are the hub's shared models (`hub.git`, `hub.launches`).
 
+mod maintenance;
 mod usage;
 
 use std::path::{Path, PathBuf};
@@ -44,6 +45,7 @@ use crate::git::GitRepo;
 use crate::hub::{Hub, HubEvent};
 use crate::model::assign;
 use crate::project_index::ConversationsChanged;
+use crate::settings::storage::maintenance::Maintenance;
 use crate::projects::tilde_path;
 use crate::tabs::TabKey;
 
@@ -61,6 +63,7 @@ enum Pop {
     Usage,
     Layout,
     Daemon,
+    Maintenance,
 }
 
 pub struct StatusBar {
@@ -69,6 +72,8 @@ pub struct StatusBar {
     /// The newest snapshot per provider.
     usage: Vec<Usage>,
     usage_task: Option<Task<()>>,
+    /// The server's cleanup, running or last run.
+    maintenance: Maintenance,
     latest_release: Option<String>,
     open: Option<Pop>,
     tasks: Vec<Task<()>>,
@@ -121,6 +126,7 @@ impl StatusBar {
             workspace,
             usage: Vec::new(),
             usage_task: None,
+            maintenance: Maintenance::default(),
             latest_release: None,
             open: None,
             tasks: Vec::new(),
@@ -137,6 +143,7 @@ impl StatusBar {
     fn load_workbench(&mut self, cx: &mut Context<Self>) {
         self.load_usage(cx);
         self.load_release(cx);
+        self.load_maintenance(cx);
     }
 
     /// One request at a time: a slow provider API must not pile up polls.
@@ -181,6 +188,9 @@ impl StatusBar {
     }
 
     fn notice(&mut self, event_type: &str, data: &serde_json::Value, cx: &mut Context<Self>) {
+        if event_type == "maintenance.updated" {
+            return self.maintenance_notice(data, cx);
+        }
         if event_type != "usage.subscription.updated" {
             return;
         }
@@ -942,6 +952,7 @@ impl Render for StatusBar {
             .flex_none()
             .gap_0p5()
             .when(!phone, |el| el.children(self.file_readout(cx)))
+            .children(self.maintenance_popover(cx))
             .children(self.usage_popover(phone, cx))
             .when(!phone, |el| el.child(self.layout_popover(window, cx)))
             .child(self.daemon_popover(phone, cx))
@@ -969,6 +980,13 @@ impl Render for StatusBar {
 }
 
 // ---------- pieces ----------
+
+/// A clickable status bar item.
+fn chip_button(id: &'static str, label: impl Into<SharedString>) -> ButtonLike {
+    ButtonLike::new(id, label)
+        .size(ControlSize::Compact)
+        .muted()
+}
 
 /// A status bar item: one shape for text and controls (the web's `STATUS_BAR_CHIP`).
 fn chip(id: &'static str) -> gpui::Stateful<gpui::Div> {

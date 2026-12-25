@@ -3,5 +3,5 @@
 mod cleanup;
 mod dialog;
 mod format;
-mod maintenance;
+pub(crate) mod maintenance;
 pub mod page;
