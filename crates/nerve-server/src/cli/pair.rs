@@ -83,7 +83,7 @@ pub(super) async fn create_code(
         .post(format!("{}/api/access/pairing-codes", server.url))
         .bearer_auth(&server.token)
         .header("content-type", "application/json")
-        .body(serde_json::to_vec(request)?)
+        .body(nerve_compat::json::stringify(request)?.into_bytes())
         .send()
         .await?;
     let status = response.status();

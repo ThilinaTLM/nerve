@@ -39,7 +39,7 @@ pub async fn run(args: &[String]) -> anyhow::Result<()> {
     let home = argument(args, "--home").context(USAGE)?;
     let home = std::path::absolute(home)?;
     let report = tokio::task::spawn_blocking(move || validate(&home)).await??;
-    println!("{}", serde_json::to_string_pretty(&report)?);
+    println!("{}", nerve_compat::json::stringify_pretty(&report)?);
     let failed = report.failed_events + report.failed_calls;
     if failed > 0 {
         bail!("{failed} stored rows do not match the contracts");

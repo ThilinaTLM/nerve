@@ -33,7 +33,10 @@ pub async fn read(path: &Path) -> (Document, Vec<String>) {
     if unknown || raw.get("mcpServers").is_some_and(|v| !v.is_object()) {
         return (Document::default(), parsed.problems);
     }
-    let schema = raw.get("$schema").and_then(Value::as_str).map(str::to_owned);
+    let schema = raw
+        .get("$schema")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     let servers = match raw.remove("mcpServers") {
         Some(Value::Object(servers)) => servers,
         _ => Map::new(),
@@ -81,7 +84,7 @@ pub async fn write(path: &Path, document: &Document) -> std::io::Result<()> {
         body.insert("$schema".into(), schema.clone().into());
     }
     body.insert("mcpServers".into(), document.servers.clone().into());
-    let text = format!("{}\n", serde_json::to_string_pretty(&body)?);
+    let text = format!("{}\n", nerve_compat::json::stringify_pretty(&body)?);
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     tokio::fs::create_dir_all(parent).await?;
     let temporary = path.with_extension(format!("json.{}.tmp", std::process::id()));

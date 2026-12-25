@@ -160,7 +160,10 @@ fn render_type(schema: &Value, depth: usize) -> String {
         return "unknown".to_string();
     };
     if let Some(values) = schema["enum"].as_array() {
-        let values: Vec<String> = values.iter().map(Value::to_string).collect();
+        let values: Vec<String> = values
+            .iter()
+            .map(nerve_compat::json::stringify_value)
+            .collect();
         return if values.len() > MAX_ENUM {
             format!("{} | …", values[..MAX_ENUM].join(" | "))
         } else if values.is_empty() {
@@ -170,7 +173,7 @@ fn render_type(schema: &Value, depth: usize) -> String {
         };
     }
     if let Some(value) = object.get("const") {
-        return value.to_string();
+        return nerve_compat::json::stringify_value(value);
     }
     for keyword in ["anyOf", "oneOf"] {
         if let Some(options) = schema[keyword].as_array().filter(|o| !o.is_empty()) {

@@ -153,9 +153,7 @@ impl ProjectListings {
                 let age = cached.at.elapsed();
                 // A directory changed right before it was read may change again
                 // within the same mtime tick.
-                if cached.stamp == stamp
-                    && age < MAX_AGE
-                    && (cached.settled || age < PAGING_WINDOW)
+                if cached.stamp == stamp && age < MAX_AGE && (cached.settled || age < PAGING_WINDOW)
                 {
                     let entries = Arc::clone(&cached.entries);
                     cache.push_back(cached);
@@ -212,7 +210,9 @@ impl ProjectListings {
             let info = std::fs::metadata(&resolved).map_err(fs_failed("stat", &resolved))?;
             if !info.is_dir() {
                 let shown = if relative.is_empty() { "." } else { &relative };
-                return Err(ServiceError::internal(format!("{shown} is not a directory.")));
+                return Err(ServiceError::internal(format!(
+                    "{shown} is not a directory."
+                )));
             }
             let entries = listings.entries(&root, &resolved, &relative, &info)?;
             let mut start = 0;
@@ -224,9 +224,9 @@ impl ProjectListings {
                     .ok_or_else(invalid_cursor)?
                     + 1;
             }
-            let limit = query
-                .limit
-                .map_or(DEFAULT_LIMIT, |limit| usize::try_from(limit).unwrap_or(usize::MAX));
+            let limit = query.limit.map_or(DEFAULT_LIMIT, |limit| {
+                usize::try_from(limit).unwrap_or(usize::MAX)
+            });
             let end = entries.len().min(start.saturating_add(limit));
             let page = &entries[start..end];
             let next = page
@@ -237,8 +237,8 @@ impl ProjectListings {
                         path: relative.clone(),
                         key: sort_key(last),
                     };
-                    serde_json::to_vec(&cursor)
-                        .map(|json| nerve_compat::base64::encode_url(&json))
+                    nerve_compat::json::stringify(&cursor)
+                        .map(|json| nerve_compat::base64::encode_url(json.as_bytes()))
                 })
                 .transpose()
                 .map_err(|error| ServiceError::internal(error.to_string()))?;

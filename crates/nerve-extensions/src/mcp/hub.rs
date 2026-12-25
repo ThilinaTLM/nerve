@@ -172,7 +172,7 @@ fn index_key(entry: &CatalogEntry, resolved: &Resolved, project_directory: &Path
         entry.digest,
         directory,
     ]);
-    sha256_hex(&key.to_string())
+    sha256_hex(&nerve_compat::json::stringify(&key).unwrap_or_default())
 }
 
 /// Calls share a connection when the resolved entry is the same; a stdio server also per
@@ -268,9 +268,10 @@ fn server_of(peer: &Peer<RoleClient>) -> (Option<Value>, Option<String>) {
     let Some(info) = peer.peer_info() else {
         return (None, None);
     };
-    let server = info.server_info.as_ref().map(|server| {
-        json!({ "name": server.name, "version": server.version })
-    });
+    let server = info
+        .server_info
+        .as_ref()
+        .map(|server| json!({ "name": server.name, "version": server.version }));
     let instructions = info.instructions.clone().filter(|text| !text.is_empty());
     (server, instructions)
 }
@@ -325,7 +326,11 @@ impl Hub {
         for (entry, duplicate) in rows {
             let mut out = Map::new();
             out.insert("name".into(), entry.server.name.clone().into());
-            if let Some(text) = entry.server.config.get("description").and_then(Value::as_str)
+            if let Some(text) = entry
+                .server
+                .config
+                .get("description")
+                .and_then(Value::as_str)
                 && !text.is_empty()
             {
                 out.insert("description".into(), text.into());
@@ -505,7 +510,10 @@ impl Hub {
             }
             connection.superseded.store(true, Ordering::SeqCst);
             self.drop_connection(&connection);
-            self.failures.lock().expect("failures").remove(&connection.key);
+            self.failures
+                .lock()
+                .expect("failures")
+                .remove(&connection.key);
             if current.is_none_or(|c| c.digest != connection.entry.digest) {
                 self.index.delete(&connection.index_key).await;
             }
@@ -617,9 +625,7 @@ impl Hub {
                 return Ok(());
             }
             target.generation = generation;
-            let current = self
-                .current(&target.entry, &target.project_directory)
-                .await;
+            let current = self.current(&target.entry, &target.project_directory).await;
             if current
                 .as_ref()
                 .is_some_and(|c| approved_as(c, &target.entry))
@@ -769,12 +775,7 @@ impl Hub {
             connection::open(&resolved, handler, stderr.clone()),
         )
         .await
-        .unwrap_or_else(|_| {
-            Err(format!(
-                "no answer within {} s",
-                CONNECT_TIMEOUT.as_secs()
-            ))
-        });
+        .unwrap_or_else(|_| Err(format!("no answer within {} s", CONNECT_TIMEOUT.as_secs())));
         let result = match opened {
             Ok(live) => {
                 if self.closed.load(Ordering::SeqCst)
@@ -811,7 +812,10 @@ impl Hub {
         };
         match &result {
             Ok(()) => {
-                self.failures.lock().expect("failures").remove(&connection.key);
+                self.failures
+                    .lock()
+                    .expect("failures")
+                    .remove(&connection.key);
                 let (hub, connection) = (self.clone(), connection.clone());
                 tokio::spawn(async move { hub.refresh_index(&connection).await });
             }
@@ -967,7 +971,9 @@ impl McpAgent for Agent {
         let target = hub.target(server, &self.run).await?;
         let ready = {
             let connections = hub.connections.lock().expect("connections");
-            connections.get(&target.key).is_some_and(|c| c.ready().is_some())
+            connections
+                .get(&target.key)
+                .is_some_and(|c| c.ready().is_some())
         };
         if !ready && let Some(tools) = hub.index.get(&target.index_key).await {
             return Ok(tools);

@@ -25,6 +25,7 @@ fn encoded_len<T: Serialize>(value: &T) -> usize {
     }
     let mut count = Count(0);
     // Serializing into a counter cannot fail for protocol data.
+    // json-writers: allow, only the byte count is kept
     let _ = serde_json::to_writer(&mut count, value);
     count.0
 }

@@ -3,6 +3,7 @@
 
 mod crate_graph;
 mod extension_naming;
+mod json_writers;
 mod lockstep_versions;
 mod source_naming;
 mod test_modules;
@@ -25,7 +26,8 @@ pub fn run_policies() -> Result<(), String> {
             .into_iter()
             .chain(source_naming::violation(file))
             .chain(extension_naming::violations(file, &text))
-            .chain(lockstep_versions::violation(file, &text));
+            .chain(lockstep_versions::violation(file, &text))
+            .chain(json_writers::violations(file, &text));
         violations.extend(found.map(|message| format!("{file}: {message}")));
     }
     if violations.is_empty() {

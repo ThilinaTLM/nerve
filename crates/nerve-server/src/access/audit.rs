@@ -55,7 +55,7 @@ impl AuditLog {
         if size >= MAX_BYTES {
             tokio::fs::rename(&self.path, rotated(&self.path)).await?;
         }
-        let mut line = serde_json::to_string(event)?;
+        let mut line = nerve_compat::json::stringify(event)?;
         line.push('\n');
         let mut options = tokio::fs::OpenOptions::new();
         options.append(true).create(true);

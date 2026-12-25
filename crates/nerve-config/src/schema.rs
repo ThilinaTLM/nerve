@@ -66,7 +66,7 @@ pub fn normalize<T: Contract + DeserializeOwned>(value: &Value) -> Result<Value,
 fn issues_of(issues: nerve_contracts::Issues) -> Issues {
     let part = |value: &Value| match value {
         Value::String(text) => text.clone(),
-        other => other.to_string(),
+        other => nerve_compat::json::stringify_value(other),
     };
     let issue = |issue: &nerve_contracts::Issue| Issue {
         code: issue.code().to_owned(),

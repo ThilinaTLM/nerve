@@ -205,7 +205,7 @@ async fn save_tunnel_setting(server: &LocalServer) -> anyhow::Result<()> {
         .post(format!("{}/api/protocol/v1", server.url))
         .bearer_auth(&server.token)
         .header("content-type", "application/vnd.nerve.protocol.v1+json")
-        .body(serde_json::to_vec(&request)?)
+        .body(nerve_compat::json::stringify(&request)?.into_bytes())
         .send()
         .await?;
     let status = reply.status();

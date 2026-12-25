@@ -68,7 +68,7 @@ fn write(home: &Path, number: usize) -> std::io::Result<PathBuf> {
             })
         }),
     });
-    let bytes = serde_json::to_vec_pretty(&report)?;
+    let bytes = nerve_compat::json::stringify_pretty(&report).map(String::into_bytes)?;
     // By rename, so the supervisor never reads half a report.
     let options = nerve_storage::files::WriteOptions::private();
     nerve_storage::files::atomic_write_blocking(&path, &bytes, options, Some(0o700))?;

@@ -172,7 +172,7 @@ impl ToolDefinition {
             if let Some(required) = schema["required"].as_array_mut() {
                 required.push("timeout".into());
             }
-            built.parameters = RawValue::from_string(serde_json::to_string(&schema)?)?;
+            built.parameters = RawValue::from_string(nerve_compat::json::stringify(&schema)?)?;
         }
         Ok(built)
     }

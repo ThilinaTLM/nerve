@@ -46,7 +46,7 @@ pub async fn load_or_create(path: &Path) -> std::io::Result<VapidKeys> {
         public_key: URL_SAFE_NO_PAD.encode(point),
         private_key: URL_SAFE_NO_PAD.encode(pair.to_bytes()),
     };
-    let mut bytes = serde_json::to_vec_pretty(&stored)?;
+    let mut bytes = nerve_compat::json::stringify_pretty(&stored).map(String::into_bytes)?;
     bytes.push(b'\n');
     let options = WriteOptions {
         mode: Some(0o600),

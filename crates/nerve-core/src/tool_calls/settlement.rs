@@ -568,7 +568,7 @@ impl Engine {
         let command = match call.arguments.get("command") {
             Some(Value::String(command)) => command.clone(),
             Some(Value::Null) | None => String::new(),
-            Some(other) => other.to_string(),
+            Some(other) => nerve_compat::json::stringify_value(other),
         };
         let cwd = details
             .get("cwd")

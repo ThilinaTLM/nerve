@@ -304,7 +304,6 @@ The catalog also lists the operations of the conversations channel (`conversatio
 - **The client state machine** is `nerve-protocol/src/client.rs`; `nerve-client` drives it. Incoming frames are read leniently, as before.
 - **TypeScript is generated from the shapes**, not with `ts-rs`: `cargo xtask gen-ts [--check]` runs the `gen_ts` example of `nerve-contracts`, which writes `js/generated/extension-contracts.ts` (manifest, settings and account types).
 - **The JSON Schemas of `configure-nerve` are checked-in files** (`assets/skills/configure-nerve/reference/schemas/`), generated once from the reference, so they are byte-equal. The derive has no `describe` attribute. Whoever changes a configuration document changes its schema file too.
-- **`LatestSnapshot`** (`nerve-protocol/src/delivery.rs`) is the sans-I/O form of `LatestSnapshotDelivery`, for the tool argument previews of area 02.
 - **Helpers a consumer had already ported stay there**: worktree ids and completion intent (`nerve-workspace`, `nerve-app`), title splitting (`nerve-core`, `nerve-server`), slash commands (`nerve-app`), the pack catalog (`nerve-workspace`).
 - **The dispatcher reads params with `decode`.**
 - **The `extensions.ui.*` operations stay in the catalog** until the client stops calling `extensions.ui.contributions` (P1; areas 08 and 11).
@@ -321,7 +320,7 @@ Transport-neutral. Features: default = codec, envelope, client state (builds for
 | `server`   | session actor                                                                                                                       |
 | `dispatch` | `RpcDispatcher`: check order, error translator per channel, redaction, HTTP status table                                            |
 | `ports`    | `StreamSource`, `NoticeSink`, `OperationRegistry`, handler `Ctx` (with `CancellationToken`)                                         |
-| `delivery` | notice buffer, live buffer, budget, batching, `LatestSnapshotDelivery`                                                              |
+| `delivery` | notice buffer, live buffer, budget, batching                                                                                      |
 
 **Server session tasks** (as built).
 
@@ -458,3 +457,5 @@ Questions for the user: none. The [README](../README.md#questions-for-the-user) 
 - `POST /api/protocol/v1` has no test and no run: comparison scenarios 2 and 3 (statuses, 4 MiB body, session-only, conversation and unknown methods). A body that is not valid UTF-8 is read lossily, as the reference does.
 - The theme colour function regex is matched against the lowercased value; the reference uses the `i` flag.
 - `gen-ts --check` in CI, and the type test of `extension-api` against its output once area 08 moves the package to `js/`. The constants of `extension-sdk` are not generated.
+- The reference's contracts and protocol cases added as tests (`nerve-contracts/tests/checks.rs`, `nerve-protocol/src/tests/`, `server/tests/`): compiled, never run.
+- The `json-writers` policy and its test have not run (`cargo xtask check policies`).

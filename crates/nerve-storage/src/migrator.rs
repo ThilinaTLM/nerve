@@ -85,7 +85,8 @@ impl Migrator {
             ));
         };
         // A child that died already is reported by its exit.
-        let _ = stdin.write_all(format!("{request}\n").as_bytes()).await;
+        let line = format!("{}\n", nerve_compat::json::stringify_value(&request));
+        let _ = stdin.write_all(line.as_bytes()).await;
         let mut lines = BufReader::new(stdout).lines();
         let outcome = loop {
             let line = tokio::select! {

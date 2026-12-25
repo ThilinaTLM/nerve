@@ -278,7 +278,9 @@ impl PushService {
         let failed = SendError { status: None };
         let keys = self.keys().await.map_err(|_| failed)?;
         let client = push_client().ok_or(failed)?;
-        let payload = serde_json::to_vec(payload).map_err(|_| failed)?;
+        let payload = nerve_compat::json::stringify(payload)
+            .map(String::into_bytes)
+            .map_err(|_| failed)?;
         send::send(&client, subscription, keys, payload, urgency).await
     }
 }

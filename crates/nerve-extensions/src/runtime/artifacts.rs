@@ -39,7 +39,10 @@ pub(crate) fn assert_name(name: Option<&Value>) -> Result<String, SdkError> {
         Some(name) if is_artifact_name(name) => Ok(name.to_string()),
         _ => Err(invalid(format!(
             "Invalid artifact name {}: use 1-128 letters, digits, spaces, '.', '_' or '-' (no folders, no leading dot).",
-            name.map_or_else(|| "undefined".to_string(), Value::to_string)
+            name.map_or_else(
+                || "undefined".to_string(),
+                nerve_compat::json::stringify_value
+            )
         ))),
     }
 }

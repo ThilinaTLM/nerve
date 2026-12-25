@@ -151,7 +151,7 @@ fn replace_row(connection: &Connection, row: &TrustedResource) -> Result<()> {
     let grants = row
         .grants
         .as_ref()
-        .map(serde_json::to_string)
+        .map(nerve_compat::json::stringify)
         .transpose()
         .map_err(|error| ConfigError::msg(error.to_string()))?;
     connection.execute(

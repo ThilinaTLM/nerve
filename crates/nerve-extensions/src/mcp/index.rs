@@ -55,7 +55,7 @@ impl ToolIndex {
             .lock()
             .expect("index")
             .insert(key.to_owned(), tools.to_vec());
-        let text = serde_json::to_string(tools)?;
+        let text = nerve_compat::json::stringify(tools)?;
         tokio::fs::create_dir_all(&self.directory).await?;
         let file = self.file(key);
         let number = self.writes.fetch_add(1, Ordering::Relaxed);

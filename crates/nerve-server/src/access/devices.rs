@@ -168,7 +168,7 @@ impl DeviceStore {
                 version: 1,
                 devices: state.records.clone(),
             };
-            let mut text = serde_json::to_string_pretty(&file)?;
+            let mut text = nerve_compat::json::stringify_pretty(&file)?;
             text.push('\n');
             text
         };

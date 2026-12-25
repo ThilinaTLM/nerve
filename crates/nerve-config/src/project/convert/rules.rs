@@ -190,7 +190,7 @@ fn operations_for(tools: &[&str], decision: &Value) -> Vec<String> {
 fn text(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
-        other => other.to_string(),
+        other => nerve_compat::json::stringify_value(other),
     }
 }
 

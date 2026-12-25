@@ -106,7 +106,7 @@ fn command_line_value<'a>(argv: &'a [String], name: &str) -> Option<&'a str> {
 }
 
 fn quoted(raw: &str) -> String {
-    serde_json::to_string(raw).unwrap_or_default()
+    nerve_compat::json::stringify(raw).unwrap_or_default()
 }
 
 fn boolean_environment(env: &HashMap<String, String>, name: &str) -> Result<Option<bool>> {

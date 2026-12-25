@@ -75,7 +75,8 @@ pub fn write(home: &Path, crash: Crash) -> Option<PathBuf> {
         context: crash.context,
         runtime: Some(runtime()),
     };
-    let written = serde_json::to_vec_pretty(&report)
+    let written = nerve_compat::json::stringify_pretty(&report)
+        .map(String::into_bytes)
         .map_err(std::io::Error::from)
         .and_then(|mut bytes| {
             bytes.push(b'\n');
