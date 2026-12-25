@@ -257,3 +257,7 @@ pub(crate) fn recent_activity(events: &[Event], open: &[ToolCall], now: i64) -> 
     let skip = items.len().saturating_sub(ACTIVITY_ITEMS);
     items.split_off(skip)
 }
+
+#[cfg(test)]
+#[path = "tests/status.rs"]
+mod tests;

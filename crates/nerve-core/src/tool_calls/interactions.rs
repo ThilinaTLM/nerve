@@ -86,6 +86,10 @@ impl Engine {
     }
 
     /// Identical requests in flight share one resolution; another one waits for it.
+    pub async fn tool_call(&self, id: &str) -> Result<Option<ToolCall>> {
+        self.call(id).await
+    }
+
     pub async fn resolve_interaction(
         &self,
         input: InteractionResolveParams,

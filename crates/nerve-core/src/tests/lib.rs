@@ -4,6 +4,8 @@ mod admission;
 mod commands;
 #[path = "compaction.rs"]
 mod compaction;
+#[path = "delegation.rs"]
+mod delegation;
 #[path = "extras.rs"]
 mod extras;
 #[path = "fakes.rs"]

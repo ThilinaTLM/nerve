@@ -140,6 +140,10 @@ pub struct Knobs {
     /// Whether the catalog's projection left the result as it was.
     pub fast_path: bool,
     pub resolve_error: Option<String>,
+    /// The conversation whose model requests never get an answer.
+    pub mute: Option<String>,
+    /// The sub-agents configuration initialized, with what was applied.
+    pub initialized: Vec<(String, Option<String>, Option<Value>)>,
     /// The process references reattachment was tried for.
     pub reattached: Vec<String>,
 }
@@ -188,6 +192,8 @@ impl Default for Knobs {
             projection_error: None,
             fast_path: true,
             resolve_error: None,
+            mute: None,
+            initialized: Vec::new(),
             reattached: Vec::new(),
         }
     }
@@ -376,9 +382,16 @@ impl Configuration for Fakes {
     }
     async fn initialize_conversation(
         &self,
-        _id: &str,
-        _input: &CreateConversation,
+        id: &str,
+        input: &CreateConversation,
     ) -> PortResult<()> {
+        if input.parent_conversation_id.is_some() {
+            self.knobs().initialized.push((
+                id.into(),
+                input.parent_conversation_id.clone(),
+                input.application.clone(),
+            ));
+        }
         Ok(())
     }
     async fn copy_conversation_configuration(&self, _from: &str, _to: &str) -> PortResult<()> {
@@ -420,8 +433,18 @@ impl Delegation for Fakes {
         Ok(self.knobs().profiles.clone())
     }
     async fn resolve_profile(&self, _parent: &str, _profile: &str) -> PortResult<ResolvedProfile> {
-        if let Some(error) = self.knobs().resolve_error.clone() {
+        let (error, usable) = {
+            let knobs = self.knobs();
+            (knobs.resolve_error.clone(), knobs.profiles.clone())
+        };
+        if let Some(error) = error {
             return Err(PortError::new(error));
+        }
+        if !usable.is_empty() && !usable.iter().any(|name| name == _profile) {
+            return Err(PortError::new(format!(
+                "Unknown profile \"{_profile}\". Usable: {}",
+                usable.join(", ")
+            )));
         }
         Ok(ResolvedProfile {
             name: _profile.into(),
@@ -511,7 +534,11 @@ impl Models for Fakes {
         mut sink: StreamSink,
         _cancel: CancellationToken,
     ) -> PortResult<Completion> {
+        let muted = self.knobs().mute.is_some() && request.session_id == self.knobs().mute;
         self.requests.lock().unwrap().push(request);
+        if muted {
+            std::future::pending::<()>().await;
+        }
         // A request without a scripted answer stays open until one arrives.
         let message = loop {
             let arrived = self.arrived.notified();
