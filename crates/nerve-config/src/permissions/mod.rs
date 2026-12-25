@@ -2,7 +2,7 @@
 //! admission of its tool calls.
 
 mod editor;
-mod files;
+pub(crate) mod files;
 mod source;
 mod warnings;
 mod write;

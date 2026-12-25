@@ -8,7 +8,7 @@ use crate::ports::{
     BuiltinToolsInput, ComposedPolicy, ConversationRef, PortResult, ToolFacts, ToolSpec,
 };
 
-struct Engine;
+pub(crate) struct Engine;
 
 /// Denies when an overlay holds a rule, else allows.
 struct Policy(usize);
