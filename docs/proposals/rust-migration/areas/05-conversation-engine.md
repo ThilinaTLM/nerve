@@ -889,6 +889,18 @@ One entry per test case, as `line=rows`. Rows are the ids of section 3. `no(…)
 | `H/resources/skills/parser`                    | 6=no(area 04); 17=no(area 04); 28=no(area 04)                                                                                                                                                                                                                                                                                    |
 | `WS/domains/conversation-titles/title.service` | selected model, credentials, budgets=TTL22; synthetic settings test=TTL22; queue bounds and disable=TTL6; failure categories=TTL7; abort=TTL6; 5 s deadline=TTL6; missing credentials=TTL6,TTL7                                                                                                                                  |
 
+### Cases without a Rust counterpart
+
+| Reference case | Why |
+| --- | --- |
+| `CC/runtime/core-lifecycle`, rejected pending adoption | Adoption is an engine method, not a port, so it cannot be delayed or failed; a background result arriving after a cancellation is covered. |
+| `CC/runtime/model-turn`, exact prompt override bytes | Override resolution is the Configuration port's (area 04); core passes the preview through, which is tested. |
+| `CC/runtime/model-turn`, image dimension limits | `Models::prepare_images`, tested in `nerve-pi` (`src/tests/images.rs`). |
+| `WS/domains/conversation-titles/title.service`, log content | The two log calls name only category, provider, model, latency and usage. |
+| `CC/async-bash/async-bash.service`, negative and fractional log page limits | The limit is a `u64`. |
+| Image category and media filtering of assets | Done by the asset route in `nerve-server` (`http/routes/records.rs`). |
+| `WS/adapters/protocol/conversation-channel`, `tool-argument-delivery` | Every case is stream or transport behaviour (area 02); this area's handlers only forward stored events. |
+
 ### Comparison scenarios (scripted provider)
 
 1. Text turn; then tools in parallel finishing out of order. Compare events, rows, provider requests.
