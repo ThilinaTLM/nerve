@@ -6957,6 +6957,7 @@ version = "0.44.2"
 dependencies = [
  "anyhow",
  "env_logger",
+ "log",
  "nerve-app",
  "nerve-client",
  "nerve-ui",
@@ -7081,6 +7082,7 @@ name = "nerve-pi"
 version = "0.44.2"
 dependencies = [
  "aws-lc-rs",
+ "flate2",
  "image",
  "nerve-compat",
  "nerve-media",
@@ -7162,6 +7164,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "if-addrs",
+ "indexmap",
  "ipnet",
  "libc",
  "nerve-client",

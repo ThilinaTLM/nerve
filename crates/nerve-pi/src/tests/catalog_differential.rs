@@ -3,8 +3,7 @@
 
 use super::*;
 use crate::sidecar::{HostFuture, Sidecar, SidecarHost};
-use std::io::Write as _;
-use std::process::{Command, Stdio};
+use flate2::read::GzDecoder;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
@@ -16,71 +15,11 @@ impl SidecarHost for Host {
     }
 }
 
-/// Custom entries that take every branch of `toPiModel`.
-fn providers() -> Value {
-    let cost = json!({ "input": 1, "output": 2, "cacheRead": 0.1, "cacheWrite": 0.2,
-        "tiers": [{ "inputTokensAbove": 272000, "input": 2, "output": 3, "cacheRead": 0.2,
-            "cacheWrite": 0.4 }] });
-    let model = |provider: &str, id: &str, reasoning: bool| {
-        json!({ "provider": provider, "modelId": id, "name": id, "reasoning": reasoning,
-            "supportedThinkingLevels": ["off"], "input": ["text"], "cost": cost,
-            "contextWindow": 1000, "maxTokens": 100 })
-    };
-    let mut levels = model("local", "levels", true);
-    levels["supportedThinkingLevels"] = json!(["off", "low", "xhigh"]);
-    let mut mapped = model("local", "mapped", true);
-    mapped["supportedThinkingLevels"] = json!(["high", "max"]);
-    mapped["thinkingLevelMap"] = json!({ "high": "hard", "max": null, "low": "l" });
-    let mut advanced = model("local", "advanced", false);
-    advanced["samplingParams"] = json!({ "temperature": 0.4, "top_k": 20 });
-    advanced["headers"] = json!({ "x-b": { "value": "2" }, "x-a": { "value": "3" } });
-    advanced["compat"] = json!({ "supportsStore": false });
-    let inherited = |provider: &str, id: &str| {
-        json!({ "provider": provider, "modelId": id, "name": id, "reasoning": true,
-            "supportedThinkingLevels": ["off", "high"], "input": ["text", "image"],
-            "cost": cost, "contextWindow": 5, "maxTokens": 6 })
-    };
-    json!({
-        "providers": [{ "id": "local", "api": "openai-completions", "baseUrl": "http://local/v1",
-            "headers": { "x-provider": { "value": "1" } }, "compat": { "supportsStore": true } }],
-        "models": [
-            levels, mapped, advanced, model("local", "plain", false),
-            // Built-in providers: the template supplies the connection.
-            inherited("openai", "not-in-the-catalog"),
-            inherited("anthropic", "also-new"),
-            model("openrouter", "openai/gpt-5", false),
-            // Unusable: an unknown provider without a connection.
-            model("nowhere", "x", false),
-        ],
-    })
-}
-
-fn reference(custom: &[Value]) -> Option<Value> {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let worktree = format!("{root}/.nerve/worktrees/reference");
-    if !std::path::Path::new(&worktree)
-        .join("node_modules")
-        .exists()
-    {
-        return None;
-    }
-    let mut child = Command::new(format!("{root}/node_modules/.bin/tsx"))
-        .arg(format!(
-            "{}/src/tests/reference_catalog.ts",
-            env!("CARGO_MANIFEST_DIR")
-        ))
-        .arg(&worktree)
-        .env_remove("NERVE_DEV_SCRIPTED_PROVIDER")
-        .env_remove("NERVE_DESKTOP_DEV_SLOT")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("tsx runs");
-    let input = serde_json::to_vec(custom).unwrap();
-    child.stdin.take().unwrap().write_all(&input).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "the reference script failed");
-    Some(serde_json::from_slice(&output.stdout).unwrap())
+/// What `reference_catalog.ts` wrote: its custom `providers`, the model `list` and each
+/// resolved model with its clamped levels.
+fn reference() -> Value {
+    let bytes = include_bytes!("fixtures/reference_catalog.json.gz");
+    serde_json::from_reader(GzDecoder::new(&bytes[..])).unwrap()
 }
 
 fn listed(model: &ListedModel) -> Value {
@@ -98,11 +37,8 @@ fn listed(model: &ListedModel) -> Value {
 
 #[tokio::test]
 async fn the_catalog_resolves_as_the_references_does() {
-    let custom = literal_entries(&providers());
-    let Some(expected) = reference(&custom) else {
-        eprintln!("skipped: no reference worktree with node_modules");
-        return;
-    };
+    let expected = reference();
+    let custom = literal_entries(&expected["providers"]);
     let (_bundle, config) = crate::test_support::real_sidecar();
     let sidecar = Sidecar::start(config, Arc::new(Host));
     let result = sidecar
