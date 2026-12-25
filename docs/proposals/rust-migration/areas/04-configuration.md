@@ -616,3 +616,27 @@ Risks: digest or key-order drift silently revokes approvals or breaks prompt cac
 For the user:
 
 1. **Unused code** (prompt templates, `formatSkillInvocation`, custom base prompt option), part of question W5. Recommendation: drop.
+
+## Implementation notes
+
+`crates/nerve-config`, as of 2026-12-25.
+
+Decisions taken while porting:
+
+- The crate depends on neither the engine nor the tools; `nerve-server` holds the adapters, and admission types are this crate's own.
+- Agent settings are resolved on `serde_json::Value` (key order preserved) and converted to contract types at the boundary. Client operations return wire-shaped JSON.
+- Documents are checked with `nerve_contracts::{decode, normalize}`.
+- Admission: the policy decides during `prepare` (may block); `check()` only reads memory.
+- Permission writes serialize on a sibling lock key (`<file>.rules`); holding the file's own lock around `atomic_write` deadlocks.
+- Only trust decisions and deletions bump the trust generation, as in TypeScript.
+- The agent service computes the effective view on every call, with a `Fence`.
+- `scoped-legacy-repair.ts` is not ported: the converters are frozen, so its input cannot appear any more.
+- The extension resource provider belongs to area 08, and extension, MCP and prompt-suggestion reviews come from areas 08 and 10 through `ReviewSource`.
+- `assets/skills` is a verbatim copy of `packages/workbench-server/src/builtin-skills/builtin`. A change to one must be made to both until phase 4 deletes the TypeScript copy.
+
+Open:
+
+- Hand-written checks (`#[contract(custom)]`, area 01 packages 4a to 4d) do not run yet, so for example duplicate permission rule ids or priorities are accepted. Add the rejection cases here when they do.
+- Package 9 generation is not built: the JSON Schemas need the schema output of `nerve-contracts`, the `.d.ts` files need the JavaScript packages, `nerve-version.json` and staging need `xtask js build` (area 12).
+- Reference tests are ported selectively. Missing: most of the profile transition and preview cases, scoped configuration operations, extension review and summary cases, production admission and configuration fallback, trust surfaces.
+- No comparison scenario has been run.
