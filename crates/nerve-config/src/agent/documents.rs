@@ -194,7 +194,7 @@ pub fn without_transition(document: &Value) -> Value {
 
 fn parsed<T>(input: &Value) -> std::result::Result<Value, Vec<DocumentIssue>>
 where
-    T: serde::de::DeserializeOwned + serde::Serialize,
+    T: nerve_contracts::Contract + serde::de::DeserializeOwned,
 {
     schema::normalize::<T>(input).map_err(|issues| issues_of(&issues))
 }
