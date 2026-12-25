@@ -88,3 +88,136 @@ fn rules_naming_removed_tools_move_to_quick_script() {
     );
     assert!(losses[0].contains("has no typed operation"));
 }
+
+fn rule(id: &str, priority: i64, when: Value, decision: &str) -> Value {
+    json!({
+        "id": id, "enabled": true, "priority": priority, "enforcement": "overridable",
+        "when": when, "decision": decision
+    })
+}
+
+fn overlay(rules: &[Value]) -> Value {
+    json!({"schemaVersion": 2, "overlays": [{"ruleSetId": "supervised", "rules": rules}]})
+}
+
+#[test]
+fn the_permission_upgrade_renames_only_the_planning_selector() {
+    let mut planning = rule(
+        "planning",
+        1,
+        json!({"toolNames": ["plan_mode_present", "bash"]}),
+        "prompt",
+    );
+    planning["description"] = "plan_mode_present stays in text".into();
+    let migrated = upgrade(&permissions(), overlay(&[planning])).unwrap();
+    let rule = &migrated["overlays"][0]["rules"][0];
+    assert_eq!(rule["when"]["toolNames"], json!(["plan_present", "bash"]));
+    assert_eq!(rule["description"], "plan_mode_present stays in text");
+}
+
+#[test]
+fn removed_tool_rules_are_converted_or_disabled_and_reported() {
+    let other = rule("other", 6, json!({"toolNames": ["bash"]}), "prompt");
+    let mut old = overlay(&[
+        rule(
+            "comments",
+            1,
+            json!({"toolNames": ["jira_manage_comment"]}),
+            "allow",
+        ),
+        rule(
+            "mixed",
+            2,
+            json!({"toolNames": ["jira_get_issue", "read"]}),
+            "allow",
+        ),
+        rule(
+            "by-argument",
+            3,
+            json!({"toolNames": ["jira_update_issue"], "arguments": [
+                {"path": "args.issue_key", "operator": "glob", "value": "APP-*"}
+            ]}),
+            "allow",
+        ),
+        rule(
+            "boards",
+            4,
+            json!({"toolNames": ["jira_get_board"]}),
+            "allow",
+        ),
+        rule(
+            "images",
+            5,
+            json!({"toolGroups": ["imageGeneration"]}),
+            "deny",
+        ),
+        other.clone(),
+    ]);
+    old["version"] = 2.into();
+    let kind = permissions();
+    let notice = kind.upgrade_notice(&old).unwrap();
+    assert!(notice.contains("converted to quick_script operation rules"));
+    assert!(notice.contains("by-argument"), "{notice}");
+    let migrated = upgrade(&kind, old).unwrap();
+    let rules = migrated["overlays"][0]["rules"].as_array().unwrap();
+    let by_id = |id: &str| rules.iter().find(|rule| rule["id"] == id).unwrap();
+    assert_eq!(
+        by_id("comments")["when"],
+        json!({"toolNames": ["quick_script"], "primaryArgument": {
+            "operator": "in",
+            "value": ["jira.comments.add", "jira.comments.update", "jira.comments.delete"]
+        }})
+    );
+    assert_eq!(by_id("mixed")["when"]["toolNames"], json!(["read"]));
+    let split = by_id("mixed-quick-script");
+    assert_eq!(split["when"]["toolNames"], json!(["quick_script"]));
+    assert_eq!(split["decision"], "allow");
+    assert_eq!(by_id("by-argument")["enabled"], false);
+    assert_eq!(by_id("boards")["enabled"], false);
+    assert_eq!(by_id("images")["when"]["toolGroups"], json!(["imagegen"]));
+    assert_eq!(by_id("other"), &other);
+    let slots: std::collections::HashSet<String> = rules
+        .iter()
+        .map(|rule| format!("{}:{}", rule["enforcement"], rule["priority"]))
+        .collect();
+    assert_eq!(slots.len(), rules.len());
+}
+
+#[test]
+fn the_removed_launch_tool_is_dropped_from_rules() {
+    let named =
+        |id: &str, priority, names: Value| rule(id, priority, json!({"toolNames": names}), "allow");
+    let mut old = overlay(&[
+        named("only", 1, json!(["launch"])),
+        named("shared", 2, json!(["launch", "bash"])),
+        named("other", 3, json!(["read"])),
+        rule(
+            "scoped",
+            4,
+            json!({"toolNames": ["launch", "bash"],
+                   "primaryArgument": {"operator": "glob", "value": "start"}}),
+            "allow",
+        ),
+    ]);
+    old["version"] = 3.into();
+    let kind = permissions();
+    let migrated = upgrade(&kind, old).unwrap();
+    let rules = migrated["overlays"][0]["rules"].as_array().unwrap();
+    let found: Vec<Value> = rules
+        .iter()
+        .map(|rule| json!([rule["id"], rule["when"]["toolNames"]]))
+        .collect();
+    assert_eq!(
+        json!(found),
+        json!([
+            ["shared", ["bash"]],
+            ["other", ["read"]],
+            ["scoped", ["bash"]]
+        ])
+    );
+    assert_eq!(rules[2]["enabled"], false);
+    let only =
+        json!({"version": 3, "overlays": [{"rules": [named("only", 1, json!(["launch"]))]}]});
+    let notice = kind.upgrade_notice(&only).unwrap();
+    assert!(notice.contains("removed launch tool"), "{notice}");
+}

@@ -438,3 +438,247 @@ async fn a_failed_quarantine_preserves_every_old_file_and_the_notice() {
         "legacy"
     );
 }
+
+fn put(f: &Fixture, path: &str, text: &str) -> PathBuf {
+    let path = f.project.directory.join(".nerve").join(path);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+fn moved_keys() -> Value {
+    json!({
+        "jira": {"enabled": true, "profileId": "acme"},
+        "generate_image": {"enabled": true, "settings": {"provider": "openai-codex"}},
+        "explain_image": {"enabled": true, "settings": {"thinkingLevel": "off"}},
+        "quick_script": {"enabled": true, "settings": {"diagram": {"url": "https://k/"}}},
+        "python_exec": {"enabled": true}
+    })
+}
+
+#[tokio::test]
+async fn every_type_handles_healthy_newer_broken_and_reset_and_migrates_older_bytes() {
+    let preferences = json!({"schemaVersion": 1, "revision": 0, "overrides": {}});
+    let profile = json!({
+        "schemaVersion": 1, "name": "review", "usableBy": "subagent",
+        "instructions": "Review carefully"
+    });
+    let with = |base: &Value, key: &str, value: Value| {
+        let mut next = base.clone();
+        next[key] = value;
+        next
+    };
+    let older_agent = with(&preferences, "overrides", json!({"tools": moved_keys()}));
+    let cases = [
+        (
+            types::agent_settings(),
+            with(&preferences, "version", json!(2)),
+            Some(older_agent),
+        ),
+        (
+            types::extensions(),
+            json!({"schemaVersion": 1, "revision": 0, "extensions": {}}),
+            None,
+        ),
+        (types::conversation_defaults(), preferences.clone(), None),
+        (
+            types::capabilities(),
+            json!({"schemaVersion": 4, "overrides": {"tools": {"web_search": {"enabled": false}}}}),
+            Some(json!({"schemaVersion": 2, "tools": {"web_search": {"enabled": false}}})),
+        ),
+        (
+            types::subagent_catalog(),
+            json!({"version": 2, "schemaVersion": 1, "profiles": {}}),
+            Some(json!({"enabled": {"review": false}})),
+        ),
+        (
+            types::profile("review").unwrap(),
+            with(
+                &with(&profile, "whenToUse", json!("Review")),
+                "version",
+                json!(3),
+            ),
+            Some(with(&profile, "description", json!("Review"))),
+        ),
+        (
+            types::permissions(),
+            json!({"schemaVersion": 2, "version": 4, "overlays": []}),
+            Some(json!({"schemaVersion": 2, "overlays": []})),
+        ),
+    ];
+    for (kind, healthy, older) in cases {
+        let id = kind.id().to_owned();
+        let f = fixture("{}").await;
+        f.service.register(kind.clone());
+        let file = put(&f, kind.path(), &healthy.to_string());
+        let loaded = f.service.load(&f.project, kind.as_ref()).await;
+        assert_eq!(loaded.classification, Classification::Healthy, "{id}");
+
+        let newer = with(
+            &healthy,
+            kind.version().0,
+            json!(kind.current_version() + 1),
+        );
+        put(&f, kind.path(), &newer.to_string());
+        let loaded = f.service.load(&f.project, kind.as_ref()).await;
+        assert_eq!(loaded.classification, Classification::Incompatible, "{id}");
+        let refused = f.service.reset(&f.project, kind.as_ref(), true, None).await;
+        let refused = refused.unwrap_err().to_string();
+        assert!(refused.contains("Only corrupted"), "{id}: {refused}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), newer.to_string());
+
+        put(&f, kind.path(), "broken JSON");
+        let loaded = f.service.load(&f.project, kind.as_ref()).await;
+        assert_eq!(loaded.classification, Classification::Corrupted, "{id}");
+        let called = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = called.clone();
+        let refused = f
+            .service
+            .transact(
+                &f.project,
+                kind.as_ref(),
+                move |_| {
+                    seen.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Box::pin(async { Ok(((), Mutation::Keep)) })
+                },
+                false,
+            )
+            .await;
+        assert!(refused.is_err(), "{id}");
+        assert!(!called.load(std::sync::atomic::Ordering::SeqCst), "{id}");
+        let refused = f
+            .service
+            .reset(&f.project, kind.as_ref(), false, None)
+            .await;
+        let refused = refused.unwrap_err().to_string();
+        assert!(refused.contains("confirmation"), "{id}: {refused}");
+        let reset = f
+            .service
+            .reset(&f.project, kind.as_ref(), true, None)
+            .await
+            .unwrap();
+        assert_eq!(reset.classification, Classification::Healthy, "{id}");
+        assert!(!file.exists(), "{id}");
+        let quarantined = f
+            .file
+            .ancestors()
+            .nth(4)
+            .unwrap()
+            .join("home/quarantine/project-configuration");
+        assert!(std::fs::read_dir(quarantined).unwrap().next().is_some());
+
+        let Some(older) = older else { continue };
+        let f = fixture("{}").await;
+        let file = put(&f, kind.path(), &older.to_string());
+        let loaded = f.service.load(&f.project, kind.as_ref()).await;
+        assert_eq!(loaded.classification, Classification::Migrated, "{id}");
+        assert_ne!(std::fs::read_to_string(&file).unwrap(), older.to_string());
+        let again = f.service.load(&f.project, kind.as_ref()).await;
+        assert_eq!(again.classification, Classification::Healthy, "{id}");
+    }
+}
+
+#[tokio::test]
+async fn harness_and_markdown_are_notices_and_catalog_entries_create_no_profiles() {
+    let f = fixture("{}").await;
+    let harness = put(&f, "config/harness.json", "not even JSON");
+    let markdown = put(&f, "subagents/review.md", "old Markdown");
+    put(
+        &f,
+        "config/subagents.json",
+        &json!({"schemaVersion": 1, "profiles": {
+            "review": {"description": "Old review", "instructions": "Do work"}
+        }})
+        .to_string(),
+    );
+    for (kind, expected) in [
+        (types::agent_settings(), Classification::Healthy),
+        (types::conversation_defaults(), Classification::Healthy),
+        (types::subagent_catalog(), Classification::Migrated),
+    ] {
+        f.service.register(kind.clone());
+        let loaded = f.service.load(&f.project, kind.as_ref()).await;
+        assert_eq!(loaded.classification, expected, "{}", kind.id());
+    }
+    let profile = types::profile("review").unwrap();
+    let loaded = f.service.load(&f.project, profile.as_ref()).await;
+    assert_eq!(loaded.value, Value::Null);
+    for name in [
+        "config/agent.json",
+        "config/conversation-defaults.json",
+        "agent-profiles/review.json",
+    ] {
+        assert!(!f.project.directory.join(".nerve").join(name).exists());
+    }
+    assert_eq!(std::fs::read_to_string(&harness).unwrap(), "not even JSON");
+    assert_eq!(std::fs::read_to_string(&markdown).unwrap(), "old Markdown");
+    let health = f.service.health("p");
+    let legacy = health["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|issue| issue["classification"] == "legacy")
+        .unwrap();
+    assert_eq!(
+        legacy["files"],
+        json!([harness.to_string_lossy(), markdown.to_string_lossy()])
+    );
+}
+
+#[tokio::test]
+async fn keys_that_moved_to_extensions_are_dropped_with_a_notice() {
+    let f = fixture("{}").await;
+    let preferences = json!({"schemaVersion": 1, "revision": 0, "overrides": {}});
+    let mut old = preferences.clone();
+    old["overrides"] = json!({"tools": moved_keys()});
+    let agent = put(&f, "config/agent.json", &old.to_string());
+    let kind = types::agent_settings();
+    f.service.register(kind.clone());
+    let read = |path: &PathBuf| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let notice = |f: &Fixture| -> String {
+        f.service.health("p")["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| issue["type"] == "agent-settings")
+            .filter_map(|issue| issue["message"].as_str())
+            .collect()
+    };
+    let loaded = f.service.load(&f.project, kind.as_ref()).await;
+    assert_eq!(loaded.classification, Classification::Migrated);
+    let mut upgraded = preferences.clone();
+    upgraded["overrides"] = json!({"tools": {
+        "quick_script": {"enabled": true}, "python_exec": {"enabled": true}
+    }});
+    upgraded["version"] = json!(2);
+    assert_eq!(read(&agent), upgraded);
+    assert!(notice(&f).contains("moved to Extensions"));
+    assert!(notice(&f).contains("Jira, Confluence"));
+
+    let capabilities = put(
+        &f,
+        "config/capabilities.json",
+        &json!({"schemaVersion": 3, "overrides": {
+            "tools": {"web_search": {"enabled": true, "profileId": "tav"}}
+        }})
+        .to_string(),
+    );
+    let kind_of_capabilities = types::capabilities();
+    f.service.register(kind_of_capabilities.clone());
+    f.service
+        .load(&f.project, kind_of_capabilities.as_ref())
+        .await;
+    assert_eq!(
+        read(&capabilities),
+        json!({"schemaVersion": 4, "overrides": {"tools": {"web_search": {"enabled": true}}}})
+    );
+    // Nothing moved: no notice beyond the plain upgrade.
+    put(&f, "config/agent.json", &preferences.to_string());
+    f.service
+        .resolve(&f.project, "agent-settings", "reload", false)
+        .await
+        .unwrap();
+    assert!(!notice(&f).contains("moved to Extensions"));
+}
