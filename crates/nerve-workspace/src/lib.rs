@@ -18,6 +18,7 @@ pub mod notes;
 pub mod monitoring;
 pub mod packs;
 pub mod ports;
+pub mod preview;
 pub mod process_host;
 pub mod storage;
 pub mod suggestions;
