@@ -228,6 +228,107 @@ impl Creation {
         }
     }
 
+    /// `ProjectAgentDefaultsResult`: the configuration a lead of the project would get,
+    /// with an optional draft of choices. Port of `project-agent-defaults.ts`.
+    pub async fn resolve_project(
+        &self,
+        project_id: &str,
+        agent_profile: Option<(&str, &str)>,
+        overrides: &Value,
+    ) -> Result<Value> {
+        let unavailable = |mut diagnostic: Value| {
+            diagnostic["affectedCapability"] = "agent-configuration".into();
+            diagnostic["recoveryChoices"] = json!(["retry"]);
+            json!({"status": "unavailable", "diagnostics": [diagnostic]})
+        };
+        let about = |document: &str, path: &str, code: &str| {
+            unavailable(json!({"scope": "project", "scopeId": project_id,
+                "document": document, "path": path, "code": code, "pointer": ""}))
+        };
+        let failed = |error: ConfigError| {
+            if error != ConfigError::Unavailable {
+                return Err(error);
+            }
+            let health: Vec<Value> = self
+                .service
+                .health()
+                .into_iter()
+                .filter(|issue| {
+                    issue["scope"] == "user"
+                        || (issue["scope"] == "project" && issue["scopeId"] == project_id)
+                })
+                .collect();
+            Ok(if health.is_empty() {
+                about("agent", "config/agent.json", "dependencies-changing")
+            } else {
+                json!({"status": "unavailable", "diagnostics": health})
+            })
+        };
+        for _ in 0..3 {
+            let defaults = match self.service.capture_defaults(project_id).await {
+                Ok(defaults) => defaults,
+                Err(error) => return failed(error),
+            };
+            let captured = self.service.capture_creation_preferences(project_id).await;
+            let (creation, creation_fence) = match captured {
+                Ok(captured) => captured,
+                Err(error) => return failed(error),
+            };
+            if creation["status"] == "unavailable" {
+                return Ok(creation);
+            }
+            let name = match agent_profile {
+                Some((name, _)) => name,
+                None => creation["overrides"]["defaultAgentProfile"]
+                    .as_str()
+                    .unwrap_or_default(),
+            };
+            let profiles = self.service.profiles();
+            let (source, digest, definition) =
+                match profiles.get(name, Some(project_id), false).await? {
+                    Lookup::Available {
+                        source,
+                        digest,
+                        definition,
+                    } => (source, digest, definition),
+                    Lookup::Unavailable { diagnostics } => {
+                        return Ok(json!({"status": "unavailable", "diagnostics": diagnostics}));
+                    }
+                };
+            if agent_profile.is_some_and(|(_, target)| target != digest) {
+                return Ok(about("profile", "agent-profiles", "target-changed"));
+            }
+            if !defaults.fence.is_current() || !creation_fence.is_current() {
+                continue;
+            }
+            let applied = applied_profile(name, source, &digest, &definition);
+            let mut layers = Layers {
+                user: Some(&defaults.user),
+                project: Some(&defaults.project),
+                applied_profile: Some(&applied),
+                ..Layers::default()
+            };
+            let inherited = defaults.snapshot.inherited(layers)?;
+            let choices = match overrides {
+                Value::Null => json!({}),
+                choices => choices.clone(),
+            };
+            let conversation = normalize_overrides(&choices, &inherited)?;
+            layers.conversation = Some(&conversation);
+            let resolved = defaults.snapshot.resolve(layers)?;
+            return Ok(json!({
+                "status": "available",
+                "appliedProfile": applied,
+                "inherited": inherited,
+                "resolution": resolved.to_json(),
+                "diagnostics": creation["diagnostics"],
+            }));
+        }
+        Err(ConfigError::msg(
+            "Project configuration changed during resolution. Retry.",
+        ))
+    }
+
     /// The sub-agent profiles the parent can launch now.
     pub async fn usable_profiles(&self, parent_id: &str) -> Result<Vec<String>> {
         let (settings, project_id, _) = self.parent(parent_id).await?;

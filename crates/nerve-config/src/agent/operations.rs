@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::documents::{Target, diagnostic, health_diagnostics};
+use super::documents::{DocumentTarget, Target, diagnostic, health_diagnostics};
 use super::service::{AgentService, Layer};
 use super::views::document_source;
 use crate::error::{ConfigError, Result};
@@ -161,3 +161,86 @@ fn unavailable(target: &Target, document: &str, state: &Health) -> Value {
 #[cfg(test)]
 #[path = "tests/operations.rs"]
 mod tests;
+
+impl AgentService {
+    /// The answer when a profile or repair operation fails: a failed result, not an
+    /// error. Port of the `guarded` handlers of `scoped-configuration-method-handlers.ts`.
+    pub fn document_failure(&self, target: &DocumentTarget, error: &ConfigError) -> Result<Value> {
+        let scope = target.scope();
+        let health: Vec<Value> = self
+            .health()
+            .into_iter()
+            .filter(|issue| {
+                issue["scope"] == scope.name() && scope.id().is_none_or(|id| issue["scopeId"] == id)
+            })
+            .collect();
+        if matches!(error, ConfigError::Conflict) {
+            return Ok(json!({"status": "conflict", "diagnostics": []}));
+        }
+        let (status, code) = if health.is_empty() {
+            ("invalid", "invalid-value")
+        } else {
+            ("unavailable", "configuration-unavailable")
+        };
+        let document = match target {
+            DocumentTarget::Agent(_) => "agent".to_owned(),
+            DocumentTarget::ConversationDefaults(_) => "conversation-defaults".to_owned(),
+            DocumentTarget::Profile(_, name) => format!("profile:{name}"),
+        };
+        let path = self.repair_path(target)?.to_string_lossy().into_owned();
+        let found = diagnostic(scope, &document, &path, code, "", None);
+        Ok(json!({"status": status, "diagnostics": [found]}))
+    }
+
+    /// `agentProfiles.read`.
+    pub async fn read_profile(&self, scope: &Target, name: &str, child: bool) -> Result<Value> {
+        let read = self.profiles().read_for_editing(scope, name, child).await;
+        match read {
+            Ok((profile, local_digest)) => Ok(json!({
+                "status": "available", "profile": profile, "localDigest": local_digest,
+            })),
+            Err(error) => {
+                let target = DocumentTarget::Profile(scope.clone(), name.to_owned());
+                self.document_failure(&target, &error)
+            }
+        }
+    }
+
+    /// `agentProfiles.save`.
+    pub async fn save_profile(
+        &self,
+        scope: &Target,
+        name: &str,
+        expected_digest: &str,
+        definition: Value,
+    ) -> Result<Value> {
+        let saved = self
+            .profiles()
+            .save(scope, name, expected_digest, definition)
+            .await;
+        match saved {
+            Ok((digest, _)) => Ok(json!({"status": "saved", "digest": digest})),
+            Err(error) => {
+                let target = DocumentTarget::Profile(scope.clone(), name.to_owned());
+                self.document_failure(&target, &error)
+            }
+        }
+    }
+
+    /// `agentProfiles.delete` and `.reset`.
+    pub async fn delete_profile(
+        &self,
+        scope: &Target,
+        name: &str,
+        expected_digest: &str,
+    ) -> Result<Value> {
+        let deleted = self.profiles().delete(scope, name, expected_digest).await;
+        match deleted {
+            Ok(()) => Ok(json!({"status": "saved", "digest": "missing"})),
+            Err(error) => {
+                let target = DocumentTarget::Profile(scope.clone(), name.to_owned());
+                self.document_failure(&target, &error)
+            }
+        }
+    }
+}

@@ -89,7 +89,8 @@ fn saved_result(digest: &str, record: &Value, receipt: &Path, durable: bool) -> 
 }
 
 impl AgentService {
-    fn repair_path(&self, target: &DocumentTarget) -> Result<PathBuf> {
+    /// The file of a scoped document.
+    pub fn repair_path(&self, target: &DocumentTarget) -> Result<PathBuf> {
         match target {
             DocumentTarget::Agent(scope) => self.agent_path(scope),
             DocumentTarget::ConversationDefaults(scope) => self.creation_path(scope),

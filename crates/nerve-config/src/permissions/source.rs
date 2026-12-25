@@ -170,6 +170,11 @@ impl PermissionSource {
         Self { inner }
     }
 
+    /// The policy engine this source decides with.
+    pub fn engine(&self) -> Arc<dyn PolicyEngine> {
+        self.inner.deps.engine.clone()
+    }
+
     pub(crate) fn built_in_rule_sets(&self) -> Vec<PermissionRuleSet> {
         self.inner.deps.engine.built_in_rule_sets()
     }

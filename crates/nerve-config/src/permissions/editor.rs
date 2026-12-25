@@ -248,6 +248,11 @@ impl PermissionSource {
         self.configuration(target.project_id.as_deref()).await
     }
 
+    /// `permissionRuleSet.list`: the built-ins and every readable rule set file.
+    pub async fn rule_set_list(&self) -> Result<Value> {
+        Ok(json!({"ruleSets": self.editor_rule_sets().await?}))
+    }
+
     /// Adds a rule, or replaces `previous_id` in place.
     pub async fn save_rule(
         &self,

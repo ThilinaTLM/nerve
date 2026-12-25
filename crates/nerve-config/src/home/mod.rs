@@ -427,6 +427,23 @@ impl HomeSettings {
         .await
     }
 
+    /// Applies a client's settings patch: top-level and `ui` keys replace, the
+    /// `application` sections merge. Port of `applySettingsPatch`.
+    pub async fn patch_settings(&self, patch: Value) -> Result<Settings> {
+        let home = self.clone();
+        self.serialize(async move {
+            let current = home.read_all().await;
+            let saved = serde_json::to_value(current.settings()?)
+                .map_err(|error| ConfigError::msg(error.to_string()))?;
+            let next = schema::decode::<Settings>(&patched(&saved, &patch))?;
+            let documents = current.with_settings(&next)?;
+            home.write(&documents, &[HomeDocument::Daemon, HomeDocument::Ui])
+                .await?;
+            Ok(next)
+        })
+        .await
+    }
+
     /// `providers.json`, for the model catalog.
     pub async fn save_providers(&self, providers: Value) -> Result<()> {
         let home = self.clone();
@@ -516,6 +533,52 @@ async fn create_private_dirs(path: &Path, recursive: bool) -> Result<()> {
     builder.mode(0o700);
     builder.create(path).await?;
     Ok(())
+}
+
+fn overlay(base: &mut Value, patch: &Value) {
+    let Some(patch) = patch.as_object() else {
+        return;
+    };
+    if !base.is_object() {
+        *base = Value::Object(serde_json::Map::new());
+    }
+    for (key, value) in patch {
+        base[key.as_str()] = value.clone();
+    }
+}
+
+fn patched(saved: &Value, patch: &Value) -> Value {
+    let mut next = saved.clone();
+    for (key, value) in patch.as_object().into_iter().flatten() {
+        if key != "application" && key != "ui" {
+            next[key.as_str()] = value.clone();
+        }
+    }
+    overlay(&mut next["ui"], &patch["ui"]);
+    let application = &patch["application"];
+    for key in ["diagnostics", "daemon", "electron"] {
+        overlay(&mut next["application"][key], &application[key]);
+    }
+    for (key, value) in application.as_object().into_iter().flatten() {
+        if !["network", "diagnostics", "daemon", "electron"].contains(&key.as_str()) {
+            next["application"][key.as_str()] = value.clone();
+        }
+    }
+    let network = &mut next["application"]["network"];
+    let tunnel = network["tunnel"].clone();
+    overlay(network, &application["network"]);
+    let changed = &application["network"]["tunnel"];
+    if changed.is_object() {
+        network["tunnel"] = tunnel;
+        overlay(&mut network["tunnel"], changed);
+    }
+    // An empty string clears the saved public URL.
+    if network["publicUrl"].as_str().is_none_or(str::is_empty)
+        && let Some(network) = network.as_object_mut()
+    {
+        network.shift_remove("publicUrl");
+    }
+    next
 }
 
 #[cfg(test)]

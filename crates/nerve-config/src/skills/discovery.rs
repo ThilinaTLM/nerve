@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 
 use nerve_contracts::{TrustState, TrustedResourceKind};
 use nerve_storage::paths::{normalize, user_home};
+use serde_json::{Value, json};
 
 use super::digest::{MAX_FILES, SkillFile, skill_digest, skill_files};
 use super::loader::{Loaded, Skill, load_skills};
-use crate::error::Result;
+use crate::error::{ConfigError, Result};
 use crate::trust::{TrustStore, state_of};
 
 /// Where the skills of one request are found.
@@ -175,4 +176,82 @@ pub fn effective_skills(
                 &selection.enabled_browser_valet,
             )),
     ))
+}
+
+/// `skill.list`: every skill a project (or the user) can see, with what the user decided
+/// about the file skills when a project is given. Blocking file work. Port of
+/// `listAvailableSkills`.
+pub fn available_skills(
+    roots: &SkillRoots,
+    gate: Option<(&TrustStore, &str)>,
+    catalogs: Catalogs<'_>,
+) -> Result<Vec<Value>> {
+    let (project, user) = load_groups(roots);
+    let entry = |skill: &Skill, source: &str| {
+        json!({
+            "name": skill.name,
+            "description": skill.description,
+            "filePath": skill.file_path.to_string_lossy(),
+            "source": source,
+        })
+    };
+    let mut found = Vec::new();
+    let project_id = gate.map(|(_, id)| id);
+    let groups = [
+        (deduplicate(project.skills), "project", project_id),
+        (deduplicate(user.skills), "user", None),
+    ];
+    for (skills, source, owner) in groups {
+        for skill in skills {
+            let mut listed = entry(&skill, source);
+            if let Some((trust, _)) = gate {
+                let approval = review_skill(trust, owner, &skill)?;
+                listed["trustState"] = json!(approval.trust_state);
+                if approval.changed_since_decision {
+                    listed["changedSinceDecision"] = true.into();
+                }
+            }
+            found.push(listed);
+        }
+    }
+    let shipped = [
+        (catalogs.nerve, "nerve"),
+        (catalogs.agent_browser, "agentBrowser"),
+        (catalogs.browser_valet, "browserValet"),
+    ];
+    for (skills, source) in shipped {
+        found.extend(skills.iter().map(|skill| entry(skill, source)));
+    }
+    Ok(found)
+}
+
+/// `skill.review`: the folder of a project skill and the digest an approval names.
+/// Blocking file work.
+pub fn project_skill_review(
+    roots: &SkillRoots,
+    trust: &TrustStore,
+    project_id: &str,
+    name: &str,
+) -> Result<Value> {
+    let (project, _) = load_groups(roots);
+    let skill = project
+        .skills
+        .into_iter()
+        .find(|skill| skill.name == name)
+        .ok_or_else(|| ConfigError::msg(format!("The project has no skill named \"{name}\".")))?;
+    let approval = review_skill(trust, Some(project_id), &skill)?;
+    let files: Vec<Value> = approval
+        .files
+        .iter()
+        .map(|file| json!({"path": file.path, "bytes": file.bytes, "script": file.script}))
+        .collect();
+    Ok(json!({
+        "name": skill.name,
+        "description": skill.description,
+        "folder": approval.folder.to_string_lossy(),
+        "contentDigest": approval.content_digest,
+        "files": files,
+        "trustState": approval.trust_state,
+        "changedSinceDecision": approval.changed_since_decision,
+    }))
 }
