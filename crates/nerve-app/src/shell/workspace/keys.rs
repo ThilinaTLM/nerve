@@ -170,6 +170,7 @@ impl Workspace {
                 .preview_panes
                 .get(key.id())
                 .map(|pane| pane.read(cx).focus_handle(cx)),
+            TabKey::Logs => self.logs_pane.as_ref().map(|pane| pane.focus_handle(cx)),
             TabKey::History(id) => self
                 .history_panes
                 .get(id)

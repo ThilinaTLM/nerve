@@ -12,7 +12,6 @@ mod credentials;
 mod daemon;
 mod daemon_state;
 mod discovery;
-mod envelope;
 mod http;
 #[cfg_attr(target_family = "wasm", allow(dead_code))] // decoded only by `synthesize`
 mod speech;
@@ -36,15 +35,17 @@ pub use discovery::DaemonTarget;
 pub use discovery::default_home;
 #[cfg(not(target_family = "wasm"))]
 pub use http::media_range;
-pub use http::{create_html_preview, revoke_html_preview, 
+pub use http::{
     ATTACHMENT_MAX_BYTES, ByteRange, HttpError, MediaRequest, MediaResponse,
     PROJECT_UPLOAD_MAX_FILE_BYTES, PROJECT_UPLOAD_MAX_FILES, PROJECT_UPLOAD_MAX_TOTAL_BYTES,
-    ProjectUploadFile, SaveError, TranscriptionError, access_request, cancel_sign_in_flow,
-    daemon_origin, delete_provider_credential, dismiss_upgrade_report, file_content, get_asset,
-    get_credential_key, get_lifecycle, get_project_icon, get_settings_health, get_sign_in_flow,
-    get_status, get_upgrade_reports, media, resolve_settings_health, respond_sign_in_flow,
-    retry_lifecycle, rollback_lifecycle, save_file, set_provider_api_key, start_provider_sign_in,
-    transcribe, upload_attachment, upload_project_files,
+    ProjectUploadFile, SaveError, TranscriptionError, access_request, application_logs,
+    cancel_sign_in_flow,
+    create_html_preview, daemon_origin, delete_provider_credential, dismiss_upgrade_report,
+    file_content, get_asset, get_credential_key, get_lifecycle, get_project_icon,
+    get_settings_health, get_sign_in_flow, get_status, get_upgrade_reports, media,
+    resolve_settings_health, respond_sign_in_flow, retry_lifecycle, revoke_html_preview,
+    rollback_lifecycle, save_file, set_provider_api_key, start_provider_sign_in, transcribe,
+    upload_attachment, upload_project_files,
 };
 pub use nerve_contracts as contracts;
 pub use speech::synthesize;

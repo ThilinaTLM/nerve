@@ -401,6 +401,18 @@ impl Workspace {
                 )
             })
             .child(self.notifications.clone())
+            .when(self.application_logs(cx), |el| {
+                el.child(
+                    IconButton::new("logs-button", IconName::TextAlignStart, "Application logs")
+                        .selected(matches!(
+                            self.hub.read(cx).tabs(cx).active(),
+                            Some(TabKey::Logs)
+                        ))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.hub.update(cx, |hub, cx| hub.open_logs(cx))
+                        })),
+                )
+            })
             .child(
                 IconButton::new("settings-button", IconName::Settings, "Settings")
                     .selected(matches!(
@@ -419,6 +431,12 @@ impl Workspace {
 
     /// A quick project tab: activity glyph and label; the active one is
     /// raised, the rest muted until hovered.
+    /// The server keeps application logs and they are turned on.
+    fn application_logs(&self, cx: &App) -> bool {
+        let connection = self.hub.read(cx).connection.read(cx);
+        (connection.status()).is_some_and(|status| status.capabilities.application_logs)
+    }
+
     fn project_tab(&self, item: &ProjectItem, active: bool, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
         let id = item.project.id.clone();

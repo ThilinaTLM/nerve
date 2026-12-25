@@ -418,6 +418,14 @@ impl Hub {
         log::debug!("{kind}: {}", text.into());
     }
 
+    /// Opens the application logs tab.
+    pub fn open_logs(&mut self, cx: &mut Context<Self>) {
+        self.update_tabs(cx, |tabs| tabs.open_logs());
+        self.mark_active_seen(cx);
+        self.persist_tabs(cx);
+        cx.notify();
+    }
+
     /// Posts a transient notice to the header notifications (not persisted).
     pub fn notify(
         &mut self,
@@ -1193,6 +1201,7 @@ impl Hub {
             | TabKey::RequestPreview(_)
             | TabKey::ToolCall(_)
             | TabKey::History(_)
+            | TabKey::Logs
             | TabKey::Settings(_) => {
                 if self.update_tabs(cx, |tabs| tabs.close(key)).is_some() {
                     self.mark_active_seen(cx);
@@ -1712,6 +1721,7 @@ impl Hub {
                 | TabKey::RequestPreview(_)
                 | TabKey::ToolCall(_)
                 | TabKey::History(_)
+                | TabKey::Logs
                 | TabKey::Settings(_),
             )
             | None => return false,

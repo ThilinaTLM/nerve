@@ -56,7 +56,9 @@ pub(crate) async fn post_stream(
         timeout.as_millis().min(u32::MAX as u128) as u32,
     )));
     let headers = web_sys::Headers::new().map_err(js)?;
-    headers.set("content-type", "application/json").map_err(js)?;
+    headers
+        .set("content-type", "application/json")
+        .map_err(js)?;
     if let Some(credential) = credential(origin) {
         headers
             .set("authorization", &format!("Bearer {credential}"))

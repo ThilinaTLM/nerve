@@ -41,6 +41,7 @@ mod launch_output;
 mod launches;
 mod load_timing;
 mod local_storage;
+mod logs;
 mod markdown;
 #[cfg_attr(target_family = "wasm", path = "unavailable/media.rs")]
 mod media;

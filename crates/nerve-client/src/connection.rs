@@ -3,21 +3,19 @@
 //! the socket, timers and where the actor runs come from `native.rs` or
 //! `web.rs`.
 
-use std::collections::HashMap;
 use std::pin::pin;
 use std::time::Duration;
 
 use futures::channel::{mpsc as fmpsc, oneshot};
 use nerve_contracts::{
-    ErrorData, EventBatchData, EventNotifyData, GoodbyeData, Operation, ResponseData,
-    SubscriptionUpdatedData, WelcomeData,
+    Operation, PeerDescriptor, PeerRole, SubscriptionUpdatedData, WelcomeData,
 };
-use serde_json::{Value, json};
+use nerve_protocol::client::{ClientSession, HANDSHAKE_TIMEOUT, Incoming, hello, read_welcome};
+use serde_json::Value;
 use tokio::sync::mpsc;
 use web_time::Instant;
 
 use crate::discovery::DaemonTarget;
-use crate::envelope::{client_peer, decode, envelope, message_id, now, peer_json};
 
 #[cfg(not(target_family = "wasm"))]
 mod native;
@@ -31,8 +29,6 @@ use web as platform;
 #[cfg(target_family = "wasm")]
 pub use web::sleep;
 
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BACKOFF: Duration = Duration::from_secs(10);
 /// How often to retry while the daemon is not up yet (no `daemon.json`,
 /// refused, or still starting). Cheap loopback checks, so no backoff: the
@@ -197,8 +193,8 @@ impl Client {
 }
 
 type Reply = oneshot::Sender<Result<Value, ClientError>>;
-/// In-flight requests by message id: method, deadline, reply.
-type Pending = HashMap<String, (&'static str, Instant, Reply)>;
+/// A session whose requests carry where their answer goes.
+type Session = ClientSession<Reply>;
 
 enum ConnectError {
     /// The daemon is not up (yet): retry at [`UNREACHABLE_POLL`].
@@ -315,29 +311,13 @@ async fn session(
         Err(ConnectError::Failed(reason)) => return lost(reason, false),
     };
 
-    let source = client_peer(client_id, instance_id);
-    let mut capabilities: Vec<String> = ["encoding.json", "event.notify", "stream.subscription.v1"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    capabilities.extend(
-        nerve_contracts::OPERATION_METHODS
-            .iter()
-            .map(|m| format!("operation.{m}")),
-    );
-    let hello = envelope(
-        &message_id(),
-        "hello",
-        &source,
-        &json!({ "role": "workbench_server" }),
-        json!({
-            "requestedVersion": 1,
-            "capabilities": capabilities,
-            "requiredCapabilities": ["encoding.json", "event.notify", "stream.subscription.v1"],
-            "encodings": ["json"],
-        }),
-    );
-    if let Err(e) = sender.send(hello).await {
+    let source = PeerDescriptor {
+        role: PeerRole::Ui,
+        id: Some(client_id.to_owned()),
+        name: Some("Nerve Native".to_owned()),
+        instance_id: Some(instance_id.to_owned()),
+    };
+    if let Err(e) = sender.send(hello(&source)).await {
         return lost(e, false);
     }
 
@@ -345,17 +325,8 @@ async fn session(
     let handshake = async {
         loop {
             let text = receiver.next().await?;
-            let message = decode(&text).map_err(|e| e.to_string())?;
-            match message.kind.as_str() {
-                "welcome" => {
-                    return serde_json::from_value(message.data).map_err(|e| e.to_string());
-                }
-                "error" => {
-                    let error: ErrorData =
-                        serde_json::from_value(message.data).map_err(|e| e.to_string())?;
-                    return Err(format!("handshake refused: {}", error.message));
-                }
-                _ => {}
+            if let Some(welcome) = read_welcome(&text)? {
+                return Ok(welcome);
             }
         }
     };
@@ -368,31 +339,18 @@ async fn session(
         Err(reason) => return lost(reason, false),
     };
 
-    let target_peer = peer_json(&welcome.accepting_peer);
-    let session_id = welcome.session_id.clone();
-    let send = |kind: &str, data: Value| envelope(&message_id(), kind, &source, &target_peer, data);
-    if let Err(e) = sender
-        .send(send("ready", json!({ "sessionId": session_id })))
-        .await
-    {
+    let (mut session, ready) = Session::open(source, welcome, Instant::now());
+    if let Err(e) = sender.send(ready).await {
         return lost(e, false);
     }
     let _ = events.unbounded_send(ClientEvent::Connected {
-        session_id: session_id.clone(),
+        session_id: session.session_id().to_owned(),
     });
 
-    let heartbeat_interval = Duration::from_millis(welcome.heartbeat.interval_ms);
-    let heartbeat_timeout = Duration::from_millis(welcome.heartbeat.timeout_ms);
-    // How often heartbeats and request deadlines are checked.
-    let check_interval = heartbeat_interval
-        .min(Duration::from_secs(5))
-        .max(Duration::from_secs(1));
+    let check_interval = session.check_interval();
     let mut check = pin!(platform::sleep(check_interval));
-    let mut last_heartbeat_sent = Instant::now();
-    let mut last_seen = Instant::now();
-    let mut pending: Pending = HashMap::new();
-    let fail_pending = |pending: &mut Pending| {
-        for (_, (_, _, reply)) in pending.drain() {
+    let fail_pending = |session: &mut Session| {
+        for reply in session.drain() {
             let _ = reply.send(Err(ClientError::Disconnected));
         }
     };
@@ -403,143 +361,124 @@ async fn session(
                 let text = match frame {
                     Ok(text) => text,
                     Err(reason) => {
-                        fail_pending(&mut pending);
+                        fail_pending(&mut session);
                         return lost(reason, true);
                     }
                 };
-                last_seen = Instant::now();
-                let message = match decode(&text) {
-                    Ok(message) => message,
-                    Err(e) => {
-                        log::error!("nerve-client: undecodable frame: {e}");
-                        continue;
-                    }
+                let Some(incoming) = session.receive(&text, Instant::now()) else {
+                    continue;
                 };
-                let correlation = message.reply_to.clone().or(message.correlation_id.clone());
-                match message.kind.as_str() {
-                    "response" => {
-                        let Some((_, _, reply)) = correlation.and_then(|id| pending.remove(&id)) else { continue };
-                        let result = match serde_json::from_value::<ResponseData>(message.data) {
-                            Ok(data) => Ok(data.result),
-                            Err(e) => Err(ClientError::Decode(e.to_string())),
-                        };
-                        let _ = reply.send(result);
-                    }
-                    "error" => {
-                        let error: Option<ErrorData> = serde_json::from_value(message.data).ok();
-                        let (code, text, close) = match &error {
-                            Some(e) => (format!("{:?}", e.code), e.message.clone(), e.close.unwrap_or(false)),
-                            None => ("UNKNOWN".to_string(), "protocol error".to_string(), false),
-                        };
-                        if let Some((_, _, reply)) = correlation.and_then(|id| pending.remove(&id)) {
-                            let _ = reply.send(Err(ClientError::Protocol { code: code.clone(), message: text.clone(), details: error.and_then(|e| e.details).map(|d| d.into_iter().collect()).unwrap_or_default() }));
-                        } else {
-                            log::error!("nerve-client: {code}: {text}");
-                        }
-                        if close {
-                            fail_pending(&mut pending);
-                            return lost(format!("{code}: {text}"), true);
-                        }
-                    }
-                    "event.batch" => match serde_json::from_value::<EventBatchData>(message.data) {
-                        Ok(batch) => {
-                            let events_out = batch
-                                .events
-                                .into_iter()
-                                .map(|e| StreamEvent { seq: e.seq, event_type: e.type_, data: e.data })
-                                .collect();
-                            let _ = events.unbounded_send(ClientEvent::StreamEvents { stream: batch.stream, events: events_out });
-                        }
-                        Err(e) => log::error!("nerve-client: bad event.batch: {e}"),
-                    },
-                    "event.notify" => match serde_json::from_value::<EventNotifyData>(message.data) {
-                        Ok(notify) => {
-                            for event in notify.events {
-                                let _ = events.unbounded_send(ClientEvent::Notice { event_type: event.type_, data: event.data });
-                            }
-                        }
-                        Err(e) => log::error!("nerve-client: bad event.notify: {e}"),
-                    },
-                    "stream.subscription.updated" => {
-                        if let Ok(updated) = serde_json::from_value::<SubscriptionUpdatedData>(message.data) {
-                            let _ = events.unbounded_send(ClientEvent::SubscriptionUpdated(updated));
-                        }
-                    }
-                    "goodbye" => {
-                        let reason = serde_json::from_value::<GoodbyeData>(message.data)
-                            .map(|g| format!("daemon said goodbye: {:?}", g.reason))
-                            .unwrap_or_else(|_| "daemon said goodbye".into());
-                        fail_pending(&mut pending);
-                        return lost(reason, true);
-                    }
-                    _ => {}
+                if let Some(reason) = deliver(incoming, events) {
+                    fail_pending(&mut session);
+                    return lost(reason, true);
                 }
             }
             command = commands.recv() => match command {
                 None => {
-                    let goodbye = send("goodbye", json!({ "sessionId": session_id, "reason": "client_closing" }));
-                    let _ = sender.send(goodbye).await;
+                    let _ = sender.send(session.goodbye()).await;
                     sender.close().await;
                     return SessionEnd::Shutdown;
                 }
                 Some(Command::Request { method, params, reply }) => {
-                    let id = message_id();
-                    let mut body = json!({ "method": method, "timeoutMs": REQUEST_TIMEOUT.as_millis() as u64 });
-                    // An operation without params is refused when it gets null.
-                    if !params.is_null() {
-                        body["params"] = params;
-                    }
-                    let frame = envelope(&id, "request", &source, &target_peer, body);
+                    let frame = session.request(method, params, reply, Instant::now());
                     if let Err(e) = sender.send(frame).await {
-                        let _ = reply.send(Err(ClientError::Disconnected));
-                        fail_pending(&mut pending);
+                        fail_pending(&mut session);
                         return lost(e, true);
                     }
-                    pending.insert(id, (method, Instant::now() + REQUEST_TIMEOUT, reply));
                 }
                 Some(Command::Subscribe(cursors)) => {
-                    let streams: Vec<Value> = cursors
-                        .iter()
-                        .map(|c| json!({ "stream": c.stream, "processedSeq": c.processed_seq }))
-                        .collect();
-                    let frame = send(
-                        "stream.subscription.set",
-                        json!({ "sessionId": session_id, "subscriptionId": crate::create_id("sub"), "streams": streams }),
+                    let frame = session.subscribe(
+                        cursors.iter().map(|c| (c.stream.as_str(), c.processed_seq)),
                     );
                     if let Err(e) = sender.send(frame).await {
-                        fail_pending(&mut pending);
+                        fail_pending(&mut session);
                         return lost(e, true);
                     }
                 }
             },
             _ = &mut check => {
                 check.set(platform::sleep(check_interval));
-                let now_instant = Instant::now();
-                if now_instant.duration_since(last_seen) > heartbeat_timeout {
-                    fail_pending(&mut pending);
+                let tick = session.tick(Instant::now());
+                if tick.lost {
+                    fail_pending(&mut session);
                     return lost("heartbeat timed out", true);
                 }
-                if now_instant.duration_since(last_heartbeat_sent) >= heartbeat_interval {
-                    last_heartbeat_sent = now_instant;
-                    let frame = send("heartbeat", json!({ "sessionId": session_id, "sentAt": now() }));
-                    if let Err(e) = sender.send(frame).await {
-                        fail_pending(&mut pending);
-                        return lost(e, true);
-                    }
+                if let Some(frame) = tick.heartbeat
+                    && let Err(e) = sender.send(frame).await
+                {
+                    fail_pending(&mut session);
+                    return lost(e, true);
                 }
-                let expired: Vec<String> = pending
-                    .iter()
-                    .filter(|(_, (_, deadline, _))| *deadline <= now_instant)
-                    .map(|(id, _)| id.clone())
-                    .collect();
-                for id in expired {
-                    if let Some((_, _, reply)) = pending.remove(&id) {
-                        let _ = reply.send(Err(ClientError::Timeout));
-                    }
+                for reply in tick.expired {
+                    let _ = reply.send(Err(ClientError::Timeout));
                 }
             }
         }
     }
+}
+
+/// Answers requests and reports events. Returns why the session is over, if the
+/// frame ended it.
+fn deliver(
+    incoming: Incoming<Reply>,
+    events: &fmpsc::UnboundedSender<ClientEvent>,
+) -> Option<String> {
+    let report = |event| {
+        let _ = events.unbounded_send(event);
+    };
+    match incoming {
+        Incoming::Response { tag, result } => {
+            let _ = tag.send(result.map_err(ClientError::Decode));
+        }
+        Incoming::Refused {
+            tag,
+            error,
+            lost,
+        } => {
+            let (code, message) = match &error {
+                Some(e) => (format!("{:?}", e.code), e.message.clone()),
+                None => ("UNKNOWN".to_string(), "protocol error".to_string()),
+            };
+            match tag {
+                Some(reply) => {
+                    let _ = reply.send(Err(ClientError::Protocol {
+                        code,
+                        message,
+                        details: error
+                            .and_then(|e| e.details)
+                            .map(|d| d.into_iter().collect())
+                            .unwrap_or_default(),
+                    }));
+                }
+                None => log::error!("nerve-client: {code}: {message}"),
+            }
+            return lost;
+        }
+        Incoming::Events(batch) => report(ClientEvent::StreamEvents {
+            stream: batch.stream,
+            events: batch
+                .events
+                .into_iter()
+                .map(|e| StreamEvent {
+                    seq: e.seq,
+                    event_type: e.type_,
+                    data: e.data,
+                })
+                .collect(),
+        }),
+        Incoming::Notices(notify) => {
+            for event in notify.events {
+                report(ClientEvent::Notice {
+                    event_type: event.type_,
+                    data: event.data,
+                });
+            }
+        }
+        Incoming::Subscribed(updated) => report(ClientEvent::SubscriptionUpdated(updated)),
+        Incoming::Goodbye(reason) => return Some(reason),
+        Incoming::Unreadable(problem) => log::error!("nerve-client: {problem}"),
+    }
+    None
 }
 
 #[cfg(test)]

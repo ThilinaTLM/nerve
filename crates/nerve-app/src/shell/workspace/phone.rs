@@ -818,6 +818,7 @@ impl Workspace {
         let title = match key {
             // The line below names the conversation.
             TabKey::History(_) => "History".into(),
+            TabKey::Logs => "Logs".into(),
             _ => plain_title(&title),
         };
         let header = self.phone_header(title.into(), Some(detail), buttons, cx);

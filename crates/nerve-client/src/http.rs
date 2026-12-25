@@ -646,11 +646,46 @@ pub async fn create_html_preview(
 /// Ends a preview made by [`create_html_preview`].
 pub async fn revoke_html_preview(target: &DaemonTarget, id: &str) -> Result<()> {
     let path = format!("/filesystem/html-preview/{}", encode_query(id));
-    Request::new(Method::Delete, path, FILE_TIMEOUT, "closing the HTML preview")
+    Request::new(
+        Method::Delete,
+        path,
+        FILE_TIMEOUT,
+        "closing the HTML preview",
+    )
+    .send(target)
+    .await?
+    .success("closing the HTML preview failed")
+    .map(drop)
+}
+
+/// The stored application logs matching `query`, oldest first
+/// (`GET /api/logs`).
+pub async fn application_logs(
+    target: &DaemonTarget,
+    query: &nerve_contracts::ApplicationLogQuery,
+) -> Result<nerve_contracts::ApplicationLogQueryResponse> {
+    let fields = serde_json::to_value(query)?;
+    let params: Vec<String> = fields
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(key, value)| {
+            let value = match value {
+                serde_json::Value::String(text) => text.clone(),
+                serde_json::Value::Null => return None,
+                other => other.to_string(),
+            };
+            (!value.is_empty()).then(|| format!("{key}={}", encode_query(&value)))
+        })
+        .collect();
+    let mut path = "/logs".to_string();
+    if !params.is_empty() {
+        path = format!("{path}?{}", params.join("&"));
+    }
+    Request::new(Method::Get, path, FILE_TIMEOUT, "reading logs")
         .send(target)
         .await?
-        .success("closing the HTML preview failed")
-        .map(drop)
+        .json("reading the logs failed")
 }
 
 /// Why a save failed.

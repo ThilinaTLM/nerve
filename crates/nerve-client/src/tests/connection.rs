@@ -6,6 +6,8 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 
+use serde_json::json;
+
 use super::*;
 use crate::test_support::TestHome;
 
@@ -17,10 +19,16 @@ async fn read(socket: &mut Socket) -> Value {
 }
 
 async fn write(socket: &mut Socket, kind: &str, reply_to: Option<&Value>, data: Value) {
-    let source = json!({ "role": "workbench_server", "id": "srv" });
-    let target = json!({ "role": "ui" });
-    let mut message: Value =
-        serde_json::from_str(&envelope(&message_id(), kind, &source, &target, data)).unwrap();
+    let mut message = json!({
+        "protocol": "nerve",
+        "version": 1,
+        "id": format!("msg_{kind}"),
+        "kind": kind,
+        "ts": "2026-01-01T00:00:00.000Z",
+        "source": { "role": "workbench_server", "id": "srv" },
+        "target": { "role": "ui" },
+        "data": data,
+    });
     if let Some(id) = reply_to {
         message["replyTo"] = id.clone();
     }
