@@ -9,13 +9,16 @@ use async_trait::async_trait;
 use nerve_config::fence::Counter;
 use nerve_core::Engine;
 use nerve_core::ports::{CoreEffects, ProjectCleanup};
+use nerve_pi::accounts::refresh;
 use nerve_pi::effects::{AccountEffects, CredentialOwner};
+use nerve_pi::operations::Operations;
 use nerve_pi::ports::PortFuture;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
 use crate::ws::hub::Hub;
 use nerve_workspace::activity::UnreadableConversations;
+use nerve_workspace::jobs::JobBell;
 
 /// The effects that run after their cause returned, in the order of the causes.
 #[derive(Debug, PartialEq, Eq)]
@@ -35,12 +38,19 @@ pub struct Effects {
     /// With the runtime to report on: a failed read is noticed on the database
     /// thread.
     unreadable: OnceLock<(Arc<UnreadableConversations>, Handle)>,
+    /// The sign-in notices of the credential refresh job.
+    job_notices: OnceLock<(Arc<Operations>, JobBell)>,
 }
 
 impl Effects {
     /// The activity that lists conversations which cannot be loaded.
     pub fn report_unreadable(&self, activity: Arc<UnreadableConversations>) {
         let _ = self.unreadable.set((activity, Handle::current()));
+    }
+
+    /// Lets an account that is ready again, or gone, take its notice with it.
+    pub fn clear_job_notices(&self, accounts: Arc<Operations>, bell: JobBell) {
+        let _ = self.job_notices.set((accounts, bell));
     }
 
     pub fn credential_epoch(&self) -> u64 {
@@ -96,7 +106,17 @@ impl AccountEffects for Effects {
         self.credentials_changed()
     }
 
-    fn account_changed<'a>(&'a self, _kind: &'a str, _id: &'a str) -> PortFuture<'a, ()> {
+    fn account_changed<'a>(&'a self, kind: &'a str, id: &'a str) -> PortFuture<'a, ()> {
+        // Apart, because the accounts service reports while it holds the account.
+        if let Some((operations, bell)) = self.job_notices.get().cloned() {
+            let (kind, id) = (kind.to_owned(), id.to_owned());
+            tokio::spawn(async move {
+                let accounts = &operations.accounts;
+                if let Err(error) = refresh::reconcile_notice(accounts, &bell, &kind, &id).await {
+                    tracing::warn!(%error, "an account notice was not reconciled");
+                }
+            });
+        }
         self.credentials_changed()
     }
 

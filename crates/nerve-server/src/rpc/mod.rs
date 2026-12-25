@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod conversations;
+pub mod jobs;
 pub mod platform;
 pub mod registry;
 pub mod workspace;

@@ -55,6 +55,7 @@ pub struct Services {
     pub sidecar: Arc<Sidecar>,
     pub accounts: Arc<nerve_pi::operations::Operations>,
     pub settings: HomeSettings,
+    jobs: nerve_workspace::jobs::BackgroundJobs,
 }
 
 impl Services {
@@ -185,7 +186,7 @@ impl Services {
         effects.report_unreadable(unreadable.clone());
         let notes = ScratchNotes::new(
             Arc::new(account_db.clone()),
-            workspace_notices,
+            workspace_notices.clone(),
             Arc::new(|| RandomIds.create("note")),
         );
         rpc::workspace::register(&mut registry, &activities, &unreadable, &notes)?;
@@ -201,18 +202,19 @@ impl Services {
                 credentials,
                 providers,
                 header_secrets: secrets,
-                effects,
+                effects: effects.clone(),
                 oauth_refresh: environment.oauth_refresh,
             })
             .await?,
         );
         rpc::accounts::register(&mut registry, &accounts, &catalogue)?;
-        // Loaded now so that the first model list does not wait for the sidecar.
-        tokio::spawn(async move {
-            if let Err(error) = catalogue.ready().await {
-                tracing::warn!(%error, "the model catalog did not load");
-            }
-        });
+        let jobs = rpc::jobs::start(
+            &mut registry,
+            workspace_notices,
+            &activities,
+            &accounts,
+            &effects,
+        )?;
         let missing = registry.missing();
         tracing::info!(count = missing.len(), "operations without a handler");
         tracing::debug!(?missing);
@@ -229,6 +231,7 @@ impl Services {
             hub,
             sidecar,
             accounts,
+            jobs,
             settings: home_settings,
         };
         Ok((services, channels))
@@ -237,6 +240,7 @@ impl Services {
     /// Clients hear first; then what produces changes stops, before storage.
     pub async fn shutdown(&self) {
         self.hub.shutdown().await;
+        self.jobs.stop().await;
         if let Err(error) = self.engine.close().await {
             tracing::warn!(%error, "the engine did not close cleanly");
         }
