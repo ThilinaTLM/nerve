@@ -537,14 +537,20 @@ The built-in list comes from a search of the sources, not from a run.
 
 ## To verify
 
-The code compiles (`cargo check`). Its tests, Clippy, a server run and the comparison runs of section 7 have not happened.
+Verified: the `nerve-sandbox` and `nerve-extensions` tests (with the ported SDK backend cases), `js/extension-sdk` in a temporary clone, and `xtask compare` runs of `scenarios/08`. In those, tool definitions and script tool results match the reference for every namespace, MCP over stdio and failing HTTP, an installed extension that declares pages (consent, settings, views) and a supervised write; diagram ran against a local HTTP server. `namespaces.json5` needs an HTTP server on `127.0.0.1:47917` that answers GET and returns a PNG on POST.
 
-- MCP: hub, stdio and HTTP transports, tool index, `mcp.servers.*`, approval, secrets, project deletion, shutdown. No process may stay.
-- Extensions: `extensions.*` operations, the view (availability, stored and locked fields, icons), reviews of `configuration.decide`, `extensions.changed`, installed extensions from scan to consent and reload, extension accounts and their tests.
-- `quick_script` and direct tools through the real engine: permissions of nested calls, request captures, `mcp` namespace switches.
-- Text parity to check against the reference: invalid-regex wording (QuickJS's), the position in `mcp.json` syntax errors, MCP HTTP error text.
-- `js/extension-sdk`: never installed, type checked, built or run. The backend cases of `packages/extension-sdk/test` are not ported.
+Still to verify:
+
+- A server on a test slot with a real model (only the comparison servers ran).
+- Successful `web.fetch` (localhost is blocked), MCP over a working HTTP server, `atlassian` and `web-search` against a fake server, extension account tests, project trust with a matching digest.
+- Text parity: invalid-regex wording (QuickJS's) and the position in `mcp.json` syntax errors.
 - macOS and Windows: processes and MCP.
+
+Differences:
+
+- `extensions.ui.contributions` lists no pages (dropped, P1).
+- Plain `http` MCP requests through a proxy are sent in absolute form; Node tunnels them with `CONNECT`.
+- Open (area 07, `nerve-workspace` `launches/agent.rs`): an unknown launch name gives `SERVER_ERROR` without the declaration; the reference gives `BAD_REQUEST` with it.
 
 Open:
 
