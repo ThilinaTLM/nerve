@@ -539,6 +539,25 @@ While the old packages are still under `packages/` (until phase 4), `release pre
 - **12.5.** `xtask compare` and `fake-provider` are behind the cargo feature `compare`; plain `xtask` runs itself again with it. The reference runs a scenario's `setup` once and both sides start from a copy. Linux only for now. Not built yet, to be added by the package that first needs it: `source`, `platform` and `--platform`, `stubs`, `stallReading`, `expectExit`, `--reference-server`, and the `skeleton` CI job. A server publishes events after it writes rows, so the runner waits for the sockets to be quiet; without it `--self` was flaky.
 - **12.14.** `js/launcher` holds the launchers (package 12.4's part). `node js/launcher/proof/run.mjs` installs them with stand-in binaries from a local registry and runs them with `npx`; `.github/workflows/proof-npx.yml` does so on Linux, macOS and Windows when `js/launcher` changes on `rust-migration`. Result: linux-x64 passes; macOS arm64 and Windows wait for the first push. Delete the proof and the workflow after that.
 
+- **12.2, 12.6.** `xtask server`, `dev`, `web` and `lab` own the slots. `web-build` replaces `build-web.ts` (brotli runs in Node, so `xtask` gains no dependency). `storage copy|rehearse|validate-history|migrator-check` are area 03's; `copy-secrets` has its own module and calls `nerve-server storage copy-secrets`.
+- **12.7.** CI has a `package` job (this platform's tarballs, debug builds) selected by `js/launcher` and licence configuration changes. `compare-platforms` is not written: the runner is Linux only.
+- **12.8.** `xtask release list|checksums|verify|dist-tag|prepare|commit` replaces the release scripts on this branch; `scripts/release/` stays for removal. `prepare` refuses a draft migration step instead of releasing it, because the first Rust release adds none. The GPUI `-gpui` track is gone: `gpui-*` are ordinary release packages. Publish builds `xtask` in the job without `id-token` and passes the binary on.
+
+### To verify
+
+Written, compiled with `cargo check`, not run (stage 2):
+
+- Unit tests of `release` and `copy_secrets`, and the `package` case in `plan`.
+- `xtask server` and `dev` on a slot to healthy and a clean stop. `dev` attaches the client to a server it starts, because `nerve-client` still launches servers through `node` (area 11).
+- `xtask web-build` (development, `--release`, `--npm` with the musl targets): the page it writes loads in a browser. `xtask web` needs `nerve-server web`, which does not exist yet (areas 02, 11).
+- `xtask pack web`, and `verify-packages` with the server, gpui and web tarballs. Licences were packed with cargo-about 0.7.1; the workflows install 0.9.3.
+- `release prepare` on a clean copy: that each manifest is rewritten and `cargo update --workspace --offline` changes only workspace entries. `release commit` has never talked to GitHub.
+- Every workflow on GitHub (actionlint only): CI, a dry run of Cut on six platforms, Publish, Promote, and the npx proof on macOS and Windows.
+- The skills on the new stack (12.9). `nerve-qa` is not merged into `gpui-qa` until `copy-secrets` has its server side.
+- The comparison of every scenario with the new server.
+
+Maintainer, before the first `next`: the six `server-*` placeholders and trusted publishers, the `web-*` and `gpui-*` ones if missing, and the `release` and `github-pages` environments and branch rules.
+
 ### Phase 3: `next` from the branch
 
 The old code is still there. Preconditions: the Installed and Platforms levels of [verification.md](../verification.md#levels) pass; the 0.44.x from the base is published and stable; all fifteen names and publishers exist.
