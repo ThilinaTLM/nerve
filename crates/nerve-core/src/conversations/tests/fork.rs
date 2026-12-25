@@ -22,5 +22,9 @@ fn a_link_is_copied_without_being_followed() {
     std::os::unix::fs::symlink(".", source.join("loop")).unwrap();
     let target = root.path().join("target");
     super::copy(&source, &target).unwrap();
-    assert!(std::fs::symlink_metadata(target.join("loop")).unwrap().is_symlink());
+    assert!(
+        std::fs::symlink_metadata(target.join("loop"))
+            .unwrap()
+            .is_symlink()
+    );
 }

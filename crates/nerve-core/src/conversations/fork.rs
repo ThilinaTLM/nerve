@@ -94,7 +94,9 @@ fn copy(source: &Path, target: &Path) -> std::io::Result<()> {
             }
             // Absolute, as Node's `cp` writes it.
             let linked = fs::read_link(source)?;
-            let linked = source.parent().map_or(linked.clone(), |dir| dir.join(&linked));
+            let linked = source
+                .parent()
+                .map_or(linked.clone(), |dir| dir.join(&linked));
             link(&linked, target)?;
         }
     } else if info.is_dir() {
