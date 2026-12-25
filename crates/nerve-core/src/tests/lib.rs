@@ -1,3 +1,5 @@
+#[path = "admission.rs"]
+mod admission;
 #[path = "compaction.rs"]
 mod compaction;
 #[path = "extras.rs"]
