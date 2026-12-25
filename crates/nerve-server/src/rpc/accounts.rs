@@ -32,9 +32,9 @@ where
         O::METHOD,
         Arc::new(move |_, params| {
             let params = params.unwrap_or_else(|| json!({}));
-            let checked: O::Params =
-                serde_json::from_value(params.clone()).map_err(|_| InvalidParams)?;
-            drop(checked);
+            // What the schema makes of them: defaults filled in, unknown members dropped.
+            let checked: O::Params = serde_json::from_value(params).map_err(|_| InvalidParams)?;
+            let params = serde_json::to_value(&checked).map_err(|_| InvalidParams)?;
             let (operations, catalogue) = (operations.clone(), catalogue.clone());
             Ok(async move {
                 catalogue.ready().await.map_err(ApiError::internal)?;

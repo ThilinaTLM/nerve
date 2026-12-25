@@ -183,16 +183,37 @@ impl AccountHost for Kinds {
     }
 
     fn extension_of_kind(&self, kind: &str) -> Option<String> {
-        self.catalog
-            .known()
-            .iter()
-            .find(|e| e.accounts.iter().any(|k| k.kind == kind))
-            .map(|e| e.name.clone())
+        let known = self.catalog.known();
+        let named = known.iter().filter(|e| !e.name.is_empty());
+        prefix_owner(kind, named.map(|e| (e.id.as_str(), e.name.as_str()))).map(str::to_owned)
     }
 
     fn validate_field(&self, field: &Value, value: &Value) -> Result<Value, String> {
         validate_field(field, value)
     }
+}
+
+/// The name of the extension that defines `kind`: the one whose id the kind starts with
+/// (installed extensions prefix their kinds with their id), the longest first. A kind an
+/// extension no longer declares is still named.
+fn prefix_owner<'a>(
+    kind: &str,
+    extensions: impl Iterator<Item = (&'a str, &'a str)>,
+) -> Option<&'a str> {
+    let prefixes = |id: &str| {
+        let rest = kind.strip_prefix(id);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+    };
+    let matching = extensions.filter(|(id, _)| prefixes(id));
+    // The first of equally long ids wins.
+    let found = matching.reduce(|best, next| {
+        if next.0.len() > best.0.len() {
+            next
+        } else {
+            best
+        }
+    });
+    found.map(|(_, name)| name)
 }
 
 impl PlatformUseInputs for Kinds {
@@ -322,3 +343,7 @@ impl AccountTests for Tests {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "tests/accounts.rs"]
+mod tests;
