@@ -52,7 +52,7 @@ impl PolicyEngine for Engine {
             .flat_map(|overlay| &overlay.rules)
             .next()
             .unwrap_or(&layers.selected.rules[0]);
-        let decision = serde_json::to_value(&rule.decision).unwrap();
+        let decision = serde_json::to_value(rule.decision).unwrap();
         Ok(Arc::new(Policy(decision)))
     }
 }
