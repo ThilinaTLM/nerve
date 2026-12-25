@@ -8,7 +8,9 @@ description = "The agent tools: catalog, permission policy, execution and result
 
 [dependencies]
 nerve-compat = { workspace = true }
+async-trait = { workspace = true }
 nerve-contracts = { workspace = true }
+nerve-core = { path = "../nerve-core" }
 nerve-files = { workspace = true }
 nerve-net = { workspace = true }
 nerve-process = { workspace = true }
