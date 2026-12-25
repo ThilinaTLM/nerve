@@ -26,7 +26,12 @@ nerve-tools = { path = "../nerve-tools" }
 nerve-sandbox = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true }
-rmcp = { workspace = true, features = ["client", "transport-async-rw", "transport-streamable-http-client-reqwest", "reqwest"] }
+rmcp = { workspace = true, features = [
+  "client",
+  "transport-async-rw",
+  "transport-streamable-http-client-reqwest",
+  "reqwest",
+] }
 process-wrap = { workspace = true, features = ["tokio1"] }
 nerve-process = { workspace = true }
 tracing = { workspace = true }
@@ -35,7 +40,15 @@ serde_json = { workspace = true, features = ["preserve_order"] }
 sha1 = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["fs", "macros", "rt", "sync", "time", "process", "io-util"] }
+tokio = { workspace = true, features = [
+  "fs",
+  "macros",
+  "rt",
+  "sync",
+  "time",
+  "process",
+  "io-util",
+] }
 tokio-util = { workspace = true }
 url = { workspace = true }
 
@@ -44,7 +57,12 @@ libc = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
+tokio = { workspace = true, features = [
+  "macros",
+  "rt-multi-thread",
+  "test-util",
+  "time",
+] }
 
 [lints]
 workspace = true

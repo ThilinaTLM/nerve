@@ -320,7 +320,7 @@ Transport-neutral. Features: default = codec, envelope, client state (builds for
 | `server`   | session actor                                                                                                                       |
 | `dispatch` | `RpcDispatcher`: check order, error translator per channel, redaction, HTTP status table                                            |
 | `ports`    | `StreamSource`, `NoticeSink`, `OperationRegistry`, handler `Ctx` (with `CancellationToken`)                                         |
-| `delivery` | notice buffer, live buffer, budget, batching                                                                                      |
+| `delivery` | notice buffer, live buffer, budget, batching                                                                                        |
 
 **Server session tasks** (as built).
 

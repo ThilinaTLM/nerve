@@ -670,32 +670,32 @@ To verify (stage 2):
 
 Every case of the reference's test files of this area has a counterpart in `nerve-pi` or `js/pi-sidecar/test`, except:
 
-| Reference case | Why not here |
-| --- | --- |
-| `image-explanation`: a throwing progress callback | The Rust callback cannot fail |
-| `text-models`: `defaultModel` | The adapter in `nerve-server` reads the agent configuration |
-| `resolution`: the complete OpenRouter list | The catalog comparison covers the whole list |
-| `pi-ai-credential-store`: concurrent refresh modifications | The lease (`store.rs`) and `refresh.rs` cases |
-| `credential-vault`: serialized operations, a failing one does not block | The account lock is a `tokio` mutex guard; only the waiting is tested |
-| `github-device-flow`: the example is valid manifest data | Manifest schema of area 08 |
-| `platforms`: platform consent (two cases) | `nerve-extensions` (`catalog/consent.rs`), area 08 |
-| `integration-health`: `extensionAccountTester` (two cases) | The server's `AccountTests` adapter |
-| `chatgpt-transcription-engine`: request fields; cancel while credentials are read | `nerve-workspace` voice builds the request and reads the credentials |
-| `auth.test.ts` (HTTP): stored token and mutual exclusion | `credentials/tests/store.rs` |
-| `auth.test.ts`: the same device id across processes | `signin/tests/provider.rs` checks the stored id; it is read back from the secret store |
-| Image generation tests | Area 08 |
+| Reference case                                                                    | Why not here                                                                           |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `image-explanation`: a throwing progress callback                                 | The Rust callback cannot fail                                                          |
+| `text-models`: `defaultModel`                                                     | The adapter in `nerve-server` reads the agent configuration                            |
+| `resolution`: the complete OpenRouter list                                        | The catalog comparison covers the whole list                                           |
+| `pi-ai-credential-store`: concurrent refresh modifications                        | The lease (`store.rs`) and `refresh.rs` cases                                          |
+| `credential-vault`: serialized operations, a failing one does not block           | The account lock is a `tokio` mutex guard; only the waiting is tested                  |
+| `github-device-flow`: the example is valid manifest data                          | Manifest schema of area 08                                                             |
+| `platforms`: platform consent (two cases)                                         | `nerve-extensions` (`catalog/consent.rs`), area 08                                     |
+| `integration-health`: `extensionAccountTester` (two cases)                        | The server's `AccountTests` adapter                                                    |
+| `chatgpt-transcription-engine`: request fields; cancel while credentials are read | `nerve-workspace` voice builds the request and reads the credentials                   |
+| `auth.test.ts` (HTTP): stored token and mutual exclusion                          | `credentials/tests/store.rs`                                                           |
+| `auth.test.ts`: the same device id across processes                               | `signin/tests/provider.rs` checks the stored id; it is read back from the secret store |
+| Image generation tests                                                            | Area 08                                                                                |
 
 Ports the server implements:
 
-| Trait | Needs |
-| --- | --- |
-| `ports::{HeaderSecrets, ProviderKeys, Notices}`, `effects::AccountEffects` | secrets, client notices |
-| `accounts::service::AccountHost` | extension kinds (08), projects, `validateField` (`nerve_config`) |
-| `accounts::uses::PlatformUseInputs` | extension enablement (04, 08) |
-| `accounts::extension::CredentialRuntime` | the credential sandbox (08); it computes body digests from the bytes and validates `ui.loopback` options |
-| `accounts::health::AccountTests` | the `test` hook (08); maps `ACCOUNT_INCOMPLETE` to 400 |
-| `accounts::refresh::JobNotices` | background job notices (10) |
-| `hosts::CurrentProviders`, `provider_catalog::ProviderConfig` | `providers.json` (04); `update` is one serialized, validated settings mutation |
+| Trait                                                                      | Needs                                                                                                    |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ports::{HeaderSecrets, ProviderKeys, Notices}`, `effects::AccountEffects` | secrets, client notices                                                                                  |
+| `accounts::service::AccountHost`                                           | extension kinds (08), projects, `validateField` (`nerve_config`)                                         |
+| `accounts::uses::PlatformUseInputs`                                        | extension enablement (04, 08)                                                                            |
+| `accounts::extension::CredentialRuntime`                                   | the credential sandbox (08); it computes body digests from the bytes and validates `ui.loopback` options |
+| `accounts::health::AccountTests`                                           | the `test` hook (08); maps `ACCOUNT_INCOMPLETE` to 400                                                   |
+| `accounts::refresh::JobNotices`                                            | background job notices (10)                                                                              |
+| `hosts::CurrentProviders`, `provider_catalog::ProviderConfig`              | `providers.json` (04); `update` is one serialized, validated settings mutation                           |
 
 Decisions taken while implementing:
 

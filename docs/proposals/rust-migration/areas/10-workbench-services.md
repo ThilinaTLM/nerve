@@ -301,7 +301,7 @@ What this area requires of area 09's `process`: `spawn(SpawnSpec) -> ManagedProc
 | `launches::{logs, ports, definitions, agent}`       | `logs`: writer owned by the output task; index cache behind a mutex never held across I/O; query is pure over a snapshot. `agent`: one `LaunchRuns` for the daemon (it owns notice ownership), fed by the control tasks over an ordered channel; the agent port is built per project and caller and adapted to `Launches` (extensions) by `nerve-server`. It splits live output into 8 KiB pieces itself (a tools helper today).                                                                 |
 | `packs`                                             | One task owns install state; downloads run in a child task with a `CancellationToken`; hashing and extraction on blocking threads.                                                                                                                                                                                                                                                                                                                                                               |
 | `voice`                                             | `OnDemand<E>` as an actor (state, load, idle timer). One ordered call queue per engine (today's `SerialQueue`). Speech sessions chain: each holds its predecessor's done signal. The speech response is an `impl Stream` that synthesizes on poll; dropping it closes the session.                                                                                                                                                                                                               |
-| `completions` | One FIFO (async lock) and one bounded search index per project; source loads are spawned. `invalidate(cause)` and `dispose_project` are explicit calls (below). Searches and selections run as tasks, so a dropped caller cannot tear an index write from its revision. |
+| `completions`                                       | One FIFO (async lock) and one bounded search index per project; source loads are spawned. `invalidate(cause)` and `dispose_project` are explicit calls (below). Searches and selections run as tasks, so a dropped caller cannot tear an index write from its revision.                                                                                                                                                                                                                          |
 | `suggestions`                                       | Stateless evaluation; serial writes per choices file. The user file is saved through `nerve-config`.                                                                                                                                                                                                                                                                                                                                                                                             |
 | `activity`, `jobs`, `maintenance`, `usage`, `notes` | `activity` behind a mutex, publishing in order through one channel. `jobs`: one pump task. `maintenance`: one operation task and one ordered persist/publish channel. Notes are blocking SQLite calls.                                                                                                                                                                                                                                                                                           |
 
@@ -311,24 +311,24 @@ Every service is built with `new`, `bind` and `start` ([threads and locks](../in
 
 Nothing here listens to client notices. Each cause calls a method, wired in `nerve-server`. A completion invalidation (`Cause`) is a synchronous call, made **before** the cause publishes its notice: access-sensitive documents are gone when it returns, so a search that follows the notice never sees them.
 
-| Cause (area)                                                     | Call                                                                                                                     |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Cause (area)                                                     | Call                                                                                                                        |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Project files changed (09 monitor), with the uncertain-poll hint | `completions.invalidate(Cause::FilesChanged)`: `files`, `skills`, `tools`, `profiles`, all with the hint (as the reference) |
-| Pull request state changed (09 PR sync)                          | `invalidate(pull_requests)`                                                                                              |
-| Git remote cache changed (09)                                    | `invalidate(pull_requests or issues)`, by the change's source                                                            |
-| Launch changed, output excluded (own)                            | `invalidate(launches)`; the record goes to `LaunchRuns`                                                                  |
-| Launch catalog changed (own)                                     | `invalidate(launch_definitions)`                                                                                         |
-| Settings changed (04)                                            | `invalidate(skills, tools, profiles)`                                                                                    |
-| Provider catalog or sign-in changed (06, 04)                     | `invalidate(tools, profiles)`; a sign-in change also calls `transcription.reconcile()`                                   |
-| Agent configuration health changed (04)                          | `invalidate(skills, tools, profiles)`; a user-scope change means all projects                                            |
-| Child conversation changed, conversation deleted (05)            | `invalidate(subagents)` for the parent; after a deletion, for all                                                        |
-| Project deleted (05)                                             | `completions.dispose_project(id)`, awaited, before git and extension data go                                             |
-| Conversation unreadable, or deleted (05)                         | unreadable-conversation activity `report` / `forget`                                                                     |
-| Speech or transcription settings patched (04)                    | `speech.reconcile()` / `transcription.reconcile()`, awaited before the reply                                             |
-| Pack state changed (own)                                         | `packs.changed`, activity report; `speech.reconcile()` when installed or removed; `transcription.reconcile()` every time |
-| Pack about to be removed (own)                                   | `release_pack` on both engines, awaited; a failure stops the removal                                                     |
-| Account changes (06)                                             | `JobNotices` report or clear                                                                                             |
-| Launch exited by itself, with an owner (own)                     | `Conversations::enqueue_notice`, waking when idle                                                                        |
+| Pull request state changed (09 PR sync)                          | `invalidate(pull_requests)`                                                                                                 |
+| Git remote cache changed (09)                                    | `invalidate(pull_requests or issues)`, by the change's source                                                               |
+| Launch changed, output excluded (own)                            | `invalidate(launches)`; the record goes to `LaunchRuns`                                                                     |
+| Launch catalog changed (own)                                     | `invalidate(launch_definitions)`                                                                                            |
+| Settings changed (04)                                            | `invalidate(skills, tools, profiles)`                                                                                       |
+| Provider catalog or sign-in changed (06, 04)                     | `invalidate(tools, profiles)`; a sign-in change also calls `transcription.reconcile()`                                      |
+| Agent configuration health changed (04)                          | `invalidate(skills, tools, profiles)`; a user-scope change means all projects                                               |
+| Child conversation changed, conversation deleted (05)            | `invalidate(subagents)` for the parent; after a deletion, for all                                                           |
+| Project deleted (05)                                             | `completions.dispose_project(id)`, awaited, before git and extension data go                                                |
+| Conversation unreadable, or deleted (05)                         | unreadable-conversation activity `report` / `forget`                                                                        |
+| Speech or transcription settings patched (04)                    | `speech.reconcile()` / `transcription.reconcile()`, awaited before the reply                                                |
+| Pack state changed (own)                                         | `packs.changed`, activity report; `speech.reconcile()` when installed or removed; `transcription.reconcile()` every time    |
+| Pack about to be removed (own)                                   | `release_pack` on both engines, awaited; a failure stops the removal                                                        |
+| Account changes (06)                                             | `JobNotices` report or clear                                                                                                |
+| Launch exited by itself, with an owner (own)                     | `Conversations::enqueue_notice`, waking when idle                                                                           |
 
 Where a cause has a project id, only that project is invalidated; else all.
 
@@ -463,11 +463,17 @@ No open questions for the user. Orphan processes after a crash stay as today and
 - `nerve-server/src/workbench/` builds and registers launches, completions, prompt suggestions, packs, speech, dictation and `maintenance.*`, and serves `/api/launches/{id}/logs`, `/api/speech/synthesize` and `/api/transcription/audio`. Completion causes are raised by the notices the producers publish through `workbench::Causes`, and by `Effects` for settings, sign-ins, agent configuration, deleted conversations and deleted projects. Script runs get `launches` through the extension runtime's run ports.
 - `POST` requests run detached from their client (`http/detach.rs`), so a client that leaves does not cancel a dictation; a speech stream ends when its body is dropped.
 
-### To verify
+### Verification (stage 2)
 
-- Nothing in `nerve-server/src/workbench/` has run: operations against the reference, the three routes (status codes and envelopes), and launches started by a script.
-- File search and `@` completions share `Workbench::path_indexes`; the workspace monitor applies the changed paths to it.
+Run on slot 70 against the reference on slot 83 (copies of slot 3): launches with real processes (ports, stop, restart, crash, readiness, takeover, catalog edits, graceful stop and `kill -9` of the daemon), prompt suggestions with trust, read aloud and local dictation with the installed packs, maintenance. Behaviour matched after these fixes: pack operations ignored `id`; a settings patch of `transcription` or `speech` replaced the section (in `nerve-config`); completions did not know a project created after start until an admission; new suggestion files had another key order and quoting. Read aloud gives the same PCM bytes.
+
+Latency of completion search and path search, release build against the reference, this repository, median/p95 of 180 queries: Rust 0.7–1.9/0.9–4.4 ms and 3.1–3.6/6.4–6.8 ms; reference 0.7–2.4/1.5–5.2 ms and 3.1–3.9/5.8–9.0 ms.
+
+### Not verified
+
+- Pack download against a local server in a running server: catalog URLs are built in (covered by unit tests).
+- Dictation through ChatGPT against a fake endpoint: the endpoint is fixed and sign-ins are not copied (covered by unit tests).
+- `storage.info` fails on both servers on a copied home.
+- Suggestion files with values over 80 characters are not folded as the JavaScript library does.
 - The shutdown order: completions close before the git services, the reference closes them after git operations and before the monitor.
-- The shell of a script's `launches` comes from the run's resolved settings; the start of a run reads the database and the shell synchronously.
-- The tests ported from the reference have only been type-checked, never run.
-- Reference tests with no Rust counterpart: launch definition association compensation and file-store cases owned by `nerve-config` (locks, folder move, quarantine), the speech route's cancellation and pre-stream errors, and the launch port's port conflict, bounded port wait and log paging.
+- macOS and Windows.

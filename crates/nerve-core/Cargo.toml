@@ -18,16 +18,31 @@ regex = { workspace = true }
 url = { workspace = true }
 unicode-segmentation = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
+serde_json = { workspace = true, features = [
+  "preserve_order",
+  "float_roundtrip",
+] }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = [
+  "fs",
+  "io-util",
+  "macros",
+  "rt",
+  "sync",
+  "time",
+] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
 nerve-storage = { path = "../nerve-storage", features = ["test-gate"] }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+tokio = { workspace = true, features = [
+  "macros",
+  "rt",
+  "rt-multi-thread",
+  "test-util",
+] }
 
 [lints]
 workspace = true

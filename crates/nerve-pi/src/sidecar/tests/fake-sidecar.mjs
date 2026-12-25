@@ -46,7 +46,11 @@ function handle({ k, id, m, p }) {
   if (m === "hang") return (hanging = id);
   if (m === "flood") {
     for (let index = 0; index < 500; index += 1)
-      send({ k: "ev", id, e: { type: "text_delta", contentIndex: 0, delta: "x" } });
+      send({
+        k: "ev",
+        id,
+        e: { type: "text_delta", contentIndex: 0, delta: "x" },
+      });
     return ok(id, {});
   }
   if (m === "pid") return ok(id, process.pid);

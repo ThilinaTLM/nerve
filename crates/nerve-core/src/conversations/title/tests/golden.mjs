@@ -1,6 +1,11 @@
 // Writes title.golden from the TypeScript reference:
 // node --experimental-strip-types golden.mjs <reference checkout>
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 

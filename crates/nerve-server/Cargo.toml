@@ -37,7 +37,17 @@ sha2.workspace = true
 socket2.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { workspace = true, features = [
+  "fs",
+  "io-util",
+  "macros",
+  "net",
+  "process",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
 tokio-util = { workspace = true, features = ["rt"] }
 tower = { workspace = true, features = ["util"] }
 tracing.workspace = true
@@ -47,7 +57,12 @@ web-push-native.workspace = true
 nerve-net.workspace = true
 nerve-protocol = { path = "../nerve-protocol", features = ["server"] }
 reqwest.workspace = true
-rcgen = { workspace = true, features = ["aws_lc_rs", "crypto", "pem", "x509-parser"] }
+rcgen = { workspace = true, features = [
+  "aws_lc_rs",
+  "crypto",
+  "pem",
+  "x509-parser",
+] }
 rustls = { workspace = true, features = ["aws_lc_rs", "std", "tls12"] }
 tokio-rustls = { workspace = true, features = ["aws_lc_rs", "tls12"] }
 time = "0.3"

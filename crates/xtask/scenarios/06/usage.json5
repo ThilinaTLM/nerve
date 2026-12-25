@@ -2,7 +2,5 @@
 // Snapshots of sign-ins need OAuth tokens and fixed service URLs; unit tests cover them.
 {
   include: ["../12/_setup.json5"],
-  steps: [
-    { rpc: { method: "usage.subscription.get", params: {} } },
-  ],
+  steps: [{ rpc: { method: "usage.subscription.get", params: {} } }],
 }

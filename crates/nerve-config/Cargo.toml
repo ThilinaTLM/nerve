@@ -18,13 +18,25 @@ nerve-contracts = { workspace = true }
 nerve-storage = { path = "../nerve-storage" }
 saphyr = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip", "raw_value"] }
+serde_json = { workspace = true, features = [
+  "preserve_order",
+  "float_roundtrip",
+  "raw_value",
+] }
 sysinfo = { workspace = true, features = ["system"] }
 url = { workspace = true }
 sha2 = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
+tokio = { workspace = true, features = [
+  "fs",
+  "io-util",
+  "macros",
+  "process",
+  "rt",
+  "sync",
+  "time",
+] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
 

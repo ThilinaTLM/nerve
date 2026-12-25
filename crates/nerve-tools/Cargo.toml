@@ -17,7 +17,11 @@ nerve-process = { workspace = true }
 reqwest = { workspace = true }
 rquickjs = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip", "raw_value"] }
+serde_json = { workspace = true, features = [
+  "preserve_order",
+  "float_roundtrip",
+  "raw_value",
+] }
 sha2 = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
@@ -28,7 +32,13 @@ uuid = { workspace = true }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
+tokio = { workspace = true, features = [
+  "io-util",
+  "macros",
+  "net",
+  "rt-multi-thread",
+  "time",
+] }
 
 [lints]
 workspace = true

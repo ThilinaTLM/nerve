@@ -14,7 +14,15 @@ regex = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "io-std", "io-util", "signal"] }
+tokio = { workspace = true, features = [
+  "rt",
+  "sync",
+  "time",
+  "macros",
+  "io-std",
+  "io-util",
+  "signal",
+] }
 tokio-util = { workspace = true, features = ["rt"] }
 gix = { workspace = true, features = [
   "status",
@@ -31,7 +39,11 @@ gix = { workspace = true, features = [
 libc = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tokio = { workspace = true, features = [
+  "macros",
+  "rt-multi-thread",
+  "test-util",
+] }
 
 [lints]
 workspace = true

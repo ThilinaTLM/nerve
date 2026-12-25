@@ -5,9 +5,13 @@ import { join } from "node:path";
 
 const root = join(process.argv[2]!, "packages/harness/src/models");
 const { resolveAgentModel } = await import(join(root, "resolution.ts"));
-const { streamSimpleWithModel } = await import(join(root, "model-streaming.ts"));
+const { streamSimpleWithModel } = await import(
+  join(root, "model-streaming.ts")
+);
 
-const { provider, modelId, context, maxTokens } = JSON.parse(readFileSync(0, "utf8"));
+const { provider, modelId, context, maxTokens } = JSON.parse(
+  readFileSync(0, "utf8"),
+);
 const model = resolveAgentModel({ provider, modelId });
 const stream = streamSimpleWithModel(model, context, {
   apiKey: process.env.NERVE_LIVE_KEY,
