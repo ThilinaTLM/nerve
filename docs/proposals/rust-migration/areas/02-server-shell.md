@@ -724,3 +724,39 @@ These notes replace the skeleton's lists of stand-ins and missing wiring above.
 - Storage usage, cleanup and pruning ran no test; `prune_conversations` has no caller.
 - Tunnel: applied after `settings.update` and `settings.reset`.
 - `pair` against a running daemon.
+
+## 9. Reference test checklist
+
+Paths are under `packages/workbench-server`. Written in `crates/nerve-server`, not yet run. A file is ported case by case unless a line says otherwise.
+
+| Reference | Counterpart, or why not |
+| --- | --- |
+| `test/domains/access/device-store` | `access/tests/devices.rs`. `idle` and `expired` are one verdict (the gate treats them alike) |
+| `test/domains/access/pairing-and-network` | `access/tests/{pairing,limiter}.rs`, `http/tests/client.rs` |
+| `test/domains/access/access-routes`, `test/adapters/http/auth-middleware` | `http/routes/tests/access.rs`, `access/tests/gate.rs` |
+| `test/domains/access/push-service` | `access/push/tests/mod.rs`, against a local push service instead of a fake sender |
+| `src/domains/access/{audit-log,client-info,web-client-origins}` | `access/tests/audit.rs`, `http/tests/{client,cors}.rs` |
+| `src/domains/access/tunnel-service`, `src/infrastructure/network/tailscale` | `tunnel/tests/`. The macOS app path is a constant and cannot be injected |
+| `src/app/runtime/tunnel-runtime`, `test/adapters/http/gate-request` | `http/tests/listener.rs`. "Attaches only once listening" has no counterpart: nothing is attached to a listener. Port fallback in `tunnel/host.rs` needs a whole server: stage 2 |
+| `test/adapters/http/{host-allowlist,server-health,static-files}` | `http/tests/{host,boot,static_files}.rs`, `access/tests/{cookies,gate}.rs` |
+| `test/adapters/http/request-log-path` | `http/tests/path.rs` |
+| `test/adapters/http/{auth,server-auth}` | Credential storage and routes: areas 04 and 06. The anonymous 401 is `access/tests/gate.rs` |
+| `test/adapters/http/lan-certificate`, `test/infrastructure/share-origins` | `tls/tests/` |
+| `test/adapters/http/{html-preview,upgrade-report,settings-health}-routes`, `speech-routes` | The areas that own those routes (09, 03, 04, 10) |
+| `conversation-asset-routes` | `http/routes/tests/records.rs` (the error mapping; image types and the row lookup: stage 2) |
+| `test/domains/status/latest-release-service` | `tests/status.rs`. The one-hour expiry has no injected clock |
+| `diagnostics/logging` | `diagnostics/tests/log_store.rs`. No counterpart: "disabled" (no store exists then), `serializeError` (errors arrive typed), per-write errors (writes return nothing; a failure goes to stderr) |
+| `diagnostics/{crash-reports,performance-metrics,performance-monitor}` | `diagnostics/tests/{crash,performance}.rs`. The monitor takes no injected clock or writer: no CPU delta, overlap or warn-once case |
+| `diagnostics/application-logging-gate` | Log routes are mounted by `wiring.rs` only with a store: stage 2. The failure log line: not captured |
+| `diagnostics/{daemon-lease-monitor,git-logging}`, `storage-bootstrap/*`, `test/app/configuration`, `configuration-notifications`, `system-prompt-preview` | Areas 03, 09, 04, 05 |
+| `test/app/lifecycle/startup-lifecycle` | `lifecycle/tests/startup.rs`, `http/tests/boot.rs`; the token cases are `nerve-storage` `tests/token.rs` |
+| `test/cli/web-options` | `cli/tests/web_options.rs` |
+| `test/shutdown-on-stdin-close` | Not ported: `main.rs` reads the process environment and stdin directly |
+| `shutdown-server-runtime`, `shutdown-runtime-resources` | Not ported: `Services::shutdown` calls concrete services that return no errors. Compare the order in stage 2 |
+| `tool-argument-delivery` | `ws/tests/previews.rs`. Flush-before-durable and append order follow from the one delivery task; `dispose` is dropping it |
+| `conversation-channel`, `test/adapters/protocol/protocol-websocket`, `workbench-connection` | Session framing is `nerve-protocol`'s tests. Replay, stream isolation, upgrade refusal and watch demand need a bound engine: stage 2 |
+| `http-dispatcher`, `application-error-translation` | `nerve-protocol` dispatch (area 01); Git activity ids: area 09 |
+| `workbench-notice-publisher` | Not ported: notices are typed `NotifyEvent`s |
+| `create-completion-dependencies`, `workspace-monitor-publisher`, `packages/desktop-shell/test/daemon-*` | Areas 10, 09, 11 |
+
+The tests found four defects, fixed: `/api/lifecycle/retry` accepted an empty `discardIds` and unknown keys; a head change left tool previews open; a catch-up sent no running compaction and left a failed stream live; `/api/assets` answered 404 for an unsafe or damaged asset.
