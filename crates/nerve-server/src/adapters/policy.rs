@@ -257,3 +257,7 @@ impl ComposedPolicy for Composed {
         serde_json::from_value(supervision).map_err(failed)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/policy.rs"]
+mod tests;

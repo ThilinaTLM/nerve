@@ -207,3 +207,7 @@ impl BuiltinTools for CatalogTools {
             .collect()
     }
 }
+
+#[cfg(test)]
+#[path = "tests/facts.rs"]
+mod tests;
