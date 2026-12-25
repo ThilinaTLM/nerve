@@ -18,6 +18,7 @@ http-body-util = "0.1"
 hyper = { workspace = true, features = ["http1", "server"] }
 hyper-util = { workspace = true, features = ["tokio", "service"] }
 if-addrs.workspace = true
+indexmap.workspace = true
 ipnet.workspace = true
 nerve-compat = { path = "../nerve-compat" }
 nerve-config = { path = "../nerve-config" }

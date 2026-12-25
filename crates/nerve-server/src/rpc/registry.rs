@@ -5,7 +5,9 @@
 //! accepted, so a client that disconnects never stops a change halfway.
 
 use std::sync::Arc;
+use std::time::Instant;
 
+use crate::diagnostics::performance::COLLECTOR;
 use futures::FutureExt;
 use nerve_contracts::{ApiError, OPERATIONS, OperationKind};
 use nerve_protocol::dispatch::Operations;
@@ -47,6 +49,7 @@ impl OperationRegistry for Registry {
         let read = OPERATIONS
             .iter()
             .any(|spec| spec.method == method && spec.kind == OperationKind::Read);
+        let handler = measured(method, handler);
         let handler = if read {
             handler
         } else {
@@ -54,6 +57,27 @@ impl OperationRegistry for Registry {
         };
         self.operations.add(method, handler)
     }
+}
+
+/// Times a call while performance diagnostics are on.
+fn measured(method: &'static str, handler: Handler) -> Handler {
+    Arc::new(move |ctx, params| {
+        if !COLLECTOR.enabled() {
+            return handler(ctx, params);
+        }
+        let started = Instant::now();
+        let call = handler(ctx, params)?;
+        Ok(async move {
+            let result = call.await;
+            if result.is_err() {
+                COLLECTOR.count("rpc.error", 1.0, Some(method));
+            }
+            let milliseconds = started.elapsed().as_secs_f64() * 1000.0;
+            COLLECTOR.duration("rpc.handler", milliseconds, Some(method));
+            result
+        }
+        .boxed())
+    })
 }
 
 fn detached(handler: Handler, running: TaskTracker) -> Handler {

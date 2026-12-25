@@ -1,5 +1,6 @@
 //! The upgrade: the access gate, then a protocol session over the socket.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use axum::Extension;
@@ -17,6 +18,7 @@ use nerve_protocol::server::{Outbound, ProtocolServerSession, SessionConfig};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::diagnostics::performance::COLLECTOR;
 use super::conversation::{self, Bounds, Message, Streams};
 use super::hub::Hub;
 use crate::access::gate::GateRequest;
@@ -135,6 +137,7 @@ async fn run(
         }))
     });
 
+    let _counted = Counted::new();
     let owner = dashed_id("conn");
     let dispatcher = Dispatcher::new(channels.operations.clone(), channel);
     let mut config = SessionConfig::new(
@@ -184,5 +187,27 @@ async fn run(
             session.close(REVOKED_CLOSE_CODE, "Credential revoked");
             session.closed().await;
         }
+    }
+}
+
+/// Counts the sessions while performance diagnostics are on.
+struct Counted;
+
+static SESSIONS: AtomicUsize = AtomicUsize::new(0);
+
+impl Counted {
+    fn new() -> Self {
+        let open = SESSIONS.fetch_add(1, Ordering::AcqRel) + 1;
+        COLLECTOR.count("websocket.sessionOpened", 1.0, None);
+        COLLECTOR.gauge("websocket.sessions", open as f64);
+        Counted
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        let open = SESSIONS.fetch_sub(1, Ordering::AcqRel) - 1;
+        COLLECTOR.count("websocket.sessionClosed", 1.0, None);
+        COLLECTOR.gauge("websocket.sessions", open as f64);
     }
 }

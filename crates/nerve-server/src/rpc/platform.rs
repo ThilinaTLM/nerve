@@ -1,11 +1,14 @@
 //! Operations of the server itself: presence for Web Push and the release hint.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use nerve_contracts::ApiError;
 use nerve_contracts::operations::*;
 use nerve_protocol::ports::{OperationRegistry, Register, RegisterError};
 
+use crate::diagnostics::layer::LogSink;
+use crate::diagnostics::log_store;
 use crate::status::LatestReleases;
 use crate::ws::hub::Hub;
 
@@ -34,6 +37,26 @@ pub fn register(
                 .latest()
                 .await
                 .map_err(|error| ApiError::internal(error.to_string()))
+        }
+    })
+}
+
+/// `applicationLog.prune`, which works with the log off too: its files stay.
+pub fn register_logs(
+    registry: &mut dyn OperationRegistry,
+    home: &Path,
+    logs: Option<LogSink>,
+) -> Result<(), RegisterError> {
+    let directory = home.join("logs");
+    registry.handle::<ApplicationLogPrune, _, _>(move |_, request| {
+        let (directory, logs) = (directory.clone(), logs.clone());
+        async move {
+            // Through the writer while there is one, so that no append is lost.
+            let pruned = match logs.as_ref().and_then(|sink| sink.get()) {
+                Some(store) => store.prune(request).await,
+                None => log_store::prune(&directory, &request).await,
+            };
+            pruned.map_err(|error| ApiError::internal(error.to_string()))
         }
     })
 }

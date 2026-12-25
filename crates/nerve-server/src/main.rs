@@ -18,12 +18,13 @@ const SHUTDOWN_ON_STDIN_CLOSE: &str = "NERVE_SHUTDOWN_ON_STDIN_CLOSE";
 fn main() -> ExitCode {
     std::sync::LazyLock::force(&crash::PROCESS_START);
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|arg| arg == "--version") {
+    // `web` prints its own version, the line the release smoke test compares.
+    if args.first().is_none_or(|arg| arg != "web") && args.iter().any(|arg| arg == "--version") {
         println!("nerve-server {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
     if args.first().is_some_and(|arg| {
-        arg == "pair" || arg == "storage" || arg == "migrate" || arg == cli::GIT_READER
+        arg == "pair" || arg == "web" || arg == "storage" || arg == "migrate" || arg == cli::GIT_READER
     }) {
         return subcommand(&args);
     }

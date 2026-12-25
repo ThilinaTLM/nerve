@@ -284,7 +284,8 @@ async fn write_loop(directory: PathBuf, mut commands: mpsc::UnboundedReceiver<Co
     }
 }
 
-async fn prune(
+/// [`LogStore::prune`] on a directory no writer holds.
+pub async fn prune(
     directory: &Path,
     request: &ApplicationLogPruneRequest,
 ) -> std::io::Result<ApplicationLogPruneResponse> {

@@ -8,7 +8,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nerve_contracts::{ApiError, EventEnvelope, conversation_stream, parse_conversation_stream};
+use nerve_contracts::{
+    ApiError, EventEnvelope, LiveDelta, conversation_stream, parse_conversation_stream,
+};
 use nerve_core::{Change, Engine, Event, ToolCallChange};
 use nerve_protocol::ports::StreamSource;
 use nerve_protocol::server::SessionSender;
@@ -16,6 +18,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::hub::notice;
+use super::previews::{Preview, Previews};
 
 pub enum Message {
     Change(Arc<Change>),
@@ -37,6 +40,12 @@ fn envelope(event: Event) -> Result<EventEnvelope, ApiError> {
         data: serde_json::to_value(&event)
             .map_err(|error| ApiError::internal(error.to_string()))?,
     })
+}
+
+async fn sleep_until(deadline: Option<tokio::time::Instant>) {
+    if let Some(deadline) = deadline {
+        tokio::time::sleep_until(deadline).await;
+    }
 }
 
 fn unreadable(error: impl std::fmt::Display) -> ApiError {
@@ -98,6 +107,7 @@ struct Delivery {
     /// The project of each conversation seen, to name it in a deletion.
     owners: HashMap<String, String>,
     summaries: HashMap<String, String>,
+    previews: Previews,
 }
 
 pub async fn deliver(
@@ -114,14 +124,21 @@ pub async fn deliver(
         projects: HashSet::new(),
         owners: HashMap::new(),
         summaries: HashMap::new(),
+        previews: Previews::default(),
     };
     let closed = delivery.session.clone();
     let closed = closed.closed();
     tokio::pin!(closed);
     loop {
+        let due = delivery.previews.deadline();
         let message = tokio::select! {
             () = &mut closed => return,
             message = messages.recv() => message,
+            () = sleep_until(due), if due.is_some() => {
+                let previews = delivery.previews.due();
+                delivery.send_previews(previews).await;
+                continue;
+            }
         };
         match message {
             None => return,
@@ -129,7 +146,7 @@ pub async fn deliver(
                 delivery.projects.insert(project);
             }
             Some(Message::CatchUp(streams)) => delivery.catch_up(streams).await,
-            Some(Message::Change(change)) => delivery.change(&change),
+            Some(Message::Change(change)) => delivery.change(&change).await,
         }
     }
 }
@@ -175,12 +192,57 @@ impl Delivery {
         }
     }
 
-    fn change(&mut self, change: &Change) {
+    /// Sends previews and waits for them to be written: events would otherwise
+    /// overtake them.
+    async fn send_previews(&self, previews: Vec<Preview>) {
+        let mut sent = false;
+        for preview in previews {
+            if self.is_live(&preview.conversation_id) {
+                let data = json!({
+                    "conversationId": preview.conversation_id,
+                    "delta": preview.delta,
+                });
+                self.notify("conversation.live", data);
+                sent = true;
+            }
+        }
+        if sent {
+            self.session.flush().await;
+        }
+    }
+
+    /// What an appended event says about the previews of its conversation.
+    async fn settle_previews(&mut self, conversation_id: &str, event: &Event) {
+        let active = self.is_live(conversation_id);
+        let event = serde_json::to_value(event).unwrap_or_default();
+        match event["type"].as_str() {
+            Some("assistant_message") => {
+                let turn = event["turnId"].as_str();
+                let last = self.previews.answered(conversation_id, turn, active);
+                self.send_previews(last).await;
+            }
+            Some("system_event") if event["payload"]["subtype"] == "execution_state" => {
+                match event["payload"]["transition"].as_str() {
+                    Some("retrying" | "started") => {
+                        self.previews.invalidate(conversation_id, false, active);
+                    }
+                    Some("completed" | "cancelled" | "failed" | "interrupted") => {
+                        self.previews.invalidate(conversation_id, true, active);
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    async fn change(&mut self, change: &Change) {
         match change {
             Change::EventAppended {
                 conversation_id,
                 event,
             } => {
+                self.settle_previews(conversation_id, event).await;
                 let stream = conversation_stream(conversation_id);
                 let Some(sent) = self.sent.get_mut(&stream) else {
                     return;
@@ -216,6 +278,7 @@ impl Delivery {
                 self.summaries.remove(conversation_id);
                 let stream = conversation_stream(conversation_id);
                 self.sent.remove(&stream);
+                self.previews.invalidate(conversation_id, false, false);
                 self.session.remove_stream(stream);
                 if let Some(project) = project.filter(|p| self.projects.contains(p)) {
                     self.notify(
@@ -280,11 +343,24 @@ impl Delivery {
                 conversation_id,
                 delta,
             } => {
-                if self.is_live(conversation_id) {
-                    self.notify(
-                        "conversation.live",
-                        json!({ "conversationId": conversation_id, "delta": delta }),
-                    );
+                if !self.is_live(conversation_id) {
+                    return;
+                }
+                let data = json!({ "conversationId": conversation_id, "delta": delta });
+                match delta {
+                    LiveDelta::ToolCallArguments { .. } => {
+                        let kept = self.previews.snapshot(conversation_id, delta.clone());
+                        if kept.is_err() {
+                            self.session.close(1013, "resync_required");
+                        }
+                    }
+                    // Reaches the client before the previews of the new attempt.
+                    LiveDelta::AssistantReset { .. } => {
+                        self.previews.invalidate(conversation_id, false, true);
+                        self.notify("conversation.live", data);
+                        self.session.flush().await;
+                    }
+                    _ => self.notify("conversation.live", data),
                 }
             }
         }

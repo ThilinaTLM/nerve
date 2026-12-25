@@ -14,13 +14,13 @@ use serde_json::{Value, json};
 use crate::config::argument;
 
 /// How a program on this machine reaches a home's server as its owner.
-struct LocalServer {
-    url: String,
-    token: String,
+pub(super) struct LocalServer {
+    pub url: String,
+    pub token: String,
 }
 
 /// The server `daemon.json` names; it may have stopped since.
-fn local_server(home: &Path) -> Option<LocalServer> {
+pub(super) fn local_server(home: &Path) -> Option<LocalServer> {
     let text = std::fs::read(home.join("daemon.json")).ok()?;
     let daemon = DaemonFile::parse(&serde_json::from_slice(&text).ok()?)?;
     // A copied home still names the server of the home it came from.
@@ -72,18 +72,18 @@ fn describe(code: &PairingCode, now_ms: i64) -> Vec<String> {
     lines
 }
 
-pub async fn run(args: &[String]) -> anyhow::Result<()> {
-    let home = resolve_home(std::env::var_os("NERVE_HOME"));
-    let Some(server) = local_server(&home) else {
-        bail!("No running Nerve daemon found for this home. Start it first.");
-    };
+/// A new pairing code of the server, made with the home's token.
+pub(super) async fn create_code(
+    server: &LocalServer,
+    request: &PairingCodeCreateRequest,
+) -> anyhow::Result<PairingCode> {
     let response = reqwest::Client::builder()
         .no_proxy()
         .build()?
         .post(format!("{}/api/access/pairing-codes", server.url))
         .bearer_auth(&server.token)
         .header("content-type", "application/json")
-        .body(serde_json::to_vec(&request(args)?)?)
+        .body(serde_json::to_vec(request)?)
         .send()
         .await?;
     let status = response.status();
@@ -95,8 +95,17 @@ pub async fn run(args: &[String]) -> anyhow::Result<()> {
             None => bail!("Request failed ({})", status.as_u16()),
         }
     }
+    Ok(serde_json::from_slice(&body)?)
+}
+
+pub async fn run(args: &[String]) -> anyhow::Result<()> {
+    let home = resolve_home(std::env::var_os("NERVE_HOME"));
+    let Some(server) = local_server(&home) else {
+        bail!("No running Nerve daemon found for this home. Start it first.");
+    };
+    let code = create_code(&server, &request(args)?).await?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
-    for line in describe(&serde_json::from_slice(&body)?, now.as_millis() as i64) {
+    for line in describe(&code, now.as_millis() as i64) {
         println!("{line}");
     }
     Ok(())

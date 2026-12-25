@@ -2,4 +2,5 @@
 
 pub mod conversation;
 pub mod hub;
+mod previews;
 pub mod upgrade;

@@ -14,6 +14,7 @@ use nerve_contracts::{
     AccessPresenceReportParams, ConversationSummary, PushPayload, PushPayloadAttentionInputKind,
     PushPayloadAttentionReason as Reason, PushState, PushSubscription,
 };
+use tokio::runtime::Handle;
 use tokio::sync::OnceCell;
 use tokio_util::task::TaskTracker;
 
@@ -52,6 +53,8 @@ struct Inner {
     now: Clock,
     projects: OnceLock<Arc<dyn ProjectNames>>,
     sending: TaskTracker,
+    /// Where deliveries run: `observe` is called from threads without a runtime.
+    runtime: OnceLock<Handle>,
 }
 
 fn internal(error: impl std::fmt::Display) -> HttpError {
@@ -72,6 +75,7 @@ impl PushService {
             now,
             projects: OnceLock::new(),
             sending: TaskTracker::new(),
+            runtime: OnceLock::new(),
         }))
     }
 
@@ -174,6 +178,9 @@ impl PushService {
         projects: Arc<dyn ProjectNames>,
     ) {
         let _ = self.0.projects.set(projects);
+        if let Ok(runtime) = Handle::try_current() {
+            let _ = self.0.runtime.set(runtime);
+        }
         self.locked().tracker.seed(rows);
     }
 
@@ -203,9 +210,11 @@ impl PushService {
         };
         let payload = self.payload(summary, reason);
         let service = self.clone();
-        self.0
-            .sending
-            .spawn(async move { service.push(payload, reason).await });
+        let delivery = async move { service.push(payload, reason).await };
+        match self.0.runtime.get() {
+            Some(runtime) => self.0.sending.spawn_on(delivery, runtime),
+            None => self.0.sending.spawn(delivery),
+        };
     }
 
     /// Resolves once every push started so far has been delivered or dropped.
