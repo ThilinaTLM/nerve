@@ -59,7 +59,7 @@ pub struct Layer {
 }
 
 impl Layer {
-    fn of(target: &Target, loaded: &Loaded) -> Self {
+    pub(super) fn of(target: &Target, loaded: &Loaded) -> Self {
         Self {
             target: target.clone(),
             path: loaded.path.to_string_lossy().into_owned(),
@@ -1375,6 +1375,12 @@ impl AgentService {
     }
 
     /// Diagnostics of everything loaded so far.
+    pub(super) fn document_path(&self, target: &Target) -> Result<String> {
+        use crate::store::Documents;
+        let path = self.inner.agents.documents().path(target)?;
+        Ok(path.to_string_lossy().into_owned())
+    }
+
     pub fn health(&self) -> Vec<Value> {
         let mut diagnostics = Vec::new();
         for target in lock(&self.inner.agent_targets).values() {

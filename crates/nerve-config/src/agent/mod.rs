@@ -3,6 +3,7 @@
 pub mod creation;
 pub mod documents;
 pub mod normalize;
+pub mod operations;
 pub mod profiles;
 pub mod resolve;
 pub mod resources;
