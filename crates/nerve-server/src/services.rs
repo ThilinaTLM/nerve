@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use nerve_config::home::HomeSettings;
+use nerve_core::IdSource;
 use nerve_core::{Engine, Options, Ports, RandomIds, SystemClock};
 use nerve_pi::credentials::{BridgeHost, CredentialStore};
 use nerve_pi::sidecar::{Sidecar, SidecarConfig, Timeouts, spawn_environment};
@@ -15,7 +16,8 @@ use nerve_storage::secrets::SecretStore;
 use nerve_tools::EngineCatalog;
 use nerve_tools::catalog::Catalog;
 use nerve_tools::compat_js::{CompatBundle, PolicyHost};
-use nerve_tools::exec::FileQueue;
+use nerve_workspace::activity::{Activities, UnreadableConversations};
+use nerve_workspace::notes::ScratchNotes;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -23,15 +25,15 @@ use crate::access::service::AccessService;
 use crate::adapters::accounts::{self, AccountsContext, ProviderSettings};
 use crate::adapters::configuration::SkeletonConfiguration;
 use crate::adapters::models::{Catalogue, PiModels, Secrets};
-use crate::adapters::permissions::PolicyPermissions;
 use crate::adapters::stubs::Stubs;
-use crate::adapters::tools::ReadHost;
+use crate::adapters::tool_ports::tool_ports;
 use crate::assets::Assets;
 use crate::effects::Effects;
 use crate::http::auth::ApiGate;
 use crate::lifecycle::VERSION;
 use crate::rpc;
 use crate::rpc::registry::Registry;
+use crate::rpc::workspace::{Conversations, WorkspaceNotices};
 use crate::ws::hub::{Changes, Hub};
 use crate::ws::upgrade::Channels;
 
@@ -113,23 +115,24 @@ impl Services {
             inline_files: false,
         });
         let stubs = Arc::new(Stubs);
+        let tools = tool_ports(
+            &environment.assets,
+            home,
+            account_db.clone(),
+            catalog.clone(),
+            libraries.clone(),
+        )
+        .await?;
         engine.bind(Ports {
             configuration: Arc::new(SkeletonConfiguration {
                 catalog: catalog.clone(),
             }),
-            permissions: Arc::new(PolicyPermissions {
-                catalog: catalog.clone(),
-                host: libraries.clone(),
-                home: home.clone(),
-            }),
+            permissions: tools.permissions,
             delegation: stubs.clone(),
             models: Arc::new(PiModels::new(catalogue.clone(), providers.clone())),
             catalog: Arc::new(EngineCatalog::new(catalog, libraries.clone())),
-            host: Arc::new(ReadHost {
-                files: Arc::new(FileQueue::default()),
-                libraries,
-            }),
-            processes: stubs.clone(),
+            host: tools.host,
+            processes: tools.processes,
             git_remotes: stubs.clone(),
             project_cleanup: effects.clone(),
             effects: effects.clone(),
@@ -155,6 +158,22 @@ impl Services {
 
         let mut registry = Registry::new(running);
         rpc::conversations::register(&mut registry, &engine, &hub)?;
+        let workspace_notices = Arc::new(WorkspaceNotices(hub.clone()));
+        let activities = Activities::new(workspace_notices.clone());
+        let unreadable = Arc::new(UnreadableConversations::new(
+            activities.clone(),
+            Arc::new(Conversations {
+                db: account_db.clone(),
+                engine: engine.clone(),
+            }),
+        ));
+        effects.report_unreadable(unreadable.clone());
+        let notes = ScratchNotes::new(
+            Arc::new(account_db.clone()),
+            workspace_notices,
+            Arc::new(|| RandomIds.create("note")),
+        );
+        rpc::workspace::register(&mut registry, &activities, &unreadable, &notes)?;
         rpc::platform::register(&mut registry, &hub, Arc::default())?;
         let accounts = Arc::new(
             accounts::operations(AccountsContext {

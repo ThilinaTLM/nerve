@@ -9,11 +9,9 @@ use nerve_contracts::{
     ThinkingLevel, ToolOutputClearingMode,
 };
 use nerve_core::ports::*;
-use nerve_tools::catalog::Catalog;
+use nerve_tools::catalog::{Catalog, ToolDefinition};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
-
-use super::tools::spec;
 
 /// The model real tests use.
 fn model() -> ModelSelection {
@@ -23,10 +21,32 @@ fn model() -> ModelSelection {
     }
 }
 
-const SYSTEM_PROMPT: &str = "You are a coding assistant. Use the read tool to look at files \
+const SYSTEM_PROMPT: &str = "You are a coding assistant. Use the tools to look at files \
 of the project before you answer questions about them.";
 const PROFILE: &str = "coding";
 pub const RULE_SET: &str = "supervised";
+
+const TOOLS: [&str; 10] = [
+    "read",
+    "write",
+    "edit",
+    "grep",
+    "find",
+    "ls",
+    "bash",
+    "async_bash",
+    "python_exec",
+    "web_fetch",
+];
+
+fn spec(definition: &ToolDefinition) -> ToolSpec {
+    ToolSpec {
+        name: definition.name.clone(),
+        label: definition.label.clone(),
+        description: definition.description.clone(),
+        parameters: serde_json::from_str(definition.parameters.get()).unwrap_or_default(),
+    }
+}
 
 pub struct SkeletonConfiguration {
     pub catalog: Arc<Catalog>,
@@ -46,11 +66,15 @@ impl Configuration for SkeletonConfiguration {
         _cancel: CancellationToken,
     ) -> PortResult<RequestCapture> {
         let mut tools = input.core_tools;
-        tools.extend(
-            self.catalog
-                .definition("read", None)
-                .map(|definition| spec(&definition)),
-        );
+        for name in TOOLS {
+            if !tools.iter().any(|tool| tool.name == name) {
+                tools.extend(
+                    self.catalog
+                        .definition(name, None)
+                        .map(|definition| spec(&definition)),
+                );
+            }
+        }
         Ok(RequestCapture {
             id: "skeleton".to_owned(),
             model: model(),

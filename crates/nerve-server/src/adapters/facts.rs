@@ -1,0 +1,182 @@
+//! What the configuration and permission services read about projects and conversations.
+//! Lookups that must answer from memory use a copy refreshed before each admission.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use async_trait::async_trait;
+use nerve_config::ConfigError;
+use nerve_config::agent::resources::{ResourceSource, ResourceValues};
+use nerve_config::fence::Fence;
+use nerve_config::ports::{
+    BuiltinTools, BuiltinToolsInput, ConversationFacts, ConversationRef, PortError, PortResult,
+    ProjectLookup, ProjectRef, ToolFacts, ToolSpec,
+};
+use nerve_storage::db::Db;
+use nerve_tools::catalog::Catalog;
+
+#[derive(Default)]
+struct Memory {
+    projects: Vec<ProjectRef>,
+    directories: HashMap<String, String>,
+    generation: u64,
+}
+
+pub struct Facts {
+    db: Db,
+    memory: Mutex<Memory>,
+}
+
+fn failed(error: impl std::fmt::Display) -> PortError {
+    PortError(error.to_string())
+}
+
+impl Facts {
+    pub fn new(db: Db) -> Self {
+        Self {
+            db,
+            memory: Mutex::default(),
+        }
+    }
+
+    fn memory(&self) -> MutexGuard<'_, Memory> {
+        self.memory.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub async fn refresh(&self) -> PortResult<()> {
+        let (projects, directories) = self
+            .db
+            .call(|session| {
+                let db = session.conn();
+                let projects = db
+                    .prepare("SELECT id, directory FROM project ORDER BY id")?
+                    .query_map([], |row| {
+                        Ok(ProjectRef {
+                            id: row.get(0)?,
+                            directory: row.get(1)?,
+                        })
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                let directories = db
+                    .prepare("SELECT id, working_directory FROM conversation")?
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                    .collect::<Result<HashMap<String, String>, _>>()?;
+                Ok::<_, ConfigError>((projects, directories))
+            })
+            .await
+            .map_err(failed)?;
+        let mut memory = self.memory();
+        if memory.projects != projects {
+            memory.generation += 1;
+            memory.projects = projects;
+        }
+        memory.directories = directories;
+        Ok(())
+    }
+}
+
+impl ProjectLookup for Facts {
+    fn project(&self, id: &str) -> Option<ProjectRef> {
+        self.memory().projects.iter().find(|p| p.id == id).cloned()
+    }
+
+    fn projects(&self) -> Vec<ProjectRef> {
+        self.memory().projects.clone()
+    }
+
+    fn generation(&self) -> u64 {
+        self.memory().generation
+    }
+}
+
+#[async_trait]
+impl ConversationFacts for Facts {
+    async fn conversation(&self, id: &str) -> PortResult<Option<ConversationRef>> {
+        let id = id.to_owned();
+        self.db
+            .call(move |session| {
+                let mut statement = session.conn().prepare(
+                    "SELECT project_id, parent_conversation_id FROM conversation WHERE id = ?",
+                )?;
+                let mut rows = statement.query_map([id], |row| {
+                    Ok(ConversationRef {
+                        project_id: row.get(0)?,
+                        parent_id: row.get(1)?,
+                    })
+                })?;
+                Ok::<_, ConfigError>(rows.next().transpose()?)
+            })
+            .await
+            .map_err(failed)
+    }
+
+    fn working_directory(&self, id: &str) -> Option<String> {
+        self.memory().directories.get(id).cloned()
+    }
+
+    async fn children(&self, id: &str) -> PortResult<Vec<String>> {
+        let id = id.to_owned();
+        self.db
+            .call(move |session| {
+                let children = session
+                    .conn()
+                    .prepare("SELECT id FROM conversation WHERE parent_conversation_id = ?")?
+                    .query_map([id], |row| row.get(0))?
+                    .collect::<Result<Vec<String>, _>>()?;
+                Ok::<_, ConfigError>(children)
+            })
+            .await
+            .map_err(failed)
+    }
+}
+
+/// Skills and servers are unknown until area 04's configuration is wired; permission
+/// decisions read only the selected rule set.
+pub struct NoResources;
+
+#[async_trait]
+impl ResourceSource for NoResources {
+    async fn prepare(&self, _project_id: &str) -> Result<(), ConfigError> {
+        Ok(())
+    }
+
+    fn capture(&self, _project_id: Option<&str>) -> (ResourceValues, Fence) {
+        (ResourceValues::default(), Fence::new())
+    }
+}
+
+pub struct CatalogTools(pub Arc<Catalog>);
+
+#[async_trait]
+impl BuiltinTools for CatalogTools {
+    async fn definitions(&self, _input: BuiltinToolsInput<'_>) -> PortResult<Vec<ToolSpec>> {
+        Ok(self
+            .0
+            .all()
+            .iter()
+            .map(|definition| ToolSpec {
+                name: definition.name.clone(),
+                label: definition.label.clone(),
+                description: definition.description.clone(),
+                parameters: serde_json::from_str(definition.parameters.get()).unwrap_or_default(),
+                extension_id: None,
+            })
+            .collect())
+    }
+
+    fn known_tools(&self, _project_dir: Option<&Path>) -> Vec<ToolFacts> {
+        self.0
+            .all()
+            .iter()
+            .map(|definition| ToolFacts {
+                name: definition.name.clone(),
+                group: serde_json::to_value(definition.group)
+                    .ok()
+                    .and_then(|group| group.as_str().map(str::to_owned))
+                    .unwrap_or_default(),
+                primary_arguments: definition.permission_metadata.primary_arguments.clone(),
+            })
+            .collect()
+    }
+}
