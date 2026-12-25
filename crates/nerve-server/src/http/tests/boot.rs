@@ -97,6 +97,26 @@ fn keys(body: &str) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn gates_the_api_with_503_and_answers_the_session_while_starting() {
+    let fixture = fixture().await;
+    let bearer = format!("Bearer {TOKEN}");
+    let auth = [("authorization", bearer.as_str())];
+    let blocked = get_here(&fixture, "/api/projects", &auth).await;
+    assert_eq!(blocked.0, 503);
+    let body: Value = serde_json::from_str(&blocked.2).unwrap();
+    assert_eq!(body["error"], "starting");
+    assert_eq!(body["lifecycle"]["state"], "starting");
+    for path in ["/api/lifecycle", "/api/projects"] {
+        assert_eq!(get_here(&fixture, path, &[]).await.0, 401, "{path}");
+    }
+    let lifecycle = get_here(&fixture, "/api/lifecycle", &auth).await;
+    let lifecycle: Value = serde_json::from_str(&lifecycle.2).unwrap();
+    assert_eq!(lifecycle["state"], "starting");
+    let session = get_here(&fixture, "/api/access/session", &auth).await;
+    assert_eq!(session.0, 200);
+}
+
+#[tokio::test]
 async fn keeps_public_and_authenticated_probes_minimal() {
     let fixture = fixture().await;
     let public = get_here(&fixture, "/health", &[]).await;

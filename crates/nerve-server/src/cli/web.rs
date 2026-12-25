@@ -18,7 +18,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::pair::{LocalServer, create_code, local_server};
 use super::web_options::{
-    Command, WebOptions, connect_link, page_tailscale_port, parse, tunnel_problem_text, usage,
+    Command, WebOptions, connect_link, page_tailscale_port, parse, recoverable_in_browser,
+    tunnel_problem_text, usage,
 };
 use crate::lifecycle::VERSION;
 
@@ -170,7 +171,7 @@ async fn server_ready(home: &Path) -> anyhow::Result<(LocalServer, Option<String
                         "The Nerve server could not start: {}",
                         failure["message"].as_str().unwrap_or(message)
                     );
-                    if failure["retryable"] == true || failure["rollbackAvailable"] == true {
+                    if recoverable_in_browser(failure) {
                         return Ok((server, Some(problem)));
                     }
                     bail!("{problem}");

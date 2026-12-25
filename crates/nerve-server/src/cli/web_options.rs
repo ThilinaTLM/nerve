@@ -150,6 +150,11 @@ pub fn page_tailscale_port(server: Option<&str>) -> u16 {
     if used == Some(8443) { 10_000 } else { 8443 }
 }
 
+/// Whether the page can resolve this startup failure, so it is worth opening.
+pub fn recoverable_in_browser(failure: &Value) -> bool {
+    failure["retryable"] == true || failure["rollbackAvailable"] == true
+}
+
 /// A link that fills in the page's form.
 pub fn connect_link(page: &str, server: &str, code: &str) -> String {
     format!("{page}/#server={server}&pair={code}")

@@ -191,12 +191,15 @@ async fn retry(State(controls): State<Arc<dyn Controls>>, request: Body) -> Resp
         Err(error) => return error.into_response(),
     };
     let text = String::from_utf8_lossy(&bytes);
-    let parsed = if text.trim().is_empty() {
-        serde_json::from_str::<ServerLifecycleRetryRequest>("{}")
+    let text = if text.trim().is_empty() {
+        "{}"
     } else {
-        serde_json::from_str(&text)
+        &text
     };
-    let Ok(parsed) = parsed else {
+    // The schema, not only the types: unknown keys and an empty list fail.
+    let value = serde_json::from_str::<serde_json::Value>(text).ok();
+    let parsed = value.and_then(|v| nerve_contracts::decode::<ServerLifecycleRetryRequest>(&v).ok());
+    let Some(parsed) = parsed else {
         return invalid().into_response();
     };
     let discard = parsed.discard_ids.unwrap_or_default();
