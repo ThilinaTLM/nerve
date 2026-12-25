@@ -639,6 +639,17 @@ impl FilesPanel {
         cx.notify();
     }
 
+    fn launchers(&self, cx: &App) -> menu::Launchers {
+        let connection = self.hub.read(cx).connection.read(cx);
+        connection
+            .status()
+            .map_or_else(Default::default, |status| menu::Launchers {
+                vscode: status.runtime.editors.vscode.available,
+                zed: status.runtime.editors.zed.available,
+                terminal: status.runtime.terminal.available,
+            })
+    }
+
     fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let state = self.menu.as_ref()?;
         let shortcuts = Shortcuts::for_platform(nerve_ui::platform::Platform::current().is_mac());
@@ -647,6 +658,7 @@ impl FilesPanel {
             state.can_paste,
             self.undo_label(cx).as_deref(),
             &shortcuts,
+            self.launchers(cx),
         );
         let snapshot = Rc::new((state.paths.clone(), state.directory.clone()));
         let panel = cx.entity().downgrade();
@@ -926,6 +938,8 @@ fn action_icon(action: menu::MenuAction) -> IconName {
         Mention => IconName::AtSign,
         OpenDefault => IconName::ExternalLink,
         Reveal => IconName::Locate,
+        OpenVsCode | OpenZed => IconName::Code2,
+        OpenTerminal => IconName::SquareTerminal,
         Trash => IconName::Trash2,
     }
 }

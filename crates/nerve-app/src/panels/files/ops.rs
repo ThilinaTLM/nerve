@@ -3,6 +3,8 @@
 //! decisions are in [`plan`](super::plan) and [`undo`](super::undo); this runs them against the
 //! shared [`FilesModel`](crate::files::FilesModel) and reports failures.
 
+use nerve_client::contracts::operations::{ProjectOpenEditor, ProjectOpenTerminal};
+use nerve_client::contracts::{ProjectEditor, ProjectOpenEditorParams, ProjectOpenTerminalParams};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use web_time::Instant;
@@ -132,6 +134,13 @@ impl FilesPanel {
                     crate::files::local::show_in_file_manager(&absolute, cx);
                 }
             }
+            MenuAction::OpenVsCode => {
+                self.open_in(Some(ProjectEditor::Vscode), paths.first().cloned(), cx)
+            }
+            MenuAction::OpenZed => {
+                self.open_in(Some(ProjectEditor::Zed), paths.first().cloned(), cx)
+            }
+            MenuAction::OpenTerminal => self.open_in(None, paths.first().cloned(), cx),
             MenuAction::CopyPath => {
                 let path = paths.first().map_or("", String::as_str);
                 if let Some(absolute) = self.absolute(path, cx) {
@@ -186,6 +195,40 @@ impl FilesPanel {
             let target = self.hub.read(cx).daemon.clone();
             crate::files::open::open_copy(target, project, path.to_string(), cx);
         }
+    }
+
+    /// Has the daemon open `path` (the project without one) in `editor`, or
+    /// in a terminal.
+    fn open_in(
+        &mut self,
+        editor: Option<ProjectEditor>,
+        path: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(project_id) = self.files.read(cx).active_project().map(str::to_string) else {
+            return;
+        };
+        let client = self.hub.read(cx).client();
+        cx.spawn(async move |this, cx| {
+            let result = match editor {
+                Some(editor) => client
+                    .request::<ProjectOpenEditor>(&ProjectOpenEditorParams {
+                        project_id,
+                        editor,
+                        path,
+                    })
+                    .await
+                    .map(drop),
+                None => client
+                    .request::<ProjectOpenTerminal>(&ProjectOpenTerminalParams { project_id, path })
+                    .await
+                    .map(drop),
+            };
+            if let Err(e) = result {
+                let _ = this.update(cx, |this, cx| this.say(e.to_string(), true, cx));
+            }
+        })
+        .detach();
     }
 
     fn open_project_root(&mut self, cx: &mut Context<Self>) {

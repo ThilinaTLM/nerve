@@ -16,6 +16,9 @@ pub enum MenuAction {
     Mention,
     OpenDefault,
     Reveal,
+    OpenVsCode,
+    OpenZed,
+    OpenTerminal,
     CopyPath,
     CopyRelativePath,
     Trash,
@@ -107,6 +110,33 @@ fn trash(shortcut: &'static str) -> MenuItem {
     }
 }
 
+/// What the daemon's machine can open a path in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Launchers {
+    pub vscode: bool,
+    pub zed: bool,
+    pub terminal: bool,
+}
+
+/// The editors, and for a directory the terminal (they run where the daemon
+/// does).
+fn launch_items(directory: bool, launchers: Launchers) -> Vec<MenuItem> {
+    let mut items = Vec::new();
+    if launchers.vscode {
+        items.push(item(MenuAction::OpenVsCode, "Open in VS Code", None));
+    }
+    if launchers.zed {
+        items.push(item(MenuAction::OpenZed, "Open in Zed", None));
+    }
+    if directory && launchers.terminal {
+        items.push(item(MenuAction::OpenTerminal, "Open in Terminal", None));
+    }
+    if !items.is_empty() {
+        items.insert(0, MenuItem::Separator);
+    }
+    items
+}
+
 /// Opening in the system's default app and showing in the file manager need
 /// the project on this machine. With a remote daemon a file can only be
 /// opened as a downloaded copy, and a folder not at all.
@@ -133,6 +163,7 @@ pub fn build_menu(
     can_paste: bool,
     undo: Option<&str>,
     shortcuts: &Shortcuts,
+    launchers: Launchers,
 ) -> Vec<MenuItem> {
     use MenuAction::*;
     let s = shortcuts;
@@ -146,6 +177,7 @@ pub fn build_menu(
                 items.push(item(Paste, "Paste", Some(s.paste)));
             }
             items.extend(undo);
+            items.extend(launch_items(true, launchers));
             items.extend(native_items(false));
             items.push(MenuItem::Separator);
             items.push(item(CopyPath, "Copy path", None));
@@ -175,6 +207,7 @@ pub fn build_menu(
             items.extend(undo);
             items.push(MenuItem::Separator);
             items.push(item(Mention, "Mention in conversation", None));
+            items.extend(launch_items(is_dir, launchers));
             items.extend(native_items(!directory));
             items.push(MenuItem::Separator);
             items.push(item(CopyPath, "Copy path", None));
