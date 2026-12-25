@@ -186,3 +186,103 @@ async fn project_defaults_take_drafts_and_follow_preferences_profiles_and_reload
     f.service.reload(&Target::User, false, None).await.unwrap();
     assert_eq!(defaults(json!({})).await["status"], "available");
 }
+
+#[tokio::test]
+async fn lead_creation_fits_an_inherited_equal_level_to_the_chosen_model() {
+    let f = fixture().await;
+    crate::agent::testing::put(
+        &f.user_agent(),
+        &json!({"schemaVersion": 1, "revision": 0,
+            "overrides": {"model": {"provider": "x", "modelId": "m"}, "reasoningLevel": "high"}}),
+    );
+    let creation = Creation::new(f.service.clone(), None, Arc::new(AnyRules));
+    let low = json!({"provider": "x", "modelId": "low"});
+    let lead = CreationRequest {
+        project_id: "p".into(),
+        overrides: json!({"model": low, "reasoningLevel": "high"}),
+        ..CreationRequest::default()
+    };
+    creation.initialize("new", &lead).await.unwrap();
+    let effective = f.service.effective("new").await.unwrap();
+    assert_eq!(effective.settings().unwrap()["reasoningLevel"], "low");
+    let document = effective.conversation_document().unwrap();
+    assert_eq!(document.document["overrides"], json!({"model": low}));
+}
+
+#[tokio::test]
+async fn a_child_keeps_its_frozen_settings_when_the_user_changes_theirs() {
+    let f = fixture().await;
+    let (creation, child) = launched(&f).await;
+    creation.initialize("child1", &child).await.unwrap();
+    let settings = async || {
+        let view = f.service.effective("child1").await.unwrap();
+        view.settings().unwrap().clone()
+    };
+    let before = settings().await;
+    let mutation = json!({"expectedRevision": 0, "expectedDigest": "missing",
+        "changes": {"model": {"provider": "x", "modelId": "low"},
+            "permissionRuleSetId": "autonomous"},
+        "resets": []});
+    f.service.save(&Target::User, &mutation).await.unwrap();
+    assert_eq!(settings().await, before);
+}
+
+#[tokio::test]
+async fn a_required_child_model_supplies_a_missing_one() {
+    let f = fixture().await;
+    let low = json!({"provider": "x", "modelId": "low"});
+    let worker = json!({"schemaVersion": 1, "name": "worker", "whenToUse": "Work",
+        "usableBy": "subagent", "instructions": "Do work", "requirements": {"model": low}});
+    f.service
+        .save_profile(&Target::User, "worker", "missing", worker)
+        .await
+        .unwrap();
+    let creation = Creation::new(f.service.clone(), None, Arc::new(AnyRules));
+    let lead = CreationRequest {
+        project_id: "p".into(),
+        overrides: json!({"tools": {"subagents": {"enabled": true}},
+            "subagents": {"worker": {"enabled": true}}}),
+        ..CreationRequest::default()
+    };
+    creation.initialize("c1", &lead).await.unwrap();
+    let application = creation.resolve_profile("c1", "worker").await.unwrap();
+    let child = CreationRequest {
+        project_id: "p".into(),
+        parent_id: Some("c1".into()),
+        application: Some(application),
+        ..CreationRequest::default()
+    };
+    creation.initialize("child1", &child).await.unwrap();
+    let effective = f.service.effective("child1").await.unwrap();
+    assert_eq!(effective.settings().unwrap()["model"], low);
+    let document = effective.conversation_document().unwrap();
+    assert!(document.document["frozenDefaults"]["model"].is_null());
+}
+
+#[tokio::test]
+async fn untrusted_and_malformed_definitions_shadow_and_cannot_be_launched() {
+    let f = fixture().await;
+    let coding = json!({"schemaVersion": 1, "name": "coding", "whenToUse": "Coding",
+        "usableBy": "both", "instructions": "Project"});
+    crate::agent::testing::put(
+        &f.project.join(".nerve/agent-profiles/coding.json"),
+        &coding,
+    );
+    let user = f.service.files().paths.profile_dir(None);
+    crate::agent::testing::put(&user.join("broken.json"), &json!("{"));
+    let creation = Creation::new(f.service.clone(), None, Arc::new(AnyRules));
+    let lead = CreationRequest {
+        project_id: "p".into(),
+        overrides: json!({"tools": {"subagents": {"enabled": true}},
+            "subagents": {"coding": {"enabled": true}, "broken": {"enabled": true},
+                "missing": {"enabled": true}}}),
+        ..CreationRequest::default()
+    };
+    creation.initialize("c1", &lead).await.unwrap();
+    for profile in ["coding", "broken", "missing"] {
+        assert!(
+            creation.resolve_profile("c1", profile).await.is_err(),
+            "{profile}"
+        );
+    }
+}
