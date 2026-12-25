@@ -146,7 +146,7 @@ impl Unit<'_> {
                     .store_references(conversation, found, event_id, created_at)
                     .await
                 {
-                    tracing::warn!(conversation_id = %id, %error, "could not store references");
+                    engine.report_failure(&id, "references.extract", &error);
                 }
             });
         });
