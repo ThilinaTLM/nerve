@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::*;
 use crate::agent::documents::Target;
-use crate::permissions::tests::started;
+use crate::permissions::tests::{source_of, started};
 
 fn find<'a>(resources: &'a [Value], kind: &str, id: &str) -> &'a Value {
     resources
@@ -98,7 +98,7 @@ use std::path::{Path, PathBuf};
 
 use nerve_contracts::TrustedResourceKind as Kind;
 
-use crate::agent::testing::{Fixture, put};
+use crate::agent::testing::{Fixture, fixture, put};
 
 struct Port {
     f: Fixture,
@@ -107,7 +107,9 @@ struct Port {
 }
 
 async fn port() -> Port {
-    let (f, permissions) = started().await;
+    // No conversation: nothing has listed the profile folders yet.
+    let f = fixture().await;
+    let permissions = source_of(&f);
     let files = f.service.files().clone();
     let mut registry = ResourceRegistry::default();
     registry.register(Box::new(PermissionResources(permissions.clone())));
@@ -170,6 +172,23 @@ impl Port {
     }
 }
 
+fn kind_of(path: &Path) -> Kind {
+    let name = path.file_name().unwrap().to_string_lossy();
+    match path.parent().unwrap().file_name().unwrap().to_string_lossy().as_ref() {
+        "agent-profiles" => Kind::AgentProfile,
+        "rule-sets" => Kind::PermissionRuleSet,
+        _ if name == "permissions.json" => Kind::Permissions,
+        _ => Kind::Capabilities,
+    }
+}
+
+impl Port {
+    /// The reference fixtures treat every user file as approved, whatever it holds.
+    async fn user(&self, path: &Path, value: &Value) {
+        self.trusted(kind_of(path), path, value).await;
+    }
+}
+
 fn valid_profile(name: &str, usable_by: &str) -> Value {
     json!({"schemaVersion": 1, "name": name, "whenToUse": "Review a finished change.",
         "usableBy": usable_by, "instructions": ""})
@@ -209,7 +228,7 @@ async fn check_activates_nothing_and_reload_shows_new_and_deleted_profiles() {
     let port = port().await;
     assert_eq!(port.reload().await, Vec::<Value>::new());
     let file = port.profile("reviewer");
-    put(&file, &json!("{ not json"));
+    port.user(&file, &json!("{ not json")).await;
     let checked = port.check().await;
     assert_eq!(shapes(&checked), [("agent-profile", "reviewer", "invalid")]);
     assert_eq!(checked[0]["path"], file.to_string_lossy().as_ref());
@@ -266,11 +285,13 @@ async fn a_sub_agent_setting_naming_a_missing_profile_is_reported() {
 #[tokio::test]
 async fn invalid_permission_files_and_rule_sets_are_reported() {
     let port = port().await;
-    put(
+    port.user(
         &port.home.join("config/permissions.json"),
         &json!({"schemaVersion": 2, "overlays": "nope"}),
-    );
-    put(&port.home.join("config/rule-sets/mine.json"), &json!({}));
+    )
+    .await;
+    port.user(&port.home.join("config/rule-sets/mine.json"), &json!({}))
+        .await;
     let resources = port.reload().await;
     assert_eq!(
         shapes(&resources),
@@ -293,7 +314,7 @@ async fn an_invalid_edit_of_loaded_files_keeps_the_previous_versions() {
     port.trusted(Kind::AgentProfile, &profile, &reviewer).await;
     assert_eq!(port.reload().await, Vec::<Value>::new());
     for path in [&overlay, &profile, &port.home.join("config/agent.json")] {
-        put(path, &json!("{ not json"));
+        port.user(path, &json!("{ not json")).await;
     }
     let resources = port.reload().await;
     let mut kinds: Vec<&str> = shapes(&resources).iter().map(|(kind, ..)| *kind).collect();
@@ -396,10 +417,11 @@ async fn valid_profiles_report_nothing_and_an_invalid_field_is_explained() {
             .await;
     }
     assert_eq!(port.reload().await, Vec::<Value>::new());
-    put(
+    port.user(
         &port.profile("reviewer"),
         &valid_profile("reviewer", "teammate"),
-    );
+    )
+    .await;
     let resources = port.reload().await;
     assert_eq!(resources.len(), 1, "{resources:?}");
     let diagnostic = &resources[0]["diagnostics"][0];

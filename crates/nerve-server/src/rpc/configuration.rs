@@ -2,6 +2,7 @@
 //! rules, skills, configuration review and project configuration. Results are built in
 //! their wire shapes by `nerve-config`; this module only reads the params.
 
+use nerve_compat::json::WholeNumber as _;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -220,7 +221,7 @@ impl ConfigOperations {
                     target: target.clone(),
                     source_digest: text(&params, "sourceDigest").into(),
                     candidate_digest: text(&params, "candidateDigest").into(),
-                    candidate_version: params["candidateVersion"].as_u64().unwrap_or_default(),
+                    candidate_version: params["candidateVersion"].whole_u64().unwrap_or_default(),
                     candidate: params["candidate"].clone(),
                     target_profile: named(&params["targetProfile"]),
                 };
@@ -618,6 +619,7 @@ pub fn start(
         service: agents.clone(),
         permissions: permissions.clone(),
     }));
+    resources.register(extensions.mcp_resources());
     resources.register(Box::new(SkillResources {
         home: files.paths.home.clone(),
         user_home: files.paths.user_home.clone(),
@@ -629,6 +631,7 @@ pub fn start(
         }),
         trust: files.trust.clone(),
     }));
+    resources.register(extensions.extension_resources());
     for provider in more_resources {
         resources.register(provider);
     }
@@ -688,6 +691,12 @@ fn watch(agents: &AgentService, hub: &Arc<Hub>, effects: &Arc<Effects>) {
     agents.subscribe(Arc::new(move |event| {
         let (domain, target) = match event {
             ServiceEvent::Changed(domain, target) => (domain, target),
+            ServiceEvent::CreationActivated => {
+                if let Some(effects) = effects.upgrade() {
+                    effects.admission_invalidated();
+                }
+                return;
+            }
             ServiceEvent::Summary(id) => {
                 if let Some(effects) = effects.upgrade() {
                     effects.agent_summary_changed(id);

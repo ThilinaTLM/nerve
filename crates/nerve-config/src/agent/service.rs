@@ -3,6 +3,7 @@
 //! `agent-document-transactions.ts`, `agent-layers.ts`, `creation-preferences.ts` and
 //! `conversation-context.ts`.
 
+use nerve_compat::json::WholeNumber as _;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
@@ -42,6 +43,9 @@ pub enum Domain {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ServiceEvent {
     Changed(Domain, Target),
+    /// Creation preferences were loaded or replaced: admission has to look again, clients are
+    /// only told about saves and reloads ([`ServiceEvent::Changed`]).
+    CreationActivated,
     /// The summary of a conversation changed.
     Summary(String),
 }
@@ -240,7 +244,10 @@ impl AgentService {
         });
         let creation = ScopedStore::new(CreationDocuments {
             files: files.clone(),
-            changed: events(Domain::ConversationDefaults),
+            changed: {
+                let listeners = listeners.clone();
+                Arc::new(move |_: &Target| emit(&listeners, &ServiceEvent::CreationActivated))
+            },
         });
         let profiles = ProfileCatalog::new(files.clone(), events(Domain::Profiles));
         let summaries = SummaryCache::new(files.paths.summaries());
@@ -979,7 +986,7 @@ impl AgentService {
         }
         let snapshot = self.snapshot(project_of(target), false).await?;
         let expected = Expected {
-            revision: input["expectedRevision"].as_u64().unwrap_or(0),
+            revision: input["expectedRevision"].whole_u64().unwrap_or(0),
             digest: input["expectedDigest"]
                 .as_str()
                 .unwrap_or_default()
@@ -1076,7 +1083,7 @@ impl AgentService {
             target: target.clone(),
             path: path.to_owned(),
             generation: 0,
-            revision: candidate["revision"].as_u64().unwrap_or(0),
+            revision: candidate["revision"].whole_u64().unwrap_or(0),
             digest: digest.to_owned(),
             document: candidate.clone(),
         });
@@ -1458,7 +1465,7 @@ impl AgentService {
             keys.push(key.to_owned());
         }
         let expected = Expected {
-            revision: input["expectedRevision"].as_u64().unwrap_or(0),
+            revision: input["expectedRevision"].whole_u64().unwrap_or(0),
             digest: input["expectedDigest"]
                 .as_str()
                 .unwrap_or_default()
@@ -1480,7 +1487,12 @@ impl AgentService {
                 Ok(document)
             })
         });
-        self.inner.creation.save(target, expected, change).await
+        let saved = self.inner.creation.save(target, expected, change).await?;
+        emit(
+            &self.inner.listeners,
+            &ServiceEvent::Changed(Domain::ConversationDefaults, target.clone()),
+        );
+        Ok(saved)
     }
 
     /// Diagnostics of everything loaded so far.

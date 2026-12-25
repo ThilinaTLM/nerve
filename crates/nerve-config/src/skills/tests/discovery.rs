@@ -12,6 +12,15 @@ fn write(path: &Path, text: &str) {
 
 async fn trust_store(dir: &Path) -> TrustStore {
     let db = Db::open(dir.join("core.sqlite"), std::sync::Arc::new(|_| {})).unwrap();
+    db.call(|session| {
+        session.conn().execute(
+            "INSERT INTO project (id, name, directory, created_at, updated_at) VALUES ('p', 'p', '/p', 'x', 'x')",
+            [],
+        )?;
+        Ok::<_, ConfigError>(())
+    })
+    .await
+    .unwrap();
     TrustStore::load(db).await.unwrap()
 }
 

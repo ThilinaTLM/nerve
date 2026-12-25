@@ -25,15 +25,15 @@ async fn a_decision_applies_to_the_reviewed_bytes_and_marks_what_is_new() {
     let path = f.project.join(".nerve/config/permissions.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let file = |command: &str| {
-        let rule = |id: &str, when: Value| {
-            json!({"id": id, "enabled": true, "priority": 0, "enforcement": "overridable",
+        let rule = |id: &str, priority: u64, when: Value| {
+            json!({"id": id, "enabled": true, "priority": priority, "enforcement": "overridable",
                 "when": when, "decision": "allow"})
         };
         let exact = json!({"operator": "equals", "value": command});
         json!({"version": 4, "schemaVersion": 2, "overlays": [{"ruleSetId": "autonomous",
         "rules": [
-            rule("one", json!({"toolNames": ["bash"], "primaryArgument": exact})),
-            rule("all", json!({})),
+            rule("one", 0, json!({"toolNames": ["bash"], "primaryArgument": exact})),
+            rule("all", 1, json!({})),
         ]}]})
         .to_string()
     };

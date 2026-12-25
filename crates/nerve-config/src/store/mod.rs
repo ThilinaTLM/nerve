@@ -5,6 +5,7 @@
 //! All loads, saves and reloads of one path run in call order. Health is read from memory,
 //! and every change of it raises the path's epoch before the operation returns.
 
+use nerve_compat::json::WholeNumber as _;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -27,7 +28,7 @@ pub struct DocumentIssue {
     /// `invalid-value`, `io-error`, `publication-failed` or `legacy-conversion-required`.
     pub code: String,
     pub pointer: String,
-    /// What a check beyond the schema says; parse failures are told apart by `code`.
+    /// What the schema or a check beyond it says about an invalid value.
     pub message: Option<String>,
 }
 
@@ -60,7 +61,10 @@ pub fn issues_of(issues: &Issues) -> Vec<DocumentIssue> {
                     })
                     .collect()
             } else {
-                vec![DocumentIssue::new("invalid-value", base)]
+                vec![DocumentIssue {
+                    message: Some(issue.message.clone()),
+                    ..DocumentIssue::new("invalid-value", base)
+                }]
             }
         })
         .collect()
@@ -389,7 +393,7 @@ impl<D: Documents> ScopedStore<D> {
         let loaded = Arc::new(Loaded {
             path: path.to_path_buf(),
             generation: slot.epoch.get() + 1,
-            revision: document["revision"].as_u64().unwrap_or(0),
+            revision: document["revision"].whole_u64().unwrap_or(0),
             digest,
             document,
         });
@@ -451,7 +455,7 @@ impl<D: Documents> ScopedStore<D> {
                     return Read::issues(vec![DocumentIssue::new("missing-required", "")]);
                 }
                 return match self.parse(&self.inner.documents.empty(scope), scope) {
-                    Ok(document) if document["revision"].as_u64().unwrap_or(0) == 0 => {
+                    Ok(document) if document["revision"].whole_u64().unwrap_or(0) == 0 => {
                         Read::Document {
                             document,
                             digest: MISSING.to_owned(),
@@ -776,10 +780,10 @@ impl<D: Documents> Preparer for Preparing<'_, D> {
         })?;
         if self.revisioned {
             match revision {
-                Some(revision) if candidate["revision"].as_u64() != Some(revision) => {
+                Some(revision) if candidate["revision"].whole_u64() != Some(revision) => {
                     return Err(ConfigError::msg("Invalid document revision"));
                 }
-                None if candidate["revision"].as_u64() != Some(1) => {
+                None if candidate["revision"].whole_u64() != Some(1) => {
                     return Err(ConfigError::msg("Created document must have revision one"));
                 }
                 _ => {}

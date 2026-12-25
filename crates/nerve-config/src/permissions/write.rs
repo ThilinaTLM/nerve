@@ -58,7 +58,9 @@ fn add(document: &mut Value, rule_set_id: &str, rule: &Value) -> Result<()> {
 }
 
 fn encode(document: &Value) -> Result<Vec<u8>> {
-    schema::decode::<PermissionOverlayDocument>(document).map_err(invalid)?;
+    // The schema's own message says what the change broke, such as a repeated priority.
+    schema::decode::<PermissionOverlayDocument>(document)
+        .map_err(|error| ConfigError::msg(error.to_string()))?;
     let mut text = nerve_compat::json::stringify_pretty(document).map_err(invalid)?;
     text.push('\n');
     Ok(text.into_bytes())

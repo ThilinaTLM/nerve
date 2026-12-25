@@ -550,11 +550,27 @@ fn overlay(base: &mut Value, patch: &Value) {
 fn patched(saved: &Value, patch: &Value) -> Value {
     let mut next = saved.clone();
     for (key, value) in patch.as_object().into_iter().flatten() {
-        if key != "application" && key != "ui" {
+        if key != "application" {
             next[key.as_str()] = value.clone();
         }
     }
-    overlay(&mut next["ui"], &patch["ui"]);
+    // Sections merge member by member over what is saved; other keys replace it.
+    for key in [
+        "ui",
+        "desktop",
+        "notifications",
+        "transcription",
+        "speech",
+        "logging",
+    ] {
+        next[key] = saved[key].clone();
+        overlay(&mut next[key], &patch[key]);
+    }
+    let events = &patch["notifications"]["events"];
+    if events.is_object() {
+        next["notifications"]["events"] = saved["notifications"]["events"].clone();
+        overlay(&mut next["notifications"]["events"], events);
+    }
     let application = &patch["application"];
     for key in ["diagnostics", "daemon", "electron"] {
         overlay(&mut next["application"][key], &application[key]);

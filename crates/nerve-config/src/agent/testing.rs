@@ -108,6 +108,20 @@ impl Fixture {
             .join("agent.json")
     }
 
+    /// Writes the user's agent document as one the user has approved, which the reference
+    /// fixtures assume of every user file.
+    pub async fn trusted_user_agent(&self, value: &Value) {
+        let path = self.user_agent();
+        put(&path, value);
+        let decision = crate::schema::decode(&json!({
+            "kind": "capabilities", "projectId": null,
+            "resourceKey": path.to_string_lossy(), "name": null, "status": "trusted",
+            "contentDigest": crate::trust::bytes_digest(&std::fs::read(&path).unwrap()),
+        }))
+        .unwrap();
+        self.service.files().trust.decide(decision, None).await.unwrap();
+    }
+
     pub fn user_agent(&self) -> PathBuf {
         self.service
             .files()

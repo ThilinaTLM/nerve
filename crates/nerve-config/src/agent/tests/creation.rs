@@ -1,3 +1,4 @@
+use crate::fence::Fence;
 use super::*;
 use crate::agent::testing::fixture;
 
@@ -138,7 +139,7 @@ async fn project_defaults_take_drafts_and_follow_preferences_profiles_and_reload
         json!({"schemaVersion": 1, "revision": 1,
             "overrides": {"model": {"provider": "x", "modelId": model}}})
     };
-    crate::agent::testing::put(&user_file, &document("m"));
+    f.trusted_user_agent(&document("m")).await;
     let defaults = async |overrides: Value| {
         creation
             .resolve_project("p", None, &overrides)
@@ -169,7 +170,7 @@ async fn project_defaults_take_drafts_and_follow_preferences_profiles_and_reload
         .unwrap();
     let changed = defaults(json!({})).await;
     assert_eq!(changed["appliedProfile"]["name"], "planning", "{changed}");
-    crate::agent::testing::put(&user_file, &document("low"));
+    f.trusted_user_agent(&document("low")).await;
     f.service.reload(&Target::User, false, None).await.unwrap();
     let reloaded = defaults(json!({})).await;
     assert_eq!(
@@ -182,7 +183,7 @@ async fn project_defaults_take_drafts_and_follow_preferences_profiles_and_reload
     let unavailable = defaults(json!({})).await;
     assert_eq!(unavailable["status"], "unavailable", "{unavailable}");
     assert!(!unavailable["diagnostics"].as_array().unwrap().is_empty());
-    crate::agent::testing::put(&user_file, &document("m"));
+    f.trusted_user_agent(&document("m")).await;
     f.service.reload(&Target::User, false, None).await.unwrap();
     assert_eq!(defaults(json!({})).await["status"], "available");
 }
@@ -190,11 +191,8 @@ async fn project_defaults_take_drafts_and_follow_preferences_profiles_and_reload
 #[tokio::test]
 async fn lead_creation_fits_an_inherited_equal_level_to_the_chosen_model() {
     let f = fixture().await;
-    crate::agent::testing::put(
-        &f.user_agent(),
-        &json!({"schemaVersion": 1, "revision": 0,
-            "overrides": {"model": {"provider": "x", "modelId": "m"}, "reasoningLevel": "high"}}),
-    );
+    f.trusted_user_agent(&json!({"schemaVersion": 1, "revision": 0,
+            "overrides": {"model": {"provider": "x", "modelId": "m"}, "reasoningLevel": "high"}})).await;
     let creation = Creation::new(f.service.clone(), None, Arc::new(AnyRules));
     let low = json!({"provider": "x", "modelId": "low"});
     let lead = CreationRequest {
@@ -240,7 +238,8 @@ async fn a_required_child_model_supplies_a_missing_one() {
     let creation = Creation::new(f.service.clone(), None, Arc::new(AnyRules));
     let lead = CreationRequest {
         project_id: "p".into(),
-        overrides: json!({"tools": {"subagents": {"enabled": true}},
+        overrides: json!({"model": {"provider": "x", "modelId": "m"},
+            "tools": {"subagents": {"enabled": true}},
             "subagents": {"worker": {"enabled": true}}}),
         ..CreationRequest::default()
     };
@@ -271,14 +270,16 @@ async fn untrusted_and_malformed_definitions_shadow_and_cannot_be_launched() {
     let user = f.service.files().paths.profile_dir(None);
     crate::agent::testing::put(&user.join("broken.json"), &json!("{"));
     let creation = Creation::new(f.service.clone(), None, Arc::new(AnyRules));
-    let lead = CreationRequest {
-        project_id: "p".into(),
-        overrides: json!({"tools": {"subagents": {"enabled": true}},
+    // Created directly: the lead's own default profile is the shadowed one.
+    let document = json!({"schemaVersion": 1, "revision": 1, "appliedProfile": null,
+        "overrides": {"model": {"provider": "x", "modelId": "m"},
+            "tools": {"subagents": {"enabled": true}},
             "subagents": {"coding": {"enabled": true}, "broken": {"enabled": true},
-                "missing": {"enabled": true}}}),
-        ..CreationRequest::default()
-    };
-    creation.initialize("c1", &lead).await.unwrap();
+                "missing": {"enabled": true}}}});
+    f.service
+        .create_conversation("c1", &document, Fence::new())
+        .await
+        .unwrap();
     for profile in ["coding", "broken", "missing"] {
         assert!(
             creation.resolve_profile("c1", profile).await.is_err(),

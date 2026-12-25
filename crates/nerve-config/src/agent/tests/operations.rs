@@ -60,7 +60,7 @@ async fn a_failed_baseline_names_only_the_documents_it_depends_on() {
         "conversation-defaults"
     );
     // An unrelated broken document never shows; a broken user file does.
-    crate::agent::testing::put(&f.user_agent(), &json!("invalid JSON"));
+    f.trusted_user_agent(&json!("invalid JSON")).await;
     f.service.ensure_loaded(&Target::User).await.unwrap();
     let answer = f.service.unavailable_dependencies(&project, "agent", "/x");
     assert!(codes(&answer).iter().all(|(scope, _)| scope == "user"));

@@ -3,6 +3,7 @@
 //! in the quarantine and repair never carries approval. Port of `scoped-repair.ts`; its
 //! legacy-file branch could not be reached and is not ported.
 
+use nerve_compat::json::WholeNumber as _;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +14,7 @@ use nerve_contracts::{
 use nerve_storage::files::{DirectorySync, Durability, WriteOptions, atomic_write, with_path_lock};
 use serde_json::{Value, json};
 
-use super::documents::{DocumentTarget, Target};
+use super::documents::{without_transition, DocumentTarget, Target};
 use super::profiles::Lookup;
 use super::service::AgentService;
 use crate::error::{ConfigError, Result};
@@ -148,7 +149,7 @@ impl AgentService {
             }
             return Ok(candidate);
         }
-        let revision = old.and_then(|old| old["revision"].as_u64()).unwrap_or(0);
+        let revision = old.and_then(|old| old["revision"].whole_u64()).unwrap_or(0);
         fields.insert("revision".into(), (revision + 1).into());
         if let DocumentTarget::ConversationDefaults(_) = target {
             return Ok(schema::normalize::<ConversationDefaults>(&candidate)?);
@@ -207,16 +208,12 @@ impl AgentService {
                 ));
             }
         }
-        let mut candidate = if *child {
+        let candidate = if *child {
             schema::normalize::<ChildConversationAgent>(&candidate)?
         } else {
             schema::normalize::<LeadConversationAgent>(&candidate)?
         };
-        if let Some(fields) = candidate.as_object_mut() {
-            fields.shift_remove("profileTransition");
-            fields.shift_remove("lastProfileTransition");
-        }
-        Ok(candidate)
+        Ok(without_transition(&candidate))
     }
 
     /// `RepairPreview`. Changes nothing.

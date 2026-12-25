@@ -77,7 +77,8 @@ fn the_extension_reference_states_the_limits_and_runtime_api() {
 fn sibling_links(text: &str) -> impl Iterator<Item = (&str, &str)> {
     text.split("`../").skip(1).filter_map(|rest| {
         let (link, _) = rest.split_once('`')?;
-        link.split_once('/')
+        let plain = |c: char| c.is_ascii_alphanumeric() || "_./-".contains(c);
+        link.chars().all(plain).then_some(link)?.split_once('/')
     })
 }
 

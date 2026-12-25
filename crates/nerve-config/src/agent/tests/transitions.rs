@@ -170,11 +170,16 @@ async fn changed_targets_configuration_and_untrusted_shadows_never_substitute() 
     choose(&f, &current, json!({"reasoningLevel": "high"})).await;
     let conflict = transitions.apply(&current).await.unwrap();
     assert_eq!(conflict["reason"], "configuration_changed", "{conflict}");
-    // A project file that appears by hand shadows the user's, and waits for review.
+    // A project profile of the same name shadows the user's, and waits for review.
+    let project = Target::Project("p".into());
+    save(&f, &project, "coding", "missing", json!({"instructions": "Project"})).await;
+    // Saving approved it; a change by hand does not.
+    let mut edited = profile("coding", json!({"instructions": "Edited"}));
+    edited["version"] = 3.into();
     let path = f.project.join(".nerve/agent-profiles/coding.json");
-    let mut shadow = profile("coding", json!({"instructions": "Project"}));
-    shadow["version"] = 3.into();
-    crate::agent::testing::put(&path, &shadow);
+    crate::agent::testing::put(&path, &edited);
+    let catalog = f.service.profiles().reload_catalog(&project, false).await;
+    catalog.unwrap();
     let untrusted = transitions.preview("c1", "coding").await;
     assert_eq!(untrusted["reason"], "target_untrusted", "{untrusted}");
 }
@@ -266,8 +271,8 @@ async fn a_cross_layer_level_is_fitted_and_an_unsupported_requirement_refused() 
 /// A conversation `c2` without choices of its own, applying `applied`.
 async fn second(f: &Fixture, user: Value, applied: Value) {
     let document = json!({"schemaVersion": 1, "revision": 1, "overrides": user});
-    let paths = &f.service.files().paths;
-    crate::agent::testing::put(&paths.user_config_dir().join("agent.json"), &document);
+    f.trusted_user_agent(&document).await;
+    f.service.reload(&Target::User, false, None).await.unwrap();
     let document = json!({"schemaVersion": 1, "revision": 1, "overrides": {},
         "appliedProfile": applied});
     f.service

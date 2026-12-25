@@ -128,10 +128,7 @@ async fn initialization_checks_user_documents_only() {
 #[tokio::test]
 async fn effective_settings_name_their_source_and_follow_saves() {
     let (f, _) = lead().await;
-    put(
-        &f.user_agent(),
-        &json!({"schemaVersion": 1, "revision": 0, "overrides": {"model": model("m")}}),
-    );
+    f.trusted_user_agent(&json!({"schemaVersion": 1, "revision": 0, "overrides": {"model": model("m")}})).await;
     let view = f.service.effective("lead").await.unwrap();
     let Effective::Available { resolution, .. } = view else {
         panic!("unavailable");
@@ -420,10 +417,7 @@ async fn a_deleted_conversation_neither_fails_later_saves_nor_returns() {
 #[tokio::test]
 async fn startup_reports_invalid_user_files() {
     let f = fixture().await;
-    put(
-        &f.user_agent(),
-        &json!({"schemaVersion": 1, "revision": 0, "overrides": {"unexpected": true}}),
-    );
+    f.trusted_user_agent(&json!({"schemaVersion": 1, "revision": 0, "overrides": {"unexpected": true}})).await;
     let diagnostics = f.service.initialize().await.unwrap();
     let codes: Vec<_> = diagnostics.iter().map(|i| i["code"].clone()).collect();
     assert_eq!(codes, [json!("unknown-field")]);
@@ -432,10 +426,7 @@ async fn startup_reports_invalid_user_files() {
 #[tokio::test]
 async fn an_unsupported_pair_is_refused_and_a_cross_layer_one_is_fitted() {
     let (f, target) = lead().await;
-    put(
-        &f.user_agent(),
-        &json!({"schemaVersion": 1, "revision": 0, "overrides": {"model": model("low")}}),
-    );
+    f.trusted_user_agent(&json!({"schemaVersion": 1, "revision": 0, "overrides": {"model": model("m")}})).await;
     let (_, digest) = layer(&f, &target).await;
     let pair = json!({"model": model("low"), "reasoningLevel": "high"});
     let refused = f
@@ -449,6 +440,10 @@ async fn an_unsupported_pair_is_refused_and_a_cross_layer_one_is_fitted() {
             .contains("Unsupported explicit")
     );
     assert_eq!(stored(&f.agent_path("lead"))["revision"], 0);
+    // The level alone is fitted to the model another layer chooses.
+    f.trusted_user_agent(&json!({"schemaVersion": 1, "revision": 0, "overrides": {"model": model("low")}}))
+        .await;
+    f.service.reload(&Target::User, false, None).await.unwrap();
     let alone = mutation(0, &digest, json!({"reasoningLevel": "high"}), &[]);
     let saved = f.service.save(&target, &alone).await.unwrap();
     assert_eq!(saved.value.document["overrides"]["reasoningLevel"], "high");
@@ -468,10 +463,10 @@ async fn an_unsupported_pair_is_refused_and_a_cross_layer_one_is_fitted() {
 #[tokio::test]
 async fn context_edits_stay_with_the_conversation_and_survive_a_profile_change() {
     let (f, target) = lead().await;
-    assert!(f.service.context("lead").await.unwrap().is_none());
+    assert!(f.service.peek_context(&target).is_none());
     let patch = json!({"instructions": "Local instructions", "systemPrompt": "Custom base"});
     f.service.configure_context("lead", &patch).await.unwrap();
-    assert_eq!(f.service.context("lead").await.unwrap().unwrap(), patch);
+    assert_eq!(f.service.peek_context(&target).unwrap(), patch);
     let health = f.service.ensure_loaded(&target).await.unwrap();
     let loaded = health.loaded().unwrap();
     let expected = Expected {
@@ -485,7 +480,7 @@ async fn context_edits_stay_with_the_conversation_and_survive_a_profile_change()
         .commit_profile("lead", expected, applied, json!({}), Fence::new())
         .await
         .unwrap();
-    assert_eq!(f.service.context("lead").await.unwrap().unwrap(), patch);
+    assert_eq!(f.service.peek_context(&target).unwrap(), patch);
     let choice = json!({"model": model("m")});
     let refused = f.service.configure_context("lead", &choice).await;
     assert!(refused.is_err());
@@ -506,7 +501,7 @@ fn overrides(value: Value) -> Value {
 #[tokio::test]
 async fn inherited_baselines_exclude_the_edited_scope_and_requirements() {
     let f = fixture().await;
-    put(&f.user_agent(), &overrides(json!({"model": model("m")})));
+    f.trusted_user_agent(&overrides(json!({"model": model("m")}))).await;
     let mut document = lead_document();
     document["appliedProfile"] = json!({
         "name": "coding", "source": "builtin", "sourceDigest": "a".repeat(64),
@@ -542,7 +537,7 @@ async fn inherited_baselines_exclude_the_edited_scope_and_requirements() {
 async fn saving_removes_values_that_only_repeat_the_lower_layers() {
     let f = fixture().await;
     let redundant = json!({"model": model("m"), "tools": {"web_search": {"enabled": true}}});
-    put(&f.user_agent(), &overrides(redundant.clone()));
+    f.trusted_user_agent(&overrides(redundant.clone())).await;
     let user = Target::User;
     let (_, digest) = layer(&f, &user).await;
     let change = mutation(0, &digest, json!({}), &[]);
@@ -566,7 +561,7 @@ async fn tool_settings_equal_to_the_inherited_ones_are_not_stored() {
         json!({"tools": {"python_exec":
         {"enabled": true, "settings": {"interpreterPath": path}}}})
     };
-    put(&f.user_agent(), &overrides(python("x")));
+    f.trusted_user_agent(&overrides(python("x"))).await;
     let project = Target::Project("p".into());
     let change = mutation(0, "missing", python("x"), &[]);
     let first = f.service.save(&project, &change).await.unwrap();
@@ -597,10 +592,7 @@ async fn tool_settings_equal_to_the_inherited_ones_are_not_stored() {
 #[tokio::test]
 async fn an_equal_level_becomes_inherited_before_the_new_model_is_checked() {
     let (f, _) = lead().await;
-    put(
-        &f.user_agent(),
-        &overrides(json!({"model": model("m"), "reasoningLevel": "high"})),
-    );
+    f.trusted_user_agent(&overrides(json!({"model": model("m"), "reasoningLevel": "high"}))).await;
     let project = Target::Project("p".into());
     let changes = json!({"model": model("low"), "reasoningLevel": "high"});
     let change = mutation(0, "missing", changes, &[]);
