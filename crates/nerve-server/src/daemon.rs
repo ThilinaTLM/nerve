@@ -38,6 +38,7 @@ use crate::http::{boot, listener};
 use crate::lifecycle::startup::{Phases, Progress, Startup};
 use crate::lifecycle::{Lifecycle, VERSION};
 use crate::network::Network;
+use crate::services::Environment;
 use crate::tls;
 use crate::wiring;
 
@@ -392,6 +393,7 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
             }
         })),
     );
+    let (wiring_assets, wiring_node, wiring_id) = (assets.clone(), node.clone(), daemon_id.clone());
     let daemon_file = DaemonFile {
         daemon_id,
         pid: f64::from(std::process::id()),
@@ -422,6 +424,13 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
             files.clone(),
             bootstrap.logging.then_some(log_sink),
             network.clone(),
+            Environment {
+                home: home.clone(),
+                assets: wiring_assets,
+                node: wiring_node,
+                daemon_id: wiring_id,
+                oauth_refresh: bootstrap.oauth_refresh,
+            },
         ),
         stop: stop.clone(),
         network,

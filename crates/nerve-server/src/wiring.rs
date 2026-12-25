@@ -20,6 +20,8 @@ use crate::http::static_files::StaticFiles;
 use crate::http::{boot, detach, routes};
 use crate::lifecycle::startup::Controls;
 use crate::network::Network;
+use crate::services::{Environment, Services};
+use crate::ws::upgrade;
 
 /// `logging.retentionDays`, until area 04 reads the saved setting.
 const RETENTION_DAYS: u64 = 14;
@@ -34,8 +36,10 @@ pub struct Shell {
     network: Arc<Network>,
     /// Changes that outlive their client.
     changes: TaskTracker,
+    environment: Environment,
     controls: OnceLock<Arc<dyn Controls>>,
     storage: OnceLock<nerve_storage::db::Db>,
+    services: OnceLock<Services>,
 }
 
 impl Shell {
@@ -46,6 +50,7 @@ impl Shell {
         files: Arc<StaticFiles>,
         logs: Option<LogSink>,
         network: Arc<Network>,
+        environment: Environment,
     ) -> Self {
         Shell {
             home,
@@ -55,8 +60,10 @@ impl Shell {
             logs,
             network,
             changes: TaskTracker::new(),
+            environment,
             controls: OnceLock::new(),
             storage: OnceLock::new(),
+            services: OnceLock::new(),
         }
     }
 
@@ -64,12 +71,12 @@ impl Shell {
         let _ = self.controls.set(controls);
     }
 
-    pub async fn mount(&self, storage: Storage, _stop: Stop) -> anyhow::Result<Router> {
+    pub async fn mount(&self, storage: Storage, stop: Stop) -> anyhow::Result<Router> {
         let controls = self
             .controls
             .get()
             .ok_or_else(|| anyhow::anyhow!("the lifecycle controls are missing"))?;
-        let _ = self.storage.set(storage.db);
+        let _ = self.storage.set(storage.db.clone());
         tracing::info!(home = %self.home.display(), "storage is ready");
         let mut router = boot::lifecycle_routes(controls.clone());
         if let Some(access) = &self.access {
@@ -88,7 +95,17 @@ impl Shell {
                 .route("/api/logs", any(StatusCode::NOT_FOUND))
                 .route("/api/logs/{*rest}", any(StatusCode::NOT_FOUND)),
         };
+        let (services, channels) = Services::start(
+            &self.environment,
+            storage.db,
+            self.gate.clone(),
+            self.changes.clone(),
+            stop.token(),
+        )
+        .await?;
+        let _ = self.services.set(services);
         Ok(router
+            .merge(upgrade::router(channels))
             .merge(routes::mobile::router(self.network.mobile_https()))
             .fallback_service(boot::static_router(self.files.clone(), self.access.clone()))
             .layer(from_fn_with_state(self.changes.clone(), detach::mutations))
@@ -96,6 +113,9 @@ impl Shell {
     }
 
     pub async fn shutdown(&self) {
+        if let Some(services) = self.services.get() {
+            services.shutdown().await;
+        }
         self.changes.close();
         self.changes.wait().await;
         if let Some(store) = self.logs.as_ref().and_then(|sink| sink.get()) {

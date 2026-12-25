@@ -4,14 +4,18 @@
 //! database: none yet.
 
 pub mod access;
+pub mod adapters;
 pub mod assets;
 pub mod config;
 pub mod daemon;
 pub mod diagnostics;
+pub mod effects;
 pub mod env;
 pub mod http;
 pub mod lifecycle;
 pub mod network;
 pub mod rpc;
+pub mod services;
 pub mod tls;
 mod wiring;
+pub mod ws;

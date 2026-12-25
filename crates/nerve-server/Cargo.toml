@@ -9,6 +9,7 @@ description = "The Nerve daemon: HTTP and WebSocket adapters, access, lifecycle 
 
 [dependencies]
 anyhow.workspace = true
+async-trait.workspace = true
 axum = { workspace = true, features = ["ws"] }
 base64.workspace = true
 futures.workspace = true
@@ -20,6 +21,9 @@ if-addrs.workspace = true
 ipnet.workspace = true
 nerve-compat = { path = "../nerve-compat" }
 nerve-contracts.workspace = true
+nerve-core = { path = "../nerve-core" }
+nerve-pi = { path = "../nerve-pi" }
+nerve-tools = { path = "../nerve-tools" }
 nerve-storage = { path = "../nerve-storage" }
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
@@ -48,6 +52,7 @@ libc.workspace = true
 signal-hook = "0.4"
 
 [dev-dependencies]
+nerve-client = { workspace = true }
 tempfile.workspace = true
 
 [lints]

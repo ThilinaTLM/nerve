@@ -1,0 +1,158 @@
+//! The upgrade: the access gate, then a protocol session over the socket.
+
+use std::sync::Arc;
+
+use axum::Extension;
+use axum::Router;
+use axum::extract::ws::{CloseFrame, Message as Frame, WebSocket, WebSocketUpgrade};
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use futures::{SinkExt, StreamExt, future};
+use nerve_core::Engine;
+use nerve_protocol::dispatch::{Channel, Dispatcher, Operations};
+use nerve_protocol::ids::dashed_id;
+use nerve_protocol::server::{Outbound, ProtocolServerSession, SessionConfig};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use super::conversation::{self, Bounds, Message, Streams};
+use super::hub::Hub;
+use crate::access::gate::GateRequest;
+use crate::http::auth::ApiGate;
+use crate::http::client::ClientInfo;
+use crate::http::host::is_loopback_address;
+
+#[derive(Clone)]
+pub struct Channels {
+    pub gate: ApiGate,
+    pub hub: Arc<Hub>,
+    pub engine: Engine,
+    pub operations: Arc<Operations>,
+    pub daemon_id: String,
+    pub cancel: CancellationToken,
+}
+
+#[derive(serde::Deserialize)]
+struct Ticket {
+    ticket: Option<String>,
+}
+
+pub fn router(channels: Channels) -> Router {
+    Router::new()
+        .route("/ws/workbench", get(workbench))
+        .route("/ws/conversations", get(conversations))
+        .with_state(channels)
+}
+
+macro_rules! upgrade {
+    ($name:ident, $channel:expr) => {
+        async fn $name(
+            State(channels): State<Channels>,
+            Extension(client): Extension<ClientInfo>,
+            Query(query): Query<Ticket>,
+            headers: HeaderMap,
+            upgrade: WebSocketUpgrade,
+        ) -> Response {
+            if let Err(refusal) = admit(&channels, &client, &headers, query.ticket).await {
+                return refusal;
+            }
+            upgrade.on_upgrade(move |socket| run(channels, $channel, socket))
+        }
+    };
+}
+upgrade!(workbench, Channel::Workbench);
+upgrade!(conversations, Channel::Conversations);
+
+/// The statuses clients read; a refused upgrade has no body.
+async fn admit(
+    channels: &Channels,
+    client: &ClientInfo,
+    headers: &HeaderMap,
+    ticket: Option<String>,
+) -> Result<(), Response> {
+    let gate = match &channels.gate {
+        ApiGate::Gate(gate) => gate,
+        ApiGate::LoopbackOnly if is_loopback_address(&client.ip) => return Ok(()),
+        ApiGate::LoopbackOnly => return Err(StatusCode::UNAUTHORIZED.into_response()),
+    };
+    let request = GateRequest {
+        method: &Method::GET,
+        headers,
+        client,
+        websocket: true,
+        ticket: ticket.as_deref(),
+    };
+    match gate.authenticate(request, false).await {
+        Ok(_) => Ok(()),
+        Err(error) => {
+            let mut response = error.into_response();
+            *response.body_mut() = axum::body::Body::empty();
+            Err(response)
+        }
+    }
+}
+
+async fn run(channels: Channels, channel: Channel, socket: WebSocket) {
+    let (sink, stream) = socket.split();
+    let inbound = stream
+        .take_while(|frame| future::ready(frame.is_ok()))
+        .filter_map(|frame| {
+            future::ready(match frame {
+                Ok(Frame::Text(text)) => Some(text.as_str().to_owned()),
+                _ => None,
+            })
+        });
+    let outbound = sink.with(|frame| {
+        future::ready(Ok::<_, axum::Error>(match frame {
+            Outbound::Text(text) => Frame::Text(text.into()),
+            Outbound::Close { code, reason } => Frame::Close(Some(CloseFrame {
+                code,
+                reason: reason.into(),
+            })),
+        }))
+    });
+
+    let owner = dashed_id("conn");
+    let dispatcher = Dispatcher::new(channels.operations.clone(), channel);
+    let mut config = SessionConfig::new(
+        SessionConfig::server_peer(channels.daemon_id.clone()),
+        dispatcher,
+    );
+    config.monitor_owner = Some(owner.clone());
+    config.cancel = channels.cancel.clone();
+    let delivery = match channel {
+        Channel::Workbench => None,
+        Channel::Conversations => {
+            let bounds = Bounds::default();
+            let (messages, queue) = mpsc::unbounded_channel();
+            config.streams = Some(Arc::new(Streams {
+                engine: channels.engine.clone(),
+                bounds: bounds.clone(),
+            }));
+            let catch_up = messages.clone();
+            config.on_activated = Some(Box::new(move |streams: &[String]| {
+                let _ = catch_up.send(Message::CatchUp(streams.to_vec()));
+            }));
+            Some((messages, queue, bounds))
+        }
+    };
+    let hub = channels.hub.clone();
+    let closing = owner.clone();
+    config.on_closed = Some(Box::new(move || hub.remove(&closing)));
+    let session = ProtocolServerSession::run(Box::pin(inbound), Box::pin(outbound), config);
+    match delivery {
+        None => channels.hub.add(&owner, session.clone(), None),
+        Some((messages, queue, bounds)) => {
+            channels.hub.add(&owner, session.clone(), Some(messages));
+            tokio::spawn(conversation::deliver(
+                channels.engine.clone(),
+                session.clone(),
+                bounds,
+                queue,
+            ));
+        }
+    }
+    session.closed().await;
+}

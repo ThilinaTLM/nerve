@@ -1,0 +1,162 @@
+//! Builds the services once storage is ready: `new`, then `bind` their
+//! neighbours, then `start`.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::Context;
+use nerve_core::{Engine, Options, Ports, RandomIds, SystemClock};
+use nerve_pi::credentials::{BridgeHost, CredentialStore};
+use nerve_pi::sidecar::{Sidecar, SidecarConfig, Timeouts, spawn_environment};
+use nerve_storage::db::Db;
+use nerve_storage::secrets::SecretStore;
+use nerve_tools::EngineCatalog;
+use nerve_tools::catalog::Catalog;
+use nerve_tools::compat_js::{CompatBundle, PolicyHost};
+use nerve_tools::exec::FileQueue;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+use crate::adapters::configuration::SkeletonConfiguration;
+use crate::adapters::models::{PiModels, Secrets};
+use crate::adapters::permissions::PolicyPermissions;
+use crate::adapters::stubs::Stubs;
+use crate::adapters::tools::ReadHost;
+use crate::assets::Assets;
+use crate::effects::Effects;
+use crate::http::auth::ApiGate;
+use crate::lifecycle::VERSION;
+use crate::rpc;
+use crate::rpc::registry::Registry;
+use crate::ws::hub::{Changes, Hub};
+use crate::ws::upgrade::Channels;
+
+/// What the composition root knows before storage is ready.
+#[derive(Clone)]
+pub struct Environment {
+    pub home: PathBuf,
+    pub assets: Assets,
+    pub node: PathBuf,
+    pub daemon_id: String,
+    /// `NERVE_OAUTH_REFRESH`, also for the accounts service.
+    pub oauth_refresh: bool,
+}
+
+pub struct Services {
+    pub engine: Engine,
+    pub hub: Arc<Hub>,
+    pub sidecar: Arc<Sidecar>,
+}
+
+impl Services {
+    pub async fn start(
+        environment: &Environment,
+        db: Db,
+        gate: ApiGate,
+        running: TaskTracker,
+        cancel: CancellationToken,
+    ) -> anyhow::Result<(Services, Channels)> {
+        let home = &environment.home;
+        let effects = Arc::new(Effects::default());
+        let hub = Arc::new(Hub::default());
+
+        let libraries = policy_host(&environment.assets)?;
+        let catalog = Arc::new(Catalog::new().context("the tool catalog is invalid")?);
+
+        let credentials = Arc::new(CredentialStore::new(SecretStore::new(home)));
+        let host = BridgeHost::new(
+            credentials,
+            home.join("cache/pi-ai-models.json"),
+            effects.clone(),
+        );
+        let sidecar = Arc::new(Sidecar::start(
+            SidecarConfig {
+                node: environment.node.clone(),
+                script: environment.assets.pi_sidecar().join("main.js"),
+                env: spawn_environment(|name| std::env::var(name).ok()),
+                version: VERSION.to_owned(),
+                dev_bench: false,
+                test_providers: false,
+                oauth_refresh: environment.oauth_refresh,
+                timeouts: Timeouts::default(),
+            },
+            Arc::new(host),
+        ));
+        let secrets = Arc::new(Secrets(SecretStore::new(home)));
+        let models = nerve_pi::models::Models::new(
+            sidecar.clone(),
+            Arc::default(),
+            secrets.clone(),
+            secrets,
+        );
+
+        let engine = Engine::new(Options {
+            db,
+            clock: Arc::new(SystemClock),
+            ids: Arc::new(RandomIds),
+            data_dir: home.join("data"),
+            inline_files: false,
+        });
+        let stubs = Arc::new(Stubs);
+        engine.bind(Ports {
+            configuration: Arc::new(SkeletonConfiguration {
+                catalog: catalog.clone(),
+            }),
+            permissions: Arc::new(PolicyPermissions {
+                catalog: catalog.clone(),
+                host: libraries.clone(),
+                home: home.clone(),
+            }),
+            delegation: stubs.clone(),
+            models: Arc::new(PiModels::new(models, home.join("config/providers.json"))),
+            catalog: Arc::new(EngineCatalog::new(catalog, libraries.clone())),
+            host: Arc::new(ReadHost {
+                files: Arc::new(FileQueue::default()),
+                libraries,
+            }),
+            processes: stubs.clone(),
+            git_remotes: stubs.clone(),
+            project_cleanup: effects.clone(),
+            effects,
+            titles: stubs,
+            changes: Arc::new(Changes(hub.clone())),
+        });
+        engine.start().await.context("recovery failed")?;
+
+        let mut registry = Registry::new(running);
+        rpc::conversations::register(&mut registry, &engine, &hub)?;
+        let missing = registry.missing();
+        tracing::info!(count = missing.len(), "operations without a handler");
+        tracing::debug!(?missing);
+        let channels = Channels {
+            gate,
+            hub: hub.clone(),
+            engine: engine.clone(),
+            operations: registry.seal()?,
+            daemon_id: environment.daemon_id.clone(),
+            cancel,
+        };
+        let services = Services {
+            engine,
+            hub,
+            sidecar,
+        };
+        Ok((services, channels))
+    }
+
+    /// Clients hear first; then what produces changes stops, before storage.
+    pub async fn shutdown(&self) {
+        self.hub.shutdown().await;
+        if let Err(error) = self.engine.close().await {
+            tracing::warn!(%error, "the engine did not close cleanly");
+        }
+        self.sidecar.shutdown().await;
+    }
+}
+
+fn policy_host(assets: &Assets) -> anyhow::Result<PolicyHost> {
+    let directory: &Path = &assets.sandbox();
+    let bundle = CompatBundle::load(directory)
+        .with_context(|| format!("cannot read the sandbox in {}", directory.display()))?;
+    PolicyHost::start(bundle).context("cannot start the policy thread")
+}

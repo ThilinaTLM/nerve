@@ -23,6 +23,10 @@ impl Assets {
         self.0.join("migrator").join("main.js")
     }
 
+    pub fn sandbox(&self) -> PathBuf {
+        self.0.join("sandbox")
+    }
+
     pub fn pi_sidecar(&self) -> PathBuf {
         self.0.join("pi-sidecar")
     }

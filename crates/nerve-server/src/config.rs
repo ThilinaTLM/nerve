@@ -19,6 +19,8 @@ pub struct Bootstrap {
     pub allowed_hosts: String,
     /// `NERVE_LOGGING_ENABLED`: the application log and its routes.
     pub logging: bool,
+    /// `NERVE_OAUTH_REFRESH`; off leaves copied OAuth sign-ins untouched.
+    pub oauth_refresh: bool,
     /// The port of mobile HTTPS, when `--mobile-https` or `NERVE_MOBILE_HTTPS`.
     pub mobile_https: Option<u16>,
 }
@@ -106,6 +108,7 @@ pub fn resolve(args: &[String], env: impl Fn(&str) -> Option<String>) -> anyhow:
         port,
         allow_remote,
         allowed_hosts: env("NERVE_ALLOWED_HOSTS").unwrap_or_default(),
+        oauth_refresh: boolean(&env, "NERVE_OAUTH_REFRESH")?.unwrap_or(true),
         logging: boolean(&env, "NERVE_LOGGING_ENABLED")?.unwrap_or(false),
         mobile_https: mobile_https.then_some(https_port),
     })
