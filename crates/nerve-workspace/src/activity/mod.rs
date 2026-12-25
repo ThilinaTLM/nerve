@@ -105,6 +105,7 @@ pub struct Notice {
     pub kind: String,
     pub title: String,
     pub message: Option<String>,
+    pub scope: Option<ActivityScope>,
     pub settings_page: Option<String>,
     pub unreadable_conversations: Option<Vec<UnreadableConversation>>,
 }
@@ -263,6 +264,9 @@ impl Activities {
         });
         if let Some(message) = notice.message {
             value["message"] = json!(message);
+        }
+        if let Some(scope) = notice.scope {
+            value["scope"] = json!(scope);
         }
         if let Some(page) = notice.settings_page {
             value["settingsPage"] = json!(page);
@@ -489,6 +493,13 @@ impl ActivityHandle {
 
     pub fn fail(&self, message: impl Into<String>) {
         let error = serde_json::from_value(json!({ "message": message.into() })).ok();
+        self.finish(ActivityStatus::Failed, error);
+    }
+
+    /// As [`fail`](Self::fail), with what kind of failure it is.
+    pub fn fail_as(&self, category: &str, message: impl Into<String>) {
+        let error = json!({ "message": message.into(), "category": category });
+        let error = serde_json::from_value(error).ok();
         self.finish(ActivityStatus::Failed, error);
     }
 

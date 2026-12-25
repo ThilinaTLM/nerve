@@ -52,9 +52,8 @@ impl GitActivity for ActivityHandle {
     fn succeed(&self) {
         ActivityHandle::succeed(self);
     }
-    // The inbox cannot carry the category yet.
     fn fail(&self, failure: &SafeFailure) {
-        ActivityHandle::fail(self, failure.message);
+        ActivityHandle::fail_as(self, &failure.category, failure.message);
     }
     fn cancelled(&self) {
         ActivityHandle::cancelled(self);

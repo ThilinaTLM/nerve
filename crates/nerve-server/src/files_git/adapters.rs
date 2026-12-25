@@ -87,13 +87,13 @@ impl GitRemotes for Remotes {
 pub struct InboxNotices(pub Arc<Activities>);
 
 impl GitNoticePort for InboxNotices {
-    // The inbox cannot carry the repository scope yet.
     fn report_notice(&self, notice: GitNotice) {
         let notice = Notice {
             id: notice.id,
             kind: notice.kind.to_owned(),
             title: notice.title,
             message: Some(notice.message),
+            scope: Some(notice.scope),
             ..Notice::default()
         };
         if let Err(error) = self.0.report_notice(notice) {
