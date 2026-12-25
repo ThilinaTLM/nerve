@@ -8,6 +8,8 @@
 //! with client-side decorations gets round buttons placed by the desktop's
 //! button layout (`gtk-decoration-layout`).
 
+use crate::shell::drop_to_open;
+use gpui::ExternalPaths;
 use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder;
@@ -366,8 +368,18 @@ impl Workspace {
             Controls::Native => (None, None),
         };
 
+        let drop_zone = crate::files::local::daemon_is_local();
+        let drop_tint = c.element.hover;
         h_flex()
             .id("title-bar")
+            // A folder dropped here opens as a project.
+            .when(drop_zone, |el| {
+                el.drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(drop_tint))
+                    .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                        let hub = this.hub.clone();
+                        drop_to_open::present(hub, paths.paths().to_vec(), window, cx);
+                    }))
+            })
             .w_full()
             .flex_none()
             .h(TITLE_BAR_HEIGHT)
