@@ -2,12 +2,13 @@
 //! the policy of `nerve-tools`, its tool host and the background commands.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::Context;
 use nerve_config::agent::documents::Files;
 use nerve_config::agent::resources::ResourceSource;
 use nerve_config::agent::service::AgentService;
+use nerve_config::capture::Captures;
 use nerve_config::paths::ConfigPaths;
 use nerve_config::permissions::{
     PermissionDependencies, PermissionSource, trust_shipped_user_overlay,
@@ -29,6 +30,7 @@ use super::tools::{Commands, ConversationSettings, NoForeignTools};
 use crate::assets::Assets;
 
 pub struct ToolPorts {
+    pub captures: Arc<OnceLock<Captures>>,
     /// What the agent configuration shares with permissions and tools.
     pub agents: AgentService,
     pub files: Files,
@@ -73,6 +75,8 @@ pub async fn tool_ports(
         trust,
     };
     let agents = AgentService::new(files.clone(), resources, facts.clone());
+    // Set once the configuration, which needs the source, is built.
+    let captures: Arc<OnceLock<Captures>> = Arc::default();
     let source = PermissionSource::new(PermissionDependencies {
         files: files.clone(),
         agents: agents.clone(),
@@ -83,7 +87,10 @@ pub async fn tool_ports(
         }),
         scanner: Arc::new(NoScripts),
         tools: Arc::new(CatalogTools(catalog.clone())),
-        request_generations: Arc::new(|_| None),
+        request_generations: {
+            let captures = captures.clone();
+            Arc::new(move |id| Some(captures.get()?.get(id)?.generations.clone()))
+        },
     });
     let commands = Commands::default();
     let host = EngineHost::new(HostServices {
@@ -103,6 +110,7 @@ pub async fn tool_ports(
     });
     Ok(ToolPorts {
         agents,
+        captures,
         files,
         source: source.clone(),
         facts: facts.clone(),

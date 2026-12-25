@@ -13,6 +13,7 @@ use nerve_config::ports::{
 };
 use nerve_storage::db::Db;
 use nerve_tools::catalog::Catalog;
+use serde_json::Value;
 
 #[derive(Default)]
 struct Memory {
@@ -141,23 +142,45 @@ fn word(value: &impl serde::Serialize) -> String {
         .unwrap_or_default()
 }
 
+const ENGINE_TOOLS: [&str; 6] = [
+    "ask_user",
+    "plan_present",
+    "async_bash",
+    "subagent_prompt",
+    "subagent_status",
+    "subagent_stop",
+];
+
 pub struct CatalogTools(pub Arc<Catalog>);
 
 #[async_trait]
 impl BuiltinTools for CatalogTools {
-    async fn definitions(&self, _input: BuiltinToolsInput<'_>) -> PortResult<Vec<ToolSpec>> {
-        Ok(self
-            .0
+    /// The built-in tools; the engine adds its own, which pause or orchestrate.
+    async fn definitions(&self, input: BuiltinToolsInput<'_>) -> PortResult<Vec<ToolSpec>> {
+        let settings = serde_json::to_value(input.settings).map_err(failed)?;
+        let bash = &settings["tools"]["bash"]["settings"];
+        let number = |value: &Value, default| value.as_f64().map_or(default, |n| n as u64);
+        let auto = bash["autoPromotion"]["enabled"].as_bool().unwrap_or(true);
+        let after = number(&bash["autoPromotion"]["afterMs"], 120_000);
+        let max = number(&bash["maxTimeoutMs"], 900_000);
+        self.0
             .all()
             .iter()
-            .map(|definition| ToolSpec {
-                name: definition.name.clone(),
-                label: definition.label.clone(),
-                description: definition.description.clone(),
-                parameters: serde_json::from_str(definition.parameters.get()).unwrap_or_default(),
-                extension_id: None,
+            .filter(|definition| !ENGINE_TOOLS.contains(&definition.name.as_str()))
+            .map(|definition| {
+                let definition = definition
+                    .with_bash_settings(auto, after, max)
+                    .map_err(failed)?;
+                Ok(ToolSpec {
+                    parameters: serde_json::from_str(definition.parameters.get())
+                        .map_err(failed)?,
+                    name: definition.name,
+                    label: definition.label,
+                    description: definition.description,
+                    extension_id: None,
+                })
             })
-            .collect())
+            .collect()
     }
 
     fn known_tools(&self, _project_dir: Option<&Path>) -> Vec<ToolFacts> {

@@ -73,8 +73,16 @@ pub async fn agent_configuration(
         },
         today: Arc::new(today),
     };
+    let captures = Captures::new(
+        builder,
+        tools.facts.clone(),
+        Arc::new(NoRuntimes),
+        resources,
+    );
+    // Admissions record the generations of the request a call came from.
+    let _ = tools.captures.set(captures.clone());
     Ok(AgentConfiguration {
-        captures: Captures::new(builder, tools.facts.clone(), Arc::new(NoRuntimes), resources),
+        captures,
         creation: Creation::new(
             agents.clone(),
             Some(extensions),
