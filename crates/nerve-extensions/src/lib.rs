@@ -4,6 +4,7 @@
 //!
 //! No lock here is held across an `await` or while waiting for another crate.
 
+pub mod mcp;
 pub mod quick;
 pub mod runtime;
 mod scanner;
