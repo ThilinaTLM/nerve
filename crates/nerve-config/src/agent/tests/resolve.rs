@@ -159,3 +159,22 @@ fn mutations_respect_locks_and_merge_units() {
         "Overlapping mutation operations"
     );
 }
+
+#[test]
+fn a_frozen_child_preference_is_fitted_to_the_model() {
+    let user = json!({"reasoningLevel": "high"});
+    let profile = ProfileLayers {
+        name: "child".into(),
+        recommendations: json!({"model": model("low")}),
+        requirements: json!({}),
+    };
+    let clamp = |_: &ModelSelection, _: ThinkingLevel| ThinkingLevel::Low;
+    let frozen = freeze_child_preferences(&ResolveOptions {
+        user: Some(&user),
+        applied_profile: Some(&profile),
+        clamp_thinking: Some(&clamp),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(frozen["reasoningLevel"], "low");
+}
