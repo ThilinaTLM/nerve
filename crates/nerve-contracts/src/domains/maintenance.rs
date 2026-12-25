@@ -13,9 +13,7 @@ string_enum!(MaintenanceOperationKind {
 #[serde(tag = "kind")]
 pub enum MaintenanceRequest {
     #[serde(rename = "storage_cleanup")]
-    StorageCleanup {
-        parameters: StorageCleanupRequest,
-    },
+    StorageCleanup { parameters: StorageCleanupRequest },
     #[serde(rename = "prune_conversations")]
     PruneConversations {
         #[contract(starts_with = "proj_")]

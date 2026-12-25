@@ -274,7 +274,9 @@ pub(crate) fn disabled_tools(value: &mut Value, _: &mut Refine) {
     };
     let is = |names: &[&str], item: &Value| item.as_str().is_some_and(|n| names.contains(&n));
     list.retain(|item| !is(&REMOVED, item));
-    let group = list.iter().any(|item| is(&GROUP, item) || is(&LEGACY, item));
+    let group = list
+        .iter()
+        .any(|item| is(&GROUP, item) || is(&LEGACY, item));
     list.retain(|item| !is(&LEGACY, item));
     if group {
         list.extend(GROUP.map(Value::from));

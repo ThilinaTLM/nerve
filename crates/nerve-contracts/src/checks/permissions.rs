@@ -19,7 +19,10 @@ fn drive(path: &str) -> bool {
 
 /// Not a root-relative POSIX path.
 fn escapes(path: &str) -> bool {
-    path.contains('\\') || path.starts_with('/') || drive(path) || path.split('/').any(|p| p == "..")
+    path.contains('\\')
+        || path.starts_with('/')
+        || drive(path)
+        || path.split('/').any(|p| p == "..")
 }
 
 pub(crate) fn relative_path(value: &mut Value, refine: &mut Refine) {

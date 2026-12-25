@@ -19,7 +19,9 @@
 
 mod checks;
 mod error;
+mod guard;
 pub mod ids;
+pub mod lifecycle;
 #[macro_use]
 mod macros;
 mod meta;
@@ -28,6 +30,7 @@ mod routing;
 pub mod shape;
 mod values;
 pub use error::*;
+pub use guard::check_public;
 pub use meta::*;
 pub use routing::*;
 pub use shape::{Contract, Issue, Issues, decode, normalize};

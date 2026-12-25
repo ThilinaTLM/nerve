@@ -87,12 +87,7 @@ fn whole_numbers<T: DeserializeOwned + Serialize>(out: &Value) -> Result<(), Str
 type Check = fn(&Value) -> Result<(), String>;
 type Parse = fn(&Value) -> Result<Value, nerve_contracts::Issues>;
 
-type Entry = (
-    &'static str,
-    Check,
-    Check,
-    Parse,
-);
+type Entry = (&'static str, Check, Check, Parse);
 
 macro_rules! corpus_types {
     ($($name:ident),* $(,)?) => {

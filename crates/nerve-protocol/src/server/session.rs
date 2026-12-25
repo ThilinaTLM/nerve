@@ -687,6 +687,10 @@ impl Session {
         {
             return;
         }
+        if let Err(refused) = nerve_contracts::check_public(&event.data, spec.guard) {
+            log::warn!("Notice {} not published: {refused}", event.type_);
+            return;
+        }
         self.notices.push(event, spec);
         self.check_budget();
     }

@@ -508,7 +508,11 @@ pub struct LeadSettingsOverrides {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<LeadSettingsOverridesMcpServers>,
-    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
+    #[contract(keys(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    ))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents: ::std::option::Option<crate::Record<LeadSettingsOverridesSubagentsValue>>,
 }
@@ -1023,7 +1027,11 @@ pub struct AppliedProfileRecommendations {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<AppliedProfileRecommendationsMcpServers>,
-    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
+    #[contract(keys(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    ))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents:
         ::std::option::Option<crate::Record<AppliedProfileRecommendationsSubagentsValue>>,
@@ -1382,7 +1390,11 @@ pub struct AppliedProfileRequirements {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<AppliedProfileRequirementsMcpServers>,
-    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
+    #[contract(keys(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    ))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents: ::std::option::Option<crate::Record<AppliedProfileRequirementsSubagentsValue>>,
 }
@@ -2188,7 +2200,11 @@ pub struct ProfileDefinitionRecommendations {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<ProfileDefinitionRecommendationsMcpServers>,
-    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
+    #[contract(keys(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    ))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents:
         ::std::option::Option<crate::Record<ProfileDefinitionRecommendationsSubagentsValue>>,
@@ -2548,7 +2564,11 @@ pub struct ProfileDefinitionRequirements {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<ProfileDefinitionRequirementsMcpServers>,
-    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
+    #[contract(keys(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    ))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents:
         ::std::option::Option<crate::Record<ProfileDefinitionRequirementsSubagentsValue>>,
@@ -3661,7 +3681,11 @@ pub struct AgentPreferencesOverrides {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<AgentPreferencesOverridesMcpServers>,
-    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
+    #[contract(keys(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    ))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents: ::std::option::Option<crate::Record<AgentPreferencesOverridesSubagentsValue>>,
 }
@@ -4803,7 +4827,11 @@ pub struct LeadConversationAgentOverrides {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub mcp_servers: ::std::option::Option<LeadConversationAgentOverridesMcpServers>,
-    #[contract(keys(len(min = 1, max = 32), regex = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Name must use lowercase letters, numbers, and single hyphens"))]
+    #[contract(keys(
+        len(min = 1, max = 32),
+        regex = "^[a-z0-9]+(-[a-z0-9]+)*$",
+        message = "Name must use lowercase letters, numbers, and single hyphens"
+    ))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub subagents:
         ::std::option::Option<crate::Record<LeadConversationAgentOverridesSubagentsValue>>,

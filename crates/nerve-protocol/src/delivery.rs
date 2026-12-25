@@ -201,3 +201,147 @@ pub fn chunk(
     }
     chunks
 }
+
+/// What a [`LatestSnapshot`] hands back to send, in order.
+#[derive(Debug, PartialEq)]
+pub enum Step<V, J> {
+    Snapshot(V),
+    Job(J),
+}
+
+/// Too many items or bytes wait: the client has to resync.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Overflow;
+
+struct Snapshot<V> {
+    key: String,
+    value: V,
+    bytes: usize,
+}
+
+struct Job<V, J> {
+    snapshots: Vec<Snapshot<V>>,
+    job: J,
+    bytes: usize,
+}
+
+/// A bounded inbox of which only the latest value per key matters (tool
+/// argument previews), beside writes that must all go out in order. Jobs are
+/// ready at once; loose snapshots go at most every `interval_ms`. The caller
+/// owns the timer: it calls [`Self::take`] after a change and at [`Self::due`].
+///
+/// After an [`Overflow`] the inbox is empty and stays unused.
+pub struct LatestSnapshot<V, J> {
+    interval_ms: u64,
+    max_items: usize,
+    max_bytes: usize,
+    pending: Vec<Snapshot<V>>,
+    jobs: Vec<Job<V, J>>,
+    next_send: u64,
+    disposed: bool,
+}
+
+impl<V, J> LatestSnapshot<V, J> {
+    pub fn new(interval_ms: u64, max_items: usize, max_bytes: usize) -> Self {
+        Self {
+            interval_ms,
+            max_items,
+            max_bytes,
+            pending: Vec::new(),
+            jobs: Vec::new(),
+            next_send: 0,
+            disposed: false,
+        }
+    }
+
+    pub fn snapshot(&mut self, key: String, value: V, bytes: usize) -> Result<(), Overflow> {
+        if self.disposed {
+            return Ok(());
+        }
+        let snapshot = Snapshot { key, value, bytes };
+        // A replaced value keeps the place of its key.
+        match self
+            .pending
+            .iter_mut()
+            .find(|held| held.key == snapshot.key)
+        {
+            Some(held) => *held = snapshot,
+            None => self.pending.push(snapshot),
+        }
+        self.check()
+    }
+
+    /// A write that nothing replaces.
+    pub fn enqueue(&mut self, job: J, bytes: usize) -> Result<(), Overflow> {
+        self.fence(|_| false, job, bytes)
+    }
+
+    /// Sends the matching snapshots before `job`, whatever the interval.
+    pub fn fence(
+        &mut self,
+        matches: impl Fn(&str) -> bool,
+        job: J,
+        bytes: usize,
+    ) -> Result<(), Overflow> {
+        if self.disposed {
+            return Ok(());
+        }
+        let (snapshots, kept) = std::mem::take(&mut self.pending)
+            .into_iter()
+            .partition(|held| matches(&held.key));
+        self.pending = kept;
+        self.jobs.push(Job {
+            snapshots,
+            job,
+            bytes,
+        });
+        self.check()
+    }
+
+    /// Forgets unsent snapshots, also those a fence captured.
+    pub fn discard(&mut self, matches: impl Fn(&str) -> bool) {
+        self.pending.retain(|held| !matches(&held.key));
+        for job in &mut self.jobs {
+            job.snapshots.retain(|held| !matches(&held.key));
+        }
+    }
+
+    /// Everything to send at `now_ms`, in order.
+    pub fn take(&mut self, now_ms: u64) -> Vec<Step<V, J>> {
+        let mut steps = Vec::new();
+        for job in self.jobs.drain(..) {
+            steps.extend(job.snapshots.into_iter().map(|s| Step::Snapshot(s.value)));
+            steps.push(Step::Job(job.job));
+        }
+        if !self.pending.is_empty() && now_ms >= self.next_send {
+            self.next_send = now_ms + self.interval_ms;
+            steps.extend(self.pending.drain(..).map(|s| Step::Snapshot(s.value)));
+        }
+        steps
+    }
+
+    /// When [`Self::take`] has something again.
+    pub fn due(&self) -> Option<u64> {
+        if !self.jobs.is_empty() {
+            Some(0)
+        } else {
+            (!self.pending.is_empty()).then_some(self.next_send)
+        }
+    }
+
+    fn check(&mut self) -> Result<(), Overflow> {
+        let mut items = self.pending.len() + self.jobs.len();
+        let mut bytes: usize = self.pending.iter().map(|held| held.bytes).sum();
+        for job in &self.jobs {
+            items += job.snapshots.len();
+            bytes += job.bytes + job.snapshots.iter().map(|held| held.bytes).sum::<usize>();
+        }
+        if items <= self.max_items && bytes <= self.max_bytes {
+            return Ok(());
+        }
+        self.disposed = true;
+        self.pending.clear();
+        self.jobs.clear();
+        Err(Overflow)
+    }
+}
