@@ -13,13 +13,17 @@ mod files;
 mod fix;
 mod inventory;
 mod js;
+mod lab;
 mod plan;
 mod policies;
 mod run;
+mod slot;
 mod test;
 
 const USAGE: &str = "usage: xtask <command>
-  dev [--slot N] [app args]
+  dev [--slot N] [--release|--perf] [app args]
+  server [--slot N] [--release]
+  lab [mock] [lab args]
   check [rust|desktop|web|js|packages|website|policies|format]... [--base REV] [--dry-run]
   fix [--base REV]
   ci-plan [--base REV]
@@ -36,6 +40,8 @@ fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("dev") => finish(dev::run_dev(&args.collect::<Vec<_>>())),
+        Some("server") => finish(dev::run_server(&args.collect::<Vec<_>>())),
+        Some("lab") => finish(lab::run_lab(&args.collect::<Vec<_>>())),
         Some("check") => finish(check::run_check(&args.collect::<Vec<_>>())),
         Some("clean-agents") => finish(clean_agents::run_clean(&args.collect::<Vec<_>>())),
         Some("fix") => finish(fix::run_fix(&args.collect::<Vec<_>>())),
