@@ -83,3 +83,7 @@ pub fn resolve_skill_placeholders(root: &Path, text: &str) -> String {
     result.push_str(rest);
     result
 }
+
+#[cfg(test)]
+#[path = "tests/builtin.rs"]
+mod tests;
