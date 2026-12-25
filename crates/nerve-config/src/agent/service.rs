@@ -52,6 +52,7 @@ pub type Listener = Arc<dyn Fn(&ServiceEvent) + Send + Sync>;
 pub struct Layer {
     pub target: Target,
     pub path: String,
+    pub generation: u64,
     pub revision: u64,
     pub digest: String,
     pub document: Value,
@@ -62,6 +63,7 @@ impl Layer {
         Self {
             target: target.clone(),
             path: loaded.path.to_string_lossy().into_owned(),
+            generation: loaded.generation,
             revision: loaded.revision,
             digest: loaded.digest.clone(),
             document: loaded.document.clone(),
@@ -481,6 +483,7 @@ impl AgentService {
                 layers.push(Layer {
                     target: target.clone(),
                     path,
+                    generation: state.loaded().map_or(0, |loaded| loaded.generation),
                     revision: 0,
                     digest: digest.unwrap_or_default(),
                     document: json!({"schemaVersion": 1, "revision": 0, "overrides": {}}),

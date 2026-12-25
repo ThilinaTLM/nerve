@@ -10,6 +10,8 @@ pub mod settings;
 pub mod summary;
 #[cfg(test)]
 pub(crate) mod testing;
+pub mod transitions;
+pub mod views;
 
 #[cfg(test)]
 #[path = "tests/resolve.rs"]
