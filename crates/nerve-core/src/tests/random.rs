@@ -1,5 +1,6 @@
 //! Seeded random order: prompts, stops, approvals, model answers, process exits, kills and
-//! restarts, with the order of database jobs chosen by the seed. `NERVE_SIM_SEEDS=2000` runs
+//! restarts, sub-agents, permission-rule changes, blocked configuration, compaction and
+//! forks, with the order of database jobs chosen by the seed. `NERVE_SIM_SEEDS=2000` runs
 //! more of them and `NERVE_SIM_SEED=17` repeats one.
 
 use super::fakes::{Fakes, text, tool_call};
@@ -18,6 +19,11 @@ use tokio::task::JoinHandle;
 
 const CONVERSATION: &str = "conv_00000000000000000000000001";
 const STEPS: usize = 250;
+
+/// The conversation and its sub-agents; forks hold copies of their history.
+const FAMILY: &str = "WITH RECURSIVE family(id) AS (\
+    SELECT 'conv_00000000000000000000000001' UNION \
+    SELECT c.id FROM conversation c JOIN family f ON c.parent_conversation_id = f.id)";
 
 /// Ids and time that repeat with the seed.
 #[derive(Default)]
@@ -145,8 +151,16 @@ impl World {
     fn answer(&mut self) -> Value {
         self.calls += 1;
         let id = format!("call{}", self.calls);
-        match self.rng.below(6) {
+        match self.rng.below(7) {
             0 | 1 => text("done"),
+            // A checkpoint a compaction accepts.
+            6 => {
+                let summary: String = crate::compaction::summary::REQUIRED_HEADINGS
+                    .iter()
+                    .map(|heading| format!("## {heading}\nx\n"))
+                    .collect();
+                text(&summary)
+            }
             2 => tool_call(
                 &id,
                 "echo",
@@ -187,6 +201,52 @@ impl World {
         // It may lose against a stop or another resolution.
         life.others.push(tokio::spawn(async move {
             let _ = engine.resolve_interaction(params).await;
+        }));
+    }
+
+    fn change_policy(&mut self) {
+        let decision = [None, Some("allow"), Some("approval"), Some("deny")][self.rng.below(4)];
+        let mut knobs = self.fakes.knobs();
+        match decision {
+            Some(decision) => knobs.policy.insert("echo".into(), decision),
+            None => knobs.policy.remove("echo"),
+        };
+    }
+
+    /// Compacts, or takes a queued request back.
+    fn compaction(&mut self, life: &mut Life) {
+        let engine = life.engine.clone();
+        if self.rng.below(3) == 0 {
+            engine.cancel_compaction(CONVERSATION);
+            return;
+        }
+        // It may be refused while another one runs.
+        life.others.push(tokio::spawn(async move {
+            let _ = engine.compact(CONVERSATION).await;
+        }));
+    }
+
+    fn fork(&mut self, life: &mut Life) {
+        let events = self.rows(
+            "SELECT id FROM conversation_event WHERE conversation_id = \
+             'conv_00000000000000000000000001' AND event_type <> 'system_event' \
+             ORDER BY sequence",
+        );
+        if events.is_empty() {
+            return;
+        }
+        let event = events[self.rng.below(events.len())].clone();
+        let engine = life.engine.clone();
+        // It is refused at some events and while the conversation works.
+        life.others.push(tokio::spawn(async move {
+            let _ = engine.fork(CONVERSATION, &event).await;
+        }));
+    }
+
+    fn retry_blocked(life: &mut Life) {
+        let engine = life.engine.clone();
+        life.others.push(tokio::spawn(async move {
+            let _ = engine.retry_configuration_blocked(None).await;
         }));
     }
 
@@ -252,7 +312,7 @@ impl World {
                 }
                 assert_eq!(dispatched, allowed, "seed {}: a tool after Stop", self.seed);
             }
-            match self.rng.below(100) {
+            match self.rng.below(112) {
                 0..=64 => {
                     life.release(&mut self.rng);
                 }
@@ -262,10 +322,16 @@ impl World {
                     self.stopped_at = None;
                     self.input_since_stop = true;
                     self.inputs.insert(input.clone(), false);
+                    // Some seeds fill the context, so compaction has work.
+                    let words = if self.seed.is_multiple_of(5) {
+                        "history ".repeat(6_000)
+                    } else {
+                        "go".to_owned()
+                    };
                     let params = serde_json::from_value(json!({
                         "conversationId": CONVERSATION,
                         "inputId": input,
-                        "text": "go",
+                        "text": words,
                         "source": "user",
                     }))
                     .unwrap();
@@ -294,7 +360,17 @@ impl World {
                     settle().await;
                     self.fakes.exit.send_replace(None);
                 }
-                _ => return,
+                98..=99 => return,
+                100..=102 => self.change_policy(),
+                103..=104 => {
+                    let blocked = !self.fakes.knobs().blocked;
+                    self.fakes.knobs().blocked = blocked;
+                    if !blocked {
+                        Self::retry_blocked(life);
+                    }
+                }
+                105..=108 => self.compaction(life),
+                _ => self.fork(life),
             }
         }
     }
@@ -303,6 +379,7 @@ impl World {
     async fn drain(&mut self, life: &mut Life) {
         self.stopped_at = None;
         self.fakes.exit.send_replace(Some(0));
+        self.fakes.knobs().blocked = false;
         let mut quiet = 0;
         for round in 0.. {
             assert!(round < 5_000, "seed {}: does not come to rest", self.seed);
@@ -317,6 +394,10 @@ impl World {
                 self.fakes.respond(text("done"));
             }
             self.resolve(life);
+            let blocked = self.rows("SELECT id FROM tool_call WHERE state = 'awaiting_input'");
+            if !blocked.is_empty() && life.stops.is_empty() {
+                Self::retry_blocked(life);
+            }
             let paused = self.rows("SELECT id FROM conversation WHERE paused");
             if life.stops.is_empty() {
                 for id in paused {
@@ -373,11 +454,12 @@ impl World {
             );
             assert!(live.requests.is_empty(), "seed {seed}: requests are left");
         }
-        let events = self.rows(
-            "SELECT json_object('type', event_type, 'conversation', conversation_id, \
+        let events = self.rows(&format!(
+            "{FAMILY} SELECT json_object('type', event_type, 'conversation', conversation_id, \
              'input', input_id, 'payload', json(payload)) \
-             FROM conversation_event ORDER BY conversation_id, sequence",
-        );
+             FROM conversation_event WHERE conversation_id IN family \
+             ORDER BY conversation_id, sequence",
+        ));
         let mut delivered: BTreeMap<String, usize> = BTreeMap::new();
         let mut notices = BTreeSet::new();
         let (mut calls, mut responses) = (0, 0);
@@ -432,7 +514,9 @@ impl World {
                 "seed {seed}: {input} delivered {times} times"
             );
         }
-        let commands = self.rows("SELECT id FROM async_bash");
+        let commands = self.rows(&format!(
+            "{FAMILY} SELECT id FROM async_bash WHERE conversation_id IN family"
+        ));
         let reported = notices.iter().filter(|notice| notice.0).count();
         assert_eq!(commands.len(), reported, "seed {seed}: command notices");
     }
