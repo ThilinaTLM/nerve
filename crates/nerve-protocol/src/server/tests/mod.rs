@@ -323,12 +323,10 @@ async fn says_goodbye_on_shutdown_and_closes_on_bad_frames() {
 async fn shutdown_says_goodbye_once() {
     let mut client = open(|config| config, Operations::new());
     client.handshake().await;
-    client.session.shutdown("Server is shutting down");
-    client.session.shutdown("Server is shutting down");
-    assert_eq!(
-        client.expect("goodbye").await.data["reason"],
-        "server_shutdown"
-    );
+    let session = client.session.clone();
+    tokio::join!(session.shutdown("stop"), session.shutdown("stop"));
+    let goodbye = client.expect("goodbye").await;
+    assert_eq!(goodbye.data["reason"], "server_shutdown");
     assert!(matches!(
         client.frame().await,
         Outbound::Close { code: 1001, .. }
