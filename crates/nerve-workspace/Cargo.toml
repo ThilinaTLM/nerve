@@ -11,6 +11,7 @@ async-trait = { workspace = true }
 base64 = { workspace = true }
 futures = { workspace = true }
 nerve-compat = { workspace = true, features = ["bounded-regex"] }
+nerve-config = { path = "../nerve-config" }
 nerve-contracts = { workspace = true }
 nerve-files = { workspace = true }
 nerve-git = { workspace = true }
@@ -18,10 +19,12 @@ nerve-media = { workspace = true, features = ["speech"] }
 nerve-net = { workspace = true }
 nerve-pi = { path = "../nerve-pi" }
 nerve-process = { workspace = true }
+nerve-sandbox = { workspace = true }
 nerve-storage = { path = "../nerve-storage" }
 regex = { workspace = true }
 reqwest = { workspace = true }
 rusqlite = { workspace = true }
+saphyr = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

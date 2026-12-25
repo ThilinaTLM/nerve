@@ -8,11 +8,16 @@ pub mod desktop;
 pub mod error;
 pub mod git;
 pub mod github;
+pub mod jobs;
 pub mod launches;
+pub mod maintenance;
+pub mod notes;
 pub mod monitoring;
 pub mod packs;
 pub mod ports;
 pub mod process_host;
+pub mod storage;
+pub mod suggestions;
 pub mod usage;
 pub mod voice;
 
