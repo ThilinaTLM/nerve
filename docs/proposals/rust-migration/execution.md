@@ -23,6 +23,11 @@ All work happens in the primary checkout `/home/tlm/Projects/nerve` on the branc
 - Prefix every shell command that can hang with `timeout`.
 - If another area's crate does not compile, wait a few minutes and try again before you report it; its author is probably in the middle of an edit. Keep that window short yourself: a crate that others use must compile again within minutes.
 
+**Two stages: write first, verify last.** Builds took more than a third of all agent time and kept the processor full, so the user decided to finish the code first.
+
+- **Stage 1, writing (now).** Write complete code from the reference. Check it with `cargo check -j 4 -p <your crate>` once per finished package, right before the commit, not after each edit. It must compile, because everyone shares this checkout. No Clippy, no test runs, no release or client builds, no test servers, no comparison runs. Write a test only when it is quick to write beside the code and guards something easy to get wrong; it runs in stage 2. Note untested parts and doubts in your area document under "To verify".
+- **Stage 2, verification.** Starts when every operation has a handler. It covers everything in [verification.md](verification.md): Clippy, all tests including the ported ones, comparison with the reference, runs with a real model, the clients, reviews. The coordinator then hands out the work and limits the builds that run at once.
+
 **Dev slots.** Agents use slot 60 plus their area number (area 05 uses slot 65, area 12 slot 72; extra slots are 80 and above). Slot 1 is forbidden. Slot 3 is the source of test credentials and is only copied, never run or changed. The only model for real tests is `hy4-flash` from the provider `opencode-go`. Never use an OAuth sign-in from a copy.
 
 **Test instances.** Agents' shells inherit the live server's `NERVE_*` variables (ports, home, HTTPS). Unset all of them before starting a test daemon or client (`for v in $(env | grep -o "^NERVE_[A-Z_]*"); do unset $v; done`), then set only what the instance needs, including `NERVE_OAUTH_REFRESH=off`.
