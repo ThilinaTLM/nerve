@@ -2,6 +2,8 @@
 // choose a server is plain HTML: it shows before the large download, works with
 // screen readers and phone keyboards, and does not need graphics.
 
+import { registration } from "./push.js";
+
 const element = (id) => document.getElementById(id);
 const status = element("status");
 const progress = element("progress");
@@ -723,10 +725,40 @@ function takeOpenLink() {
   return conversationId;
 }
 
+/** A tapped notification names a conversation while the client runs. */
+function followNotifications(server, client) {
+  navigator.serviceWorker?.addEventListener("message", ({ data }) => {
+    if (data?.type !== "nerve.open-conversation") return;
+    if (!data.server || data.server === server)
+      return client.open_conversation(data.conversationId);
+    // Another server's: load the client again, connected to it.
+    localStorage.setItem(SERVER, data.server);
+    location.assign(`./?open=${encodeURIComponent(data.conversationId)}`);
+  });
+  navigator.serviceWorker?.startMessages();
+}
+
+/** A notification tapped with no window open names its server too. */
+function takeLinkedServer() {
+  const url = new URL(location.href);
+  const server = url.searchParams.get("server");
+  if (!server) return;
+  url.searchParams.delete("server");
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  // Only one this browser is paired with: a link must not add one.
+  if (localStorage.getItem(CREDENTIAL + server) !== null)
+    localStorage.setItem(SERVER, server);
+}
+
 try {
+  takeLinkedServer();
+  // Takes the old web app's place, also before a sign-in.
+  if (FROM_DAEMON && "serviceWorker" in navigator)
+    registration(location.origin).catch((error) => console.warn(error));
   const server = await chooseServer();
-  const { start } = await loadClient();
-  start(server, webgpu, FROM_DAEMON, takeOpenLink());
+  const client = await loadClient();
+  client.start(server, webgpu, FROM_DAEMON, takeOpenLink());
+  followNotifications(server, client);
   watchForUpdates();
 } catch (error) {
   console.error(error);

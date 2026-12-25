@@ -15,7 +15,7 @@ pub mod profile_diff;
 pub mod profiles;
 #[cfg_attr(target_family = "wasm", path = "../browser/sounds.rs")]
 mod sounds;
-mod system;
+pub(crate) mod system;
 pub mod upgrade_report;
 
 pub use config::Attention;

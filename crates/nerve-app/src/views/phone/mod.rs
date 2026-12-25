@@ -3,6 +3,8 @@
 
 mod inbox;
 mod projects;
+#[cfg(target_family = "wasm")]
+mod push;
 mod settings;
 
 use gpui::{

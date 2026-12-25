@@ -18,6 +18,8 @@ mod background_work;
 mod branches;
 #[cfg(target_family = "wasm")]
 mod browser;
+#[cfg(any(target_family = "wasm", test))]
+mod push_status;
 mod capabilities;
 pub mod client_log;
 mod code_syntax;

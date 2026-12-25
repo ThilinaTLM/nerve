@@ -194,7 +194,10 @@ fn build(release: bool) -> Result<PathBuf, String> {
     run(bindgen)?;
 
     let page = root.join("crates/nerve-web");
-    let mut files = vec![("boot.js".to_owned(), page.join("boot.js"))];
+    let mut files = vec![
+        ("boot.js".to_owned(), page.join("boot.js")),
+        ("push.js".to_owned(), page.join("push.js")),
+    ];
     for font in PAGE_FONTS {
         files.push((font.to_owned(), root.join("assets/fonts").join(font)));
     }
@@ -254,6 +257,8 @@ fn build(release: bool) -> Result<PathBuf, String> {
         &format!("data-bytes=\"{wasm_bytes}\""),
     )?;
     fs::write(dist.join("index.html"), html).map_err(|e| e.to_string())?;
+    // At the root, under one name: a browser looks for it there again.
+    copy_file(&page.join("sw.js"), &dist.join("sw.js"))?;
     let manifest = "manifest.webmanifest";
     copy_file(&page.join(manifest), &dist.join(manifest))?;
     for name in INSTALL_FILES {

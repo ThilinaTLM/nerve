@@ -349,6 +349,7 @@ pub async fn access_request(
     let (method, body) = match verb {
         "GET" => (Method::Get, None),
         "POST" => (Method::Post, Some(body)),
+        "PUT" => (Method::Put, Some(body)),
         "PATCH" => (Method::Patch, Some(body)),
         "DELETE" => (Method::Delete, None),
         _ => bail!("unsupported access request"),

@@ -2,8 +2,8 @@
 //! [`Delivery`] acts on the settings, and plays the previews and the test.
 
 use gpui::{
-    AnyElement, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString, Styled,
-    Subscription, Window, div, rems,
+    AnyElement, App, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString,
+    Styled, Subscription, Window, div, rems,
 };
 use nerve_ui::components::{
     Button, ButtonStyle, Callout, EmptyState, FieldRow, RowText, Select, SettingsSection, Switch,
@@ -107,10 +107,33 @@ impl NotificationsPage {
         ToggleRow::new(
             RowText::new(title).description(description),
             Switch::new(key, title, on).on_toggle(move |next, _, cx| {
+                // A browser only asks from a tap.
+                #[cfg(target_family = "wasm")]
+                if key == "systemEnabled" && next {
+                    let asked = crate::browser::notifications::request_permission();
+                    cx.spawn(async move |_| asked.await).detach();
+                }
                 let _ = page.update(cx, |this, cx| this.save(json!({ key: next }), cx));
             }),
         )
     }
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn send_test(delivery: &Entity<Delivery>, cx: &mut App) {
+    delivery.update(cx, |delivery, cx| delivery.send_test(cx));
+}
+
+/// A browser asks for the permission first, from this tap.
+#[cfg(target_family = "wasm")]
+fn send_test(delivery: &Entity<Delivery>, cx: &mut App) {
+    let asked = crate::browser::notifications::request_permission();
+    let delivery = delivery.clone();
+    cx.spawn(async move |cx| {
+        asked.await;
+        delivery.update(cx, |delivery, cx| delivery.send_test(cx));
+    })
+    .detach();
 }
 
 impl SettingsPage for NotificationsPage {
@@ -141,7 +164,7 @@ impl SettingsPage for NotificationsPage {
                 .style(ButtonStyle::Outlined)
                 .size(ControlSize::Medium)
                 .disabled(muted_until.is_some())
-                .on_click(move |_, _, cx| delivery.update(cx, |d, cx| d.send_test(cx))),
+                .on_click(move |_, _, cx| send_test(&delivery, cx)),
         );
         let general = SettingsSection::new("notifications-general", "General")
             .divided()

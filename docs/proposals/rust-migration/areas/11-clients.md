@@ -321,6 +321,8 @@ Decided while writing the code:
 - The system proxy (environment, macOS and Windows settings) is used for remote daemons only, and only `http://` proxies. TLS trusts the system's certificates.
 - Served by a daemon, the page has no list to add to and no address field; a `#pair=` link pairs at once. "Change server" stays (it pairs again); "Add server" is hidden. The old cookie session is ended only after a new pairing.
 - A `?open=` link waits for the daemon to list the conversation, then opens it; the same path (`open_conversation` of `nerve-web`) serves the service worker.
+- Push: a daemon's page registers `/sw.js` for the whole site at load, taking the old worker's place; a page with several servers registers it per server with the server in the script's address. The permission is asked for by the phone's push row, and by "System notifications" or "Send test notification" in Settings; there is no prompt banner.
+- Browser notifications are the `Notification` API. A phone browser refuses to construct one; push covers it.
 
 ## To verify
 
@@ -338,3 +340,4 @@ Written without a wasm build, test run or browser:
 - 11.18: move a panel to the bottom (menu and drag), restart, Ctrl/Cmd+J, resize by its top edge; the drawer in a narrow window and on a phone.
 - 11.10: pair with `--pair-code`, restart without it, reconnect, rotation is stored, revoke from the server (the next start asks for a code). Repeat over HTTPS with the local CA installed and through a proxy. `cargo test -p nerve-client -p nerve-desktop`.
 - 11.2 (wasm, never compiled): from a Rust server, open a `#pair=` link on a fresh browser and on a phone that held the Svelte app's cookie (its device disappears from Devices); `?open=` opens the conversation and leaves the address; 'Add server' is hidden.
+- 11.3 (wasm, never compiled): `node --test crates/nerve-web/tests/sw.test.mjs`; `cargo test -p nerve-app push_status`; on Android and an installed iOS app turn push on, send the test, tap it with the app open and closed; an old installed PWA gets the new worker and keeps its subscription; desktop Chrome and Firefox notifications and clicks; two servers on `nerve-web-serve`.

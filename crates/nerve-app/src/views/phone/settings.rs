@@ -21,11 +21,17 @@ const TEXT_SIZES: [(&str, &str, f32); 3] = [
 
 pub struct PhoneSettings {
     workspace: WeakEntity<Workspace>,
+    #[cfg(target_family = "wasm")]
+    push: super::push::PushRow,
 }
 
 impl PhoneSettings {
     pub fn new(workspace: WeakEntity<Workspace>) -> Self {
-        Self { workspace }
+        Self {
+            workspace,
+            #[cfg(target_family = "wasm")]
+            push: Default::default(),
+        }
     }
 }
 
@@ -80,6 +86,11 @@ impl Render for PhoneSettings {
                     .into_any_element(),
                 );
             }
+        }
+        #[cfg(target_family = "wasm")]
+        {
+            self.load_push(cx);
+            rows.extend(self.push_rows(cx));
         }
         rows.push(section("Theme", None));
         rows.push(

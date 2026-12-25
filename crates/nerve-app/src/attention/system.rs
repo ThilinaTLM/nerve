@@ -31,8 +31,11 @@ pub enum Response {
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use linux::Notifier;
 
-#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_family = "wasm")))]
 pub use portable::Notifier;
+
+#[cfg(target_family = "wasm")]
+pub use crate::browser::notifications::Notifier;
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux {
@@ -362,7 +365,7 @@ mod linux {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_family = "wasm")))]
 mod portable {
     use futures::channel::mpsc;
     use gpui::{App, SystemNotification};
