@@ -6,4 +6,7 @@
 
 pub mod quick;
 pub mod runtime;
+mod scanner;
 pub mod script;
+
+pub use scanner::{RegistrySource, Scanner};

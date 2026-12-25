@@ -10,6 +10,7 @@ description = "Extensions, MCP and quick_script"
 async-trait = { workspace = true }
 futures = { workspace = true }
 nerve-compat = { workspace = true, features = ["bounded-regex"] }
+nerve-config = { path = "../nerve-config" }
 nerve-contracts = { workspace = true }
 nerve-media = { workspace = true }
 nerve-net = { workspace = true }
