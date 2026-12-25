@@ -98,7 +98,7 @@ impl Engine {
     }
 
     /// No history and no queued input: nothing shows that creation ever finished.
-    async fn is_blank(&self, id: &str) -> Result<bool> {
+    pub(crate) async fn is_blank(&self, id: &str) -> Result<bool> {
         let id = id.to_owned();
         self.read_db(move |db| {
             Ok(store::events::last_sequence(db, &id)? == 0

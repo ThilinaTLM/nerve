@@ -13,9 +13,9 @@ fn map(row: &Row<'_>) -> rusqlite::Result<Value> {
         "asyncBashId": row.get::<_, Option<String>>("async_bash_id")?,
         "category": row.get::<_, String>("category")?,
         "logicalPath": row.get::<_, String>("logical_path")?,
-        "digest": row.get::<_, String>("digest")?,
+        "digest": row.get::<_, Option<String>>("digest")?,
         "byteLength": row.get::<_, i64>("byte_length")?,
-        "mediaType": row.get::<_, String>("media_type")?,
+        "mediaType": row.get::<_, Option<String>>("media_type")?,
         "createdAt": row.get::<_, String>("created_at")?,
     }))
 }

@@ -487,6 +487,7 @@ impl Engine {
                 for id in &keys {
                     calls.extend(store::tool_calls::ids(unit.db, id)?);
                     unit.cancel_warming(id);
+                    unit.engine.cancel_queued_compaction(id);
                     unit.stopping.insert(id.clone());
                     let key = id.clone();
                     unit.memory(move |live| *live.stopping.entry(key).or_default() += 1);
@@ -501,11 +502,24 @@ impl Engine {
                 Ok((slots, calls))
             })
             .await?;
-        for mut done in slots {
-            let _ = done.changed().await;
-        }
+        let keys = ids.to_vec();
+        let commands = self
+            .read_db(move |db| {
+                let mut commands = Vec::new();
+                for id in &keys {
+                    commands.extend(store::async_bash::ids(db, id)?);
+                }
+                Ok(commands)
+            })
+            .await;
+        let remove = async move {
+            self.discard_commands(&commands?).await?;
+            for mut done in slots {
+                let _ = done.changed().await;
+            }
+            remove.await
+        };
         let removed = self.discard_calls(&calls, remove).await;
-        self.stop_commands_of_deleted(ids).await;
         let keys = ids.to_vec();
         self.unit(move |unit| {
             for id in &keys {

@@ -3,6 +3,7 @@
 
 use crate::compaction::operations::Operations;
 use crate::error::Result;
+use crate::ports::BackgroundProcess;
 use nerve_contracts::{InteractionResolveResult, ToolApprovalBinding};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::AtomicBool;
@@ -70,6 +71,12 @@ pub(crate) struct Live {
     pub started: BTreeMap<String, String>,
     /// Waiters for the last row of a turn, by conversation and turn.
     pub barriers: BTreeMap<(String, String), Vec<oneshot::Sender<()>>>,
+    /// Background commands this engine watches, by bash id.
+    pub commands: BTreeMap<String, Arc<dyn BackgroundProcess>>,
+    /// Commands of conversations being deleted: they leave no notice.
+    pub discarded_commands: BTreeSet<String>,
+    /// Sub-agents that `subagent_stop` is stopping: the tool result reports it.
+    pub stopped_by_tool: BTreeSet<String>,
     /// Conversations whose creation is still running; closed when it is done.
     pub creating: BTreeMap<String, watch::Receiver<()>>,
     pub compactions: Operations,

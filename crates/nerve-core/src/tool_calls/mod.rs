@@ -17,7 +17,14 @@ use std::collections::{BTreeSet, HashSet};
 use tokio::sync::{oneshot, watch};
 
 /// Tools the engine runs itself.
-pub(crate) const CORE_TOOLS: &[&str] = &["ask_user", "plan_present"];
+pub(crate) const CORE_TOOLS: &[&str] = &[
+    "ask_user",
+    "plan_present",
+    "async_bash",
+    "subagent_prompt",
+    "subagent_status",
+    "subagent_stop",
+];
 
 /// Marks a call naming a tool its request did not offer. It lives in the row's supervision,
 /// which the response leaves out.

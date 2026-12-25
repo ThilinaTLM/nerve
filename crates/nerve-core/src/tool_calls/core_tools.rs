@@ -188,6 +188,16 @@ impl Engine {
                 ))
             }
             "plan_present" => self.present_plan(call, cancel).await,
+            "async_bash" => {
+                let content = self
+                    .async_bash_tool(&call.conversation_id, &call.arguments)
+                    .await
+                    .map_err(to_port)?;
+                Ok(CoreOutcome::Completed(json!({ "content": content })))
+            }
+            "subagent_prompt" => self.subagent_prompt(call).await.map(CoreOutcome::Completed),
+            "subagent_status" => self.subagent_status(call).await.map(CoreOutcome::Completed),
+            "subagent_stop" => self.subagent_stop(call).await.map(CoreOutcome::Completed),
             other => Err(PortError::new(format!("Unknown core tool: {other}"))),
         }
     }

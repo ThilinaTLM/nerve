@@ -422,6 +422,25 @@ pub trait ToolCatalog: Send + Sync {
         project_dir: Option<&str>,
     ) -> Option<String>;
     async fn project_result(&self, input: ProjectionInput) -> PortResult<Projected>;
+    /// The text a background command's captured output reaches the model with.
+    async fn process_output(&self, input: ProcessOutputInput) -> PortResult<String>;
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ProcessOutputInput {
+    /// Both streams of the command; absent when there is no capture.
+    pub output_file: Option<PathBuf>,
+    /// The `async_bash` status.
+    pub status: String,
+    pub exit_code: Option<i64>,
+    /// A bounded page of lines instead of the overview.
+    pub page: Option<LinePage>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LinePage {
+    pub offset: Option<u64>,
+    pub limit: Option<u64>,
 }
 
 pub type ProgressSink = Arc<dyn Fn(ToolProgress) + Send + Sync>;

@@ -11,11 +11,13 @@
 //! [`nerve_storage::db::Db`]: none yet.
 
 pub mod assets;
+mod background;
 pub mod change;
 pub mod clock;
 pub mod compaction;
 pub mod context;
 mod conversations;
+mod delegation;
 pub mod engine;
 pub mod error;
 pub mod event;

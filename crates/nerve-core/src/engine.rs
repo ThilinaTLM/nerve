@@ -141,6 +141,12 @@ impl Engine {
         }
     }
 
+    pub(crate) fn spawn_untracked(&self, task: impl Future<Output = ()> + Send + 'static) {
+        if let Some(runtime) = self.inner.runtime.get() {
+            runtime.spawn(task);
+        }
+    }
+
     pub(crate) async fn blocking<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> Result<T> + Send + 'static,

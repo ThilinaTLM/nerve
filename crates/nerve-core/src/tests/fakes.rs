@@ -62,11 +62,43 @@ pub fn tool_call(id: &str, name: &str, arguments: Value) -> Value {
     response(json!([{ "type": "toolCall", "id": id, "name": name, "arguments": arguments }]))
 }
 
+pub struct Process {
+    output: std::path::PathBuf,
+    exit: tokio::sync::watch::Sender<Option<i64>>,
+}
+
+#[async_trait]
+impl BackgroundProcess for Process {
+    fn process_ref(&self) -> &str {
+        "process"
+    }
+    fn output_file(&self) -> &std::path::Path {
+        &self.output
+    }
+    async fn wait(&self) -> PortResult<ProcessExit> {
+        let mut exit = self.exit.subscribe();
+        let code = *exit
+            .wait_for(Option::is_some)
+            .await
+            .map_err(|_| PortError::new("lost"))?;
+        Ok(ProcessExit {
+            exit_code: code,
+            status: ProcessEnd::Completed,
+        })
+    }
+    async fn cancel(&self) -> PortResult<()> {
+        self.exit.send_replace(Some(130));
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 pub struct Fakes {
     pub responses: Mutex<VecDeque<Value>>,
     pub requests: Mutex<Vec<ModelRequest>>,
     pub changes: Mutex<Vec<Change>>,
+    /// Ends the running background command with an exit code.
+    pub exit: tokio::sync::watch::Sender<Option<i64>>,
     /// Tools whose calls need an approval.
     pub approval: Mutex<Vec<String>>,
 }
@@ -174,7 +206,10 @@ impl Delegation for Fakes {
         Ok(Vec::new())
     }
     async fn resolve_profile(&self, _parent: &str, _profile: &str) -> PortResult<ResolvedProfile> {
-        Err(PortError::new("no profiles"))
+        Ok(ResolvedProfile {
+            name: _profile.into(),
+            application: json!({ "config": { "agentProfile": _profile } }),
+        })
     }
 }
 
@@ -266,6 +301,13 @@ impl ToolCatalog for Fakes {
     ) -> Option<String> {
         None
     }
+    async fn process_output(&self, input: ProcessOutputInput) -> PortResult<String> {
+        let output = input
+            .output_file
+            .and_then(|file| std::fs::read_to_string(file).ok())
+            .unwrap_or_default();
+        Ok(format!("{}: {output}", input.status))
+    }
     async fn project_result(&self, input: ProjectionInput) -> PortResult<Projected> {
         let content = input.result["content"].as_str().unwrap_or_default();
         Ok(Projected {
@@ -289,6 +331,18 @@ impl ToolCatalog for Fakes {
     }
 }
 
+struct Background(Arc<Process>);
+
+#[async_trait]
+impl Dispatch for Background {
+    async fn run(self: Box<Self>, _approved_by_user: bool) -> PortResult<ToolOutcome> {
+        Ok(ToolOutcome::Backgrounded {
+            process: self.0,
+            result: json!({ "content": "started", "details": { "backgroundStart": true } }),
+        })
+    }
+}
+
 struct Echo(Value);
 
 #[async_trait]
@@ -303,11 +357,23 @@ impl Dispatch for Echo {
 #[async_trait]
 impl ToolHost for Fakes {
     async fn prepare(&self, call: HostCall) -> PortResult<Prepared> {
+        let dispatch: Box<dyn Dispatch> = if call.args["background"] == true {
+            let folder = call.artifact_dir.parent().unwrap().join("output");
+            std::fs::create_dir_all(&folder).unwrap();
+            let output = folder.join("output.txt");
+            std::fs::write(&output, "building").unwrap();
+            Box::new(Background(Arc::new(Process {
+                output,
+                exit: self.exit.clone(),
+            })))
+        } else {
+            Box::new(Echo(call.args.clone()))
+        };
         Ok(Prepared::Ready {
-            args: call.args.clone(),
+            args: call.args,
             cwd: call.cwd,
             target: json!({}),
-            dispatch: Box::new(Echo(call.args)),
+            dispatch,
         })
     }
     fn is_replay_safe(&self, _tool_name: &str) -> bool {
@@ -469,8 +535,13 @@ impl Harness {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         panic!(
-            "condition not reached; history: {:?}",
-            self.history(conversation_id).await
+            "condition not reached; history: {:?} {:?}",
+            self.history(conversation_id).await,
+            self.engine
+                .snapshot(conversation_id)
+                .await
+                .unwrap()
+                .tool_calls
         );
     }
 }
