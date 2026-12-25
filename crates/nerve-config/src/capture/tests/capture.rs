@@ -150,6 +150,14 @@ async fn a_request_capture_advertises_enabled_tools_and_goes_stale() {
     assert!(capture.fence.is_current());
     resources.bump();
     assert!(!capture.fence.is_current());
+    let approval = captures
+        .plan_approval_profile("c1", Some(&capture.id))
+        .await;
+    assert_eq!(approval.unwrap(), "coding");
+    let foreign = captures
+        .plan_approval_profile("c2", Some(&capture.id))
+        .await;
+    assert!(foreign.is_err());
     captures.release(&capture.id);
     assert!(captures.get(&capture.id).is_none());
 

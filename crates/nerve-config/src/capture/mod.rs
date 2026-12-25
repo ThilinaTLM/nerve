@@ -12,6 +12,7 @@ use indexmap::IndexMap;
 use nerve_contracts::{CacheWarmingMode, ModelSelection, ThinkingLevel, ToolOutputClearingMode};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 
 pub use tools::{CHILD_BLOCKED_TOOLS, capability_for_tool, is_tool_enabled};
 pub use turn::{SkillSources, TurnBuilder, TurnInput, TurnResources, TurnSettings};
@@ -403,6 +404,39 @@ impl Captures {
             }
         }
         Err(ConfigError::msg("Configuration keeps changing"))
+    }
+
+    /// The profile an approved plan switches to: what the request that presented the plan
+    /// was sent with, or without one (a recovered call) the current settings.
+    pub async fn plan_approval_profile(
+        &self,
+        conversation_id: &str,
+        capture_id: Option<&str>,
+    ) -> Result<String> {
+        let settings = match capture_id {
+            Some(id) => self
+                .get(id)
+                .filter(|capture| capture.conversation_id == conversation_id)
+                .ok_or_else(|| ConfigError::msg("Plan request configuration capture unavailable"))?
+                .settings
+                .clone(),
+            None => {
+                let capture = self.effective(conversation_id).await?;
+                available(&capture)?.resolution.settings.clone()
+            }
+        };
+        let profile = &settings["tools"]["plan_present"]["settings"]["approvalProfile"];
+        Ok(profile.as_str().unwrap_or("coding").to_owned())
+    }
+
+    /// The plan file as the tool names it. The permission check is on `plan_present`.
+    pub async fn read_plan(&self, path: &str, cancel: &CancellationToken) -> Result<String> {
+        tokio::select! {
+            () = cancel.cancelled() => Err(ConfigError::msg("This operation was aborted")),
+            bytes = tokio::fs::read(path) => {
+                Ok(nerve_compat::text::decode_utf8(&bytes?).into_owned())
+            }
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<StoredCapture>>> {
