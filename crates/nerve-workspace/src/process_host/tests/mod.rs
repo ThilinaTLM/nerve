@@ -184,3 +184,65 @@ async fn a_capture_reports_write_errors() {
     let drained = capture.drain(output).await;
     assert!(drained.is_err() || capture.finish(None).await.is_err());
 }
+
+#[tokio::test]
+async fn a_command_that_ignores_sigterm_is_killed_after_the_grace_period() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = ProcessHost::new();
+    let command = start(&host, "trap '' TERM; echo ready; sleep 30", dir.path()).await;
+    let never = CancellationToken::new();
+    let ready = Readiness::Pattern("ready".to_string());
+    host.await_readiness(&command, &ready, None, &never)
+        .await
+        .unwrap();
+    let started = Instant::now();
+    command.cancel().await.unwrap();
+    assert!(started.elapsed() >= Duration::from_secs(4));
+    assert_eq!(
+        command.wait().await.unwrap().status,
+        CommandStatus::Cancelled
+    );
+}
+
+#[tokio::test]
+async fn an_exit_code_and_a_timeout_are_told_apart() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = ProcessHost::new();
+    let failed = start(&host, "exit 23", dir.path()).await;
+    let exit = failed.wait().await.unwrap();
+    assert_eq!(
+        (exit.status, exit.exit_code),
+        (CommandStatus::Failed, Some(23))
+    );
+    let timed = host
+        .start(StartCommand {
+            prepared: prepared("sleep 30", dir.path()),
+            artifact_dir: dir.path().join("timed"),
+            timeout: Some(Duration::from_millis(200)),
+            on_progress: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(timed.wait().await.unwrap().status, CommandStatus::TimedOut);
+}
+
+#[tokio::test]
+async fn a_spawn_failure_names_the_folder_and_not_the_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing-directory");
+    let prepared = prepared("PRIVATE_SUBMITTED_COMMAND", &missing);
+    let failed = ProcessHost::new()
+        .start(StartCommand {
+            prepared,
+            artifact_dir: dir.path().join("artifacts"),
+            timeout: None,
+            on_progress: None,
+        })
+        .await;
+    let Err(error) = failed else {
+        panic!("the spawn fails");
+    };
+    assert!(error.message.contains("missing-directory"));
+    assert!(!error.message.contains("PRIVATE_SUBMITTED_COMMAND"));
+}
+

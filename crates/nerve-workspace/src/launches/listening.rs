@@ -148,3 +148,7 @@ fn conflicts(listeners: Listeners) -> Vec<LaunchPortConflictListener> {
         .map(|(conflict, _)| conflict)
         .collect()
 }
+
+#[cfg(test)]
+#[path = "tests/listening.rs"]
+mod tests;
