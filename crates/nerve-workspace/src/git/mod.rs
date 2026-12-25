@@ -1,6 +1,7 @@
 //! The git services behind the workbench.
 
 pub mod activity;
+pub mod background_fetch;
 mod coalescer;
 mod error;
 pub mod metadata_cache;
@@ -14,6 +15,7 @@ pub mod refs;
 pub mod reporting;
 mod service;
 mod status;
+pub mod sync;
 mod worktree_id;
 
 #[cfg(test)]
