@@ -16,6 +16,8 @@ pub(crate) mod testing;
 pub mod transitions;
 pub mod views;
 
+pub use service::{AgentService, Effective};
+
 #[cfg(test)]
 #[path = "tests/resolve.rs"]
 mod tests;
