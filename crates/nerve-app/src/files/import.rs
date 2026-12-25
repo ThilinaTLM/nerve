@@ -46,18 +46,44 @@ fn unique_names(sources: &[PathBuf], taken: &HashSet<String>) -> Result<Vec<Stri
     Ok(names)
 }
 
+/// What to do about names the destination already has.
+pub enum Existing {
+    /// Upload under `name copy`; holds the names now in the folder (a paste).
+    Rename(HashSet<String>),
+    /// Upload nothing and report [`ImportError::Exists`] (a drop).
+    Keep,
+    /// Overwrite the files the user agreed to replace.
+    Replace,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ImportError {
+    /// Nothing was uploaded; the server's list of what is in the way.
+    Exists(String),
+    Failed(String),
+}
+
+impl From<String> for ImportError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
 /// Uploads `sources` (files, and folders with their structure) into the
 /// project folder `directory` and returns the project-relative paths written.
-/// `taken` holds the names currently in that folder; colliding top-level
-/// names are renamed to `name copy`. Fails before sending anything when the
-/// web's limits (500 files, 50 MiB per file, 128 MiB in total) are exceeded.
+/// Fails before sending anything when the web's limits (500 files, 50 MiB per file, 128 MiB in total) are exceeded.
 pub async fn import(
     daemon: &DaemonTarget,
     project_id: &str,
     directory: &str,
     sources: &[PathBuf],
-    taken: &HashSet<String>,
-) -> Result<Vec<String>, String> {
+    existing: &Existing,
+) -> Result<Vec<String>, ImportError> {
+    let none = HashSet::new();
+    let taken = match existing {
+        Existing::Rename(taken) => taken,
+        Existing::Keep | Existing::Replace => &none,
+    };
     let names = unique_names(sources, taken)?;
     let planned = plan(sources, &names)?;
     let mut files = Vec::with_capacity(planned.len());
@@ -69,16 +95,16 @@ pub async fn import(
             data,
         });
     }
-    upload_project_files(daemon, project_id, directory, &files)
+    let overwrite = matches!(existing, Existing::Replace);
+    upload_project_files(daemon, project_id, directory, &files, overwrite)
         .await
         .map_err(|e| {
             let message = format!("{e:#}");
             match e.downcast_ref::<HttpError>() {
-                // Names were free when planned, so something else created them since.
-                Some(http) if http.code.as_deref() == Some("PROJECT_ENTRY_EXISTS") => format!(
-                    "Nothing was uploaded: {message} The folder changed while uploading; try again."
-                ),
-                _ => message,
+                Some(http) if http.code.as_deref() == Some("PROJECT_ENTRY_EXISTS") => {
+                    ImportError::Exists(message)
+                }
+                _ => ImportError::Failed(message),
             }
         })
 }

@@ -534,7 +534,9 @@ impl FilesPanel {
                 items,
                 effect,
             } => self.drop_items(target, items, *effect, cx),
-            TreeEvent::DropExternal { target, paths } => self.drop_external(target, paths, cx),
+            TreeEvent::DropExternal { target, paths } => {
+                self.drop_external(target, paths, window, cx)
+            }
         }
     }
 

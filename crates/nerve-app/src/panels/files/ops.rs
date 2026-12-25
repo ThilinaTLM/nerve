@@ -3,6 +3,7 @@
 //! decisions are in [`plan`](super::plan) and [`undo`](super::undo); this runs them against the
 //! shared [`FilesModel`](crate::files::FilesModel) and reports failures.
 
+use crate::files::ImportError;
 use nerve_client::contracts::operations::{ProjectOpenEditor, ProjectOpenTerminal};
 use nerve_client::contracts::{ProjectEditor, ProjectOpenEditorParams, ProjectOpenTerminalParams};
 use std::collections::HashSet;
@@ -344,7 +345,7 @@ impl FilesPanel {
         let (text, os_paths) = clipboard::read_os(cx);
         match clipboard::classify_paste(self.clip.as_ref(), text.as_deref(), &os_paths) {
             PasteSource::Nothing => {}
-            PasteSource::External(paths) => self.import(&directory, paths, cx),
+            PasteSource::External(paths) => self.paste_external(&directory, paths, cx),
             PasteSource::InApp => {
                 let Some(clip) = self.clip.clone() else {
                     return;
@@ -449,27 +450,88 @@ impl FilesPanel {
         self.expand_directory(&directory, cx);
     }
 
-    /// Files dropped from the OS are copied into the folder.
+    /// Files dropped from the OS are copied into the folder; names that are
+    /// taken ask to replace them.
     pub(super) fn drop_external(
         &mut self,
         target: &DropTarget<FilePath>,
         paths: &[PathBuf],
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let directory = drop_directory(target).to_string();
-        self.import(&directory, paths.to_vec(), cx);
-        self.expand_directory(&directory, cx);
-    }
-
-    fn import(&mut self, directory: &str, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         if paths.is_empty() {
             return;
         }
+        let directory = drop_directory(target).to_string();
+        self.expand_directory(&directory, cx);
+        let paths = paths.to_vec();
+        let task = self.files.update(cx, |f, cx| {
+            f.import(&directory, paths.clone(), Some(false), cx)
+        });
+        let project = self.files.read(cx).active_project().map(str::to_string);
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(_) => {}
+                Err(ImportError::Exists(message)) => {
+                    this.ask_to_replace(project, directory, paths, message, window, cx)
+                }
+                Err(ImportError::Failed(e)) => this.say(e, true, cx),
+            });
+        })
+        .detach();
+    }
+
+    fn ask_to_replace(
+        &mut self,
+        project: Option<String>,
+        directory: String,
+        paths: Vec<PathBuf>,
+        message: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panel = cx.entity().downgrade();
+        ConfirmDialog::open(
+            Confirm {
+                title: "Replace existing files?".into(),
+                description: Some(message.into()),
+                confirm_label: "Replace".into(),
+                destructive: false,
+            },
+            move |_, cx| {
+                let (project, directory, paths) = (project.clone(), directory.clone(), paths.clone());
+                let _ = panel.update(cx, |this, cx| {
+                    // The question was about this project's folder.
+                    if this.files.read(cx).active_project() == project.as_deref() {
+                        this.upload(&directory, paths, Some(true), cx);
+                    }
+                });
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Files copied in a file manager keep both under `name copy`.
+    fn paste_external(&mut self, directory: &str, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if !paths.is_empty() {
+            self.upload(directory, paths, None, cx);
+        }
+    }
+
+    fn upload(
+        &mut self,
+        directory: &str,
+        paths: Vec<PathBuf>,
+        replace: Option<bool>,
+        cx: &mut Context<Self>,
+    ) {
         let task = self
             .files
-            .update(cx, |f, cx| f.import(directory, paths, cx));
+            .update(cx, |f, cx| f.import(directory, paths, replace, cx));
         cx.spawn(async move |this, cx| {
-            if let Err(e) = task.await {
+            if let Err(ImportError::Exists(e) | ImportError::Failed(e)) = task.await {
                 let _ = this.update(cx, |this, cx| this.say(e, true, cx));
             }
         })

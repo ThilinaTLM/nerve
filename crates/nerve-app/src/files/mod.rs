@@ -30,7 +30,8 @@ pub mod paths;
 pub mod previews;
 pub mod refresh;
 
-use std::collections::{HashMap, HashSet};
+pub use import::ImportError;
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 
@@ -859,43 +860,57 @@ impl FilesModel {
     }
 
     /// Uploads files and folders from this machine into the folder `target`
-    /// (`""` is the root) through the daemon, keeping their structure; a name
-    /// already taken there fails the upload. Returns the new project-relative
-    /// paths.
+    /// (`""` is the root) through the daemon, keeping their structure.
+    /// `replace` decides about names already there: `None` keeps both, under a
+    /// `name copy`; `Some` uploads under the same names, overwriting files
+    /// only when true. Returns the new project-relative paths.
     pub fn import(
         &mut self,
         target: &str,
         sources: Vec<PathBuf>,
+        replace: Option<bool>,
         cx: &mut Context<Self>,
-    ) -> Task<Result<Vec<String>, String>> {
+    ) -> Task<Result<Vec<String>, ImportError>> {
         let project_id = match self.require_project() {
             Ok(p) => p,
-            Err(e) => return Task::ready(Err(e)),
+            Err(e) => return Task::ready(Err(e.into())),
         };
         let Some(daemon) = self.hub.upgrade().map(|s| s.read(cx).daemon.clone()) else {
-            return Task::ready(Err("The app is shutting down.".to_string()));
+            return Task::ready(Err(ImportError::Failed("The app is shutting down.".into())));
         };
         let workbench = self.workbench.clone();
         let target = target.to_string();
         cx.spawn(async move |this, cx| {
-            // The cached listing may be stale or partial: read the folder's
-            // names fresh so collisions are renamed against what exists now.
-            let everything = LoadRequest {
-                kind: LoadKind::First,
-                generation: 0,
-                cursor: None,
-                pages: u32::MAX,
+            let existing = match replace {
+                Some(true) => import::Existing::Replace,
+                Some(false) => import::Existing::Keep,
+                None => {
+                    // The cached listing may be stale or partial: read the
+                    // folder's names fresh so collisions are renamed against
+                    // what exists now.
+                    let everything = LoadRequest {
+                        kind: LoadKind::First,
+                        generation: 0,
+                        cursor: None,
+                        pages: u32::MAX,
+                    };
+                    match fetch_pages(&workbench, &project_id, &target, &everything).await {
+                        Ok(loaded) => import::Existing::Rename(
+                            loaded.entries.into_iter().map(|e| e.name).collect(),
+                        ),
+                        Err(e) => {
+                            return Err(ImportError::Failed(format!(
+                                "Could not read the destination folder: {e}"
+                            )));
+                        }
+                    }
+                }
             };
-            let taken: HashSet<String> =
-                match fetch_pages(&workbench, &project_id, &target, &everything).await {
-                    Ok(loaded) => loaded.entries.into_iter().map(|e| e.name).collect(),
-                    Err(e) => return Err(format!("Could not read the destination folder: {e}")),
-                };
             let directory = target.clone();
             let project = project_id.clone();
             let result = cx
                 .background_spawn(async move {
-                    import::import(&daemon, &project, &directory, &sources, &taken).await
+                    import::import(&daemon, &project, &directory, &sources, &existing).await
                 })
                 .await;
             // Even a failed upload may have created folders on the daemon.

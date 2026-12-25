@@ -246,20 +246,24 @@ pub struct ProjectUploadFile {
 }
 
 /// Writes files into the project folder `path` ("" is the root) on the
-/// daemon's machine (`POST /api/filesystem/project/upload`). Nothing is
-/// overwritten: an existing target fails the whole request. Returns the
-/// project-relative paths written.
+/// daemon's machine (`POST /api/filesystem/project/upload`). Without
+/// `overwrite` an existing target fails the whole request; with it existing
+/// files are replaced. Returns the project-relative paths written.
 pub async fn upload_project_files(
     target: &DaemonTarget,
     project_id: &str,
     path: &str,
     files: &[ProjectUploadFile],
+    overwrite: bool,
 ) -> Result<Vec<String>> {
     let boundary = format!("----nerve{}", uuid::Uuid::new_v4().simple());
     let mut parts = vec![
         Part::text("projectId", project_id),
         Part::text("path", path),
     ];
+    if overwrite {
+        parts.push(Part::text("overwrite", "true"));
+    }
     parts.extend(
         files
             .iter()
