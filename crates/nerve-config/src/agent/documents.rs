@@ -188,7 +188,11 @@ impl Files {
 
     /// Upgrades a project file before the store reads it. Issues block the scope unless the
     /// store can report them better from the file itself.
-    async fn prepare(&self, project_id: &str, kind: Arc<dyn ProjectType>) -> Vec<DocumentIssue> {
+    pub(crate) async fn prepare(
+        &self,
+        project_id: &str,
+        kind: Arc<dyn ProjectType>,
+    ) -> Vec<DocumentIssue> {
         let Ok(project) = self.project(project_id) else {
             return vec![DocumentIssue::new("io-error", "")];
         };
@@ -211,7 +215,7 @@ impl Files {
     }
 
     /// Writes a project document through the upgrade engine.
-    async fn persist(
+    pub(crate) async fn persist(
         &self,
         project_id: &str,
         kind: Arc<dyn ProjectType>,
