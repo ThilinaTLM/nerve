@@ -6880,14 +6880,21 @@ name = "nerve-contracts"
 version = "0.44.2"
 dependencies = [
  "indexmap",
+ "nerve-compat",
  "nerve-contracts-derive",
  "serde",
  "serde_json",
+ "url",
 ]
 
 [[package]]
 name = "nerve-contracts-derive"
 version = "0.44.2"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "nerve-core"
@@ -6908,6 +6915,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "unicode-segmentation",
  "url",
 ]
 
@@ -6929,11 +6937,17 @@ dependencies = [
  "async-trait",
  "futures",
  "nerve-compat",
+ "nerve-config",
  "nerve-contracts",
+ "nerve-media",
+ "nerve-net",
  "nerve-sandbox",
+ "nerve-storage",
+ "nerve-tools",
  "regex",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -7092,6 +7106,7 @@ name = "nerve-server"
 version = "0.44.2"
 dependencies = [
  "anyhow",
+ "async-trait",
  "axum",
  "base64 0.23.1",
  "futures",
@@ -7102,11 +7117,18 @@ dependencies = [
  "if-addrs",
  "ipnet",
  "libc",
+ "nerve-client",
  "nerve-compat",
+ "nerve-config",
  "nerve-contracts",
+ "nerve-core",
  "nerve-net",
+ "nerve-pi",
+ "nerve-process",
  "nerve-protocol",
  "nerve-storage",
+ "nerve-tools",
+ "nerve-workspace",
  "rcgen",
  "reqwest",
  "rustls",
@@ -7217,19 +7239,28 @@ version = "0.44.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
+ "flate2",
  "futures",
  "libc",
  "nerve-compat",
+ "nerve-config",
  "nerve-contracts",
  "nerve-files",
  "nerve-git",
+ "nerve-media",
  "nerve-net",
+ "nerve-pi",
  "nerve-process",
+ "nerve-sandbox",
  "nerve-storage",
  "regex",
+ "reqwest",
+ "rusqlite",
+ "saphyr",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
