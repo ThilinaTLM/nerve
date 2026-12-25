@@ -19,5 +19,6 @@ pub mod rpc;
 pub mod services;
 pub mod status;
 pub mod tls;
+pub mod tunnel;
 mod wiring;
 pub mod ws;
