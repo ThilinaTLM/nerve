@@ -225,3 +225,7 @@ pub fn result_expressions(code: &str) -> Vec<String> {
     }
     rewrites
 }
+
+#[cfg(test)]
+#[path = "tests/result.rs"]
+mod tests;

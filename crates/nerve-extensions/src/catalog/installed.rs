@@ -716,3 +716,7 @@ pub(super) async fn load(
     }
     Ok((extension, credentials))
 }
+
+#[cfg(test)]
+#[path = "tests/icon.rs"]
+mod icon_tests;
