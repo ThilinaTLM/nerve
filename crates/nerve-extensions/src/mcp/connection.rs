@@ -359,6 +359,10 @@ fn json(value: impl serde::Serialize) -> Result<Value, Failure> {
 }
 
 /// Every item of a paginated list.
+#[expect(
+    clippy::field_reassign_with_default,
+    reason = "the request types are non-exhaustive"
+)]
 pub(crate) async fn list(
     peer: &Peer<RoleClient>,
     method: &'static str,
@@ -375,10 +379,6 @@ pub(crate) async fn list(
             params
         });
         let next = if method == "tools/list" {
-            #[expect(
-                clippy::field_reassign_with_default,
-                reason = "the type is non-exhaustive"
-            )]
             let mut message = ListToolsRequest::default();
             message.params = params;
             let sent = ClientRequest::ListToolsRequest(message);
@@ -392,10 +392,6 @@ pub(crate) async fn list(
                 _ => return Err(unexpected(method)),
             }
         } else {
-            #[expect(
-                clippy::field_reassign_with_default,
-                reason = "the type is non-exhaustive"
-            )]
             let mut message = ListResourcesRequest::default();
             message.params = params;
             let sent = ClientRequest::ListResourcesRequest(message);

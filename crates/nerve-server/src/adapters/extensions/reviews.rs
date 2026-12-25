@@ -53,6 +53,7 @@ fn unreadable(what: &str, reason: &str) -> ConfigError {
     ))
 }
 
+#[expect(clippy::too_many_arguments, reason = "one decision, all its facts")]
 async fn decision(
     trust: &TrustStore,
     kind: TrustedResourceKind,
@@ -212,7 +213,8 @@ impl ReviewSource for ExtensionReview {
         });
         resolved.changed_since_decision = Some(changed);
         // An update lists only what is new, so all of it is.
-        let update = consent["update"].as_bool().unwrap_or_default() || consent["update"].is_object();
+        let update =
+            consent["update"].as_bool().unwrap_or_default() || consent["update"].is_object();
         resolved.approved = update.then(Vec::new);
         Ok(resolved)
     }
@@ -297,7 +299,11 @@ fn mcp_lines(grants: &nerve_contracts::McpGrantSnapshot) -> Vec<Line> {
         }
     }
     for sentence in config::sends_sentences(grants) {
-        lines.push(line(without_period(&sentence), false, Some("Sends a value out")));
+        lines.push(line(
+            without_period(&sentence),
+            false,
+            Some("Sends a value out"),
+        ));
     }
     lines
 }
@@ -389,4 +395,3 @@ impl ReviewSource for McpServerReview {
         Ok(true)
     }
 }
-
