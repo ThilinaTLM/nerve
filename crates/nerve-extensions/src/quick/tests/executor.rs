@@ -188,3 +188,59 @@ async fn a_script_prints_calls_the_sdk_and_reports() {
         result.content
     );
 }
+
+// The reference's `output.test.ts` and `sandbox-globals.test.ts`.
+
+#[tokio::test]
+async fn printed_values_share_one_compact_format() {
+    let result = run(r#"console.log({ a: 1, b: { c: [1, 2] } }, "text", null, undefined, new Map([["k", 2]]), new Set([1]), new Date(0), new Error("x"), 5n)"#).await;
+    assert_eq!(
+        result.content,
+        r#"{"a":1,"b":{"c":[1,2]}} text null undefined {"k":2} [1] 1970-01-01T00:00:00.000Z Error: x 5n"#
+    );
+    let rows = run(r#"[{ k: "A", n: 1 }, { k: "B", n: 2 }]"#).await;
+    assert_eq!(rows.content, "k | n\nA | 1\nB | 2");
+    let mixed = run("[{ a: 1 }, { b: 2 }, { c: 3 }]").await;
+    assert_eq!(mixed.content, r#"[{"a":1},{"b":2},{"c":3}]"#);
+    let unawaited = run("console.log({ p: sleep(1) })").await;
+    assert!(unawaited.content.contains("not awaited"), "{}", unawaited.content);
+}
+
+#[tokio::test]
+async fn long_values_are_cut_with_a_note_and_a_string_result_is_not() {
+    let result = run(
+        r#"({ big: "x".repeat(2030), list: Array.from({ length: 105 }, (_, i) => i) })"#,
+    )
+    .await;
+    assert!(result.content.contains("…[+30 chars]"), "{}", result.content);
+    assert!(result.content.ends_with(r#","[+5 more of 105]"]}"#));
+    let whole = run(r#""z".repeat(16384)"#).await;
+    assert_eq!(whole.content.len(), 16384);
+}
+
+#[tokio::test]
+async fn timers_and_web_globals_exist_and_intl_and_crypto_do_not() {
+    let result = run(r#"
+        const start = Date.now();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        console.log("waited", Date.now() - start >= 290);
+        const cancelled = setTimeout(() => console.log("fired"), 30);
+        clearTimeout(cancelled);
+        for (let i = 0; i < 250; i++) await sleep(1);
+        const url = new URL("../x?a=1&b=c d#h", "https://Example.com:443/p/q/r");
+        url.searchParams.append("k", "v w");
+        console.log(url.href, url.origin);
+        console.log(new TextDecoder().decode(new TextEncoder().encode("héllo ✓")));
+        console.log(typeof Intl, typeof crypto);
+    "#)
+    .await;
+    assert_eq!(
+        result.content.lines().take(4).collect::<Vec<_>>(),
+        [
+            "waited true",
+            "https://example.com/p/x?a=1&b=c+d&k=v+w#h https://example.com",
+            "héllo ✓",
+            "undefined undefined",
+        ]
+    );
+}
