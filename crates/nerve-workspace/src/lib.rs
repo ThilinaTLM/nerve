@@ -20,7 +20,6 @@ pub mod ports;
 pub mod process_host;
 pub mod storage;
 pub mod suggestions;
-pub mod usage;
 pub mod voice;
 
 pub use error::ServiceError;
