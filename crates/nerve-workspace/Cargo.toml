@@ -14,10 +14,12 @@ nerve-compat = { workspace = true, features = ["bounded-regex"] }
 nerve-contracts = { workspace = true }
 nerve-files = { workspace = true }
 nerve-git = { workspace = true }
+nerve-media = { workspace = true }
 nerve-net = { workspace = true }
 nerve-process = { workspace = true }
 nerve-storage = { path = "../nerve-storage" }
 regex = { workspace = true }
+reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -40,8 +42,10 @@ uuid = { workspace = true }
 libc = { workspace = true }
 
 [dev-dependencies]
+flate2 = { workspace = true }
+tar = { workspace = true }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util", "time"] }
 
 [lints]
 workspace = true
