@@ -7,11 +7,13 @@ use crate::permissions::{NewRule, RuleTarget};
 use crate::ports::{
     BuiltinToolsInput, ComposedPolicy, ConversationRef, PortResult, ToolFacts, ToolSpec,
 };
+use crate::trust::bytes_digest;
+use nerve_contracts::{TrustDecision, TrustedResourceKind, TrustedResourceStatus};
 
 pub(crate) struct Engine;
 
-/// Denies when an overlay holds a rule, else allows.
-struct Policy(usize);
+/// The first overlay rule decides, else the selected rule set's.
+struct Policy(Value);
 
 impl ComposedPolicy for Policy {
     fn snapshot_hash(&self) -> &str {
@@ -19,7 +21,7 @@ impl ComposedPolicy for Policy {
     }
     fn decide(&self, _: PolicyCall<'_>) -> PortResult<Supervision> {
         Ok(serde_json::from_value(json!({
-            "decision": if self.0 == 0 { "allow" } else { "deny" },
+            "decision": self.0,
             "suggestedRules": [],
             "authority": {},
         }))
@@ -44,12 +46,14 @@ impl PolicyEngine for Engine {
         ]
     }
     fn compose(&self, layers: PolicyLayers<'_>) -> PortResult<Arc<dyn ComposedPolicy>> {
-        let rules = [layers.user, layers.project, layers.conversation]
+        let rule = [layers.user, layers.project, layers.conversation]
             .iter()
             .flatten()
-            .map(|overlay| overlay.rules.len())
-            .sum();
-        Ok(Arc::new(Policy(rules)))
+            .flat_map(|overlay| &overlay.rules)
+            .next()
+            .unwrap_or(&layers.selected.rules[0]);
+        let decision = serde_json::to_value(&rule.decision).unwrap();
+        Ok(Arc::new(Policy(decision)))
     }
 }
 
@@ -111,7 +115,13 @@ pub(crate) async fn started() -> (Fixture, PermissionSource) {
         .create_conversation("c1", &document, Fence::new())
         .await
         .unwrap();
-    let source = PermissionSource::new(PermissionDependencies {
+    let source = source_of(&f);
+    (f, source)
+}
+
+/// A new source over the same home: what a restart sees.
+fn source_of(f: &Fixture) -> PermissionSource {
+    PermissionSource::new(PermissionDependencies {
         files: f.service.files().clone(),
         agents: f.service.clone(),
         conversations: Arc::new(Fakes),
@@ -119,8 +129,46 @@ pub(crate) async fn started() -> (Fixture, PermissionSource) {
         scanner: Arc::new(Fakes),
         tools: Arc::new(Fakes),
         request_generations: Arc::new(|_| None),
-    });
-    (f, source)
+    })
+}
+
+fn overlay(decision: &str) -> String {
+    json!({"schemaVersion": 2, "overlays": [{"ruleSetId": "autonomous", "rules": [
+        {"id": "mine", "enabled": true, "priority": 1, "enforcement": "overridable",
+         "when": {}, "decision": decision}]}]})
+    .to_string()
+}
+
+async fn trust(f: &Fixture, kind: TrustedResourceKind, path: &Path, text: &str) {
+    let decision = TrustDecision {
+        kind,
+        project_id: None,
+        resource_key: path.to_string_lossy().into_owned(),
+        name: None,
+        content_digest: bytes_digest(text.as_bytes()),
+        status: TrustedResourceStatus::Trusted,
+        grants: None,
+    };
+    f.service
+        .files()
+        .trust
+        .decide(decision, None)
+        .await
+        .unwrap();
+}
+
+async fn outcome(source: &PermissionSource) -> String {
+    match source.prepare(request()).await.unwrap().check() {
+        Decision::Policy { supervision, .. } => format!("{:?}", supervision.decision),
+        Decision::Blocked(blocked) => format!("blocked:{}", blocked.diagnostics[0].code),
+        Decision::Stale => "stale".into(),
+    }
+}
+
+fn user_file(f: &Fixture, name: &str) -> std::path::PathBuf {
+    let path = f.service.files().paths.user_config_dir().join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    path
 }
 
 fn request() -> AdmissionRequest {
@@ -200,4 +248,94 @@ async fn an_untrusted_user_overlay_blocks_and_an_invalid_one_keeps_the_loaded_ve
     std::fs::write(&path, "{broken").unwrap();
     let reports = source.check(None).await;
     assert_eq!(reports[0].diagnostics[0]["code"], "malformed-json");
+}
+
+#[tokio::test]
+async fn a_user_overlay_edited_by_hand_keeps_the_trusted_version_until_it_is_trusted() {
+    let (f, _) = started().await;
+    let path = user_file(&f, "permissions.json");
+    std::fs::write(&path, overlay("deny")).unwrap();
+    trust(
+        &f,
+        TrustedResourceKind::Permissions,
+        &path,
+        &overlay("deny"),
+    )
+    .await;
+    let source = source_of(&f);
+    assert_eq!(outcome(&source).await, "Deny");
+
+    std::fs::write(&path, overlay("allow")).unwrap();
+    let reports = source.reload(Some(std::slice::from_ref(&path))).await;
+    assert!(reports[0].previous_version_active);
+    assert_eq!(outcome(&source).await, "Deny");
+
+    // Trusting exactly those bytes activates them without another reload.
+    trust(
+        &f,
+        TrustedResourceKind::Permissions,
+        &path,
+        &overlay("allow"),
+    )
+    .await;
+    source.invalidate();
+    assert_eq!(outcome(&source).await, "Allow");
+}
+
+#[tokio::test]
+async fn after_a_restart_an_untrusted_user_overlay_blocks_until_it_is_trusted() {
+    let (f, _) = started().await;
+    let path = user_file(&f, "permissions.json");
+    std::fs::write(&path, overlay("allow")).unwrap();
+    let source = source_of(&f);
+    assert_eq!(outcome(&source).await, "blocked:needs-review");
+    trust(
+        &f,
+        TrustedResourceKind::Permissions,
+        &path,
+        &overlay("allow"),
+    )
+    .await;
+    source.invalidate();
+    assert_eq!(outcome(&source).await, "Allow");
+}
+
+#[tokio::test]
+async fn a_user_rule_set_that_waits_for_review_is_not_selectable() {
+    let (f, _) = started().await;
+    let path = user_file(&f, "rule-sets/mine.json");
+    let text = json!({"schemaVersion": 1, "id": "mine", "name": "Mine", "source": "user",
+        "enabled": true, "rules": [{"id": "all", "enabled": true, "priority": 0,
+        "enforcement": "overridable", "when": {}, "decision": "allow"}]})
+    .to_string();
+    std::fs::write(&path, &text).unwrap();
+    let source = source_of(&f);
+    let mine = "mine".to_owned();
+    assert!(!source.selectable_rule_set_ids().await.contains(&mine));
+    trust(&f, TrustedResourceKind::PermissionRuleSet, &path, &text).await;
+    source.invalidate();
+    assert!(source.selectable_rule_set_ids().await.contains(&mine));
+}
+
+#[tokio::test]
+async fn a_hand_edit_applies_only_after_reload_and_an_invalid_file_keeps_the_loaded_one() {
+    let (f, source) = started().await;
+    let path = user_file(&f, "permissions.json");
+    assert_eq!(outcome(&source).await, "Allow");
+    std::fs::write(&path, "broken").unwrap();
+    assert_eq!(outcome(&source).await, "Allow", "files are not polled");
+    let prepared = source.prepare(request()).await.unwrap();
+    let reports = source.reload(Some(std::slice::from_ref(&path))).await;
+    assert!(matches!(prepared.check(), Decision::Stale));
+    assert!(reports[0].previous_version_active);
+    assert_eq!(reports[0].diagnostics[0]["code"], "malformed-json");
+    assert_eq!(outcome(&source).await, "Allow");
+    std::fs::remove_file(&path).unwrap();
+    let reports = source.reload(Some(std::slice::from_ref(&path))).await;
+    assert!(reports.iter().all(|report| report.diagnostics.is_empty()));
+    assert_eq!(outcome(&source).await, "Allow");
+
+    // A file that is already invalid when first loaded has no version to keep.
+    std::fs::write(&path, "broken").unwrap();
+    assert!(outcome(&source_of(&f)).await.starts_with("blocked:"));
 }
