@@ -2,6 +2,7 @@
 
 mod fork;
 mod manage;
+mod references;
 
 pub use manage::{Configure, PreviewTarget};
 
