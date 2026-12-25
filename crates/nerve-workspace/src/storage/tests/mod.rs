@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nerve_contracts::{
+    ActivityStatus,
     MaintenanceOperationStatus as Status, MaintenanceRequest, Project,
     PruneProjectConversationsRequest, StorageCleanupRequest,
 };
@@ -30,15 +31,22 @@ struct Targets {
     /// Pruning waits for one permit.
     gate: Option<Arc<tokio::sync::Semaphore>>,
     pruned: Mutex<Vec<Option<String>>>,
+    /// A known project, whose deletion fails.
+    failing: Option<Project>,
 }
 
 #[async_trait]
 impl MaintenanceTargets for Targets {
     fn project(&self, _project_id: &str) -> Result<Project, ServiceError> {
-        Err(ServiceError::internal("Project not found"))
+        self.failing
+            .clone()
+            .ok_or_else(|| ServiceError::internal("Project not found"))
     }
 
     async fn delete_project(&self, _project_id: &str) -> Result<(), String> {
+        if self.failing.is_some() {
+            return Err("Safe test failure".to_owned());
+        }
         Ok(())
     }
 
@@ -212,4 +220,32 @@ async fn cancelling_stops_before_the_next_target() {
     assert_eq!(done["result"]["targets"][1]["outcome"], "cancelled");
     assert!(dir.path().join("tmp/scratch").exists());
     assert!(maintenance.start(everything()).is_err());
+}
+
+#[tokio::test]
+async fn a_failed_project_deletion_cannot_be_cancelled_and_stays_visible() {
+    let (_dir, usage) = home();
+    let project = serde_json::from_value(json!({
+        "id": "proj_test", "name": "Synthetic project", "directory": "/synthetic",
+        "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z",
+    }))
+    .expect("project");
+    let targets = Arc::new(Targets {
+        failing: Some(project),
+        ..Default::default()
+    });
+    let (maintenance, activities) = maintenance(&usage, targets);
+    let request = MaintenanceRequest::DeleteProject {
+        project_id: "proj_test".to_owned(),
+    };
+    let started = maintenance.start(request).expect("started");
+    assert!(!activities.cancel(&started.id).await.accepted);
+    maintenance.shutdown().await;
+    let activity = activities.list().remove(0);
+    assert_eq!(activity.status, ActivityStatus::Failed);
+    let scope = activity.scope.expect("scope");
+    assert_eq!(scope.project_name.as_deref(), Some("Synthetic project"));
+    let message = activity.error.expect("error").message;
+    assert!(message.contains("See Settings"), "{message}");
+    assert!(!message.contains("Safe test failure"));
 }

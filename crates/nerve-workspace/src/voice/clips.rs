@@ -79,3 +79,7 @@ impl ClipRecorder for ClipFolder {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "tests/clips.rs"]
+mod tests;
