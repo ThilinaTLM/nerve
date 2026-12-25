@@ -655,18 +655,27 @@ No question is open. Decisions taken for this area:
 
 ## 9. Status
 
-Packages 1 to 14 are written, as far as they need no other area. `cargo test -p nerve-pi` has 72 tests and `js/pi-sidecar/test` 26. Not done:
+Packages 1 to 14 are written and `nerve-server` wires them: adapters, operations, auth routes, `AccountEffects`, model calls of extensions, ChatGPT dictation, `storage copy-secrets` and `oauth-status`. Images use `nerve-media` directly. Image preparation, usage parsers and cache, account health, levels, platform uses, the scripted and dev bench providers and `home_copy` were compared with the reference by reading; no difference in behaviour was found beyond the dev bench gate and the usage shutdown, both fixed.
 
-- Wiring in `nerve-server`: the `Models`, `ModelCatalog`, `ExtensionModels` and `ProviderCredentials` adapters, operation registration and auth routes (`operations.rs`), and `storage copy`.
-- The comparison scenarios and the full-catalog differential test (they need a server), and the second-agent review of packages 1 to 9, 11, 13 and 14.
-- The Rust tests cover the main behaviour, not every ported case. Nothing ran against a real provider.
+Not done:
+
+- Image generation (area 08, `ExtensionModels::generate_image` and `image_ready`): no backend, so no image model is ever ready.
+- `xtask` and the release: `js/` must join `pnpm-workspace.yaml`, and `js/pi-sidecar/package.json` needs pi-ai `1.11.0` and its development dependencies; the build takes pi-ai from `packages/harness/node_modules`.
+
+To verify (stage 2):
+
+- Clippy and tests of `nerve-pi` and `js/pi-sidecar` after the latest changes (last run: 86 passed, 1 ignored). Not every TypeScript test is ported.
+- `nerve-server` with area 06 wired has never compiled as a whole, so `cli/secrets.rs`, the dev bench gate and the shutdown order are untested.
+- Scenarios `crates/xtask/scenarios/06/` against both servers. Under `--self`, `turn` differs between two runs in `database/data/nerve.sqlite/tables/asset/1/digest`; the other six pass.
+- The catalog differential test and the `opencode-go`/`hy4-flash` run (`src/tests/live.rs`, ignored) matched the reference; repeat both on the finished server.
+- `storage copy-secrets` against the script it replaces (`nerve-qa/scripts/copy-secrets.ts`).
+- Second-agent review of the parts the first one did not cover.
 
 Ports the server implements:
 
 | Trait | Needs |
 | --- | --- |
 | `ports::{HeaderSecrets, ProviderKeys, Notices}`, `effects::AccountEffects` | secrets, client notices |
-| `images::ImageCodec` | `nerve-media` |
 | `accounts::service::AccountHost` | extension kinds (08), projects, `validateField` (`nerve_config`) |
 | `accounts::uses::PlatformUseInputs` | extension enablement (04, 08) |
 | `accounts::extension::CredentialRuntime` | the credential sandbox (08); it computes body digests from the bytes and validates `ui.loopback` options |
@@ -680,3 +689,4 @@ Decisions taken while implementing:
 - Parameter and `providers.json` schemas are applied outside the crate; `provider_catalog` only edits.
 - `ExtensionModels.text.default_model` is the adapter's: it reads only the agent configuration. `accounts/account-ports.ts` has no Rust counterpart: `AccountsReader` already has those methods.
 - A sign-in request the SSRF guard refuses reaches credential code as `DENIED` (the reference throws a plain error with the same message).
+- The scripted bench model exists only with `NERVE_DEV_SCRIPTED_PROVIDER=1` and a numeric `NERVE_DESKTOP_DEV_SLOT`, as in the reference (`sidecar::dev_bench_enabled`).
