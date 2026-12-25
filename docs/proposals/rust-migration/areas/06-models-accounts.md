@@ -659,17 +659,36 @@ Packages 1 to 14 are written and `nerve-server` wires them: adapters, operations
 
 Not done:
 
-- Image generation (area 08, `ExtensionModels::generate_image` and `image_ready`): no backend, so no image model is ever ready.
-- `xtask` and the release: `js/` must join `pnpm-workspace.yaml`, and `js/pi-sidecar/package.json` needs pi-ai `1.11.0` and its development dependencies; the build takes pi-ai from `packages/harness/node_modules`.
+- `AccountHost::extension_of_kind` (`nerve-server/src/adapters/extensions/accounts.rs`) finds the extension that lists the kind; the reference takes the extension whose id prefixes the kind, the longest first, so that a kind an extension no longer declares is still named.
 
 To verify (stage 2):
 
-- Clippy and tests of `nerve-pi` and `js/pi-sidecar` after the latest changes (last run: 86 passed, 1 ignored). Not every TypeScript test is ported.
+- Clippy, and run the tests of `nerve-pi` and `js/pi-sidecar`: the cases added from the reference are type-checked only (last run before them: 86 passed, 1 ignored).
 - `nerve-server` with area 06 wired has never compiled as a whole, so `cli/secrets.rs`, the dev bench gate and the shutdown order are untested.
 - Scenarios `crates/xtask/scenarios/06/` against both servers. Under `--self`, `turn` differs between two runs in `database/data/nerve.sqlite/tables/asset/1/digest`; the other six pass.
-- The catalog differential test and the `opencode-go`/`hy4-flash` run (`src/tests/live.rs`, ignored) matched the reference; repeat both on the finished server.
+- The catalog comparison (`src/tests/catalog_differential.rs`) reads `src/tests/fixtures/reference_catalog.json.gz`; regenerate it with `reference_catalog.ts` when pi-ai changes. The `opencode-go`/`hy4-flash` run (`src/tests/live.rs`, ignored) matched the reference; repeat it on the finished server.
 - `storage copy-secrets` against the script it replaces (`nerve-qa/scripts/copy-secrets.ts`).
 - Second-agent review of the parts the first one did not cover.
+
+### Test checklist
+
+Every case of the reference's test files of this area has a counterpart in `nerve-pi` or `js/pi-sidecar/test`, except:
+
+| Reference case | Why not here |
+| --- | --- |
+| `image-explanation`: a throwing progress callback | The Rust callback cannot fail |
+| `text-models`: `defaultModel` | The adapter in `nerve-server` reads the agent configuration |
+| `resolution`: the complete OpenRouter list | The catalog comparison covers the whole list |
+| `pi-ai-credential-store`: concurrent refresh modifications | The lease (`store.rs`) and `refresh.rs` cases |
+| `credential-vault`: serialized operations, a failing one does not block | The account lock is a `tokio` mutex guard; only the waiting is tested |
+| `github-device-flow`: the example is valid manifest data | Manifest schema of area 08 |
+| `platforms`: platform consent (two cases) | `nerve-extensions` (`catalog/consent.rs`), area 08 |
+| `platforms`: extension of a kind by id prefix | The server adapter; see "Not done" |
+| `integration-health`: `extensionAccountTester` (two cases) | The server's `AccountTests` adapter |
+| `chatgpt-transcription-engine`: request fields; cancel while credentials are read | `nerve-workspace` voice builds the request and reads the credentials |
+| `auth.test.ts` (HTTP): stored token and mutual exclusion | `credentials/tests/store.rs` |
+| `auth.test.ts`: the same device id across processes | `signin/tests/provider.rs` checks the stored id; it is read back from the secret store |
+| Image generation tests | Area 08 |
 
 Ports the server implements:
 
