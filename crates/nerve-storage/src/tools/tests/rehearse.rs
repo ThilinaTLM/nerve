@@ -115,6 +115,7 @@ fn a_failed_sign_in_removal_deletes_the_copy() {
     assert!(!root.path().join("data/storage-7").exists());
 }
 
+#[cfg(unix)]
 fn sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()

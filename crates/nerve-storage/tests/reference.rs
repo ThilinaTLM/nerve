@@ -409,12 +409,14 @@ fn same(left: &[String], right: &[String], context: &str) {
     );
 }
 
+#[cfg(unix)]
 /// A copy of the version 1 fixture at its original path, which its records name.
 struct Fixture {
     home: PathBuf,
     pristine: PathBuf,
 }
 
+#[cfg(unix)]
 impl Fixture {
     fn new() -> Self {
         let none = Path::new("-");
@@ -437,6 +439,7 @@ impl Fixture {
     }
 }
 
+#[cfg(unix)]
 fn copy(from: &Path, to: &Path) {
     let status = Command::new("cp")
         .arg("-a")
@@ -447,6 +450,7 @@ fn copy(from: &Path, to: &Path) {
     assert!(status.success());
 }
 
+#[cfg(unix)]
 async fn upgrade(home: &Path) {
     let lock = HomeLock::try_acquire(home).unwrap();
     Home::new(&lock)
@@ -460,6 +464,7 @@ async fn upgrade(home: &Path) {
         .unwrap();
 }
 
+#[cfg(unix)]
 /// Without the directories only a start creates, and without the two receipts that hash
 /// the bytes of the database, which hold random ids.
 fn migrated(digest: Value) -> Vec<String> {

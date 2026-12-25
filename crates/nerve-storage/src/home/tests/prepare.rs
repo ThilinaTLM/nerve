@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::time::Duration;
 
 use super::*;
@@ -21,6 +22,7 @@ fn fake_migrator(directory: &Path, version: &str, body: &str) -> Migrator {
     }
 }
 
+#[cfg(unix)]
 fn pending_home(directory: &Path) -> PathBuf {
     let home = directory.join("home");
     fs::create_dir(&home).unwrap();
