@@ -256,13 +256,14 @@ impl Calls {
             .checks
             .first()
             .map_or(prepared.resource.as_str(), NestedCheck::summary);
-        let known = Known {
+        let mut known = Known {
             authorized_as: match prepared.checks.first() {
                 Some(NestedCheck::Direct(check)) => Some(check.tool_name.clone()),
                 _ => None,
             },
             targets: Some(targets).filter(|t| !t.is_empty()),
             summary: Some(truncate(summary, 200)),
+            edit: None,
         };
         self.log
             .lock()
@@ -301,6 +302,7 @@ impl Calls {
             )),
             outcome = prepared.run => outcome,
         };
+        known.edit = prepared.edit.get().cloned();
         match outcome {
             Ok(value) => {
                 if let Some(summary) = raw_write

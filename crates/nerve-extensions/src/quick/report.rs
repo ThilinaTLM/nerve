@@ -189,6 +189,7 @@ pub(super) struct Known {
     pub targets: Option<Vec<String>>,
     pub authorized_as: Option<String>,
     pub summary: Option<String>,
+    pub edit: Option<nerve_contracts::QuickScriptHostCallEdit>,
 }
 
 /// Records the calls of one run in start order. Once sealed, late results and live
@@ -267,7 +268,7 @@ impl CallLog {
             outcome,
             error,
             duration_ms: (entry.started.elapsed().as_secs_f64() * 1000.0).round(),
-            edit: None,
+            edit: known.edit.clone(),
             extra: serde_json::Map::new(),
         };
         (self.live)(QuickScriptLiveCall::Finished {

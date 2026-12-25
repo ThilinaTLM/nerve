@@ -242,10 +242,7 @@ async fn describe(path: String, env: &RunEnv) -> Result<String, SdkError> {
 
     // Over budget: a summary now, the full declarations in a file.
     let name = format!("sdk-{}.d.ts", path.replace('.', "-"));
-    let file = env
-        .write_artifact(&name, body.as_bytes(), "text/plain")
-        .await
-        .ok();
+    let file = env.write_artifact(&name, body.as_bytes()).await.ok();
     let budget = remaining(env).max(SUMMARY_FLOOR);
     let mut lines = vec![format!(
         "{path}: {} methods, {} KB of declarations, more than the {} KB left of this run's discovery budget.",
@@ -559,10 +556,7 @@ async fn docs(topic: Option<String>, env: &RunEnv) -> Result<String, SdkError> {
         return Ok(spend(env, body));
     }
     let name = format!("sdk-docs-{}.md", topic.replace('/', "-"));
-    let file = env
-        .write_artifact(&name, body.as_bytes(), "text/markdown")
-        .await
-        .ok();
+    let file = env.write_artifact(&name, body.as_bytes()).await.ok();
     let limit = remaining(env).max(SUMMARY_FLOOR) - 300;
     // `lastIndexOf` also finds a break that starts at the limit itself.
     let window = utf16::truncate(&body, limit + 2);

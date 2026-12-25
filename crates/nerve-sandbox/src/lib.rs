@@ -8,6 +8,7 @@
 //! - [`PersistentSandbox`]: a runtime that evaluates its preludes once and serves
 //!   any number of invocations.
 //! - [`predicate`]: a synchronous yes/no function without code generation.
+//! - [`regex_replace`]: a model's regular expression under a time limit.
 //! - [`strip_types`]: TypeScript type stripping as Node does it.
 //!
 //! No lock here is held across an `await` or while waiting for another crate.
@@ -17,11 +18,13 @@ mod limited;
 mod oneshot;
 mod persistent;
 pub mod predicate;
+mod replace;
 mod runtime;
 mod script;
 mod strip;
 
 pub use host::HostCalls;
+pub use replace::{Replaced, regex_replace};
 pub use runtime::{
     InvocationError, InvocationStatus, PersistentOptions, PersistentSandbox, SandboxLimits,
     runtime_slots,

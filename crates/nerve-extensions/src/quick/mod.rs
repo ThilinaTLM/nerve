@@ -7,7 +7,7 @@ mod dts;
 mod error;
 mod executor;
 mod libraries;
-mod limits;
+pub(crate) mod limits;
 mod method;
 mod prelude;
 mod registry;
@@ -23,8 +23,8 @@ pub use executor::{
 pub use libraries::LibrarySources;
 pub use limits::render_limits;
 pub use method::{
-    ArtifactReport, Availability, Changes, DirectCheck, Handler, NestedCheck, OperationCheck,
-    PreparedCall, RunEnv, RunHost,
+    ArtifactReport, Availability, Changes, DirectCheck, EditDetail, Handler, NestedCheck,
+    OperationCheck, PreparedCall, RunEnv, RunHost,
 };
 pub use registry::{
     Callable, DocTopic, ExtensionNamespace, MethodSpec, Namespace, NamespaceConfiguration,

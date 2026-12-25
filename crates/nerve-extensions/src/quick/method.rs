@@ -6,11 +6,12 @@ use super::registry::Registry;
 use crate::script::MethodRisk;
 use async_trait::async_trait;
 use futures::future::BoxFuture;
+use nerve_contracts::QuickScriptHostCallEdit;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use tokio_util::sync::CancellationToken;
 
 /// A check of one call as an operation.
@@ -55,6 +56,8 @@ pub struct PreparedCall {
     /// What a 403 refers to, e.g. `project APP`.
     pub resource: String,
     pub run: BoxFuture<'static, Result<Value, SdkError>>,
+    /// Filled by `run` with what the call's record shows beside its outcome.
+    pub edit: EditDetail,
 }
 
 impl PreparedCall {
@@ -67,9 +70,13 @@ impl PreparedCall {
             checks: Vec::new(),
             resource: resource.into(),
             run: Box::pin(run),
+            edit: EditDetail::default(),
         }
     }
 }
+
+/// The change a call made to files, for its record.
+pub type EditDetail = Arc<OnceLock<QuickScriptHostCallEdit>>;
 
 /// The implementation of one method.
 #[async_trait]
@@ -167,34 +174,41 @@ impl RunEnv {
             .ok_or_else(|| {
                 SdkError::new(
                     HostErrorCode::BadRequest,
-                    "Artifacts need a conversation folder.",
+                    "Artifacts are not available in this context.",
                 )
             })
     }
 
     /// Writes a plain file name into the artifact folder and lists it in the result.
-    pub async fn write_artifact(
-        &self,
-        name: &str,
-        bytes: &[u8],
-        media_type: &str,
-    ) -> Result<PathBuf, SdkError> {
+    pub async fn write_artifact(&self, name: &str, bytes: &[u8]) -> Result<PathBuf, SdkError> {
         let dir = self.artifact_dir()?;
-        let failed =
-            |error: std::io::Error| SdkError::new(HostErrorCode::BadRequest, error.to_string());
-        tokio::fs::create_dir_all(&dir).await.map_err(failed)?;
+        crate::runtime::artifacts::write_private(&dir, name, bytes)
+            .await
+            .map_err(|error| SdkError::new(HostErrorCode::BadRequest, error.to_string()))?;
         let path = dir.join(name);
-        tokio::fs::write(&path, bytes).await.map_err(failed)?;
+        self.report_artifact(name, path.clone(), bytes);
+        Ok(path)
+    }
+
+    /// Lists an artifact the run wrote or changed in the result.
+    pub(crate) fn report_artifact(&self, name: &str, path: PathBuf, bytes: &[u8]) {
         let handle = format!("artifact:{name}");
-        let mut report = self.report.lock().unwrap();
-        report.artifacts.retain(|a| a.handle != handle);
-        report.artifacts.push(ArtifactReport {
-            handle,
-            path: path.clone(),
+        let media_type = crate::runtime::artifacts::media_type_for(name);
+        let size = matches!(media_type, "image/png" | "image/jpeg")
+            .then(|| nerve_media::image::image_info(bytes).ok())
+            .flatten()
+            .map(|info| (u64::from(info.width), u64::from(info.height)));
+        let artifact = ArtifactReport {
+            handle: handle.clone(),
+            path,
             bytes: bytes.len() as u64,
             media_type: media_type.to_string(),
-            size: None,
-        });
-        Ok(path)
+            size,
+        };
+        let mut report = self.report.lock().unwrap();
+        match report.artifacts.iter_mut().find(|a| a.handle == handle) {
+            Some(known) => *known = artifact,
+            None => report.artifacts.push(artifact),
+        }
     }
 }

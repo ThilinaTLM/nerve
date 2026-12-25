@@ -13,6 +13,10 @@ pub const PRINT_VALUE_CHARS: usize = 8 * 1024;
 /// A table cell, and the files an edit result lists when printed.
 pub const PRINT_CELL_CHARS: usize = 300;
 pub const PRINT_EDIT_FILES: usize = 20;
+pub const SCRIPT_EDIT_MAX_FILES: usize = 500;
+pub const SCRIPT_EDIT_MAX_BYTES: usize = 20 * 1024 * 1024;
+/// The diff an edit returns; a longer one is saved as an artifact.
+pub const SCRIPT_EDIT_DIFF_BYTES: usize = 8 * 1024;
 /// Rows with nested objects become a table only up to this many columns.
 pub const PRINT_NESTED_COLUMNS: usize = 12;
 
@@ -24,8 +28,8 @@ const LIMIT_BYTES: [(&str, u64); 9] = [
     ("web.fetch", 8 * 1024 * 1024),
     ("script.memory", SCRIPT_MEMORY_BYTES as u64),
     ("script.output", SCRIPT_OUTPUT_BYTES as u64),
-    ("edit.bytes", 20 * 1024 * 1024),
-    ("edit.diff", 8 * 1024),
+    ("edit.bytes", SCRIPT_EDIT_MAX_BYTES as u64),
+    ("edit.diff", SCRIPT_EDIT_DIFF_BYTES as u64),
     ("print.value", PRINT_VALUE_CHARS as u64),
 ];
 
