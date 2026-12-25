@@ -34,11 +34,12 @@ mod unit;
 
 pub use change::{Change, ChangeSink, ToolCallChange};
 pub use clock::{Clock, IdSource, RandomIds, SystemClock};
-pub use conversations::NewProject;
+pub use conversations::{Configure, NewProject, PreviewTarget};
 pub use engine::{Engine, Options, Ports};
 pub use error::{Error, ErrorKind, Result};
 pub use event::Event;
 pub use inputs::{Notice, Submitted};
+pub use store::events::HistoryPage;
 
 #[cfg(test)]
 #[path = "tests/lib.rs"]

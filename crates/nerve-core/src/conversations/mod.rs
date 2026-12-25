@@ -1,5 +1,10 @@
 //! Projects and conversations: creation and the snapshot clients load.
 
+mod fork;
+mod manage;
+
+pub use manage::{Configure, PreviewTarget};
+
 use crate::change::Change;
 use crate::engine::Engine;
 use crate::error::{Error, Result};
@@ -48,7 +53,11 @@ impl Engine {
         self.read_db(store::projects::list).await
     }
 
-    fn history_config(&self, id: &str, working_directory: String) -> ConversationHistoryConfig {
+    pub(crate) fn history_config(
+        &self,
+        id: &str,
+        working_directory: String,
+    ) -> ConversationHistoryConfig {
         let context = self.ports().configuration.history_context(id);
         ConversationHistoryConfig {
             conversation_id: id.to_owned(),

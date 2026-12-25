@@ -39,6 +39,10 @@ impl Engine {
     ) {
     }
 
+    pub(crate) fn forget_title(&self, _conversation_id: &str) {}
+
+    pub(crate) async fn stop_commands_of_deleted(&self, _conversation_ids: &[String]) {}
+
     pub(crate) async fn has_recoverable_commands(&self, _conversation_id: &str) -> Result<bool> {
         Ok(false)
     }

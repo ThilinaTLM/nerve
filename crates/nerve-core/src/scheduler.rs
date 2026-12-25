@@ -136,7 +136,7 @@ impl Unit<'_> {
         Ok(())
     }
 
-    fn release_stopping(&mut self, id: &str) {
+    pub(crate) fn release_stopping(&mut self, id: &str) {
         let key = id.to_owned();
         self.memory(move |live| {
             if let std::collections::btree_map::Entry::Occupied(mut entry) =
