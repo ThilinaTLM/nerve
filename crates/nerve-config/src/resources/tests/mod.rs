@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use serde_json::json;
+
 use super::*;
 use crate::agent::documents::Target;
 use crate::permissions::tests::started;
@@ -24,13 +26,37 @@ async fn states_follow_the_files_and_a_broken_edit_keeps_the_loaded_version() {
     registry.register(Box::new(PermissionResources(permissions.clone())));
     registry.register(Box::new(AgentResources {
         service: f.service.clone(),
-        permissions,
+        permissions: permissions.clone(),
     }));
     registry.register(Box::new(SkillResources {
         home: files.paths.home.clone(),
         builtin: Arc::new(Vec::new),
         trust: files.trust.clone(),
     }));
+    let registry = Arc::new(registry);
+    let tools = ConfigurationTools {
+        home: files.paths.home.clone(),
+        agents: f.service.clone(),
+        permissions,
+        registry: registry.clone(),
+        tools: Arc::new(crate::permissions::tests::Fakes),
+        models: Arc::new(Vec::new),
+    };
+    let view = ViewContext {
+        conversation_id: "c1".into(),
+        project_id: "p".into(),
+        project_dir: f.project.clone(),
+        cwd: f.project.to_string_lossy().into_owned(),
+    };
+    let described = tools.describe(&view).await.unwrap();
+    assert_eq!(described["ruleSet"]["id"], "autonomous", "{described}");
+    let explained = tools.explain(&view, "write", json!({})).await.unwrap();
+    assert_eq!(explained["decision"], "allow", "{explained}");
+    assert!(tools.explain(&view, "Write", json!({})).await.is_err());
+    let listed = tools
+        .list(&view, &json!({"kind": "skill", "scope": "project"}))
+        .await;
+    assert_eq!(listed["resources"].as_array().unwrap().len(), 1);
     let project = ResourceContext {
         project_scope: true,
         project_id: Some("p".into()),

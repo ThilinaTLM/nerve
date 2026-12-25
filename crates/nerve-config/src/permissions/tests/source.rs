@@ -53,7 +53,7 @@ impl PolicyEngine for Engine {
     }
 }
 
-struct Fakes;
+pub(crate) struct Fakes;
 
 #[async_trait]
 impl ScriptScanner for Fakes {
@@ -76,7 +76,15 @@ impl BuiltinTools for Fakes {
         Ok(Vec::new())
     }
     fn known_tools(&self, _: Option<&Path>) -> Vec<ToolFacts> {
-        Vec::new()
+        vec![ToolFacts {
+            name: "write".into(),
+            kind: "core".into(),
+            groups: Vec::new(),
+            base_risk: "workspace_write".into(),
+            primary_arguments: vec!["path".into()],
+            target_kinds: Vec::new(),
+            extension_id: None,
+        }]
     }
 }
 

@@ -81,12 +81,16 @@ pub struct ToolSpec {
     pub extension_id: Option<String>,
 }
 
-/// The name, group and argument facts of a tool, for warnings and `configuration.*`.
+/// The permission facts of a tool, for warnings and `configuration.*`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolFacts {
     pub name: String,
-    pub group: String,
+    pub kind: String,
+    pub groups: Vec<String>,
+    pub base_risk: String,
     pub primary_arguments: Vec<String>,
+    pub target_kinds: Vec<String>,
+    pub extension_id: Option<String>,
 }
 
 pub struct BuiltinToolsInput<'a> {

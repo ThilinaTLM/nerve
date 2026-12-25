@@ -5,6 +5,7 @@
 mod agent;
 mod findings;
 mod permissions;
+mod port;
 mod reload;
 mod skills;
 
@@ -16,6 +17,7 @@ use serde_json::{Value, json};
 pub use agent::{AgentResources, explain};
 pub use findings::{Approval, Finding, needs_attention, resources_from_findings};
 pub use permissions::PermissionResources;
+pub use port::{ConfigurationTools, Models, ViewContext};
 pub use reload::{reload_blocked, reload_target};
 pub use skills::SkillResources;
 
