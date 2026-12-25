@@ -634,9 +634,24 @@ Decisions taken while porting:
 - The extension resource provider belongs to area 08, and extension, MCP and prompt-suggestion reviews come from areas 08 and 10 through `ReviewSource`.
 - `assets/skills` is a verbatim copy of `packages/workbench-server/src/builtin-skills/builtin`. A change to one must be made to both until phase 4 deletes the TypeScript copy.
 
-Open:
+Server wiring (`nerve-server`): operations are in `rpc/configuration.rs`, the quick_script `configuration.*` namespace in `adapters/configuration_agent.rs`, `/api/settings[/health]` in `http/routes/settings_health.rs`; `config.rs` resolves the listen address and access settings from the saved settings. `xtask js build` stages `skills/` with the generated references (`scripts/build/write-skill-references.ts`).
 
-- Hand-written checks (`#[contract(custom)]`, area 01 packages 4a to 4d) do not run yet, so for example duplicate permission rule ids or priorities are accepted. Add the rejection cases here when they do.
-- Package 9 generation is not built: the JSON Schemas need the schema output of `nerve-contracts`, the `.d.ts` files need the JavaScript packages, `nerve-version.json` and staging need `xtask js build` (area 12).
-- Reference tests are ported selectively. Missing: most of the profile transition and preview cases, scoped configuration operations, extension review and summary cases, production admission and configuration fallback, trust surfaces.
-- No comparison scenario has been run.
+- The configuration code has no file watchers, as in the reference; file monitoring is area 09's.
+
+Missing:
+
+- `core.publishAgentSummary`: `nerve-core` has no public equivalent for the agent service's `Summary` event.
+- Launches in quick_script: `bind_run_ports` takes one source, which this area sets; area 10 has to add `RunPorts::launches` there.
+- Duplicate permission rule ids and priorities: confirm that the hand-written contract checks now refuse them.
+
+## To verify
+
+Nothing here has run since the server wiring; only `cargo check`.
+
+- System prompt byte-equal to the reference for the same home and project (fake provider), per profile, with skills, `AGENTS.md` and extensions on and off. Skill paths differ (`<assets>/skills` against `dist/builtin-skills/builtin`) and need normalizing.
+- Every configuration operation and notice against the reference (comparison scenarios still to write).
+- `configuration.describe/tools/explain/list/check/reload` from quick_script.
+- Startup: saved host, port, remote access, mobile HTTPS, logging, public URL, proxy peers and log retention; a migrated home.
+- `/api/settings/health` reset and reload, including `providers.json` and `permissions.json`.
+- Generated skill references equal the reference build (checked once by hand: only `nerve-version.json` differed, which `xtask` writes).
+- Reference tests are ported selectively. Missing: most profile transition and preview cases, scoped configuration operations, extension review and summaries, production admission and configuration fallback, trust surfaces.
