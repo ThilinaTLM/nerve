@@ -136,3 +136,22 @@ fn a_rebound_host_name_is_not_local() {
     );
     assert!(!client.local_eligible);
 }
+
+#[test]
+fn tunnel_headers_on_the_main_listener_gain_nothing() {
+    let client = resolve(
+        &headers(&[
+            ("host", "pc.tail1234.ts.net:8443"),
+            ("x-forwarded-for", "100.99.21.83"),
+            ("x-forwarded-proto", "https"),
+        ]),
+        from("127.0.0.1"),
+        &ClientResolution {
+            public_url: None,
+            trusted_peers: PeerMatcher::new::<&str>(&[]).unwrap(),
+            tunnel_origin: Some("https://pc.tail1234.ts.net:8443".parse().unwrap()),
+        },
+    );
+    assert!(!client.secure && !client.transport_ok && !client.local_eligible);
+    assert_eq!(client.ip, "127.0.0.1");
+}

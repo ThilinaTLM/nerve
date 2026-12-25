@@ -99,3 +99,7 @@ impl AuditLog {
         events
     }
 }
+
+#[cfg(test)]
+#[path = "tests/audit.rs"]
+mod tests;

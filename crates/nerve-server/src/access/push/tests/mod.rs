@@ -163,3 +163,125 @@ async fn a_redirect_from_a_push_service_is_not_followed() {
     assert!(service.send_test(&device).await.is_err());
     assert!(followed.lock().unwrap().is_empty());
 }
+
+/// The payload of the next request the push service got.
+fn take(received: &Mutex<Vec<(HeaderMap, Bytes)>>, secret: &SecretKey) -> (HeaderMap, Value) {
+    let (headers, body) = received.lock().unwrap().remove(0);
+    let plain = web_push_native::decrypt(body.to_vec(), secret, &AUTH).unwrap();
+    (headers, serde_json::from_slice(&plain).unwrap())
+}
+
+#[tokio::test]
+async fn an_input_edge_opens_the_asking_sub_agent_urgently() {
+    let home = tempfile::tempdir().unwrap();
+    let secret = SecretKey::generate();
+    let (url, received) = push_service(StatusCode::CREATED).await;
+    let (service, _) = paired(home.path(), &url, &secret).await;
+    service.seed([summary("running")], Arc::new(Names));
+    let mut waiting = serde_json::to_value(summary("waiting")).unwrap();
+    waiting["pendingInput"] = json!({
+        "conversationId": "child", "conversationTitle": "Researcher",
+        "toolCallId": "t1", "kind": "approval",
+    });
+    service.observe(&serde_json::from_value(waiting).unwrap());
+    service.settled().await;
+
+    let (headers, payload) = take(&received, &secret);
+    assert_eq!(headers["urgency"], "high");
+    assert_eq!(payload["reason"], "input");
+    assert_eq!(payload["inputKind"], "approval");
+    assert_eq!(payload["openConversationId"], "child");
+    assert_eq!(payload["subAgentTitle"], "Researcher");
+}
+
+#[tokio::test]
+async fn stays_quiet_for_the_baseline_new_conversations_and_muted_clients() {
+    let home = tempfile::tempdir().unwrap();
+    let secret = SecretKey::generate();
+    let (url, received) = push_service(StatusCode::CREATED).await;
+    let (service, _) = paired(home.path(), &url, &secret).await;
+    service.seed([summary("failed")], Arc::new(Names));
+    service.observe(&summary("failed"));
+    let mut other = summary("failed");
+    other.id = "other".into();
+    service.observe(&other);
+    service.report_presence(
+        "muted",
+        AccessPresenceReportParams {
+            active: false,
+            muted: true,
+        },
+    );
+    service.observe(&summary("running"));
+    service.observe(&summary("failed"));
+    service.settled().await;
+    assert!(received.lock().unwrap().is_empty());
+
+    service.release("muted");
+    service.observe(&summary("running"));
+    service.observe(&summary("failed"));
+    service.settled().await;
+    let (headers, _) = take(&received, &secret);
+    assert_eq!(headers["urgency"], "high");
+}
+
+#[tokio::test]
+async fn a_user_stop_silences_the_edge_for_30_seconds_only() {
+    let home = tempfile::tempdir().unwrap();
+    let (url, received) = push_service(StatusCode::CREATED).await;
+    let secret = SecretKey::generate();
+    let (first, id) = paired(home.path(), &url, &secret).await;
+    drop(first);
+    let now = Arc::new(std::sync::atomic::AtomicI64::new(1_000));
+    let at = now.clone();
+    let clock: crate::access::clock::Clock =
+        Arc::new(move || at.load(std::sync::atomic::Ordering::SeqCst));
+    let devices = DeviceStore::open(home.path().join("devices.json"), clock.clone())
+        .await
+        .unwrap();
+    assert!(devices.push_subscription(&id).is_some());
+    let service = PushService::new(Arc::new(devices), home.path().join("vapid.json"), clock);
+    service.seed([summary("running")], Arc::new(Names));
+    service.note_user_stop("conv_1");
+    service.observe(&summary("interrupted"));
+    service.settled().await;
+    assert!(received.lock().unwrap().is_empty());
+
+    service.observe(&summary("running"));
+    service.note_user_stop("conv_1");
+    now.fetch_add(STOP_SUPPRESSION_MS + 1, std::sync::atomic::Ordering::SeqCst);
+    service.observe(&summary("interrupted"));
+    service.settled().await;
+    assert_eq!(received.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn another_failure_keeps_the_subscription_and_no_subscription_is_a_conflict() {
+    let home = tempfile::tempdir().unwrap();
+    let (url, _) = push_service(StatusCode::INTERNAL_SERVER_ERROR).await;
+    let (service, id) = paired(home.path(), &url, &SecretKey::generate()).await;
+    service.seed([summary("running")], Arc::new(Names));
+    service.observe(&summary("idle"));
+    service.settled().await;
+    assert!(service.state(&id).await.unwrap().subscribed);
+
+    let error = service.send_test("dev_none").await.unwrap_err();
+    assert_eq!(error.status.as_u16(), 409);
+    assert!(!service.state("dev_none").await.unwrap().subscribed);
+}
+
+#[tokio::test]
+async fn a_test_push_says_so_and_the_keys_are_private() {
+    let home = tempfile::tempdir().unwrap();
+    let secret = SecretKey::generate();
+    let (url, received) = push_service(StatusCode::CREATED).await;
+    let (service, id) = paired(home.path(), &url, &secret).await;
+    service.send_test(&id).await.unwrap();
+    assert_eq!(take(&received, &secret).1, json!({ "type": "test" }));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let metadata = std::fs::metadata(home.path().join("vapid.json")).unwrap();
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+    }
+}

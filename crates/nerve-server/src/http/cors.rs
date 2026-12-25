@@ -51,3 +51,7 @@ pub fn decorate(response: &mut Response, origin: HeaderValue) {
     );
     headers.append(header::VARY, HeaderValue::from_static("origin"));
 }
+
+#[cfg(test)]
+#[path = "tests/cors.rs"]
+mod tests;

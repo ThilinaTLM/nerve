@@ -306,3 +306,7 @@ async fn rotate(State(access): Service, request: Request) -> Reply {
     let rotated_at = access.rotate_local_token(ctx.meta()).await?;
     ok(&json!({ "rotatedAt": rotated_at }))
 }
+
+#[cfg(test)]
+#[path = "tests/access.rs"]
+mod tests;

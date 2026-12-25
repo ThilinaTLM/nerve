@@ -74,3 +74,69 @@ async fn an_unapproved_serve_returns_its_link_without_waiting() {
         })
     ));
 }
+
+#[test]
+fn reports_the_first_blocker() {
+    let blocker = |status: Value| node_host(&parse_status(&status)).unwrap_err();
+    assert_eq!(
+        blocker(json!({ "BackendState": "Stopped" })),
+        TunnelProblem::NotRunning
+    );
+    assert_eq!(
+        blocker(json!({ "BackendState": "Running", "Self": {} })),
+        TunnelProblem::NoMagicDns
+    );
+    // `CertDomains` stays null until HTTPS is enabled for the tailnet.
+    assert_eq!(
+        blocker(json!({ "BackendState": "Running",
+            "Self": { "DNSName": "pc.ts.net." }, "CertDomains": null })),
+        TunnelProblem::ServeNotEnabled { approval_url: None }
+    );
+}
+
+#[test]
+fn recognizes_a_missing_operator_permission_and_plain_output() {
+    assert!(permission_denied(
+        "sending serve config: Access denied: serve config denied"
+    ));
+    assert!(!permission_denied("Serve started and running"));
+    assert_eq!(approval_url("Serve started"), None);
+}
+
+#[test]
+fn a_raw_forward_is_someone_elses_and_funnel_is_found_on_any_entry() {
+    let target = "http://127.0.0.1:47391";
+    let forward = json!({ "TCP": { "8443": { "TCPForward": "127.0.0.1:22" } } });
+    assert_eq!(
+        serve_entry(&forward, "pc.ts.net", 8443, target, None),
+        ServeEntry::Other
+    );
+    let funnelled = json!({ "TCP": { "443": {} },
+        "Web": { "pc.ts.net:443": { "Handlers": { "/": { "Proxy": target } } } },
+        "AllowFunnel": { "pc.ts.net:443": true } });
+    assert_eq!(
+        serve_entry(&funnelled, "pc.ts.net", 443, target, None),
+        ServeEntry::Ours { funnel: true }
+    );
+    let elsewhere = json!({
+        "Web": { "pc.ts.net:10000": {
+            "Handlers": { "/x": { "Proxy": format!("{target}/") } } } },
+        "AllowFunnel": { "pc.ts.net:10000": true } });
+    assert!(funnel_exposes(&elsewhere, target));
+    assert!(!funnel_exposes(&elsewhere, "http://127.0.0.1:1"));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_first_executable_on_path_wins() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let (empty, found) = (dir.path().join("x"), dir.path().join("bin"));
+    std::fs::create_dir_all(&empty).unwrap();
+    std::fs::create_dir_all(&found).unwrap();
+    let binary = found.join("tailscale");
+    std::fs::write(&binary, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = std::env::join_paths([&empty, &found]).unwrap();
+    assert_eq!(locate(Some(path)), Some(binary));
+}

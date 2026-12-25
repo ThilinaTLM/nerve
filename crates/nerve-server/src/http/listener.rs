@@ -130,3 +130,7 @@ where
         () = stop.cancelled() => {}
     }
 }
+
+#[cfg(test)]
+#[path = "tests/listener.rs"]
+mod tests;
