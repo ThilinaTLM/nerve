@@ -16,6 +16,7 @@ md-5 = { workspace = true }
 nerve-compat = { workspace = true, features = ["bounded-regex"] }
 nerve-config = { path = "../nerve-config" }
 nerve-contracts = { workspace = true }
+nerve-core = { path = "../nerve-core" }
 nerve-media = { workspace = true }
 nerve-net = { workspace = true }
 nerve-pi = { path = "../nerve-pi" }
@@ -23,6 +24,7 @@ nerve-storage = { path = "../nerve-storage" }
 nerve-tools = { path = "../nerve-tools" }
 nerve-sandbox = { workspace = true }
 regex = { workspace = true }
+reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha1 = { workspace = true }

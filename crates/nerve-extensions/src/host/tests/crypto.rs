@@ -6,8 +6,15 @@ fn hashes_and_hmacs_match_the_published_values() {
     let hex = |bytes: Vec<u8>| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
     let digest = hash(&json!("md5"), &json!("abc")).unwrap();
     assert_eq!(hex(digest), "900150983cd24fb0d6963f7d28e17f72");
-    let mac = hmac(&json!("sha1"), &json!("Jefe"), &json!("what do ya want for nothing?"));
-    assert_eq!(hex(mac.unwrap()), "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79");
+    let mac = hmac(
+        &json!("sha1"),
+        &json!("Jefe"),
+        &json!("what do ya want for nothing?"),
+    );
+    assert_eq!(
+        hex(mac.unwrap()),
+        "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79"
+    );
 }
 
 #[test]

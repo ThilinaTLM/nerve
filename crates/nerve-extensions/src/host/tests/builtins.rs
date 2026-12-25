@@ -6,7 +6,13 @@ fn every_built_in_definition_loads() {
     let ids: Vec<&str> = all.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(
         ids,
-        ["web-search", "atlassian", "diagram", "imagegen", "image-explanation"]
+        [
+            "web-search",
+            "atlassian",
+            "diagram",
+            "imagegen",
+            "image-explanation"
+        ]
     );
     for extension in &all {
         for namespace in &extension.namespaces {

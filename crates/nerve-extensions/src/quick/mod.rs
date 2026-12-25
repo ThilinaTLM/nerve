@@ -11,11 +11,12 @@ pub(crate) mod limits;
 mod method;
 mod prelude;
 mod registry;
-mod report;
+pub(crate) mod report;
 
 pub use args::{close_matches, non_empty_string, parse_options};
 pub use description::description;
 pub use error::{HostErrorCode, SdkError};
+pub(crate) use executor::check_declared_risk;
 pub use executor::{
     Executor, MAX_CODE_CHARS, NestedAuthorizer, NestedRequest, ScriptArguments, ScriptInput,
     ScriptResult, ToolFailure,

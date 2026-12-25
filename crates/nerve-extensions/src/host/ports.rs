@@ -132,11 +132,13 @@ pub trait ExtensionModels: Send + Sync {
     async fn default_model(&self) -> Option<Value>;
 }
 
+pub type SettingsReader = Arc<dyn Fn(&str) -> Map<String, Value> + Send + Sync>;
+
 /// What the host of one project gives extension code.
 #[derive(Clone)]
 pub struct HostPorts {
     /// The effective settings of an extension.
-    pub settings: Arc<dyn Fn(&str) -> Map<String, Value> + Send + Sync>,
+    pub settings: SettingsReader,
     pub accounts: Arc<dyn ExtensionAccounts>,
     pub models: Option<Arc<dyn ExtensionModels>>,
     /// The store and the project it is opened for; `None` without a project.

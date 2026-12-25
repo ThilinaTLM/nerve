@@ -344,7 +344,7 @@ impl HostCalls for Calls {
 
 /// A method must not be declared as less risky than the check it runs, or the scan
 /// would under-report what the call does.
-fn check_declared_risk(
+pub(crate) fn check_declared_risk(
     name: &str,
     declared: MethodRisk,
     checks: &[NestedCheck],

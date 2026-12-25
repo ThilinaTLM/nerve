@@ -155,7 +155,8 @@ impl ExtensionStore {
         let next = revision_of(current.as_ref()) + 1;
         tokio::fs::create_dir_all(&dir).await.map_err(io)?;
         let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        let now = date::to_iso_string(since.map_or(0, |t| t.as_millis() as i64)).unwrap_or_default();
+        let now =
+            date::to_iso_string(since.map_or(0, |t| t.as_millis() as i64)).unwrap_or_default();
         let body = format!("{{\"revision\":{next},\"updatedAt\":\"{now}\",\"value\":{text}}}");
         let temp = dir.join(format!(".{key}.tmp"));
         tokio::fs::write(&temp, body).await.map_err(io)?;

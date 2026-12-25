@@ -18,23 +18,23 @@ use std::sync::LazyLock;
 use std::time::UNIX_EPOCH;
 
 /// Files crossing the JSON bridge, and the largest file read into the sandbox.
-pub(super) const MAX_FILE_BYTES: u64 = 20 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 20 * 1024 * 1024;
 const PREFIX: &str = "artifact:";
 const MAX_LISTED_NAMES: usize = 10;
 
 static NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[\p{L}\p{N}_][\p{L}\p{N} ._-]{0,127}$").expect("pattern"));
 
-pub(super) fn is_artifact_name(name: &str) -> bool {
+pub(crate) fn is_artifact_name(name: &str) -> bool {
     NAME.is_match(name) && !name.ends_with(' ')
 }
 
-pub(super) async fn write(env: &RunEnv, name: &str, bytes: &[u8]) -> Result<String, SdkError> {
+pub(crate) async fn write(env: &RunEnv, name: &str, bytes: &[u8]) -> Result<String, SdkError> {
     env.write_artifact(name, bytes).await?;
     Ok(format!("{PREFIX}{name}"))
 }
 
-pub(super) fn assert_name(name: Option<&Value>) -> Result<String, SdkError> {
+pub(crate) fn assert_name(name: Option<&Value>) -> Result<String, SdkError> {
     match name.and_then(Value::as_str) {
         Some(name) if is_artifact_name(name) => Ok(name.to_string()),
         _ => Err(invalid(format!(
@@ -129,7 +129,7 @@ pub(crate) async fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> std::
 
 /// A file a handle names.
 #[derive(Clone, Debug)]
-pub(super) struct FileRef {
+pub(crate) struct FileRef {
     pub artifact: Option<String>,
     pub path: PathBuf,
     pub handle: String,
@@ -143,7 +143,7 @@ pub(super) fn artifact_ref(env: &RunEnv, name: &str) -> Result<FileRef, SdkError
     })
 }
 
-pub(super) fn parse_handle(handle: Option<&Value>, env: &RunEnv) -> Result<FileRef, SdkError> {
+pub(crate) fn parse_handle(handle: Option<&Value>, env: &RunEnv) -> Result<FileRef, SdkError> {
     let Some(handle) = handle
         .and_then(Value::as_str)
         .filter(|h| !nerve_compat::text::trim(h).is_empty())
@@ -163,7 +163,7 @@ pub(super) fn parse_handle(handle: Option<&Value>, env: &RunEnv) -> Result<FileR
 }
 
 /// Reads a handle's regular file of at most [`MAX_FILE_BYTES`].
-pub(super) async fn read_ref(file: &FileRef) -> Result<Vec<u8>, SdkError> {
+pub(crate) async fn read_ref(file: &FileRef) -> Result<Vec<u8>, SdkError> {
     let info = match &file.artifact {
         Some(_) => tokio::fs::symlink_metadata(&file.path).await,
         None => tokio::fs::metadata(&file.path).await,
@@ -190,7 +190,7 @@ pub(super) async fn read_ref(file: &FileRef) -> Result<Vec<u8>, SdkError> {
 }
 
 /// A missing file by its handle; for artifacts it lists what exists.
-pub(super) async fn missing(file: &FileRef) -> SdkError {
+pub(crate) async fn missing(file: &FileRef) -> SdkError {
     let Some(name) = &file.artifact else {
         return not_found(format!("file not found: {}", file.handle));
     };
@@ -255,7 +255,7 @@ async fn list(env: &RunEnv) -> Result<Vec<(String, Value)>, SdkError> {
 }
 
 /// `base-1.png`, `base-2.png`, ...: the first name not yet taken.
-pub(super) async fn fresh_name(
+pub(crate) async fn fresh_name(
     env: &RunEnv,
     base: &str,
     extension: &str,

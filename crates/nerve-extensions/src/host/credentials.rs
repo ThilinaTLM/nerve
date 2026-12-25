@@ -14,8 +14,7 @@ use nerve_pi::accounts::extension::{
 };
 use nerve_pi::ports::PortFuture;
 use nerve_sandbox::{
-    HostCalls, InvocationStatus, PersistentOptions, PersistentSandbox, SandboxLimits,
-    runtime_slots,
+    HostCalls, InvocationStatus, PersistentOptions, PersistentSandbox, SandboxLimits, runtime_slots,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -131,8 +130,7 @@ impl Session {
             }
             "body.digest" | "body.bytes" => {
                 let body = self.services.body.as_ref();
-                let body =
-                    body.ok_or_else(|| ExtensionError::bad("The request has no body."))?;
+                let body = body.ok_or_else(|| ExtensionError::bad("The request has no body."))?;
                 if method == "body.bytes" {
                     return Ok(wire::bytes(body));
                 }
@@ -174,8 +172,7 @@ impl Session {
             "ui.loopback" => {
                 let listener = ui.loopback(loopback_path(arg(0))?).await;
                 let listener = listener.map_err(ExtensionError::plain)?;
-                let (redirect_uri, state) =
-                    (listener.redirect_uri.clone(), listener.state.clone());
+                let (redirect_uri, state) = (listener.redirect_uri.clone(), listener.state.clone());
                 let code = async move { listener.code().await.map_err(|e| e.to_string()) };
                 let mut loopbacks = self.loopbacks.lock().expect("loopbacks");
                 let id = (loopbacks.len() + 1).to_string();
@@ -185,8 +182,7 @@ impl Session {
             "ui.loopback.wait" => {
                 let id = text(arg(0), "id")?;
                 let code = self.loopbacks.lock().expect("loopbacks").get(id).cloned();
-                let code =
-                    code.ok_or_else(|| ExtensionError::bad("Unknown loopback listener."))?;
+                let code = code.ok_or_else(|| ExtensionError::bad("Unknown loopback listener."))?;
                 let code = code.await.map_err(ExtensionError::plain)?;
                 Ok(json!({ "code": code }))
             }
@@ -271,7 +267,10 @@ async fn invoke(run: CredentialRun) -> Result<Value, String> {
         .await
         .map_err(|error| failed(&error.message))?;
     let reply = sandbox
-        .invoke("__nerveCredentialInvoke", Value::Object(payload).to_string())
+        .invoke(
+            "__nerveCredentialInvoke",
+            Value::Object(payload).to_string(),
+        )
         .await;
     sandbox.dispose();
     let reply = reply.map_err(|error| match error.status {

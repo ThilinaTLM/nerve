@@ -32,7 +32,9 @@ async fn applies_a_signature_over_the_request() {
         } }"#,
         "apply",
     );
-    run.request = Some(json!({ "method": "POST", "url": "https://a.test/v1?x=%20y", "headers": {}, "bodySize": 3 }));
+    run.request = Some(
+        json!({ "method": "POST", "url": "https://a.test/v1?x=%20y", "headers": {}, "bodySize": 3 }),
+    );
     run.services.body = Some(Arc::new(b"abc".to_vec()));
     let value = SandboxCredentials.run(run).await.unwrap();
     assert_eq!(value["headers"]["x-sig"], "32.32");

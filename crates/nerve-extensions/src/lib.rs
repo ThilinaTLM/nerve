@@ -4,6 +4,8 @@
 //!
 //! No lock here is held across an `await` or while waiting for another crate.
 
+pub mod catalog;
+pub mod engine;
 pub mod host;
 pub mod mcp;
 pub mod quick;

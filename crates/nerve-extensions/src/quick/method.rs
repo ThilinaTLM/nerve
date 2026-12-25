@@ -132,6 +132,7 @@ pub(crate) struct Report {
 }
 
 /// What the conversation's run gives to method implementations.
+#[derive(Clone)]
 pub struct RunHost {
     pub cwd: PathBuf,
     /// The conversation's folder; artifacts go to its `quick-script` folder.
@@ -180,6 +181,20 @@ impl RunEnv {
                     "Artifacts are not available in this context.",
                 )
             })
+    }
+
+    /// Replaces the media type an artifact is listed with, and answers the one it has.
+    pub(crate) fn set_media_type(&self, handle: &str, media_type: Option<&str>) -> String {
+        let mut report = self.report.lock().unwrap();
+        let entry = report.artifacts.iter_mut().find(|a| a.handle == handle);
+        match (entry, media_type) {
+            (Some(entry), Some(media_type)) => {
+                entry.media_type = media_type.to_owned();
+                entry.media_type.clone()
+            }
+            (Some(entry), None) => entry.media_type.clone(),
+            (None, media_type) => media_type.unwrap_or_default().to_owned(),
+        }
     }
 
     /// Writes a plain file name into the artifact folder and lists it in the result.

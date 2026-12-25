@@ -119,6 +119,19 @@ pub struct RunPorts {
     pub extensions: Option<Arc<dyn ExtensionAgent>>,
     pub launches: Option<Arc<dyn LaunchesAgent>>,
     pub mcp: Option<Arc<dyn McpAgent>>,
+    /// The extensions of the run.
+    pub extension_host: Option<Arc<crate::host::ExtensionSession>>,
     /// The run's authorizer, set by the executor, for calls that cover several servers.
     pub(crate) authorizer: Option<Arc<dyn NestedAuthorizer>>,
+}
+
+impl RunPorts {
+    pub(crate) fn authorizer(&self) -> Option<&Arc<dyn NestedAuthorizer>> {
+        self.authorizer.as_ref()
+    }
+
+    /// For calls outside a script (direct extension tools).
+    pub(crate) fn set_authorizer(&mut self, authorizer: Arc<dyn NestedAuthorizer>) {
+        self.authorizer = Some(authorizer);
+    }
 }

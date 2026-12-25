@@ -87,6 +87,8 @@ pub struct ToolData {
     pub risk: Option<crate::script::MethodRisk>,
     /// `<namespace>.<path>` when the tool is a method under another name.
     pub method: Option<String>,
+    #[serde(rename = "enabledBy", deserialize_with = "one_or_many")]
+    pub enabled_by: Vec<String>,
     pub requires: Requires,
     pub availability: bool,
     pub present: bool,

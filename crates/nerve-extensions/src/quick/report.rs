@@ -37,7 +37,7 @@ fn entity(item: &str) -> &str {
 
 /// An entity created and deleted in one run is shown as deleted (marked), not as
 /// created; one created and updated is just created.
-pub(super) fn reconcile(changes: &Changes) -> Changes {
+pub(crate) fn reconcile(changes: &Changes) -> Changes {
     let created: HashSet<&str> = changes.created.iter().map(|i| entity(i)).collect();
     let deleted: HashSet<&str> = changes.deleted.iter().map(|i| entity(i)).collect();
     let keep = |items: &[String], other: &dyn Fn(&str) -> bool| {
@@ -71,7 +71,7 @@ pub(super) fn reconcile(changes: &Changes) -> Changes {
 }
 
 /// Artifacts, then what was created, updated or deleted, then the notes.
-pub(super) fn lines(artifacts: &[ArtifactReport], changes: &Changes) -> Vec<String> {
+pub(crate) fn lines(artifacts: &[ArtifactReport], changes: &Changes) -> Vec<String> {
     let mut lines = Vec::new();
     if let Some(first) = artifacts.first() {
         // One folder, printed once, so any artifact opens as <folder>/<name>.
