@@ -370,7 +370,10 @@ impl Engine {
                 })
             }
             "plan_present" => {
-                self.pause(&call.conversation_id).await.map_err(to_port)?;
+                let id = call.conversation_id.clone();
+                self.unit(move |unit| unit.set_paused(&id, true))
+                    .await
+                    .map_err(to_port)?;
                 let feedback = &resolution["feedback"];
                 let suffix = match feedback.as_str() {
                     Some(feedback) if !feedback.is_empty() => format!(" {feedback}"),

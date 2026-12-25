@@ -90,6 +90,24 @@ impl Engine {
         &self,
         input: InteractionResolveParams,
     ) -> Result<InteractionResolveResult> {
+        let conversation_id = self
+            .call(&input.tool_call_id)
+            .await?
+            .map(|call| call.conversation_id);
+        let result = self.join_resolution(input).await?;
+        let status = serde_json::to_value(&result)?["status"].clone();
+        if let Some(id) = conversation_id
+            && (status == "applied" || status == "resolved")
+        {
+            self.unit(move |unit| unit.wake(&id)).await?;
+        }
+        Ok(result)
+    }
+
+    async fn join_resolution(
+        &self,
+        input: InteractionResolveParams,
+    ) -> Result<InteractionResolveResult> {
         let request = js::stringify(&(&input.resolution_request_id, &input.resolution))?;
         let id = input.tool_call_id.clone();
         loop {
