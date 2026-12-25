@@ -1,7 +1,7 @@
 //! The upgrade: the access gate, then a protocol session over the socket.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::Extension;
 use axum::Router;
@@ -18,11 +18,11 @@ use nerve_protocol::server::{Outbound, ProtocolServerSession, SessionConfig};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::diagnostics::performance::COLLECTOR;
 use super::conversation::{self, Bounds, Message, Streams};
 use super::hub::Hub;
 use crate::access::gate::GateRequest;
 use crate::access::sockets::{REVOKED_CLOSE_CODE, Tracked};
+use crate::diagnostics::performance::COLLECTOR;
 use crate::http::auth::ApiGate;
 use crate::http::client::ClientInfo;
 use crate::http::host::is_loopback_address;
@@ -124,6 +124,8 @@ async fn run(
         .filter_map(|frame| {
             future::ready(match frame {
                 Ok(Frame::Text(text)) => Some(text.as_str().to_owned()),
+                // The reference reads a binary frame as UTF-8 text.
+                Ok(Frame::Binary(bytes)) => Some(String::from_utf8_lossy(&bytes).into_owned()),
                 _ => None,
             })
         });
@@ -154,6 +156,7 @@ async fn run(
             config.streams = Some(Arc::new(Streams {
                 engine: channels.engine.clone(),
                 bounds: bounds.clone(),
+                watch: messages.clone(),
             }));
             let catch_up = messages.clone();
             config.on_activated = Some(Box::new(move |streams: &[String]| {
@@ -172,6 +175,7 @@ async fn run(
             channels.hub.add(&owner, session.clone(), Some(messages));
             tokio::spawn(conversation::deliver(
                 channels.engine.clone(),
+                channels.hub.clone(),
                 session.clone(),
                 bounds,
                 queue,
