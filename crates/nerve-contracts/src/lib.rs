@@ -28,6 +28,7 @@ mod meta;
 pub mod paths;
 mod routing;
 pub mod shape;
+pub mod speech_stream;
 mod values;
 pub use error::*;
 pub use guard::check_public;

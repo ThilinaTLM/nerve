@@ -1,6 +1,5 @@
-//! `POST /api/speech/synthesize`: the request, and the decoder of its reply
-//! (`contracts/src/domains/speech/speech-stream.ts`), a sequence of frames
-//! `[type: u8][length: u32 little-endian][payload]`.
+//! `POST /api/speech/synthesize`: the request, and the reading of its reply
+//! (`nerve_contracts::speech_stream`).
 
 #[cfg(not(target_family = "wasm"))]
 use std::io::Read as _;
@@ -8,7 +7,7 @@ use std::ops::{ControlFlow, Range};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
-use nerve_contracts::{SpeechStreamError, SpeechStreamHeader};
+use nerve_contracts::speech_stream::{SpeechFrame as Frame, SpeechFrameDecoder as FrameDecoder};
 
 use nerve_contracts::SpeechSynthesizeRequest;
 
@@ -19,100 +18,8 @@ use crate::http::native::{agent, url};
 
 /// Longest text one request accepts, in UTF-16 units (`SPEECH_TEXT_MAX_CHARS`).
 pub const SPEECH_TEXT_MAX_CHARS: usize = 20_000;
-/// Largest payload the decoder accepts (`SPEECH_FRAME_MAX_BYTES`).
-const FRAME_MAX_BYTES: usize = 16 * 1024 * 1024;
-const FRAME_HEADER_BYTES: usize = 5;
 /// Loading the model and speaking the longest text stay well below this.
 const SYNTHESIZE_TIMEOUT: Duration = Duration::from_secs(1800);
-
-/// One frame of the stream. Mark offsets are UTF-16 units of the request text.
-#[derive(Debug, Clone, PartialEq)]
-enum Frame {
-    Header { sample_rate: u32 },
-    Mark { start: usize, end: usize },
-    Pcm(Vec<i16>),
-    Error { code: String, message: String },
-    End,
-}
-
-/// Incremental decoder: feed body bytes as they arrive, take whole frames.
-#[derive(Default)]
-struct FrameDecoder {
-    pending: Vec<u8>,
-}
-
-impl FrameDecoder {
-    fn push(&mut self, bytes: &[u8]) {
-        self.pending.extend_from_slice(bytes);
-    }
-
-    /// The next whole frame, if its bytes are in.
-    fn next(&mut self) -> Result<Option<Frame>> {
-        let Some(head) = self.pending.first_chunk::<FRAME_HEADER_BYTES>() else {
-            return Ok(None);
-        };
-        let kind = head[0];
-        let length = u32::from_le_bytes([head[1], head[2], head[3], head[4]]) as usize;
-        if length > FRAME_MAX_BYTES {
-            bail!("Speech frame too large: {length} bytes.");
-        }
-        let end = FRAME_HEADER_BYTES + length;
-        if self.pending.len() < end {
-            return Ok(None);
-        }
-        let frame = decode(kind, &self.pending[FRAME_HEADER_BYTES..end])?;
-        self.pending.drain(..end);
-        Ok(Some(frame))
-    }
-}
-
-fn decode(kind: u8, payload: &[u8]) -> Result<Frame> {
-    Ok(match kind {
-        1 => {
-            let header: SpeechStreamHeader =
-                serde_json::from_slice(payload).context("reading the speech header")?;
-            Frame::Header {
-                sample_rate: u32::try_from(header.sample_rate)?,
-            }
-        }
-        2 => {
-            if !payload.len().is_multiple_of(2) {
-                bail!("Speech PCM frame has an odd byte length.");
-            }
-            Frame::Pcm(
-                payload
-                    .as_chunks()
-                    .0
-                    .iter()
-                    .map(|b| i16::from_le_bytes(*b))
-                    .collect(),
-            )
-        }
-        3 => {
-            let error: SpeechStreamError =
-                serde_json::from_slice(payload).context("reading the speech error")?;
-            Frame::Error {
-                code: error.code,
-                message: error.message,
-            }
-        }
-        4 => Frame::End,
-        5 => {
-            let Ok(offsets) = <[u8; 8]>::try_from(payload) else {
-                bail!("Speech mark frame must be 8 bytes.");
-            };
-            let at = |i: usize| {
-                u32::from_le_bytes([offsets[i], offsets[i + 1], offsets[i + 2], offsets[i + 3]])
-                    as usize
-            };
-            Frame::Mark {
-                start: at(0),
-                end: at(4),
-            }
-        }
-        _ => bail!("Unknown speech frame type {kind}."),
-    })
-}
 
 /// The byte offset of the UTF-16 offset `units` in `text`. One past the end
 /// or inside a surrogate pair moves to the next character boundary.
@@ -164,7 +71,7 @@ impl<'a> ChunkReader<'a> {
         on_chunk: &mut impl FnMut(SpeechChunk) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>> {
         self.decoder.push(bytes);
-        while let Some(frame) = self.decoder.next()? {
+        while let Some(frame) = self.decoder.next_frame().map_err(anyhow::Error::msg)? {
             match frame {
                 Frame::Header { sample_rate } => self.sample_rate = Some(sample_rate),
                 Frame::Mark { start, end } => {
@@ -172,7 +79,8 @@ impl<'a> ChunkReader<'a> {
                     let lead = self.text.len() - self.text.trim_start().len();
                     let trimmed = &self.text[lead..];
                     self.mark = Some(
-                        lead + utf16_to_byte(trimmed, start)..lead + utf16_to_byte(trimmed, end),
+                        lead + utf16_to_byte(trimmed, start as usize)
+                            ..lead + utf16_to_byte(trimmed, end as usize),
                     );
                 }
                 Frame::Pcm(samples) => {
