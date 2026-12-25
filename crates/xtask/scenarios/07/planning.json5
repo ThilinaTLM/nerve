@@ -1,0 +1,177 @@
+// Plan mode denies changes and allows reading and writing plans.
+{
+  include: ["../12/_setup.json5"],
+  provider: [
+    {
+      when: {
+        lastUser: "write while planning",
+      },
+      respond: {
+        toolCalls: [
+          {
+            id: "call_1",
+            name: "write",
+            args: {
+              path: "blocked.txt",
+              content: "x\n",
+            },
+          },
+        ],
+      },
+    },
+    {
+      when: {
+        toolResultFor: "call_1",
+      },
+      respond: {
+        text: ["Done 1."],
+      },
+    },
+    {
+      when: {
+        lastUser: "read while planning",
+      },
+      respond: {
+        toolCalls: [
+          {
+            id: "call_2",
+            name: "read",
+            args: {
+              path: "notes.txt",
+            },
+          },
+        ],
+      },
+    },
+    {
+      when: {
+        toolResultFor: "call_2",
+      },
+      respond: {
+        text: ["Done 2."],
+      },
+    },
+    {
+      when: {
+        lastUser: "write the plan",
+      },
+      respond: {
+        toolCalls: [
+          {
+            id: "call_3",
+            name: "write",
+            args: {
+              path: "${home}/data/plans/compare.md",
+              content: "plan\n",
+            },
+          },
+        ],
+      },
+    },
+    {
+      when: {
+        toolResultFor: "call_3",
+      },
+      respond: {
+        text: ["Done 3."],
+      },
+    },
+  ],
+  steps: [
+    {
+      rpc: {
+        method: "conversation.create",
+        params: {
+          id: "conv_plan",
+          projectId: "proj_compare",
+          title: "Plan",
+          config: {},
+          overrides: {
+            model: {
+              provider: "fake",
+              modelId: "fake-model",
+            },
+            permissionRuleSetId: "planning",
+          },
+        },
+      },
+    },
+    {
+      subscribe: {
+        stream: "conv/conv_plan",
+      },
+    },
+    {
+      rpc: {
+        method: "input.submit",
+        params: {
+          conversationId: "conv_plan",
+          inputId: "input_1",
+          text: "write while planning",
+          source: "user",
+        },
+      },
+    },
+    {
+      wait: {
+        providerRequests: 2,
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_plan' AND status = 'idle'",
+      },
+    },
+    {
+      rpc: {
+        method: "input.submit",
+        params: {
+          conversationId: "conv_plan",
+          inputId: "input_2",
+          text: "read while planning",
+          source: "user",
+        },
+      },
+    },
+    {
+      wait: {
+        providerRequests: 4,
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_plan' AND status = 'idle'",
+      },
+    },
+    {
+      rpc: {
+        method: "input.submit",
+        params: {
+          conversationId: "conv_plan",
+          inputId: "input_3",
+          text: "write the plan",
+          source: "user",
+        },
+      },
+    },
+    {
+      wait: {
+        providerRequests: 6,
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_plan' AND status = 'idle'",
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.getHistory",
+        params: {
+          conversationId: "conv_plan",
+          limit: 500,
+        },
+      },
+    },
+  ],
+}

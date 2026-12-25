@@ -1,0 +1,320 @@
+// Write and edit in the project and outside it.
+{
+  include: ["../12/_setup.json5"],
+  provider: [
+    {
+      when: {
+        lastUser: "write inside",
+      },
+      respond: {
+        toolCalls: [
+          {
+            id: "call_1",
+            name: "write",
+            args: {
+              path: "hello.txt",
+              content: "hello\n",
+            },
+          },
+        ],
+      },
+    },
+    {
+      when: {
+        toolResultFor: "call_1",
+      },
+      respond: {
+        text: ["Done 1."],
+      },
+    },
+    {
+      when: {
+        lastUser: "edit inside",
+      },
+      respond: {
+        toolCalls: [
+          {
+            id: "call_2",
+            name: "edit",
+            args: {
+              path: "hello.txt",
+              edits: [
+                {
+                  oldText: "hello",
+                  newText: "goodbye",
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      when: {
+        toolResultFor: "call_2",
+      },
+      respond: {
+        text: ["Done 2."],
+      },
+    },
+    {
+      when: {
+        lastUser: "write outside",
+      },
+      respond: {
+        toolCalls: [
+          {
+            id: "call_3",
+            name: "write",
+            args: {
+              path: "${userHome}/outside/out.txt",
+              content: "out\n",
+            },
+          },
+        ],
+      },
+    },
+    {
+      when: {
+        toolResultFor: "call_3",
+      },
+      respond: {
+        text: ["Done 3."],
+      },
+    },
+    {
+      when: {
+        lastUser: "edit outside",
+      },
+      respond: {
+        toolCalls: [
+          {
+            id: "call_4",
+            name: "edit",
+            args: {
+              path: "${userHome}/outside/out.txt",
+              edits: [
+                {
+                  oldText: "out",
+                  newText: "changed",
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      when: {
+        toolResultFor: "call_4",
+      },
+      respond: {
+        text: ["Done 4."],
+      },
+    },
+  ],
+  steps: [
+    {
+      subscribe: {
+        stream: "conv/conv_compare",
+      },
+    },
+    {
+      rpc: {
+        method: "input.submit",
+        params: {
+          conversationId: "conv_compare",
+          inputId: "input_1",
+          text: "write inside",
+          source: "user",
+        },
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM tool_call WHERE state = 'awaiting_approval'",
+      },
+      bind: {
+        call1: "$",
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'waiting'",
+      },
+    },
+    {
+      rpc: {
+        method: "interaction.resolve",
+        params: {
+          toolCallId: "${call1.id}",
+          resolutionRequestId: "resolve_1",
+          resolution: {
+            kind: "approval",
+            decision: "approve",
+          },
+        },
+      },
+    },
+    {
+      wait: {
+        providerRequests: 2,
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'",
+      },
+    },
+    {
+      rpc: {
+        method: "input.submit",
+        params: {
+          conversationId: "conv_compare",
+          inputId: "input_2",
+          text: "edit inside",
+          source: "user",
+        },
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM tool_call WHERE state = 'awaiting_approval'",
+      },
+      bind: {
+        call2: "$",
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'waiting'",
+      },
+    },
+    {
+      rpc: {
+        method: "interaction.resolve",
+        params: {
+          toolCallId: "${call2.id}",
+          resolutionRequestId: "resolve_2",
+          resolution: {
+            kind: "approval",
+            decision: "approve",
+          },
+        },
+      },
+    },
+    {
+      wait: {
+        providerRequests: 4,
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'",
+      },
+    },
+    {
+      rpc: {
+        method: "input.submit",
+        params: {
+          conversationId: "conv_compare",
+          inputId: "input_3",
+          text: "write outside",
+          source: "user",
+        },
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM tool_call WHERE state = 'awaiting_approval'",
+      },
+      bind: {
+        call3: "$",
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'waiting'",
+      },
+    },
+    {
+      rpc: {
+        method: "interaction.resolve",
+        params: {
+          toolCallId: "${call3.id}",
+          resolutionRequestId: "resolve_3",
+          resolution: {
+            kind: "approval",
+            decision: "approve",
+          },
+        },
+      },
+    },
+    {
+      wait: {
+        providerRequests: 6,
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'",
+      },
+    },
+    {
+      rpc: {
+        method: "input.submit",
+        params: {
+          conversationId: "conv_compare",
+          inputId: "input_4",
+          text: "edit outside",
+          source: "user",
+        },
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM tool_call WHERE state = 'awaiting_approval'",
+      },
+      bind: {
+        call4: "$",
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'waiting'",
+      },
+    },
+    {
+      rpc: {
+        method: "interaction.resolve",
+        params: {
+          toolCallId: "${call4.id}",
+          resolutionRequestId: "resolve_4",
+          resolution: {
+            kind: "approval",
+            decision: "deny",
+          },
+        },
+      },
+    },
+    {
+      wait: {
+        providerRequests: 8,
+      },
+    },
+    {
+      wait: {
+        db: "SELECT * FROM conversation WHERE id = 'conv_compare' AND status = 'idle'",
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.getHistory",
+        params: {
+          conversationId: "conv_compare",
+          limit: 500,
+        },
+      },
+    },
+  ],
+}
