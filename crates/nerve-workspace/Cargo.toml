@@ -10,6 +10,7 @@ description = "Services behind the workbench panels"
 async-trait = { workspace = true }
 base64 = { workspace = true }
 futures = { workspace = true }
+indexmap = { workspace = true }
 nerve-compat = { workspace = true, features = ["bounded-regex"] }
 nerve-config = { path = "../nerve-config" }
 nerve-contracts = { workspace = true }

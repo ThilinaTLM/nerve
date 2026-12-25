@@ -4,6 +4,7 @@
 //! Locks a database job may take: none.
 
 pub mod activity;
+pub mod completions;
 pub mod desktop;
 pub mod error;
 pub mod git;
