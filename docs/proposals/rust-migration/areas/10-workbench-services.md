@@ -466,8 +466,8 @@ No open questions for the user. Orphan processes after a crash stay as today and
 ### To verify
 
 - Nothing in `nerve-server/src/workbench/` has run: operations against the reference, the three routes (status codes and envelopes), and launches started by a script.
-- File search and `@` completions share `Workbench::path_indexes`; a file change rebuilds the project's index instead of applying the changed paths.
+- File search and `@` completions share `Workbench::path_indexes`; the workspace monitor applies the changed paths to it.
 - The shutdown order: completions close before the git services, the reference closes them after git operations and before the monitor.
 - The shell of a script's `launches` comes from the run's resolved settings; the start of a run reads the database and the shell synchronously.
-- Unported reference tests: process host (`shell-process`, `port-inspector`, `process.adapter`), prompt suggestion builtins, enablement and migrations; completions and the launch agent port have a representative subset.
-- Prompt suggestions are not registered as a resource of the configuration review (the reference's `promptSuggestionProvider`).
+- The tests ported from the reference have only been type-checked, never run.
+- Reference tests with no Rust counterpart: launch definition association compensation and file-store cases owned by `nerve-config` (locks, folder move, quarantine), the speech route's cancellation and pre-stream errors, and the launch port's port conflict, bounded port wait and log paging.
