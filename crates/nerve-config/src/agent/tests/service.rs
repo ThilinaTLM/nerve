@@ -732,3 +732,44 @@ async fn a_waiting_user_file_never_replaces_the_trusted_version() {
     let (kept, _) = f.service.user_layer(layer('b'));
     assert_eq!(kept.unwrap().digest, layer('b').digest);
 }
+
+#[tokio::test]
+async fn project_capabilities_take_part_in_resolution_and_health_reload() {
+    let (f, target) = lead().await;
+    let path = f.project.join(".nerve/config/capabilities.json");
+    let project = Target::Project("p".into());
+    let document = json!({"schemaVersion": 4, "overrides": {
+        "tools": {"web_search": {"enabled": false}}
+    }});
+    put(&path, &document);
+    let digest = crate::trust::bytes_digest(&std::fs::read(&path).unwrap());
+    let decision = crate::schema::decode(&json!({
+        "kind": "capabilities", "projectId": "p", "resourceKey": path.to_string_lossy(),
+        "name": null, "status": "trusted", "contentDigest": digest,
+    }))
+    .unwrap();
+    f.service
+        .files()
+        .trust
+        .decide(decision, None)
+        .await
+        .unwrap();
+    let enabled = async || {
+        let view = f.service.effective("lead").await.unwrap();
+        view.settings().unwrap()["tools"]["web_search"]["enabled"].clone()
+    };
+    assert_eq!(enabled().await, json!(false));
+    let inherited = f.service.inherited_settings(&target).await.unwrap();
+    assert_eq!(inherited["tools"]["web_search"]["enabled"], false);
+    let (revision, digest) = layer(&f, &target).await;
+    let changes = json!({"tools": {"web_search": {"enabled": true}}});
+    let change = mutation(revision, &digest, changes, &[]);
+    f.service.save(&target, &change).await.unwrap();
+    assert_eq!(enabled().await, json!(true));
+    // A newer file is left alone and contributes nothing; the conversation keeps its choice.
+    put(&path, &json!({"schemaVersion": 5, "overrides": {}}));
+    f.service.reload(&project, false, None).await.unwrap();
+    assert_eq!(enabled().await, json!(true));
+    let inherited = f.service.inherited_settings(&target).await.unwrap();
+    assert_ne!(inherited["tools"]["web_search"]["enabled"], false);
+}

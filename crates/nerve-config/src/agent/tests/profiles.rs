@@ -238,3 +238,30 @@ fn every_built_in_profile_is_valid_and_keyed_by_its_name() {
         assert_eq!(definition["name"], name);
     }
 }
+
+#[tokio::test]
+async fn legacy_catalog_and_markdown_names_are_never_profiles() {
+    let f = fixture().await;
+    let catalog = catalog(&f);
+    let root = f.project.join(".nerve");
+    crate::agent::testing::put(
+        &root.join("config/subagents.json"),
+        &json!({"schemaVersion": 1, "profiles": {
+            "catalog-only": {"description": "Old profile", "instructions": "Do work"}
+        }}),
+    );
+    crate::agent::testing::put(
+        &root.join("subagents/markdown-only.md"),
+        &json!("Old Markdown is not decoded"),
+    );
+    let listed = catalog.list(Some("p"), true).await.unwrap();
+    let editing = catalog
+        .list_for_editing(&Target::Project("p".into()), true)
+        .await
+        .unwrap();
+    let text = format!("{:?}{editing}", listed.profiles.keys().collect::<Vec<_>>());
+    for name in ["catalog-only", "markdown-only"] {
+        assert!(!text.contains(name), "{text}");
+        assert!(!root.join(format!("agent-profiles/{name}.json")).exists());
+    }
+}
