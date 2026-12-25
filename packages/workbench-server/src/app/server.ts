@@ -74,8 +74,10 @@ export async function legacyTokenRedirect(
   });
   if (!result.ok) return undefined;
   url.searchParams.delete("token");
+  // A path starting `//` would name another host in a Location header.
+  const path = url.pathname.replace(/^\/{2,}/, "/");
   const headers = new Headers({
-    location: `${url.pathname}${url.search}` || "/",
+    location: `${path}${url.search}` || "/",
     "referrer-policy": "no-referrer",
   });
   if (result.cookie) headers.append("set-cookie", result.cookie);
