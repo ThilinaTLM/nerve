@@ -7,7 +7,7 @@ pub mod frame;
 pub mod protocol;
 mod supervisor;
 
-pub use environment::spawn_environment;
+pub use environment::{dev_bench_enabled, spawn_environment};
 pub use supervisor::{
     Call, CallError, EventStream, HostFuture, LoginEvent, Sidecar, SidecarConfig, SidecarHost,
     Timeouts,

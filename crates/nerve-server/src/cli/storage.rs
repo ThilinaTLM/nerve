@@ -8,18 +8,22 @@ use nerve_storage::tools::{Corruption, RehearseOptions, copy_home, rehearse};
 
 use crate::config::argument;
 
-use super::history;
+use super::{history, secrets};
 
 const USAGE: &str = "Usage: nerve-server storage <command>
   copy --from <home> --to <home> [--keep-oauth-sign-ins]
   rehearse --from <home> --slot N [--corrupt PRESET] [--data <dir>] [--keep] [--force-reset]
-  validate-history --home <stopped home>";
+  validate-history --home <stopped home>
+  copy-secrets --from <home> --to <home> [--access-tokens]
+  oauth-status --home <home>";
 
 pub async fn run(args: &[String]) -> anyhow::Result<()> {
     match args.first().map(String::as_str) {
         Some("copy") => {}
         Some("rehearse") => return run_rehearsal(&args[1..]).await,
         Some("validate-history") => return history::run(&args[1..]).await,
+        Some("copy-secrets") => return secrets::copy(&args[1..]).await,
+        Some("oauth-status") => return secrets::status(&args[1..]).await,
         _ => bail!("{USAGE}"),
     }
     let from = argument(args, "--from").context(USAGE)?;

@@ -3,6 +3,7 @@
 pub mod history;
 pub mod migrate;
 pub mod pair;
+pub mod secrets;
 pub mod storage;
 
 /// The hidden subcommand of one Git metadata read, which the server runs.

@@ -55,3 +55,11 @@ pub fn spawn_environment(read: impl Fn(&str) -> Option<String>) -> Vec<(String, 
     out.push(("no_proxy".to_owned(), merged));
     out
 }
+
+/// The scripted bench model is a development tool: it needs the opt-in and the slot marker of
+/// the dev launcher. Port of `dev-scripted-provider.ts`.
+pub fn dev_bench_enabled(read: impl Fn(&str) -> Option<String>) -> bool {
+    read("NERVE_DEV_SCRIPTED_PROVIDER").as_deref() == Some("1")
+        && read("NERVE_DESKTOP_DEV_SLOT")
+            .is_some_and(|slot| !slot.is_empty() && slot.bytes().all(|byte| byte.is_ascii_digit()))
+}

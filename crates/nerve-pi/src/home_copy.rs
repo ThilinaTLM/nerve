@@ -273,6 +273,28 @@ fn source_accounts(home: &Path) -> Result<Vec<Account>, HomeCopyError> {
     read().map_err(failed)
 }
 
+/// The OAuth sign-ins of a home with their expiry, by provider. Never a token.
+pub async fn oauth_sessions(home: &Path) -> Result<Vec<Session>, HomeCopyError> {
+    let secrets = SecretStore::new(home);
+    let mut sessions = Vec::new();
+    for name in secrets.list().await.map_err(failed)? {
+        let provider = name
+            .strip_prefix("provider:")
+            .and_then(|rest| rest.strip_suffix(":oauth"))
+            .filter(|provider| !provider.is_empty());
+        let Some(provider) = provider else { continue };
+        let value = secrets.get(&name).await.map_err(failed)?;
+        if let Some((_, expires)) = value.as_deref().and_then(without_refresh_token) {
+            sessions.push(Session {
+                provider: provider.to_owned(),
+                expires,
+            });
+        }
+    }
+    sessions.sort_by(|a, b| order::locale_compare(&a.provider, &b.provider));
+    Ok(sessions)
+}
+
 /// Copies provider API keys and accounts (typed-in secrets only) from `source` into
 /// `target`, merged over what the target has. With `access_tokens`, OAuth sign-ins are
 /// copied too, with the access token and a placeholder for the refresh token. The source is
