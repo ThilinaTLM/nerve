@@ -6,6 +6,7 @@
 pub mod access;
 pub mod adapters;
 pub mod assets;
+pub mod cli;
 pub mod config;
 pub mod daemon;
 pub mod diagnostics;

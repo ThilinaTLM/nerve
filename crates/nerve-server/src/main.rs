@@ -6,7 +6,7 @@ use nerve_server::daemon::{self, Ended, Options};
 use nerve_server::diagnostics::crash::{self, Crash};
 use nerve_server::diagnostics::layer::{ApplicationLogLayer, LogSink};
 use nerve_server::diagnostics::report;
-use nerve_server::{assets, config, env};
+use nerve_server::{assets, cli, config, env};
 use nerve_storage::StorageError;
 use nerve_storage::paths::resolve_home;
 use tracing_subscriber::Layer;
@@ -21,6 +21,12 @@ fn main() -> ExitCode {
     if args.iter().any(|arg| arg == "--version") {
         println!("nerve-server {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args
+        .first()
+        .is_some_and(|arg| arg == "pair" || arg == "storage")
+    {
+        return subcommand(&args);
     }
     let stop_on_stdin_close =
         std::env::var_os(SHUTDOWN_ON_STDIN_CLOSE).is_some_and(|value| value == "1");
@@ -62,6 +68,19 @@ fn main() -> ExitCode {
                         .error(format!("{error:#}"));
                 crash::write(&home, crash);
             }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn subcommand(args: &[String]) -> ExitCode {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    match runtime {
+        Ok(runtime) => ExitCode::from(runtime.block_on(cli::dispatch(args)).unwrap_or(1)),
+        Err(error) => {
+            eprintln!("{error}");
             ExitCode::FAILURE
         }
     }
