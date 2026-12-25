@@ -50,6 +50,17 @@ fn boolean(env: &impl Fn(&str) -> Option<String>, name: &str) -> anyhow::Result<
     }
 }
 
+/// A safety switch, so it takes `off` and `on` besides the usual values, and
+/// anything else stops the start instead of leaving the refresh on.
+fn oauth_refresh(env: &impl Fn(&str) -> Option<String>) -> anyhow::Result<bool> {
+    const NAME: &str = "NERVE_OAUTH_REFRESH";
+    match env(NAME).map(|raw| raw.trim().to_lowercase()).as_deref() {
+        Some("off") => Ok(false),
+        Some("on") => Ok(true),
+        _ => Ok(boolean(env, NAME)?.unwrap_or(true)),
+    }
+}
+
 fn port(raw: &str, source: &str) -> anyhow::Result<u16> {
     raw.trim()
         .parse()
@@ -108,7 +119,7 @@ pub fn resolve(args: &[String], env: impl Fn(&str) -> Option<String>) -> anyhow:
         port,
         allow_remote,
         allowed_hosts: env("NERVE_ALLOWED_HOSTS").unwrap_or_default(),
-        oauth_refresh: boolean(&env, "NERVE_OAUTH_REFRESH")?.unwrap_or(true),
+        oauth_refresh: oauth_refresh(&env)?,
         logging: boolean(&env, "NERVE_LOGGING_ENABLED")?.unwrap_or(false),
         mobile_https: mobile_https.then_some(https_port),
     })

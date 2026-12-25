@@ -25,6 +25,8 @@ All work happens in the primary checkout `/home/tlm/Projects/nerve` on the branc
 
 **Dev slots.** Agents use slot 60 plus their area number (area 05 uses slot 65, area 12 slot 72; extra slots are 80 and above). Slot 1 is forbidden. Slot 3 is the source of test credentials and is only copied, never run or changed. The only model for real tests is `hy4-flash` from the provider `opencode-go`. Never use an OAuth sign-in from a copy.
 
+**Test instances.** Agents' shells inherit the live server's `NERVE_*` variables (ports, home, HTTPS). Unset all of them before starting a test daemon or client (`for v in $(env | grep -o "^NERVE_[A-Z_]*"); do unset $v; done`), then set only what the instance needs, including `NERVE_OAUTH_REFRESH=off`.
+
 **Machine.** 20 cores and 38 GB of memory. At most eight agents compile at once.
 
 ### TypeScript fixes made first

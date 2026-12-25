@@ -35,3 +35,14 @@ fn a_remote_host_needs_permission_and_bad_values_stop_the_start() {
     );
     assert!(run(&[], &[("NERVE_PORT", "70000")]).is_err());
 }
+
+#[test]
+fn every_documented_value_switches_the_oauth_refresh_off() {
+    let refresh = |value| run(&[], &[("NERVE_OAUTH_REFRESH", value)]).map(|c| c.oauth_refresh);
+    for value in ["off", "OFF", "0", "false"] {
+        assert_eq!(refresh(value), Ok(false), "{value}");
+    }
+    assert_eq!(refresh("on"), Ok(true));
+    assert_eq!(run(&[], &[]).map(|c| c.oauth_refresh), Ok(true));
+    assert!(refresh("no").is_err());
+}
