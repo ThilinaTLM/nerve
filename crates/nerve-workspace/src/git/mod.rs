@@ -1,16 +1,24 @@
 //! The git services behind the workbench.
 
+pub mod activity;
 mod coalescer;
 mod error;
 pub mod metadata_cache;
+pub mod operations;
 mod paths;
 mod project_cache;
 pub mod read;
 mod read_errors;
+pub mod read_notices;
 pub mod refs;
+pub mod reporting;
 mod service;
 mod status;
 mod worktree_id;
+
+#[cfg(test)]
+#[path = "tests/fakes.rs"]
+mod tests_support;
 
 pub use error::Error;
 pub use paths::relative_inside;
