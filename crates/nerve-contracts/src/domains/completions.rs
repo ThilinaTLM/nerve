@@ -93,12 +93,14 @@ pub struct CompletionItem {
         serialize_with = "crate::num::opt"
     )]
     pub sort_score: ::std::option::Option<f64>,
+    #[contract(each(int, range(min = 0)))]
     #[serde(
         rename = "matchRanges",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub match_ranges: ::std::option::Option<::std::vec::Vec<(u64, u64)>>,
+    #[contract(each(int, range(min = 0)))]
     #[serde(
         rename = "detailMatchRanges",
         default,

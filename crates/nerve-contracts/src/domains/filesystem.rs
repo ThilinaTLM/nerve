@@ -419,7 +419,7 @@ pub struct FilesystemProjectPathMatch {
     pub kind: FilesystemProjectPathMatchKind,
     #[serde(serialize_with = "crate::num::f64")]
     pub score: f64,
-    #[contract(each(range(min = 0)))]
+    #[contract(each(int, range(min = 0)))]
     pub positions: ::std::vec::Vec<u64>,
 }
 
@@ -476,6 +476,7 @@ pub struct FilesystemProjectContentMatch {
     #[contract(int, range(gt = 0))]
     pub line: u64,
     pub text: ::std::string::String,
+    #[contract(each(int))]
     pub ranges: ::std::vec::Vec<(i64, i64)>,
 }
 

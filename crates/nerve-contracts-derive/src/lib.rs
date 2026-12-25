@@ -138,6 +138,7 @@ fn constraint(meta: &ParseNestedMeta, out: &mut Constraints) -> syn::Result<()> 
         "int" => out.rules.push(rule(quote!(Int))),
         "datetime" => out.rules.push(rule(quote!(Datetime))),
         "url" => out.rules.push(rule(quote!(Url))),
+        "url_or_empty" => out.rules.push(rule(quote!(UrlOrEmpty))),
         "check" | "preprocess" => {
             let path: LitStr = meta.value()?.parse()?;
             let path: syn::Path = syn::parse_str(&format!("crate::checks::{}", path.value()))?;

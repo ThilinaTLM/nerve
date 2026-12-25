@@ -2561,10 +2561,10 @@ pub struct ConfigurationBlockedInteraction {
 #[contract(strict)]
 pub struct ToolAdmissionEvidence {
     pub binding: ToolApprovalBinding,
-    #[contract(each(range(min = 0, max = 9007199254740991)))]
+    #[contract(each(int, range(min = 0, max = 9007199254740991)))]
     #[serde(rename = "requestGenerations")]
     pub request_generations: crate::Record<u64>,
-    #[contract(each(range(min = 0, max = 9007199254740991)))]
+    #[contract(each(int, range(min = 0, max = 9007199254740991)))]
     #[serde(rename = "policyGenerations")]
     pub policy_generations: crate::Record<u64>,
 }

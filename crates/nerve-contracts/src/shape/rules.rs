@@ -56,6 +56,9 @@ pub(super) fn apply(rules: &[Rule], value: &mut Value, issues: &mut Vec<Issue>) 
                 }
             }
             Rule::Url => url(value, issues),
+            // `z.union([publicUrlSchema, z.literal("")])`.
+            Rule::UrlOrEmpty if value.as_str() == Some("") => {}
+            Rule::UrlOrEmpty => url(value, issues),
             Rule::Check(check) => check(value, &mut Refine(issues)),
             // Applied by the walk, per item.
             Rule::Each(_) | Rule::Keys(_) | Rule::Coerce | Rule::Preprocess(_) => {}

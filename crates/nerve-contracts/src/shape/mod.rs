@@ -41,6 +41,8 @@ pub enum Rule {
     StartsWith(&'static str),
     Datetime,
     Url,
+    /// A URL or the empty string.
+    UrlOrEmpty,
     /// `z.coerce`: read as `Number(..)` or `Boolean(..)` does.
     Coerce,
     /// A regex with its own message.

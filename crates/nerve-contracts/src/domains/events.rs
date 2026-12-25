@@ -207,11 +207,11 @@ pub struct GithubPrChangedNotice {
     pub repo: ::std::string::String,
     #[contract(int, range(min = 0))]
     pub revision: u64,
-    #[contract(items(max = 200), each(range(gt = 0)))]
+    #[contract(items(max = 200), each(int, range(gt = 0)))]
     pub changed: ::std::vec::Vec<u64>,
-    #[contract(items(max = 200), each(range(gt = 0)))]
+    #[contract(items(max = 200), each(int, range(gt = 0)))]
     pub removed: ::std::vec::Vec<u64>,
-    #[contract(items(max = 200), each(range(gt = 0)))]
+    #[contract(items(max = 200), each(int, range(gt = 0)))]
     #[serde(rename = "checksChanged")]
     pub checks_changed: ::std::vec::Vec<u64>,
     pub status: GithubPrSyncStatus,

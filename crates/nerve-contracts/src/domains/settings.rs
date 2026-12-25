@@ -965,6 +965,7 @@ pub struct ApplicationSettingsPatchNetwork {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub https_port: ::std::option::Option<u64>,
+    #[contract(url_or_empty)]
     #[serde(
         rename = "publicUrl",
         default,

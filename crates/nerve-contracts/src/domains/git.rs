@@ -723,7 +723,7 @@ pub struct GithubPrWatchSyncParams {
     #[contract(len(min = 1, max = 255))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub branch: ::std::option::Option<::std::string::String>,
-    #[contract(items(max = 50), each(range(gt = 0)))]
+    #[contract(items(max = 50), each(int, range(gt = 0)))]
     #[serde(default)]
     pub prs: ::std::vec::Vec<u64>,
     #[contract(int, range(gt = 0))]

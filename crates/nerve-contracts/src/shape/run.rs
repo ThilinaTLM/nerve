@@ -275,7 +275,7 @@ fn walk(shape: &Shape, value: Option<&Value>, rules: &[Rule]) -> Parsed {
                     let mut read = Vec::with_capacity(2);
                     for (index, (item, entry)) in [first, second].into_iter().zip(items).enumerate()
                     {
-                        let parsed = walk(item(), Some(entry), &[]);
+                        let parsed = walk(item(), Some(entry), rules);
                         prefix(parsed.issues, &json!(index), &mut issues);
                         read.push(parsed.value);
                     }
@@ -360,6 +360,7 @@ fn walk(shape: &Shape, value: Option<&Value>, rules: &[Rule]) -> Parsed {
                         };
                         out =
                             Value::Object(read_object(object, map, Some((tag, name)), &mut issues));
+                        rules::apply(object.rules, &mut out, &mut issues);
                     }
                     None => {
                         let options: Vec<Value> =
@@ -381,9 +382,15 @@ fn walk(shape: &Shape, value: Option<&Value>, rules: &[Rule]) -> Parsed {
                             issues[0].path.push(json!(tag));
                             issues[0].continues = false;
                         }
-                        let read = read_object(object, map, Some((tag, name)), &mut issues);
+                        let mut read = Value::Object(read_object(
+                            object,
+                            map,
+                            Some((tag, name)),
+                            &mut issues,
+                        ));
+                        rules::apply(object.rules, &mut read, &mut issues);
                         Parsed {
-                            value: Value::Object(read),
+                            value: read,
                             issues,
                         }
                     }
@@ -468,7 +475,13 @@ fn tags(shape: &Shape, tag: &str) -> Vec<Value> {
 }
 
 fn accepts_tag(shape: &Shape, tag: &str, found: Option<&Value>) -> bool {
-    found.is_some_and(|found| tags(shape, tag).contains(found))
+    // `1.0` is the tag `1`: JavaScript has one number type.
+    found.is_some_and(|found| {
+        tags(shape, tag).iter().any(|option| match option.as_f64() {
+            Some(number) => found.as_f64() == Some(number),
+            None => option == found,
+        })
+    })
 }
 
 fn not_an_object(value: Option<&Value>) -> Issue {
