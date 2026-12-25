@@ -1484,6 +1484,16 @@ impl AgentService {
     }
 
     /// Diagnostics of everything loaded so far.
+    /// The path of a conversation's own `agent.json`, for diagnostics.
+    pub fn conversation_document(&self, conversation_id: &str) -> Result<String> {
+        let directory = self
+            .inner
+            .files
+            .paths
+            .conversation_config_dir(conversation_id)?;
+        Ok(directory.join("agent.json").to_string_lossy().into_owned())
+    }
+
     pub(super) fn document_path(&self, target: &Target) -> Result<String> {
         use crate::store::Documents;
         let path = self.inner.agents.documents().path(target)?;
