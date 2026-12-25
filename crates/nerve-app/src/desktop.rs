@@ -176,6 +176,9 @@ pub fn run_startup_failure(options: Options, message: String) {
 /// What both windows share before they open.
 fn setup(cx: &mut App) {
     prepare(cx);
+    // Windows shows no notification for an app without an identity; a no-op
+    // elsewhere.
+    cx.set_app_identity(desktop_identity::APP_ID, "Nerve");
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
             cx.quit();

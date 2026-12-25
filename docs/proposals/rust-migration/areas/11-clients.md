@@ -326,6 +326,21 @@ Decided while writing the code:
 - Phone status is a screen (from the Inbox and Projects headers, or the banner), not a bottom sheet; it shows the daemon and each provider's usage, without the maintenance operation.
 - The phone's settings pages are the desktop's, opened as screens without the settings nav; Remote access shows the devices only, and another page says "Available on desktop".
 - "Ask agent to commit" was already there: the commit bar of the phone's Changes writes the request into a new conversation.
+- macOS notifications (P6): the client sends them through GPUI; the unsigned `Nerve.app` around it is area 12's launcher. Outside a bundle Settings says why none appear. Whether macOS accepts the unsigned bundle is not known.
+- Count: the Dock badge on macOS, the launcher entry on Linux; none on Windows.
+
+## Manual checklist
+
+Run before a stable release (P7). Record each result here.
+
+| Where | Check |
+| ----- | ----- |
+| macOS | Install, start and stop the daemon; login-shell `PATH`; `open` with a folder; Dock reopen; shortcuts, also with a non-US layout; a notification from the bundle and its click; the Dock badge; dictation; video; drop a folder and files; quit |
+| Windows | The same, without the bundle and badge: a notification and its click (app identity); a second launch opens in the first window |
+| Linux, Wayland and X11 | A notification and its click; the launcher count; a second launch; drop a folder |
+| Suspend and resume | Desktop and phone reconnect, live state is current, no duplicate notifications |
+| Firefox, Safari, Chrome | Pair, typing with IME, clipboard, media, PDF, read aloud, dictation, notifications, reload keeps drafts |
+| Android and iPhone | Install to the home screen, pair, push on, test and tap, touch (long press, menus, back), keyboard, background tab reports inactive, sign out |
 
 ## To verify
 
@@ -345,3 +360,4 @@ Written without a wasm build, test run or browser:
 - 11.2 (wasm, never compiled): from a Rust server, open a `#pair=` link on a fresh browser and on a phone that held the Svelte app's cookie (its device disappears from Devices); `?open=` opens the conversation and leaves the address; 'Add server' is hidden.
 - 11.3 (wasm, never compiled): `node --test crates/nerve-web/tests/sw.test.mjs`; `cargo test -p nerve-app push_status`; on Android and an installed iOS app turn push on, send the test, tap it with the app open and closed; an old installed PWA gets the new worker and keeps its subscription; desktop Chrome and Firefox notifications and clicks; two servers on `nerve-web-serve`.
 - 11.16: at phone width each of the four pages is reachable and Back returns to Settings; 'Private access' says what the desktop says; in a browser 'Sign out' removes the device from Devices and asks to pair; the usage banner over 90% and the disconnect banner open Status. `cargo test -p nerve-app status_bar` (phone banner).
+- 11.13 (never compiled for macOS or Windows): CI builds the client on all three systems (12.7).

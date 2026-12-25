@@ -4,8 +4,9 @@
 //! the app icon.
 //!
 //! Linux talks D-Bus (GPUI's call can neither replace nor withdraw a
-//! notification, and it has no count); elsewhere GPUI's API is used and there
-//! is no count yet.
+//! notification, and it has no count); a browser has its own API
+//! (`browser/notifications.rs`); elsewhere GPUI's is used, with the count on
+//! the Dock icon on macOS and none on Windows.
 
 use futures::channel::mpsc;
 
@@ -374,6 +375,26 @@ mod portable {
 
     pub struct Notifier;
 
+    /// The count on the Dock icon.
+    #[cfg(target_os = "macos")]
+    fn set_badge(count: u32) {
+        use objc2_app_kit::NSApplication;
+        use objc2_foundation::{MainThreadMarker, NSString};
+
+        let Some(thread) = MainThreadMarker::new() else {
+            return;
+        };
+        let label = (count > 0).then(|| NSString::from_str(&count.to_string()));
+        NSApplication::sharedApplication(thread)
+            .dockTile()
+            .setBadgeLabel(label.as_deref());
+    }
+
+    /// Windows has no cheap way: its taskbar overlay needs the window handle
+    /// and an icon per count.
+    #[cfg(not(target_os = "macos"))]
+    fn set_badge(_: u32) {}
+
     impl Notifier {
         pub fn new(responses: mpsc::UnboundedSender<Response>, cx: &mut App) -> Self {
             cx.on_system_notification_response(move |response, _| {
@@ -395,10 +416,13 @@ mod portable {
             cx.dismiss_system_notification(tag).detach();
         }
 
-        /// No count on these platforms yet.
-        pub fn count(&mut self, _: u32, _: &mut App) {}
+        pub fn count(&mut self, count: u32, _: &mut App) {
+            set_badge(count);
+        }
 
-        pub fn close(&mut self) {}
+        pub fn close(&mut self) {
+            set_badge(0);
+        }
     }
 }
 

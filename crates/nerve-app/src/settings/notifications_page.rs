@@ -119,6 +119,15 @@ impl NotificationsPage {
     }
 }
 
+/// Why this build shows no system notification, if it cannot: macOS takes
+/// them from an app bundle only.
+fn cannot_notify() -> Option<&'static str> {
+    let bare = cfg!(target_os = "macos")
+        && std::env::current_exe()
+            .is_ok_and(|exe| !exe.to_string_lossy().contains(".app/Contents/MacOS/"));
+    bare.then_some("macOS shows notifications only when Nerve runs from its app bundle.")
+}
+
 #[cfg(not(target_family = "wasm"))]
 fn send_test(delivery: &Entity<Delivery>, cx: &mut App) {
     delivery.update(cx, |delivery, cx| delivery.send_test(cx));
@@ -166,8 +175,16 @@ impl SettingsPage for NotificationsPage {
                 .disabled(muted_until.is_some())
                 .on_click(move |_, _, cx| send_test(&delivery, cx)),
         );
-        let general = SettingsSection::new("notifications-general", "General")
-            .divided()
+        let general = SettingsSection::new("notifications-general", "General").divided();
+        let general = match cannot_notify() {
+            Some(why) => general.row(Callout::new(
+                "notifications-unavailable",
+                Tone::Warning,
+                why,
+            )),
+            None => general,
+        };
+        let general = general
             .row(self.switch(
                 "systemEnabled",
                 "System notifications",
