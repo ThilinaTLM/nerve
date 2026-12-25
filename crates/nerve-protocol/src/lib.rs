@@ -1,13 +1,14 @@
 //! Protocol v1, transport neutral.
 //!
 //! The default features hold what clients and server share: the codec, the
-//! message envelope and ids. The `server` feature adds the session, the
+//! message envelope, ids and the client state machine. The `server` feature adds the session, the
 //! request dispatcher and the ports services use: [`ports::NoticeSink`],
 //! [`ports::OperationRegistry`] and [`ports::StreamSource`].
 
 // `ErrorData` is the wire type of a refusal; boxing it would only move the cost.
 #![allow(clippy::result_large_err)]
 
+pub mod client;
 pub mod codec;
 pub mod envelope;
 pub mod ids;

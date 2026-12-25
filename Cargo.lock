@@ -6849,6 +6849,7 @@ dependencies = [
  "js-sys",
  "log",
  "nerve-contracts",
+ "nerve-protocol",
  "rsa 0.9.10",
  "serde",
  "serde_json",
