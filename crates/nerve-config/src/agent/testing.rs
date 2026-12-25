@@ -68,8 +68,15 @@ impl ResourceSource for Fake {
             },
             thinking_levels: vec![ThinkingLevel::Off, ThinkingLevel::High],
         };
+        let second = ModelChoice {
+            selection: ModelSelection {
+                provider: "x".into(),
+                model_id: "low".into(),
+            },
+            thinking_levels: vec![ThinkingLevel::Off, ThinkingLevel::Low],
+        };
         let values = ResourceValues {
-            models: Arc::new(vec![choice]),
+            models: Arc::new(vec![choice, second]),
             ..ResourceValues::default()
         };
         (values, Fence::new())
@@ -83,7 +90,44 @@ pub(crate) struct Fixture {
     pub service: AgentService,
 }
 
+pub(crate) fn put(path: &std::path::Path, value: &Value) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let text = match value.as_str() {
+        Some(raw) => raw.to_owned(),
+        None => serde_json::to_string_pretty(value).unwrap(),
+    };
+    std::fs::write(path, text).unwrap();
+}
+
 impl Fixture {
+    pub fn agent_path(&self, id: &str) -> PathBuf {
+        let paths = &self.service.files().paths;
+        paths
+            .conversation_config_dir(id)
+            .unwrap()
+            .join("agent.json")
+    }
+
+    pub fn user_agent(&self) -> PathBuf {
+        self.service
+            .files()
+            .paths
+            .user_config_dir()
+            .join("agent.json")
+    }
+
+    pub fn project_agent(&self) -> PathBuf {
+        self.project.join(".nerve/config/agent.json")
+    }
+
+    /// A second service over the same files: what a restart sees.
+    pub fn restarted(&self) -> AgentService {
+        let fake = Arc::new(Fake {
+            project: self.project.clone(),
+        });
+        AgentService::new(self.service.files().clone(), fake.clone(), fake)
+    }
+
     /// The first document of a lead conversation that applies a built-in profile.
     pub async fn document(&self, profile: &str) -> Value {
         let lookup = self.service.lead_profile(profile, "p").await.unwrap();

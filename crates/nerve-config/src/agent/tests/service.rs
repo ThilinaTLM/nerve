@@ -1,5 +1,6 @@
-use super::super::testing::fixture;
+use super::super::testing::{Fixture, fixture, put};
 use super::*;
+use crate::fence::Counter;
 
 #[tokio::test]
 async fn a_conversation_is_created_resolved_and_edited() {
@@ -72,4 +73,428 @@ async fn creation_preferences_store_only_differences() {
         .await
         .unwrap();
     assert_eq!(saved.value.document["overrides"], json!({}));
+}
+
+fn model(id: &str) -> Value {
+    json!({"provider": "x", "modelId": id})
+}
+
+fn lead_document() -> Value {
+    json!({"schemaVersion": 1, "revision": 0, "overrides": {}, "appliedProfile": null})
+}
+
+fn mutation(revision: u64, digest: &str, changes: Value, resets: &[&str]) -> Value {
+    json!({"expectedRevision": revision, "expectedDigest": digest,
+        "changes": changes, "resets": resets})
+}
+
+async fn layer(f: &Fixture, target: &Target) -> (u64, String) {
+    let health = f.service.ensure_loaded(target).await.unwrap();
+    let loaded = health.loaded().unwrap();
+    (loaded.revision, loaded.digest.clone())
+}
+
+fn stored(path: &std::path::Path) -> Value {
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+/// The fixture with the lead conversation `lead`.
+async fn lead() -> (Fixture, Target) {
+    let f = fixture().await;
+    put(&f.agent_path("lead"), &lead_document());
+    let target = f.service.target("lead").await.unwrap();
+    (f, target)
+}
+
+async fn settings(f: &Fixture, id: &str) -> Value {
+    let view = f.service.effective(id).await.unwrap();
+    view.settings().unwrap().clone()
+}
+
+#[tokio::test]
+async fn initialization_checks_user_documents_only() {
+    let f = fixture().await;
+    put(&f.agent_path("broken"), &json!("{"));
+    assert!(f.service.initialize().await.unwrap().is_empty());
+    let creation = f
+        .service
+        .files()
+        .paths
+        .user_config_dir()
+        .join("conversation-defaults.json");
+    assert!(!creation.exists());
+}
+
+#[tokio::test]
+async fn effective_settings_name_their_source_and_follow_saves() {
+    let (f, _) = lead().await;
+    put(
+        &f.user_agent(),
+        &json!({"schemaVersion": 1, "revision": 0, "overrides": {"model": model("m")}}),
+    );
+    let view = f.service.effective("lead").await.unwrap();
+    let Effective::Available { resolution, .. } = view else {
+        panic!("unavailable");
+    };
+    assert_eq!(resolution.settings["model"], model("m"));
+    assert_eq!(resolution.provenance["/model"].source, "user");
+    let (revision, digest) = layer(&f, &Target::User).await;
+    let change = mutation(revision, &digest, json!({"model": model("low")}), &[]);
+    f.service.save(&Target::User, &change).await.unwrap();
+    assert_eq!(settings(&f, "lead").await["model"], model("low"));
+    let project = Target::Project("p".into());
+    let change = mutation(0, "missing", json!({"model": model("m")}), &[]);
+    let saved = f.service.save(&project, &change).await.unwrap();
+    assert_eq!(saved.value.path, f.project_agent());
+    let view = f.service.effective("lead").await.unwrap();
+    let Effective::Available { resolution, .. } = view else {
+        panic!("unavailable");
+    };
+    assert_eq!(resolution.provenance["/model"].source, "project");
+}
+
+#[tokio::test]
+async fn concurrent_saves_and_external_edits_never_overwrite_divergent_files() {
+    let f = fixture().await;
+    let user = Target::User;
+    let (_, digest) = layer(&f, &user).await;
+    let first = mutation(0, &digest, json!({"model": model("low")}), &[]);
+    let second = mutation(0, &digest, json!({"model": model("m")}), &[]);
+    let (a, b) = tokio::join!(
+        f.service.save(&user, &first),
+        f.service.save(&user, &second)
+    );
+    assert_eq!(usize::from(a.is_ok()) + usize::from(b.is_ok()), 1);
+    let value = a.or(b).unwrap().value;
+    let bytes = value.document.to_string();
+    std::fs::write(&value.path, &bytes).unwrap();
+    let change = mutation(
+        value.revision,
+        &value.digest,
+        json!({"reasoningLevel": "low"}),
+        &[],
+    );
+    let refused = f.service.save(&user, &change).await.unwrap_err();
+    assert_eq!(refused, ConfigError::Conflict);
+    assert_eq!(std::fs::read_to_string(&value.path).unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn health_is_strict_scoped_redacted_and_isolated() {
+    let (f, _) = lead().await;
+    let project = Target::Project("p".into());
+    let typo = json!({"schemaVersion": 1, "revision": 0,
+        "overrides": {"typo": "do not include this secret"}});
+    let cases = [
+        (json!("{"), "malformed-json", ""),
+        (typo, "unknown-field", "/overrides/typo"),
+        (
+            json!({"schemaVersion": 2, "revision": 0, "overrides": {}}),
+            "future-version",
+            "/schemaVersion",
+        ),
+        (
+            json!({"schemaVersion": 1.5, "revision": 0, "overrides": {}}),
+            "invalid-value",
+            "/schemaVersion",
+        ),
+    ];
+    for (input, code, pointer) in cases {
+        put(&f.project_agent(), &input);
+        f.service.reload(&project, false, None).await.unwrap();
+        let health = f.service.health();
+        let issue = health.iter().find(|i| i["scope"] == "project").unwrap();
+        assert_eq!(issue["code"], code);
+        assert_eq!(issue["pointer"], pointer, "{code}");
+        assert_eq!(issue["scopeId"], "p");
+        assert!(!issue.to_string().contains("do not include this secret"));
+        let view = f.service.effective("lead").await.unwrap();
+        assert!(view.settings().is_some());
+        assert!(view.diagnostics().iter().any(|i| i["scope"] == "project"));
+    }
+    let missing = f.service.effective("other").await.unwrap();
+    assert!(missing.settings().is_none());
+    assert!(
+        missing
+            .diagnostics()
+            .iter()
+            .any(|issue| { issue["code"] == "missing-required" && issue["scopeId"] == "other" })
+    );
+    assert!(!f.agent_path("other").exists());
+}
+
+#[tokio::test]
+async fn a_child_has_a_strict_schema_and_snapshots_need_no_catalog() {
+    let f = fixture().await;
+    put(&f.agent_path("child-invalid"), &lead_document());
+    let view = f.service.effective("child-invalid").await.unwrap();
+    assert!(view.settings().is_none());
+    let mut document = lead_document();
+    document["appliedProfile"] = json!({
+        "name": "deleted", "source": "user", "sourceDigest": "a".repeat(64),
+        "instructions": "Snapshot",
+        "recommendations": {"model": model("low")}, "requirements": {},
+    });
+    put(&f.agent_path("lead"), &document);
+    let view = f.service.effective("lead").await.unwrap();
+    let Effective::Available { resolution, .. } = view else {
+        panic!("unavailable");
+    };
+    assert_eq!(resolution.settings["model"], model("low"));
+    assert_eq!(resolution.provenance["/model"].source, "recommendation");
+    let target = f.service.target("child-invalid").await.unwrap();
+    let change = mutation(0, "missing", json!({"model": model("m")}), &[]);
+    let refused = f.service.save(&target, &change).await.unwrap_err();
+    assert!(refused.to_string().contains("Child preference editing"));
+}
+
+#[tokio::test]
+async fn saves_keep_choices_under_requirements_and_reset_by_deleting() {
+    let f = fixture().await;
+    let mut document = lead_document();
+    document["lastTransition"] = json!({"id": "transition", "kind": "plan-approval"});
+    document["appliedProfile"] = json!({
+        "name": "coding", "source": "builtin", "sourceDigest": "a".repeat(64),
+        "instructions": "", "recommendations": {}, "requirements": {"model": model("m")},
+    });
+    put(&f.agent_path("lead"), &document);
+    let target = f.service.target("lead").await.unwrap();
+    // Reading leaves the legacy receipt where it is.
+    let (_, digest) = layer(&f, &target).await;
+    f.service.effective("lead").await.unwrap();
+    assert_eq!(
+        stored(&f.agent_path("lead"))["lastTransition"]["id"],
+        "transition"
+    );
+    let metadata = mutation(0, &digest, json!({"revision": 900}), &[]);
+    assert!(f.service.save(&target, &metadata).await.is_err());
+    let changes = json!({"model": model("low"), "tools": {"web_fetch": {"enabled": false}}});
+    let change = mutation(0, &digest, changes, &[]);
+    let saved = f.service.save(&target, &change).await.unwrap().value;
+    assert!(saved.document.get("lastTransition").is_none());
+    assert_eq!(saved.document["overrides"]["model"], model("low"));
+    assert_eq!(settings(&f, "lead").await["model"], model("m"));
+    let resets = ["/overrides/tools/web_fetch", "/overrides/model"];
+    let reset = mutation(1, &saved.digest, json!({}), &resets);
+    let reset = f.service.save(&target, &reset).await.unwrap().value;
+    assert_eq!(reset.document["overrides"], json!({}));
+}
+
+#[tokio::test]
+async fn creation_preferences_layer_reject_unknown_fields_and_reset() {
+    let f = fixture().await;
+    let project = Target::Project("p".into());
+    let available = f.service.creation_preferences(Some("p")).await.unwrap();
+    assert_eq!(available["status"], "available");
+    let changes = json!({"defaultAgentProfile": "explore", "scopedModels": [model("m")]});
+    let change = mutation(0, "missing", changes, &[]);
+    let saved = f
+        .service
+        .save_creation(&Target::User, &change)
+        .await
+        .unwrap();
+    let change = mutation(0, "missing", json!({"scopedModels": [model("low")]}), &[]);
+    f.service.save_creation(&project, &change).await.unwrap();
+    let effective = f.service.creation_preferences(Some("p")).await.unwrap();
+    assert_eq!(effective["overrides"]["defaultAgentProfile"], "explore");
+    assert_eq!(
+        effective["overrides"]["scopedModels"],
+        json!([model("low")])
+    );
+    let resets = ["/overrides/defaultAgentProfile"];
+    let reset = mutation(1, &saved.value.digest, json!({}), &resets);
+    f.service
+        .save_creation(&Target::User, &reset)
+        .await
+        .unwrap();
+    let effective = f.service.creation_preferences(Some("p")).await.unwrap();
+    assert_eq!(effective["overrides"]["defaultAgentProfile"], "coding");
+    let unsupported = mutation(2, "missing", json!({"unsupported": true}), &[]);
+    let refused = f.service.save_creation(&Target::User, &unsupported).await;
+    assert!(refused.is_err());
+}
+
+#[tokio::test]
+async fn a_lost_or_unwritable_summary_cache_is_harmless() {
+    let (f, target) = lead().await;
+    let cache = f.service.files().paths.summaries();
+    put(&cache, &json!("{"));
+    f.service.initialize().await.unwrap();
+    assert_eq!(f.service.summary("unopened"), json!({}));
+    let (_, digest) = layer(&f, &target).await;
+    let change = mutation(0, &digest, json!({"model": model("m")}), &[]);
+    f.service.save(&target, &change).await.unwrap();
+    f.service.effective("lead").await.unwrap();
+    assert_eq!(f.service.summary("lead")["model"], model("m"));
+    assert!(f.service.flush_summaries().await);
+    std::fs::remove_file(&cache).unwrap();
+    let restarted = f.restarted();
+    restarted.initialize().await.unwrap();
+    assert_eq!(restarted.summary("lead"), json!({}));
+    assert!(
+        restarted
+            .effective("lead")
+            .await
+            .unwrap()
+            .settings()
+            .is_some()
+    );
+    restarted.forget_conversation("lead");
+    assert_eq!(restarted.summary("lead"), json!({}));
+    // A directory where the cache belongs: the save is still acknowledged.
+    let _ = std::fs::remove_file(&cache);
+    std::fs::create_dir_all(&cache).unwrap();
+    let (revision, digest) = layer(&f, &target).await;
+    let change = mutation(revision, &digest, json!({"reasoningLevel": "high"}), &[]);
+    f.service.save(&target, &change).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_resource_generation_change_makes_captures_stale() {
+    let (f, _) = lead().await;
+    let captured = f.service.capture_effective("lead").await.unwrap();
+    assert!(captured.fence.is_current());
+    f.service.invalidate_resources();
+    assert!(!captured.fence.is_current());
+}
+
+#[tokio::test]
+async fn creation_checks_the_role_the_launch_fence_and_an_existing_document() {
+    let f = fixture().await;
+    let mut document = lead_document();
+    document["revision"] = 1.into();
+    let refused = f
+        .service
+        .create_conversation("child-new", &document, Fence::new())
+        .await;
+    assert!(refused.is_err(), "a child needs frozen defaults");
+    let user = json!({"model": model("low")});
+    let frozen =
+        crate::agent::resolve::freeze_child_preferences(&crate::agent::resolve::ResolveOptions {
+            user: Some(&user),
+            ..Default::default()
+        })
+        .unwrap();
+    document["frozenDefaults"] = frozen;
+    f.service
+        .create_conversation("child-new", &document, Fence::new())
+        .await
+        .unwrap();
+    let first = settings(&f, "child-new").await;
+    assert_eq!(first["model"], model("low"));
+    let again = f
+        .service
+        .create_conversation("child-new", &document, Fence::new())
+        .await;
+    assert!(again.is_err());
+    assert_eq!(settings(&f, "child-new").await, first);
+
+    let generation = Counter::default();
+    let mut stale = Fence::new();
+    stale.watch(&generation);
+    generation.bump();
+    let mut lead = lead_document();
+    lead["revision"] = 1.into();
+    let refused = f
+        .service
+        .create_conversation("new-lead", &lead, stale)
+        .await;
+    assert!(refused.is_err());
+    let view = f.service.effective("new-lead").await.unwrap();
+    assert!(view.settings().is_none());
+}
+
+#[tokio::test]
+async fn a_deleted_conversation_neither_fails_later_saves_nor_returns() {
+    let (f, _) = lead().await;
+    let captured = f.service.capture_effective("lead").await.unwrap();
+    f.service.forget_conversation("lead");
+    assert!(!captured.fence.is_current());
+    let (_, digest) = layer(&f, &Target::User).await;
+    let change = mutation(0, &digest, json!({"model": model("low")}), &[]);
+    let saved = f.service.save(&Target::User, &change).await.unwrap();
+    assert_eq!(saved.value.revision, 1);
+    assert_eq!(f.service.summary("lead"), json!({}));
+}
+
+#[tokio::test]
+async fn startup_reports_invalid_user_files() {
+    let f = fixture().await;
+    put(
+        &f.user_agent(),
+        &json!({"schemaVersion": 1, "revision": 0, "overrides": {"unexpected": true}}),
+    );
+    let diagnostics = f.service.initialize().await.unwrap();
+    let codes: Vec<_> = diagnostics.iter().map(|i| i["code"].clone()).collect();
+    assert_eq!(codes, [json!("unknown-field")]);
+}
+
+#[tokio::test]
+async fn an_unsupported_pair_is_refused_and_a_cross_layer_one_is_fitted() {
+    let (f, target) = lead().await;
+    put(
+        &f.user_agent(),
+        &json!({"schemaVersion": 1, "revision": 0, "overrides": {"model": model("low")}}),
+    );
+    let (_, digest) = layer(&f, &target).await;
+    let pair = json!({"model": model("low"), "reasoningLevel": "high"});
+    let refused = f
+        .service
+        .save(&target, &mutation(0, &digest, pair, &[]))
+        .await;
+    assert!(
+        refused
+            .unwrap_err()
+            .to_string()
+            .contains("Unsupported explicit")
+    );
+    assert_eq!(stored(&f.agent_path("lead"))["revision"], 0);
+    let alone = mutation(0, &digest, json!({"reasoningLevel": "high"}), &[]);
+    let saved = f.service.save(&target, &alone).await.unwrap();
+    assert_eq!(saved.value.document["overrides"]["reasoningLevel"], "high");
+    let view = f.service.effective("lead").await.unwrap();
+    let Effective::Available { resolution, .. } = view else {
+        panic!("unavailable");
+    };
+    assert_eq!(resolution.settings["reasoningLevel"], "low");
+    let provenance = &resolution.provenance["/reasoningLevel"];
+    assert_eq!(provenance.source, "conversation");
+    assert!(provenance.adjusted);
+    assert_eq!(resolution.diagnostics.len(), 1);
+    assert_eq!(resolution.diagnostics[0].code, "reasoning-adjusted");
+    assert_eq!(resolution.diagnostics[0].pointer, "/reasoningLevel");
+}
+
+#[tokio::test]
+async fn context_edits_stay_with_the_conversation_and_survive_a_profile_change() {
+    let (f, target) = lead().await;
+    assert!(f.service.context("lead").await.unwrap().is_none());
+    let patch = json!({"instructions": "Local instructions", "systemPrompt": "Custom base"});
+    f.service.configure_context("lead", &patch).await.unwrap();
+    assert_eq!(f.service.context("lead").await.unwrap().unwrap(), patch);
+    let health = f.service.ensure_loaded(&target).await.unwrap();
+    let loaded = health.loaded().unwrap();
+    let expected = Expected {
+        revision: loaded.revision,
+        digest: loaded.digest.clone(),
+    };
+    let applied = json!({"name": "coding", "source": "builtin", "sourceDigest": "0".repeat(64),
+        "instructions": "Separate profile instructions",
+        "recommendations": {}, "requirements": {}});
+    f.service
+        .commit_profile("lead", expected, applied, json!({}), Fence::new())
+        .await
+        .unwrap();
+    assert_eq!(f.service.context("lead").await.unwrap().unwrap(), patch);
+    let choice = json!({"model": model("m")});
+    let refused = f.service.configure_context("lead", &choice).await;
+    assert!(refused.is_err());
+    let cleared = json!({"instructions": null, "systemPrompt": null});
+    f.service.configure_context("lead", &cleared).await.unwrap();
+    assert_eq!(f.service.context("lead").await.unwrap().unwrap(), cleared);
+    put(&f.agent_path("broken"), &json!("{"));
+    assert!(!matches!(f.service.context("broken").await, Ok(Some(_))));
+    let repair = json!({"instructions": "Do not repair implicitly"});
+    let refused = f.service.configure_context("broken", &repair).await;
+    assert!(refused.is_err());
 }
