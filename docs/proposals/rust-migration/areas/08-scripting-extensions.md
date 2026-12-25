@@ -534,3 +534,21 @@ The built-in list comes from a search of the sources, not from a run.
 - The scanner is a heuristic. The nested checks are what protect, and they cover only what a method declares. A ported or new built-in method keeps the check it has today.
 - SheetJS comes from a CDN tarball; the build depends on it.
 - Stripper or scanner differences are silent. The corpus is the guard.
+
+## To verify
+
+The code compiles (`cargo check`). Its tests, Clippy, a server run and the comparison runs of section 7 have not happened.
+
+- MCP: hub, stdio and HTTP transports, tool index, `mcp.servers.*`, approval, secrets, project deletion, shutdown. No process may stay.
+- Extensions: `extensions.*` operations, the view (availability, stored and locked fields, icons), reviews of `configuration.decide`, `extensions.changed`, installed extensions from scan to consent and reload, extension accounts and their tests.
+- `quick_script` and direct tools through the real engine: permissions of nested calls, request captures, `mcp` namespace switches.
+- Text parity to check against the reference: invalid-regex wording (QuickJS's), the position in `mcp.json` syntax errors, MCP HTTP error text.
+- `js/extension-sdk`: never installed, type checked, built or run. The backend cases of `packages/extension-sdk/test` are not ported.
+- macOS and Windows: processes and MCP.
+
+Open:
+
+- `js/extension-sdk` is excluded from the pnpm workspace while `packages/extension-sdk` has the same name; area 12 swaps them.
+- A build step must put the declarations of `extension-api` and the SDK into `assets/skills/configure-nerve/reference/extensions/api/`, which the skill names (area 12).
+- The script libraries are read from the sandbox assets' `libraries` folder; no `xtask` step fills it yet.
+- `nerve-tools` should export its edit messages and atomic write, which `nerve-extensions` copies (area 07).
