@@ -1,0 +1,20 @@
+// Changing project entries and the content routes, with their refusals.
+{
+  include: ["../reads/_home.json5"],
+  steps: [
+    { rpc: { method: "filesystem.project.entries.create", params: { projectId: "proj_compare", name: "made.txt", kind: "file" } } },
+    { rpc: { method: "filesystem.project.entries.create", params: { projectId: "proj_compare", name: "made.txt", kind: "file" } }, expect: "any" },
+    { rpc: { method: "filesystem.project.entries.copy", params: { projectId: "proj_compare", from: "made.txt", to: "copied.txt" } } },
+    { rpc: { method: "filesystem.project.entries.move", params: { projectId: "proj_compare", from: "copied.txt", to: "moved.txt" } } },
+    { rpc: { method: "filesystem.project.entries.delete", params: { projectId: "proj_compare", paths: ["made.txt", "moved.txt"] } } },
+    { rpc: { method: "filesystem.project.entries.delete", params: { projectId: "proj_compare", paths: [".."] } }, expect: "any" },
+    { http: { method: "GET", path: "/api/filesystem/file?projectId=proj_compare&path=README.md" }, expect: 200 },
+    { http: { method: "GET", path: "/api/filesystem/file?projectId=proj_missing&path=README.md" }, expect: 500 },
+    { http: { method: "GET", path: "/api/filesystem/media?projectId=proj_compare" }, expect: 400 },
+    { http: { method: "GET", path: "/api/filesystem/media?projectId=proj_compare&path=missing.png" }, expect: 404 },
+    { http: { method: "PUT", path: "/api/filesystem/file", body: { projectId: "proj_compare" } }, expect: 400 },
+    { http: { method: "GET", path: "/api/projects/proj_compare/icon" }, expect: 404 },
+    { http: { method: "GET", path: "/html-preview/nothing" }, expect: 404 },
+    { http: { method: "DELETE", path: "/api/filesystem/html-preview/nothing" }, expect: 400 },
+  ],
+}

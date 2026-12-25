@@ -1,0 +1,18 @@
+// Staging, discarding, stashing and branches on the repository of the read home,
+// with the refusals of each.
+{
+  include: ["../reads/_home.json5"],
+  steps: [
+    { rpc: { method: "git.file.stage", params: { projectId: "proj_compare", path: "untracked.txt" } } },
+    { rpc: { method: "git.file.unstage", params: { projectId: "proj_compare", path: "untracked.txt" } } },
+    { rpc: { method: "git.file.discard", params: { projectId: "proj_compare", path: "untracked.txt" } }, expect: "any" },
+    { rpc: { method: "git.stash.create", params: { projectId: "proj_compare", repo: ".", area: "staged" } }, expect: "any" },
+    { rpc: { method: "git.branch.create", params: { projectId: "proj_compare", repo: ".", name: "feature" } }, expect: "any" },
+    { rpc: { method: "git.branch.switch", params: { projectId: "proj_compare", repo: ".", name: "other" } }, expect: "any" },
+    { rpc: { method: "git.branch.switch", params: { projectId: "proj_compare", repo: ".", name: "missing" } }, expect: "any" },
+    { rpc: { method: "git.branch.delete", params: { projectId: "proj_compare", repo: ".", name: "other" } }, expect: "any" },
+    { rpc: { method: "git.file.stage", params: { projectId: "proj_compare", path: "../outside" } }, expect: "any" },
+    { rpc: { method: "git.branches.list", params: { projectId: "proj_compare" } } },
+    { rpc: { method: "git.workspace.snapshot.get", params: { projectId: "proj_compare" } } },
+  ],
+}
