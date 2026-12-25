@@ -68,12 +68,10 @@ impl Causes {
             .or_else(|| data["launch"]["projectId"].as_str())
             .map(str::to_owned);
         let cause = match kind {
-            "filesystem.project.changed" => {
-                Cause::FilesChanged {
-                    project_id,
-                    uncertain: data["refreshCause"] == "uncertain_poll",
-                }
-            }
+            "filesystem.project.changed" => Cause::FilesChanged {
+                project_id,
+                uncertain: data["refreshCause"] == "uncertain_poll",
+            },
             "github.pr.changed" => Cause::PullRequestsChanged { project_id },
             "launch.output" => return,
             kind if kind.starts_with("launch.") => Cause::LaunchesChanged { project_id },
@@ -221,6 +219,9 @@ impl Workbench {
         self.completions.close().await;
         self.launches.shutdown().await;
         self.indexes.close_all();
+    }
+
+    pub fn dispose_activities(&self) {
         self.activities.dispose();
     }
 }

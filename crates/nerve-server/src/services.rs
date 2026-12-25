@@ -10,9 +10,7 @@ use nerve_config::permissions::PermissionSource;
 use nerve_core::IdSource;
 use nerve_core::{Engine, Options, Ports, RandomIds, SystemClock};
 use nerve_pi::credentials::{BridgeHost, CredentialStore};
-use nerve_pi::sidecar::{
-    Sidecar, SidecarConfig, Timeouts, dev_bench_enabled, spawn_environment,
-};
+use nerve_pi::sidecar::{Sidecar, SidecarConfig, Timeouts, dev_bench_enabled, spawn_environment};
 use nerve_storage::db::Db;
 use nerve_storage::paths::HomePaths;
 use nerve_storage::secrets::SecretStore;
@@ -344,12 +342,7 @@ impl Services {
                 suggestion_resources,
             },
         )?;
-        let surface = files_git::Surface::start(
-            &mut registry,
-            home,
-            projects,
-            path_indexes,
-        )?;
+        let surface = files_git::Surface::start(&mut registry, home, projects, path_indexes)?;
         rpc::extensions::register(&mut registry, &tools.extensions)?;
         let missing = registry.missing();
         if !missing.is_empty() {
@@ -418,14 +411,19 @@ impl Services {
     /// Clients hear first; then what produces changes stops, before storage.
     pub async fn shutdown(&self) {
         self.hub.shutdown().await;
-        self.workbench.shutdown().await;
-        self.files_git.shutdown().await;
+        // Jobs and maintenance stop before anything they use.
         self.jobs.stop().await;
-        self.effects.close_extensions().await;
+        self.workbench.shutdown().await;
         self.maintenance.shutdown().await;
+        self.files_git.shutdown().await;
         if let Err(error) = self.engine.close().await {
             tracing::warn!(%error, "the engine did not close cleanly");
         }
+        // After the engine: a running MCP call would otherwise fail and be settled,
+        // instead of being left for recovery.
+        self.effects.close_extensions().await;
+        // Last of the producers: the ones above settle their activities first.
+        self.workbench.dispose_activities();
         self.configuration.skills.agent_browser.close();
         self.configuration.skills.browser_valet.close();
         self.accounts.usage.stop().await;
