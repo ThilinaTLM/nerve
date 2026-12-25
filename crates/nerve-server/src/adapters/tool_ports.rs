@@ -23,11 +23,11 @@ use nerve_tools::compat_js::{CompatBundle, HtmlHost, PolicyHost};
 use nerve_tools::exec::FileQueue;
 use nerve_tools::host::{EngineHost, HostServices};
 
-use super::extensions::{Extensions, Parts};
+use super::extensions::{Extensions, McpResources, Parts};
 use super::facts::{CatalogTools, Facts};
 use super::permissions::SourcePermissions;
 use super::policy::ToolsPolicy;
-use super::tools::{Commands, ConversationSettings};
+use super::tools::{Commands, ConversationSettings, CredentialEpoch};
 use crate::assets::Assets;
 
 pub struct ToolPorts {
@@ -53,6 +53,7 @@ pub async fn tool_ports(
     catalog: Arc<Catalog>,
     policy_thread: PolicyHost,
     resources: Arc<dyn ResourceSource>,
+    credential_epoch: CredentialEpoch,
 ) -> anyhow::Result<ToolPorts> {
     let directory = assets.sandbox();
     let bundle = CompatBundle::load(&directory)
@@ -76,7 +77,6 @@ pub async fn tool_ports(
         migrations: ProjectMigration::new(home, Some(trust.clone())),
         trust,
     };
-    let agents = AgentService::new(files.clone(), resources, facts.clone());
     // Set once the configuration, which needs the source, is built.
     let captures: Arc<OnceLock<Captures>> = Arc::default();
     let file_queue = FileQueue::default();
@@ -90,6 +90,13 @@ pub async fn tool_ports(
         file_queue: file_queue.clone(),
         captures: captures.clone(),
     })?;
+    let resources = Arc::new(McpResources {
+        inner: resources,
+        names: extensions.mcp_names.clone(),
+        facts: facts.clone(),
+    });
+    let agents = AgentService::new(files.clone(), resources, facts.clone());
+    extensions.bind_agents(agents.clone());
     let source = PermissionSource::new(PermissionDependencies {
         files: files.clone(),
         agents: agents.clone(),
@@ -120,6 +127,7 @@ pub async fn tool_ports(
             captures: captures.clone(),
             extensions: extensions.host.clone(),
             paths: ConfigPaths::new(home),
+            credential_epoch,
         }),
         shell: Arc::new(commands.clone()),
         foreign: extensions.engine.clone(),

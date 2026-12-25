@@ -739,5 +739,7 @@ Written, at most type-checked, and not run.
 - Switching an extension's account, or a field of it, ends a waiting approval of `quick_script` and of an extension tool; an unrelated extension edit does not end a `bash` approval.
 - A direct tool of an extension that is not set up is refused before approval with the reason and the fix; one of another project's extension with "not available in this project".
 - Project extension tools are offered in their project only, and `configuration.*` lists them.
-- A changed credential between preparation and admission: the reference also ends the preparation (`credentialEpoch`), the Rust target does not until the next preparation.
+- A changed account or credential between preparation and admission prepares the call again.
+- Image generation (`nerve-extensions/src/imagegen`): not run against the ChatGPT backend; `sizes_the_backend_takes` not run.
+- Scripts: `launches.start` uses the configured shell path.
 - Windows and macOS.

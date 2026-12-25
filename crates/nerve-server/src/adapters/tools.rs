@@ -45,7 +45,11 @@ pub struct ConversationSettings {
     pub captures: Arc<OnceLock<Captures>>,
     pub extensions: Arc<Host>,
     pub paths: ConfigPaths,
+    /// Raised by every change of an account or a credential.
+    pub credential_epoch: CredentialEpoch,
 }
+
+pub type CredentialEpoch = Arc<dyn Fn() -> u64 + Send + Sync>;
 
 /// The call names a request whose settings are gone, as after a restart.
 fn missing_capture(paths: &ConfigPaths, conversation_id: &str) -> PortResult<Capture> {
@@ -129,6 +133,9 @@ impl HostSettings for ConversationSettings {
         _args: &Map<String, Value>,
         cwd: &str,
     ) -> PortResult<Capture> {
+        // A credential that changes from here on ends this preparation.
+        let epoch = self.credential_epoch.clone();
+        let captured_at = epoch();
         self.facts.refresh().await.map_err(failed)?;
         let conversation_id = call.conversation_id.as_str();
         // A call of a model request runs with what that request was built with.
@@ -237,7 +244,9 @@ impl HostSettings for ConversationSettings {
             quick_script_enabled: settings["tools"]["quick_script"]["enabled"] != false,
             allow_private_network: false,
             target,
-            is_current: Arc::new(move || fence.as_ref().is_none_or(|fence| fence.is_current())),
+            is_current: Arc::new(move || {
+                fence.as_ref().is_none_or(|fence| fence.is_current()) && epoch() == captured_at
+            }),
         })))
     }
 }
