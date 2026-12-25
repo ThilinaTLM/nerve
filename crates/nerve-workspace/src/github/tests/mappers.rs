@@ -116,7 +116,10 @@ fn files_skip_nameless_entries_and_keep_the_limit() {
         .collect();
     assert_eq!(
         rows,
-        [("a".into(), "renamed".into()), ("c".into(), "changed".into())]
+        [
+            ("a".into(), "renamed".into()),
+            ("c".into(), "changed".into())
+        ]
     );
 }
 
@@ -150,4 +153,24 @@ fn pull_request_searches_quote_their_values() {
         pr_search(&filters),
         "is:pr is:open author:\"a\\\"b\" review-requested:@me label:\"x y\" draft:false sort:updated-asc",
     );
+}
+
+#[test]
+fn check_runs_and_status_contexts_are_one_summary() {
+    let runs = serde_json::from_value(json!({ "check_runs": [
+        { "name": "build", "status": "completed", "conclusion": "success" },
+        { "name": "lint", "status": "completed", "conclusion": "failure",
+          "output": { "title": "2 problems" } },
+        { "name": "test", "status": "in_progress" },
+    ] }))
+    .unwrap();
+    let status = serde_json::from_value(json!({ "statuses": [
+        { "context": "ci/legacy", "state": "error", "target_url": "https://ci.test/1" },
+    ] }))
+    .unwrap();
+    let summary = wire(rest_checks(runs, status));
+    assert_eq!(summary["total"], 4);
+    assert_eq!(summary["passed"], 1);
+    assert_eq!(summary["failed"], 2);
+    assert_eq!(summary["pending"], 1);
 }
