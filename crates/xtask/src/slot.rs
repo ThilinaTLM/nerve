@@ -20,6 +20,7 @@ const REMOVED: [&str; 7] = [
     "NERVE_WEB_DIST",
 ];
 
+#[derive(Debug, PartialEq)]
 pub struct Slot {
     pub number: u16,
     repository: PathBuf,
