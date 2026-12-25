@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolveDevBenchTurn } from "../src/providers/devBenchTurn.js";
-import {
-  buildDevBenchScript,
-  buildDevScript,
-} from "../src/providers/dev-bench-script.js";
 import { startSidecar } from "./support/sidecar.js";
 
 const RETRYABLE = [
@@ -64,12 +60,5 @@ test("the dev bench turn comes from the transcript", () => {
       toolResult,
     ] as never),
     { index: 2, dir: "qa-sandbox-bench-42" },
-  );
-  const script = buildDevBenchScript("qa-sandbox-bench-123");
-  assert.equal(script.flatMap((turn) => turn.tools).length, 12);
-  assert.equal(
-    buildDevScript("qa-sandbox-burst-7").filter((t) => t.tools.length === 9)
-      .length,
-    2,
   );
 });

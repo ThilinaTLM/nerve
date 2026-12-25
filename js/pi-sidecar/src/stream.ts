@@ -42,7 +42,7 @@ function withDetailedOpenAICodexReasoningSummary(payload: unknown): unknown {
   };
 }
 
-function withNerveSimpleStreamDefaults(
+export function withNerveSimpleStreamDefaults(
   model: Model<Api>,
   options: SimpleStreamOptions,
 ): SimpleStreamOptions {
