@@ -98,7 +98,7 @@ fn windows_drive(path: &str) -> Option<String> {
 }
 
 /// `realpathSync`, without the verbatim prefix Windows adds.
-fn realpath(path: &Path) -> std::io::Result<PathBuf> {
+pub(crate) fn realpath(path: &Path) -> std::io::Result<PathBuf> {
     let real = std::fs::canonicalize(path)?;
     if cfg!(windows)
         && let Some(plain) = real.to_str().and_then(|p| p.strip_prefix(r"\\?\"))

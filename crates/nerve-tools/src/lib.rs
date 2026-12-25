@@ -5,6 +5,7 @@ pub mod compat_js;
 mod core_port;
 mod error;
 pub mod exec;
+pub mod host;
 pub mod output;
 pub mod policy;
 pub mod projection;

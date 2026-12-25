@@ -7,7 +7,7 @@ publish.workspace = true
 description = "The agent tools: catalog, permission policy, execution and result projection"
 
 [dependencies]
-nerve-compat = { workspace = true }
+nerve-compat = { workspace = true, features = ["bounded-regex"] }
 async-trait = { workspace = true }
 nerve-contracts = { workspace = true }
 nerve-core = { path = "../nerve-core" }
