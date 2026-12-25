@@ -268,10 +268,25 @@ impl PushService {
     ) -> Result<(), SendError> {
         let failed = SendError { status: None };
         let keys = self.keys().await.map_err(|_| failed)?;
-        let client = nerve_net::client::client().map_err(|_| failed)?;
+        let client = push_client().ok_or(failed)?;
         let payload = serde_json::to_vec(payload).map_err(|_| failed)?;
         send::send(&client, subscription, keys, payload, urgency).await
     }
+}
+
+/// A push service is never followed elsewhere: the endpoint is what the device
+/// registered, and a redirect could leave HTTPS or reach this host's network.
+fn push_client() -> Option<reqwest::Client> {
+    static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            nerve_net::builder()
+                .ok()?
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .ok()
+        })
+        .clone()
 }
 
 fn input_kind(kind: &str) -> Option<PushPayloadAttentionInputKind> {

@@ -145,3 +145,21 @@ async fn a_gone_subscription_is_removed_and_the_keys_stay() {
         .unwrap();
     assert_eq!(reopened.public_key, key);
 }
+
+#[tokio::test]
+async fn a_redirect_from_a_push_service_is_not_followed() {
+    let (elsewhere, followed) = push_service(StatusCode::CREATED).await;
+    let router = Router::new().route(
+        "/push",
+        post(move || async move { axum::response::Redirect::temporary(&elsewhere) }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/push", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await });
+
+    let home = tempfile::tempdir().unwrap();
+    let (service, device) = paired(home.path(), &endpoint, &SecretKey::generate()).await;
+
+    assert!(service.send_test(&device).await.is_err());
+    assert!(followed.lock().unwrap().is_empty());
+}
