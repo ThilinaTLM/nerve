@@ -1,6 +1,8 @@
 //! The composition root: builds the services once storage is ready and returns
 //! the full router.
 
+use crate::ws::hub::Hub;
+use nerve_config::home::HomeSettings;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -113,6 +115,12 @@ impl Shell {
             .fallback_service(boot::static_router(self.files.clone(), self.access.clone()))
             .layer(from_fn_with_state(self.changes.clone(), detach::mutations))
             .layer(from_fn_with_state(self.gate.clone(), auth::require)))
+    }
+
+    /// Who hears of the tunnel and where its settings are, once storage is ready.
+    pub fn tunnel_context(&self) -> Option<(HomeSettings, Arc<Hub>)> {
+        let services = self.services.get()?;
+        Some((services.settings.clone(), services.hub.clone()))
     }
 
     pub async fn shutdown(&self) {

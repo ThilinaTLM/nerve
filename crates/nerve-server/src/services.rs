@@ -53,6 +53,7 @@ pub struct Services {
     pub hub: Arc<Hub>,
     pub sidecar: Arc<Sidecar>,
     pub accounts: Arc<nerve_pi::operations::Operations>,
+    pub settings: HomeSettings,
 }
 
 impl Services {
@@ -214,6 +215,7 @@ impl Services {
             hub,
             sidecar,
             accounts,
+            settings: home_settings,
         };
         Ok((services, channels))
     }

@@ -23,6 +23,7 @@ use crate::access::gate::GateRequest;
 use crate::http::auth::ApiGate;
 use crate::http::client::ClientInfo;
 use crate::http::host::is_loopback_address;
+use crate::http::listener::ConnectionStop;
 
 #[derive(Clone)]
 pub struct Channels {
@@ -52,13 +53,15 @@ macro_rules! upgrade {
             State(channels): State<Channels>,
             Extension(client): Extension<ClientInfo>,
             Query(query): Query<Ticket>,
+            ends: Option<Extension<ConnectionStop>>,
             headers: HeaderMap,
             upgrade: WebSocketUpgrade,
         ) -> Response {
             if let Err(refusal) = admit(&channels, &client, &headers, query.ticket).await {
                 return refusal;
             }
-            upgrade.on_upgrade(move |socket| run(channels, $channel, socket))
+            let cancel = ends.map_or_else(|| channels.cancel.clone(), |ends| ends.0.0);
+            upgrade.on_upgrade(move |socket| run(channels, $channel, socket, cancel))
         }
     };
 }
@@ -94,7 +97,7 @@ async fn admit(
     }
 }
 
-async fn run(channels: Channels, channel: Channel, socket: WebSocket) {
+async fn run(channels: Channels, channel: Channel, socket: WebSocket, cancel: CancellationToken) {
     let (sink, stream) = socket.split();
     let inbound = stream
         .take_while(|frame| future::ready(frame.is_ok()))
@@ -121,7 +124,7 @@ async fn run(channels: Channels, channel: Channel, socket: WebSocket) {
         dispatcher,
     );
     config.monitor_owner = Some(owner.clone());
-    config.cancel = channels.cancel.clone();
+    config.cancel = cancel;
     let delivery = match channel {
         Channel::Workbench => None,
         Channel::Conversations => {

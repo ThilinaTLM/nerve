@@ -50,6 +50,11 @@ pub async fn bind(host: &str, port: u16) -> io::Result<TcpListener> {
     TcpListener::from_std(socket.into())
 }
 
+/// Cancelled when the listener of a request's connection closes; an upgraded
+/// socket ends with it.
+#[derive(Clone)]
+pub struct ConnectionStop(pub CancellationToken);
+
 /// Accepts until `stop` is cancelled, which also closes the connections.
 pub async fn serve(
     listener: TcpListener,
@@ -104,9 +109,12 @@ pub async fn connection<I>(io: I, front: Arc<Front>, conn: ConnInfo, stop: Cance
 where
     I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    let ends = ConnectionStop(stop.clone());
     let service = service_fn(move |request: Request<Incoming>| {
-        let front = front.clone();
-        async move { front.handle(request.map(Body::new), conn).await }
+        let (front, ends) = (front.clone(), ends.clone());
+        let mut request = request.map(Body::new);
+        request.extensions_mut().insert(ends);
+        async move { front.handle(request, conn).await }
     });
     let serving = http1::Builder::new()
         .timer(TokioTimer::new())

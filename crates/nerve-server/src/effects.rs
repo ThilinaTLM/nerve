@@ -10,6 +10,7 @@ use nerve_core::Engine;
 use nerve_core::ports::{CoreEffects, ProjectCleanup};
 use nerve_pi::effects::{AccountEffects, CredentialOwner};
 use nerve_pi::ports::PortFuture;
+use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
 use crate::ws::hub::Hub;
@@ -28,13 +29,15 @@ pub struct Effects {
     credential_epoch: AtomicU64,
     later: OnceLock<mpsc::UnboundedSender<Later>>,
     hub: OnceLock<Arc<Hub>>,
-    unreadable: OnceLock<Arc<UnreadableConversations>>,
+    /// With the runtime to report on: a failed read is noticed on the database
+    /// thread.
+    unreadable: OnceLock<(Arc<UnreadableConversations>, Handle)>,
 }
 
 impl Effects {
     /// The activity that lists conversations which cannot be loaded.
     pub fn report_unreadable(&self, activity: Arc<UnreadableConversations>) {
-        let _ = self.unreadable.set(activity);
+        let _ = self.unreadable.set((activity, Handle::current()));
     }
 
     pub fn credential_epoch(&self) -> u64 {
@@ -105,7 +108,7 @@ impl CoreEffects for Effects {
             if let Some(hub) = self.hub.get() {
                 hub.conversation_deleted(id);
             }
-            if let Some(unreadable) = self.unreadable.get() {
+            if let Some((unreadable, _)) = self.unreadable.get() {
                 unreadable.forget(id).await;
             }
         }
@@ -117,9 +120,9 @@ impl CoreEffects for Effects {
             operation,
             "cannot read the conversation: {message}"
         );
-        if let Some(unreadable) = self.unreadable.get().cloned() {
+        if let Some((unreadable, runtime)) = self.unreadable.get().cloned() {
             let (id, message) = (conversation_id.to_owned(), message.to_owned());
-            tokio::spawn(async move { unreadable.report(&id, &message).await });
+            runtime.spawn(async move { unreadable.report(&id, &message).await });
         }
     }
 }

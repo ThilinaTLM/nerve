@@ -4,6 +4,7 @@
 //! call at a time. Nerve only removes the Serve entry it recognizes as its own.
 //! The entry outlives the daemon only after a crash: off and shutdown remove it.
 
+pub mod host;
 pub mod tailscale;
 
 use std::sync::{Arc, Mutex as StdMutex, PoisonError, Weak};

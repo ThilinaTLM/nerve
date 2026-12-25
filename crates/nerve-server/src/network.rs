@@ -1,6 +1,6 @@
 //! The names and addresses that only the running server knows.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use crate::access::service::{ShareOrigin, ShareOrigins};
 use crate::http::host::HostSources;
@@ -16,9 +16,20 @@ struct Lan {
 #[derive(Default)]
 pub struct Network {
     lan: OnceLock<Lan>,
+    /// The private tunnel's origin while it serves requests.
+    tunnel: RwLock<Option<String>>,
 }
 
 impl Network {
+    pub fn set_tunnel_origin(&self, origin: Option<String>) {
+        *self.tunnel.write().unwrap_or_else(PoisonError::into_inner) = origin;
+    }
+
+    pub fn tunnel_origin(&self) -> Option<String> {
+        let origin = self.tunnel.read().unwrap_or_else(PoisonError::into_inner);
+        origin.clone()
+    }
+
     pub fn set_mobile_https(&self, bound: &str, https: Arc<MobileHttps>) {
         let _ = self.lan.set(Lan {
             https,
@@ -32,6 +43,11 @@ impl Network {
 }
 
 impl HostSources for Network {
+    fn tunnel_host(&self) -> Option<String> {
+        let origin = url::Url::parse(&self.tunnel_origin()?).ok()?;
+        origin.host_str().map(str::to_owned)
+    }
+
     fn certificate_hosts(&self) -> Vec<String> {
         self.lan
             .get()
@@ -41,7 +57,7 @@ impl HostSources for Network {
 
 impl ShareOrigins for Network {
     fn tunnel(&self) -> Option<String> {
-        None
+        self.tunnel_origin()
     }
 
     fn lan(&self) -> Vec<ShareOrigin> {

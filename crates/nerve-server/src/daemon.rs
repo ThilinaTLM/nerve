@@ -40,6 +40,7 @@ use crate::lifecycle::{Lifecycle, VERSION};
 use crate::network::Network;
 use crate::services::Environment;
 use crate::tls;
+use crate::tunnel::{self, TunnelService, host::ServerTunnel};
 use crate::wiring;
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(10);
@@ -115,6 +116,7 @@ struct Server {
     /// Bound host, HTTP port and HTTPS port, with mobile HTTPS on.
     mobile: Option<(String, u16, u16)>,
     https: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    tunnel: OnceLock<TunnelService>,
     /// `daemon.json`, published again once mobile HTTPS listens.
     lease: Arc<DaemonLease>,
     daemon_file: DaemonFile,
@@ -123,6 +125,31 @@ struct Server {
 impl Server {
     /// Loads or makes the certificates and announces their hosts, before the
     /// routes that serve them exist.
+    /// Brings the tunnel in line with the saved settings, without delaying the
+    /// startup: the CLI can take seconds.
+    fn start_tunnel(&self) {
+        let Some((settings, hub)) = self.wiring.tunnel_context() else {
+            return;
+        };
+        let wanted = match tunnel::host::wanted(&settings) {
+            Ok(wanted) => wanted,
+            Err(error) => {
+                tracing::warn!(%error, "cannot read the tunnel settings");
+                return;
+            }
+        };
+        let service = TunnelService::new(Arc::new(ServerTunnel {
+            front: self.front.clone(),
+            network: self.network.clone(),
+            hub,
+            settings,
+            stop: self.stop.token(),
+        }));
+        if self.tunnel.set(service.clone()).is_ok() {
+            tokio::spawn(async move { service.apply(wanted).await });
+        }
+    }
+
     async fn prepare_https(
         &self,
     ) -> anyhow::Result<Option<(Arc<rustls::ServerConfig>, Arc<MobileHttps>)>> {
@@ -288,6 +315,7 @@ impl Phases for Server {
             if let Some((config, https)) = https {
                 self.listen_https(config, &https).await?;
             }
+            self.start_tunnel();
             Ok(())
         })
     }
@@ -377,9 +405,13 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
     // front to attach the full one.
     let boot_slot: Arc<OnceLock<axum::Router>> = Arc::default();
     let slot = boot_slot.clone();
+    let resolved = network.clone();
     let front = Front::new(
         allowlist,
-        ClientResolution::default,
+        move || ClientResolution {
+            tunnel_origin: resolved.tunnel_origin(),
+            ..ClientResolution::default()
+        },
         axum::Router::new().fallback_service(tower::service_fn(move |request| {
             let router = slot.get().cloned();
             async move {
@@ -438,6 +470,7 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
             .mobile_https
             .map(|https_port| (bootstrap.host.clone(), port, https_port)),
         https: Mutex::new(None),
+        tunnel: OnceLock::new(),
         lease: lease.clone(),
         daemon_file: daemon_file.clone(),
     };
@@ -485,6 +518,9 @@ pub async fn run(options: Options) -> anyhow::Result<Ended> {
         .take();
     if let Some(https) = https {
         let _ = https.await;
+    }
+    if let Some(tunnel) = startup.phases().tunnel.get() {
+        tunnel.close().await;
     }
     startup.phases().wiring.shutdown().await;
     if let Some(access) = &access

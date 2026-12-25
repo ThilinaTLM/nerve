@@ -7,6 +7,7 @@ use nerve_contracts::{AccessPresenceReportParams, ConversationSummary};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::{OnceLock, RwLock};
+use tokio::runtime::Handle;
 
 use nerve_contracts::NotifyEvent;
 use nerve_core::{Change, ChangeSink};
@@ -29,6 +30,8 @@ pub struct Hub {
     sessions: Mutex<HashMap<String, Session>>,
     /// Told about attention and presence; absent without device access.
     access: OnceLock<Arc<AccessService>>,
+    /// Changes arrive on the database thread, which has no runtime of its own.
+    runtime: OnceLock<Handle>,
     project_names: Arc<ProjectNameCache>,
 }
 
@@ -84,6 +87,7 @@ impl Hub {
     /// Connects Web Push: the summaries known now are its quiet baseline.
     pub fn attach_push(&self, access: Arc<AccessService>, known: Vec<ConversationSummary>) {
         access.push.seed(known, self.project_names.clone());
+        let _ = self.runtime.set(Handle::current());
         let _ = self.access.set(access);
     }
 
@@ -161,7 +165,9 @@ impl ChangeSink for Changes {
     fn send(&self, change: Change) {
         if let Change::ConversationChanged { summary } = &change
             && let Some(access) = self.0.access.get()
+            && let Some(runtime) = self.0.runtime.get()
         {
+            let _runtime = runtime.enter();
             access.push.observe(summary);
         }
         let change = Arc::new(change);
@@ -172,3 +178,7 @@ impl ChangeSink for Changes {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/hub.rs"]
+mod tests;
