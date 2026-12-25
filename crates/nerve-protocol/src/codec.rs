@@ -2,12 +2,14 @@
 //! Protocol v1. Decode order: size, JSON, envelope, kind, data.
 
 use nerve_compat::json::WholeNumber as _;
+use nerve_contracts::Contract;
 use nerve_contracts::{
     ErrorData, EventBatchData, EventNotifyData, GoodbyeData, HeartbeatData, HelloData,
     NerveErrorCode, NerveMessage, ReadyData, RequestData, ResponseData, SubscriptionSetData,
     SubscriptionUpdatedData, WelcomeData,
 };
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 /// The limit until a `welcome` sets another.
@@ -203,19 +205,41 @@ fn check<'a, T: Deserialize<'a>>(
         .map_err(|error| DecodeError::invalid(INVALID, kind, "", format!("Invalid input: {error}")))
 }
 
+/// Data a server reads passes its whole schema, lengths and formats included:
+/// the reference closes on any of it. What only a client reads stays lenient.
+fn checked<T: Contract + DeserializeOwned>(message: &NerveMessage) -> Result<T, DecodeError> {
+    nerve_contracts::decode(&message.data).map_err(|issues| {
+        let issues: Vec<Value> = issues
+            .0
+            .iter()
+            .take(8)
+            .map(|issue| {
+                let path: Vec<String> = issue.path.iter().map(path_segment).collect();
+                json!({ "path": path.join("."), "message": issue.message })
+            })
+            .collect();
+        let mut details = Map::new();
+        details.insert("kind".into(), message.kind.as_str().into());
+        details.insert("issues".into(), issues.into());
+        DecodeError {
+            code: NerveErrorCode::InvalidMessage,
+            message: "Invalid protocol message data".into(),
+            details: Some(Box::new(details)),
+        }
+    })
+}
+
+fn path_segment(segment: &Value) -> String {
+    match segment {
+        Value::String(text) => text.clone(),
+        other => nerve_compat::json::stringify_value(other),
+    }
+}
+
 fn data(message: &NerveMessage) -> Result<(), DecodeError> {
     match message.kind.as_str() {
         "hello" => {
-            check::<HelloData>(
-                message,
-                Some(&[
-                    "requestedVersion",
-                    "capabilities",
-                    "requiredCapabilities",
-                    "encodings",
-                    "preferences",
-                ]),
-            )?;
+            checked::<HelloData>(message)?;
         }
         "welcome" => {
             check::<WelcomeData>(
@@ -232,19 +256,16 @@ fn data(message: &NerveMessage) -> Result<(), DecodeError> {
             )?;
         }
         "ready" => {
-            check::<ReadyData>(message, Some(&["sessionId", "status"]))?;
+            checked::<ReadyData>(message)?;
         }
         "heartbeat" => {
-            check::<HeartbeatData>(message, Some(&["sessionId", "sentAt"]))?;
+            checked::<HeartbeatData>(message)?;
         }
         "goodbye" => {
-            check::<GoodbyeData>(
-                message,
-                Some(&["sessionId", "reason", "message", "retryAfterMs"]),
-            )?;
+            checked::<GoodbyeData>(message)?;
         }
         "request" => {
-            check::<RequestData>(message, None)?;
+            checked::<RequestData>(message)?;
         }
         "response" => {
             check::<ResponseData>(message, None)?;
@@ -253,10 +274,7 @@ fn data(message: &NerveMessage) -> Result<(), DecodeError> {
             check::<ErrorData>(message, None)?;
         }
         "stream.subscription.set" => {
-            let set = check::<SubscriptionSetData>(
-                message,
-                Some(&["sessionId", "subscriptionId", "streams"]),
-            )?;
+            let set = checked::<SubscriptionSetData>(message)?;
             let mut seen = std::collections::HashSet::new();
             if let Some(index) = set
                 .streams

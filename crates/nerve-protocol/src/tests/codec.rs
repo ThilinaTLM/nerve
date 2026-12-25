@@ -50,3 +50,15 @@ fn reports_each_failure_with_its_code() {
         NerveErrorCode::InvalidMessage
     );
 }
+
+#[test]
+fn data_a_server_reads_passes_the_whole_schema() {
+    let frame = r#"{"protocol":"nerve","version":1,"id":"msg_1","kind":"heartbeat",
+        "ts":"2026-01-01T00:00:00.000Z","source":{"role":"ui"},"target":{"role":"workbench_server"},
+        "data":{"sessionId":"","sentAt":"now"}}"#;
+    let error = decode(frame, DEFAULT_MAX_MESSAGE_BYTES).unwrap_err();
+    assert_eq!(error.code, NerveErrorCode::InvalidMessage);
+    let issues = &error.details.unwrap()["issues"];
+    assert_eq!(issues[0]["path"], "sessionId");
+    assert_eq!(issues[1]["path"], "sentAt");
+}
