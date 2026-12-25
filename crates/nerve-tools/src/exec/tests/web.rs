@@ -136,3 +136,35 @@ async fn web_fetch_matches_typescript() {
     }
     std::fs::remove_dir_all(&directory).unwrap();
 }
+
+/// With a proxy the name is checked here and resolved by the proxy, which may itself be
+/// on this machine.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guarded_fetch_goes_through_a_proxy_on_this_machine() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy = format!("http://{}", listener.local_addr().unwrap());
+    let seen = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = [0; 1024];
+        let read = stream.read(&mut request).await.unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 X\r\ncontent-type: text/plain\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok")
+            .await
+            .unwrap();
+        String::from_utf8_lossy(&request[..read]).into_owned()
+    });
+    let directory = std::env::temp_dir().join(format!("nerve-web-proxy-{}", std::process::id()));
+    let mut context = context(directory);
+    context.allow_private_network = false;
+    context.guard = UrlGuard::new(std::sync::Arc::new(|_| {
+        Box::pin(async { Ok(vec!["93.184.215.14".to_owned()]) })
+    }));
+    context.network.http_proxy = Some(proxy);
+    let page = download(&context, "http://site.example/a").await.unwrap();
+    assert_eq!(page.body, b"ok");
+    let request = seen.await.unwrap();
+    assert!(
+        request.starts_with("GET http://site.example/a "),
+        "{request}"
+    );
+}

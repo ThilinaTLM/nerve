@@ -115,3 +115,13 @@ async fn edit_refuses_other_encodings_and_a_cancelled_call_changes_nothing() {
     assert!(matches!(error, ToolError::Cancelled { .. }));
     assert_eq!(std::fs::read(fixture.0.join("l1.txt")).unwrap(), bytes);
 }
+
+#[test]
+fn a_tilde_path_is_under_the_home_directory() {
+    let home = std::env::home_dir().unwrap();
+    let base = std::path::Path::new("/project");
+    assert_eq!(
+        crate::exec::path::resolve_tool_path(base, "~/a"),
+        home.join("a")
+    );
+}

@@ -33,6 +33,12 @@ const cases = [
   inline(
     "import os\nd = os.environ['NERVE_PYTHON_ARTIFACT_DIR']\nfor n in ('b.json', 'a.txt', 'c.png', 'd.bin'):\n    open(os.path.join(d, n), 'w').write(n)\nprint('wrote')",
   ),
+  {
+    ...inline(
+      "import os\nopen(os.path.join(os.environ['NERVE_PYTHON_ARTIFACT_DIR'], 'a.txt'), 'w').write('x')",
+    ),
+    allowFileWrite: false,
+  },
   { args: { path: "script.py" } },
   { args: { code: "input()" } },
   { ...inline("open('denied.txt', 'w')"), allowFileWrite: false },
