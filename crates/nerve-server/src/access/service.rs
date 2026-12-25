@@ -22,7 +22,7 @@ use super::gate::{AccessGate, DeviceAuth, Devices, Principal, tokens_equal};
 use super::limiter::FailureLimiter;
 use super::pairing::{PairingCodes, Redeem};
 use super::push::PushService;
-use super::sockets::DeviceSockets;
+use super::sockets::{DeviceSockets, Tracked};
 use super::tickets::SocketTickets;
 use crate::http::client::ClientInfo;
 use crate::http::error::HttpError;
@@ -535,6 +535,10 @@ impl Devices for AccessService {
                 _ => Some(principal),
             }
         })
+    }
+
+    fn track(&self, principal: &Principal) -> Option<Tracked> {
+        Some(self.sockets.track(principal))
     }
 
     fn refused(&self, client: &ClientInfo, user_agent: Option<&str>) {

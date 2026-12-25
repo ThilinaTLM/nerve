@@ -13,6 +13,7 @@ use subtle::ConstantTimeEq;
 
 use super::cookies;
 use super::limiter::FailureLimiter;
+use super::sockets::Tracked;
 use crate::http::client::{ClientInfo, header_value};
 use crate::http::cors::is_web_client_origin;
 use crate::http::error::HttpError;
@@ -78,6 +79,11 @@ pub trait Devices: Send + Sync {
     /// Who holds this single-use WebSocket ticket, while still paired.
     fn redeem_ticket<'a>(&'a self, ticket: &'a str) -> BoxFuture<'a, Option<Principal>>;
 
+    /// Registers a socket of `principal`, so that revoking the credential ends it.
+    fn track(&self, _principal: &Principal) -> Option<Tracked> {
+        None
+    }
+
     /// A credential that matched nothing, for the audit log.
     fn refused(&self, client: &ClientInfo, user_agent: Option<&str>);
 }
@@ -139,6 +145,11 @@ impl AccessGate {
             devices,
             limiter: FailureLimiter::new(20, 100, WINDOW),
         }
+    }
+
+    /// Held as long as a socket of `principal` is open.
+    pub fn track(&self, principal: &Principal) -> Option<Tracked> {
+        self.devices.track(principal)
     }
 
     /// `public` is a route that does its own authorization: a missing or wrong

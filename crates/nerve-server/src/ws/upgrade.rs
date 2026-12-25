@@ -20,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 use super::conversation::{self, Bounds, Message, Streams};
 use super::hub::Hub;
 use crate::access::gate::GateRequest;
+use crate::access::sockets::{REVOKED_CLOSE_CODE, Tracked};
 use crate::http::auth::ApiGate;
 use crate::http::client::ClientInfo;
 use crate::http::host::is_loopback_address;
@@ -57,27 +58,29 @@ macro_rules! upgrade {
             headers: HeaderMap,
             upgrade: WebSocketUpgrade,
         ) -> Response {
-            if let Err(refusal) = admit(&channels, &client, &headers, query.ticket).await {
-                return refusal;
-            }
+            let tracked = match admit(&channels, &client, &headers, query.ticket).await {
+                Ok(tracked) => tracked,
+                Err(refusal) => return refusal,
+            };
             let cancel = ends.map_or_else(|| channels.cancel.clone(), |ends| ends.0.0);
-            upgrade.on_upgrade(move |socket| run(channels, $channel, socket, cancel))
+            upgrade.on_upgrade(move |socket| run(channels, $channel, socket, cancel, tracked))
         }
     };
 }
 upgrade!(workbench, Channel::Workbench);
 upgrade!(conversations, Channel::Conversations);
 
-/// The statuses clients read; a refused upgrade has no body.
+/// The statuses clients read; a refused upgrade has no body. An admitted socket is
+/// tracked at once, so that revoking its credential closes it.
 async fn admit(
     channels: &Channels,
     client: &ClientInfo,
     headers: &HeaderMap,
     ticket: Option<String>,
-) -> Result<(), Response> {
+) -> Result<Option<Tracked>, Response> {
     let gate = match &channels.gate {
         ApiGate::Gate(gate) => gate,
-        ApiGate::LoopbackOnly if is_loopback_address(&client.ip) => return Ok(()),
+        ApiGate::LoopbackOnly if is_loopback_address(&client.ip) => return Ok(None),
         ApiGate::LoopbackOnly => return Err(StatusCode::UNAUTHORIZED.into_response()),
     };
     let request = GateRequest {
@@ -88,7 +91,9 @@ async fn admit(
         ticket: ticket.as_deref(),
     };
     match gate.authenticate(request, false).await {
-        Ok(_) => Ok(()),
+        Ok(admitted) => Ok(admitted
+            .principal
+            .and_then(|principal| gate.track(&principal))),
         Err(error) => {
             let mut response = error.into_response();
             *response.body_mut() = axum::body::Body::empty();
@@ -97,7 +102,13 @@ async fn admit(
     }
 }
 
-async fn run(channels: Channels, channel: Channel, socket: WebSocket, cancel: CancellationToken) {
+async fn run(
+    channels: Channels,
+    channel: Channel,
+    socket: WebSocket,
+    cancel: CancellationToken,
+    tracked: Option<Tracked>,
+) {
     let (sink, stream) = socket.split();
     let inbound = stream
         .take_while(|frame| future::ready(frame.is_ok()))
@@ -157,5 +168,14 @@ async fn run(channels: Channels, channel: Channel, socket: WebSocket, cancel: Ca
             ));
         }
     }
-    session.closed().await;
+    let Some(tracked) = tracked else {
+        return session.closed().await;
+    };
+    tokio::select! {
+        () = session.closed() => {}
+        () = tracked.revoked.cancelled() => {
+            session.close(REVOKED_CLOSE_CODE, "Credential revoked");
+            session.closed().await;
+        }
+    }
 }
