@@ -172,6 +172,20 @@ impl Refine<'_> {
         self.push(message, path, false);
     }
 
+    /// Whether the value was already refused for more than keys it does not
+    /// declare.
+    pub fn refused_values(&self) -> bool {
+        self.0
+            .iter()
+            .any(|issue| issue.code() != "unrecognized_keys" || !issue.path.is_empty())
+    }
+
+    /// The refusal of a `z.custom` schema: no check after it runs.
+    pub fn custom_type(&mut self, message: &str) {
+        let issue = Issue::new(serde_json::json!({ "code": "custom" }), message);
+        self.0.push(issue);
+    }
+
     /// `.refine(..)` without a path.
     pub fn refine(&mut self, message: &str) {
         self.push(message, &[], false);

@@ -248,7 +248,9 @@ pub(crate) fn settings_mutation(mutation: &mut Value, refine: &mut Refine) {
             .iter()
             .any(|other| nested(path, other))
     });
-    if overlapping || !resets.iter().all(|path| resettable(path)) {
+    // The reference applies the mutation and catches, which parses the changes
+    // again: whatever refused them refuses the mutation too.
+    if refine.refused_values() || overlapping || !resets.iter().all(|path| resettable(path)) {
         refine.add("Invalid, overlapping or non-canonical mutation paths");
     }
 }

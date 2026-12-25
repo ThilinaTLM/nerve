@@ -2679,6 +2679,7 @@ string_enum!(ConversationPreviewAgentProfileResultRefreshRequiredReason {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(tag = "status")]
+#[contract(union)]
 pub enum ConversationPreviewAgentProfileResult {
     #[contract(strict)]
     #[serde(rename = "ready")]
@@ -2758,6 +2759,7 @@ string_enum!(ConversationSetAgentProfileResultRefreshRequiredReason {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(tag = "status")]
+#[contract(union)]
 pub enum ConversationSetAgentProfileResult {
     #[contract(strict)]
     #[serde(rename = "applied")]
@@ -2866,6 +2868,7 @@ string_enum!(LegacyConfigurationFile {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(tag = "document")]
+#[contract(union)]
 pub enum ScopedConfigurationTarget {
     #[contract(strict, check = "agent::legacy_repair")]
     #[serde(rename = "agent")]

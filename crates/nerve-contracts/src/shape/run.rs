@@ -382,12 +382,8 @@ fn walk(shape: &Shape, value: Option<&Value>, rules: &[Rule]) -> Parsed {
                             issues[0].path.push(json!(tag));
                             issues[0].continues = false;
                         }
-                        let mut read = Value::Object(read_object(
-                            object,
-                            map,
-                            Some((tag, name)),
-                            &mut issues,
-                        ));
+                        let mut read =
+                            Value::Object(read_object(object, map, Some((tag, name)), &mut issues));
                         rules::apply(object.rules, &mut read, &mut issues);
                         Parsed {
                             value: read,

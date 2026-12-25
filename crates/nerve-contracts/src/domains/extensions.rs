@@ -544,7 +544,7 @@ pub struct SettingFieldPermissionRuleSetVisibleWhen {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[serde(tag = "type")]
 pub enum SettingField {
-    #[contract(strict)]
+    #[contract(strict, tag_at = 6)]
     #[serde(rename = "boolean")]
     Boolean {
         #[contract(len(min = 1))]
@@ -566,7 +566,7 @@ pub enum SettingField {
         advanced: ::std::option::Option<bool>,
         default: bool,
     },
-    #[contract(strict)]
+    #[contract(strict, tag_at = 6)]
     #[serde(rename = "string")]
     String {
         #[contract(len(min = 1))]
@@ -600,7 +600,7 @@ pub enum SettingField {
         )]
         max_length: ::std::option::Option<u64>,
     },
-    #[contract(strict)]
+    #[contract(strict, tag_at = 6)]
     #[serde(rename = "number")]
     Number {
         #[contract(len(min = 1))]
@@ -648,7 +648,7 @@ pub enum SettingField {
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         unit: ::std::option::Option<::std::string::String>,
     },
-    #[contract(strict)]
+    #[contract(strict, tag_at = 6)]
     #[serde(rename = "enum")]
     Enum {
         #[contract(len(min = 1))]
@@ -672,7 +672,7 @@ pub enum SettingField {
         #[contract(items(min = 1))]
         options: ::std::vec::Vec<SettingFieldEnumOptionsItem>,
     },
-    #[contract(strict, check = "extensions::account_field")]
+    #[contract(strict, tag_at = 6, check = "extensions::account_field")]
     #[serde(rename = "account")]
     Account {
         #[contract(len(min = 1))]
@@ -701,7 +701,7 @@ pub enum SettingField {
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         platform: ::std::option::Option<::std::string::String>,
     },
-    #[contract(strict)]
+    #[contract(strict, tag_at = 6)]
     #[serde(rename = "model")]
     Model {
         #[contract(len(min = 1))]
@@ -726,7 +726,7 @@ pub enum SettingField {
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         reasoning: ::std::option::Option<bool>,
     },
-    #[contract(strict)]
+    #[contract(strict, tag_at = 6)]
     #[serde(rename = "imageModel")]
     ImageModel {
         #[contract(len(min = 1))]
@@ -747,7 +747,7 @@ pub enum SettingField {
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         advanced: ::std::option::Option<bool>,
     },
-    #[contract(strict)]
+    #[contract(strict, tag_at = 6)]
     #[serde(rename = "agentProfile")]
     AgentProfile {
         #[contract(len(min = 1))]
@@ -768,7 +768,7 @@ pub enum SettingField {
         #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
         advanced: ::std::option::Option<bool>,
     },
-    #[contract(strict)]
+    #[contract(strict, tag_at = 6)]
     #[serde(rename = "permissionRuleSet")]
     PermissionRuleSet {
         #[contract(len(min = 1))]
@@ -882,7 +882,6 @@ pub struct AccountOAuth2ProviderUserinfo {
     #[contract(len(min = 1, max = 2048))]
     pub url: ::std::string::String,
     #[contract(keys(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64)), each(len(min = 1)))]
-    #[contract(each(len(min = 1)))]
     pub identity: crate::Record<::std::string::String>,
 }
 

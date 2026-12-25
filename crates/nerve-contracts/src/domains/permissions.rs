@@ -24,7 +24,7 @@ string_enum!(PermissionExceptionEffect {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(check = "permissions::exception")]
 pub struct PermissionException {
-    #[contract(len(max = 128), starts_with = "exception_")]
+    #[contract(starts_with = "exception_", len(max = 128))]
     pub id: ::std::string::String,
     #[contract(check = "permissions::exception_tool")]
     #[serde(serialize_with = "crate::num::js")]
@@ -798,7 +798,6 @@ pub struct PermissionTargetVariant5 {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
-#[contract(tagged = "kind")]
 pub enum PermissionTarget {
     Variant0(PermissionTargetVariant0),
     Variant1(PermissionTargetVariant1),

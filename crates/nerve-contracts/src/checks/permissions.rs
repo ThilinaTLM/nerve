@@ -138,7 +138,7 @@ pub(crate) fn overlay_document(document: &mut Value, refine: &mut Refine) {
 /// An exception names a core tool.
 pub(crate) fn exception_tool(value: &mut Value, refine: &mut Refine) {
     if serde_json::from_value::<ToolName>(value.clone()).is_err() {
-        refine.refine(
+        refine.custom_type(
             "Not a core tool. Extension tools are targeted by operation: use tool \"quick_script\" with the operation as the rule, for example \"search.web\".",
         );
     }
