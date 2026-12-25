@@ -35,10 +35,10 @@ async fn create(root: &Path, request: Value) -> Result<Value, ServiceError> {
 #[tokio::test]
 async fn new_entries_stay_in_the_project_and_overwrite_nothing() {
     let (_base, root, _) = project();
-    let request = |parent: &str, name: &str, kind: &str| {
-        json!({ "projectId": "p", "parentPath": parent, "name": name, "kind": kind })
-    };
-    let file = create(&root, request("src", "index.ts", "file")).await.unwrap();
+    let request = |parent: &str, name: &str, kind: &str| json!({ "projectId": "p", "parentPath": parent, "name": name, "kind": kind });
+    let file = create(&root, request("src", "index.ts", "file"))
+        .await
+        .unwrap();
     assert_eq!(
         file,
         json!({ "name": "index.ts", "path": "src/index.ts", "kind": "file", "symlink": false }),
@@ -164,11 +164,15 @@ async fn uploads_write_everything_or_nothing() {
     upload(&root, "src", true, &[("a.txt", "z")]).await.unwrap();
     assert_eq!(read(&root, "src/a.txt"), "z");
 
-    let error = upload(&root, "", false, &[("../x", "x")]).await.unwrap_err();
+    let error = upload(&root, "", false, &[("../x", "x")])
+        .await
+        .unwrap_err();
     assert_eq!(error.code, "INVALID_UPLOAD_NAME");
     #[cfg(unix)]
     {
-        let error = upload(&root, "link", false, &[("x", "x")]).await.unwrap_err();
+        let error = upload(&root, "link", false, &[("x", "x")])
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "FILE_PATH_OUTSIDE_PROJECT");
     }
 }

@@ -12,7 +12,14 @@ fn single_ranges_are_parsed_and_others_ignored() {
     assert_eq!(parse("bytes=-500"), bytes(0, 99));
     assert_eq!(parse("bytes=50-500"), bytes(50, 99));
     assert_eq!(parse_byte_range(None, 100), RangeRequest::Full);
-    for header in ["", "bytes=0-1,5-6", "bytes=-", "bytes=a-b", "items=0-1", "bytes=9-3"] {
+    for header in [
+        "",
+        "bytes=0-1,5-6",
+        "bytes=-",
+        "bytes=a-b",
+        "items=0-1",
+        "bytes=9-3",
+    ] {
         assert_eq!(parse(header), RangeRequest::Full, "{header:?}");
     }
     assert_eq!(parse("bytes=100-"), RangeRequest::Unsatisfiable);
@@ -34,7 +41,12 @@ fn header(response: &MediaResponse, name: &str) -> Option<String> {
 async fn body(response: &MediaResponse) -> Vec<u8> {
     let mut bytes = Vec::new();
     let part = response.body.as_ref().unwrap();
-    part.open().await.unwrap().read_to_end(&mut bytes).await.unwrap();
+    part.open()
+        .await
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .await
+        .unwrap();
     bytes
 }
 

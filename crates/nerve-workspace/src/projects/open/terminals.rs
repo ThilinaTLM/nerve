@@ -86,7 +86,7 @@ async fn discover(system: &System) -> Option<Launcher> {
 fn status(launcher: Option<&Launcher>) -> ExternalTerminalStatus {
     ExternalTerminalStatus {
         available: launcher.is_some(),
-        source: launcher.map(|launcher| launcher.source.clone()),
+        source: launcher.map(|launcher| launcher.source),
         executable: launcher.map(|launcher| launcher.executable.clone()),
         error: launcher
             .is_none()

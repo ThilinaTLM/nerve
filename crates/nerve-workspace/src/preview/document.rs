@@ -11,7 +11,14 @@ const VOID: [&str; 18] = [
     "keygen", "link", "meta", "param", "source", "track", "wbr",
 ];
 const UNESCAPED: [&str; 8] = [
-    "style", "script", "xmp", "iframe", "noembed", "noframes", "plaintext", "noscript",
+    "style",
+    "script",
+    "xmp",
+    "iframe",
+    "noembed",
+    "noframes",
+    "plaintext",
+    "noscript",
 ];
 const NAVIGATION: [&str; 4] = ["href", "target", "download", "ping"];
 

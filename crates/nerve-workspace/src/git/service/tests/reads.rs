@@ -60,7 +60,11 @@ async fn a_summary_is_the_overviews_and_counts_changes() {
     f.write("a.txt", "changed");
     f.write("b.txt", "new");
     let summary = summary(&f).await;
-    let overview = f.service.overview(&f.ctx, "p", ".").await.expect("overview");
+    let overview = f
+        .service
+        .overview(&f.ctx, "p", ".")
+        .await
+        .expect("overview");
     let overview = serde_json::to_value(overview).expect("json");
     assert_eq!(summary, overview["repo"]);
     assert_eq!(summary["changeCount"], 2);
@@ -76,7 +80,10 @@ async fn a_branch_is_merged_only_with_commits_of_its_own_in_the_base() {
     git(&f.repo, &["add", "."]);
     git(&f.repo, &["commit", "-qm", "work"]);
     git(&f.repo, &["switch", "-q", "main"]);
-    git(&f.repo, &["merge", "-q", "--no-ff", "-m", "merge", "feature"]);
+    git(
+        &f.repo,
+        &["merge", "-q", "--no-ff", "-m", "merge", "feature"],
+    );
     git(&f.repo, &["push", "-q", "origin", "main"]);
     git(&f.repo, &["switch", "-q", "feature"]);
     f.service.invalidate_repo_reads("p", ".", false).await;
@@ -113,4 +120,25 @@ async fn linked_worktrees_are_one_group_named_after_the_primary() {
         assert_eq!(repo["stashCount"], 1);
         assert_eq!(repo["worktreeGroup"], repos[0]["worktreeGroup"]);
     }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn containment_rejects_symlink_escapes_including_missing_clone_destinations() {
+    let f = Fixture::new();
+    let outside = tempfile::tempdir().expect("temp");
+    std::fs::create_dir(f.repo.join("inside")).expect("mkdir");
+    std::os::unix::fs::symlink(outside.path(), f.repo.join("escape")).expect("symlink");
+    std::os::unix::fs::symlink(f.repo.join("inside"), f.repo.join("alias")).expect("symlink");
+    for path in ["escape", "escape/new-clone", "../outside"] {
+        let error = f.service.resolve_repo_dir("p", path).await.unwrap_err();
+        assert!(error.to_string().contains("outside"), "{path}: {error}");
+    }
+    assert_eq!(
+        f.service
+            .resolve_repo_dir("p", "alias/new-clone")
+            .await
+            .expect("inside"),
+        f.repo.join("inside").join("new-clone")
+    );
 }

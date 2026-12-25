@@ -32,10 +32,7 @@ async fn pulling_keeps_local_edits_and_lets_git_reject_an_overlap() {
 
     advance_origin(&f, "main", "a.txt", "remote\n");
     let head = git(&f.repo, &["rev-parse", "HEAD"]);
-    f.service
-        .pull(&f.ctx, "p", ".")
-        .await
-        .expect_err("overlap");
+    f.service.pull(&f.ctx, "p", ".").await.expect_err("overlap");
     assert_eq!(read(&f, "a.txt"), "local\n");
     assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), head);
 }
@@ -101,10 +98,7 @@ async fn applied_stashes_keep_their_index_state_and_stay() {
     let hash = git(&f.repo, &["rev-parse", "stash@{0}"]);
     let applied = s.apply_stash(ctx, "p", ".", 0, &hash).await.expect("apply");
     assert_eq!(applied.repo.stash_count, 1);
-    assert_eq!(
-        git(&f.repo, &["diff", "--cached", "--name-only"]),
-        "a.txt"
-    );
+    assert_eq!(git(&f.repo, &["diff", "--cached", "--name-only"]), "a.txt");
 }
 
 #[tokio::test]

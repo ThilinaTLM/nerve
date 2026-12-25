@@ -48,13 +48,15 @@ struct Launch {
     hidden: bool,
 }
 
+type Find = Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
+
 /// What the services ask of the computer.
 #[derive(Clone)]
 struct System {
     /// `linux`, `macos` or `windows`.
     os: &'static str,
     /// Blocking.
-    find: Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>,
+    find: Find,
     start: Arc<dyn Fn(Launch) -> Result<(), String> + Send + Sync>,
 }
 

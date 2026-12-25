@@ -249,9 +249,7 @@ pub async fn search_content(
             let matches: Vec<Value> = file
                 .matches
                 .into_iter()
-                .map(|line| {
-                    json!({ "line": line.line, "text": line.text, "ranges": line.ranges })
-                })
+                .map(|line| json!({ "line": line.line, "text": line.text, "ranges": line.ranges }))
                 .collect();
             json!({ "path": file.path, "matches": matches })
         })

@@ -197,8 +197,8 @@ impl HtmlPreviews {
         input: &Value,
         origin: &str,
     ) -> Result<HtmlPreviewCreateResponse, ServiceError> {
-        let request: HtmlPreviewCreateRequest = nerve_contracts::decode(input)
-            .map_err(|_| invalid("Invalid HTML preview request."))?;
+        let request: HtmlPreviewCreateRequest =
+            nerve_contracts::decode(input).map_err(|_| invalid("Invalid HTML preview request."))?;
         if request.text.len() > MAX_DRAFT_BYTES {
             return Err(invalid("Preview draft exceeds 1 MiB."));
         }
@@ -212,7 +212,7 @@ impl HtmlPreviews {
             .unwrap_or_default()
             .into_iter()
             .map(|approval| {
-                let category = serde_json::to_value(&approval.category)
+                let category = serde_json::to_value(approval.category)
                     .ok()
                     .and_then(|value| value.as_str().map(str::to_owned))
                     .unwrap_or_default();

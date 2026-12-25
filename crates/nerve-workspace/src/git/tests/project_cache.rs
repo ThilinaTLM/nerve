@@ -95,7 +95,11 @@ async fn uncertain_polls_do_not_cancel_and_earn_one_follow_up() {
     }
     assert_eq!(loads.started(), 2, "no idle retry loop");
     cache.invalidate("p", false);
-    assert!(lock(&loads.tokens).iter().all(CancellationToken::is_cancelled));
+    assert!(
+        lock(&loads.tokens)
+            .iter()
+            .all(CancellationToken::is_cancelled)
+    );
     cache.close().await;
 }
 

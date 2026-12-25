@@ -68,7 +68,9 @@ fn documents_are_bootstrapped_stripped_and_sandboxed_by_category() {
     .unwrap();
     let response = fixture.previews.resource(&id, None, ORIGIN, false).unwrap();
     let html = String::from_utf8(response.body.clone()).unwrap();
-    assert!(html.contains(&format!(r#"<head><base href="/html-preview/{id}/assets/pages/">"#)));
+    assert!(html.contains(&format!(
+        r#"<head><base href="/html-preview/{id}/assets/pages/">"#
+    )));
     assert!(html.find("securitypolicyviolation").unwrap() < html.find("authored()").unwrap());
     assert!(html.contains("nerve:html-preview-resource"));
     for gone in ["evil.test", "http-equiv", "ping="] {
@@ -112,7 +114,11 @@ fn assets_have_their_type_and_stay_inside_their_bounds() {
         assert!(asset(path, false).is_err(), "{path}");
     }
     let root = fixture.root.path();
-    std::fs::write(root.join("image.svg"), "<svg><script>alert(1)</script></svg>").unwrap();
+    std::fs::write(
+        root.join("image.svg"),
+        "<svg><script>alert(1)</script></svg>",
+    )
+    .unwrap();
     let svg = asset("image.svg", false).unwrap();
     assert_eq!(header(&svg, "content-type"), "image/svg+xml");
     assert!(header(&svg, "content-security-policy").starts_with("default-src 'none'; sandbox"));
@@ -142,7 +148,10 @@ fn links_out_and_wrong_inputs_are_refused() {
         assert!(found.is_err(), "{path}");
     }
     for path in ["escape/secret.html", "/tmp/test.html", "shared.css"] {
-        assert!(create(&fixture.previews, json!({ "path": path })).is_err(), "{path}");
+        assert!(
+            create(&fixture.previews, json!({ "path": path })).is_err(),
+            "{path}"
+        );
     }
     for origin in [
         ORIGIN,
@@ -185,7 +194,10 @@ fn sessions_expire_are_revoked_bounded_and_end_with_their_directory() {
     let held: Vec<String> = (0..MAX_SESSIONS)
         .map(|_| create(previews, json!({})).unwrap())
         .collect();
-    assert_eq!(create(previews, json!({})).unwrap_err().code, "PREVIEW_LIMIT");
+    assert_eq!(
+        create(previews, json!({})).unwrap_err().code,
+        "PREVIEW_LIMIT"
+    );
     previews.revoke(&held[0]);
     let moved = create(previews, json!({})).unwrap();
     let pages: &Path = &fixture.root.path().join("pages");

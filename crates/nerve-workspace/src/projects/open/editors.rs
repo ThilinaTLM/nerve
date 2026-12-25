@@ -96,7 +96,7 @@ fn command_launcher(source: Source, path: PathBuf) -> Launcher {
 }
 
 async fn discover(system: &System, editor: ProjectEditor) -> Option<Launcher> {
-    let definition = definition(editor.clone());
+    let definition = definition(editor);
     if let Some(path) = system.find(definition.command.into()).await {
         return Some(command_launcher(Source::Path, path));
     }
@@ -138,7 +138,7 @@ fn status(editor: ProjectEditor, launcher: Option<&Launcher>) -> ExternalEditorS
         || unavailable(editor),
         |launcher| ExternalEditorStatus {
             available: true,
-            source: Some(launcher.source.clone()),
+            source: Some(launcher.source),
             executable: Some(launcher.executable.clone()),
             error: None,
         },
@@ -190,7 +190,7 @@ impl ProjectEditors {
     }
 
     async fn refresh_one(&self, index: usize, editor: ProjectEditor) -> Option<Launcher> {
-        let launcher = discover(&self.system, editor.clone()).await;
+        let launcher = discover(&self.system, editor).await;
         let mut known = self.known();
         known.statuses[index] = status(editor, launcher.as_ref());
         known.launchers[index].clone_from(&launcher);
@@ -211,9 +211,9 @@ impl ProjectEditors {
         let held = self.known().launchers[index].clone();
         let launcher = match held {
             Some(launcher) => Some(launcher),
-            None => self.refresh_one(index, editor.clone()).await,
+            None => self.refresh_one(index, editor).await,
         };
-        let name = definition(editor.clone()).name;
+        let name = definition(editor).name;
         let Some(launcher) = launcher else {
             return Err(ServiceError::new(
                 404,

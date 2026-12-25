@@ -31,7 +31,8 @@ pub fn is_hidden_directory(path: &Path, platform: &str, home: &Path) -> bool {
     if lower(path) == lower(&home.join("AppData")) {
         return true;
     }
-    path.parent().is_some_and(|parent| parent.parent().is_none())
+    path.parent()
+        .is_some_and(|parent| parent.parent().is_none())
         && ["$recycle.bin", "system volume information", "recovery"]
             .contains(&name.to_lowercase().as_str())
 }
@@ -54,9 +55,7 @@ fn names(path: &Path) -> Vec<String> {
 
 fn locations(home: &Path, platform: &str) -> Value {
     let mut places = Vec::new();
-    let place = |id: &str, label: &str, path: &Path| {
-        json!({ "id": id, "label": label, "path": path.to_string_lossy() })
-    };
+    let place = |id: &str, label: &str, path: &Path| json!({ "id": id, "label": label, "path": path.to_string_lossy() });
     if home.is_dir() {
         places.push(place("home", "Home", home));
     }
@@ -111,7 +110,10 @@ fn locations(home: &Path, platform: &str) -> Value {
             }
         } else if platform == "linux" {
             let username = std::env::var("USER").unwrap_or_default();
-            for parent in [format!("/media/{username}"), format!("/run/media/{username}")] {
+            for parent in [
+                format!("/media/{username}"),
+                format!("/run/media/{username}"),
+            ] {
                 for name in names(Path::new(&parent)) {
                     let path = Path::new(&parent).join(&name);
                     if path.is_dir() {
@@ -178,9 +180,8 @@ pub async fn create_directory(
     name: String,
 ) -> Result<FilesystemDirectoriesCreateResult, ServiceError> {
     validate_directory_name(&name, std::env::consts::OS)?;
-    let invalid_parent = |message: &str| {
-        ServiceError::new(422, "INVALID_DIRECTORY_PARENT", message)
-    };
+    let invalid_parent =
+        |message: &str| ServiceError::new(422, "INVALID_DIRECTORY_PARENT", message);
     if !Path::new(&parent).is_absolute() || parent.contains('\0') {
         return Err(invalid_parent("Parent must be an absolute directory path."));
     }
@@ -265,7 +266,9 @@ pub async fn directory_listing(
         let shown = target.to_string_lossy().into_owned();
         let info = std::fs::metadata(&target).map_err(fs_failed("stat", &target))?;
         if !info.is_dir() {
-            return Err(ServiceError::internal(format!("{shown} is not a directory.")));
+            return Err(ServiceError::internal(format!(
+                "{shown} is not a directory."
+            )));
         }
         let mut entries: Vec<(String, PathBuf)> = Vec::new();
         for entry in std::fs::read_dir(&target).map_err(fs_failed("scandir", &target))? {

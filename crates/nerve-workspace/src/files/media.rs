@@ -13,7 +13,10 @@ pub enum RangeRequest {
     /// No range header, or one that is ignored.
     Full,
     Unsatisfiable,
-    Bytes { start: u64, end: u64 },
+    Bytes {
+        start: u64,
+        end: u64,
+    },
 }
 
 /// A single `bytes=` range against a file size.
@@ -137,7 +140,7 @@ pub async fn media_response(
     Ok(MediaResponse {
         status: if length == 0 { 200 } else { status },
         headers,
-        body: (length > 0).then(|| MediaBody {
+        body: (length > 0).then_some(MediaBody {
             path: target,
             start,
             length,

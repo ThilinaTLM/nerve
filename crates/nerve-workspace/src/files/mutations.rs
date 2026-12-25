@@ -120,7 +120,7 @@ pub async fn create_entry(
             "Project entry name must be a single path segment.",
         ));
     }
-    let file = serde_json::to_value(&request.kind).is_ok_and(|kind| kind == "file");
+    let file = serde_json::to_value(request.kind).is_ok_and(|kind| kind == "file");
     blocking(move || {
         let root = project_root(&directory)?;
         let parent = resolve(&root, &parent_path);
@@ -138,8 +138,14 @@ pub async fn create_entry(
             ));
         }
         if !real.is_dir() {
-            let shown = if parent_path.is_empty() { "." } else { &parent_path };
-            return Err(ServiceError::internal(format!("{shown} is not a directory.")));
+            let shown = if parent_path.is_empty() {
+                "."
+            } else {
+                &parent_path
+            };
+            return Err(ServiceError::internal(format!(
+                "{shown} is not a directory."
+            )));
         }
         let target = real.join(&name);
         if file {
@@ -407,11 +413,7 @@ pub async fn upload_files(
         if !is_inside(&root, &base) {
             return Err(outside("Path escapes the project root."));
         }
-        if base
-            .canonicalize()
-            .map_err(fs_failed("realpath", &base))?
-            != base
-        {
+        if base.canonicalize().map_err(fs_failed("realpath", &base))? != base {
             return Err(outside("Project paths cannot traverse a symbolic link."));
         }
         if !base.is_dir() {

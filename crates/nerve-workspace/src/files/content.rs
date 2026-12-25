@@ -32,7 +32,8 @@ const TEXT_EXTENSIONS: [&str; 34] = [
     "bash", "c", "cc", "conf", "cpp", "cs", "css", "csv",
     // SVG is text so that it can be edited; the client renders its preview.
     "svg", "env", "go", "h", "html", "htm", "java", "js", "json", "jsonc", "jsx", "log", "md",
-    "mjs", "py", "rs", "sh", "sql", "svelte", "toml", "ts", "tsx", "txt", "xml", "yaml", "yml",
+    "mjs", "py", "rs", "sh", "sql", "svelte", "toml", "ts", "tsx", "txt", "xml", "yaml",
+    "yml",
     // Kept with the list above.
 ];
 
@@ -91,9 +92,7 @@ fn line_window(path: &Path, target: u64) -> Result<(String, u64), ServiceError> 
                 continue;
             }
             let bytes = line.len() as u64 + 1;
-            if number > last
-                || (!lines.is_empty() && size + bytes > MAX_EDITABLE_FILE_BYTES)
-            {
+            if number > last || (!lines.is_empty() && size + bytes > MAX_EDITABLE_FILE_BYTES) {
                 return Ok((lines.join("\n"), start));
             }
             if lines.is_empty() {
@@ -137,7 +136,9 @@ fn read(directory: &Path, query: &FilesystemFileQuery) -> Result<Value, ServiceE
     }
     .replace('\\', "/");
     let mime = media_mime_type(&shown);
-    let kind = mime.and_then(|mime| mime.split_once('/')).map(|(kind, _)| kind);
+    let kind = mime
+        .and_then(|mime| mime.split_once('/'))
+        .map(|(kind, _)| kind);
     let mut file = json!({
         "projectId": query.project_id,
         "path": shown,
@@ -218,9 +219,7 @@ fn too_large(message: String) -> ServiceError {
 
 fn save_failed(error: std::io::Error, syscall: &str, path: &Path) -> ServiceError {
     match error.kind() {
-        std::io::ErrorKind::NotFound => {
-            ServiceError::new(404, "FILE_NOT_FOUND", "File not found.")
-        }
+        std::io::ErrorKind::NotFound => ServiceError::new(404, "FILE_NOT_FOUND", "File not found."),
         std::io::ErrorKind::PermissionDenied => ServiceError::new(
             403,
             "FILE_PERMISSION_DENIED",
@@ -231,13 +230,8 @@ fn save_failed(error: std::io::Error, syscall: &str, path: &Path) -> ServiceErro
 }
 
 /// What must hold of the file at the moment it is replaced.
-fn check_target(
-    root: &Path,
-    target: &Path,
-    expected: &str,
-) -> Result<WriteOptions, ServiceError> {
-    let link =
-        std::fs::symlink_metadata(target).map_err(|e| save_failed(e, "lstat", target))?;
+fn check_target(root: &Path, target: &Path, expected: &str) -> Result<WriteOptions, ServiceError> {
+    let link = std::fs::symlink_metadata(target).map_err(|e| save_failed(e, "lstat", target))?;
     if link.file_type().is_symlink() {
         return Err(not_editable("Symbolic links cannot be edited."));
     }
@@ -264,7 +258,9 @@ fn check_target(
         .and_then(|file| file.take(info.len()).read_to_end(&mut current))
         .map_err(|e| save_failed(e, "open", &real))?;
     if !looks_textual(&current) {
-        return Err(not_editable("Binary or invalid UTF-8 files cannot be edited."));
+        return Err(not_editable(
+            "Binary or invalid UTF-8 files cannot be edited.",
+        ));
     }
     if revision(&current) != expected {
         return Err(ServiceError::new(
@@ -328,7 +324,10 @@ pub async fn save_file_content(
     )
     .await;
     if let Err(error) = written {
-        let refused = refused.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let refused = refused
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         return Err(refused.unwrap_or_else(|| save_failed(error, "rename", &target)));
     }
     let query = FilesystemFileQuery {
@@ -412,8 +411,8 @@ pub async fn save_attachment(
     {
         return Err(too_large());
     }
-    let request: AttachmentUploadRequest = nerve_contracts::decode(&input)
-        .map_err(|_| invalid("Invalid attachment request."))?;
+    let request: AttachmentUploadRequest =
+        nerve_contracts::decode(&input).map_err(|_| invalid("Invalid attachment request."))?;
     let encoded = &request.data_base64;
     let padding = if encoded.ends_with("==") {
         2
@@ -427,7 +426,10 @@ pub async fn save_attachment(
         .decode(encoded)
         .map_err(|_| invalid("Invalid attachment encoding."))?;
     let supplied = request.name.as_deref().unwrap_or_default();
-    let supplied = extname(supplied).get(1..).unwrap_or_default().to_lowercase();
+    let supplied = extname(supplied)
+        .get(1..)
+        .unwrap_or_default()
+        .to_lowercase();
     let extension = match image_extension(&request.type_.to_lowercase()) {
         Some(extension) => extension.to_string(),
         None if (1..=16).contains(&supplied.len())

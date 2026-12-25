@@ -5,11 +5,11 @@ fn hidden_folders_follow_the_platform() {
     let hidden = |path: &str, platform: &str, home: &str| {
         is_hidden_directory(Path::new(path), platform, Path::new(home))
     };
-    for platform in ["linux", "darwin"] {
+    for platform in ["linux", "macos"] {
         assert!(hidden("/tmp/.config", platform, "/home/ada"));
     }
-    assert!(hidden("/Users/ada/Library", "darwin", "/Users/ada"));
-    assert!(!hidden("/work/Library", "darwin", "/Users/ada"));
+    assert!(hidden("/Users/ada/Library", "macos", "/Users/ada"));
+    assert!(!hidden("/work/Library", "macos", "/Users/ada"));
     assert!(!hidden("/home/ada/Library", "linux", "/home/ada"));
 }
 
@@ -28,8 +28,25 @@ fn names_that_are_no_single_segment_are_refused() {
         }
     }
     for name in [
-        "CON", "con.txt", "NUL", "PRN", "aux", "COM1", "LPT9.log", "COM¹", "LPT².txt", "a:b",
-        "a?b", "a\"b", "a<b", "a>b", "a|b", "a*b", "a\u{1f}b", "trailing.", "trailing ",
+        "CON",
+        "con.txt",
+        "NUL",
+        "PRN",
+        "aux",
+        "COM1",
+        "LPT9.log",
+        "COM¹",
+        "LPT².txt",
+        "a:b",
+        "a?b",
+        "a\"b",
+        "a<b",
+        "a>b",
+        "a|b",
+        "a*b",
+        "a\u{1f}b",
+        "trailing.",
+        "trailing ",
     ] {
         assert!(refused(name, "windows"), "{name:?}");
     }

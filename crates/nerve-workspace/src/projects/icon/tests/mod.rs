@@ -180,8 +180,14 @@ async fn desktop_entry_names_resolve_to_the_plain_branded_variant() {
             "packaging/linux/dev.example.kinema.desktop",
             b"[Desktop Entry]\nName=Kinema\nIcon=dev.example.kinema\n",
         ),
-        ("crates/desktop/assets/brand/dev.example.kinema.svg", b"<svg>app</svg>"),
-        ("crates/desktop/assets/brand/dev.example.kinema-16.svg", b"<svg>16</svg>"),
+        (
+            "crates/desktop/assets/brand/dev.example.kinema.svg",
+            b"<svg>app</svg>",
+        ),
+        (
+            "crates/desktop/assets/brand/dev.example.kinema-16.svg",
+            b"<svg>16</svg>",
+        ),
         (
             "crates/desktop/assets/brand/dev.example.kinema-symbolic.svg",
             b"<svg>s</svg>",
@@ -197,7 +203,10 @@ async fn undeclared_files_rank_by_project_name_variant_and_shape() {
     let root = project(&[
         ("Cargo.toml", b"[package]\nname = \"plantview\"\n"),
         ("src/main/resources/icons/plantview.svg", named),
-        ("assets/logo.svg", br#"<svg viewBox="0 0 400 100">wordmark</svg>"#),
+        (
+            "assets/logo.svg",
+            br#"<svg viewBox="0 0 400 100">wordmark</svg>"#,
+        ),
         ("assets/github-logo.svg", b"<svg>github</svg>"),
         ("docs/favicon.png", &png("docs")),
     ]);

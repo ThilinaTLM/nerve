@@ -81,7 +81,10 @@ async fn saving_refuses_stale_binary_large_and_outside_writes() {
     let stale = save(root.path(), "hello.txt", "stale", &loaded["revision"])
         .await
         .unwrap_err();
-    assert_eq!((stale.status, stale.code.as_str()), (409, "FILE_REVISION_CONFLICT"));
+    assert_eq!(
+        (stale.status, stale.code.as_str()),
+        (409, "FILE_REVISION_CONFLICT")
+    );
 
     let base = read_file(root.path(), "hello.txt").await["revision"].clone();
     let (first, second) = tokio::join!(
@@ -113,7 +116,11 @@ async fn saving_refuses_stale_binary_large_and_outside_writes() {
     )
     .await
     .unwrap_err();
-    assert!(error.message.contains("escapes the project"), "{}", error.message);
+    assert!(
+        error.message.contains("escapes the project"),
+        "{}",
+        error.message
+    );
 }
 
 async fn attach(images: &Path, request: Value) -> Result<String, ServiceError> {
@@ -122,7 +129,11 @@ async fn attach(images: &Path, request: Value) -> Result<String, ServiceError> {
 }
 
 fn name_of(path: &str) -> String {
-    Path::new(path).file_name().unwrap().to_string_lossy().into_owned()
+    Path::new(path)
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
 }
 
 #[tokio::test]
@@ -133,7 +144,10 @@ async fn attachments_get_short_private_names() {
     });
     let path = attach(images.path(), request).await.unwrap();
     let name = name_of(&path);
-    assert!(name.starts_with("report-") && name.ends_with("Z.pdf"), "{name}");
+    assert!(
+        name.starts_with("report-") && name.ends_with("Z.pdf"),
+        "{name}"
+    );
     assert!(Path::new(&path).starts_with(images.path()));
     assert_eq!(std::fs::read(&path).unwrap(), [0, 255, 1, 2]);
     #[cfg(unix)]
