@@ -23,7 +23,8 @@ async fn stages_renamed_skills_and_removes_them_on_close() {
     let names: Vec<&str> = skills.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["bvl-core", "bvl-dogfood"]);
     let file = skills[0].file_path.clone();
-    assert!(file.exists());
+    let staged = std::fs::read_to_string(&file).unwrap();
+    assert!(staged.starts_with("---\nname: bvl-core\n"), "{staged}");
     catalog.close();
     assert!(catalog.skills().is_empty() && !file.exists());
 }
@@ -31,6 +32,64 @@ async fn stages_renamed_skills_and_removes_them_on_close() {
 #[tokio::test]
 async fn one_failure_leaves_the_catalog_empty() {
     let catalog = CliSkillCatalog::new(CliSkillSource::BrowserValet, Arc::new(Fake(false)));
+    catalog.start().await;
+    assert!(catalog.skills().is_empty());
+}
+
+struct Hosted;
+
+#[async_trait]
+impl CliRunner for Hosted {
+    async fn run(&self, args: &[&str]) -> Result<String, CliError> {
+        let names = [
+            "core",
+            "agentcore",
+            "protected-vercel-deployments",
+            "slack",
+            "vercel-sandbox",
+            "dogfood",
+        ];
+        if args.get(1) == Some(&"--json") {
+            let data: Vec<_> = names
+                .iter()
+                .map(|name| serde_json::json!({"name": name, "description": "Use it"}))
+                .collect();
+            return Ok(serde_json::json!({"success": true, "data": data}).to_string());
+        }
+        let name = args[2];
+        Ok(format!(
+            "---\nname: {name}\ndescription: Use it\n---\nbody\nname: keep\n"
+        ))
+    }
+}
+
+struct Absent;
+
+#[async_trait]
+impl CliRunner for Absent {
+    async fn run(&self, _: &[&str]) -> Result<String, CliError> {
+        Err(CliError::Missing)
+    }
+}
+
+#[tokio::test]
+async fn skills_of_one_hosted_environment_are_hidden() {
+    let catalog = CliSkillCatalog::new(CliSkillSource::AgentBrowser, Arc::new(Hosted));
+    catalog.start().await;
+    let names: Vec<String> = catalog.skills().into_iter().map(|s| s.name).collect();
+    assert_eq!(names, ["core", "dogfood"]);
+    catalog.close();
+}
+
+#[test]
+fn only_the_frontmatter_name_is_prefixed() {
+    let hosted = rename_frontmatter("---\nname: core\n---\nname: keep\n", "bvl-core");
+    assert_eq!(hosted, "---\nname: bvl-core\n---\nname: keep\n");
+}
+
+#[tokio::test]
+async fn a_missing_cli_leaves_the_catalog_empty() {
+    let catalog = CliSkillCatalog::new(CliSkillSource::BrowserValet, Arc::new(Absent));
     catalog.start().await;
     assert!(catalog.skills().is_empty());
 }

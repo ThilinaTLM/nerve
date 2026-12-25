@@ -56,3 +56,42 @@ fn duplicate_frontmatter_keys_are_an_error() {
     assert!(parse_frontmatter("---\nname: a\nname: b\n---\n").is_err());
     assert_eq!(parse_frontmatter("no block").unwrap().1, "no block");
 }
+
+#[test]
+fn a_skill_that_does_not_load_is_an_error_and_a_broken_rule_a_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "no-description/SKILL.md",
+        "---\nname: no-description\n---\nBody\n",
+    );
+    write(
+        root,
+        "renamed/SKILL.md",
+        "---\nname: other-name\ndescription: Loads under another name.\n---\nBody\n",
+    );
+    let loaded = load_skills(&[root.to_path_buf()]);
+    let names: Vec<&str> = loaded.skills.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["other-name"]);
+    let diagnostics: Vec<(Level, &str, PathBuf)> = loaded
+        .diagnostics
+        .iter()
+        .map(|d| (d.level, d.code, d.path.clone()))
+        .collect();
+    assert_eq!(
+        diagnostics,
+        [
+            (
+                Level::Error,
+                "invalid-metadata",
+                root.join("no-description/SKILL.md")
+            ),
+            (
+                Level::Warning,
+                "invalid-metadata",
+                root.join("renamed/SKILL.md")
+            ),
+        ]
+    );
+}

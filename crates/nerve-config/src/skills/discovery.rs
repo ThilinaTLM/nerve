@@ -255,3 +255,7 @@ pub fn project_skill_review(
         "changedSinceDecision": approval.changed_since_decision,
     }))
 }
+
+#[cfg(test)]
+#[path = "tests/discovery.rs"]
+mod tests;
