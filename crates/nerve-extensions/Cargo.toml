@@ -8,22 +8,29 @@ description = "Extensions, MCP and quick_script"
 
 [dependencies]
 async-trait = { workspace = true }
+aws-lc-rs = { workspace = true }
 futures = { workspace = true }
+getrandom = { workspace = true }
+hmac = { workspace = true }
+md-5 = { workspace = true }
 nerve-compat = { workspace = true, features = ["bounded-regex"] }
 nerve-config = { path = "../nerve-config" }
 nerve-contracts = { workspace = true }
 nerve-media = { workspace = true }
 nerve-net = { workspace = true }
+nerve-pi = { path = "../nerve-pi" }
 nerve-storage = { path = "../nerve-storage" }
 nerve-tools = { path = "../nerve-tools" }
 nerve-sandbox = { workspace = true }
 regex = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order"] }
+sha1 = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "macros", "rt", "sync", "time"] }
 tokio-util = { workspace = true }
+url = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
