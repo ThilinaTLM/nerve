@@ -42,13 +42,26 @@ fn a_broken_file_is_its_own_resource_in_the_scope_of_its_folder() {
         json!({ "path": "/home/me/agent/suggestions/bad.md", "level": "error", "code": "x" }),
         json!({ "path": "/work/.nerve/suggestions/other.md", "level": "error", "code": "x" }),
     ];
-    let user = resources("user", "/home/me/agent/suggestions", &statuses, &diagnostics);
-    let ids: Vec<&str> = user.iter().filter_map(|entry| entry["id"].as_str()).collect();
+    let user = resources(
+        "user",
+        "/home/me/agent/suggestions",
+        &statuses,
+        &diagnostics,
+    );
+    let ids: Vec<&str> = user
+        .iter()
+        .filter_map(|entry| entry["id"].as_str())
+        .collect();
     assert_eq!(ids, ["own", "shipped", "bad"]);
     assert_eq!(user[2]["state"], "invalid");
     assert!(user[1].get("path").is_none());
 
-    let project = resources("project", "/home/me/agent/suggestions", &statuses, &diagnostics);
+    let project = resources(
+        "project",
+        "/home/me/agent/suggestions",
+        &statuses,
+        &diagnostics,
+    );
     assert_eq!(project.len(), 1);
     assert_eq!(project[0]["id"], "other");
 }

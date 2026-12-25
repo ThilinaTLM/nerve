@@ -18,9 +18,10 @@ use nerve_protocol::ports::{OperationRegistry, Register};
 use nerve_storage::db::Db;
 use nerve_workspace::ServiceError;
 use nerve_workspace::completions::{
-    AgentServiceConfiguration, CapabilityTrust, ChildConversation, CompletionDependencies,
-    CompletionService, CompletionSources, ConversationHistory, ConversationMeta, FileEntry,
-    RemoteRepo, RepoDiscovery, create_providers,
+    AgentServiceConfiguration, CapabilityTrust, ChildConversation, CompletionConfiguration,
+    CompletionDependencies, CompletionService, CompletionSources, ConversationHistory,
+    ConversationMeta, FileEntry, ProfileEntry, RemoteRepo, RepoDiscovery, ScopeSettings,
+    create_providers,
 };
 use nerve_workspace::files::search::PathIndexes;
 use nerve_workspace::git::GitService;
@@ -29,6 +30,8 @@ use nerve_workspace::launches::{LaunchDefinitions, Launches};
 use nerve_workspace::ports::Projects;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
+
+use crate::adapters::facts::Facts;
 
 use super::{Dependencies, failed, found_project, internal, launches, read, shaped};
 
@@ -270,6 +273,45 @@ fn slash_items() -> Value {
     ])
 }
 
+/// The configuration service knows projects from a copy that admissions refresh; a
+/// search may come first for a new project.
+struct Refreshed {
+    facts: Arc<Facts>,
+    inner: AgentServiceConfiguration,
+}
+
+impl Refreshed {
+    async fn refresh(&self) -> Result<(), ServiceError> {
+        self.facts
+            .refresh()
+            .await
+            .map_err(|error| internal(error.0))
+    }
+}
+
+#[async_trait]
+impl CompletionConfiguration for Refreshed {
+    async fn settings(&self, scope: &CompletionScope) -> Result<ScopeSettings, ServiceError> {
+        self.refresh().await?;
+        self.inner.settings(scope).await
+    }
+
+    async fn save(
+        &self,
+        scope: &CompletionScope,
+        base: &ScopeSettings,
+        changes: Value,
+    ) -> Result<(), ServiceError> {
+        self.refresh().await?;
+        self.inner.save(scope, base, changes).await
+    }
+
+    async fn child_profiles(&self, project_id: &str) -> Result<Vec<ProfileEntry>, ServiceError> {
+        self.refresh().await?;
+        self.inner.child_profiles(project_id).await
+    }
+}
+
 pub(super) fn start(
     registry: &mut dyn OperationRegistry,
     dependencies: &Dependencies<'_>,
@@ -288,9 +330,12 @@ pub(super) fn start(
         trust: dependencies.trust.clone(),
         tools: dependencies.tools.clone(),
     };
-    let configuration = AgentServiceConfiguration {
-        service: dependencies.agents.clone(),
-        trust: Arc::new(Trust(dependencies.trust.clone())),
+    let configuration = Refreshed {
+        facts: dependencies.facts.clone(),
+        inner: AgentServiceConfiguration {
+            service: dependencies.agents.clone(),
+            trust: Arc::new(Trust(dependencies.trust.clone())),
+        },
     };
     let history = History {
         db: dependencies.db.clone(),

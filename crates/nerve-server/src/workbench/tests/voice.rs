@@ -67,6 +67,10 @@ impl Notices for Silent {
 }
 
 fn speech(broken: Arc<AtomicBool>) -> Speech {
+    speech_when(true, broken)
+}
+
+fn speech_when(enabled: bool, broken: Arc<AtomicBool>) -> Speech {
     let pack = |id: &str, kind: &str, requires: Value| {
         json!({
             "id": id, "kind": kind, "version": "1", "title": id, "description": "d",
@@ -79,10 +83,10 @@ fn speech(broken: Arc<AtomicBool>) -> Speech {
         "voicesDir": "voices", "defaultVoice": "af_heart",
         "voices": [{ "id": "af_heart", "label": "Heart", "language": "en-US" }],
     });
-    let catalog = serde_json::from_value(json!([pack("rt", "runtime", json!([])), model]))
-        .expect("catalog");
+    let catalog =
+        serde_json::from_value(json!([pack("rt", "runtime", json!([])), model])).expect("catalog");
     let settings: SpeechSettings = serde_json::from_value(json!({
-        "enabled": true, "engine": { "kind": "local", "pack": "kokoro" },
+        "enabled": enabled, "engine": { "kind": "local", "pack": "kokoro" },
         "voice": null, "speed": 1,
     }))
     .expect("settings");
@@ -137,4 +141,44 @@ async fn a_failure_midway_ends_with_an_error_frame() {
     assert_eq!(kinds, [FRAME_HEADER, FRAME_ERROR]);
     let error: Value = serde_json::from_slice(&frames[1].1).expect("error");
     assert!(error["code"].is_string());
+}
+
+async fn answer(response: Response) -> (StatusCode, Value) {
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), 1 << 16)
+        .await
+        .expect("body");
+    (status, serde_json::from_slice(&body).expect("json"))
+}
+
+#[tokio::test]
+async fn errors_before_streaming_are_json_answers() {
+    let (status, body) = answer(speak(&speech(Arc::default()), br#"{"text":""}"#).await).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "INVALID_REQUEST");
+    let off = speech_when(false, Arc::default());
+    let (status, body) = answer(speak(&off, br#"{"text":"Hello."}"#).await).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "SPEECH_DISABLED");
+}
+
+#[tokio::test]
+async fn cancelling_the_response_releases_the_reading() {
+    let speech = speech(Arc::default());
+    let response = speak(&speech, br#"{"text":"One. Two. Three."}"#).await;
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        SPEECH_STREAM_CONTENT_TYPE
+    );
+    let mut body = response.into_body().into_data_stream();
+    body.next().await.expect("header").expect("bytes");
+    drop(body);
+    let request = serde_json::from_value(json!({ "text": "Next." })).expect("request");
+    let session = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        speech.open(request, &CancellationToken::new()),
+    )
+    .await
+    .expect("not held by the dropped reading");
+    assert!(session.is_ok());
 }

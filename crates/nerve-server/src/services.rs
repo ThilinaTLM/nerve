@@ -331,6 +331,7 @@ impl Services {
                 git,
                 pr_sync: files_git.pr_sync(),
                 agents: tools.agents.clone(),
+                facts: tools.facts.clone(),
                 trust: tools.files.trust.clone(),
                 projects_migration: tools.files.migrations.clone(),
                 skills: configuration.skills.clone(),

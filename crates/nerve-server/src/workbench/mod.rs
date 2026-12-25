@@ -123,13 +123,10 @@ fn internal(error: impl std::fmt::Display) -> ServiceError {
 }
 
 /// One read of the database for a synchronous port.
-fn read<T: Send>(
+fn read<T: Send + 'static>(
     db: &Db,
     job: impl FnOnce(&nerve_storage::db::Session) -> Result<T, ServiceError> + Send + 'static,
-) -> Result<T, ServiceError>
-where
-    T: 'static,
-{
+) -> Result<T, ServiceError> {
     // On a thread of its own: a blocking read may not wait on a runtime thread.
     let found = std::thread::scope(|scope| {
         scope
@@ -155,6 +152,8 @@ pub struct Dependencies<'a> {
     pub git: GitService,
     pub pr_sync: PrSyncService,
     pub agents: nerve_config::agent::service::AgentService,
+    /// The projects the configuration service reads from memory.
+    pub facts: Arc<crate::adapters::facts::Facts>,
     pub trust: TrustStore,
     pub projects_migration: ProjectMigration,
     pub skills: SkillSources,

@@ -24,9 +24,7 @@ use nerve_workspace::launches::{
     CancelOptions, LaunchAgent, LaunchCaller, LaunchDefinitions, LaunchInput, LaunchOutcome,
     LaunchRuns, Launches, LaunchesDependencies, NativeLaunchSystem, ProjectDefinitionFiles,
 };
-use nerve_workspace::ports::{
-    ConversationNotices, OutputFiles, OutputProjection, TaskNotice,
-};
+use nerve_workspace::ports::{ConversationNotices, OutputFiles, OutputProjection, TaskNotice};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
@@ -511,3 +509,7 @@ pub(super) fn router(started: &Started) -> Router {
         .route("/api/launches/{launch_id}/logs", get(logs))
         .with_state(started.launches.clone())
 }
+
+#[cfg(test)]
+#[path = "tests/launches.rs"]
+mod tests;

@@ -237,7 +237,7 @@ fn register(registry: &mut dyn OperationRegistry, voice: &Voice) -> super::Regis
         let packs = held.clone();
         async move {
             let params = serde_json::to_value(params).unwrap_or_default();
-            let pack = packs.install(params["packId"].as_str().unwrap_or_default());
+            let pack = packs.install(params["id"].as_str().unwrap_or_default());
             shaped(json!({ "pack": pack.map_err(failed)? }))
         }
     })?;
@@ -246,7 +246,7 @@ fn register(registry: &mut dyn OperationRegistry, voice: &Voice) -> super::Regis
         let packs = held.clone();
         async move {
             let params = serde_json::to_value(params).unwrap_or_default();
-            let pack = packs.cancel(params["packId"].as_str().unwrap_or_default());
+            let pack = packs.cancel(params["id"].as_str().unwrap_or_default());
             shaped(json!({ "pack": pack.map_err(failed)? }))
         }
     })?;
@@ -255,7 +255,7 @@ fn register(registry: &mut dyn OperationRegistry, voice: &Voice) -> super::Regis
         let packs = held.clone();
         async move {
             let params = serde_json::to_value(params).unwrap_or_default();
-            let pack = packs.remove(params["packId"].as_str().unwrap_or_default());
+            let pack = packs.remove(params["id"].as_str().unwrap_or_default());
             shaped(json!({ "pack": pack.await.map_err(failed)? }))
         }
     })?;
@@ -350,7 +350,12 @@ async fn next_frames(reading: Reading) -> Option<(Result<Bytes, std::io::Error>,
 }
 
 async fn synthesize(State(voice): State<Voice>, body: Bytes) -> Response {
-    let value = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
+    speak(&voice.speech, &body).await
+}
+
+/// The answer to one reading request.
+async fn speak(speech: &Speech, body: &[u8]) -> Response {
+    let value = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
     let parsed = nerve_contracts::normalize::<SpeechSynthesizeRequest>(&value).map_err(|issues| {
         let message = issues.0.first().map(|issue| issue.message.clone());
         message.unwrap_or_else(|| "Invalid speech request.".to_owned())
@@ -362,7 +367,7 @@ async fn synthesize(State(voice): State<Voice>, body: Bytes) -> Response {
         Ok(request) => request,
         Err(message) => return refusal(400, "INVALID_REQUEST", &message, None),
     };
-    match voice.speech.open(request, &CancellationToken::new()).await {
+    match speech.open(request, &CancellationToken::new()).await {
         Ok(session) => {
             let frames = stream::unfold(Reading::Header(session), next_frames);
             let headers = [

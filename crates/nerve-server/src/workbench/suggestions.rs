@@ -1,6 +1,7 @@
 //! What prompt suggestions read from the git, project and conversation services, and
 //! `promptSuggestion.*`.
 
+use nerve_compat::json::WholeNumber as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -137,14 +138,14 @@ impl SuggestionFacts for Facts {
         };
         let pr: Value = serde_json::to_value(pr).ok()?;
         Some(Some(SuggestionPullRequest {
-            number: pr["number"].as_u64().unwrap_or_default(),
+            number: pr["number"].whole_u64().unwrap_or_default(),
             url: pr["url"].as_str().unwrap_or_default().to_owned(),
             is_draft: pr["isDraft"] == true,
             checks: pr["checks"]["status"]
                 .as_str()
                 .unwrap_or_default()
                 .to_owned(),
-            checks_running: pr["checks"]["pending"].as_u64().is_some_and(|n| n > 0),
+            checks_running: pr["checks"]["pending"].whole_u64().is_some_and(|n| n > 0),
             review_requested: pr["reviewRequested"] == true,
         }))
     }
@@ -229,8 +230,7 @@ pub(super) fn resources(
     let mut found: Vec<Value> = statuses
         .iter()
         .filter(|status| {
-            status["sourceKind"] == scope
-                || (scope == "user" && status["sourceKind"] == "builtin")
+            status["sourceKind"] == scope || (scope == "user" && status["sourceKind"] == "builtin")
         })
         .map(resource)
         .collect();
@@ -340,7 +340,10 @@ pub(super) fn register(
         projects: dependencies.projects_migration.clone(),
         notices: dependencies.notices.clone(),
     });
-    let _ = dependencies.suggestion_resources.service.set(service.clone());
+    let _ = dependencies
+        .suggestion_resources
+        .service
+        .set(service.clone());
     let held = service.clone();
     registry.handle::<PromptSuggestionListForProject, _, _>(move |_, params| {
         let suggestions = held.clone();
