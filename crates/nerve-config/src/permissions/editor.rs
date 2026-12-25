@@ -316,3 +316,7 @@ impl PermissionSource {
         .await
     }
 }
+
+#[cfg(test)]
+#[path = "tests/editor.rs"]
+mod tests;

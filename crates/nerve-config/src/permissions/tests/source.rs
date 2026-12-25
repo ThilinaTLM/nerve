@@ -120,7 +120,7 @@ pub(crate) async fn started() -> (Fixture, PermissionSource) {
 }
 
 /// A new source over the same home: what a restart sees.
-fn source_of(f: &Fixture) -> PermissionSource {
+pub(crate) fn source_of(f: &Fixture) -> PermissionSource {
     PermissionSource::new(PermissionDependencies {
         files: f.service.files().clone(),
         agents: f.service.clone(),
@@ -139,7 +139,7 @@ fn overlay(decision: &str) -> String {
     .to_string()
 }
 
-async fn trust(f: &Fixture, kind: TrustedResourceKind, path: &Path, text: &str) {
+pub(crate) async fn trust(f: &Fixture, kind: TrustedResourceKind, path: &Path, text: &str) {
     let decision = TrustDecision {
         kind,
         project_id: None,
@@ -165,7 +165,7 @@ async fn outcome(source: &PermissionSource) -> String {
     }
 }
 
-fn user_file(f: &Fixture, name: &str) -> std::path::PathBuf {
+pub(crate) fn user_file(f: &Fixture, name: &str) -> std::path::PathBuf {
     let path = f.service.files().paths.user_config_dir().join(name);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     path
