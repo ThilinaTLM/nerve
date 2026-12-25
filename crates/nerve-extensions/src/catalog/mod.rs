@@ -4,6 +4,7 @@
 //! `reload` reads again. Port of `extension-catalog.ts`.
 
 pub mod consent;
+mod errors;
 mod installed;
 mod reserved;
 
@@ -84,6 +85,8 @@ pub struct InstalledSources {
     pub trust: Arc<dyn ExtensionTrust>,
 }
 
+pub use errors::{AgentError, ErrorLog};
+
 pub struct AccountSource {
     pub extension: Arc<Extension>,
     pub project_dir: Option<String>,
@@ -98,6 +101,7 @@ pub struct Catalog {
     /// One composition at a time.
     composing: tokio::sync::Mutex<()>,
     generation: AtomicU64,
+    pub errors: Arc<ErrorLog>,
 }
 
 fn key_of(project_dir: Option<&Path>) -> String {
@@ -114,6 +118,7 @@ impl Catalog {
             composed: RwLock::default(),
             composing: tokio::sync::Mutex::default(),
             generation: AtomicU64::new(0),
+            errors: Arc::default(),
         })
     }
 
@@ -582,7 +587,8 @@ impl ExtensionCatalog for Catalog {
         Ok("granted".into())
     }
 
-    async fn reload(&self, _id: Option<&str>) -> PortResult<()> {
+    async fn reload(&self, id: Option<&str>) -> PortResult<()> {
+        self.errors.clear(id);
         self.reload_all();
         Ok(())
     }

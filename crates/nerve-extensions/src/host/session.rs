@@ -25,6 +25,7 @@ pub struct ExtensionSession {
     progress: Progress,
     codes: Mutex<HashMap<String, Arc<ExtensionCode>>>,
     authorized_reads: Arc<Mutex<HashSet<PathBuf>>>,
+    errors: std::sync::OnceLock<Arc<crate::catalog::ErrorLog>>,
 }
 
 impl ExtensionSession {
@@ -34,15 +35,27 @@ impl ExtensionSession {
             web,
             progress,
             codes: Mutex::default(),
+            errors: std::sync::OnceLock::new(),
             authorized_reads: Arc::default(),
         })
+    }
+
+    /// Where failures of installed extensions are kept.
+    pub fn record_failures(&self, log: Arc<crate::catalog::ErrorLog>) {
+        let _ = self.errors.set(log);
     }
 
     pub(crate) fn code(&self, extension: &Arc<Extension>) -> Arc<ExtensionCode> {
         let mut codes = self.codes.lock().expect("codes");
         codes
             .entry(extension.id.clone())
-            .or_insert_with(|| ExtensionCode::new(extension.clone()))
+            .or_insert_with(|| {
+                let code = ExtensionCode::new(extension.clone());
+                if let Some(log) = self.errors.get() {
+                    let _ = code.errors.set(log.clone());
+                }
+                code
+            })
             .clone()
     }
 

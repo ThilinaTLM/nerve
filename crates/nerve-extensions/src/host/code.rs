@@ -1,6 +1,8 @@
 //! An extension's code in a persistent QuickJS runtime, one per extension per run. Port of
 //! `tools/src/extension-host/sandbox-adapter.ts`.
 
+use crate::catalog::ErrorLog;
+use super::error::ErrorCode;
 use super::context::{CallName, Context};
 use super::definition::Extension;
 use super::error::ExtensionError;
@@ -10,6 +12,7 @@ use nerve_sandbox::{
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
@@ -133,6 +136,7 @@ pub(crate) struct ExtensionCode {
     uses: AtomicU64,
     /// It holds a namespace session, which must live as long as the run.
     stateful: AtomicBool,
+    pub(crate) errors: OnceLock<Arc<ErrorLog>>,
 }
 
 impl ExtensionCode {
@@ -145,6 +149,7 @@ impl ExtensionCode {
             in_flight: AtomicUsize::new(0),
             uses: AtomicU64::new(0),
             stateful: AtomicBool::new(false),
+            errors: OnceLock::new(),
         })
     }
 
@@ -191,7 +196,26 @@ impl ExtensionCode {
     }
 
     /// Runs one operation; `payload` holds what the operation reads besides `ctx`.
+    /// Failures of installed extensions are recorded for `extensions.status`.
     pub(crate) async fn invoke(
+        self: &Arc<Self>,
+        op: &str,
+        payload: Map<String, Value>,
+        context: Option<&Arc<Context>>,
+        call: Option<CallName>,
+    ) -> Result<Value, ExtensionError> {
+        let result = self.invoke_unrecorded(op, payload, context, call).await;
+        if let Err(error) = &result
+            && !self.extension.builtin()
+            && let Some(log) = self.errors.get()
+        {
+            let code = error.code.map_or("Error", ErrorCode::as_str);
+            log.record(&self.extension.id, op, code, &error.message);
+        }
+        result
+    }
+
+    async fn invoke_unrecorded(
         self: &Arc<Self>,
         op: &str,
         mut payload: Map<String, Value>,

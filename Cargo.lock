@@ -6939,6 +6939,7 @@ dependencies = [
  "futures",
  "getrandom 0.4.4",
  "hmac",
+ "indexmap",
  "md-5",
  "nerve-compat",
  "nerve-config",
@@ -7131,6 +7132,7 @@ dependencies = [
  "nerve-config",
  "nerve-contracts",
  "nerve-core",
+ "nerve-git",
  "nerve-net",
  "nerve-pi",
  "nerve-process",
@@ -13536,6 +13538,7 @@ name = "xtask"
 version = "0.44.2"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "futures",
  "json5",
  "libc",
