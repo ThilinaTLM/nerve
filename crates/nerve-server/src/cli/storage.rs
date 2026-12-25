@@ -1,12 +1,11 @@
 //! The hidden `nerve-server storage` subcommands, which `xtask` calls.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use nerve_storage::StorageError;
 use nerve_storage::tools::{Corruption, RehearseOptions, copy_home, rehearse};
-
-use crate::config::argument;
 
 use super::{history, secrets};
 
@@ -26,9 +25,10 @@ pub async fn run(args: &[String]) -> anyhow::Result<()> {
         Some("oauth-status") => return secrets::status(&args[1..]).await,
         _ => bail!("{USAGE}"),
     }
-    let from = argument(args, "--from").context(USAGE)?;
-    let to = argument(args, "--to").context(USAGE)?;
-    let keep = args.iter().any(|arg| arg == "--keep-oauth-sign-ins");
+    let options = Options::parse(&args[1..], &["--from", "--to"], &["--keep-oauth-sign-ins"])?;
+    let from = options.value("--from").context(USAGE)?;
+    let to = options.value("--to").context(USAGE)?;
+    let keep = options.flag("--keep-oauth-sign-ins");
     copy(PathBuf::from(from), Path::new(to), keep).await
 }
 
@@ -67,24 +67,73 @@ async fn copy(from: PathBuf, to: &Path, keep_sign_ins: bool) -> anyhow::Result<(
     }
 }
 
-/// Prepares a damaged or old copy in a development slot. No server is started.
-async fn run_rehearsal(args: &[String]) -> anyhow::Result<()> {
-    let from = argument(args, "--from").context("Expected --from HOME --slot N")?;
-    let slot = argument(args, "--slot").context("Expected --from HOME --slot N")?;
+/// The options of one command. An unknown or repeated one is refused, so that a typo
+/// never leads to a copy the user did not ask for.
+struct Options<'a>(HashMap<&'a str, &'a str>);
+
+impl<'a> Options<'a> {
+    fn parse(args: &'a [String], valued: &[&str], flags: &[&str]) -> anyhow::Result<Self> {
+        let mut found = HashMap::new();
+        let mut args = args.iter().map(String::as_str).filter(|arg| *arg != "--");
+        while let Some(key) = args.next() {
+            let is_flag = flags.contains(&key);
+            if !(is_flag || valued.contains(&key)) || found.contains_key(key) {
+                bail!("Unknown or duplicate option {key}");
+            }
+            let value = if is_flag {
+                ""
+            } else {
+                args.next()
+                    .filter(|value| !value.is_empty() && !value.starts_with("--"))
+                    .with_context(|| format!("Missing value for {key}"))?
+            };
+            found.insert(key, value);
+        }
+        Ok(Options(found))
+    }
+
+    fn value(&self, key: &str) -> Option<&'a str> {
+        self.0.get(key).copied()
+    }
+
+    fn flag(&self, key: &str) -> bool {
+        self.0.contains_key(key)
+    }
+}
+
+fn rehearse_options(args: &[String]) -> anyhow::Result<(RehearseOptions, bool)> {
+    let options = Options::parse(
+        args,
+        &["--from", "--slot", "--corrupt", "--data"],
+        &["--keep", "--force-reset"],
+    )?;
+    let (Some(from), Some(slot)) = (options.value("--from"), options.value("--slot")) else {
+        bail!("Expected --from HOME --slot N");
+    };
     let slot: u32 = slot.parse().context("Expected a slot from 2 to 100.")?;
-    let corrupt = argument(args, "--corrupt")
+    if slot == 1 {
+        bail!("Rehearsal refuses slot 1");
+    }
+    let corrupt = options
+        .value("--corrupt")
         .map(|name| {
             Corruption::from_name(name).with_context(|| format!("Unknown corruption preset {name}"))
         })
         .transpose()?;
-    let options = RehearseOptions {
+    let rehearsal = RehearseOptions {
         source: from.into(),
-        data: argument(args, "--data").unwrap_or("data").into(),
+        data: options.value("--data").unwrap_or("data").into(),
         slot,
         corrupt,
-        force_reset: args.iter().any(|arg| arg == "--force-reset"),
+        force_reset: options.flag("--force-reset"),
     };
-    let keep = args.iter().any(|arg| arg == "--keep");
+    Ok((rehearsal, options.flag("--keep")))
+}
+
+/// Prepares a damaged or old copy in a development slot. No server is started.
+async fn run_rehearsal(args: &[String]) -> anyhow::Result<()> {
+    let (options, keep) = rehearse_options(args)?;
+    let slot = options.slot;
     let runtime = tokio::runtime::Handle::current();
     let prepared = tokio::task::spawn_blocking(move || {
         rehearse(&options, |home| {
@@ -117,3 +166,7 @@ async fn run_rehearsal(args: &[String]) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "tests/storage_options.rs"]
+mod tests;
