@@ -8,13 +8,12 @@ mod issue;
 mod rules;
 mod run;
 
-use std::collections::HashSet;
-
 use indexmap::IndexMap;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 pub use issue::{Issue, Issues, Refine};
+pub(crate) use rules::matches;
 pub(crate) use run::key_accepted;
 
 /// A shape named lazily, so that types can refer to themselves.
@@ -54,8 +53,6 @@ pub enum Rule {
     Check(fn(&mut Value, &mut Refine)),
     /// `z.preprocess`.
     Preprocess(fn(&mut Value)),
-    /// A check or transform written by hand that does not run yet.
-    Custom,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -129,59 +126,6 @@ pub enum Shape {
     },
     /// A named value with constraints of its own.
     Ruled(&'static [Rule], ShapeRef),
-}
-
-impl Shape {
-    /// Whether a part of this schema has a check that does not run yet.
-    pub fn has_custom(&'static self) -> bool {
-        fn custom(rules: &[Rule]) -> bool {
-            rules.iter().any(|rule| match rule {
-                Rule::Custom => true,
-                Rule::Each(inner) => custom(inner),
-                _ => false,
-            })
-        }
-        let mut seen = HashSet::new();
-        let mut open: Vec<&'static Shape> = vec![self];
-        while let Some(shape) = open.pop() {
-            if !seen.insert(std::ptr::from_ref(shape) as usize) {
-                continue;
-            }
-            match shape {
-                Shape::Nullable(inner) | Shape::Array(inner) | Shape::Record(inner) => {
-                    open.push(inner());
-                }
-                Shape::Tuple(a, b) => open.extend([a(), b()]),
-                Shape::Object(object) => {
-                    if custom(object.rules) || object.fields.iter().any(|f| custom(f.rules)) {
-                        return true;
-                    }
-                    open.extend(object.fields.iter().map(|field| (field.shape)()));
-                    open.extend(object.flattened.iter().map(|inner| inner()));
-                }
-                Shape::Tagged { variants, .. } | Shape::Plain { variants, .. } => {
-                    open.extend(variants.iter().map(|(_, inner)| inner()));
-                }
-                Shape::Union(variants) => {
-                    if variants.iter().any(|(rules, _)| custom(rules)) {
-                        return true;
-                    }
-                    open.extend(variants.iter().map(|(_, inner)| inner()));
-                }
-                Shape::Discriminated { variants, .. } => {
-                    open.extend(variants.iter().map(|inner| inner()));
-                }
-                Shape::Ruled(rules, inner) => {
-                    if custom(rules) {
-                        return true;
-                    }
-                    open.push(inner());
-                }
-                _ => {}
-            }
-        }
-        false
-    }
 }
 
 /// Checks a value and rewrites it as zod's `parse` returns it.

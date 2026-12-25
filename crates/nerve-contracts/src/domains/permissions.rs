@@ -22,11 +22,11 @@ string_enum!(PermissionExceptionEffect {
 });
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "permissions::exception")]
 pub struct PermissionException {
     #[contract(len(max = 128), starts_with = "exception_")]
     pub id: ::std::string::String,
-    #[contract(custom)]
+    #[contract(check = "permissions::exception_tool")]
     #[serde(serialize_with = "crate::num::js")]
     pub tool: ::serde_json::Value,
     pub effect: PermissionExceptionEffect,
@@ -272,7 +272,7 @@ string_enum!(PermissionRuleFilterPrimaryTargetRoot {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "permissions::target_matcher")]
 pub struct PermissionRuleFilterPrimaryTarget {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub kind: ::std::option::Option<PermissionTargetKind>,
@@ -282,7 +282,7 @@ pub struct PermissionRuleFilterPrimaryTarget {
     pub scope: ::std::option::Option<PermissionRuleFilterPrimaryTargetScope>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub root: ::std::option::Option<PermissionRuleFilterPrimaryTargetRoot>,
-    #[contract(custom, len(max = 8192))]
+    #[contract(len(max = 8192), check = "permissions::target_pattern")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub pattern: ::std::option::Option<::std::string::String>,
 }
@@ -312,7 +312,7 @@ string_enum!(TargetMatcherRoot {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(strict, custom)]
+#[contract(strict, check = "permissions::target_matcher")]
 pub struct TargetMatcher {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub kind: ::std::option::Option<PermissionTargetKind>,
@@ -322,7 +322,7 @@ pub struct TargetMatcher {
     pub scope: ::std::option::Option<TargetMatcherScope>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub root: ::std::option::Option<TargetMatcherRoot>,
-    #[contract(custom, len(max = 8192))]
+    #[contract(len(max = 8192), check = "permissions::target_pattern")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub pattern: ::std::option::Option<::std::string::String>,
 }
@@ -331,7 +331,6 @@ pub struct TargetMatcher {
 #[contract(strict)]
 pub struct PermissionRuleFilterTargets {
     pub quantifier: PermissionRuleFilterTargetsQuantifier,
-    #[contract(custom)]
     pub matcher: TargetMatcher,
 }
 
@@ -493,7 +492,6 @@ pub struct PermissionRuleFilter {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub primary_argument: ::std::option::Option<PermissionRuleFilterPrimaryArgument>,
-    #[contract(custom)]
     #[serde(
         rename = "primaryTarget",
         default,
@@ -514,7 +512,7 @@ string_enum!(PermissionDecision {
 });
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "permissions::rule")]
 pub struct PermissionRule {
     #[contract(
         trim,
@@ -534,7 +532,7 @@ pub struct PermissionRule {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "permissions::rule_set")]
 pub struct PermissionRuleSet {
     #[serde(rename = "schemaVersion")]
     pub schema_version: crate::lit::Int<1>,
@@ -551,7 +549,7 @@ pub struct PermissionRuleSet {
     pub description: ::std::option::Option<::std::string::String>,
     pub source: PermissionRuleSetSource,
     pub enabled: bool,
-    #[contract(items(min = 1, max = 256), each(custom))]
+    #[contract(items(min = 1, max = 256))]
     pub rules: ::std::vec::Vec<PermissionRule>,
 }
 
@@ -593,12 +591,12 @@ pub struct PermissionRuleSetWithRules {
     #[contract(len(max = 4096))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub diagnostic: ::std::option::Option<::std::string::String>,
-    #[contract(items(max = 256), each(custom))]
+    #[contract(items(max = 256))]
     pub rules: ::std::vec::Vec<PermissionRule>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "permissions::overlay")]
 pub struct PermissionOverlay {
     #[contract(
         trim,
@@ -607,16 +605,16 @@ pub struct PermissionOverlay {
     )]
     #[serde(rename = "ruleSetId")]
     pub rule_set_id: ::std::string::String,
-    #[contract(items(max = 256), each(custom))]
+    #[contract(items(max = 256))]
     pub rules: ::std::vec::Vec<PermissionRule>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "permissions::overlay_document")]
 pub struct PermissionOverlayDocument {
     #[serde(rename = "schemaVersion")]
     pub schema_version: crate::lit::Int<2>,
-    #[contract(items(max = 256), each(custom))]
+    #[contract(items(max = 256))]
     pub overlays: ::std::vec::Vec<PermissionOverlay>,
 }
 
@@ -660,13 +658,10 @@ pub struct PermissionConfigurationGetResult {
     #[contract(items(max = 256))]
     #[serde(rename = "ruleSets")]
     pub rule_sets: ::std::vec::Vec<PermissionRuleSetWithRules>,
-    #[contract(custom)]
     #[serde(rename = "userOverlays")]
     pub user_overlays: PermissionOverlayDocument,
-    #[contract(custom)]
     #[serde(rename = "projectOverlays")]
     pub project_overlays: PermissionOverlayDocument,
-    #[contract(custom)]
     #[serde(
         rename = "conversationOverlays",
         default,
@@ -717,7 +712,7 @@ pub struct PermissionTargetVariant0 {
     pub access: PermissionTargetVariant0Access,
     pub scope: PermissionTargetVariant0Scope,
     pub root: PathRoot,
-    #[contract(custom, len(max = 4096))]
+    #[contract(len(max = 4096), check = "permissions::relative_path")]
     #[serde(rename = "relativePath")]
     pub relative_path: ::std::string::String,
 }
@@ -742,7 +737,7 @@ pub struct PermissionTargetVariant1 {
     pub kind: PermissionTargetVariant1Kind,
     pub access: PermissionTargetVariant1Access,
     pub scope: PermissionTargetVariant1Scope,
-    #[contract(custom, len(min = 1, max = 32768))]
+    #[contract(len(min = 1, max = 32768), check = "permissions::absolute_path")]
     #[serde(rename = "absolutePath")]
     pub absolute_path: ::std::string::String,
 }
@@ -882,7 +877,6 @@ pub struct PermissionEvaluationResult {
     )]
     #[serde(rename = "winningRuleId")]
     pub winning_rule_id: ::std::string::String,
-    #[contract(custom)]
     #[serde(rename = "winningRule")]
     pub winning_rule: PermissionRule,
     #[serde(rename = "winningRuleOrigin")]
@@ -921,7 +915,7 @@ pub struct PermissionEvaluationResult {
     #[contract(regex = "^sha256:[a-f0-9]{64}$")]
     #[serde(rename = "policySnapshotHash")]
     pub policy_snapshot_hash: ::std::string::String,
-    #[contract(items(max = 16), each(custom))]
+    #[contract(items(max = 16))]
     #[serde(rename = "suggestedRules")]
     pub suggested_rules: ::std::vec::Vec<PermissionRule>,
 }

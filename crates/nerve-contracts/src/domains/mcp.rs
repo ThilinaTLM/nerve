@@ -146,6 +146,7 @@ pub struct McpServersSaveParams {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub previous_name: ::std::option::Option<::std::string::String>,
+    #[contract(keys(regex = "^[A-Za-z0-9_-]+$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub secrets: ::std::option::Option<crate::Record<::std::string::String>>,
     #[serde(

@@ -37,7 +37,6 @@ pub struct PermissionRuleSaveParams {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub previous_rule_id: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
     pub rule: PermissionRule,
 }
 

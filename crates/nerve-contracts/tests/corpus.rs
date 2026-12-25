@@ -92,7 +92,6 @@ type Entry = (
     Check,
     Check,
     Parse,
-    nerve_contracts::shape::ShapeRef,
 );
 
 macro_rules! corpus_types {
@@ -102,7 +101,6 @@ macro_rules! corpus_types {
             round_trip::<nerve_contracts::$name>,
             whole_numbers::<nerve_contracts::$name>,
             nerve_contracts::normalize::<nerve_contracts::$name>,
-            <nerve_contracts::$name as nerve_contracts::Contract>::shape,
         )),*];
     };
 }
@@ -168,8 +166,7 @@ fn whole_numbers_are_written_without_a_fraction() {
     each_accepted(|entry| entry.2);
 }
 
-/// Same verdict, same normalized bytes and same issues as zod. Schemas with a
-/// check written by hand that does not run yet are left out.
+/// Same verdict, same normalized bytes and same issues as zod.
 #[test]
 fn reads_as_zod_does() {
     let mut paths = Vec::new();
@@ -181,12 +178,9 @@ fn reads_as_zod_does() {
     let mut failures = Vec::new();
     for path in paths {
         let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
-        let Some(&(.., parse, shape)) = TYPES.iter().find(|entry| entry.0 == name) else {
+        let Some(&(.., parse)) = TYPES.iter().find(|entry| entry.0 == name) else {
             continue;
         };
-        if shape().has_custom() {
-            continue;
-        }
         let text = fs::read_to_string(&path).unwrap();
         for line in text.lines().skip(1).filter(|line| !line.is_empty()) {
             let case: Value = serde_json::from_str(line).unwrap();

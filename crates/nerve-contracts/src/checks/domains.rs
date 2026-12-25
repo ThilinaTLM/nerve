@@ -262,3 +262,30 @@ pub(crate) fn absolute_path(value: &mut Value, refine: &mut Refine) {
         refine.refine("Expected an absolute configuration path");
     }
 }
+
+/// `disabledToolListSchema`: legacy sub-agent tools disable the whole group and
+/// removed tools are dropped.
+pub(crate) fn disabled_tools(value: &mut Value, _: &mut Refine) {
+    const GROUP: [&str; 3] = ["subagent_prompt", "subagent_status", "subagent_stop"];
+    const LEGACY: [&str; 2] = ["subagent_new", "subagent_list"];
+    const REMOVED: [&str; 2] = ["explore", "explain_image"];
+    let Some(list) = value.as_array_mut() else {
+        return;
+    };
+    let is = |names: &[&str], item: &Value| item.as_str().is_some_and(|n| names.contains(&n));
+    list.retain(|item| !is(&REMOVED, item));
+    let group = list.iter().any(|item| is(&GROUP, item) || is(&LEGACY, item));
+    list.retain(|item| !is(&LEGACY, item));
+    if group {
+        list.extend(GROUP.map(Value::from));
+    }
+    let mut seen = HashSet::new();
+    list.retain(|item| seen.insert(item.to_string()));
+}
+
+/// A version 1 project scope loses its installation-local `projectId`.
+pub(crate) fn drop_project_id(scope: &mut Value, _: &mut Refine) {
+    if let Some(scope) = scope.as_object_mut() {
+        scope.shift_remove("projectId");
+    }
+}

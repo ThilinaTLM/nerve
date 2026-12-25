@@ -19,7 +19,6 @@ pub struct AccountsListParams {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 pub struct AccountsListResult {
     pub accounts: ::std::vec::Vec<AccountView>,
-    #[contract(each(custom))]
     pub kinds: ::std::vec::Vec<AccountKind>,
 }
 

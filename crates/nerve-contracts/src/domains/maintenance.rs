@@ -14,7 +14,6 @@ string_enum!(MaintenanceOperationKind {
 pub enum MaintenanceRequest {
     #[serde(rename = "storage_cleanup")]
     StorageCleanup {
-        #[contract(custom)]
         parameters: StorageCleanupRequest,
     },
     #[serde(rename = "prune_conversations")]
@@ -171,7 +170,6 @@ pub struct MaintenanceOperation {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct StorageCleanupResult {
-    #[contract(custom)]
     pub operation: MaintenanceOperation,
 }
 
@@ -185,7 +183,6 @@ newtype!(MaintenanceGetParams, ::serde_json::Map<::std::string::String, ::serde_
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
 pub struct MaintenanceGetResult {
-    #[contract(custom)]
     pub operation: ::std::option::Option<MaintenanceOperation>,
 }
 

@@ -58,7 +58,7 @@ pub(super) fn apply(rules: &[Rule], value: &mut Value, issues: &mut Vec<Issue>) 
             Rule::Url => url(value, issues),
             Rule::Check(check) => check(value, &mut Refine(issues)),
             // Applied by the walk, per item.
-            Rule::Each(_) | Rule::Keys(_) | Rule::Coerce | Rule::Preprocess(_) | Rule::Custom => {}
+            Rule::Each(_) | Rule::Keys(_) | Rule::Coerce | Rule::Preprocess(_) => {}
         }
         failed = issues.iter().any(|issue| !issue.continues);
     }
@@ -170,7 +170,7 @@ pub(super) fn number_value(number: f64) -> Value {
 }
 
 /// Whether `text` matches a pattern of this repository, compiled once a thread.
-fn matches(pattern: &'static str, text: &str) -> bool {
+pub(crate) fn matches(pattern: &'static str, text: &str) -> bool {
     thread_local! {
         static COMPILED: RefCell<HashMap<&'static str, Option<Rc<Regex>>>> =
             RefCell::default();

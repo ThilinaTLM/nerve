@@ -98,7 +98,7 @@ pub struct ProjectRecord {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 pub struct ProjectPermissions {
     pub version: crate::lit::Int<2>,
-    #[contract(custom, items(max = 256), each(custom))]
+    #[contract(items(max = 256), check = "permissions::unique_exceptions")]
     pub exceptions: ::std::vec::Vec<PermissionException>,
 }
 

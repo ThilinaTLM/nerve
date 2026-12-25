@@ -744,7 +744,7 @@ pub struct SettingsRetry {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 pub struct SettingsPermissions {
-    #[contract(custom, items(max = 256), each(custom))]
+    #[contract(items(max = 256), check = "permissions::unique_exceptions")]
     pub exceptions: ::std::vec::Vec<PermissionException>,
 }
 
@@ -814,7 +814,7 @@ pub struct PlanPresentToolSettings {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct SettingsTools {
-    #[contract(custom)]
+    #[contract(check = "domains::disabled_tools")]
     pub disabled: ::std::vec::Vec<SettingsToolsDisabledItem>,
     pub bash: BashToolSettings,
     #[serde(rename = "pythonExec")]
@@ -1200,7 +1200,7 @@ pub struct SettingsUpdateParamsLogging {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 pub struct SettingsUpdateParamsPermissions {
-    #[contract(custom, items(max = 256), each(custom))]
+    #[contract(items(max = 256), check = "permissions::unique_exceptions")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub exceptions: ::std::option::Option<::std::vec::Vec<PermissionException>>,
 }
@@ -1771,7 +1771,6 @@ pub struct UiConfig {
 pub struct UserConfiguration {
     pub daemon: DaemonConfig,
     pub ui: UiConfig,
-    #[contract(custom)]
     pub permissions: PermissionOverlayDocument,
     pub providers: ProvidersConfig,
 }

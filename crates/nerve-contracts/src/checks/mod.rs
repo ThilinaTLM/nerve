@@ -7,6 +7,8 @@
 pub(crate) mod agent;
 pub(crate) mod core;
 pub(crate) mod domains;
+pub(crate) mod extensions;
+pub(crate) mod permissions;
 pub(crate) mod tools;
 pub(crate) mod wire;
 

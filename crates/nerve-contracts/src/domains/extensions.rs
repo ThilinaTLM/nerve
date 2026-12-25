@@ -51,8 +51,10 @@ pub struct ExtensionEntry {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ProfileExtensions {
+    #[contract(keys(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub recommendations: ::std::option::Option<crate::Record<ExtensionEntry>>,
+    #[contract(keys(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub requirements: ::std::option::Option<crate::Record<ExtensionEntry>>,
 }
@@ -670,7 +672,7 @@ pub enum SettingField {
         #[contract(items(min = 1))]
         options: ::std::vec::Vec<SettingFieldEnumOptionsItem>,
     },
-    #[contract(strict, custom)]
+    #[contract(strict, check = "extensions::account_field")]
     #[serde(rename = "account")]
     Account {
         #[contract(len(min = 1))]
@@ -794,6 +796,7 @@ pub enum SettingField {
 pub struct SettingsSchema {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub sections: ::std::option::Option<::std::vec::Vec<SettingsSchemaSectionsItem>>,
+    #[contract(keys(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64)))]
     pub fields: crate::Record<SettingField>,
 }
 
@@ -878,6 +881,7 @@ string_enum!(AccountOAuth2ProviderFlowsItem {
 pub struct AccountOAuth2ProviderUserinfo {
     #[contract(len(min = 1, max = 2048))]
     pub url: ::std::string::String,
+    #[contract(keys(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64)), each(len(min = 1)))]
     #[contract(each(len(min = 1)))]
     pub identity: crate::Record<::std::string::String>,
 }
@@ -981,7 +985,7 @@ impl ::std::convert::From<AccountKindProviderVariant1> for AccountKindProvider {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "extensions::account_secrets")]
 pub struct AccountKind {
     #[contract(len(min = 1))]
     pub kind: ::std::string::String,
@@ -990,10 +994,12 @@ pub struct AccountKind {
     #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub platform: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(keys(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64)))]
+    #[contract(check = "extensions::account_fields")]
     pub fields: crate::Record<SettingField>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub secret: ::std::option::Option<AccountSecretField>,
+    #[contract(keys(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub secrets: ::std::option::Option<crate::Record<AccountSecretField>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -1173,7 +1179,6 @@ pub struct ExtensionView {
     pub metadata: ExtensionMetadata,
     #[serde(rename = "settingsSchema")]
     pub settings_schema: SettingsSchema,
-    #[contract(each(custom))]
     #[serde(rename = "accountKinds")]
     pub account_kinds: ::std::vec::Vec<AccountKind>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -1648,48 +1653,48 @@ string_enum!(BridgeThemeKind {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ExtensionUiThemeTokens {
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub background: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub foreground: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub primary: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub success: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub warning: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub info: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub destructive: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "destructive-solid")]
     pub destructive_solid: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-variable")]
     pub syntax_variable: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-punctuation")]
     pub syntax_punctuation: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-comment")]
     pub syntax_comment: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-keyword")]
     pub syntax_keyword: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-string")]
     pub syntax_string: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-number")]
     pub syntax_number: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-function")]
     pub syntax_function: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-type")]
     pub syntax_type: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-property")]
     pub syntax_property: ::std::string::String,
 }
@@ -1705,7 +1710,6 @@ pub struct ExtensionUiTheme {
     pub extension_name: ::std::string::String,
     pub label: ::std::string::String,
     pub kind: BridgeThemeKind,
-    #[contract(custom)]
     pub tokens: ExtensionUiThemeTokens,
     #[serde(rename = "tokensCss")]
     pub tokens_css: ::std::string::String,
@@ -1958,6 +1962,7 @@ pub struct ExtensionsUiProjectInfoResult {
 pub struct ExtensionsUiBackendCallParamsParams {
     #[contract(len(min = 1, max = 128))]
     pub method: ::std::string::String,
+    #[contract(check = "extensions::call_args_size")]
     #[serde(
         default,
         deserialize_with = "crate::presence",
@@ -2114,7 +2119,7 @@ pub struct ExtensionsUiStoreGetResult {
 pub struct ExtensionsUiStoreSetParamsParams {
     #[contract(len(min = 1, max = 128), regex = "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")]
     pub key: ::std::string::String,
-    #[contract(custom)]
+    #[contract(check = "extensions::store_value_size")]
     #[serde(serialize_with = "crate::num::js")]
     pub value: ::serde_json::Value,
     #[contract(int, range(min = 0))]
@@ -2314,6 +2319,7 @@ pub struct ExtensionsDocument {
     pub schema_version: crate::lit::Int<1>,
     #[contract(int, range(min = 0, max = 9007199254740991))]
     pub revision: u64,
+    #[contract(keys(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", len(max = 64)))]
     pub extensions: crate::Record<ExtensionEntry>,
 }
 
@@ -2329,7 +2335,7 @@ string_enum!(InstalledExtensionCredentialsOperationsItem {
 pub struct InstalledExtensionCredentials {
     #[contract(regex = "^[a-f0-9]{64}$")]
     pub sha256: ::std::string::String,
-    #[contract(custom)]
+    #[contract(check = "extensions::credential_operations")]
     pub operations: ::std::vec::Vec<InstalledExtensionCredentialsOperationsItem>,
 }
 
@@ -2350,6 +2356,7 @@ pub struct InstalledExtensionManifestSettings {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub sections:
         ::std::option::Option<::std::vec::Vec<InstalledExtensionManifestSettingsSectionsItem>>,
+    #[contract(keys(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64)))]
     pub fields: crate::Record<SettingField>,
     #[contract(int, range(gt = 0))]
     pub version: u64,
@@ -2394,17 +2401,19 @@ impl ::std::convert::From<AccountKindDataProviderVariant1> for AccountKindDataPr
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "extensions::account_secrets")]
 pub struct AccountKindData {
     #[contract(len(min = 1))]
     pub label: ::std::string::String,
     #[contract(regex = "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub platform: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(keys(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64)))]
+    #[contract(check = "extensions::account_fields")]
     pub fields: crate::Record<SettingField>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub secret: ::std::option::Option<AccountSecretField>,
+    #[contract(keys(regex = "^[a-z][A-Za-z0-9]*$", len(max = 64)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub secrets: ::std::option::Option<crate::Record<AccountSecretField>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2525,6 +2534,7 @@ pub struct InstalledExtensionManifestNamespacesItem {
         ::std::option::Option<::std::vec::Vec<InstalledExtensionManifestNamespacesItemDocsItem>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub session: ::std::option::Option<crate::lit::True>,
+    #[contract(keys(regex = "^[a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*$"))]
     pub methods: crate::Record<InstalledExtensionManifestNamespacesItemMethodsValue>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub configuration: ::std::option::Option<crate::lit::True>,
@@ -2754,7 +2764,7 @@ pub struct InstalledExtensionUiPreviewsItemMatch {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "extensions::preview_entry")]
 pub struct InstalledExtensionUiPreviewsItem {
     #[contract(
         len(max = 64),
@@ -2771,7 +2781,7 @@ pub struct InstalledExtensionUiPreviewsItem {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "extensions::page_entry")]
 pub struct InstalledExtensionUiPagesItem {
     #[contract(
         len(max = 64),
@@ -2789,7 +2799,7 @@ pub struct InstalledExtensionUiPagesItem {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "extensions::panel_entry")]
 pub struct InstalledExtensionUiPanelsItem {
     #[contract(
         len(max = 64),
@@ -2805,7 +2815,7 @@ pub struct InstalledExtensionUiPanelsItem {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "extensions::theme_path")]
 pub struct InstalledExtensionUiThemesItem {
     #[contract(
         len(max = 64),
@@ -2824,16 +2834,16 @@ pub struct InstalledExtensionUiThemesItem {
 )]
 #[contract(strict)]
 pub struct InstalledExtensionUi {
-    #[contract(custom, items(max = 16), each(custom))]
+    #[contract(items(max = 16), check = "extensions::unique_ids")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub previews: ::std::option::Option<::std::vec::Vec<InstalledExtensionUiPreviewsItem>>,
-    #[contract(custom, items(max = 16), each(custom))]
+    #[contract(items(max = 16), check = "extensions::unique_ids")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub pages: ::std::option::Option<::std::vec::Vec<InstalledExtensionUiPagesItem>>,
-    #[contract(custom, items(max = 16), each(custom))]
+    #[contract(items(max = 16), check = "extensions::unique_ids")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub panels: ::std::option::Option<::std::vec::Vec<InstalledExtensionUiPanelsItem>>,
-    #[contract(custom, items(max = 16), each(custom))]
+    #[contract(items(max = 16), check = "extensions::unique_ids")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub themes: ::std::option::Option<::std::vec::Vec<InstalledExtensionUiThemesItem>>,
 }
@@ -2851,7 +2861,7 @@ pub struct InstalledExtensionManifest {
     #[serde(rename = "enabledByDefault")]
     pub enabled_by_default: bool,
     pub settings: InstalledExtensionManifestSettings,
-    #[contract(each(custom))]
+    #[contract(keys(len(min = 1)))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub accounts: ::std::option::Option<crate::Record<AccountKindData>>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -2875,48 +2885,48 @@ pub struct InstalledExtensionManifest {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ThemeFileTokens {
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub background: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub foreground: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub primary: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub success: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub warning: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub info: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     pub destructive: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "destructive-solid")]
     pub destructive_solid: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-variable")]
     pub syntax_variable: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-punctuation")]
     pub syntax_punctuation: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-comment")]
     pub syntax_comment: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-keyword")]
     pub syntax_keyword: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-string")]
     pub syntax_string: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-number")]
     pub syntax_number: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-function")]
     pub syntax_function: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-type")]
     pub syntax_type: ::std::string::String,
-    #[contract(custom, len(max = 100))]
+    #[contract(len(max = 100), check = "extensions::theme_color")]
     #[serde(rename = "syntax-property")]
     pub syntax_property: ::std::string::String,
 }
@@ -2933,7 +2943,6 @@ pub struct ThemeFile {
     #[contract(trim, len(min = 1, max = 64))]
     pub label: ::std::string::String,
     pub kind: BridgeThemeKind,
-    #[contract(custom)]
     pub tokens: ThemeFileTokens,
 }
 

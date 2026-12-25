@@ -224,7 +224,7 @@ pub struct LaunchDefinitionV1FileDefinitionsItem {
     #[contract(datetime)]
     #[serde(rename = "updatedAt")]
     pub updated_at: ::std::string::String,
-    #[contract(custom)]
+    #[contract(check = "domains::drop_project_id")]
     pub scope: LaunchDefinitionV1FileDefinitionsItemScope,
 }
 
