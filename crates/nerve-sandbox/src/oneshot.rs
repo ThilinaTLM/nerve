@@ -193,7 +193,10 @@ pub(crate) fn run(
             // Drive microtasks until the queue is empty.
             loop {
                 match runtime.execute_pending_job() {
-                    Ok(true) => continue,
+                    // A chain that queues the next job before it is interrupted never
+                    // empties the queue.
+                    Ok(true) if stop.load(Ordering::Acquire) == STOP_NONE => continue,
+                    Ok(true) => break,
                     Ok(false) => break,
                     Err(job) => {
                         let message = job.0.with(|ctx| describe_value(&ctx, ctx.catch()));
@@ -201,6 +204,9 @@ pub(crate) fn run(
                         break;
                     }
                 }
+            }
+            if stop.load(Ordering::Acquire) != STOP_NONE {
+                break;
             }
             if result.is_err() {
                 status = Status::Failed;

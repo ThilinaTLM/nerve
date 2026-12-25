@@ -22,6 +22,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// Jobs a stopped invocation may still run while its queue empties.
+const MAX_OVERDUE_JOBS: u32 = 10_000;
 /// "No time limit" as a deadline: the caller's own cancellation ends such an invocation.
 const LONGEST: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
@@ -220,7 +222,7 @@ fn serve(
 
     let mut closing: Option<(Settlement, Option<String>)> = None;
     loop {
-        drain_jobs(&runtime);
+        let drained = drain_jobs(&runtime, &shared);
         // An allocator refusal outranks any error it caused inside JS.
         if exhausted.load(Ordering::Acquire) {
             closing = Some((
@@ -233,6 +235,13 @@ fn serve(
         } else {
             flush_settled(&state, &shared, events);
             reap(&state, &shared, events);
+            // Its queued jobs would go on running under every later invocation.
+            if !drained {
+                closing = Some((
+                    Settlement::Disposed,
+                    Some("sandbox kept running after its time limit".to_string()),
+                ));
+            }
         }
         if closing.is_some() {
             break;
@@ -316,9 +325,17 @@ fn serve(
 }
 
 /// Runs microtasks until the queue is empty. Job errors are ignored: the invocation
-/// wrapper catches everything, so only interrupts and OOM surface here.
-fn drain_jobs(runtime: &Runtime) {
+/// wrapper catches everything, so only interrupts and OOM surface here. `false`: jobs kept
+/// coming long after an invocation was to stop.
+fn drain_jobs(runtime: &Runtime, shared: &Shared) -> bool {
+    let mut overdue = 0u32;
     loop {
+        if shared.interrupted() {
+            overdue += 1;
+            if overdue > MAX_OVERDUE_JOBS {
+                return false;
+            }
+        }
         match runtime.execute_pending_job() {
             Ok(true) => continue,
             Ok(false) => break,
@@ -329,6 +346,7 @@ fn drain_jobs(runtime: &Runtime) {
             }
         }
     }
+    true
 }
 
 fn flush_settled(state: &Rc<RefCell<State>>, shared: &Shared, events: &Rc<EventSink>) {
