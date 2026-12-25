@@ -1,0 +1,27 @@
+// A turn with tools, a custom header of the provider and an image over the size limit: the
+// request bytes and the stored rows are compared.
+{
+  include: ["../12/_setup.json5"],
+  provider: [
+    { when: { lastUser: "look at the picture" }, respond: { toolCalls: [{ id: "call_image", name: "read", args: { path: "wide.png" } }] } },
+    { when: { toolResultFor: "call_image" }, respond: { thinking: ["A line."], text: ["It is wide."], usage: { input: 900, output: 12, cached: 30 } } },
+    { when: {}, respond: { text: ["Noted."] } },
+  ],
+  setup: [
+    { exec: ["node", "-e", "const z=require('zlib'),f=require('fs');const c=(t,d)=>{const l=Buffer.alloc(4),s=Buffer.alloc(4),b=Buffer.concat([Buffer.from(t),d]);l.writeUInt32BE(d.length);s.writeUInt32BE(z.crc32(b));return Buffer.concat([l,b,s])};const h=Buffer.alloc(13);h.writeUInt32BE(5000,0);h.writeUInt32BE(8,4);h[8]=8;h[9]=2;f.writeFileSync('wide.png',Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),c('IHDR',h),c('IDAT',z.deflateSync(Buffer.alloc(15001*8))),c('IEND',Buffer.alloc(0))]))"] },
+    { rpc: { on: "workbench", method: "providerCatalog.custom.upsert", params: { id: "fake", displayName: "Fake", api: "openai-completions", baseUrl: "${fake}/v1", headers: { "x-custom": "compare", "x-second": "2" } } } },
+    { rpc: { on: "workbench", method: "providerCatalog.model.upsert", params: { provider: "fake", modelId: "fake-model", name: "Fake model", input: ["text", "image"], contextWindow: 100000, maxTokens: 4000 } } },
+  ],
+  steps: [
+    { subscribe: { stream: "conv/conv_compare" } },
+    { rpc: { method: "input.submit", params: { conversationId: "conv_compare", inputId: "input_one", text: "look at the picture", source: "user" } } },
+    { wait: { providerRequests: 2 } },
+    { wait: { db: "SELECT * FROM conversation WHERE status = 'idle'" } },
+    { rpc: { method: "conversation.getHistory", params: { conversationId: "conv_compare", limit: 500 } } },
+    // The key is gone: the next request fails before it is sent.
+    { http: { method: "DELETE", path: "/api/provider-keys/fake" }, expect: 200 },
+    { rpc: { method: "input.submit", params: { conversationId: "conv_compare", inputId: "input_two", text: "and again", source: "user" } } },
+    { wait: { db: "SELECT * FROM conversation_event WHERE payload LIKE '%Provider is not configured%'" }, timeout: "60s" },
+    { rpc: { method: "conversation.getHistory", params: { conversationId: "conv_compare", limit: 500 } } },
+  ],
+}

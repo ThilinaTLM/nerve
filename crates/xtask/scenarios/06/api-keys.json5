@@ -1,0 +1,19 @@
+// Set, replace and delete API keys, and an envelope sealed for a key the server no longer
+// has. A valid envelope needs the server's public key, which the runner cannot use.
+{
+  include: ["../12/_setup.json5"],
+  steps: [
+    { http: { method: "GET", path: "/api/provider-keys" }, expect: 200 },
+    { http: { method: "PUT", path: "/api/provider-keys", body: { provider: "openai", apiKey: "sk-compare-1" } }, expect: 200 },
+    { http: { method: "PUT", path: "/api/provider-keys", body: { provider: "openai", apiKey: "sk-compare-2" } }, expect: 200 },
+    { http: { method: "PUT", path: "/api/provider-keys", body: { provider: "openai", encryptedApiKey: { keyId: "stale", encryptedKey: "AAAA", iv: "AAAA", ciphertext: "AAAA" } } }, expect: "any" },
+    { http: { method: "PUT", path: "/api/provider-keys", body: { provider: "openai" } }, expect: "any" },
+    { http: { method: "GET", path: "/api/provider-keys" }, expect: 200 },
+    { rpc: { on: "workbench", method: "auth.providers.list", params: {} } },
+    { snapshot: "set" },
+    { http: { method: "DELETE", path: "/api/provider-keys/openai" }, expect: 200 },
+    { http: { method: "DELETE", path: "/api/provider-keys/openai" }, expect: "any" },
+    { http: { method: "DELETE", path: "/api/auth/providers/fake" }, expect: 200 },
+    { http: { method: "GET", path: "/api/auth/providers" }, expect: 200 },
+  ],
+}

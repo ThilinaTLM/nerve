@@ -1,0 +1,21 @@
+// Sign-in flow errors. `openai-codex` asks which way to sign in before it reaches any
+// service; the flow is cancelled there, so nothing leaves the machine.
+{
+  include: ["../12/_setup.json5"],
+  steps: [
+    { connect: "workbench" },
+    { http: { method: "POST", path: "/api/auth/oauth/flows", body: { provider: "nobody" } }, expect: 404 },
+    { http: { method: "GET", path: "/api/auth/oauth/flows/authflow_missing" }, expect: 404 },
+    { http: { method: "POST", path: "/api/auth/oauth/flows/authflow_missing/cancel" }, expect: 404 },
+    { http: { method: "POST", path: "/api/auth/oauth/flows", body: { provider: "openai-codex" } }, expect: 200, bind: { flow: "$.body.flow.flowId" } },
+    { wait: { event: "auth.oauth_flow_updated", match: { flow: { interaction: { type: "choice" } } } }, bind: { asked: "$.flow.interaction.interactionId" } },
+    { http: { method: "POST", path: "/api/auth/oauth/flows", body: { provider: "openai-codex" } }, expect: 409 },
+    { http: { method: "GET", path: "/api/auth/oauth/flows/${flow}" }, expect: 200 },
+    { http: { method: "POST", path: "/api/auth/oauth/flows/${flow}/respond", body: { type: "select", interactionId: "authflow_stale", selectedId: "browser" } }, expect: "any" },
+    { http: { method: "POST", path: "/api/auth/oauth/flows/${flow}/respond", body: { type: "select", interactionId: "${asked}", selectedId: "nothing" } }, expect: "any" },
+    { http: { method: "POST", path: "/api/auth/oauth/flows/${flow}/respond", body: { type: "text", interactionId: "${asked}", value: "x" } }, expect: "any" },
+    { http: { method: "POST", path: "/api/auth/oauth/flows/${flow}/cancel" }, expect: 200 },
+    { http: { method: "POST", path: "/api/auth/oauth/flows/${flow}/respond", body: { type: "select", interactionId: "${asked}", selectedId: "browser" } }, expect: "any" },
+    { http: { method: "GET", path: "/api/auth/oauth/flows/${flow}" }, expect: 200 },
+  ],
+}

@@ -1,0 +1,8 @@
+// Subscription usage with API keys only: no window is reported and no service is asked.
+// Snapshots of sign-ins need OAuth tokens and fixed service URLs; unit tests cover them.
+{
+  include: ["../12/_setup.json5"],
+  steps: [
+    { rpc: { method: "usage.subscription.get", params: {} } },
+  ],
+}

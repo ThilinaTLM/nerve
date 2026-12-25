@@ -1,0 +1,28 @@
+// Accounts of the built-in Atlassian kind: validation, levels, duplicate, delete and the
+// states without a credential. Secrets travel sealed for the server's public key, which the
+// runner cannot use, so saved credentials and their blobs are not compared here.
+{
+  include: ["../12/_setup.json5"],
+  steps: [
+    { rpc: { method: "accounts.save", params: { kind: "atlassian", name: "  Work  ", fields: { siteUrl: "https://compare.atlassian.invalid/", email: "a@compare.invalid" } } }, bind: { id: "$.account.id" } },
+    { rpc: { method: "accounts.save", params: { kind: "atlassian", name: "", fields: {} } }, expect: "any" },
+    { rpc: { method: "accounts.save", params: { kind: "atlassian", name: "X", fields: { nothing: "1" } } }, expect: "any" },
+    { rpc: { method: "accounts.save", params: { kind: "atlassian", name: "X", fields: { siteUrl: "ftp://x" } } }, expect: "any" },
+    { rpc: { method: "accounts.save", params: { kind: "nothing", name: "X", fields: {} } }, expect: "any" },
+    { rpc: { method: "accounts.save", params: { kind: "atlassian", name: "X", fields: {}, projectId: "proj_missing" } }, expect: "any" },
+    { rpc: { method: "accounts.save", params: { kind: "atlassian", id: "${id}", name: "Renamed", fields: { siteUrl: "https://compare.atlassian.invalid" } } } },
+    { rpc: { method: "accounts.save", params: { kind: "atlassian", name: "Sealed", fields: {}, secrets: { secret: { keyId: "stale", encryptedKey: "AAAA", iv: "AAAA", ciphertext: "AAAA" } } } }, expect: "any" },
+    { rpc: { method: "accounts.duplicate", params: { kind: "atlassian", id: "${id}", projectId: "proj_compare" } }, bind: { copy: "$.account.id" } },
+    { rpc: { method: "accounts.move", params: { kind: "atlassian", id: "${copy}", projectId: null } } },
+    { rpc: { method: "accounts.clearCredentials", params: { kind: "atlassian", id: "${copy}" } } },
+    { rpc: { method: "accounts.test", params: { kind: "atlassian", id: "${id}" } }, expect: "any" },
+    { rpc: { method: "accounts.signIn", params: { kind: "atlassian", id: "${id}" } }, expect: "any" },
+    { rpc: { method: "accounts.list", params: {} } },
+    { rpc: { method: "accounts.list", params: { projectId: "proj_compare" } } },
+    { rpc: { method: "accounts.health.list", params: {} } },
+    { snapshot: "saved" },
+    { rpc: { method: "accounts.delete", params: { kind: "atlassian", id: "${copy}" } } },
+    { rpc: { method: "accounts.delete", params: { kind: "atlassian", id: "${copy}" } } },
+    { rpc: { method: "accounts.list", params: {} } },
+  ],
+}
