@@ -416,10 +416,11 @@ Taken while implementing; they stand unless changed here.
 ## To verify
 
 - No test run, Clippy, server start or comparison run yet since W6 (18 `pr_sync` and 71 git tests passed then); the `files` tests have never run.
-- The reference's git, project icon and preview tests are not systematically ported.
+- The reference's cases for files, uploads, previews, icons, launches and most of git and GitHub are ported; they compile and have never run. The pull request checkout cases use a stand-in for `ssh` and are the likeliest to fail.
+- `nerve-process`, `nerve-files`, `nerve-git` and `nerve-workspace` pass `cargo check --tests` for `x86_64-pc-windows-gnu` and `aarch64-apple-darwin` with a stand-in C compiler (and, for macOS, a stub `netstat2`): Rust only, no C dependency was built or linked.
 - Comparison scenarios `09/git-changes` and `09/files-changes` have never run; monitor, worktrees, operations, pull requests and preview documents have none.
 - Untested by hand: editor and terminal launch, the upload route (multipart), media ranges, icon discovery and resizing, preview origin behind the tunnel.
 - Git reads keep the reference's stripping of a leading dot (`.github` loses its dot).
-- Built for Linux only; the macOS and Windows launch and trash paths are uncompiled.
+- The macOS and Windows launch and trash paths have never run.
 - Activity `fail` has no error category, and `GitNotice.scope` is lost in the `activity::Notice` conversion (area 10).
 - `failureCode` is left out of wire responses, as the contracts do not have it.
