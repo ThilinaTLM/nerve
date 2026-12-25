@@ -4,3 +4,5 @@ mod compaction;
 mod fakes;
 #[path = "run.rs"]
 mod run;
+#[path = "manage.rs"]
+mod manage;
