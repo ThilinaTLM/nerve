@@ -1,0 +1,17 @@
+{"type":"ConversationDefaultsChangedNotice"}
+{"in":{"scope":{"scope":"user"}},"ok":true}
+{"in":{"scope":{"scope":"project","projectId":"read"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"scope":{"scope":"user"},"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["scope"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"scope":null},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["scope"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"scope":{"scope":"user","unknownKey":1}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["scope"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"scope":"x"},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["scope"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"scope":{}},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"scope","options":["user","project"],"path":["scope","scope"],"message":"Invalid discriminator value. Expected 'user' | 'project'"}]}
+{"in":{"scope":{"scope":"project"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["scope","projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"scope":{"scope":"project","projectId":null}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["scope","projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"scope":{"scope":"project","projectId":7}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["scope","projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"scope":{"scope":"project","projectId":""}},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["scope","projectId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"scope":{"scope":"project","projectId":"  padded  "}},"ok":true}
+{"in":{"scope":{"scope":"project","projectId":"not valid!"}},"ok":true}

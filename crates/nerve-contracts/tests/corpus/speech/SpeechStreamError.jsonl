@@ -1,0 +1,17 @@
+{"type":"SpeechStreamError"}
+{"in":{"code":"read","message":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"code":"read","message":"read","unknownKey":1},"ok":true,"out":{"code":"read","message":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"message":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"code":null,"message":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"code":7,"message":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"code":"","message":"read"},"ok":true}
+{"in":{"code":"  padded  ","message":"read"},"ok":true}
+{"in":{"code":"not valid!","message":"read"},"ok":true}
+{"in":{"code":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"code":"read","message":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"code":"read","message":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"code":"read","message":""},"ok":true}
+{"in":{"code":"read","message":"  padded  "},"ok":true}
+{"in":{"code":"read","message":"not valid!"},"ok":true}

@@ -1,0 +1,31 @@
+{"type":"ConversationUpdateParams"}
+{"in":{"conversationId":"read","patch":{}},"ok":true}
+{"in":{"conversationId":"read","patch":{"title":"read","pinned":true,"completed":true,"clearStatus":true}},"ok":true}
+{"in":{"conversationId":"read","patch":{"title":"read","clearStatus":true}},"ok":true}
+{"in":{"conversationId":"read","patch":{"title":"read","completed":true,"clearStatus":true}},"ok":true}
+{"in":{"conversationId":"read","patch":{"completed":true,"clearStatus":false}},"ok":true}
+{"in":{"conversationId":"read","patch":{"clearStatus":true}},"ok":true}
+{"in":{"conversationId":"read","patch":{"title":"read","completed":true,"clearStatus":false}},"ok":true}
+{"in":{"conversationId":"read","patch":{"completed":true,"clearStatus":true}},"ok":true}
+{"in":{"conversationId":"read","patch":{"pinned":true,"completed":true,"clearStatus":false}},"ok":true}
+{"in":{"conversationId":"read","patch":{"title":"read","pinned":true,"completed":true}},"ok":true}
+{"in":{"conversationId":"read","patch":{"title":"read","pinned":true,"completed":true,"clearStatus":false}},"ok":true}
+{"in":{"conversationId":"read","patch":{"pinned":false,"completed":true,"clearStatus":true}},"ok":true}
+{"in":{"conversationId":"read","patch":{"title":"read","pinned":false,"completed":true,"clearStatus":false}},"ok":true}
+{"in":{"conversationId":"read","patch":{"pinned":true,"completed":true}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"patch":{"title":"read","pinned":true,"completed":true,"clearStatus":true}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"conversationId":null,"patch":{"title":"read","pinned":true,"completed":true,"clearStatus":true}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":7,"patch":{"title":"read","pinned":true,"completed":true,"clearStatus":true}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["conversationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"read"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["patch"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"conversationId":"read","patch":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["patch"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"conversationId":"read","patch":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["patch"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"conversationId":"read","patch":{"title":null,"pinned":true,"completed":true,"clearStatus":true}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["patch","title"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"conversationId":"read","patch":{"title":7,"pinned":true,"completed":true,"clearStatus":true}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["patch","title"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"conversationId":"read","patch":{"title":"","pinned":true,"completed":true,"clearStatus":true}},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["patch","title"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"conversationId":"read","patch":{"title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pinned":true,"completed":true,"clearStatus":true}},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":200,"inclusive":true,"path":["patch","title"],"message":"Too big: expected string to have <=200 characters"}]}
+{"in":{"conversationId":"read","patch":{"title":"read","pinned":null,"completed":true,"clearStatus":true}},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["patch","pinned"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"conversationId":"read","patch":{"title":"read","pinned":"true","completed":true,"clearStatus":true}},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["patch","pinned"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"conversationId":"read","patch":{"title":"read","pinned":true,"completed":null,"clearStatus":true}},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["patch","completed"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"conversationId":"read","patch":{"title":"read","pinned":true,"completed":"true","clearStatus":true}},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["patch","completed"],"message":"Invalid input: expected boolean, received string"}]}

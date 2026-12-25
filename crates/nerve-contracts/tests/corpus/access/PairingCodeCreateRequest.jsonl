@@ -1,0 +1,22 @@
+{"type":"PairingCodeCreateRequest"}
+{"in":{"purpose":"mobile"},"ok":true,"out":{"purpose":"mobile","ttlSeconds":120}}
+{"in":{"purpose":"mobile","ttlSeconds":100},"ok":true}
+{"in":{"purpose":"browser"},"ok":true,"out":{"purpose":"browser","ttlSeconds":120}}
+{"in":{"purpose":"browser","ttlSeconds":100},"ok":true}
+{"in":{"purpose":"desktop"},"ok":true,"out":{"purpose":"desktop","ttlSeconds":120}}
+{"in":{"purpose":"desktop","ttlSeconds":100},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"purpose":"mobile","ttlSeconds":100,"unknownKey":1},"ok":true,"out":{"purpose":"mobile","ttlSeconds":100}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"ttlSeconds":100},"ok":false,"issues":[{"code":"invalid_value","values":["mobile","browser","desktop"],"path":["purpose"],"message":"Invalid option: expected one of \"mobile\"|\"browser\"|\"desktop\""}]}
+{"in":{"purpose":"mobile","ttlSeconds":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["ttlSeconds"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"purpose":"mobile","ttlSeconds":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["ttlSeconds"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"purpose":"mobile","ttlSeconds":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":30,"inclusive":true,"path":["ttlSeconds"],"message":"Too small: expected number to be >=30"}]}
+{"in":{"purpose":"mobile","ttlSeconds":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["ttlSeconds"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"purpose":"mobile","ttlSeconds":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["ttlSeconds"],"message":"Too big: expected int to be <=9007199254740991"},{"origin":"number","code":"too_big","maximum":300,"inclusive":true,"path":["ttlSeconds"],"message":"Too big: expected number to be <=300"}]}
+{"in":{"purpose":"mobile","ttlSeconds":31},"ok":true}
+{"in":{"purpose":"mobile","ttlSeconds":301},"ok":false,"issues":[{"origin":"number","code":"too_big","maximum":300,"inclusive":true,"path":["ttlSeconds"],"message":"Too big: expected number to be <=300"}]}
+{"in":{"purpose":"mobile","ttlSeconds":299},"ok":true}
+{"in":{"purpose":"browser","ttlSeconds":100,"unknownKey":1},"ok":true,"out":{"purpose":"browser","ttlSeconds":100}}
+{"in":{"purpose":"browser","ttlSeconds":31},"ok":true}
+{"in":{"purpose":"browser","ttlSeconds":299},"ok":true}

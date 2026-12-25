@@ -1,0 +1,6 @@
+{"type":"ScratchNoteDeleteResult"}
+{"in":{"ok":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"ok":true,"unknownKey":1},"ok":true,"out":{"ok":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"code":"invalid_value","values":[true],"path":["ok"],"message":"Invalid input: expected true"}]}

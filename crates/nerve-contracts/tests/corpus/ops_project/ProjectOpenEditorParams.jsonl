@@ -1,0 +1,22 @@
+{"type":"ProjectOpenEditorParams"}
+{"in":{"projectId":"read","editor":"vscode"},"ok":true}
+{"in":{"projectId":"read","editor":"vscode","path":"read"},"ok":true}
+{"in":{"projectId":"read","editor":"zed"},"ok":true}
+{"in":{"projectId":"read","editor":"zed","path":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"read","editor":"vscode","path":"read","unknownKey":1},"ok":true,"out":{"projectId":"read","editor":"vscode","path":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"editor":"vscode","path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"editor":"vscode","path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"editor":"vscode","path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","editor":"vscode","path":"read"},"ok":true}
+{"in":{"projectId":"  padded  ","editor":"vscode","path":"read"},"ok":true}
+{"in":{"projectId":"not valid!","editor":"vscode","path":"read"},"ok":true}
+{"in":{"projectId":"read","path":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["vscode","zed"],"path":["editor"],"message":"Invalid option: expected one of \"vscode\"|\"zed\""}]}
+{"in":{"projectId":"read","editor":"vscode","path":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"read","editor":"vscode","path":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"read","editor":"vscode","path":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"read","editor":"vscode","path":"  padded  "},"ok":true}
+{"in":{"projectId":"read","editor":"vscode","path":"not valid!"},"ok":true}
+{"in":{"projectId":"read","editor":"zed","path":"read","unknownKey":1},"ok":true,"out":{"projectId":"read","editor":"zed","path":"read"}}
+{"in":{"projectId":"","editor":"zed","path":"read"},"ok":true}

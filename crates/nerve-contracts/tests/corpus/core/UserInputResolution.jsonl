@@ -1,0 +1,21 @@
+{"type":"UserInputResolution"}
+{"in":{"kind":"user_input","answers":{}},"ok":true}
+{"in":{"kind":"user_input","answers":{"key":"read"},"dismissed":true},"ok":true}
+{"in":{"kind":"user_input","answers":{"key":["read"]},"dismissed":true},"ok":true}
+{"in":{"kind":"user_input","answers":{"key":{"option":"read","text":"read"}},"dismissed":true},"ok":true}
+{"in":{"kind":"user_input","answers":{},"dismissed":true},"ok":true}
+{"in":{"kind":"user_input","answers":{"key":{"option":"read","text":"read"}}},"ok":true}
+{"in":{"kind":"user_input","answers":{"key":[]},"dismissed":true},"ok":true}
+{"in":{"kind":"user_input","answers":{"key":"read"}},"ok":true}
+{"in":{"kind":"user_input","answers":{"key":{"text":"read"}},"dismissed":true},"ok":true}
+{"in":{"kind":"user_input","answers":{"key":{"text":"read"}}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"user_input","answers":{"key":"read"},"dismissed":true,"unknownKey":1},"ok":true,"out":{"kind":"user_input","answers":{"key":"read"},"dismissed":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"answers":{"key":"read"},"dismissed":true},"ok":false,"issues":[{"code":"invalid_value","values":["user_input"],"path":["kind"],"message":"Invalid input: expected \"user_input\""}]}
+{"in":{"kind":"user_input","dismissed":true},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["answers"],"message":"Invalid input: expected record, received undefined"}]}
+{"in":{"kind":"user_input","answers":null,"dismissed":true},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["answers"],"message":"Invalid input: expected record, received null"}]}
+{"in":{"kind":"user_input","answers":[],"dismissed":true},"ok":false,"issues":[{"expected":"record","code":"invalid_type","path":["answers"],"message":"Invalid input: expected record, received array"}]}
+{"in":{"kind":"user_input","answers":{"key":"read"},"dismissed":null},"ok":false,"issues":[{"code":"invalid_value","values":[true],"path":["dismissed"],"message":"Invalid input: expected true"}]}
+{"in":{"kind":"user_input","answers":{"key":null},"dismissed":true},"ok":false,"issues":[{"code":"invalid_union","errors":[[{"expected":"string","code":"invalid_type","path":[],"message":"Invalid input: expected string, received null"}],[{"expected":"array","code":"invalid_type","path":[],"message":"Invalid input: expected array, received null"}],[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]],"path":["answers","key"],"message":"Invalid input"}]}
+{"in":{"kind":"user_input","answers":{"key":""},"dismissed":true},"ok":true}

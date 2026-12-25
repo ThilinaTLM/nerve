@@ -1,0 +1,29 @@
+{"type":"UnreadableConversation"}
+{"in":{"id":"read","title":"read","projectId":"read","projectName":"read","error":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"id":"read","title":"read","projectId":"read","projectName":"read","error":"read","unknownKey":1},"ok":true,"out":{"id":"read","title":"read","projectId":"read","projectName":"read","error":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"title":"read","projectId":"read","projectName":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":null,"title":"read","projectId":"read","projectName":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":7,"title":"read","projectId":"read","projectName":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"","title":"read","projectId":"read","projectName":"read","error":"read"},"ok":true}
+{"in":{"id":"  padded  ","title":"read","projectId":"read","projectName":"read","error":"read"},"ok":true}
+{"in":{"id":"not valid!","title":"read","projectId":"read","projectName":"read","error":"read"},"ok":true}
+{"in":{"id":"read","projectId":"read","projectName":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["title"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","title":null,"projectId":"read","projectName":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["title"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","title":7,"projectId":"read","projectName":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["title"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","title":"","projectId":"read","projectName":"read","error":"read"},"ok":true}
+{"in":{"id":"read","title":"  padded  ","projectId":"read","projectName":"read","error":"read"},"ok":true}
+{"in":{"id":"read","title":"not valid!","projectId":"read","projectName":"read","error":"read"},"ok":true}
+{"in":{"id":"read","title":"read","projectName":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","title":"read","projectId":null,"projectName":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","title":"read","projectId":7,"projectName":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","title":"read","projectId":"","projectName":"read","error":"read"},"ok":true}
+{"in":{"id":"read","title":"read","projectId":"  padded  ","projectName":"read","error":"read"},"ok":true}
+{"in":{"id":"read","title":"read","projectId":"not valid!","projectName":"read","error":"read"},"ok":true}
+{"in":{"id":"read","title":"read","projectId":"read","error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectName"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","title":"read","projectId":"read","projectName":null,"error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectName"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","title":"read","projectId":"read","projectName":7,"error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectName"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","title":"read","projectId":"read","projectName":"","error":"read"},"ok":true}
+{"in":{"id":"read","title":"read","projectId":"read","projectName":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","title":"read","projectId":"read","projectName":"read","error":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error"],"message":"Invalid input: expected string, received null"}]}

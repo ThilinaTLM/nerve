@@ -1,0 +1,31 @@
+{"type":"ArgumentMatcher"}
+{"in":{"path":"args.path","operator":"equals","value":"read"},"ok":true}
+{"in":{"path":"args.path","operator":"in","value":[1]},"ok":true}
+{"in":{"path":"args.path","operator":"glob","value":"read"},"ok":true}
+{"in":{"path":"args.path","operator":"exists","value":false},"ok":true}
+{"in":{"path":"args.path","operator":"exists","value":true},"ok":true}
+{"in":{"path":"args.path","operator":"equals","value":1},"ok":true}
+{"in":{"path":"args.path","operator":"in","value":[false]},"ok":true}
+{"in":{"path":"args.path","operator":"in","value":[true]},"ok":true}
+{"in":{"path":"args.path","operator":"equals","value":false},"ok":true}
+{"in":{"path":"args.path","operator":"equals","value":true},"ok":true}
+{"in":{"path":"args.path","operator":"not_equals","value":[1]},"ok":true}
+{"in":{"path":"args.path","operator":"not_equals","value":"read"},"ok":true}
+{"in":{"path":"args.path","operator":"equals","value":[true]},"ok":true}
+{"in":{"path":"args.path","operator":"not_equals","value":[false]},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"args.path","operator":"equals","value":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"operator":"equals","value":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"operator":"equals","value":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"operator":"equals","value":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","operator":"equals","value":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":6,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=6 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^args\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$/","path":["path"],"message":"Invalid string: must match pattern /^args\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$/"}]}
+{"in":{"path":"  padded  ","operator":"equals","value":"read"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^args\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$/","path":["path"],"message":"Invalid string: must match pattern /^args\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$/"}]}
+{"in":{"path":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operator":"equals","value":"read"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":512,"inclusive":true,"path":["path"],"message":"Too big: expected string to have <=512 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^args\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$/","path":["path"],"message":"Invalid string: must match pattern /^args\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$/"}]}
+{"in":{"path":"args.path","value":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"operator","options":["equals","not_equals","in","glob","exists"],"path":["operator"],"message":"Invalid discriminator value. Expected 'equals' | 'not_equals' | 'in' | 'glob' | 'exists'"}]}
+{"in":{"path":"args.path","operator":"equals"},"ok":false,"issues":[{"code":"invalid_union","errors":[[{"code":"invalid_union","errors":[[{"expected":"string","code":"invalid_type","path":[],"message":"Invalid input: expected string, received undefined"}],[{"expected":"number","code":"invalid_type","path":[],"message":"Invalid input: expected number, received undefined"}],[{"expected":"boolean","code":"invalid_type","path":[],"message":"Invalid input: expected boolean, received undefined"}]],"path":[],"message":"Invalid input"}],[{"expected":"array","code":"invalid_type","path":[],"message":"Invalid input: expected array, received undefined"}]],"path":["value"],"message":"Invalid input"}]}
+{"in":{"path":"args.path","operator":"in"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["value"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"path":"args.path","operator":"in","value":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["value"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"path":"args.path","operator":"in","value":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["value"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"path":"args.path","operator":"in","value":[]},"ok":false,"issues":[{"origin":"array","code":"too_small","minimum":1,"inclusive":true,"path":["value"],"message":"Too small: expected array to have >=1 items"}]}
+{"in":{"path":"args.path","operator":"in","value":[null]},"ok":false,"issues":[{"code":"invalid_union","errors":[[{"expected":"string","code":"invalid_type","path":[],"message":"Invalid input: expected string, received null"}],[{"expected":"number","code":"invalid_type","path":[],"message":"Invalid input: expected number, received null"}],[{"expected":"boolean","code":"invalid_type","path":[],"message":"Invalid input: expected boolean, received null"}]],"path":["value",0],"message":"Invalid input"}]}

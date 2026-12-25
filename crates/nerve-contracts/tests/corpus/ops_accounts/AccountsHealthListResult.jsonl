@@ -1,0 +1,29 @@
+{"type":"AccountsHealthListResult"}
+{"in":{"health":[]},"ok":true}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":true}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"rejected","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":true}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"restricted","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":true}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"unavailable","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":true}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"unreachable","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":true}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"unreachable","checkedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"verified","checkedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"restricted","checkedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"unavailable","checkedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"rejected","checkedAt":"2026-01-02T03:04:05.000Z"}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"health":[{"kind":"read","accountId":"read","status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}],"unknownKey":1},"ok":true,"out":{"health":[{"kind":"read","accountId":"read","status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["health"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"health":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["health"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"health":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["health"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"health":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["health",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"health":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["health",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"health":[{"accountId":"read","status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["health",0,"kind"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"health":[{"kind":null,"accountId":"read","status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["health",0,"kind"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"health":[{"kind":7,"accountId":"read","status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["health",0,"kind"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"health":[{"kind":"","accountId":"read","status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["health",0,"kind"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"health":[{"kind":"read","status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["health",0,"accountId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"health":[{"kind":"read","accountId":null,"status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["health",0,"accountId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"health":[{"kind":"read","accountId":7,"status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["health",0,"accountId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"health":[{"kind":"read","accountId":"","status":"verified","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["health",0,"accountId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"health":[{"kind":"read","accountId":"read","checkedAt":"2026-01-02T03:04:05.000Z","message":"read"}]},"ok":false,"issues":[{"code":"invalid_value","values":["verified","rejected","restricted","unavailable","unreachable"],"path":["health",0,"status"],"message":"Invalid option: expected one of \"verified\"|\"rejected\"|\"restricted\"|\"unavailable\"|\"unreachable\""}]}

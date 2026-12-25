@@ -1,0 +1,8 @@
+{"type":"PairingLinkKind"}
+{"in":"public","ok":true}
+{"in":"tunnel","ok":true}
+{"in":"lan","ok":true}
+{"in":"tailscale","ok":true}
+{"in":"vpn","ok":true}
+{"in":"other","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["public","tunnel","lan","tailscale","vpn","other"],"path":[],"message":"Invalid option: expected one of \"public\"|\"tunnel\"|\"lan\"|\"tailscale\"|\"vpn\"|\"other\""}]}

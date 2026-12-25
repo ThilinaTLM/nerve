@@ -1,0 +1,14 @@
+{"type":"FilesystemProjectEntriesTrashResult"}
+{"in":{"deleted":[]},"ok":true}
+{"in":{"deleted":["read"]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"deleted":["read"],"unknownKey":1},"ok":true,"out":{"deleted":["read"]}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["deleted"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"deleted":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["deleted"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"deleted":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["deleted"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"deleted":[null]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deleted",0],"message":"Invalid input: expected string, received null"}]}
+{"in":{"deleted":[7]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deleted",0],"message":"Invalid input: expected string, received number"}]}
+{"in":{"deleted":[""]},"ok":true}
+{"in":{"deleted":["  padded  "]},"ok":true}
+{"in":{"deleted":["not valid!"]},"ok":true}

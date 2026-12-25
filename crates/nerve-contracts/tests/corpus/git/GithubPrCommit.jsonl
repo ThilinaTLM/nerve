@@ -1,0 +1,31 @@
+{"type":"GithubPrCommit"}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read"},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","additions":1,"deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorLogin":"read","additions":1,"deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authorLogin":"read","additions":1,"deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","additions":1,"deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authorName":"read","additions":1,"deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","additions":1,"deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authorName":"read","deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authorName":"read","authorLogin":"read","deletions":1},"ok":true}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorLogin":"read","deletions":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["oid"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"oid":null,"abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["oid"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"oid":7,"abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["oid"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"oid":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["abbrev"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"oid":"read","abbrev":null,"messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["abbrev"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"oid":"read","abbrev":7,"messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["abbrev"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"oid":"read","abbrev":"read","authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["messageHeadline"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":null,"authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["messageHeadline"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":7,"authoredDate":"read","authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["messageHeadline"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":null,"authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["authoredDate"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":7,"authorName":"read","authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["authoredDate"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":null,"authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["authorName"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":7,"authorLogin":"read","additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["authorName"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"oid":"read","abbrev":"read","messageHeadline":"read","authoredDate":"read","authorName":"read","authorLogin":null,"additions":1,"deletions":1},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["authorLogin"],"message":"Invalid input: expected string, received null"}]}

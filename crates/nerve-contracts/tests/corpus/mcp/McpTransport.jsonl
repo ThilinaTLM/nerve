@@ -1,0 +1,4 @@
+{"type":"McpTransport"}
+{"in":"stdio","ok":true}
+{"in":"http","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["stdio","http"],"path":[],"message":"Invalid option: expected one of \"stdio\"|\"http\""}]}

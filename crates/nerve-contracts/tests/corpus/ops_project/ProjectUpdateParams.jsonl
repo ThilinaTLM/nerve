@@ -1,0 +1,25 @@
+{"type":"ProjectUpdateParams"}
+{"in":{"projectId":"read","patch":{}},"ok":true}
+{"in":{"projectId":"read","patch":{"name":"read","directory":"read"}},"ok":true}
+{"in":{"projectId":"read","patch":{"name":"read"}},"ok":true}
+{"in":{"projectId":"read","patch":{"directory":"read"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"read","patch":{"name":"read","directory":"read"},"unknownKey":1},"ok":true,"out":{"projectId":"read","patch":{"name":"read","directory":"read"}}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"patch":{"name":"read","directory":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"patch":{"name":"read","directory":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"patch":{"name":"read","directory":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","patch":{"name":"read","directory":"read"}},"ok":true}
+{"in":{"projectId":"  padded  ","patch":{"name":"read","directory":"read"}},"ok":true}
+{"in":{"projectId":"not valid!","patch":{"name":"read","directory":"read"}},"ok":true}
+{"in":{"projectId":"read"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["patch"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"projectId":"read","patch":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["patch"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"read","patch":{"name":"read","directory":"read","unknownKey":1}},"ok":true,"out":{"projectId":"read","patch":{"name":"read","directory":"read"}}}
+{"in":{"projectId":"read","patch":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["patch"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"projectId":"read","patch":{"name":null,"directory":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["patch","name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"read","patch":{"name":7,"directory":"read"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["patch","name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"read","patch":{"name":"","directory":"read"}},"ok":true}
+{"in":{"projectId":"read","patch":{"name":"  padded  ","directory":"read"}},"ok":true}
+{"in":{"projectId":"read","patch":{"name":"not valid!","directory":"read"}},"ok":true}
+{"in":{"projectId":"read","patch":{"name":"read","directory":null}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["patch","directory"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"read","patch":{"name":"read","directory":7}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["patch","directory"],"message":"Invalid input: expected string, received number"}]}

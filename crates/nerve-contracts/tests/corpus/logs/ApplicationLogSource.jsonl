@@ -1,0 +1,6 @@
+{"type":"ApplicationLogSource"}
+{"in":"orchestrator","ok":true}
+{"in":"desktop","ok":true}
+{"in":"web","ok":true}
+{"in":"cli","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["orchestrator","desktop","web","cli"],"path":[],"message":"Invalid option: expected one of \"orchestrator\"|\"desktop\"|\"web\"|\"cli\""}]}

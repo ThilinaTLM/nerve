@@ -1,0 +1,5 @@
+{"type":"PairingPurpose"}
+{"in":"mobile","ok":true}
+{"in":"browser","ok":true}
+{"in":"desktop","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["mobile","browser","desktop"],"path":[],"message":"Invalid option: expected one of \"mobile\"|\"browser\"|\"desktop\""}]}

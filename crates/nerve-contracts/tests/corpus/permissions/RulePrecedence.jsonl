@@ -1,0 +1,25 @@
+{"type":"RulePrecedence"}
+{"in":{"enforcementRank":1,"scopeRank":1,"priority":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"enforcementRank":1,"scopeRank":1,"priority":1,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"scopeRank":1,"priority":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["enforcementRank"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"enforcementRank":null,"scopeRank":1,"priority":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["enforcementRank"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"enforcementRank":"1","scopeRank":1,"priority":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["enforcementRank"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"enforcementRank":-1,"scopeRank":1,"priority":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["enforcementRank"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"enforcementRank":1.5,"scopeRank":1,"priority":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["enforcementRank"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"enforcementRank":0,"scopeRank":1,"priority":1},"ok":true}
+{"in":{"enforcementRank":9007199254740992,"scopeRank":1,"priority":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["enforcementRank"],"message":"Too big: expected int to be <=9007199254740991"},{"origin":"number","code":"too_big","maximum":1,"inclusive":true,"path":["enforcementRank"],"message":"Too big: expected number to be <=1"}]}
+{"in":{"enforcementRank":2,"scopeRank":1,"priority":1},"ok":false,"issues":[{"origin":"number","code":"too_big","maximum":1,"inclusive":true,"path":["enforcementRank"],"message":"Too big: expected number to be <=1"}]}
+{"in":{"enforcementRank":1,"priority":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["scopeRank"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"enforcementRank":1,"scopeRank":null,"priority":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["scopeRank"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"enforcementRank":1,"scopeRank":"1","priority":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["scopeRank"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"enforcementRank":1,"scopeRank":-1,"priority":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["scopeRank"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"enforcementRank":1,"scopeRank":1.5,"priority":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["scopeRank"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"enforcementRank":1,"scopeRank":0,"priority":1},"ok":true}
+{"in":{"enforcementRank":1,"scopeRank":9007199254740992,"priority":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["scopeRank"],"message":"Too big: expected int to be <=9007199254740991"},{"origin":"number","code":"too_big","maximum":4,"inclusive":true,"path":["scopeRank"],"message":"Too big: expected number to be <=4"}]}
+{"in":{"enforcementRank":1,"scopeRank":3,"priority":1},"ok":true}
+{"in":{"enforcementRank":1,"scopeRank":1,"priority":-1},"ok":true}
+{"in":{"enforcementRank":1,"scopeRank":1,"priority":0},"ok":true}
+{"in":{"enforcementRank":1,"scopeRank":1,"priority":-999},"ok":true}
+{"in":{"enforcementRank":1,"scopeRank":1,"priority":999},"ok":true}

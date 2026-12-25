@@ -1,0 +1,17 @@
+{"type":"AccountsChangedNotice"}
+{"in":{"kind":"read","accountId":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"read","accountId":"read","unknownKey":1},"ok":true,"out":{"kind":"read","accountId":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"accountId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["kind"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":null,"accountId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["kind"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":7,"accountId":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["kind"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"","accountId":"read"},"ok":true}
+{"in":{"kind":"  padded  ","accountId":"read"},"ok":true}
+{"in":{"kind":"not valid!","accountId":"read"},"ok":true}
+{"in":{"kind":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["accountId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"read","accountId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["accountId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"read","accountId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["accountId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"read","accountId":""},"ok":true}
+{"in":{"kind":"read","accountId":"  padded  "},"ok":true}
+{"in":{"kind":"read","accountId":"not valid!"},"ok":true}

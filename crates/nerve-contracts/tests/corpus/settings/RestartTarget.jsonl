@@ -1,0 +1,5 @@
+{"type":"RestartTarget"}
+{"in":"none","ok":true}
+{"in":"daemon","ok":true}
+{"in":"desktop","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["none","daemon","desktop"],"path":[],"message":"Invalid option: expected one of \"none\"|\"daemon\"|\"desktop\""}]}

@@ -1,0 +1,29 @@
+{"type":"ManagerLogTailRecord"}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"debug","message":"read"},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"info","message":"read"},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"info","message":"read","extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"warn","message":"read"},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"warn","message":"read","extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"error","message":"read"},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"error","message":"read","extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"info","message":"read","extra":"x"},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"debug","message":"read","extra":"x"},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"error","message":"read","extra":"x"},"ok":true}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"warn","message":"read","extra":"x"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"ts":"2026-01-02T03:04:05.000Z","level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["seq"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"seq":null,"ts":"2026-01-02T03:04:05.000Z","level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["seq"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"seq":"1","ts":"2026-01-02T03:04:05.000Z","level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["seq"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"seq":-1,"ts":"2026-01-02T03:04:05.000Z","level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["seq"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"seq":1.5,"ts":"2026-01-02T03:04:05.000Z","level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["seq"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"seq":9007199254740992,"ts":"2026-01-02T03:04:05.000Z","level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["seq"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"seq":1,"level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ts"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"seq":1,"ts":null,"level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ts"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"seq":1,"ts":7,"level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["ts"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"seq":1,"ts":"","level":"debug","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"datetime","pattern":"/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/","path":["ts"],"message":"Invalid ISO datetime"}]}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","message":"read","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"invalid_value","values":["debug","info","warn","error"],"path":["level"],"message":"Invalid option: expected one of \"debug\"|\"info\"|\"warn\"|\"error\""}]}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"debug","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"debug","message":null,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"seq":1,"ts":"2026-01-02T03:04:05.000Z","level":"debug","message":7,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received number"}]}

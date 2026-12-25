@@ -1,0 +1,21 @@
+{"type":"PythonArtifactResultDetails"}
+{"in":{"path":"read"},"ok":true}
+{"in":{"path":"read","size":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"path":"read","size":1},"ok":true}
+{"in":{"path":"read","extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"path":"read","extra":"x"},"ok":true}
+{"in":{"path":"read","size":1,"extra":"x"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"path":"read","size":1,"extra":{"k":[1,null,"x"]},"unknownKey":1},"ok":true}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"size":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"size":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"size":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"","size":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"path":"  padded  ","size":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"path":"not valid!","size":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"path":"read","size":null,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["size"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"path":"read","size":"1","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["size"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"path":"read","size":-1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["size"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"path":"read","size":1.5,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"path":"read","size":0,"extra":{"k":[1,null,"x"]}},"ok":true}

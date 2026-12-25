@@ -1,0 +1,7 @@
+{"type":"IntegrationHealthStatus"}
+{"in":"verified","ok":true}
+{"in":"rejected","ok":true}
+{"in":"restricted","ok":true}
+{"in":"unavailable","ok":true}
+{"in":"unreachable","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["verified","rejected","restricted","unavailable","unreachable"],"path":[],"message":"Invalid option: expected one of \"verified\"|\"rejected\"|\"restricted\"|\"unavailable\"|\"unreachable\""}]}

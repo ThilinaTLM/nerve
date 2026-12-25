@@ -1,0 +1,9 @@
+{"type":"AgentProfilesChangedNotice"}
+{"in":{},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","unknownKey":1},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"projectId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"proj_","path":["projectId"],"message":"Invalid string: must start with \"proj_\""}]}

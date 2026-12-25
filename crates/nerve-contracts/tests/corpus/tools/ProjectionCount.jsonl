@@ -1,0 +1,29 @@
+{"type":"ProjectionCount"}
+{"in":{"kind":"line","original":1,"displayed":1,"omitted":1},"ok":true}
+{"in":{"kind":"byte","original":1,"displayed":1,"omitted":1},"ok":true}
+{"in":{"kind":"item","original":1,"displayed":1,"omitted":1},"ok":true}
+{"in":{"kind":"event","original":1,"displayed":1,"omitted":1},"ok":true}
+{"in":{"kind":"task","original":1,"displayed":1,"omitted":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"line","original":1,"displayed":1,"omitted":1,"unknownKey":1},"ok":true,"out":{"kind":"line","original":1,"displayed":1,"omitted":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"original":1,"displayed":1,"omitted":1},"ok":false,"issues":[{"code":"invalid_value","values":["line","byte","item","event","task"],"path":["kind"],"message":"Invalid option: expected one of \"line\"|\"byte\"|\"item\"|\"event\"|\"task\""}]}
+{"in":{"kind":"line","displayed":1,"omitted":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["original"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"kind":"line","original":null,"displayed":1,"omitted":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["original"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"kind":"line","original":"1","displayed":1,"omitted":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["original"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"kind":"line","original":-1,"displayed":1,"omitted":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["original"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"kind":"line","original":1.5,"displayed":1,"omitted":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["original"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"kind":"line","original":0,"displayed":1,"omitted":1},"ok":true}
+{"in":{"kind":"line","original":9007199254740992,"displayed":1,"omitted":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["original"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"kind":"line","original":1,"omitted":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["displayed"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"kind":"line","original":1,"displayed":null,"omitted":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["displayed"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"kind":"line","original":1,"displayed":"1","omitted":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["displayed"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"kind":"line","original":1,"displayed":-1,"omitted":1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["displayed"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"kind":"line","original":1,"displayed":1.5,"omitted":1},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["displayed"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"kind":"line","original":1,"displayed":0,"omitted":1},"ok":true}
+{"in":{"kind":"line","original":1,"displayed":9007199254740992,"omitted":1},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["displayed"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"kind":"line","original":1,"displayed":1},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["omitted"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"kind":"line","original":1,"displayed":1,"omitted":0},"ok":true}
+{"in":{"kind":"byte","original":1,"displayed":1,"omitted":1,"unknownKey":1},"ok":true,"out":{"kind":"byte","original":1,"displayed":1,"omitted":1}}
+{"in":{"kind":"byte","original":0,"displayed":1,"omitted":1},"ok":true}
+{"in":{"kind":"byte","original":1,"displayed":0,"omitted":1},"ok":true}

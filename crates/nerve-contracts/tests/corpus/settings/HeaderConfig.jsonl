@@ -1,0 +1,11 @@
+{"type":"HeaderConfig"}
+{"in":{"value":"read"},"ok":true}
+{"in":{"credential":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_union","errors":[[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}],[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]],"path":[],"message":"Invalid input"}]}
+{"in":{"value":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"value":""},"ok":true}
+{"in":{"value":"  padded  "},"ok":true}
+{"in":{"value":"not valid!"},"ok":true}
+{"in":{"credential":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["credential"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"credential":"  padded  "},"ok":true,"out":{"credential":"padded"}}
+{"in":{"credential":"not valid!"},"ok":true}

@@ -1,0 +1,20 @@
+{"type":"InstalledExtensionUi"}
+{"in":{},"ok":true}
+{"in":{"previews":[{"id":"read","label":"read","match":{"extensions":["aaa"]},"edit":"source","entry":"read"}],"pages":[{"id":"read","label":"read","icon":"read","entry":"read","newMenu":true}],"panels":[{"id":"read","label":"read","icon":"read","entry":"read"}],"themes":[{"id":"read","label":"read","kind":"light","file":"read"}]},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^\\.[a-z0-9][a-z0-9_-]*(?:\\.[a-z0-9][a-z0-9_-]*)*$/","path":["previews",0,"match","extensions",0],"message":"must look like .csv"},{"code":"custom","path":["previews",0,"entry"],"message":"must be ui/<id>/index.html"},{"code":"custom","path":["pages",0,"entry"],"message":"page entry must be ui/<id>/index.html"},{"code":"custom","path":["panels",0,"entry"],"message":"panel entry must be ui/<id>/index.html"},{"code":"custom","path":["themes",0,"file"],"message":"must be themes/<id>.json"}]}
+{"in":{"previews":[],"panels":[{"id":"read","label":"read","icon":"read","entry":"read"}],"themes":[{"id":"read","label":"read","kind":"dark","file":"read"}]},"ok":false,"issues":[{"code":"custom","path":["panels",0,"entry"],"message":"panel entry must be ui/<id>/index.html"},{"code":"custom","path":["themes",0,"file"],"message":"must be themes/<id>.json"}]}
+{"in":{"previews":[],"pages":[{"id":"read","label":"read","icon":"read","entry":"read","newMenu":true}],"themes":[{"id":"read","label":"read","kind":"dark","file":"read"}]},"ok":false,"issues":[{"code":"custom","path":["pages",0,"entry"],"message":"page entry must be ui/<id>/index.html"},{"code":"custom","path":["themes",0,"file"],"message":"must be themes/<id>.json"}]}
+{"in":{"panels":[{"id":"read","label":"read","icon":"read","entry":"read"}],"themes":[]},"ok":false,"issues":[{"code":"custom","path":["panels",0,"entry"],"message":"panel entry must be ui/<id>/index.html"}]}
+{"in":{"themes":[{"id":"read","label":"read","kind":"dark","file":"read"}]},"ok":false,"issues":[{"code":"custom","path":["themes",0,"file"],"message":"must be themes/<id>.json"}]}
+{"in":{"previews":[],"pages":[{"id":"read","label":"read","icon":"read","entry":"read","newMenu":true}],"panels":[],"themes":[]},"ok":false,"issues":[{"code":"custom","path":["pages",0,"entry"],"message":"page entry must be ui/<id>/index.html"}]}
+{"in":{"pages":[],"themes":[]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"pages":[],"themes":[],"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"themes":[]},"ok":true}
+{"in":{"pages":null,"themes":[]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["pages"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"pages":{},"themes":[]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["pages"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"pages":["a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a"],"themes":[]},"ok":false,"issues":[{"origin":"array","code":"too_big","maximum":16,"inclusive":true,"path":["pages"],"message":"Too big: expected array to have <=16 items"}]}
+{"in":{"pages":[]},"ok":true}
+{"in":{"pages":[],"themes":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["themes"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"pages":[],"themes":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["themes"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"pages":[],"themes":["a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a"]},"ok":false,"issues":[{"origin":"array","code":"too_big","maximum":16,"inclusive":true,"path":["themes"],"message":"Too big: expected array to have <=16 items"}]}

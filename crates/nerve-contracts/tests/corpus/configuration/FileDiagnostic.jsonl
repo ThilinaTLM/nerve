@@ -1,0 +1,29 @@
+{"type":"FileDiagnostic"}
+{"in":{"level":"error","code":"read","message":"read","path":"read"},"ok":true}
+{"in":{"level":"error","code":"read","message":"read","pointer":"read","path":"read"},"ok":true}
+{"in":{"level":"warning","code":"read","message":"read","path":"read"},"ok":true}
+{"in":{"level":"warning","code":"read","message":"read","pointer":"read","path":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"level":"error","code":"read","message":"read","pointer":"read","path":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"code":"read","message":"read","pointer":"read","path":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["error","warning"],"path":["level"],"message":"Invalid option: expected one of \"error\"|\"warning\""}]}
+{"in":{"level":"error","message":"read","pointer":"read","path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"level":"error","code":null,"message":"read","pointer":"read","path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"level":"error","code":7,"message":"read","pointer":"read","path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"level":"error","code":"","message":"read","pointer":"read","path":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["code"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"level":"error","code":"  padded  ","message":"read","pointer":"read","path":"read"},"ok":true}
+{"in":{"level":"error","code":"not valid!","message":"read","pointer":"read","path":"read"},"ok":true}
+{"in":{"level":"error","code":"read","pointer":"read","path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"level":"error","code":"read","message":null,"pointer":"read","path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"level":"error","code":"read","message":7,"pointer":"read","path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["message"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"level":"error","code":"read","message":"","pointer":"read","path":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["message"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"level":"error","code":"read","message":"  padded  ","pointer":"read","path":"read"},"ok":true}
+{"in":{"level":"error","code":"read","message":"not valid!","pointer":"read","path":"read"},"ok":true}
+{"in":{"level":"error","code":"read","message":"read","pointer":null,"path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["pointer"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"level":"error","code":"read","message":"read","pointer":7,"path":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["pointer"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"level":"error","code":"read","message":"read","pointer":"","path":"read"},"ok":true}
+{"in":{"level":"error","code":"read","message":"read","pointer":"  padded  ","path":"read"},"ok":true}
+{"in":{"level":"error","code":"read","message":"read","pointer":"not valid!","path":"read"},"ok":true}
+{"in":{"level":"error","code":"read","message":"read","pointer":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"level":"error","code":"read","message":"read","pointer":"read","path":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"level":"error","code":"read","message":"read","pointer":"read","path":"  padded  "},"ok":true}

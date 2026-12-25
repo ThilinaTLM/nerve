@@ -1,0 +1,6 @@
+{"type":"ToolOutputClearingMode"}
+{"in":"off","ok":true}
+{"in":"conservative","ok":true}
+{"in":"balanced","ok":true}
+{"in":"aggressive","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["off","conservative","balanced","aggressive"],"path":[],"message":"Invalid option: expected one of \"off\"|\"conservative\"|\"balanced\"|\"aggressive\""}]}

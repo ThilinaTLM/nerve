@@ -1,0 +1,29 @@
+{"type":"ConversationDefaults"}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{}},"ok":true}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":true}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":true}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":"read"}},"ok":true}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":"read","scopedModels":[]}},"ok":true}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"scopedModels":[]}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]},"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"revision":1,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":false,"issues":[{"code":"invalid_value","values":[1],"path":["schemaVersion"],"message":"Invalid input: expected 1"}]}
+{"in":{"schemaVersion":1,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revision"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"schemaVersion":1,"revision":null,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revision"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"schemaVersion":1,"revision":"1","overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revision"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"schemaVersion":1,"revision":-1,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["revision"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"schemaVersion":1,"revision":1.5,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["revision"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"schemaVersion":1,"revision":0,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":true}
+{"in":{"schemaVersion":1,"revision":9007199254740992,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["revision"],"message":"Too big: expected int to be <=9007199254740991"},{"origin":"number","code":"too_big","maximum":9007199254740991,"inclusive":true,"path":["revision"],"message":"Too big: expected number to be <=9007199254740991"}]}
+{"in":{"schemaVersion":1,"revision":9007199254740990,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":true}
+{"in":{"schemaVersion":1,"revision":1},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["overrides"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"schemaVersion":1,"revision":1,"overrides":null},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["overrides"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"read"}],"unknownKey":1}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["overrides"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"schemaVersion":1,"revision":1,"overrides":"x"},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["overrides"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":null,"scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["overrides","defaultAgentProfile"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":7,"scopedModels":[{"provider":"read","modelId":"read"}]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["overrides","defaultAgentProfile"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"  padded  ","modelId":"read"}]}},"ok":true}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"not valid!","modelId":"read"}]}},"ok":true}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"  padded  "}]}},"ok":true}
+{"in":{"schemaVersion":1,"revision":1,"overrides":{"defaultAgentProfile":"read","scopedModels":[{"provider":"read","modelId":"not valid!"}]}},"ok":true}

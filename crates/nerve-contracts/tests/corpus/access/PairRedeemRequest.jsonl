@@ -1,0 +1,27 @@
+{"type":"PairRedeemRequest"}
+{"in":{"code":"read","deviceName":"read","kind":"browser"},"ok":true,"out":{"code":"read","deviceName":"read","kind":"browser","delivery":"cookie"}}
+{"in":{"code":"read","deviceName":"read","kind":"browser","delivery":"cookie"},"ok":true}
+{"in":{"code":"read","deviceName":"read","kind":"mobile"},"ok":true,"out":{"code":"read","deviceName":"read","kind":"mobile","delivery":"cookie"}}
+{"in":{"code":"read","deviceName":"read","kind":"mobile","delivery":"bearer"},"ok":true}
+{"in":{"code":"read","deviceName":"read","kind":"desktop"},"ok":true,"out":{"code":"read","deviceName":"read","kind":"desktop","delivery":"cookie"}}
+{"in":{"code":"read","deviceName":"read","kind":"desktop","delivery":"cookie"},"ok":true}
+{"in":{"code":"read","deviceName":"read","kind":"cli"},"ok":true,"out":{"code":"read","deviceName":"read","kind":"cli","delivery":"cookie"}}
+{"in":{"code":"read","deviceName":"read","kind":"cli","delivery":"bearer"},"ok":true}
+{"in":{"code":"read","deviceName":"read","kind":"browser","delivery":"bearer"},"ok":true}
+{"in":{"code":"read","deviceName":"read","kind":"cli","delivery":"cookie"},"ok":true}
+{"in":{"code":"read","deviceName":"read","kind":"desktop","delivery":"bearer"},"ok":true}
+{"in":{"code":"read","deviceName":"read","kind":"mobile","delivery":"cookie"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"deviceName":"read","kind":"browser","delivery":"cookie"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"code":null,"deviceName":"read","kind":"browser","delivery":"cookie"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"code":7,"deviceName":"read","kind":"browser","delivery":"cookie"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["code"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"code":"","deviceName":"read","kind":"browser","delivery":"cookie"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["code"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"code":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","deviceName":"read","kind":"browser","delivery":"cookie"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":32,"inclusive":true,"path":["code"],"message":"Too big: expected string to have <=32 characters"}]}
+{"in":{"code":"read","kind":"browser","delivery":"cookie"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deviceName"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"code":"read","deviceName":null,"kind":"browser","delivery":"cookie"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deviceName"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"code":"read","deviceName":7,"kind":"browser","delivery":"cookie"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["deviceName"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"code":"read","deviceName":"","kind":"browser","delivery":"cookie"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["deviceName"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"code":"read","deviceName":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"browser","delivery":"cookie"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":80,"inclusive":true,"path":["deviceName"],"message":"Too big: expected string to have <=80 characters"}]}
+{"in":{"code":"read","deviceName":"read","delivery":"cookie"},"ok":false,"issues":[{"code":"invalid_value","values":["browser","mobile","desktop","cli"],"path":["kind"],"message":"Invalid option: expected one of \"browser\"|\"mobile\"|\"desktop\"|\"cli\""}]}
+{"in":{"code":"read","deviceName":"read","kind":"browser","delivery":null},"ok":false,"issues":[{"code":"invalid_value","values":["cookie","bearer"],"path":["delivery"],"message":"Invalid option: expected one of \"cookie\"|\"bearer\""}]}

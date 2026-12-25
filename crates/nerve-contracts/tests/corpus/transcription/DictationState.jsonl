@@ -1,0 +1,31 @@
+{"type":"DictationState"}
+{"in":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"}},"ok":true}
+{"in":{"ready":false,"reason":"chatgpt_not_connected","model":{"provider":"local","pack":"read"}},"ok":true}
+{"in":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-4o-mini-transcribe"}},"ok":true}
+{"in":{"ready":false,"reason":"model_downloading","model":{"provider":"local","pack":"read"}},"ok":true}
+{"in":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-4o-transcribe"}},"ok":true}
+{"in":{"ready":false,"reason":"off","model":{"provider":"local","pack":"read"}},"ok":true}
+{"in":{"ready":false,"reason":"model_not_installed","model":{"provider":"local","pack":"read"}},"ok":true}
+{"in":{"ready":false,"reason":"unsupported_platform","model":{"provider":"local","pack":"read"}},"ok":true}
+{"in":{"ready":true,"model":{"provider":"local","pack":"read"}},"ok":true}
+{"in":{"ready":false,"reason":"unsupported_platform","model":{"provider":"chatgpt","id":"gpt-4o-mini-transcribe"}},"ok":true}
+{"in":{"ready":false,"reason":"unsupported_platform","model":{"provider":"chatgpt","id":"gpt-transcribe"}},"ok":true}
+{"in":{"ready":false,"reason":"model_not_installed","model":{"provider":"chatgpt","id":"gpt-4o-transcribe"}},"ok":true}
+{"in":{"ready":false,"reason":"off","model":{"provider":"chatgpt","id":"gpt-4o-mini-transcribe"}},"ok":true}
+{"in":{"ready":false,"reason":"off","model":{"provider":"chatgpt","id":"gpt-transcribe"}},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"model":{"provider":"chatgpt","id":"gpt-transcribe"}},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"ready","options":[true,false],"path":["ready"],"message":"Invalid discriminator value. Expected 'true' | 'false'"}]}
+{"in":{"ready":true},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["model"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"ready":true,"model":null},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["model"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"ready":true,"model":{"provider":"chatgpt","id":"gpt-transcribe","unknownKey":1}},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["model"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"ready":true,"model":"x"},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["model"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"ready":true,"model":{"id":"gpt-transcribe"}},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"provider","options":["chatgpt","local"],"path":["model","provider"],"message":"Invalid discriminator value. Expected 'chatgpt' | 'local'"}]}
+{"in":{"ready":true,"model":{"provider":"chatgpt"}},"ok":false,"issues":[{"code":"invalid_value","values":["gpt-transcribe","gpt-4o-transcribe","gpt-4o-mini-transcribe"],"path":["model","id"],"message":"Invalid option: expected one of \"gpt-transcribe\"|\"gpt-4o-transcribe\"|\"gpt-4o-mini-transcribe\""}]}
+{"in":{"ready":false,"model":{"provider":"local","pack":"read"}},"ok":false,"issues":[{"code":"invalid_value","values":["off","chatgpt_not_connected","model_not_installed","model_downloading","unsupported_platform"],"path":["reason"],"message":"Invalid option: expected one of \"off\"|\"chatgpt_not_connected\"|\"model_not_installed\"|\"model_downloading\"|\"unsupported_platform\""}]}
+{"in":{"ready":false,"reason":"chatgpt_not_connected","model":{"provider":"local"}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","pack"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"ready":false,"reason":"chatgpt_not_connected","model":{"provider":"local","pack":null}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","pack"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"ready":false,"reason":"chatgpt_not_connected","model":{"provider":"local","pack":7}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["model","pack"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"ready":false,"reason":"chatgpt_not_connected","model":{"provider":"local","pack":""}},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["model","pack"],"message":"Too small: expected string to have >=1 characters"},{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9][a-z0-9.-]*$/","path":["model","pack"],"message":"Invalid string: must match pattern /^[a-z0-9][a-z0-9.-]*$/"}]}
+{"in":{"ready":false,"reason":"chatgpt_not_connected","model":{"provider":"local","pack":"  padded  "}},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z0-9][a-z0-9.-]*$/","path":["model","pack"],"message":"Invalid string: must match pattern /^[a-z0-9][a-z0-9.-]*$/"}]}
+{"in":{"ready":false,"reason":"chatgpt_not_connected","model":{"provider":"local","pack":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["model","pack"],"message":"Too big: expected string to have <=64 characters"}]}

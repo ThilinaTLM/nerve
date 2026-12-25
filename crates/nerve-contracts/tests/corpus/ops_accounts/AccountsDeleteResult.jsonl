@@ -1,0 +1,9 @@
+{"type":"AccountsDeleteResult"}
+{"in":{"deleted":false},"ok":true}
+{"in":{"deleted":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"deleted":true,"unknownKey":1},"ok":true,"out":{"deleted":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["deleted"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"deleted":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["deleted"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"deleted":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["deleted"],"message":"Invalid input: expected boolean, received string"}]}

@@ -1,0 +1,7 @@
+{"type":"ToolTrait"}
+{"in":"write_capable","ok":true}
+{"in":"read_only_network","ok":true}
+{"in":"long_running","ok":true}
+{"in":"credentialed","ok":true}
+{"in":"suspending","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["write_capable","read_only_network","long_running","credentialed","suspending"],"path":[],"message":"Invalid option: expected one of \"write_capable\"|\"read_only_network\"|\"long_running\"|\"credentialed\"|\"suspending\""}]}

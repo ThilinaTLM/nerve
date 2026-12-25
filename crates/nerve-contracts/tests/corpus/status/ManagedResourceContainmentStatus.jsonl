@@ -1,0 +1,24 @@
+{"type":"ManagedResourceContainmentStatus"}
+{"in":{"backend":"cgroup_v2","hardLimitsAvailable":false,"enforcement":"required"},"ok":true}
+{"in":{"backend":"cgroup_v2","hardLimitsAvailable":true,"enforcement":"required","detail":"read"},"ok":true}
+{"in":{"backend":"windows_job","hardLimitsAvailable":false,"enforcement":"best_effort"},"ok":true}
+{"in":{"backend":"windows_job","hardLimitsAvailable":true,"enforcement":"best_effort","detail":"read"},"ok":true}
+{"in":{"backend":"process_group","hardLimitsAvailable":false,"enforcement":"required"},"ok":true}
+{"in":{"backend":"process_group","hardLimitsAvailable":true,"enforcement":"required","detail":"read"},"ok":true}
+{"in":{"backend":"cgroup_v2","hardLimitsAvailable":false,"enforcement":"best_effort"},"ok":true}
+{"in":{"backend":"cgroup_v2","hardLimitsAvailable":true,"enforcement":"best_effort","detail":"read"},"ok":true}
+{"in":{"backend":"windows_job","hardLimitsAvailable":false,"enforcement":"required"},"ok":true}
+{"in":{"backend":"windows_job","hardLimitsAvailable":true,"enforcement":"required","detail":"read"},"ok":true}
+{"in":{"backend":"windows_job","hardLimitsAvailable":false,"enforcement":"required","detail":"read"},"ok":true}
+{"in":{"backend":"process_group","hardLimitsAvailable":false,"enforcement":"best_effort","detail":"read"},"ok":true}
+{"in":{"backend":"cgroup_v2","hardLimitsAvailable":false,"enforcement":"best_effort","detail":"read"},"ok":true}
+{"in":{"backend":"process_group","hardLimitsAvailable":false,"enforcement":"required","detail":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"hardLimitsAvailable":true,"enforcement":"required","detail":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["cgroup_v2","windows_job","process_group"],"path":["backend"],"message":"Invalid option: expected one of \"cgroup_v2\"|\"windows_job\"|\"process_group\""}]}
+{"in":{"backend":"cgroup_v2","enforcement":"required","detail":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["hardLimitsAvailable"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"backend":"cgroup_v2","hardLimitsAvailable":null,"enforcement":"required","detail":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["hardLimitsAvailable"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"backend":"cgroup_v2","hardLimitsAvailable":"true","enforcement":"required","detail":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["hardLimitsAvailable"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"backend":"cgroup_v2","hardLimitsAvailable":true,"detail":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["required","best_effort"],"path":["enforcement"],"message":"Invalid option: expected one of \"required\"|\"best_effort\""}]}
+{"in":{"backend":"cgroup_v2","hardLimitsAvailable":true,"enforcement":"required","detail":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["detail"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"backend":"cgroup_v2","hardLimitsAvailable":true,"enforcement":"required","detail":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["detail"],"message":"Invalid input: expected string, received number"}]}

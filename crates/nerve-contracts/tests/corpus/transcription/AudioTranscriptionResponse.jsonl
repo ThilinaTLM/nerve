@@ -1,0 +1,11 @@
+{"type":"AudioTranscriptionResponse"}
+{"in":{"text":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"text":"read","unknownKey":1},"ok":true,"out":{"text":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"text":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"text":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"text":""},"ok":true}
+{"in":{"text":"  padded  "},"ok":true}
+{"in":{"text":"not valid!"},"ok":true}

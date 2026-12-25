@@ -1,0 +1,23 @@
+{"type":"PromptSuggestionSource"}
+{"in":{"kind":"builtin","path":"read"},"ok":true}
+{"in":{"kind":"builtin","path":"read","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":{"kind":"user","path":"read"},"ok":true}
+{"in":{"kind":"user","path":"read","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":{"kind":"project","path":"read"},"ok":true}
+{"in":{"kind":"project","path":"read","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"kind":"builtin","path":"read","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","unknownKey":1},"ok":true,"out":{"kind":"builtin","path":"read","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"path":"read","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"code":"invalid_value","values":["builtin","user","project"],"path":["kind"],"message":"Invalid option: expected one of \"builtin\"|\"user\"|\"project\""}]}
+{"in":{"kind":"builtin","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"kind":"builtin","path":null,"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"builtin","path":7,"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"builtin","path":"","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["path"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"kind":"builtin","path":"  padded  ","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":{"kind":"builtin","path":"not valid!","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":{"kind":"builtin","path":"read","projectId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"kind":"builtin","path":"read","projectId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"kind":"builtin","path":"read","projectId":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"proj_","path":["projectId"],"message":"Invalid string: must start with \"proj_\""}]}
+{"in":{"kind":"user","path":"read","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","unknownKey":1},"ok":true,"out":{"kind":"user","path":"read","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"}}
+{"in":{"kind":"user","path":"  padded  ","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}
+{"in":{"kind":"user","path":"not valid!","projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0"},"ok":true}

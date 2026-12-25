@@ -1,0 +1,7 @@
+{"type":"ElectronFontRenderHinting"}
+{"in":"system","ok":true}
+{"in":"none","ok":true}
+{"in":"slight","ok":true}
+{"in":"medium","ok":true}
+{"in":"full","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["system","none","slight","medium","full"],"path":[],"message":"Invalid option: expected one of \"system\"|\"none\"|\"slight\"|\"medium\"|\"full\""}]}

@@ -1,0 +1,7 @@
+{"type":"PermissionTargetKind"}
+{"in":"path","ok":true}
+{"in":"url","ok":true}
+{"in":"agent","ok":true}
+{"in":"resource","ok":true}
+{"in":"whole_tool","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["path","url","agent","resource","whole_tool"],"path":[],"message":"Invalid option: expected one of \"path\"|\"url\"|\"agent\"|\"resource\"|\"whole_tool\""}]}

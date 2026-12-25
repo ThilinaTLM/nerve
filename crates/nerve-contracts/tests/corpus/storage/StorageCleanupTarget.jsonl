@@ -1,0 +1,8 @@
+{"type":"StorageCleanupTarget"}
+{"in":"conversations","ok":true}
+{"in":"datedLogs","ok":true}
+{"in":"rotatedEventLog","ok":true}
+{"in":"crashReports","ok":true}
+{"in":"cache","ok":true}
+{"in":"tmp","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["conversations","datedLogs","rotatedEventLog","crashReports","cache","tmp"],"path":[],"message":"Invalid option: expected one of \"conversations\"|\"datedLogs\"|\"rotatedEventLog\"|\"crashReports\"|\"cache\"|\"tmp\""}]}

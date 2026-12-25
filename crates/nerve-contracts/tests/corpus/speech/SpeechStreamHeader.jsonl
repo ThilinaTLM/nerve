@@ -1,0 +1,13 @@
+{"type":"SpeechStreamHeader"}
+{"in":{"sampleRate":1,"channels":1,"format":"s16le"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"sampleRate":1,"channels":1,"format":"s16le","unknownKey":1},"ok":true,"out":{"sampleRate":1,"channels":1,"format":"s16le"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"channels":1,"format":"s16le"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["sampleRate"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"sampleRate":null,"channels":1,"format":"s16le"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["sampleRate"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"sampleRate":"1","channels":1,"format":"s16le"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["sampleRate"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"sampleRate":-1,"channels":1,"format":"s16le"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["sampleRate"],"message":"Too small: expected number to be >0"}]}
+{"in":{"sampleRate":1.5,"channels":1,"format":"s16le"},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["sampleRate"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"sampleRate":9007199254740992,"channels":1,"format":"s16le"},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["sampleRate"],"message":"Too big: expected int to be <=9007199254740991"}]}
+{"in":{"sampleRate":1,"format":"s16le"},"ok":false,"issues":[{"code":"invalid_value","values":[1],"path":["channels"],"message":"Invalid input: expected 1"}]}
+{"in":{"sampleRate":1,"channels":1},"ok":false,"issues":[{"code":"invalid_value","values":["s16le"],"path":["format"],"message":"Invalid input: expected \"s16le\""}]}

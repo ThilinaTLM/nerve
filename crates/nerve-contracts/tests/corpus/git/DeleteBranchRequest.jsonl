@@ -1,0 +1,17 @@
+{"type":"DeleteBranchRequest"}
+{"in":{"name":"read"},"ok":true,"out":{"repo":".","name":"read"}}
+{"in":{"repo":"read","name":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"repo":"read","name":"read","unknownKey":1},"ok":true,"out":{"repo":"read","name":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"repo":null,"name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":7,"name":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"","name":"read"},"ok":true}
+{"in":{"repo":"  padded  ","name":"read"},"ok":true}
+{"in":{"repo":"not valid!","name":"read"},"ok":true}
+{"in":{"repo":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"repo":"read","name":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":"read","name":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"read","name":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["name"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"repo":"read","name":"  padded  "},"ok":true}
+{"in":{"repo":"read","name":"not valid!"},"ok":true}

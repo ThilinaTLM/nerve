@@ -1,0 +1,31 @@
+{"type":"SubagentPromptResultDetails"}
+{"in":{},"ok":true}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"created","agentId":"read","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"follow_up","agentId":"read","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"rejected","agentId":"read","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"assignments":[]},"ok":true}
+{"in":{"assignments":[],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"rejected","agentId":"read"}],"extra":"x"},"ok":true}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"rejected","agentId":"read","reason":"read"}]},"ok":true}
+{"in":{"extra":"x"},"ok":true}
+{"in":{"assignments":[{"name":"read","disposition":"rejected","agentId":"read","reason":"read"}]},"ok":true}
+{"in":{"assignments":[{"name":"read","disposition":"created","agentId":"read","reason":"read"}]},"ok":true}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"created","agentId":"read","reason":"read"}]},"ok":true}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"created","agentId":"read"}],"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"assignments":null,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["assignments"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"assignments":{},"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["assignments"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"assignments":[null],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["assignments",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"assignments":["x"],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["assignments",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"assignments":[{"profile":"read","disposition":"created","agentId":"read","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["assignments",0,"name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"assignments":[{"name":null,"profile":"read","disposition":"created","agentId":"read","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["assignments",0,"name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"assignments":[{"name":7,"profile":"read","disposition":"created","agentId":"read","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["assignments",0,"name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"assignments":[{"name":"read","profile":null,"disposition":"created","agentId":"read","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["assignments",0,"profile"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"assignments":[{"name":"read","profile":7,"disposition":"created","agentId":"read","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["assignments",0,"profile"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"assignments":[{"name":"read","profile":"read","agentId":"read","reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"invalid_value","values":["created","follow_up","rejected"],"path":["assignments",0,"disposition"],"message":"Invalid option: expected one of \"created\"|\"follow_up\"|\"rejected\""}]}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"created","agentId":null,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["assignments",0,"agentId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"created","agentId":7,"reason":"read"}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["assignments",0,"agentId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"created","agentId":"read","reason":null}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["assignments",0,"reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"assignments":[{"name":"read","profile":"read","disposition":"created","agentId":"read","reason":7}],"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["assignments",0,"reason"],"message":"Invalid input: expected string, received number"}]}

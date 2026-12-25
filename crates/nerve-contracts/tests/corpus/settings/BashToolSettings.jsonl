@@ -1,0 +1,29 @@
+{"type":"BashToolSettings"}
+{"in":{"autoPromotion":{"enabled":false,"afterMs":1}},"ok":true,"out":{"autoPromotion":{"enabled":false,"afterMs":1},"maxTimeoutMs":900000}}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000},"ok":true}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":false,"afterMs":1}},"ok":true,"out":{"shellPath":"read","autoPromotion":{"enabled":false,"afterMs":1},"maxTimeoutMs":900000}}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":false,"afterMs":1},"maxTimeoutMs":1000},"ok":true}
+{"in":{"autoPromotion":{"enabled":false,"afterMs":1},"maxTimeoutMs":1000},"ok":true}
+{"in":{"autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000},"ok":true}
+{"in":{"autoPromotion":{"enabled":true,"afterMs":1}},"ok":true,"out":{"autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":900000}}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1}},"ok":true,"out":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":900000}}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000,"unknownKey":1},"ok":true,"out":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"shellPath":null,"autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["shellPath"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"shellPath":7,"autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["shellPath"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"shellPath":"","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["shellPath"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"shellPath":"  padded  ","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000},"ok":true,"out":{"shellPath":"padded","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000}}
+{"in":{"shellPath":"not valid!","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000},"ok":true}
+{"in":{"shellPath":"read","maxTimeoutMs":1000},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["autoPromotion"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"shellPath":"read","autoPromotion":null,"maxTimeoutMs":1000},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["autoPromotion"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1,"unknownKey":1},"maxTimeoutMs":1000},"ok":true,"out":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1000}}
+{"in":{"shellPath":"read","autoPromotion":"x","maxTimeoutMs":1000},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["autoPromotion"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["maxTimeoutMs"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["maxTimeoutMs"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":-1},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":1000,"inclusive":true,"path":["maxTimeoutMs"],"message":"Too small: expected number to be >=1000"}]}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["maxTimeoutMs"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["maxTimeoutMs"],"message":"Too big: expected int to be <=9007199254740991"},{"origin":"number","code":"too_big","maximum":3600000,"inclusive":true,"path":["maxTimeoutMs"],"message":"Too big: expected number to be <=3600000"}]}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":true,"afterMs":1},"maxTimeoutMs":3600001},"ok":false,"issues":[{"origin":"number","code":"too_big","maximum":3600000,"inclusive":true,"path":["maxTimeoutMs"],"message":"Too big: expected number to be <=3600000"}]}
+{"in":{"shellPath":"read","autoPromotion":{"afterMs":1},"maxTimeoutMs":1000},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["autoPromotion","enabled"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"shellPath":"read","autoPromotion":{"enabled":null,"afterMs":1},"maxTimeoutMs":1000},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["autoPromotion","enabled"],"message":"Invalid input: expected boolean, received null"}]}

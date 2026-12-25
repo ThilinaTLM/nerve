@@ -78,6 +78,7 @@ pub struct ProjectionCount {
 #[serde(untagged)]
 pub enum ExactContinuationCursorValue {
     Variant0(::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
 }
 impl ::std::convert::From<::std::string::String> for ExactContinuationCursorValue {
@@ -2137,7 +2138,11 @@ pub struct ToolExecutionResult {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub content_blocks: ::std::option::Option<::std::vec::Vec<ToolContentBlock>>,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::presence",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
     pub details: ::std::option::Option<::serde_json::Value>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub path: ::std::option::Option<::std::string::String>,

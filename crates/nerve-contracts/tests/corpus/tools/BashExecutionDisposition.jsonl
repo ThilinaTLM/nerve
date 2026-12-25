@@ -1,0 +1,26 @@
+{"type":"BashExecutionDisposition"}
+{"in":{"disposition":"completed"},"ok":true}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"running","elapsedMs":1,"terminalUpdate":"automatic"},"ok":true}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"stopping","elapsedMs":1,"terminalUpdate":"automatic"},"ok":true}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"failed","elapsedMs":1,"terminalUpdate":"automatic"},"ok":true}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"cancelled","elapsedMs":1,"terminalUpdate":"automatic"},"ok":true}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"timed_out","elapsedMs":1,"terminalUpdate":"automatic"},"ok":true}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"starting","elapsedMs":1,"terminalUpdate":"automatic"},"ok":true}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"ready","elapsedMs":1,"terminalUpdate":"automatic"},"ok":true}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"completed","elapsedMs":1,"terminalUpdate":"automatic"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"disposition":"completed","unknownKey":1},"ok":true,"out":{"disposition":"completed"}}
+{"in":"x","ok":false,"issues":[{"code":"invalid_type","expected":"object","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"disposition","options":["completed","backgrounded"],"path":["disposition"],"message":"Invalid discriminator value. Expected 'completed' | 'backgrounded'"}]}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"running","elapsedMs":1,"terminalUpdate":"automatic","unknownKey":1},"ok":true,"out":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"running","elapsedMs":1,"terminalUpdate":"automatic"}}
+{"in":{"disposition":"backgrounded","status":"running","elapsedMs":1,"terminalUpdate":"automatic"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["taskId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"disposition":"backgrounded","taskId":null,"status":"running","elapsedMs":1,"terminalUpdate":"automatic"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["taskId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"disposition":"backgrounded","taskId":7,"status":"running","elapsedMs":1,"terminalUpdate":"automatic"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["taskId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"disposition":"backgrounded","taskId":"","status":"running","elapsedMs":1,"terminalUpdate":"automatic"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"task_","path":["taskId"],"message":"Invalid string: must start with \"task_\""}]}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","elapsedMs":1,"terminalUpdate":"automatic"},"ok":false,"issues":[{"code":"invalid_value","values":["starting","running","ready","stopping","completed","failed","timed_out","cancelled"],"path":["status"],"message":"Invalid option: expected one of \"starting\"|\"running\"|\"ready\"|\"stopping\"|\"completed\"|\"failed\"|\"timed_out\"|\"cancelled\""}]}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"running","terminalUpdate":"automatic"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["elapsedMs"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"running","elapsedMs":null,"terminalUpdate":"automatic"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["elapsedMs"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"running","elapsedMs":"1","terminalUpdate":"automatic"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["elapsedMs"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"running","elapsedMs":-1,"terminalUpdate":"automatic"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["elapsedMs"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"running","elapsedMs":1.5,"terminalUpdate":"automatic"},"ok":true}
+{"in":{"disposition":"backgrounded","taskId":"task_01JABCDEFGHJKMNPQRSTVWXYZ0","status":"running","elapsedMs":1},"ok":false,"issues":[{"code":"invalid_value","values":["automatic"],"path":["terminalUpdate"],"message":"Invalid input: expected \"automatic\""}]}

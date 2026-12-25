@@ -1,0 +1,5 @@
+{"type":"GithubPrMergeMethod"}
+{"in":"merge","ok":true}
+{"in":"squash","ok":true}
+{"in":"rebase","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["merge","squash","rebase"],"path":[],"message":"Invalid option: expected one of \"merge\"|\"squash\"|\"rebase\""}]}

@@ -77,6 +77,7 @@ string_enum!(PermissionRuleFilterPrimaryArgumentVariant0Operator {
 #[serde(untagged)]
 pub enum ComparableValueVariant0 {
     Variant0(#[contract(len(max = 8192))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -100,6 +101,7 @@ impl ::std::convert::From<bool> for ComparableValueVariant0 {
 #[serde(untagged)]
 pub enum ComparableValueVariant1Item {
     Variant0(#[contract(len(max = 8192))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -151,6 +153,7 @@ string_enum!(PermissionRuleFilterPrimaryArgumentVariant1Operator {
 #[serde(untagged)]
 pub enum PermissionRuleFilterPrimaryArgumentVariant1ValueItem {
     Variant0(#[contract(len(max = 8192))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -356,6 +359,7 @@ string_enum!(ArgumentMatcherVariant1Operator {
 #[serde(untagged)]
 pub enum ArgumentMatcherVariant1ValueItem {
     Variant0(#[contract(len(max = 8192))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -967,6 +971,7 @@ string_enum!(ValueMatcherVariant1Operator {
 #[serde(untagged)]
 pub enum ValueMatcherVariant1ValueItem {
     Variant0(#[contract(len(max = 8192))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }

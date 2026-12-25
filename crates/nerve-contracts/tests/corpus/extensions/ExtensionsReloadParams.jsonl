@@ -1,0 +1,23 @@
+{"type":"ExtensionsReloadParams"}
+{"in":{"target":{"scope":"user"}},"ok":true}
+{"in":{"target":{"scope":"user"},"id":"read"},"ok":true}
+{"in":{"target":{"scope":"project","projectId":"read"}},"ok":true}
+{"in":{"target":{"scope":"project","projectId":"read"},"id":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"target":{"scope":"user"},"id":"read","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"id":"read"},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["target"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"target":null,"id":"read"},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["target"],"message":"Invalid input: expected object, received null"}]}
+{"in":{"target":{"scope":"user","unknownKey":1},"id":"read"},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["target"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"target":"x","id":"read"},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["target"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"target":{"scope":"user"},"id":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"target":{"scope":"user"},"id":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"target":{"scope":"user"},"id":""},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"regex","pattern":"/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/","path":["id"],"message":"Invalid string: must match pattern /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/"}]}
+{"in":{"target":{"scope":"user"},"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["id"],"message":"Too big: expected string to have <=64 characters"}]}
+{"in":{"target":{},"id":"read"},"ok":false,"issues":[{"code":"invalid_union","errors":[],"note":"No matching discriminator","discriminator":"scope","options":["user","project"],"path":["target","scope"],"message":"Invalid discriminator value. Expected 'user' | 'project'"}]}
+{"in":{"target":{"scope":"project"},"id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["target","projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"target":{"scope":"project","projectId":null},"id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["target","projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"target":{"scope":"project","projectId":7},"id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["target","projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"target":{"scope":"project","projectId":""},"id":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["target","projectId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"target":{"scope":"project","projectId":"  padded  "},"id":"read"},"ok":true}
+{"in":{"target":{"scope":"project","projectId":"not valid!"},"id":"read"},"ok":true}

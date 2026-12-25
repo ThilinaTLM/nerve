@@ -1,0 +1,12 @@
+{"type":"ToolGroupName"}
+{"in":"subagents","ok":true}
+{"in":"fileInspection","ok":true}
+{"in":"fileEditing","ok":true}
+{"in":"shell","ok":true}
+{"in":"python","ok":true}
+{"in":"web","ok":true}
+{"in":"quickScript","ok":true}
+{"in":"extension","ok":true}
+{"in":"input","ok":true}
+{"in":"process","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["subagents","fileInspection","fileEditing","shell","python","web","quickScript","extension","input","process","planMode"],"path":[],"message":"Invalid option: expected one of \"subagents\"|\"fileInspection\"|\"fileEditing\"|\"shell\"|\"python\"|\"web\"|\"quickScript\"|\"extension\"|\"input\"|\"process\"|\"planMode\""}]}

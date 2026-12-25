@@ -1,0 +1,22 @@
+{"type":"WriteResultDetails"}
+{"in":{},"ok":true}
+{"in":{"outcome":"created","bytes":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"outcome":"overwritten","bytes":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"outcome":"created","extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"bytes":1,"extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"bytes":1},"ok":true}
+{"in":{"outcome":"overwritten","extra":{"k":[1,null,"x"]}},"ok":true}
+{"in":{"outcome":"overwritten","bytes":1},"ok":true}
+{"in":{"outcome":"overwritten"},"ok":true}
+{"in":{"bytes":1,"extra":"x"},"ok":true}
+{"in":{"outcome":"created"},"ok":true}
+{"in":{"outcome":"created","bytes":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"outcome":null,"bytes":1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"invalid_value","values":["created","overwritten"],"path":["outcome"],"message":"Invalid option: expected one of \"created\"|\"overwritten\""}]}
+{"in":{"outcome":"created","bytes":null,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"outcome":"created","bytes":"1","extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"outcome":"created","bytes":-1,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":true,"path":["bytes"],"message":"Too small: expected number to be >=0"}]}
+{"in":{"outcome":"created","bytes":1.5,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["bytes"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"outcome":"created","bytes":9007199254740992,"extra":{"k":[1,null,"x"]}},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["bytes"],"message":"Too big: expected int to be <=9007199254740991"}]}

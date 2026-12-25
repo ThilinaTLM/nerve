@@ -1,0 +1,30 @@
+{"type":"GitFileChange"}
+{"in":{"path":"read","index":"M","worktree":"M","staged":false,"untracked":false},"ok":true}
+{"in":{"path":"read","renamedFrom":"read","index":"M","worktree":"M","staged":true,"untracked":true},"ok":true}
+{"in":{"path":"read","index":"A","worktree":"A","staged":false,"untracked":false},"ok":true}
+{"in":{"path":"read","renamedFrom":"read","index":"A","worktree":"A","staged":true,"untracked":true},"ok":true}
+{"in":{"path":"read","index":"D","worktree":"D","staged":false,"untracked":false},"ok":true}
+{"in":{"path":"read","renamedFrom":"read","index":"D","worktree":"D","staged":true,"untracked":true},"ok":true}
+{"in":{"path":"read","index":"R","worktree":"R","staged":false,"untracked":false},"ok":true}
+{"in":{"path":"read","renamedFrom":"read","index":"R","worktree":"R","staged":true,"untracked":true},"ok":true}
+{"in":{"path":"read","index":"C","worktree":"C","staged":false,"untracked":false},"ok":true}
+{"in":{"path":"read","renamedFrom":"read","index":"C","worktree":"C","staged":true,"untracked":true},"ok":true}
+{"in":{"path":"read","renamedFrom":"read","index":"R","worktree":"D","staged":true,"untracked":true},"ok":true}
+{"in":{"path":"read","index":"M","worktree":" ","staged":true,"untracked":true},"ok":true}
+{"in":{"path":"read","renamedFrom":"read","index":"?","worktree":"C","staged":true,"untracked":true},"ok":true}
+{"in":{"path":"read","renamedFrom":"read","index":"R","worktree":"M","staged":true,"untracked":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"renamedFrom":"read","index":"M","worktree":"M","staged":true,"untracked":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"path":null,"renamedFrom":"read","index":"M","worktree":"M","staged":true,"untracked":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":7,"renamedFrom":"read","index":"M","worktree":"M","staged":true,"untracked":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["path"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"read","renamedFrom":null,"index":"M","worktree":"M","staged":true,"untracked":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["renamedFrom"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"path":"read","renamedFrom":7,"index":"M","worktree":"M","staged":true,"untracked":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["renamedFrom"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"path":"read","renamedFrom":"read","worktree":"M","staged":true,"untracked":true},"ok":false,"issues":[{"code":"invalid_value","values":["M","A","D","R","C","U","?","!"," "],"path":["index"],"message":"Invalid option: expected one of \"M\"|\"A\"|\"D\"|\"R\"|\"C\"|\"U\"|\"?\"|\"!\"|\" \""}]}
+{"in":{"path":"read","renamedFrom":"read","index":"M","staged":true,"untracked":true},"ok":false,"issues":[{"code":"invalid_value","values":["M","A","D","R","C","U","?","!"," "],"path":["worktree"],"message":"Invalid option: expected one of \"M\"|\"A\"|\"D\"|\"R\"|\"C\"|\"U\"|\"?\"|\"!\"|\" \""}]}
+{"in":{"path":"read","renamedFrom":"read","index":"M","worktree":"M","untracked":true},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["staged"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"path":"read","renamedFrom":"read","index":"M","worktree":"M","staged":null,"untracked":true},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["staged"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"path":"read","renamedFrom":"read","index":"M","worktree":"M","staged":"true","untracked":true},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["staged"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"path":"read","renamedFrom":"read","index":"M","worktree":"M","staged":true},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["untracked"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"path":"read","renamedFrom":"read","index":"M","worktree":"M","staged":true,"untracked":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["untracked"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"path":"read","renamedFrom":"read","index":"M","worktree":"M","staged":true,"untracked":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["untracked"],"message":"Invalid input: expected boolean, received string"}]}

@@ -1,0 +1,18 @@
+{"type":"ScopedConfigurationTarget"}
+{"in":{"document":"agent","scope":{"scope":"user"}},"ok":true}
+{"in":{"document":"agent","scope":{"scope":"user"},"legacyFile":"harness"},"ok":true}
+{"in":{"document":"conversation-defaults","scope":{"scope":"project","projectId":"read"}},"ok":true}
+{"in":{"document":"profile","scope":{"scope":"user"},"name":"read"},"ok":true}
+{"in":{"document":"agent","scope":{"scope":"user"},"legacyFile":"integrations"},"ok":true}
+{"in":{"document":"conversation-defaults","scope":{"scope":"user"}},"ok":true}
+{"in":{"document":"profile","scope":{"scope":"project","projectId":"read"},"name":"read"},"ok":true}
+{"in":{"document":"agent","scope":{"scope":"user"},"legacyFile":"subagents"},"ok":true}
+{"in":{"document":"agent","scope":{"scope":"user"},"legacyFile":"capabilities"},"ok":true}
+{"in":{"document":"agent","scope":{"scope":"conversation","conversationId":"read"},"legacyFile":"capabilities"},"ok":false,"issues":[{"code":"custom","message":"Legacy repair is user/project only","path":[]}]}
+{"in":{"document":"agent","scope":{"scope":"project","projectId":"read"},"legacyFile":"harness"},"ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_union","errors":[[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}],[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}],[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]],"path":[],"message":"Invalid input"}]}
+{"in":{"document":"agent","scope":{"scope":"user"},"legacyFile":"harness","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"document":"agent","scope":{"scope":"user","unknownKey":1},"legacyFile":"harness"},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["scope"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"document":"conversation-defaults","scope":{"scope":"project","projectId":""}},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["scope","projectId"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"document":"conversation-defaults","scope":{"scope":"project","projectId":"  padded  "}},"ok":true}
+{"in":{"document":"conversation-defaults","scope":{"scope":"project","projectId":"not valid!"}},"ok":true}

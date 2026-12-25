@@ -1,0 +1,28 @@
+{"type":"GitWorktreeCreateParams"}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","branch":"read"},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":".","branch":"read"}}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"read","id":"read"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"read"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","branch":"read","id":"read"},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":".","branch":"read","id":"read"}}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"read","id":"read","unknownKey":1},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"read","id":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"repo":"read","branch":"read","id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"repo":"read","branch":"read","id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"repo":"read","branch":"read","id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","repo":"read","branch":"read","id":"read"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"proj_","path":["projectId"],"message":"Invalid string: must start with \"proj_\""}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":null,"branch":"read","id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":7,"branch":"read","id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"","branch":"read","id":"read"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"  padded  ","branch":"read","id":"read"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"not valid!","branch":"read","id":"read"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["branch"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":null,"id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["branch"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":7,"id":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["branch"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"","id":"read"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["branch"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"  padded  ","id":"read"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"not valid!","id":"read"},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"read","id":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"read","id":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"read","id":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["id"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"read","id":"  padded  "},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","branch":"read","id":"not valid!"},"ok":true}

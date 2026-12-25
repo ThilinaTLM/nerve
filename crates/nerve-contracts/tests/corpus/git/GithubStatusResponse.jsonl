@@ -1,0 +1,27 @@
+{"type":"GithubStatusResponse"}
+{"in":{"available":false,"authenticated":false,"login":null},"ok":true}
+{"in":{"available":true,"authenticated":true,"login":"read","reason":"read"},"ok":true}
+{"in":{"available":true,"authenticated":false,"login":null,"reason":"read"},"ok":true}
+{"in":{"available":true,"authenticated":false,"login":"read","reason":"read"},"ok":true}
+{"in":{"available":false,"authenticated":false,"login":"read","reason":"read"},"ok":true}
+{"in":{"available":false,"authenticated":false,"login":null,"reason":"read"},"ok":true}
+{"in":{"available":false,"authenticated":true,"login":"read","reason":"read"},"ok":true}
+{"in":{"available":false,"authenticated":true,"login":null,"reason":"read"},"ok":true}
+{"in":{"available":true,"authenticated":true,"login":null,"reason":"read"},"ok":true}
+{"in":{"available":true,"authenticated":true,"login":"read"},"ok":true}
+{"in":{"available":true,"authenticated":true,"login":null},"ok":true}
+{"in":{"available":false,"authenticated":true,"login":null},"ok":true}
+{"in":{"available":false,"authenticated":true,"login":"read"},"ok":true}
+{"in":{"available":true,"authenticated":false,"login":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"authenticated":true,"login":"read","reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["available"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"available":null,"authenticated":true,"login":"read","reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["available"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"available":"true","authenticated":true,"login":"read","reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["available"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"available":true,"login":"read","reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["authenticated"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"available":true,"authenticated":null,"login":"read","reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["authenticated"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"available":true,"authenticated":"true","login":"read","reason":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["authenticated"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"available":true,"authenticated":true,"reason":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["login"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"available":true,"authenticated":true,"login":7,"reason":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["login"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"available":true,"authenticated":true,"login":"read","reason":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"available":true,"authenticated":true,"login":"read","reason":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received number"}]}

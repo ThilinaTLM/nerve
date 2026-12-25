@@ -1,0 +1,7 @@
+{"type":"ExtensionViewSectionType"}
+{"in":"text","ok":true}
+{"in":"markdown","ok":true}
+{"in":"links","ok":true}
+{"in":"table","ok":true}
+{"in":"artifacts","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["text","markdown","links","table","artifacts"],"path":[],"message":"Invalid option: expected one of \"text\"|\"markdown\"|\"links\"|\"table\"|\"artifacts\""}]}

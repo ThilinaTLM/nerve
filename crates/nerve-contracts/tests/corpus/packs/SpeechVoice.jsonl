@@ -1,0 +1,29 @@
+{"type":"SpeechVoice"}
+{"in":{"id":"read","label":"read","language":"read"},"ok":true}
+{"in":{"id":"read","label":"read","language":"read","gender":"female"},"ok":true}
+{"in":{"id":"read","label":"read","language":"read","gender":"male"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"id":"read","label":"read","language":"read","gender":"female","unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"label":"read","language":"read","gender":"female"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":null,"label":"read","language":"read","gender":"female"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":7,"label":"read","language":"read","gender":"female"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"","label":"read","language":"read","gender":"female"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["id"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"id":"  padded  ","label":"read","language":"read","gender":"female"},"ok":true}
+{"in":{"id":"not valid!","label":"read","language":"read","gender":"female"},"ok":true}
+{"in":{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","label":"read","language":"read","gender":"female"},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":64,"inclusive":true,"path":["id"],"message":"Too big: expected string to have <=64 characters"}]}
+{"in":{"id":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","label":"read","language":"read","gender":"female"},"ok":true}
+{"in":{"id":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀","label":"read","language":"read","gender":"female"},"ok":true}
+{"in":{"id":"read","language":"read","gender":"female"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","label":null,"language":"read","gender":"female"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","label":7,"language":"read","gender":"female"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["label"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","label":"","language":"read","gender":"female"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["label"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"id":"read","label":"  padded  ","language":"read","gender":"female"},"ok":true}
+{"in":{"id":"read","label":"not valid!","language":"read","gender":"female"},"ok":true}
+{"in":{"id":"read","label":"read","gender":"female"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["language"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","label":"read","language":null,"gender":"female"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["language"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","label":"read","language":7,"gender":"female"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["language"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","label":"read","language":"","gender":"female"},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":2,"inclusive":true,"path":["language"],"message":"Too small: expected string to have >=2 characters"}]}
+{"in":{"id":"read","label":"read","language":"  padded  ","gender":"female"},"ok":true}
+{"in":{"id":"read","label":"read","language":"not valid!","gender":"female"},"ok":true}
+{"in":{"id":"read","label":"read","language":"éééééééééééééééé","gender":"female"},"ok":true}

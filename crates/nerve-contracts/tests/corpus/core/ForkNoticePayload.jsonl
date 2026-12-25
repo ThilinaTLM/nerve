@@ -1,0 +1,29 @@
+{"type":"ForkNoticePayload"}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":[],"text":"read"},"ok":true}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":["read"],"text":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":["read"],"text":"read","unknownKey":1},"ok":true,"out":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":["read"],"text":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"sourceConversationId":"read","sourceTitle":"read","subagents":["read"],"text":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["fork"],"path":["subtype"],"message":"Invalid input: expected \"fork\""}]}
+{"in":{"subtype":"fork","sourceTitle":"read","subagents":["read"],"text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceConversationId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"subtype":"fork","sourceConversationId":null,"sourceTitle":"read","subagents":["read"],"text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceConversationId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"subtype":"fork","sourceConversationId":7,"sourceTitle":"read","subagents":["read"],"text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceConversationId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"subtype":"fork","sourceConversationId":"","sourceTitle":"read","subagents":["read"],"text":"read"},"ok":true}
+{"in":{"subtype":"fork","sourceConversationId":"  padded  ","sourceTitle":"read","subagents":["read"],"text":"read"},"ok":true}
+{"in":{"subtype":"fork","sourceConversationId":"not valid!","sourceTitle":"read","subagents":["read"],"text":"read"},"ok":true}
+{"in":{"subtype":"fork","sourceConversationId":"read","subagents":["read"],"text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceTitle"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":null,"subagents":["read"],"text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceTitle"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":7,"subagents":["read"],"text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["sourceTitle"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"","subagents":["read"],"text":"read"},"ok":true}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"  padded  ","subagents":["read"],"text":"read"},"ok":true}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"not valid!","subagents":["read"],"text":"read"},"ok":true}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","text":"read"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["subagents"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":null,"text":"read"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["subagents"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":{},"text":"read"},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["subagents"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":["read"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":["read"],"text":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":["read"],"text":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["text"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":["read"],"text":""},"ok":true}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":["read"],"text":"  padded  "},"ok":true}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":["read"],"text":"not valid!"},"ok":true}
+{"in":{"subtype":"fork","sourceConversationId":"read","sourceTitle":"read","subagents":[null],"text":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["subagents",0],"message":"Invalid input: expected string, received null"}]}

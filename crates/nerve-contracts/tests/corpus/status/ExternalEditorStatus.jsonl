@@ -1,0 +1,25 @@
+{"type":"ExternalEditorStatus"}
+{"in":{"available":false},"ok":true}
+{"in":{"available":true,"source":"path","executable":"read","error":"read"},"ok":true}
+{"in":{"available":true,"source":"app","executable":"read","error":"read"},"ok":true}
+{"in":{"available":true,"source":"known_path","executable":"read","error":"read"},"ok":true}
+{"in":{"available":true,"error":"read"},"ok":true}
+{"in":{"available":true,"executable":"read","error":"read"},"ok":true}
+{"in":{"available":false,"executable":"read","error":"read"},"ok":true}
+{"in":{"available":false,"error":"read"},"ok":true}
+{"in":{"available":false,"source":"known_path","executable":"read","error":"read"},"ok":true}
+{"in":{"available":false,"source":"path","executable":"read","error":"read"},"ok":true}
+{"in":{"available":true,"source":"app","error":"read"},"ok":true}
+{"in":{"available":true,"source":"path","error":"read"},"ok":true}
+{"in":{"available":false,"source":"path","error":"read"},"ok":true}
+{"in":{"available":true,"source":"known_path","error":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"source":"path","executable":"read","error":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["available"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"available":null,"source":"path","executable":"read","error":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["available"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"available":"true","source":"path","executable":"read","error":"read"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["available"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"available":true,"source":null,"executable":"read","error":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["path","app","known_path"],"path":["source"],"message":"Invalid option: expected one of \"path\"|\"app\"|\"known_path\""}]}
+{"in":{"available":true,"source":"path","executable":null,"error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["executable"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"available":true,"source":"path","executable":7,"error":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["executable"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"available":true,"source":"path","executable":"read","error":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"available":true,"source":"path","executable":"read","error":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["error"],"message":"Invalid input: expected string, received number"}]}

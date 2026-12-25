@@ -1,0 +1,11 @@
+{"type":"InputCancelParams"}
+{"in":{"inputId":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"inputId":"read","unknownKey":1},"ok":true,"out":{"inputId":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["inputId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"inputId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["inputId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"inputId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["inputId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"inputId":""},"ok":true}
+{"in":{"inputId":"  padded  "},"ok":true}
+{"in":{"inputId":"not valid!"},"ok":true}

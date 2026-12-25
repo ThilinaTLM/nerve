@@ -1,0 +1,8 @@
+{"type":"AsyncBashStatus"}
+{"in":"running","ok":true}
+{"in":"completed","ok":true}
+{"in":"failed","ok":true}
+{"in":"timed_out","ok":true}
+{"in":"cancelled","ok":true}
+{"in":"lost","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["running","completed","failed","timed_out","cancelled","lost"],"path":[],"message":"Invalid option: expected one of \"running\"|\"completed\"|\"failed\"|\"timed_out\"|\"cancelled\"|\"lost\""}]}

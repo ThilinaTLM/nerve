@@ -1,0 +1,12 @@
+{"type":"RevokeAllDevicesResponse"}
+{"in":{"revoked":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"revoked":1,"unknownKey":1},"ok":true,"out":{"revoked":1}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revoked"],"message":"Invalid input: expected number, received undefined"}]}
+{"in":{"revoked":null},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revoked"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"revoked":"1"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["revoked"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"revoked":-1},"ok":true}
+{"in":{"revoked":1.5},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["revoked"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"revoked":0},"ok":true}
+{"in":{"revoked":9007199254740992},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["revoked"],"message":"Too big: expected int to be <=9007199254740991"}]}

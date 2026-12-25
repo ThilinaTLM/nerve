@@ -1,0 +1,12 @@
+{"type":"AccessAuditEventType"}
+{"in":"pair","ok":true}
+{"in":"failed","ok":true}
+{"in":"revoked","ok":true}
+{"in":"rotated","ok":true}
+{"in":"local_token_rotated","ok":true}
+{"in":"cleared","ok":true}
+{"in":"legacy_bearer","ok":true}
+{"in":"login","ok":true}
+{"in":"passkey_registered","ok":true}
+{"in":"passkey_removed","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["pair","failed","revoked","rotated","local_token_rotated","cleared","legacy_bearer","login","passkey_registered","passkey_removed","reset"],"path":[],"message":"Invalid option: expected one of \"pair\"|\"failed\"|\"revoked\"|\"rotated\"|\"local_token_rotated\"|\"cleared\"|\"legacy_bearer\"|\"login\"|\"passkey_registered\"|\"passkey_removed\"|\"reset\""}]}

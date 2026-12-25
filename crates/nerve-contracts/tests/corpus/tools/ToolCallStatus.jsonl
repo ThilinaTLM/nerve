@@ -1,0 +1,9 @@
+{"type":"ToolCallStatus"}
+{"in":"committed","ok":true}
+{"in":"waiting","ok":true}
+{"in":"running","ok":true}
+{"in":"completed","ok":true}
+{"in":"denied","ok":true}
+{"in":"failed","ok":true}
+{"in":"cancelled","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["committed","waiting","running","completed","denied","failed","cancelled"],"path":[],"message":"Invalid option: expected one of \"committed\"|\"waiting\"|\"running\"|\"completed\"|\"denied\"|\"failed\"|\"cancelled\""}]}

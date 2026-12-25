@@ -37,6 +37,7 @@ pub struct PeerDescriptor {
 #[serde(untagged)]
 pub enum NerveMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -519,7 +520,11 @@ pub struct RequestDataExpect {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 pub struct RequestData {
     pub method: RequestDataMethod,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::presence",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
     pub params: ::std::option::Option<::serde_json::Value>,
     #[contract(int, range(gt = 0))]
     #[serde(
@@ -958,6 +963,7 @@ string_enum!(ProtocolErrorMessageKind {
 #[serde(untagged)]
 pub enum ProtocolErrorMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1036,6 +1042,7 @@ string_enum!(EventBatchMessageKind {
 #[serde(untagged)]
 pub enum EventBatchMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1130,6 +1137,7 @@ string_enum!(ProtocolV1MessageHelloProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageHelloMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1157,6 +1165,7 @@ string_enum!(ProtocolV1MessageWelcomeProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageWelcomeMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1184,6 +1193,7 @@ string_enum!(ProtocolV1MessageReadyProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageReadyMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1211,6 +1221,7 @@ string_enum!(ProtocolV1MessageHeartbeatProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageHeartbeatMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1238,6 +1249,7 @@ string_enum!(ProtocolV1MessageGoodbyeProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageGoodbyeMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1265,6 +1277,7 @@ string_enum!(ProtocolV1MessageRequestProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageRequestMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1292,6 +1305,7 @@ string_enum!(ProtocolV1MessageResponseProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageResponseMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1319,6 +1333,7 @@ string_enum!(ProtocolV1MessageErrorProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageErrorMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1346,6 +1361,7 @@ string_enum!(ProtocolV1MessageEventBatchProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageEventBatchMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1373,6 +1389,7 @@ string_enum!(ProtocolV1MessageEventNotifyProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageEventNotifyMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1400,6 +1417,7 @@ string_enum!(ProtocolV1MessageStreamSubscriptionSetProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageStreamSubscriptionSetMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -1429,6 +1447,7 @@ string_enum!(ProtocolV1MessageStreamSubscriptionUpdatedProtocol {
 #[serde(untagged)]
 pub enum ProtocolV1MessageStreamSubscriptionUpdatedMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -2022,6 +2041,7 @@ string_enum!(EventNotifyMessageKind {
 #[serde(untagged)]
 pub enum EventNotifyMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -2100,6 +2120,7 @@ string_enum!(ProtocolRequestMessageKind {
 #[serde(untagged)]
 pub enum ProtocolRequestMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -2179,6 +2200,7 @@ string_enum!(ProtocolResponseMessageKind {
 #[serde(untagged)]
 pub enum ProtocolResponseMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -2258,6 +2280,7 @@ string_enum!(GoodbyeMessageKind {
 #[serde(untagged)]
 pub enum GoodbyeMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -2335,6 +2358,7 @@ string_enum!(HeartbeatMessageKind {
 #[serde(untagged)]
 pub enum HeartbeatMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -2413,6 +2437,7 @@ string_enum!(HelloMessageKind {
 #[serde(untagged)]
 pub enum HelloMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -2490,6 +2515,7 @@ string_enum!(ReadyMessageKind {
 #[serde(untagged)]
 pub enum ReadyMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -2567,6 +2593,7 @@ string_enum!(WelcomeMessageKind {
 #[serde(untagged)]
 pub enum WelcomeMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -2644,6 +2671,7 @@ string_enum!(StreamSubscriptionSetMessageKind {
 #[serde(untagged)]
 pub enum StreamSubscriptionSetMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }
@@ -2723,6 +2751,7 @@ string_enum!(StreamSubscriptionUpdatedMessageKind {
 #[serde(untagged)]
 pub enum StreamSubscriptionUpdatedMessageMetaValue {
     Variant0(#[contract(len(max = 1024))] ::std::string::String),
+    #[serde(serialize_with = "crate::num::f64")]
     Variant1(f64),
     Variant2(bool),
 }

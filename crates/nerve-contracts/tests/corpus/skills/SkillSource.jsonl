@@ -1,0 +1,7 @@
+{"type":"SkillSource"}
+{"in":"user","ok":true}
+{"in":"project","ok":true}
+{"in":"nerve","ok":true}
+{"in":"agentBrowser","ok":true}
+{"in":"browserValet","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["user","project","nerve","agentBrowser","browserValet"],"path":[],"message":"Invalid option: expected one of \"user\"|\"project\"|\"nerve\"|\"agentBrowser\"|\"browserValet\""}]}

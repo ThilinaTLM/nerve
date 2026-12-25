@@ -272,6 +272,7 @@ pub struct Supervision {
     #[serde(
         rename = "matchedRule",
         default,
+        deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub matched_rule: ::std::option::Option<::serde_json::Value>,
@@ -1581,7 +1582,11 @@ pub struct StoredToolResult {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub content_blocks: ::std::option::Option<::std::vec::Vec<StoredToolResultContentBlocksItem>>,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::presence",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
     pub details: ::std::option::Option<::serde_json::Value>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub path: ::std::option::Option<::std::string::String>,

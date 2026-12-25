@@ -1,0 +1,22 @@
+{"type":"GithubPrMergeRequest"}
+{"in":{"method":"merge","expectedHeadOid":"args.path"},"ok":true,"out":{"repo":".","method":"merge","expectedHeadOid":"args.path"}}
+{"in":{"repo":"read","method":"merge","expectedHeadOid":"args.path"},"ok":true}
+{"in":{"method":"squash","expectedHeadOid":"args.path"},"ok":true,"out":{"repo":".","method":"squash","expectedHeadOid":"args.path"}}
+{"in":{"repo":"read","method":"squash","expectedHeadOid":"args.path"},"ok":true}
+{"in":{"method":"rebase","expectedHeadOid":"args.path"},"ok":true,"out":{"repo":".","method":"rebase","expectedHeadOid":"args.path"}}
+{"in":{"repo":"read","method":"rebase","expectedHeadOid":"args.path"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"repo":"read","method":"merge","expectedHeadOid":"args.path","unknownKey":1},"ok":true,"out":{"repo":"read","method":"merge","expectedHeadOid":"args.path"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"repo":null,"method":"merge","expectedHeadOid":"args.path"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":7,"method":"merge","expectedHeadOid":"args.path"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"","method":"merge","expectedHeadOid":"args.path"},"ok":true}
+{"in":{"repo":"  padded  ","method":"merge","expectedHeadOid":"args.path"},"ok":true}
+{"in":{"repo":"not valid!","method":"merge","expectedHeadOid":"args.path"},"ok":true}
+{"in":{"repo":"read","expectedHeadOid":"args.path"},"ok":false,"issues":[{"code":"invalid_value","values":["merge","squash","rebase"],"path":["method"],"message":"Invalid option: expected one of \"merge\"|\"squash\"|\"rebase\""}]}
+{"in":{"repo":"read","method":"merge"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedHeadOid"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"repo":"read","method":"merge","expectedHeadOid":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedHeadOid"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"repo":"read","method":"merge","expectedHeadOid":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["expectedHeadOid"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"repo":"read","method":"merge","expectedHeadOid":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":7,"inclusive":true,"path":["expectedHeadOid"],"message":"Too small: expected string to have >=7 characters"}]}
+{"in":{"repo":"read","method":"merge","expectedHeadOid":"  padded  "},"ok":true}
+{"in":{"repo":"read","method":"merge","expectedHeadOid":"not valid!"},"ok":true}

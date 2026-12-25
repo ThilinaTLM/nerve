@@ -1,0 +1,17 @@
+{"type":"GithubPrLabel"}
+{"in":{"name":"read"},"ok":true}
+{"in":{"name":"read","color":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"name":"read","color":"read","unknownKey":1},"ok":true,"out":{"name":"read","color":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"color":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"name":null,"color":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":7,"color":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"","color":"read"},"ok":true}
+{"in":{"name":"  padded  ","color":"read"},"ok":true}
+{"in":{"name":"not valid!","color":"read"},"ok":true}
+{"in":{"name":"read","color":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["color"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"name":"read","color":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["color"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"name":"read","color":""},"ok":true}
+{"in":{"name":"read","color":"  padded  "},"ok":true}
+{"in":{"name":"read","color":"not valid!"},"ok":true}

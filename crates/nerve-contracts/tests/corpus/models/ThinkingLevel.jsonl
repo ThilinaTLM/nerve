@@ -1,0 +1,9 @@
+{"type":"ThinkingLevel"}
+{"in":"off","ok":true}
+{"in":"minimal","ok":true}
+{"in":"low","ok":true}
+{"in":"medium","ok":true}
+{"in":"high","ok":true}
+{"in":"xhigh","ok":true}
+{"in":"max","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["off","minimal","low","medium","high","xhigh","max"],"path":[],"message":"Invalid option: expected one of \"off\"|\"minimal\"|\"low\"|\"medium\"|\"high\"|\"xhigh\"|\"max\""}]}

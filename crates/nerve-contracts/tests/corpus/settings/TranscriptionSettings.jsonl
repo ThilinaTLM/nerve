@@ -1,0 +1,31 @@
+{"type":"TranscriptionSettings"}
+{"in":{"enabled":false,"model":null,"languages":[],"vocabulary":[]},"ok":true}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":["en"],"vocabulary":["read"]},"ok":true}
+{"in":{"enabled":true,"model":{"provider":"local","pack":"read"},"languages":["en"],"vocabulary":["read"]},"ok":true}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-4o-mini-transcribe"},"languages":["en"],"vocabulary":["read"]},"ok":true}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-4o-transcribe"},"languages":["en"],"vocabulary":["read"]},"ok":true}
+{"in":{"enabled":true,"model":null,"languages":[],"vocabulary":["read"]},"ok":true}
+{"in":{"enabled":true,"model":null,"languages":["en"],"vocabulary":["read"]},"ok":true}
+{"in":{"enabled":false,"model":null,"languages":["en"],"vocabulary":["read"]},"ok":true}
+{"in":{"enabled":false,"model":null,"languages":[],"vocabulary":["read"]},"ok":true}
+{"in":{"enabled":false,"model":{"provider":"local","pack":"read"},"languages":["en"],"vocabulary":["read"]},"ok":true}
+{"in":{"enabled":true,"model":{"provider":"local","pack":"read"},"languages":["en"],"vocabulary":[]},"ok":true}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-4o-transcribe"},"languages":["en"],"vocabulary":[]},"ok":true}
+{"in":{"enabled":false,"model":{"provider":"chatgpt","id":"gpt-4o-transcribe"},"languages":[],"vocabulary":[]},"ok":true}
+{"in":{"enabled":false,"model":{"provider":"chatgpt","id":"gpt-4o-transcribe"},"languages":[],"vocabulary":["read"]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":["en"],"vocabulary":["read"]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["enabled"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"in":{"enabled":null,"model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":["en"],"vocabulary":["read"]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["enabled"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"enabled":"true","model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":["en"],"vocabulary":["read"]},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["enabled"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"enabled":true,"languages":["en"],"vocabulary":["read"]},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["model"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-transcribe","unknownKey":1},"languages":["en"],"vocabulary":["read"]},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":["model"],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":{"enabled":true,"model":"x","languages":["en"],"vocabulary":["read"]},"ok":false,"issues":[{"code":"invalid_type","expected":"object","path":["model"],"message":"Invalid input: expected object, received string"}]}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"},"vocabulary":["read"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["languages"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":null,"vocabulary":["read"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["languages"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":{},"vocabulary":["read"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["languages"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":["en","en","en","en","en","en","en","en","en","en","en"],"vocabulary":["read"]},"ok":false,"issues":[{"origin":"array","code":"too_big","maximum":10,"inclusive":true,"path":["languages"],"message":"Too big: expected array to have <=10 items"}]}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":["en"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["vocabulary"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":["en"],"vocabulary":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["vocabulary"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":["en"],"vocabulary":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["vocabulary"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"enabled":true,"model":{"provider":"chatgpt","id":"gpt-transcribe"},"languages":["en"],"vocabulary":["read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read","read"]},"ok":false,"issues":[{"origin":"array","code":"too_big","maximum":50,"inclusive":true,"path":["vocabulary"],"message":"Too big: expected array to have <=50 items"}]}

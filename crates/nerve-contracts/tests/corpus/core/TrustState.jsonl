@@ -1,0 +1,5 @@
+{"type":"TrustState"}
+{"in":"needs_review","ok":true}
+{"in":"trusted","ok":true}
+{"in":"declined","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["needs_review","trusted","declined"],"path":[],"message":"Invalid option: expected one of \"needs_review\"|\"trusted\"|\"declined\""}]}

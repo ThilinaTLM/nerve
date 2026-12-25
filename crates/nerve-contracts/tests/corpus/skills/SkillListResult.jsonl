@@ -1,0 +1,31 @@
+{"type":"SkillListResult"}
+{"in":{"skills":[]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"user","trustState":"needs_review","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"project","trustState":"trusted","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"nerve","trustState":"declined","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"agentBrowser","trustState":"needs_review","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"browserValet","trustState":"trusted","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"user","trustState":"declined","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"project","trustState":"needs_review","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"nerve","trustState":"trusted","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"agentBrowser","trustState":"declined","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"browserValet","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"agentBrowser","trustState":"trusted","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"user","changedSinceDecision":true}]},"ok":true}
+{"in":{"skills":[{"name":"read","description":"read","filePath":"read","source":"browserValet","trustState":"declined","changedSinceDecision":true}]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["skills"],"message":"Invalid input: expected array, received undefined"}]}
+{"in":{"skills":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["skills"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"skills":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["skills"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"skills":[null]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["skills",0],"message":"Invalid input: expected object, received null"}]}
+{"in":{"skills":["x"]},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["skills",0],"message":"Invalid input: expected object, received string"}]}
+{"in":{"skills":[{"description":"read","filePath":"read","source":"user","trustState":"needs_review","changedSinceDecision":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["skills",0,"name"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"skills":[{"name":null,"description":"read","filePath":"read","source":"user","trustState":"needs_review","changedSinceDecision":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["skills",0,"name"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"skills":[{"name":7,"description":"read","filePath":"read","source":"user","trustState":"needs_review","changedSinceDecision":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["skills",0,"name"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"skills":[{"name":"","description":"read","filePath":"read","source":"user","trustState":"needs_review","changedSinceDecision":true}]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["skills",0,"name"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"skills":[{"name":"read","filePath":"read","source":"user","trustState":"needs_review","changedSinceDecision":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["skills",0,"description"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"skills":[{"name":"read","description":null,"filePath":"read","source":"user","trustState":"needs_review","changedSinceDecision":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["skills",0,"description"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"skills":[{"name":"read","description":7,"filePath":"read","source":"user","trustState":"needs_review","changedSinceDecision":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["skills",0,"description"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"skills":[{"name":"read","description":"read","source":"user","trustState":"needs_review","changedSinceDecision":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["skills",0,"filePath"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"skills":[{"name":"read","description":"read","filePath":null,"source":"user","trustState":"needs_review","changedSinceDecision":true}]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["skills",0,"filePath"],"message":"Invalid input: expected string, received null"}]}

@@ -1,0 +1,6 @@
+{"type":"PermissionRuleKind"}
+{"in":"path_glob","ok":true}
+{"in":"command_glob","ok":true}
+{"in":"url_glob","ok":true}
+{"in":"tool","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["path_glob","command_glob","url_glob","tool"],"path":[],"message":"Invalid option: expected one of \"path_glob\"|\"command_glob\"|\"url_glob\"|\"tool\""}]}

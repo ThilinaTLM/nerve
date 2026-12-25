@@ -1,0 +1,9 @@
+{"type":"UserConfigurableToolName"}
+{"in":"plan_present","ok":true}
+{"in":"subagent_prompt","ok":true}
+{"in":"subagent_status","ok":true}
+{"in":"subagent_stop","ok":true}
+{"in":"web_search","ok":true}
+{"in":"web_fetch","ok":true}
+{"in":"python_exec","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["plan_present","subagent_prompt","subagent_status","subagent_stop","web_search","web_fetch","python_exec"],"path":[],"message":"Invalid option: expected one of \"plan_present\"|\"subagent_prompt\"|\"subagent_status\"|\"subagent_stop\"|\"web_search\"|\"web_fetch\"|\"python_exec\""}]}

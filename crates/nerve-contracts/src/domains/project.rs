@@ -41,6 +41,8 @@ pub struct ProjectConfigurationHealthParams {
 pub struct ProjectConfigurationResolveParams {
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
+    #[serde(flatten)]
+    pub resolution: crate::ResolveProjectConfiguration,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]

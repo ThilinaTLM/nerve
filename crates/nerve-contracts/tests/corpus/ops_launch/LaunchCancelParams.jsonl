@@ -1,0 +1,31 @@
+{"type":"LaunchCancelParams"}
+{"in":{"launchId":"launch_a"},"ok":true}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":1,"reason":"read"},"ok":true}
+{"in":{"launchId":"launch_a","signal":"SIGINT","timeoutMs":1,"reason":"read"},"ok":true}
+{"in":{"launchId":"launch_a","signal":"SIGKILL","timeoutMs":1,"reason":"read"},"ok":true}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","reason":"read"},"ok":true}
+{"in":{"launchId":"launch_a","reason":"read"},"ok":true}
+{"in":{"launchId":"launch_a","timeoutMs":1,"reason":"read"},"ok":true}
+{"in":{"launchId":"launch_a","timeoutMs":1},"ok":true}
+{"in":{"launchId":"launch_a","signal":"SIGKILL","reason":"read"},"ok":true}
+{"in":{"launchId":"launch_a","signal":"SIGKILL","timeoutMs":1},"ok":true}
+{"in":{"launchId":"launch_a","signal":"SIGKILL"},"ok":true}
+{"in":{"launchId":"launch_a","signal":"SIGINT"},"ok":true}
+{"in":{"launchId":"launch_a","signal":"SIGINT","reason":"read"},"ok":true}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":1},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"signal":"SIGTERM","timeoutMs":1,"reason":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["launchId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"launchId":null,"signal":"SIGTERM","timeoutMs":1,"reason":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["launchId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"launchId":7,"signal":"SIGTERM","timeoutMs":1,"reason":"read"},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["launchId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"launchId":"","signal":"SIGTERM","timeoutMs":1,"reason":"read"},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"launch_","path":["launchId"],"message":"Invalid string: must start with \"launch_\""}]}
+{"in":{"launchId":"launch_a","signal":null,"timeoutMs":1,"reason":"read"},"ok":false,"issues":[{"code":"invalid_value","values":["SIGTERM","SIGINT","SIGKILL"],"path":["signal"],"message":"Invalid option: expected one of \"SIGTERM\"|\"SIGINT\"|\"SIGKILL\""}]}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":null,"reason":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["timeoutMs"],"message":"Invalid input: expected number, received null"}]}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":"1","reason":"read"},"ok":false,"issues":[{"expected":"number","code":"invalid_type","path":["timeoutMs"],"message":"Invalid input: expected number, received string"}]}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":-1,"reason":"read"},"ok":false,"issues":[{"origin":"number","code":"too_small","minimum":0,"inclusive":false,"path":["timeoutMs"],"message":"Too small: expected number to be >0"}]}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":1.5,"reason":"read"},"ok":false,"issues":[{"expected":"int","format":"safeint","code":"invalid_type","path":["timeoutMs"],"message":"Invalid input: expected int, received number"}]}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":9007199254740992,"reason":"read"},"ok":false,"issues":[{"code":"too_big","maximum":9007199254740991,"note":"Integers must be within the safe integer range.","origin":"int","inclusive":true,"path":["timeoutMs"],"message":"Too big: expected int to be <=9007199254740991"},{"origin":"number","code":"too_big","maximum":30000,"inclusive":true,"path":["timeoutMs"],"message":"Too big: expected number to be <=30000"}]}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":30001,"reason":"read"},"ok":false,"issues":[{"origin":"number","code":"too_big","maximum":30000,"inclusive":true,"path":["timeoutMs"],"message":"Too big: expected number to be <=30000"}]}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":1,"reason":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":1,"reason":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["reason"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"launchId":"launch_a","signal":"SIGTERM","timeoutMs":1,"reason":""},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["reason"],"message":"Too small: expected string to have >=1 characters"}]}

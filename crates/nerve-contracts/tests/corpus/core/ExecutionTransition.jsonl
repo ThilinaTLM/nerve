@@ -1,0 +1,9 @@
+{"type":"ExecutionTransition"}
+{"in":"started","ok":true}
+{"in":"waiting","ok":true}
+{"in":"retrying","ok":true}
+{"in":"completed","ok":true}
+{"in":"failed","ok":true}
+{"in":"cancelled","ok":true}
+{"in":"interrupted","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["started","waiting","retrying","completed","failed","cancelled","interrupted"],"path":[],"message":"Invalid option: expected one of \"started\"|\"waiting\"|\"retrying\"|\"completed\"|\"failed\"|\"cancelled\"|\"interrupted\""}]}

@@ -1,0 +1,5 @@
+{"type":"LaunchSignal"}
+{"in":"SIGTERM","ok":true}
+{"in":"SIGINT","ok":true}
+{"in":"SIGKILL","ok":true}
+{"in":null,"ok":false,"issues":[{"code":"invalid_value","values":["SIGTERM","SIGINT","SIGKILL"],"path":[],"message":"Invalid option: expected one of \"SIGTERM\"|\"SIGINT\"|\"SIGKILL\""}]}

@@ -1,0 +1,9 @@
+{"type":"RevokeAllDevicesRequest"}
+{"in":{},"ok":true,"out":{"keepCurrent":true}}
+{"in":{"keepCurrent":true},"ok":true}
+{"in":{"keepCurrent":false},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"keepCurrent":true,"unknownKey":1},"ok":true,"out":{"keepCurrent":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"keepCurrent":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["keepCurrent"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"keepCurrent":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["keepCurrent"],"message":"Invalid input: expected boolean, received string"}]}

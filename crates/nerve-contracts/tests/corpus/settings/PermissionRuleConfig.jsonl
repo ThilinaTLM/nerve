@@ -1,0 +1,31 @@
+{"type":"PermissionRuleConfig"}
+{"in":{"id":"read","effect":"allow","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":false},"ok":true}
+{"in":{"id":"read","effect":"allow","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":true}
+{"in":{"id":"read","effect":"deny","tool":"read","matcher":{"kind":"path_glob","pattern":"read"},"enabled":false},"ok":true}
+{"in":{"id":"read","effect":"deny","tool":"read","matcher":{"kind":"path_glob","pattern":"read"},"enabled":true},"ok":true}
+{"in":{"id":"read","effect":"allow","tool":"read","matcher":{"kind":"command_glob","pattern":"read"},"enabled":false},"ok":true}
+{"in":{"id":"read","effect":"allow","tool":"read","matcher":{"kind":"command_glob","pattern":"read"},"enabled":true},"ok":true}
+{"in":{"id":"read","effect":"deny","tool":"read","matcher":{"kind":"url_glob","pattern":"read"},"enabled":false},"ok":true}
+{"in":{"id":"read","effect":"deny","tool":"read","matcher":{"kind":"url_glob","pattern":"read"},"enabled":true},"ok":true}
+{"in":{"id":"read","effect":"deny","tool":"read","matcher":{"kind":"command_glob","pattern":"read"},"enabled":false},"ok":true}
+{"in":{"id":"read","effect":"deny","tool":"read","matcher":{"kind":"command_glob","pattern":"read"},"enabled":true},"ok":true}
+{"in":{"id":"read","effect":"allow","tool":"read","matcher":{"kind":"path_glob","pattern":"read"},"enabled":true},"ok":true}
+{"in":{"id":"read","effect":"allow","tool":"read","matcher":{"kind":"path_glob","pattern":"read"},"enabled":false},"ok":true}
+{"in":{"id":"read","effect":"deny","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":false},"ok":true}
+{"in":{"id":"read","effect":"deny","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"id":"read","effect":"allow","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"effect":"allow","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":null,"effect":"allow","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":7,"effect":"allow","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["id"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"","effect":"allow","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["id"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","effect":"allow","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":128,"inclusive":true,"path":["id"],"message":"Too big: expected string to have <=128 characters"}]}
+{"in":{"id":"read","tool":"read","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"code":"invalid_value","values":["allow","deny"],"path":["effect"],"message":"Invalid option: expected one of \"allow\"|\"deny\""}]}
+{"in":{"id":"read","effect":"allow","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["tool"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"id":"read","effect":"allow","tool":null,"matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["tool"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"id":"read","effect":"allow","tool":7,"matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["tool"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"id":"read","effect":"allow","tool":"","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["tool"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"id":"read","effect":"allow","tool":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","matcher":{"kind":"whole_tool","pattern":"read"},"enabled":true},"ok":false,"issues":[{"origin":"string","code":"too_big","maximum":128,"inclusive":true,"path":["tool"],"message":"Too big: expected string to have <=128 characters"}]}
+{"in":{"id":"read","effect":"allow","tool":"read","enabled":true},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["matcher"],"message":"Invalid input: expected object, received undefined"}]}
+{"in":{"id":"read","effect":"allow","tool":"read","matcher":null,"enabled":true},"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":["matcher"],"message":"Invalid input: expected object, received null"}]}

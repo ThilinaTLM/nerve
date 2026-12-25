@@ -1067,7 +1067,11 @@ pub struct ExtensionViewFieldsValueSource {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct ExtensionViewFieldsValue {
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::presence",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
     pub value: ::std::option::Option<::serde_json::Value>,
     pub source: ExtensionViewFieldsValueSource,
     pub visible: bool,
@@ -1877,7 +1881,11 @@ pub struct ExtensionsUiSettingsGetParams {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ExtensionsUiSettingsGetResult {
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::presence",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
     pub value: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -1923,7 +1931,11 @@ pub struct ExtensionsUiProjectInfoResult {
 pub struct ExtensionsUiBackendCallParamsParams {
     #[contract(len(min = 1, max = 128))]
     pub method: ::std::string::String,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::presence",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
     pub args: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -1953,7 +1965,11 @@ pub struct ExtensionsUiBackendCallParams {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ExtensionsUiBackendCallResult {
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::presence",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
     pub value: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -2897,7 +2913,11 @@ pub struct BridgeEvent {
     pub type_: BridgeEventType,
     #[contract(len(min = 1, max = 64))]
     pub event: ::std::string::String,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::presence",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
     pub data: ::std::option::Option<::serde_json::Value>,
 }
 
@@ -2933,7 +2953,11 @@ pub enum BridgeFrameMessage {
         id: ::std::string::String,
         #[contract(len(min = 1, max = 64))]
         method: ::std::string::String,
-        #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+        #[serde(
+            default,
+            deserialize_with = "crate::presence",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
         params: ::std::option::Option<::serde_json::Value>,
     },
     #[contract(strict)]
@@ -2986,6 +3010,7 @@ pub struct BridgeInit {
     #[serde(
         rename = "pageParams",
         default,
+        deserialize_with = "crate::presence",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub page_params: ::std::option::Option<::serde_json::Value>,
@@ -3093,7 +3118,11 @@ pub struct BridgeRequest {
     pub id: ::std::string::String,
     #[contract(len(min = 1, max = 64))]
     pub method: ::std::string::String,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::presence",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
     pub params: ::std::option::Option<::serde_json::Value>,
 }
 

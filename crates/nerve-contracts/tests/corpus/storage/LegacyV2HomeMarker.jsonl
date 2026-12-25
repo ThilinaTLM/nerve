@@ -1,0 +1,7 @@
+{"type":"LegacyV2HomeMarker"}
+{"in":{"format":"nerve-workbench-state","version":2},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"format":"nerve-workbench-state","version":2,"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"version":2},"ok":false,"issues":[{"code":"invalid_value","values":["nerve-workbench-state"],"path":["format"],"message":"Invalid input: expected \"nerve-workbench-state\""}]}
+{"in":{"format":"nerve-workbench-state"},"ok":false,"issues":[{"code":"invalid_value","values":[2],"path":["version"],"message":"Invalid input: expected 2"}]}

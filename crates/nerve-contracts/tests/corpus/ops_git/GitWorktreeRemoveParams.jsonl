@@ -1,0 +1,27 @@
+{"type":"GitWorktreeRemoveParams"}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read"},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":false,"deleteBranch":false}}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":true,"deleteBranch":true},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":false},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":false,"deleteBranch":false}}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":false,"deleteBranch":true},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","deleteBranch":true},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":false,"deleteBranch":true}}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","deleteBranch":false},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":false,"deleteBranch":false}}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":true},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":true,"deleteBranch":false}}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":true,"deleteBranch":false},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":false,"deleteBranch":false},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":true,"deleteBranch":true,"unknownKey":1},"ok":true,"out":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":true,"deleteBranch":true}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"repo":"read","force":true,"deleteBranch":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":null,"repo":"read","force":true,"deleteBranch":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":7,"repo":"read","force":true,"deleteBranch":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["projectId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"","repo":"read","force":true,"deleteBranch":true},"ok":false,"issues":[{"origin":"string","code":"invalid_format","format":"starts_with","prefix":"proj_","path":["projectId"],"message":"Invalid string: must start with \"proj_\""}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","force":true,"deleteBranch":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":null,"force":true,"deleteBranch":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":7,"force":true,"deleteBranch":true},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["repo"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"","force":true,"deleteBranch":true},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["repo"],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"  padded  ","force":true,"deleteBranch":true},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"not valid!","force":true,"deleteBranch":true},"ok":true}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":null,"deleteBranch":true},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["force"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":"true","deleteBranch":true},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["force"],"message":"Invalid input: expected boolean, received string"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":true,"deleteBranch":null},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["deleteBranch"],"message":"Invalid input: expected boolean, received null"}]}
+{"in":{"projectId":"proj_01JABCDEFGHJKMNPQRSTVWXYZ0","repo":"read","force":true,"deleteBranch":"true"},"ok":false,"issues":[{"expected":"boolean","code":"invalid_type","path":["deleteBranch"],"message":"Invalid input: expected boolean, received string"}]}

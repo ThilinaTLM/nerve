@@ -1,0 +1,29 @@
+{"type":"ExtensionPermissions"}
+{"in":{},"ok":true}
+{"in":{"network":["read"],"models":["image"],"frame":["chat.startConversation"]},"ok":true}
+{"in":{"network":["read"],"models":["vision"],"frame":["chat.startConversation"]},"ok":true}
+{"in":{"network":["read"],"models":["text"],"frame":["chat.startConversation"]},"ok":true}
+{"in":{"network":[],"frame":["chat.startConversation"]},"ok":true}
+{"in":{"network":[],"models":["vision"],"frame":[]},"ok":true}
+{"in":{"frame":["chat.startConversation"]},"ok":true}
+{"in":{"network":[],"models":["vision"],"frame":["chat.startConversation"]},"ok":true}
+{"in":{"network":[],"models":["vision"]},"ok":true}
+{"in":{"models":["text"],"frame":["chat.startConversation"]},"ok":true}
+{"in":{"network":["read"],"models":["vision"]},"ok":true}
+{"in":{"network":["read"],"models":["vision"],"frame":[]},"ok":true}
+{"in":{"models":[],"frame":["chat.startConversation"]},"ok":true}
+{"in":{"network":["read"],"frame":["chat.startConversation"]},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"network":["read"],"models":["image"],"frame":["chat.startConversation"],"unknownKey":1},"ok":false,"issues":[{"code":"unrecognized_keys","keys":["unknownKey"],"path":[],"message":"Unrecognized key: \"unknownKey\""}]}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{"network":null,"models":["image"],"frame":["chat.startConversation"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["network"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"network":{},"models":["image"],"frame":["chat.startConversation"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["network"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"network":["read"],"models":null,"frame":["chat.startConversation"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["models"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"network":["read"],"models":{},"frame":["chat.startConversation"]},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["models"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"network":["read"],"models":["image"],"frame":null},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["frame"],"message":"Invalid input: expected array, received null"}]}
+{"in":{"network":["read"],"models":["image"],"frame":{}},"ok":false,"issues":[{"expected":"array","code":"invalid_type","path":["frame"],"message":"Invalid input: expected array, received object"}]}
+{"in":{"network":[null],"models":["image"],"frame":["chat.startConversation"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["network",0],"message":"Invalid input: expected string, received null"}]}
+{"in":{"network":[7],"models":["image"],"frame":["chat.startConversation"]},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["network",0],"message":"Invalid input: expected string, received number"}]}
+{"in":{"network":[""],"models":["image"],"frame":["chat.startConversation"]},"ok":false,"issues":[{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":["network",0],"message":"Too small: expected string to have >=1 characters"}]}
+{"in":{"network":["read"],"models":[null],"frame":["chat.startConversation"]},"ok":false,"issues":[{"code":"invalid_value","values":["image","vision","text"],"path":["models",0],"message":"Invalid option: expected one of \"image\"|\"vision\"|\"text\""}]}
+{"in":{"network":["read"],"models":["image"],"frame":[null]},"ok":false,"issues":[{"code":"invalid_value","values":["chat.startConversation"],"path":["frame",0],"message":"Invalid input: expected \"chat.startConversation\""}]}

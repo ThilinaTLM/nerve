@@ -1,0 +1,11 @@
+{"type":"AsyncBashCancelParams"}
+{"in":{"bashId":"read"},"ok":true}
+{"in":null,"ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"in":{"bashId":"read","unknownKey":1},"ok":true,"out":{"bashId":"read"}}
+{"in":"x","ok":false,"issues":[{"expected":"object","code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"in":{},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["bashId"],"message":"Invalid input: expected string, received undefined"}]}
+{"in":{"bashId":null},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["bashId"],"message":"Invalid input: expected string, received null"}]}
+{"in":{"bashId":7},"ok":false,"issues":[{"expected":"string","code":"invalid_type","path":["bashId"],"message":"Invalid input: expected string, received number"}]}
+{"in":{"bashId":""},"ok":true}
+{"in":{"bashId":"  padded  "},"ok":true}
+{"in":{"bashId":"not valid!"},"ok":true}
