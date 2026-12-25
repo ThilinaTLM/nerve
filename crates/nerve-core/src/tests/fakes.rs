@@ -134,6 +134,12 @@ pub struct Knobs {
     pub remotes: Vec<String>,
     pub title_requests: Vec<TitleRequest>,
     pub creation_error: Option<String>,
+    /// The request capture each plan profile was asked for.
+    pub plan_captures: Vec<Option<String>>,
+    pub projection_error: Option<String>,
+    /// Whether the catalog's projection left the result as it was.
+    pub fast_path: bool,
+    pub resolve_error: Option<String>,
 }
 
 impl Default for Knobs {
@@ -176,6 +182,10 @@ impl Default for Knobs {
             remotes: Vec::new(),
             title_requests: Vec::new(),
             creation_error: None,
+            plan_captures: Vec::new(),
+            projection_error: None,
+            fast_path: true,
+            resolve_error: None,
         }
     }
 }
@@ -386,8 +396,10 @@ impl Configuration for Fakes {
         let result = knobs.apply_result.clone()?;
         Ok(serde_json::from_value(result).unwrap())
     }
-    async fn plan_approval_profile(&self, _id: &str, _capture: Option<&str>) -> PortResult<String> {
-        Ok(self.knobs().plan_profile.clone())
+    async fn plan_approval_profile(&self, _id: &str, capture: Option<&str>) -> PortResult<String> {
+        let mut knobs = self.knobs();
+        knobs.plan_captures.push(capture.map(str::to_owned));
+        Ok(knobs.plan_profile.clone())
     }
     async fn read_plan(
         &self,
@@ -405,6 +417,9 @@ impl Delegation for Fakes {
         Ok(self.knobs().profiles.clone())
     }
     async fn resolve_profile(&self, _parent: &str, _profile: &str) -> PortResult<ResolvedProfile> {
+        if let Some(error) = self.knobs().resolve_error.clone() {
+            return Err(PortError::new(error));
+        }
         Ok(ResolvedProfile {
             name: _profile.into(),
             application: json!({ "config": { "agentProfile": _profile } }),
@@ -568,7 +583,18 @@ impl ToolCatalog for Fakes {
         Ok(format!("{}: {output}", input.status))
     }
     async fn project_result(&self, input: ProjectionInput) -> PortResult<Projected> {
+        let (error, fast_path) = {
+            let knobs = self.knobs();
+            (knobs.projection_error.clone(), knobs.fast_path)
+        };
+        if let Some(error) = error {
+            return Err(PortError::new(error));
+        }
         let content = input.result["content"].as_str().unwrap_or_default();
+        let preview = match input.complete_result.get("details") {
+            Some(details) => json!({ "content": content, "details": details }),
+            None => content.into(),
+        };
         Ok(Projected {
             blocks: vec![json!({ "type": "text", "text": content })],
             snapshot: json!({
@@ -576,7 +602,7 @@ impl ToolCatalog for Fakes {
                 "profile": "source_text",
                 "strategy": "unchanged",
                 "terminalOutcomePrecedence": false,
-                "fastPath": true,
+                "fastPath": fast_path,
                 "recovery": "none",
                 "artifactRoles": [],
                 "counts": [],
@@ -585,7 +611,7 @@ impl ToolCatalog for Fakes {
                 "originalTextLines": 1,
                 "displayedTextLines": 1,
             }),
-            user: json!({ "argsPreview": {}, "resultPreview": content }),
+            user: json!({ "argsPreview": {}, "resultPreview": preview }),
         })
     }
 }

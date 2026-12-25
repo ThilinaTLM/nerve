@@ -14,3 +14,5 @@ mod random;
 mod run;
 #[path = "tasks.rs"]
 mod tasks;
+#[path = "tool_calls.rs"]
+mod tool_calls;

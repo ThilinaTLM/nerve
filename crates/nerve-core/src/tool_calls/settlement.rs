@@ -599,3 +599,7 @@ impl Engine {
         Ok(result)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/settlement.rs"]
+mod tests;
