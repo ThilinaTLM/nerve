@@ -5,6 +5,7 @@ use nerve_contracts::{GitChangeArea, GitFileDiffGetResult};
 use super::*;
 
 mod github;
+mod reads;
 
 struct One(Project);
 

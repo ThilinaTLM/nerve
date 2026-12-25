@@ -318,3 +318,7 @@ pub fn rest_checks(runs: CheckRuns, status: CombinedStatus) -> GithubChecksSumma
     });
     summarize_checks(runs.chain(statuses).collect())
 }
+
+#[cfg(test)]
+#[path = "tests/mappers.rs"]
+mod tests;

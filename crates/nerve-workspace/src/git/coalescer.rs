@@ -149,3 +149,7 @@ impl<T: Send + Sync + 'static> Coalescer<T> {
         self.tasks.wait().await;
     }
 }
+
+#[cfg(test)]
+#[path = "tests/coalescer.rs"]
+mod tests;

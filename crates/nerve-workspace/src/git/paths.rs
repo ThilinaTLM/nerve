@@ -30,3 +30,7 @@ pub fn relative_inside(parent: &Path, child: &Path) -> Option<String> {
         .collect();
     Some(segments[segments.len().saturating_sub(count)..].join("/"))
 }
+
+#[cfg(test)]
+#[path = "tests/paths.rs"]
+mod tests;

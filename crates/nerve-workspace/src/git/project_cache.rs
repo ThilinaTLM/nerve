@@ -226,3 +226,7 @@ fn start<T: Send + Sync + 'static>(
     });
     value
 }
+
+#[cfg(test)]
+#[path = "tests/project_cache.rs"]
+mod tests;

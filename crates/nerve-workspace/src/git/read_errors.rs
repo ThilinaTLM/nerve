@@ -64,3 +64,7 @@ pub fn read_error_from(repo: &str, error: &Error) -> GitProjectReadError {
         _ => build(repo, "internal", None, true),
     }
 }
+
+#[cfg(test)]
+#[path = "tests/read_errors.rs"]
+mod tests;
