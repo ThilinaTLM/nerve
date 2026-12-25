@@ -2,6 +2,7 @@
 
 use std::process::Command;
 
+use crate::files::{changed_files, format_files};
 use crate::plan::{changed_paths, graph, plan};
 use crate::run::{cargo, command, run};
 
@@ -31,7 +32,7 @@ const WEB_ALLOWED: [&str; 7] = [
     "nerve-web",
 ];
 
-const USAGE: &str = "usage: xtask check [rust|desktop|web|js|packages|website|policies]... [--base REV] [--dry-run]";
+const USAGE: &str = "usage: xtask check [rust|desktop|web|js|packages|website|policies|format]... [--base REV] [--dry-run]";
 
 /// With parts named, checks those. Without, checks what changed since `--base`
 /// (`origin/main` unless given).
@@ -43,17 +44,20 @@ pub fn run_check(args: &[String]) -> Result<(), String> {
         match arg.as_str() {
             "--base" => base = Some(args.next().ok_or(USAGE)?.as_str()),
             "--dry-run" => dry_run = true,
-            "rust" | "desktop" | "web" | "js" | "packages" | "website" | "policies" => {
+            "rust" | "desktop" | "web" | "js" | "packages" | "website" | "policies" | "format" => {
                 parts.push(arg);
             }
             _ => return Err(USAGE.to_owned()),
         }
     }
+    // Named, `format` covers the repository; selected, the changed files.
+    let mut changed = None;
     if parts.is_empty() {
+        changed = Some(changed_files(base.unwrap_or("origin/main"))?);
         let paths = changed_paths(base.unwrap_or("origin/main"))?;
         let plan = plan(&paths, &graph()?);
         // Policies are fast and cover files no other part reads.
-        parts.push("policies");
+        parts.extend(["policies", "format"]);
         parts.extend(
             [
                 ("rust", plan.rust),
@@ -79,6 +83,10 @@ pub fn run_check(args: &[String]) -> Result<(), String> {
             "js" => crate::js::run_js(&["check".to_owned()])?,
             "packages" => packages()?,
             "website" => website()?,
+            "format" => match &changed {
+                Some(files) => format_files(files, false)?,
+                None => pnpm(&["exec", "oxfmt", "--check"])?,
+            },
             _ => crate::policies::run_policies()?,
         }
     }

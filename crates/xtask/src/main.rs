@@ -9,6 +9,7 @@ mod compare;
 mod dev;
 #[cfg(feature = "compare")]
 mod fake_provider;
+mod files;
 mod fix;
 mod inventory;
 mod js;
@@ -19,8 +20,8 @@ mod test;
 
 const USAGE: &str = "usage: xtask <command>
   dev [--slot N] [app args]
-  check [rust|desktop|web|js|packages|website|policies]... [--base REV] [--dry-run]
-  fix
+  check [rust|desktop|web|js|packages|website|policies|format]... [--base REV] [--dry-run]
+  fix [--base REV]
   ci-plan [--base REV]
   clean-agents [--below GB] [--stale-hours N] [--dry-run]
   js [build|check|test] [--out DIR]
