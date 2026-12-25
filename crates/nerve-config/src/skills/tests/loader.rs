@@ -95,3 +95,20 @@ fn a_skill_that_does_not_load_is_an_error_and_a_broken_rule_a_warning() {
         ]
     );
 }
+
+#[test]
+fn frontmatter_is_read_with_normalized_line_endings() {
+    let (frontmatter, body) =
+        parse_frontmatter("---\r\nname: example\r\n---\r\n\r\nPrompt body\r\n").unwrap();
+    assert_eq!(frontmatter.name.as_deref(), Some("example"));
+    assert_eq!(body, "Prompt body");
+    for (text, normalized) in [
+        ("plain\rtext", "plain\ntext"),
+        ("---\nname: example\nbody", "---\nname: example\nbody"),
+    ] {
+        let (frontmatter, body) = parse_frontmatter(text).unwrap();
+        assert_eq!(frontmatter, Frontmatter::default());
+        assert_eq!(body, normalized);
+    }
+    assert!(parse_frontmatter("---\nname: [\n---\nbody").is_err());
+}
