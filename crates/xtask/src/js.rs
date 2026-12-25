@@ -13,7 +13,13 @@ use crate::run::{command, repository_root, run};
 const USAGE: &str = "usage: xtask js [build|check|test] [--out DIR]";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// What `build` owns below the output folder and therefore replaces.
-const BUILT: [&str; 4] = ["pi-sidecar", "migrator", "sandbox", "manifest.json"];
+const BUILT: [&str; 5] = [
+    "pi-sidecar",
+    "migrator",
+    "sandbox",
+    "skills",
+    "manifest.json",
+];
 
 pub fn run_js(args: &[String]) -> Result<(), String> {
     let mut action = "build";
@@ -64,9 +70,34 @@ pub fn build(out: &Path) -> Result<(), String> {
         &root.join("crates/nerve-tools/assets/compat.bundle.js"),
         &out.join("sandbox/compat.bundle.js"),
     )?;
+    build_skills(&root, &out.join("skills"))?;
     write_manifest(&out)?;
     println!("assets: {}", out.display());
     Ok(())
+}
+
+/// The built-in skills with the reference files that only a build can write: the
+/// version, the schemas of the configuration files and the extension API.
+fn build_skills(root: &Path, out: &Path) -> Result<(), String> {
+    copy_tree(&root.join("assets/skills"), out)?;
+    let skill = out.join("configure-nerve");
+    // The extension scripts install the SDK that matches this Nerve.
+    let version = skill.join("reference/extensions/scripts/nerve-version.json");
+    fs::write(&version, format!("{}\n", json!({ "version": VERSION })))
+        .map_err(|e| format!("{}: {e}", version.display()))?;
+    if !root
+        .join("packages/extension-api/dist/index.d.ts")
+        .is_file()
+    {
+        let mut api = command("pnpm");
+        api.args(["--filter", "@nervekit/extension-api", "run", "build"]);
+        run(api)?;
+    }
+    let mut references = command("pnpm");
+    references
+        .args(["exec", "tsx", "scripts/build/write-skill-references.ts"])
+        .arg(&skill);
+    run(references)
 }
 
 /// `manifest.json`: the version and every file of the folder but itself.
