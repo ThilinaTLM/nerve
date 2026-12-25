@@ -136,6 +136,21 @@ impl Unit<'_> {
         Ok(())
     }
 
+    /// Input submitted while the stop was under way found the conversation stopping, and
+    /// nothing else would start it (the reference leaves it queued until the next action).
+    fn wake_released(&mut self, id: &str) {
+        let id = id.to_owned();
+        self.after(move |engine| {
+            let engine = engine.clone();
+            engine.clone().spawn(async move {
+                let key = id.clone();
+                if let Err(error) = engine.unit(move |unit| unit.wake(&key)).await {
+                    engine.report_failure(&id, "stop.wake", &error);
+                }
+            });
+        });
+    }
+
     pub(crate) fn release_stopping(&mut self, id: &str) {
         let key = id.to_owned();
         self.memory(move |live| {
@@ -283,6 +298,7 @@ impl Engine {
         self.unit(move |unit| {
             unit.release_stopping(&id);
             unit.refresh(&id, true);
+            unit.wake_released(&id);
             Ok(())
         })
         .await?;

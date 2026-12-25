@@ -105,12 +105,40 @@ pub struct Fakes {
     pub warm: std::sync::atomic::AtomicBool,
     /// The answer of the title model; titles are off without one.
     pub title: Mutex<Option<String>>,
+    /// Wakes model requests that wait for a response.
+    pub arrived: tokio::sync::Notify,
+    /// How many tool calls were dispatched.
+    pub dispatched: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl Fakes {
     fn warming_mode(&self) -> nerve_contracts::CacheWarmingMode {
         let on = self.warm.load(std::sync::atomic::Ordering::SeqCst);
         serde_json::from_value(json!(if on { "idle" } else { "off" })).unwrap()
+    }
+}
+
+impl Fakes {
+    pub fn respond(&self, message: Value) {
+        self.responses.lock().unwrap().push_back(message);
+        self.arrived.notify_waiters();
+    }
+
+    pub fn bind(self: &Arc<Self>, engine: &Engine) {
+        engine.bind(Ports {
+            configuration: self.clone(),
+            permissions: self.clone(),
+            delegation: self.clone(),
+            models: self.clone(),
+            catalog: self.clone(),
+            host: self.clone(),
+            processes: self.clone(),
+            git_remotes: self.clone(),
+            project_cleanup: self.clone(),
+            effects: self.clone(),
+            titles: self.clone(),
+            changes: self.clone(),
+        });
     }
 }
 
@@ -280,10 +308,16 @@ impl Models for Fakes {
         _cancel: CancellationToken,
     ) -> PortResult<Completion> {
         self.requests.lock().unwrap().push(request);
-        let next = self.responses.lock().unwrap().pop_front();
-        let Some(message) = next else {
-            // A request without a scripted answer stays open until it is aborted.
-            return std::future::pending().await;
+        // A request without a scripted answer stays open until one arrives.
+        let message = loop {
+            let arrived = self.arrived.notified();
+            tokio::pin!(arrived);
+            arrived.as_mut().enable();
+            let next = self.responses.lock().unwrap().pop_front();
+            if let Some(message) = next {
+                break message;
+            }
+            arrived.await;
         };
         sink(StreamEvent::TextDelta {
             content_index: 0,
@@ -375,11 +409,12 @@ impl Dispatch for Background {
     }
 }
 
-struct Echo(Value);
+struct Echo(Value, Arc<std::sync::atomic::AtomicUsize>);
 
 #[async_trait]
 impl Dispatch for Echo {
     async fn run(self: Box<Self>, _approved_by_user: bool) -> PortResult<ToolOutcome> {
+        self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(ToolOutcome::Completed {
             result: json!({ "content": self.0["text"] }),
         })
@@ -399,7 +434,7 @@ impl ToolHost for Fakes {
                 exit: self.exit.clone(),
             })))
         } else {
-            Box::new(Echo(call.args.clone()))
+            Box::new(Echo(call.args.clone(), self.dispatched.clone()))
         };
         Ok(Prepared::Ready {
             args: call.args,
@@ -479,20 +514,7 @@ impl Harness {
             data_dir,
             inline_files: true,
         });
-        engine.bind(Ports {
-            configuration: fakes.clone(),
-            permissions: fakes.clone(),
-            delegation: fakes.clone(),
-            models: fakes.clone(),
-            catalog: fakes.clone(),
-            host: fakes.clone(),
-            processes: fakes.clone(),
-            git_remotes: fakes.clone(),
-            project_cleanup: fakes.clone(),
-            effects: fakes.clone(),
-            titles: fakes.clone(),
-            changes: fakes.clone(),
-        });
+        fakes.bind(&engine);
         engine.start().await.unwrap();
         let project = engine
             .create_project(NewProject {
@@ -523,7 +545,7 @@ impl Harness {
     }
 
     pub fn respond(&self, message: Value) {
-        self.fakes.responses.lock().unwrap().push_back(message);
+        self.fakes.respond(message);
     }
 
     pub async fn prompt(&self, conversation_id: &str, input_id: &str, text: &str) {

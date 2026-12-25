@@ -103,3 +103,64 @@ async fn stop_cancels_the_run_and_its_waiting_call() {
         "{history:?}"
     );
 }
+
+#[tokio::test]
+async fn a_denied_call_is_not_dispatched_and_the_run_goes_on() {
+    let harness = Harness::new().await;
+    let id = harness.conversation().await;
+    harness.fakes.approval.lock().unwrap().push("echo".into());
+    harness.respond(tool_call("call", "echo", json!({ "text": "hello" })));
+    harness.respond(text("understood"));
+    harness.prompt(&id, "input", "go").await;
+    let waiting = harness
+        .until(&id, |s| {
+            s.tool_calls
+                .first()
+                .is_some_and(|call| call.state == ToolCallState::AwaitingApproval)
+        })
+        .await;
+    let params = serde_json::from_value(json!({
+        "toolCallId": waiting.tool_calls[0].id,
+        "resolutionRequestId": "request",
+        "resolution": { "kind": "approval", "decision": "deny" },
+    }))
+    .unwrap();
+    harness.engine.resolve_interaction(params).await.unwrap();
+    harness.until(&id, idle).await;
+    let dispatched = harness
+        .fakes
+        .dispatched
+        .load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(dispatched, 0);
+    assert_eq!(harness.fakes.requests.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn retrying_a_response_and_force_pushing_replace_the_request() {
+    let harness = Harness::new().await;
+    let id = harness.conversation().await;
+    harness.prompt(&id, "one", "go").await;
+    let requests = || harness.fakes.requests.lock().unwrap().len();
+    harness.until(&id, |_| requests() == 1).await;
+    harness.engine.retry_response(&id);
+    harness.until(&id, |_| requests() == 2).await;
+
+    harness.prompt(&id, "two", "instead").await;
+    harness.engine.force_push(&id).await.unwrap();
+    harness.until(&id, |_| requests() == 3).await;
+    harness.respond(text("done"));
+    harness.until(&id, idle).await;
+    let history = harness.history(&id).await;
+    assert_eq!(
+        history,
+        [
+            "started",
+            "user_message",
+            "cancelled",
+            "started",
+            "user_message",
+            "assistant_message",
+            "completed",
+        ]
+    );
+}

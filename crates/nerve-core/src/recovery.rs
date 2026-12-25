@@ -5,6 +5,7 @@ use crate::error::Result;
 use crate::inputs::Boundary;
 use crate::store;
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 fn execution_start() -> Boundary {
     Boundary::ExecutionStart {
@@ -19,18 +20,27 @@ impl Engine {
         if let Err(error) = self.remove_unowned_conversation_directories().await {
             tracing::warn!(%error, "could not remove unowned conversation directories");
         }
-        // Every conversation that passed, not only the recovered ones: recovering a
-        // sub-agent queues a notice for a parent that may already have been visited.
-        let mut healthy = Vec::new();
+        let mut failed = BTreeSet::new();
         for (id, _) in self.read_db(store::conversations::identities).await? {
             match self.recover_conversation(&id).await {
-                Ok(true) => healthy.push(id),
-                Ok(false) => {}
-                Err(error) => self.report_failure(&id, "recovery", &error),
+                Ok(true) => {}
+                Ok(false) => {
+                    failed.insert(id);
+                }
+                Err(error) => {
+                    self.report_failure(&id, "recovery", &error);
+                    failed.insert(id);
+                }
             }
         }
         self.set_enabled(true);
-        for id in healthy {
+        // Every conversation that passed, not only the recovered ones, and read again:
+        // recovering queues notices for parents already visited, and a replayed
+        // `subagent_prompt` creates children that the first list did not hold.
+        for (id, _) in self.read_db(store::conversations::identities).await? {
+            if failed.contains(&id) {
+                continue;
+            }
             let key = id.clone();
             // Recovery only starts providers for queued input, never to repair an old
             // execution.

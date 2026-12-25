@@ -6,6 +6,8 @@ mod extras;
 mod fakes;
 #[path = "manage.rs"]
 mod manage;
+#[path = "random.rs"]
+mod random;
 #[path = "run.rs"]
 mod run;
 #[path = "tasks.rs"]

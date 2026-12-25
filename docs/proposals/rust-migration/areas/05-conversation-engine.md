@@ -919,3 +919,16 @@ No question of this area is open. The five fixes are README question F1 (section
 | Recovery waits for replayed or newly admitted tools before the server is ready | Kept; watch startup time                                               |
 | Dropped futures leave half work                                                | Tool dispatch is never dropped                                         |
 | Random-order tests need gates inside `Db` and file work                        | Part of package 1's trait review with area 03                          |
+
+## 9. Decisions taken while implementing
+
+- One synchronous JavaScript step is one critical database job (`Engine::unit`). Memory changes are staged and applied on commit.
+- Payloads stay ordered JSON. Where Zod strips unknown keys, they round-trip through the contract type.
+- Protocol handlers live in `nerve-server` (`rpc/conversations.rs`), so the engine has no `operations.rs`.
+- Background commands are a concrete service, not a runner trait. Only process adoption is ported: the reference uses `processes.start` only in tests.
+- `ToolCatalog` supplies the definitions of the core tools and `process_output`; `TitleSettingsSource` also writes titles (`generate_title`, default "unavailable").
+- The sub-agent status reports the model as "unknown", as the reference does. This looks like a reference bug.
+- Fixed here, not in the reference: input submitted while a stop or force push is under way now starts when the stop mark is lifted, instead of waiting for the next action.
+- Titles run the reference's patterns with ECMAScript semantics and are compared with golden values (`conversations/title/tests/golden.mjs`). Runs without whitespace over 512 units are cut before derivation (8,000 for the model input), because several patterns are quadratic in them.
+- Cache warming takes pi's age limits from `Models::warming_limits` (default 60 and 30 minutes).
+- The random-order test (`src/tests/random.rs`) runs 50 seeds by default. `NERVE_SIM_SEEDS` sets the count and `NERVE_SIM_SEED` replays one. It covers prompts, stops, approvals, model answers, background commands, sub-agents and kill with restart; it does not yet change rules or compact.
