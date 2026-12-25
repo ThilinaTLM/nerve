@@ -178,6 +178,14 @@ impl Transcript {
         self.epoch
     }
 
+    /// Calls on this path whose external outcome is unknown.
+    pub fn unknown_outcomes(&self) -> usize {
+        self.rows
+            .iter()
+            .filter(|row| matches!(&row.kind, rows::RowKind::Tool(tool) if tool.outcome_unknown))
+            .count()
+    }
+
     pub fn rows(&self) -> &[Rc<Row>] {
         &self.rows
     }
@@ -264,6 +272,10 @@ impl Transcript {
     pub fn take_changes(&mut self) -> Vec<RowChange> {
         std::mem::take(&mut self.pending)
     }
+}
+
+fn outcome_unknown(outcome: Outcome) -> bool {
+    outcome == Outcome::Indeterminate
 }
 
 fn outcome_status(outcome: Outcome) -> ToolStatus {

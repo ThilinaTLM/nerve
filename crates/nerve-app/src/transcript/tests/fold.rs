@@ -322,6 +322,7 @@ fn tool_row(id: &str, status: ToolStatus, version: u64) -> Rc<Row> {
         key: RowKey::Tool(key.clone()),
         version,
         kind: RowKind::Tool(Box::new(ToolRow {
+            outcome_unknown: false,
             key,
             record_id: None,
             name: "read".into(),

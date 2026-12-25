@@ -232,6 +232,90 @@ pub enum Numbers {
     },
 }
 
+/// `quick_script` prints values as compact JSON for the agent; this indents
+/// the lines that are one whole object or array, for the reader. The text of
+/// every value stays as printed. `None` when no line is one.
+pub fn indent_json_lines(text: &str) -> Option<String> {
+    let mut changed = false;
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| match indent_compact(line.trim()) {
+            Some(indented) => {
+                changed = true;
+                indented
+            }
+            None => line.to_string(),
+        })
+        .collect();
+    changed.then(|| lines.join("\n"))
+}
+
+/// `value` over several lines, if it is an object or array written without
+/// spaces between its parts.
+fn indent_compact(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    if value.len() < 3
+        || !matches!(
+            (bytes[0], bytes[bytes.len() - 1]),
+            (b'{', b'}') | (b'[', b']')
+        )
+    {
+        return None;
+    }
+    serde_json::from_str::<serde::de::IgnoredAny>(value).ok()?;
+    let mut out = String::with_capacity(value.len() * 2);
+    let mut depth = 0usize;
+    let mut quoted = false;
+    let mut escaped = false;
+    let newline = |out: &mut String, depth: usize| {
+        out.push('\n');
+        out.extend(std::iter::repeat_n("  ", depth));
+    };
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quoted {
+            out.push(c);
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => quoted = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => {
+                quoted = true;
+                out.push(c);
+            }
+            '{' | '[' => {
+                out.push(c);
+                let close = if c == '{' { '}' } else { ']' };
+                if chars.peek() == Some(&close) {
+                    out.extend(chars.next());
+                } else {
+                    depth += 1;
+                    newline(&mut out, depth);
+                }
+            }
+            '}' | ']' => {
+                depth = depth.saturating_sub(1);
+                newline(&mut out, depth);
+                out.push(c);
+            }
+            ',' => {
+                out.push(c);
+                newline(&mut out, depth);
+            }
+            ':' => out.push_str(": "),
+            // Spaced JSON is left as printed.
+            c if c.is_ascii_whitespace() => return None,
+            c => out.push(c),
+        }
+    }
+    Some(out)
+}
+
 /// The agent's copy of an output around its cut.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Output {

@@ -226,6 +226,59 @@ pub fn mention_group(kind: &str) -> Option<&'static str> {
     })
 }
 
+/// A category a mention can be narrowed to with a leading `scope:`, as in
+/// `@pr:` or `@file:` (the web's `COMPLETION_SCOPES`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scope {
+    pub label: &'static str,
+    kinds: &'static [&'static str],
+}
+
+/// The most rows of one category.
+pub const SCOPED_ROWS: u64 = 12;
+
+const FILES: Scope = Scope {
+    label: "Files",
+    kinds: &["file", "directory"],
+};
+
+/// The scope a mention query (without the `@`) starts with.
+pub fn mention_scope(query: &str) -> Option<Scope> {
+    let (name, _) = query.split_once(':')?;
+    let (label, kinds): (_, &'static [&'static str]) = match name.to_ascii_lowercase().as_str() {
+        "file" => return Some(FILES),
+        "pr" => ("Pull requests", &["pull_request"]),
+        "issue" => ("Issues", &["issue"]),
+        "skill" => ("Skills", &["skill"]),
+        "tool" => ("Tools", &["tool"]),
+        "agent" | "profile" => ("Agents", &["agent_profile", "subagent"]),
+        "launch" => ("Launches", &["launch", "launch_definition"]),
+        _ => return None,
+    };
+    Some(Scope { label, kinds })
+}
+
+/// The rows for a mention query: one category when it names a scope or a
+/// path, else the mixed groups.
+pub fn mention_rows(rows: Vec<Row>, query: &str) -> Vec<Row> {
+    // A path (after a folder was accepted, say) lists files.
+    let scope = mention_scope(query).or_else(|| query.contains('/').then_some(FILES));
+    let Some(scope) = scope else {
+        return arrange_mentions(rows, query.is_empty());
+    };
+    let mut rows: Vec<Row> = rows
+        .into_iter()
+        .filter(|row| scope.kinds.contains(&row.kind.as_str()))
+        .map(|mut row| {
+            row.group = Some(scope.label.to_string());
+            row
+        })
+        .collect();
+    rows.sort_by_key(|r| !r.available);
+    rows.truncate(SCOPED_ROWS as usize);
+    rows
+}
+
 /// Drops unsuggested kinds and arranges the rest: a bare `@` is one flat
 /// "Recent" group in server order, a search has each group once in a fixed
 /// order. Unavailable rows come last within a group; server order is kept

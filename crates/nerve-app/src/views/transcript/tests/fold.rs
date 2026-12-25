@@ -15,6 +15,7 @@ fn call(id: &str, name: &str, args: Value, result: Value, start: u32, end: u32) 
         key: RowKey::Tool(key.clone()),
         version: 1,
         kind: RowKind::Tool(Box::new(ToolRow {
+            outcome_unknown: false,
             key,
             record_id: Some(id.into()),
             name: name.into(),

@@ -312,6 +312,10 @@ Decided while writing the code:
 - The single-instance lock and socket are per home and per `NERVE_GPUI_STORAGE`, so test drivers with their own storage get their own window.
 - A folder a launch asks for is confirmed like a dropped one.
 - Panics are written to the desktop log even while application logging is off.
+- "Choose model & implement" reads the models from the composer of the conversation on screen. The other "Choose model" variants are not built, like their actions.
+- "Outcome unknown" shows on the card and in a banner over the transcript; there is no retry authorization, which no operation offers.
+- `@file:` lists files; a mixed search still leaves them out. A query with `/` lists files, so accepting a folder keeps listing its contents.
+- Tool page: "Open in editor" is in the heading, for calls whose argument names a file.
 
 ## To verify
 
@@ -325,3 +329,4 @@ Written without a wasm build, test run or browser:
 - A folder dropped on the title bar opens it; files dropped elsewhere still attach.
 - 11.9: a fresh home starts; a second launch opens its folder in the first window (Linux, macOS, Windows); each listener flag reaches an owned daemon; a running daemon of another version, or without LAN or mobile HTTPS, is refused with its message.
 - 11.9: macOS login-shell `PATH`, `open` with a folder and a Dock reopen.
+- 11.17: each row against a real daemon: a plan implemented with another model (and with a profile that requires one), an indeterminate tool call, the compaction confirm, `@file:` and `@pr:`, the tool page's id, indent toggle and "Open in editor".

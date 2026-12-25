@@ -5,6 +5,7 @@
 //! A narrow composer keeps the model, context, mic, stop and send, and puts
 //! the other pickers behind one settings button.
 
+pub mod active;
 mod branches;
 mod chips;
 mod context;
@@ -147,6 +148,8 @@ pub struct Composer {
 impl Composer {
     pub fn new(hub: Entity<Hub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let state = cx.new(|cx| ComposerState::new(hub.clone(), cx));
+        let weak = cx.weak_entity();
+        cx.set_global(active::ActiveComposer(weak));
         let context = Rc::new(RefCell::new(PromptContext {
             state: Some(state.clone()),
             ..Default::default()
@@ -651,7 +654,8 @@ impl Composer {
 
     /// Starts dictation at the caret, unless it is already running.
     pub fn dictate(&mut self, cx: &mut Context<Self>) {
-        self.editor.update(cx, |editor, cx| editor.start_dictation(cx));
+        self.editor
+            .update(cx, |editor, cx| editor.start_dictation(cx));
     }
 
     // --- attachments ---------------------------------------------------------

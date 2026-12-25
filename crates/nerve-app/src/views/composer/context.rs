@@ -16,6 +16,8 @@ use nerve_client::contracts::operations::ConversationPreviewSystemPrompt;
 use nerve_ui::prelude::*;
 use serde_json::json;
 
+use nerve_ui::components::{Confirm, ConfirmDialog};
+
 use super::Panel;
 use crate::composer::settings::auto_compaction_threshold;
 use crate::composer::state::Target;
@@ -260,6 +262,26 @@ impl Render for SessionTooltip {
 }
 
 impl Composer {
+    /// Compaction rewrites what the model sees, so it asks first.
+    fn confirm_compaction(&self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let hub = self.hub.clone();
+        ConfirmDialog::open(
+            Confirm {
+                title: "Compact conversation".into(),
+                description: Some(
+                    "This summarizes earlier messages to reduce context size. The full history \
+                     stays available in the branch tree."
+                        .into(),
+                ),
+                confirm_label: "Compact context".into(),
+                destructive: false,
+            },
+            move |_, cx| hub.update(cx, |s, cx| s.compact(id.clone(), cx)),
+            window,
+            cx,
+        );
+    }
+
     /// The share of the context window the last response used, and the
     /// web's context popover (`ContextProgressBadge.svelte`). Drafts show it
     /// too, with the model's window and no usage yet.
@@ -601,10 +623,11 @@ impl Composer {
                     .icon(IconName::FoldVertical)
                     .disabled(compact_disabled)
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        if let Some(id) = this.conversation_id().map(str::to_string) {
-                            this.hub.update(cx, |s, cx| s.compact(id, cx));
-                        }
+                        let id = this.conversation_id().map(str::to_string);
                         this.close_panel(window, cx);
+                        if let Some(id) = id {
+                            this.confirm_compaction(id, window, cx);
+                        }
                     })),
                 ),
             );

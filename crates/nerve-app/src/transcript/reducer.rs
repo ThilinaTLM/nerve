@@ -18,7 +18,9 @@ use super::rows::{
     LiveOutput, PreviewOverflow, Row, RowChange, RowKey, RowKind, ToolKey, ToolRow, ToolStatus,
     ToolSupervision,
 };
-use super::{Anchor, ContextTokens, Draft, Transcript, outcome_status, state_status};
+use super::{
+    Anchor, ContextTokens, Draft, Transcript, outcome_status, outcome_unknown, state_status,
+};
 
 /// A row before it has a version.
 pub(super) type NewRow = (RowKey, RowKind);
@@ -359,6 +361,7 @@ impl Transcript {
                 .unwrap_or(ToolStatus::Pending)
         };
         ToolRow {
+            outcome_unknown: false,
             key,
             record_id: data.and_then(|d| d.record_id.clone()),
             name: name.to_string(),
@@ -415,6 +418,7 @@ impl Transcript {
             tool.arguments = payload.arguments.clone();
             tool.partial_args = None;
             tool.status = outcome_status(payload.outcome);
+            tool.outcome_unknown = outcome_unknown(payload.outcome);
             tool.args_preview = projection.args_preview.clone();
             tool.result_preview = projection.result_preview.clone();
             tool.overflow = projection

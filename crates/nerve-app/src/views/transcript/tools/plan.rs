@@ -21,6 +21,7 @@ use super::approval::submit;
 use super::card::{CardAction, Chip, error_section, section};
 use super::chip_tone;
 use super::interactive::Waiting;
+use super::plan_model::{self, Chosen};
 use super::presentation::COLLAPSED_LINES;
 use super::presentation::interactive::{
     PlanConfirmation, PlanReview, PlanStatus, plan_accept_resolution, plan_preview, plan_review,
@@ -99,15 +100,23 @@ struct Review {
 }
 
 impl Review {
-    fn accept(&self, cx: &mut App, on_done: impl FnOnce(&mut App) + 'static) {
+    fn accept(&self, chosen: Chosen, cx: &mut App, on_done: impl FnOnce(&mut App) + 'static) {
         let Some(confirmation) = &self.confirmation else {
             return;
         };
         if self.state.read(cx).busy.is_some() {
             return;
         }
-        let resolution =
-            plan_accept_resolution(confirmation, &nerve_client::create_id("input"), None, None);
+        let (model, reasoning) = match chosen {
+            Some((model, reasoning)) => (Some(model), Some(reasoning.key().to_string())),
+            None => (None, None),
+        };
+        let resolution = plan_accept_resolution(
+            confirmation,
+            &nerve_client::create_id("input"),
+            model,
+            reasoning,
+        );
         self.run(Busy::Accepting, resolution, cx, on_done);
     }
 
@@ -229,7 +238,7 @@ fn review_buttons(
         move |window: &mut Window, cx: &mut App| {
             let done = done.clone();
             let window_handle = window.window_handle();
-            review.accept(cx, move |cx| {
+            review.accept(None, cx, move |cx| {
                 window_handle
                     .update(cx, |_, window, cx| done(window, cx))
                     .ok();
@@ -238,7 +247,7 @@ fn review_buttons(
     };
     let reject = {
         let review = review.clone();
-        let done = on_done;
+        let done = on_done.clone();
         move |window: &mut Window, cx: &mut App| {
             let done = done.clone();
             let window_handle = window.window_handle();
@@ -250,7 +259,36 @@ fn review_buttons(
         }
     };
     let accept_click = accept.clone();
-    let menu = vec![MenuEntry::item("Accept & implement", accept).disabled(disabled)];
+    let choose = {
+        let review = review.clone();
+        let done = on_done.clone();
+        move |window: &mut Window, cx: &mut App| {
+            let Some(confirmation) = &review.confirmation else {
+                return;
+            };
+            let target = confirmation.target_profile.clone();
+            let (review, done) = (review.clone(), done.clone());
+            let window_handle = window.window_handle();
+            plan_model::open(
+                target,
+                move |chosen, cx| {
+                    let done = done.clone();
+                    review.accept(chosen, cx, move |cx| {
+                        window_handle
+                            .update(cx, |_, window, cx| done(window, cx))
+                            .ok();
+                    });
+                },
+                window,
+                cx,
+            );
+        }
+    };
+    let menu = vec![
+        MenuEntry::item("Accept & implement", accept).disabled(disabled),
+        MenuEntry::Separator,
+        MenuEntry::item("Choose model & implement", choose).disabled(disabled),
+    ];
     let reject_fg = if disabled && !rejected {
         c.text.disabled
     } else {

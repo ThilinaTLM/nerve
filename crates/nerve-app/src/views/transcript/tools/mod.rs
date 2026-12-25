@@ -20,6 +20,7 @@ pub(crate) mod image;
 pub(super) mod interactive;
 pub(crate) mod output;
 mod plan;
+mod plan_model;
 pub mod presentation;
 mod python;
 mod quick_script;
@@ -138,6 +139,7 @@ fn status_label(row: &ToolRow, pres: &ToolPresentation) -> &'static str {
         VisualStage::Completed => "Tool call completed",
         VisualStage::Cancelled => "Tool call cancelled",
         VisualStage::Failed => "Tool call failed",
+        VisualStage::OutcomeUnknown => "Outcome unknown",
     }
 }
 

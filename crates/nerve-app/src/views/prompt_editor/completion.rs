@@ -17,7 +17,9 @@ use nerve_client::contracts::operations::CompletionSearch;
 use nerve_ui::prelude::*;
 
 use super::{PromptEditor, PromptEditorEvent};
-use crate::composer::completion::{Row, TokenKind, arrange_mentions, parse_slash, token_at};
+use crate::composer::completion::{
+    Row, SCOPED_ROWS, TokenKind, mention_rows, mention_scope, parse_slash, token_at,
+};
 use crate::composer::settings::{escape, skill_kind};
 
 const DEBOUNCE: Duration = Duration::from_millis(90);
@@ -132,7 +134,7 @@ impl PromptEditor {
                     project_id,
                     conversation_id,
                     q: query.clone(),
-                    limit: LIMIT,
+                    limit: mention_scope(&query).map_or(LIMIT, |_| SCOPED_ROWS),
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -159,7 +161,7 @@ impl PromptEditor {
                                 kind: item.kind.to_string(),
                             })
                             .collect();
-                        popup.rows = arrange_mentions(rows, query.is_empty());
+                        popup.rows = mention_rows(rows, &query);
                         popup.note = result
                             .sources
                             .iter()

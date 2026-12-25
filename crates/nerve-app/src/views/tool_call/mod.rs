@@ -27,7 +27,7 @@ use nerve_ui::selection::{Pointer, PointerHandler, PointerLayer, RowScope, set_c
 use serde_json::{Value, json};
 
 use self::input::Input;
-use self::model::{Format, Lines, Numbers, Output, Part, Row, SectionId};
+use self::model::{Format, Lines, Numbers, Output, Part, Row, SectionId, indent_json_lines};
 use crate::hub::{DaemonAccess, Hub};
 use crate::markdown::highlight::{highlighted, language_for_path};
 use crate::transcript::rows::{RowKind, ToolRow};
@@ -117,6 +117,12 @@ pub struct ToolCallPane {
     /// Sections shown open.
     open: Vec<SectionId>,
     wrap: bool,
+    /// Show `quick_script` output's JSON lines indented.
+    indent_json: bool,
+    /// The agent's text, when some of its lines can be indented.
+    indentable: Option<String>,
+    /// The result's details, to lay the output out again.
+    result: Value,
     rows: Vec<Row>,
     list: ListState,
     select: RowSelect<Row>,
@@ -162,6 +168,9 @@ impl ToolCallPane {
             hidden: Hidden::Closed,
             open: vec![SectionId::Input, SectionId::Output],
             wrap: true,
+            indent_json: true,
+            indentable: None,
+            result: Value::Null,
             rows: Vec::new(),
             list: ListState::new(0, ListAlignment::Top, OVERDRAW),
             select: RowSelect::new(),
@@ -278,9 +287,20 @@ impl ToolCallPane {
             })
             .collect();
         let text = agent_text(&details.agent_projection);
+        let indented = matches!(self.source.pres.view, ToolView::QuickScript(_))
+            .then(|| indent_json_lines(&text))
+            .flatten();
         let (format, numbers) = output_format(&self.source.pres.view, &result);
-        self.output = (!text.trim().is_empty())
-            .then(|| Output::new(&text, format, numbers, |path| names_file(&result, path)));
+        let shown = match indented {
+            Some(indented) => {
+                self.indentable = Some(text.clone());
+                if self.indent_json { indented } else { text }
+            }
+            None => text,
+        };
+        self.output = (!shown.trim().is_empty())
+            .then(|| Output::new(&shown, format, numbers, |path| names_file(&result, path)));
+        self.result = result;
         let raw = json!({
             "toolCallId": self.source.id,
             "tool": row.name,
@@ -290,6 +310,28 @@ impl ToolCallPane {
         let raw = serde_json::to_string_pretty(&raw).unwrap_or_default();
         self.raw = Some(Lines::new(&raw, Format::Code(Some("json".into()))));
         self.load = Load::Ready;
+    }
+
+    /// Indented JSON lines, or the output as the agent got it.
+    fn toggle_indent_json(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = &self.indentable else {
+            return;
+        };
+        self.indent_json = !self.indent_json;
+        let shown = self
+            .indent_json
+            .then(|| indent_json_lines(text))
+            .flatten()
+            .unwrap_or_else(|| text.clone());
+        let (format, numbers) = output_format(&self.source.pres.view, &self.result);
+        let result = &self.result;
+        self.output = Some(Output::new(&shown, format, numbers, |path| {
+            names_file(result, path)
+        }));
+        // The lines the agent did not get belong to the text just replaced.
+        self.hidden = Hidden::Closed;
+        self.update_rows();
+        cx.notify();
     }
 
     /// Shows or hides the lines the agent did not get.

@@ -7,6 +7,7 @@ use gpui::{
 use nerve_ui::components::{CopyButton, code_runs, panel_card};
 use nerve_ui::prelude::*;
 use nerve_ui::selection::{Selectable, SourceMap, TextKind, TextSlot};
+use nerve_ui::style::FONT_MONO;
 use nerve_ui::style::radius;
 
 use super::model::{Field, Format, Lines, Part, Row, SectionId, spans_on};
@@ -84,6 +85,7 @@ impl ToolCallPane {
             }
             (_, Some(primary)) => primary.text.lines().next().unwrap_or_default().to_string(),
         };
+        let open_path = pres.primary.as_ref().and_then(|p| p.open_path.clone());
         div()
             .pt_3()
             .child(
@@ -96,7 +98,16 @@ impl ToolCallPane {
                                     .role(TextRole::Heading)
                                     .weight(FontWeight::MEDIUM),
                             )
-                            .child(Badge::new(status).tone(tone)),
+                            .child(Badge::new(status).tone(tone))
+                            .child(div().flex_1())
+                            .children(open_path.map(|path| {
+                                Button::new("tool-open-editor", "Open in editor")
+                                    .size(ControlSize::Small)
+                                    .style(ButtonStyle::Outlined)
+                                    .on_click(move |_, _, cx| {
+                                        crate::files::open::open_path(&path, None, cx)
+                                    })
+                            })),
                     )
                     .child(
                         h_flex()
@@ -108,6 +119,24 @@ impl ToolCallPane {
                                 el.child(div().min_w_0().truncate().child(target))
                             })
                             .child(self.timing()),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_family(FONT_MONO)
+                                    .text_role(TextRole::Caption)
+                                    .text_color(cx.theme().colors.text.muted)
+                                    .child(SharedString::from(self.source.id.clone())),
+                            )
+                            .child(
+                                CopyButton::new("copy-call-id", self.source.id.clone())
+                                    .label("Copy tool call id"),
+                            ),
                     ),
             )
             .into_any_element()
@@ -225,6 +254,17 @@ impl ToolCallPane {
                                 this.list.remeasure();
                                 cx.notify();
                             })),
+                    )
+                },
+            )
+            .when(
+                id == SectionId::Output && open && self.indentable.is_some(),
+                |el| {
+                    el.child(
+                        IconButton::new("indent-json", IconName::Code2, "Indent JSON")
+                            .tooltip(None)
+                            .selected(self.indent_json)
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_indent_json(cx))),
                     )
                 },
             )

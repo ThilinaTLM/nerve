@@ -144,3 +144,12 @@ fn only_the_rows_that_differ_are_replaced() {
     assert_eq!(changed(&rows(0), &rows(3)), Some((2..2, 3)));
     assert_eq!(changed(&rows(3), &rows(0)), Some((2..5, 0)));
 }
+
+#[test]
+fn only_compact_json_lines_are_indented_and_keep_their_text() {
+    assert_eq!(
+        indent_json_lines("got\n{\"a\":1.50,\"b\":[],\"c\":\"x,y\"}").unwrap(),
+        "got\n{\n  \"a\": 1.50,\n  \"b\": [],\n  \"c\": \"x,y\"\n}"
+    );
+    assert_eq!(indent_json_lines("{ \"a\": 1 }\n[1,\n{}"), None);
+}

@@ -96,3 +96,35 @@ fn arranges_mentions_by_group_without_files() {
     assert!(recent.iter().all(|r| r.group.as_deref() == Some("Recent")));
     assert_eq!(recent.len(), 4);
 }
+
+#[test]
+fn a_scope_lists_one_category() {
+    let row = |kind: &str, available: bool| Row {
+        label: kind.into(),
+        detail: None,
+        apply: kind.into(),
+        kind: kind.into(),
+        group: None,
+        available,
+        off: false,
+        reason: None,
+    };
+    let rows = || {
+        vec![
+            row("skill", true),
+            row("file", false),
+            row("directory", true),
+            row("subagent", true),
+        ]
+    };
+    let kinds = |query: &str| -> Vec<String> {
+        mention_rows(rows(), query)
+            .into_iter()
+            .map(|r| r.kind)
+            .collect()
+    };
+    assert_eq!(kinds("file:ma"), ["directory", "file"]);
+    assert_eq!(kinds("src/"), ["directory", "file"]);
+    assert_eq!(kinds("Profile:"), ["subagent"]);
+    assert_eq!(kinds("ma"), ["skill", "subagent"]);
+}

@@ -34,6 +34,7 @@ use gpui::{
     Role, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, linear_color_stop,
     linear_gradient, list, prelude::FluentBuilder, px,
 };
+use nerve_ui::components::Callout;
 use nerve_ui::prelude::*;
 
 use crate::branches::Branches;
@@ -101,6 +102,8 @@ pub struct TranscriptView {
     branches: Option<Rc<Branches>>,
     /// The transcript the list was last synced with.
     epoch: u64,
+    /// Calls on screen whose outcome is unknown, for the banner.
+    unknown_outcomes: usize,
     /// Rows in the list.
     len: usize,
     /// The keys of the rows as of the last non-live change; live changes only
@@ -209,6 +212,7 @@ impl TranscriptView {
             pending_restore,
             list_state,
             epoch: 0,
+            unknown_outcomes: 0,
             len,
             keys,
             cache: RowCache::default(),
@@ -243,10 +247,21 @@ impl TranscriptView {
     }
 
     /// Applies what changed in the model to the list.
+    fn count_unknown_outcomes(&mut self, cx: &mut Context<Self>) {
+        let count = self.transcript.read(cx).transcript().unknown_outcomes();
+        if self.unknown_outcomes != count {
+            self.unknown_outcomes = count;
+            cx.notify();
+        }
+    }
+
     fn sync(&mut self, cx: &mut Context<Self>) {
         let (epoch, changes) = self
             .transcript
             .update(cx, |t, _| (t.transcript().epoch(), t.take_changes()));
+        if epoch != self.epoch || !changes.is_empty() {
+            self.count_unknown_outcomes(cx);
+        }
         if epoch != self.epoch {
             self.reload(epoch, cx);
             self.reveal_message(cx);
@@ -574,7 +589,7 @@ impl Render for TranscriptView {
                 linear_color_stop(to, 1.),
             )
         };
-        div()
+        let list = div()
             .id("transcript")
             .role(Role::Log)
             .aria_label("Transcript")
@@ -661,9 +676,29 @@ impl Render for TranscriptView {
                             .border_color(colors.border.focused),
                     )
                 },
-            )
+            );
+        if self.unknown_outcomes == 0 {
+            return list.into_any_element();
+        }
+        v_flex()
+            .size_full()
+            .child(div().flex_none().p_2().child(recovery_banner(self.unknown_outcomes)))
+            .child(div().flex_1().min_h_0().child(list))
             .into_any_element()
     }
+}
+
+/// The web's "Recovery needs review" banner.
+fn recovery_banner(count: usize) -> Callout {
+    let outcomes = if count == 1 {
+        " is"
+    } else {
+        "s are"
+    };
+    Callout::new("recovery-banner", Tone::Warning, "Recovery needs review").text(format!(
+        "{count} external operation outcome{outcomes} unknown. Nerve did not repeat the \
+         operation. Inspect the transcript before taking any further action."
+    ))
 }
 
 impl Focusable for TranscriptView {

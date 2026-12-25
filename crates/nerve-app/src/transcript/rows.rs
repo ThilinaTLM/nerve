@@ -228,6 +228,9 @@ impl ToolSupervision {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToolRow {
+    /// Nerve could not tell whether the action happened, and did not repeat
+    /// it.
+    pub outcome_unknown: bool,
     pub key: ToolKey,
     /// The daemon's tool call id, once known.
     pub record_id: Option<String>,

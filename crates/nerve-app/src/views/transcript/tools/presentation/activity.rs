@@ -26,9 +26,13 @@ pub enum VisualStage {
     Completed,
     Cancelled,
     Failed,
+    OutcomeUnknown,
 }
 
 pub fn visual_stage(row: &ToolRow) -> VisualStage {
+    if row.outcome_unknown {
+        return VisualStage::OutcomeUnknown;
+    }
     match row.status {
         ToolStatus::Drafting => VisualStage::Drafting,
         ToolStatus::AwaitingApproval => VisualStage::Approval,
@@ -82,6 +86,7 @@ fn stage_indicator(stage: VisualStage) -> Option<(Tone, bool, bool, &'static str
         VisualStage::Supervising => Some((Tone::Info, true, false, "Checking")),
         VisualStage::Queued => Some((Tone::Info, false, true, "Approved · queued")),
         VisualStage::Cancelled => Some((Tone::Warning, false, false, "Cancelled")),
+        VisualStage::OutcomeUnknown => Some((Tone::Warning, false, false, "Outcome unknown")),
         _ => None,
     }
 }
@@ -156,6 +161,7 @@ pub enum LeadStage {
     Denied,
     Cancelled,
     Dismissed,
+    OutcomeUnknown,
 }
 
 pub fn lead_stage_for(stage: VisualStage, status: ToolStatus, dismissed: bool) -> LeadStage {
@@ -173,6 +179,7 @@ pub fn lead_stage_for(stage: VisualStage, status: ToolStatus, dismissed: bool) -
         VisualStage::Cancelled => LeadStage::Cancelled,
         VisualStage::Failed if status == ToolStatus::Denied => LeadStage::Denied,
         VisualStage::Failed => LeadStage::Failed,
+        VisualStage::OutcomeUnknown => LeadStage::OutcomeUnknown,
     }
 }
 
@@ -219,6 +226,9 @@ impl LeadInput {
             LeadStage::Denied => Chip::keyed(key, "denied").tone(Tone::Destructive),
             LeadStage::Cancelled => Chip::keyed(key, "cancelled").tone(Tone::Warning),
             LeadStage::Dismissed => Chip::keyed(key, "dismissed").tone(Tone::Warning),
+            LeadStage::OutcomeUnknown => {
+                Chip::keyed(key, "outcome unknown").tone(Tone::Warning)
+            }
         }
     }
 

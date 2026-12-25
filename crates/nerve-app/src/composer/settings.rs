@@ -16,7 +16,7 @@ impl ModelRef {
         json!({ "provider": self.provider, "modelId": self.model_id })
     }
 
-    fn from_json(value: &Value) -> Option<Self> {
+    pub fn from_json(value: &Value) -> Option<Self> {
         Some(Self {
             provider: value.get("provider")?.as_str()?.to_string(),
             model_id: value.get("modelId")?.as_str()?.to_string(),
