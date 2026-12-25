@@ -1,3 +1,6 @@
+//! Unix only: these run shell scripts.
+#![cfg(unix)]
+
 use std::time::Duration;
 
 use super::*;

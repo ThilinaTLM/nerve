@@ -1,3 +1,6 @@
+//! Unix only: these run shell scripts.
+#![cfg(unix)]
+
 use std::sync::{Arc, Mutex};
 
 use super::*;

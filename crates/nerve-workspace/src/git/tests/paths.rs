@@ -1,3 +1,6 @@
+//! Unix only: it needs symbolic links.
+#![cfg(unix)]
+
 use super::*;
 
 #[cfg(unix)]

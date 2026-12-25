@@ -1,3 +1,6 @@
+//! Unix only: it reads session ids.
+#![cfg(unix)]
+
 use super::*;
 
 #[cfg(unix)]

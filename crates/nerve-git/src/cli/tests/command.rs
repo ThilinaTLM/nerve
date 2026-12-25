@@ -2,8 +2,10 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::cli::{FailureCategory, safe_git_failure};
+#[cfg(unix)]
 use crate::git::test_support::Fixture;
 
+#[cfg(unix)]
 async fn run(
     cwd: &Path,
     args: &[&str],
