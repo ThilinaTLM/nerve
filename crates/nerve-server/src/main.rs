@@ -22,10 +22,9 @@ fn main() -> ExitCode {
         println!("nerve-server {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
-    if args
-        .first()
-        .is_some_and(|arg| arg == "pair" || arg == "storage")
-    {
+    if args.first().is_some_and(|arg| {
+        arg == "pair" || arg == "storage" || arg == "migrate" || arg == cli::GIT_READER
+    }) {
         return subcommand(&args);
     }
     let stop_on_stdin_close =
@@ -92,17 +91,22 @@ fn run(
     stop_on_stdin_close: bool,
     log_sink: LogSink,
 ) -> anyhow::Result<Ended> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    let env = std::env::vars_os()
+        .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
+        .collect();
+    let saved = runtime.block_on(config::saved_settings(&home))?;
+    let bootstrap = config::resolve(&args, &env, &home, &saved)?;
     let options = Options {
         home,
-        bootstrap: config::resolve(&args, |name| std::env::var(name).ok())?,
+        bootstrap,
         assets: assets::Assets::locate(std::env::var_os("NERVE_ASSETS_DIR")),
         node: std::env::var_os("NERVE_NODE"),
         stop_on_stdin_close,
         log_sink,
     };
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
     let _ = report::RUNTIME.set(runtime.handle().clone());
     runtime.block_on(daemon::run(options))
 }

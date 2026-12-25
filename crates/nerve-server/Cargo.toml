@@ -21,8 +21,10 @@ if-addrs.workspace = true
 ipnet.workspace = true
 nerve-compat = { path = "../nerve-compat" }
 nerve-config = { path = "../nerve-config" }
+nerve-git.workspace = true
 nerve-contracts.workspace = true
 nerve-core = { path = "../nerve-core" }
+nerve-extensions = { path = "../nerve-extensions" }
 nerve-pi = { path = "../nerve-pi" }
 nerve-process = { path = "../nerve-process" }
 nerve-tools = { path = "../nerve-tools" }
