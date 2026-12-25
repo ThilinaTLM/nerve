@@ -9,6 +9,7 @@ pub mod desktop;
 pub mod error;
 pub mod git;
 pub mod github;
+pub mod handlers;
 pub mod jobs;
 pub mod launches;
 pub mod maintenance;

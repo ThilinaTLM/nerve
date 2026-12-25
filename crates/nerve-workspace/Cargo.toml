@@ -20,6 +20,7 @@ nerve-media = { workspace = true, features = ["speech"] }
 nerve-net = { workspace = true }
 nerve-pi = { path = "../nerve-pi" }
 nerve-process = { workspace = true }
+nerve-protocol = { workspace = true, features = ["server"] }
 nerve-sandbox = { workspace = true }
 nerve-storage = { path = "../nerve-storage" }
 regex = { workspace = true }
