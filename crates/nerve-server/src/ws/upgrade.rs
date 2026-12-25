@@ -42,10 +42,17 @@ struct Ticket {
 }
 
 pub fn router(channels: Channels) -> Router {
+    // The same operations without a session.
+    let http = crate::http::routes::protocol::router(
+        channels.operations.clone(),
+        channels.daemon_id.clone(),
+        channels.cancel.clone(),
+    );
     Router::new()
         .route("/ws/workbench", get(workbench))
         .route("/ws/conversations", get(conversations))
         .with_state(channels)
+        .merge(http)
 }
 
 macro_rules! upgrade {

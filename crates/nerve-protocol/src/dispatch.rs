@@ -267,3 +267,21 @@ pub fn redact(value: &Value, depth: u32) -> Value {
         other => other.clone(),
     }
 }
+
+/// The HTTP status of a refusal on `POST /api/protocol/v1`.
+pub fn http_status(code: NerveErrorCode) -> u16 {
+    use NerveErrorCode as Code;
+    match code {
+        Code::SessionRequired => 400,
+        Code::AuthRequired | Code::AuthInvalid => 401,
+        Code::AuthForbidden | Code::PolicyDenied | Code::CapabilityRequired => 403,
+        Code::MethodNotFound | Code::ResourceNotFound => 404,
+        Code::Conflict => 409,
+        Code::DomainValidationFailed => 422,
+        Code::RateLimited => 429,
+        Code::OperationTimeout => 504,
+        Code::ServiceUnavailable | Code::Booting => 503,
+        Code::InternalError => 500,
+        _ => 400,
+    }
+}
