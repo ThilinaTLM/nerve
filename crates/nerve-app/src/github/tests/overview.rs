@@ -25,6 +25,7 @@ fn input<'a>(group: &'a CheckoutGroup, snapshot: Option<&'a GithubPrSnapshot>) -
     RepoInput {
         group,
         snapshot,
+        found: None,
         loading: false,
         refreshing: false,
         error: None,

@@ -560,6 +560,10 @@ impl GitPanel {
             Act::CreatePr => {
                 if let Some(url) = compare_url(url.as_deref(), &repo) {
                     cx.open_url(&url);
+                    if let Some(branch) = &repo.current_branch {
+                        self.prs
+                            .update(cx, |m, cx| m.expect(&repo.relative_path, branch, cx));
+                    }
                 }
             }
             Act::CopyUrl => {

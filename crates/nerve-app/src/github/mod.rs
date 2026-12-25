@@ -12,6 +12,7 @@
 //! A failed operation is logged; the daemon reports checkout and merge
 //! failures itself, as activities in the header notifications.
 
+mod search;
 pub mod checks;
 pub mod detail;
 pub mod filters;
@@ -98,6 +99,8 @@ pub struct PrModel {
     delivery: Option<Task<()>>,
     merging: HashSet<(String, u64)>,
     preferences: HashMap<String, Preferences>,
+    /// By repository.
+    searches: HashMap<String, search::Search>,
 }
 
 fn preferences_key(project: &str) -> String {
@@ -162,6 +165,7 @@ impl PrModel {
             delivery: None,
             merging: HashSet::new(),
             preferences: HashMap::new(),
+            searches: HashMap::new(),
         }
         // The hub is still being built: its first notification brings the
         // project and tabs.
@@ -174,9 +178,11 @@ impl PrModel {
     }
 
     pub fn pr(&self, repo: &str, number: u64) -> Option<&GithubPr> {
+        let found = self.searches.get(repo).map(|s| s.prs.as_slice());
         self.snapshot(repo)?
             .prs
             .iter()
+            .chain(found.unwrap_or_default())
             .find(|pr| pr.number as u64 == number)
     }
 
@@ -196,9 +202,17 @@ impl PrModel {
             .iter()
             .map(|group| {
                 let state = self.repos.get(&group.repository);
+                let snapshot = state.and_then(|s| s.snapshot.as_ref());
+                let found = (self.narrowing().is_some()
+                    && snapshot.is_some_and(|s| s.truncated))
+                .then(|| {
+                    let search = self.searches.get(&group.repository);
+                    search.map_or(&[][..], |s| s.prs.as_slice())
+                });
                 RepoInput {
                     group,
-                    snapshot: state.and_then(|s| s.snapshot.as_ref()),
+                    found,
+                    snapshot,
                     loading: state.is_some_and(|s| s.loading),
                     refreshing: state.is_some_and(|s| s.refreshing),
                     error: state.and_then(|s| s.error.as_deref()),
@@ -247,6 +261,7 @@ impl PrModel {
         };
         LocalStorage::set(cx, &preferences_key(project), &normalized);
         self.preferences.insert(project.to_string(), normalized);
+        self.search_truncated(cx);
         cx.notify();
     }
 
@@ -287,6 +302,7 @@ impl PrModel {
         if project_changed {
             self.project = project;
             self.repos.clear();
+            self.searches.clear();
             self.groups.clear();
             self.external.clear();
         }
@@ -532,6 +548,11 @@ impl PrModel {
                     .filter(|_| !state.reset_revision)
                     .map(|s| s.revision);
                 if accepts(held, snapshot.revision) {
+                    if held != Some(snapshot.revision)
+                        && let Some(search) = self.searches.get_mut(repo)
+                    {
+                        search.stale = true;
+                    }
                     state.snapshot = Some(snapshot);
                     state.reset_revision = false;
                 }
@@ -543,6 +564,9 @@ impl PrModel {
             }
         }
         self.groups_changed(cx);
+        // The saved filters count before the panel is first drawn.
+        self.preferences(project, cx);
+        self.search_truncated(cx);
     }
 
     /// Probes GitHub now for `repo` (and `number`'s summary).

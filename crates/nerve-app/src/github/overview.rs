@@ -2,6 +2,7 @@
 //! list and which state to show. A port of the web's
 //! `pullRequestsOverview` (`pr-panel-sources.svelte.ts`).
 
+use nerve_client::contracts::GithubPr;
 use nerve_client::contracts::{GithubPrSnapshot, GithubPrSnapshotStatus};
 
 use super::filters::{CheckoutGroup, Source};
@@ -10,6 +11,8 @@ use super::filters::{CheckoutGroup, Source};
 pub struct RepoInput<'a> {
     pub group: &'a CheckoutGroup,
     pub snapshot: Option<&'a GithubPrSnapshot>,
+    /// GitHub's answer to the filters, in place of a cut-off cached list.
+    pub found: Option<&'a [GithubPr]>,
     pub loading: bool,
     pub refreshing: bool,
     pub error: Option<&'a str>,
@@ -84,7 +87,7 @@ pub fn overview<'a>(inputs: &[RepoInput<'a>]) -> Overview<'a> {
             key: input.group.key.clone(),
             name: input.group.name.clone(),
             repository: input.group.repository.clone(),
-            prs: &snapshot.prs,
+            prs: input.found.unwrap_or(&snapshot.prs),
             viewer: snapshot.viewer.clone(),
             checked_out: &input.group.checked_out,
             truncated: snapshot.truncated,
