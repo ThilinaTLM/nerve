@@ -678,3 +678,7 @@ impl ProfileCatalog {
         fence
     }
 }
+
+#[cfg(test)]
+#[path = "tests/profiles.rs"]
+mod tests;
