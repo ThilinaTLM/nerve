@@ -169,6 +169,8 @@ icons! {
     Palette => "palette",
     PanelLeft => "panel-left",
     PanelLeftClose => "panel-left-close",
+    PanelBottom => "panel-bottom",
+    PanelBottomClose => "panel-bottom-close",
     PanelRight => "panel-right",
     PanelRightClose => "panel-right-close",
     PanelRightOpen => "panel-right-open",

@@ -316,6 +316,7 @@ Decided while writing the code:
 - "Outcome unknown" shows on the card and in a banner over the transcript; there is no retry authorization, which no operation offers.
 - `@file:` lists files; a mixed search still leaves them out. A query with `/` lists files, so accepting a folder keeps listing its contents.
 - Tool page: "Open in editor" is in the heading, for calls whose argument names a file.
+- The bottom dock is under the centre column, between the side docks. Its height is in rem like their widths (default 18, 8 to 44), not the web's percentage. Its status bar toggle and Layout row show only once it holds a panel; Ctrl/Cmd+J on an empty one does nothing.
 
 ## To verify
 
@@ -330,3 +331,4 @@ Written without a wasm build, test run or browser:
 - 11.9: a fresh home starts; a second launch opens its folder in the first window (Linux, macOS, Windows); each listener flag reaches an owned daemon; a running daemon of another version, or without LAN or mobile HTTPS, is refused with its message.
 - 11.9: macOS login-shell `PATH`, `open` with a folder and a Dock reopen.
 - 11.17: each row against a real daemon: a plan implemented with another model (and with a profile that requires one), an indeterminate tool call, the compaction confirm, `@file:` and `@pr:`, the tool page's id, indent toggle and "Open in editor".
+- 11.18: move a panel to the bottom (menu and drag), restart, Ctrl/Cmd+J, resize by its top edge; the drawer in a narrow window and on a phone.

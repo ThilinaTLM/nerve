@@ -33,6 +33,7 @@ const GROUPS: &[Group] = &[
             ("nerve::Dismiss", "Dismiss, or else focus the composer"),
             ("nerve::ToggleLeftDock", "Show or hide the left dock"),
             ("nerve::ToggleRightDock", "Show or hide the right dock"),
+            ("nerve::ToggleBottomDock", "Show or hide the bottom dock"),
             ("nerve::ZoomIn", "Zoom in"),
             ("nerve::ZoomOut", "Zoom out"),
             ("nerve::ZoomReset", "Reset zoom"),

@@ -50,3 +50,14 @@ fn hidden_panels_are_not_re_added_and_return_on_move() {
     assert!(l.hidden.is_empty());
     assert_eq!(l.left.panels.last().map(String::as_str), Some("git"));
 }
+
+#[test]
+fn a_stored_layout_without_a_bottom_dock_gets_a_closed_one() {
+    let mut value = serde_json::to_value(layout()).unwrap();
+    value.as_object_mut().unwrap().remove("bottom");
+    let mut l: Layout = serde_json::from_value(value).unwrap();
+    assert!(l.bottom.panels.is_empty() && !l.bottom.open);
+    l.move_panel("git", DockSide::Bottom, None);
+    assert!(l.bottom.visible());
+    assert_eq!(l.side_of("git"), Some(DockSide::Bottom));
+}

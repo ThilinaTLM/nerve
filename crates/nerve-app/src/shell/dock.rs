@@ -1,4 +1,4 @@
-//! Where panels live: two docks (left, right), each an ordered set
+//! Where panels live: three docks (left, right, below the centre), each an ordered set
 //! of panel ids with an active panel, an open flag and a size in rem. The
 //! layout persists in [`LocalStorage`].
 
@@ -12,23 +12,26 @@ use crate::local_storage::LocalStorage;
 pub enum DockSide {
     Left,
     Right,
+    Bottom,
 }
 
 impl DockSide {
-    pub const ALL: [DockSide; 2] = [DockSide::Left, DockSide::Right];
+    pub const ALL: [DockSide; 3] = [DockSide::Left, DockSide::Right, DockSide::Bottom];
 
     pub fn label(self) -> &'static str {
         match self {
             DockSide::Left => "left",
             DockSide::Right => "right",
+            DockSide::Bottom => "bottom",
         }
     }
 
-    /// Default width in rem.
+    /// Default width (height, below the centre) in rem.
     pub fn default_size(self) -> f32 {
         match self {
             DockSide::Left => 17.5,
             DockSide::Right => 20.,
+            DockSide::Bottom => 18.,
         }
     }
 
@@ -37,6 +40,7 @@ impl DockSide {
         match self {
             DockSide::Left => (12.5, 32.),
             DockSide::Right => (14., 40.),
+            DockSide::Bottom => (8., 44.),
         }
     }
 }
@@ -69,6 +73,9 @@ impl DockState {
 pub struct Layout {
     pub left: DockState,
     pub right: DockState,
+    /// Empty and closed until a panel is moved there.
+    #[serde(default = "default_bottom")]
+    pub bottom: DockState,
     /// Panels the user hid; they come back through a dock's `+`.
     pub hidden: Vec<String>,
     /// The UI size (rem in px) when zoomed away from the default.
@@ -76,11 +83,16 @@ pub struct Layout {
     pub rem_size: Option<f32>,
 }
 
+fn default_bottom() -> DockState {
+    DockState::new(DockSide::Bottom, false)
+}
+
 impl Default for Layout {
     fn default() -> Self {
         Self {
             left: DockState::new(DockSide::Left, true),
             right: DockState::new(DockSide::Right, true),
+            bottom: default_bottom(),
             hidden: Vec::new(),
             rem_size: None,
         }
@@ -92,6 +104,7 @@ impl Layout {
         match side {
             DockSide::Left => &self.left,
             DockSide::Right => &self.right,
+            DockSide::Bottom => &self.bottom,
         }
     }
 
@@ -99,6 +112,7 @@ impl Layout {
         match side {
             DockSide::Left => &mut self.left,
             DockSide::Right => &mut self.right,
+            DockSide::Bottom => &mut self.bottom,
         }
     }
 

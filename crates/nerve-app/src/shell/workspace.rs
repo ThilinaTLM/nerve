@@ -334,7 +334,7 @@ impl Workspace {
         // The status bar shows the docks and the active composer's model.
         let mut docks = None;
         cx.observe_self(move |this, cx| {
-            let open = Some([DockSide::Left, DockSide::Right].map(|side| this.dock_open(side)));
+            let open = Some(DockSide::ALL.map(|side| this.dock_open(side)));
             if assign(&mut docks, open) {
                 this.status_bar.update(cx, |_, cx| cx.notify());
             }
@@ -1039,7 +1039,7 @@ impl Workspace {
         if self.phone.on {
             shown.extend(self.phone.panel());
         }
-        for side in [DockSide::Left, DockSide::Right] {
+        for side in DockSide::ALL {
             if self.phone.on || !self.dock_open(side) {
                 continue;
             }
@@ -1091,6 +1091,10 @@ impl Workspace {
             let dock = l.dock_mut(side);
             dock.open = !dock.visible() && !dock.panels.is_empty();
         });
+    }
+
+    pub(super) fn has_bottom_panels(&self) -> bool {
+        !self.layout.bottom.panels.is_empty()
     }
 
     /// A dock is showing: in the row, or as the drawer while compact.
@@ -1158,13 +1162,12 @@ impl Workspace {
             div()
                 .id("dock-drawer")
                 .absolute()
-                .top_0()
                 .bottom_0()
                 .map(|el| match side {
-                    DockSide::Left => el.left_0(),
-                    DockSide::Right => el.right_0(),
+                    DockSide::Left => el.top_0().left_0().max_w(relative(0.9)),
+                    DockSide::Right => el.top_0().right_0().max_w(relative(0.9)),
+                    DockSide::Bottom => el.left_0().right_0().max_h(relative(0.9)),
                 })
-                .max_w(relative(0.9))
                 .flex()
                 .elevation(Elevation::Modal, cx)
                 .occlude()
@@ -1197,6 +1200,9 @@ impl Workspace {
         }
         let size = if state.visible() {
             rems(state.size)
+        } else if side == DockSide::Bottom {
+            // The strip and a line to drop on.
+            rems(4.)
         } else {
             rems(3.)
         };
@@ -1292,16 +1298,23 @@ impl Workspace {
             .map(|el| match side {
                 DockSide::Left => el.top_0().bottom_0().right(px(-4.)).w(px(5.)),
                 DockSide::Right => el.top_0().bottom_0().left_0().w(px(5.)),
+                DockSide::Bottom => el.left_0().right_0().top_0().h(px(5.)),
             })
-            .cursor(CursorStyle::ResizeLeftRight)
+            .cursor(if side == DockSide::Bottom {
+                CursorStyle::ResizeUpDown
+            } else {
+                CursorStyle::ResizeLeftRight
+            })
             // Both handles start on the dock's border pixel.
             .child(
                 div()
                     .absolute()
                     .top_0()
-                    .bottom_0()
                     .left_0()
-                    .w(px(1.))
+                    .map(|el| match side {
+                        DockSide::Bottom => el.right_0().h(px(1.)),
+                        _ => el.bottom_0().w(px(1.)),
+                    })
                     .group_hover(handle_group, move |s| s.bg(ring)),
             )
             .on_drag(DraggedHandle(side), |_, _, _, cx| cx.new(|_| EmptyView))
@@ -1321,6 +1334,7 @@ impl Workspace {
             .map(|el| match side {
                 DockSide::Left => el.w(size).h_full().border_r_1(),
                 DockSide::Right => el.w(size).h_full().border_l_1(),
+                DockSide::Bottom => el.h(size).w_full().border_t_1(),
             })
             .drag_over::<DraggedPanel>(move |s, _, _, _| s.bg(drop_bg))
             .on_drop(cx.listener(move |this, d: &DraggedPanel, _, cx| {
@@ -2127,7 +2141,7 @@ impl Workspace {
     fn centre(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = cx.theme().colors.clone();
         let (content, show_composer) = self.tab_content(window, cx);
-        v_flex().flex_1().min_w_0().h_full().child(
+        v_flex().flex_1().min_w_0().min_h_0().child(
             v_flex()
                 .flex_1()
                 .min_h_0()
@@ -2183,6 +2197,7 @@ impl Workspace {
                 for (to, icon, label) in [
                     (DockSide::Left, IconName::PanelLeft, "Move to left panel"),
                     (DockSide::Right, IconName::PanelRight, "Move to right panel"),
+                    (DockSide::Bottom, IconName::PanelBottom, "Move to bottom panel"),
                 ] {
                     entries.push(
                         MenuEntry::item(label, act(Box::new(move |l| l.move_panel(id, to, None))))
@@ -2470,6 +2485,9 @@ impl Render for Workspace {
                     this.toggle_dock(DockSide::Right, cx)
                 }),
             )
+            .on_action(cx.listener(|this, _: &ToggleBottomDock, _, cx| {
+                this.toggle_dock(DockSide::Bottom, cx)
+            }))
             .on_action(cx.listener(|this, _: &ZoomIn, window, cx| this.zoom(Some(1.), window, cx)))
             .on_action(
                 cx.listener(|this, _: &ZoomOut, window, cx| this.zoom(Some(-1.), window, cx)),
@@ -2502,6 +2520,10 @@ impl Render for Workspace {
                     let px_size = match side {
                         DockSide::Left => pos.x - b.left(),
                         DockSide::Right => b.right() - pos.x,
+                        // The bounds take in the status bar under the dock.
+                        DockSide::Bottom => {
+                            b.bottom() - pos.y - STATUS_BAR_HEIGHT.to_pixels(px(rem))
+                        }
                     };
                     let (min, max) = side.limits();
                     let size = (f32::from(px_size) / rem).clamp(min, max);
@@ -2540,7 +2562,16 @@ impl Render for Workspace {
                     .when(!self.compact || dragging_panel, |el| {
                         el.child(self.dock(DockSide::Left, dragging_panel, window, cx))
                     })
-                    .child(self.centre(window, cx))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(self.centre(window, cx))
+                            .when(!self.compact || dragging_panel, |el| {
+                                el.child(self.dock(DockSide::Bottom, dragging_panel, window, cx))
+                            }),
+                    )
                     .when(!self.compact || dragging_panel, |el| {
                         el.child(self.dock(DockSide::Right, dragging_panel, window, cx))
                     })

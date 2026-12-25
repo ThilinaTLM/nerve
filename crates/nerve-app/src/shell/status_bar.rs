@@ -38,7 +38,7 @@ use nerve_ui::window_frame::FrameGeometry;
 use self::usage::{MeterTone, provider_label};
 use super::dock::DockSide;
 use super::workspace::Workspace;
-use crate::actions::{FocusComposer, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut, ZoomReset};
+use crate::actions::{FocusComposer, ToggleBottomDock, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut, ZoomReset};
 use crate::activity::Indicator;
 use crate::composer::state::Target;
 use crate::git::GitRepo;
@@ -614,7 +614,7 @@ impl StatusBar {
                     .disabled(disabled)
                     .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
             };
-            let docks = [
+            let mut docks = vec![
                 (
                     DockSide::Left,
                     "Left panel",
@@ -628,6 +628,14 @@ impl StatusBar {
                     shortcut(true),
                 ),
             ];
+            if self.has_bottom_dock(cx) {
+                docks.push((
+                    DockSide::Bottom,
+                    "Bottom panel",
+                    ToggleBottomDock.boxed_clone(),
+                    bottom_shortcut(),
+                ));
+            }
             // As an `OptionsMenu`'s rows.
             let rows = docks.into_iter().map(|(side, label, action, keys)| {
                 let open = self.dock_open(side, cx);
@@ -886,6 +894,12 @@ impl StatusBar {
             .is_some_and(|w| w.read(cx).dock_open(side))
     }
 
+    fn has_bottom_dock(&self, cx: &App) -> bool {
+        self.workspace
+            .upgrade()
+            .is_some_and(|w| w.read(cx).has_bottom_panels())
+    }
+
     fn dock_toggle(&self, side: DockSide, cx: &App) -> AnyElement {
         let open = self.dock_open(side, cx);
         let (icon, word, action, id): (_, _, Box<dyn Action>, _) = match (side, open) {
@@ -912,6 +926,18 @@ impl StatusBar {
                 "right",
                 ToggleRightDock.boxed_clone(),
                 "toggle-right",
+            ),
+            (DockSide::Bottom, true) => (
+                IconName::PanelBottomClose,
+                "bottom",
+                ToggleBottomDock.boxed_clone(),
+                "toggle-bottom",
+            ),
+            (DockSide::Bottom, false) => (
+                IconName::PanelBottom,
+                "bottom",
+                ToggleBottomDock.boxed_clone(),
+                "toggle-bottom",
             ),
         };
         let verb = if open { "Hide" } else { "Show" };
@@ -956,6 +982,9 @@ impl Render for StatusBar {
             .children(self.usage_popover(phone, cx))
             .when(!phone, |el| el.child(self.layout_popover(window, cx)))
             .child(self.daemon_popover(phone, cx))
+            .when(self.has_bottom_dock(cx), |el| {
+                el.child(self.dock_toggle(DockSide::Bottom, cx))
+            })
             .child(self.dock_toggle(DockSide::Right, cx));
         h_flex()
             .id("status-bar")
@@ -1057,6 +1086,14 @@ fn shortcut(right: bool) -> &'static str {
         (true, true) => "⌥⌘B",
         (false, false) => "Ctrl+B",
         (false, true) => "Ctrl+Alt+B",
+    }
+}
+
+fn bottom_shortcut() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "⌘J"
+    } else {
+        "Ctrl+J"
     }
 }
 
