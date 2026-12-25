@@ -304,11 +304,13 @@ impl Workspace {
                         .radio(server.current),
                     );
                 }
-                entries.push(MenuEntry::Separator);
-                entries.push(
-                    MenuEntry::item("Add server", |_, cx| crate::servers::add(cx))
-                        .icon(IconName::Plus),
-                );
+                if crate::servers::can_add() {
+                    entries.push(MenuEntry::Separator);
+                    entries.push(
+                        MenuEntry::item("Add server", |_, cx| crate::servers::add(cx))
+                            .icon(IconName::Plus),
+                    );
+                }
                 entries
             }
         })

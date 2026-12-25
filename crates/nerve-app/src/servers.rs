@@ -34,6 +34,15 @@ pub fn known() -> Vec<Server> {
         .collect()
 }
 
+/// Whether another server can be added: not to the page a daemon serves,
+/// which may only talk to that daemon.
+pub fn can_add() -> bool {
+    #[cfg(target_family = "wasm")]
+    return !crate::web::served_by_daemon();
+    #[cfg(not(target_family = "wasm"))]
+    true
+}
+
 /// Loads the client again, connected to `origin`.
 #[allow(unused_variables)]
 pub fn switch(origin: &str, cx: &mut gpui::App) {

@@ -64,20 +64,22 @@ impl Render for PhoneSettings {
                     .into_any_element(),
                 );
             }
-            rows.push(
-                nav_card(
-                    "phone-add-server",
-                    Icon::new(IconName::Plus)
-                        .color(TextColor::Muted)
-                        .into_any_element(),
-                    "Add server".into(),
-                    None,
-                    cx,
-                )
-                .child(chevron())
-                .on_click(|_, _, cx| crate::servers::add(cx))
-                .into_any_element(),
-            );
+            if crate::servers::can_add() {
+                rows.push(
+                    nav_card(
+                        "phone-add-server",
+                        Icon::new(IconName::Plus)
+                            .color(TextColor::Muted)
+                            .into_any_element(),
+                        "Add server".into(),
+                        None,
+                        cx,
+                    )
+                    .child(chevron())
+                    .on_click(|_, _, cx| crate::servers::add(cx))
+                    .into_any_element(),
+                );
+            }
         }
         rows.push(section("Theme", None));
         rows.push(

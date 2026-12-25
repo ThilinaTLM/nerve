@@ -319,6 +319,8 @@ Decided while writing the code:
 - The bottom dock is under the centre column, between the side docks. Its height is in rem like their widths (default 18, 8 to 44), not the web's percentage. Its status bar toggle and Layout row show only once it holds a panel; Ctrl/Cmd+J on an empty one does nothing.
 - Remote daemon (`--connect`): the keychain entry is service "Nerve remote daemon", one per origin. The client's own state for it is in the OS local data directory (`nerve-gpui/servers/<hash>`), logs stay in the home. A daemon of another Nerve version is refused at the start, as a local one is. `--token` and `NERVE_DAEMON_TOKEN` are gone (P3).
 - The system proxy (environment, macOS and Windows settings) is used for remote daemons only, and only `http://` proxies. TLS trusts the system's certificates.
+- Served by a daemon, the page has no list to add to and no address field; a `#pair=` link pairs at once. "Change server" stays (it pairs again); "Add server" is hidden. The old cookie session is ended only after a new pairing.
+- A `?open=` link waits for the daemon to list the conversation, then opens it; the same path (`open_conversation` of `nerve-web`) serves the service worker.
 
 ## To verify
 
@@ -335,3 +337,4 @@ Written without a wasm build, test run or browser:
 - 11.17: each row against a real daemon: a plan implemented with another model (and with a profile that requires one), an indeterminate tool call, the compaction confirm, `@file:` and `@pr:`, the tool page's id, indent toggle and "Open in editor".
 - 11.18: move a panel to the bottom (menu and drag), restart, Ctrl/Cmd+J, resize by its top edge; the drawer in a narrow window and on a phone.
 - 11.10: pair with `--pair-code`, restart without it, reconnect, rotation is stored, revoke from the server (the next start asks for a code). Repeat over HTTPS with the local CA installed and through a proxy. `cargo test -p nerve-client -p nerve-desktop`.
+- 11.2 (wasm, never compiled): from a Rust server, open a `#pair=` link on a fresh browser and on a phone that held the Svelte app's cookie (its device disappears from Devices); `?open=` opens the conversation and leaves the address; 'Add server' is hidden.

@@ -5,6 +5,12 @@
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-pub fn start(origin: String, webgpu: bool) {
-    nerve_app::web::run(origin, webgpu);
+pub fn start(origin: String, webgpu: bool, from_daemon: bool, link: Option<String>) {
+    nerve_app::web::run(origin, webgpu, from_daemon, link);
+}
+
+/// Opens a conversation in the running client.
+#[wasm_bindgen]
+pub fn open_conversation(conversation_id: String) {
+    nerve_app::web::open_linked(conversation_id);
 }

@@ -96,6 +96,12 @@ new MutationObserver((_, observer) => {
   }
 }).observe(document.body, { childList: true });
 
+// Written into `index.html` by a daemon that serves the page: its own origin
+// is then the only server.
+const FROM_DAEMON = !!document.querySelector(
+  'meta[name="nerve-server"][content="daemon"]',
+);
+
 // The server this page last used, and the credential it holds for each server
 // (`nerve-client/src/web.rs` reads and replaces those).
 const SERVER = "nerve.server";
@@ -209,6 +215,22 @@ async function signIn(server, code) {
     delivery: "bearer",
   });
   localStorage.setItem(CREDENTIAL + server, credential);
+  if (FROM_DAEMON) await dropCookieSession();
+}
+
+/** The old web app signed in with a cookie. Ending that session removes its
+ * device and push subscription, or this phone would get each push twice. */
+async function dropCookieSession() {
+  try {
+    // The cookie only: no `authorization` header of this client.
+    await fetch("/api/access/logout", {
+      method: "POST",
+      credentials: "same-origin",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    // It expires by itself.
+  }
 }
 
 /** The servers this browser is paired with, the last used one first. */
@@ -217,6 +239,7 @@ function pairedServers(last) {
     .filter((key) => key.startsWith(CREDENTIAL))
     .map((key) => key.slice(CREDENTIAL.length))
     .filter((server) => URL.canParse(server))
+    .filter((server) => !FROM_DAEMON || server === location.origin)
     .sort((a, b) => (b === last) - (a === last) || a.localeCompare(b));
 }
 
@@ -360,7 +383,10 @@ function createChooser({ last, opened, onChosen }) {
     form.scrollIntoView({ block: "nearest" });
   }
 
-  const resetForm = () => describeForm(rows.size > 0 ? "Add a server" : "");
+  const resetForm = () =>
+    describeForm(
+      rows.size > 0 ? (FROM_DAEMON ? "Pair again" : "Add a server") : "",
+    );
 
   address.addEventListener("input", () => {
     problem(address, "");
@@ -381,15 +407,19 @@ function createChooser({ last, opened, onChosen }) {
     submit.disabled = true;
     submit.textContent = "Connecting…";
     try {
-      if (!address.value.trim())
+      if (!FROM_DAEMON && !address.value.trim())
         throw failure("ADDRESS", "Enter the server's address.");
-      const server = serverOrigin(address.value);
+      const server = FROM_DAEMON
+        ? location.origin
+        : serverOrigin(address.value);
       await signIn(server, code.value.trim());
       if (mine === attempt) choose(server);
     } catch (error) {
       if (mine !== attempt) return;
       const wrongCode = ["CODE", "PAIRING_CODE_INVALID", "RATE_LIMITED"];
-      const field = wrongCode.includes(error.code) ? code : address;
+      // A page its daemon serves has no address field.
+      const field =
+        FROM_DAEMON || wrongCode.includes(error.code) ? code : address;
       problem(field, error.message);
       field.focus();
       field.select();
@@ -497,6 +527,7 @@ function createChooser({ last, opened, onChosen }) {
     clearTimeout(waiting);
   }
 
+  address.closest(".field").hidden = FROM_DAEMON;
   for (const server of pairedServers(last)) addRow(server);
   const first = rows.size === 0;
   page.classList.toggle("first-run", first);
@@ -522,6 +553,12 @@ function createChooser({ last, opened, onChosen }) {
 
   return {
     start,
+    /** Pairs with the code of a link to the daemon that serves the page. */
+    pair(pairingCode) {
+      code.value = pairingCode;
+      reveal();
+      form.requestSubmit();
+    },
     /** Shows the page with the form filled in. */
     ask({ server, code: pairingCode }) {
       address.value =
@@ -577,7 +614,11 @@ function watchForUpdates() {
 /** The server to use: the last one, unless the address asks for another. */
 function chooseServer() {
   const stored = localStorage.getItem(SERVER);
-  const last = stored && URL.canParse(stored) ? stored : null;
+  const last = FROM_DAEMON
+    ? location.origin
+    : stored && URL.canParse(stored)
+      ? stored
+      : null;
   const link = new URLSearchParams(location.hash.slice(1));
   // Set by `change_server` in `nerve-app/src/web.rs`; kept for a reload.
   const opened = history.state === "connect";
@@ -588,8 +629,16 @@ function chooseServer() {
   );
   return new Promise((resolve) => {
     const chooser = createChooser({ last, opened, onChosen: resolve });
+    // The link's code pairs with the server that sent the page itself.
+    if (FROM_DAEMON && link.get("pair") && !opened)
+      chooser.pair(link.get("pair"));
+    else if (FROM_DAEMON) {
+      const paired = localStorage.getItem(CREDENTIAL + last) !== null;
+      if (opened || link.has("connect") || !paired) chooser.ask({});
+      else chooser.start(last);
+    }
     // Only fills in the form: a link must not connect to its author's server.
-    if (opened || link.has("server") || link.has("connect") || !last)
+    else if (opened || link.has("server") || link.has("connect") || !last)
       chooser.ask({ server: link.get("server"), code: link.get("pair") });
     else chooser.start(last);
   });
@@ -664,10 +713,20 @@ async function loadClient() {
   }
 }
 
+/** The conversation of a `?open=` link, which leaves the address. */
+function takeOpenLink() {
+  const url = new URL(location.href);
+  const conversationId = url.searchParams.get("open");
+  if (!conversationId) return undefined;
+  url.searchParams.delete("open");
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  return conversationId;
+}
+
 try {
   const server = await chooseServer();
   const { start } = await loadClient();
-  start(server, webgpu);
+  start(server, webgpu, FROM_DAEMON, takeOpenLink());
   watchForUpdates();
 } catch (error) {
   console.error(error);

@@ -1,9 +1,10 @@
 //! Running the app in a browser page (`nerve-web`), which has signed in to a
 //! Nerve server before it starts the app. GPUI adds the canvas to the page.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use futures::channel::mpsc::UnboundedSender;
 use gpui::{App, WindowOptions};
 use gpui_platform_web::{WebBackendPreference, WebPlatform};
 use nerve_client::DaemonTarget;
@@ -20,8 +21,15 @@ use crate::start;
 /// Starts the app and returns; the browser's event loop runs it. The page
 /// decides between WebGPU (falling back to WebGL2 when it can't start) and
 /// WebGL2 only, and signs in to the server at `origin`: see
-/// `nerve-web/boot.js`.
-pub fn run(origin: String, webgpu: bool) {
+/// `nerve-web/boot.js`. `from_daemon` says the daemon itself served the page,
+/// and `link` is the conversation its address asked for.
+pub fn run(origin: String, webgpu: bool, from_daemon: bool, link: Option<String>) {
+    FROM_DAEMON.set(from_daemon);
+    let (sender, links) = futures::channel::mpsc::unbounded();
+    if let Some(id) = link {
+        let _ = sender.unbounded_send(id);
+    }
+    LINKS.set(Some(sender));
     // Before `web_init`, whose own console logger then stays out.
     let _ = log::set_logger(&crate::client_log::Forward(Console));
     gpui_platform::web_init();
@@ -51,6 +59,7 @@ pub fn run(origin: String, webgpu: bool) {
                 DaemonTarget::Server(origin.into()),
                 None,
                 requests,
+                links,
                 window,
                 cx,
             );
@@ -85,6 +94,23 @@ impl log::Log for Console {
 thread_local! {
     /// Set once the page is on its way out, see [`reload`].
     static LEAVING: Cell<bool> = const { Cell::new(false) };
+    static FROM_DAEMON: Cell<bool> = const { Cell::new(false) };
+    /// Where [`open_linked`] puts what it is asked for.
+    static LINKS: RefCell<Option<UnboundedSender<String>>> = const { RefCell::new(None) };
+}
+
+/// Whether the daemon served this page: it then has one server, itself.
+pub fn served_by_daemon() -> bool {
+    FROM_DAEMON.get()
+}
+
+/// Opens a conversation that a tapped notification names, while the app runs.
+pub fn open_linked(conversation_id: String) {
+    LINKS.with_borrow(|links| {
+        if let Some(links) = links {
+            let _ = links.unbounded_send(conversation_id);
+        }
+    });
 }
 
 const SERVER_KEY: &str = "nerve.server";

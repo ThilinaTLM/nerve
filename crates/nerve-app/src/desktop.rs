@@ -136,7 +136,9 @@ pub fn run(options: Options, daemon: Option<crate::OwnedDaemon>) {
         })
         .detach();
         let window = window_options(&options, cx);
-        start::open(target, daemon, options.requests, window, cx);
+        // Only a browser is opened by a link to a conversation.
+        let links = mpsc::unbounded().1;
+        start::open(target, daemon, options.requests, links, window, cx);
         cx.activate(true);
     });
 }

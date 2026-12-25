@@ -1,12 +1,14 @@
 //! What every entry point does after GPUI starts: theme, key bindings and the
 //! workspace window.
 
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui::prelude::*;
-use gpui::{App, WindowOptions};
+use gpui::{App, Entity, WindowOptions};
 use nerve_client::DaemonTarget;
 use nerve_ui::{Theme, ThemeId};
 
@@ -46,6 +48,7 @@ pub fn open(
     target: DaemonTarget,
     daemon: Option<OwnedDaemon>,
     requests: mpsc::UnboundedReceiver<Vec<PathBuf>>,
+    links: mpsc::UnboundedReceiver<String>,
     window: WindowOptions,
     cx: &mut App,
 ) {
@@ -63,6 +66,7 @@ pub fn open(
             }
         })
         .detach();
+        follow_links(hub.clone(), links, cx);
         cx.new(|cx| Workspace::new(hub, window, cx))
     });
     let mut requests = requests;
@@ -76,6 +80,37 @@ pub fn open(
                 cx.activate(true);
                 window.activate_window();
                 workspace.open_requested(paths, window, cx);
+            });
+        }
+    })
+    .detach();
+}
+
+/// Opens the conversations that links name, each once the daemon has listed
+/// it; only the latest one waits.
+fn follow_links(hub: Entity<Hub>, mut links: mpsc::UnboundedReceiver<String>, cx: &mut App) {
+    let wanted = Rc::new(RefCell::new(None::<String>));
+    let open = {
+        let wanted = wanted.clone();
+        move |hub: &Entity<Hub>, cx: &mut App| {
+            let listed = wanted
+                .borrow()
+                .as_ref()
+                .is_some_and(|id| hub.read(cx).summary(id, cx).is_some());
+            if listed && let Some(id) = wanted.take() {
+                hub.update(cx, |hub, cx| hub.open_agent(id, cx));
+            }
+        }
+    };
+    let index = hub.read(cx).index.clone();
+    let (listed_hub, listed) = (hub.clone(), open.clone());
+    cx.observe(&index, move |_, cx| listed(&listed_hub, cx))
+        .detach();
+    cx.spawn(async move |cx| {
+        while let Some(id) = links.next().await {
+            cx.update(|cx| {
+                wanted.replace(Some(id));
+                open(&hub, cx);
             });
         }
     })
