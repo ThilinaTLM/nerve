@@ -313,7 +313,8 @@ async fn invalid_entries_name_their_fields_and_urls_are_normalized() {
     assert_eq!(fields, ["extra", "server"]);
     let good = json!({"settings": {"server": "https://kroki.internal"}});
     env.save(&user, "kroki", good).await;
-    let server = &env.stored(&user).await["extensions"]["kroki"]["settings"]["server"];
+    let stored = env.stored(&user).await;
+    let server = &stored["extensions"]["kroki"]["settings"]["server"];
     assert_eq!(server, "https://kroki.internal/");
 }
 
@@ -351,7 +352,8 @@ async fn a_project_can_re_enable_what_the_user_turned_off_and_reset_follows_agai
     assert!(resolved.extensions["search"].enabled);
     assert_eq!(layer(&resolved), "project");
     let expected = env.expected(&project()).await;
-    let cleared = env.settings.reset(&project(), expected, "search", None);
+    let target = project();
+    let cleared = env.settings.reset(&target, expected, "search", None);
     assert!(matches!(cleared.await.unwrap(), SaveOutcome::Saved(_)));
     let resolved = env.resolve(&lead(), UpTo::Project).await;
     assert!(!resolved.extensions["search"].enabled);
