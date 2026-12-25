@@ -409,7 +409,17 @@ Taken while implementing; they stand unless changed here.
 
 ## Status
 
-- Done: N0, S1, S2, S4, S5, S6, S7, `desktop/{trash,launch}` of W7 and W9, and the read backend of W1 (`git::read`: backend, batcher, observation).
-- Open: the rest of W1 (project read cache, git service, stash, branches, worktrees and other mutations) and W2–W10. Nothing blocks them.
+- Written: N0, S1–S7 and W1–W10. All 54 `filesystem.*`, `git.*` and `github.*` operations, `project.openEditor`/`openTerminal`, the file, preview and icon routes and the status of editors and terminals are registered. The server composes them in `nerve-server/src/files_git/`.
+- `nerve-workspace` passed `cargo check`; `nerve-server` passed it in a scratch copy with one other area's broken line stubbed.
 - The TypeScript native addon can no longer be built from this branch. `packages/native` scripts, `scripts/impact`, their tests and `.github/workflows/ci.yml` still name `crates/nerve-native`.
-- Built and tested on Linux only; not compared with the reference.
+
+## To verify
+
+- No test run, Clippy, server start or comparison run yet since W6 (18 `pr_sync` and 71 git tests passed then); the `files` tests have never run.
+- The reference's git, project icon and preview tests are not systematically ported.
+- Comparison scenarios `09/git-changes` and `09/files-changes` have never run; monitor, worktrees, operations, pull requests and preview documents have none.
+- Untested by hand: editor and terminal launch, the upload route (multipart), media ranges, icon discovery and resizing, preview origin behind the tunnel.
+- Git reads keep the reference's stripping of a leading dot (`.github` loses its dot).
+- Built for Linux only; the macOS and Windows launch and trash paths are uncompiled.
+- Activity `fail` has no error category, and `GitNotice.scope` is lost in the `activity::Notice` conversion (area 10).
+- `failureCode` is left out of wire responses, as the contracts do not have it.
