@@ -103,6 +103,50 @@ pub fn no_checks_summary() -> GithubChecksSummary {
     summarize_checks(Vec::new())
 }
 
+/// The `statusCheckRollup` contexts of a GraphQL answer: check runs and commit
+/// statuses.
+pub fn summarize_rollup(nodes: &[serde_json::Value]) -> GithubChecksSummary {
+    let text = |value: &serde_json::Value, key: &str| {
+        value
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .filter(|text| !text.is_empty())
+            .map(str::to_string)
+    };
+    let upper = |value: &serde_json::Value, key: &str| {
+        text(value, key).map(|text| nerve_compat::text::to_upper_case(&text))
+    };
+    let runs = nodes
+        .iter()
+        .filter(|check| check.is_object())
+        .filter_map(|check| {
+            let name = text(check, "name").or_else(|| text(check, "context"))?;
+            let status = upper(check, "status");
+            let conclusion = upper(check, "conclusion");
+            let finished = status.as_deref().is_none_or(|status| status == "COMPLETED");
+            let outcome = if finished { conclusion } else { status.clone() };
+            Some(CheckRunRaw {
+                name,
+                state: upper(check, "state")
+                    .or(outcome)
+                    .or(status)
+                    .unwrap_or_else(|| "PENDING".to_string()),
+                link: text(check, "detailsUrl")
+                    .or_else(|| text(check, "targetUrl"))
+                    .or_else(|| text(check, "link")),
+                workflow: check
+                    .pointer("/checkSuite/app/name")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string),
+                started_at: text(check, "startedAt"),
+                completed_at: text(check, "completedAt"),
+                ..CheckRunRaw::default()
+            })
+        })
+        .collect();
+    summarize_checks(runs)
+}
+
 pub fn summarize_checks(runs: Vec<CheckRunRaw>) -> GithubChecksSummary {
     let (mut passed, mut failed, mut pending) = (0, 0, 0);
     let runs: Vec<GithubCheckRun> = runs

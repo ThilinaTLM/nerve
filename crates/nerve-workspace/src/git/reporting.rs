@@ -2,13 +2,17 @@
 //! to Activity with fixed text; successful ones invalidate shared reads and tell
 //! the workspace store.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nerve_contracts::{ActivityScope, GitMutationResponse};
-use nerve_git::lanes::GitCtx;
+use nerve_contracts::{
+    ActivityScope, GitMutationResponse, GithubPrCheckoutResponse, GithubPrMergeResult,
+};
+use nerve_git::lanes::{GitCtx, GitLanes};
 
 use super::activity::GitActivities;
+use super::operations::{Operation, OperationKind, OperationRepositories};
 use super::{Error, GitService};
 use crate::ServiceError;
 use crate::activity::{ActivityStart, NoActions};
@@ -244,6 +248,87 @@ impl MutationReporting {
             .ok()?;
         activity.fail(&error.safe());
         Some(activity.id().to_owned())
+    }
+}
+
+impl Mutated for GithubPrCheckoutResponse {
+    fn current_branch(&self) -> Option<&str> {
+        self.repo.current_branch.as_deref()
+    }
+}
+
+impl Mutated for GithubPrMergeResult {
+    fn current_branch(&self) -> Option<&str> {
+        None
+    }
+}
+
+/// The git service as tracked operations see it: every mutation reported.
+#[derive(Clone)]
+pub struct ReportedRepositories {
+    git: GitService,
+    reporting: MutationReporting,
+}
+
+impl ReportedRepositories {
+    pub fn new(git: GitService, reporting: MutationReporting) -> Self {
+        Self { git, reporting }
+    }
+}
+
+#[async_trait]
+impl OperationRepositories for ReportedRepositories {
+    fn lanes(&self) -> &GitLanes {
+        self.git.lanes()
+    }
+
+    fn project_name(&self, project_id: &str) -> Result<String, Error> {
+        Ok(self.git.project(project_id)?.name)
+    }
+
+    async fn resolve_repo_dir(&self, project_id: &str, repo: &str) -> Result<PathBuf, Error> {
+        self.git.resolve_repo_dir(project_id, repo).await
+    }
+
+    async fn primary_worktree_repos(&self, project_id: &str, repos: Vec<String>) -> Vec<String> {
+        self.git.primary_worktree_repos(project_id, repos).await
+    }
+
+    async fn run(&self, ctx: &GitCtx, operation: &Operation) -> Result<(), Error> {
+        let (git, id, repo) = (&self.git, &*operation.project_id, &*operation.repo);
+        macro_rules! report {
+            ($mutation:ident, $number:expr, $call:expr) => {{
+                let result = $call.await;
+                self.reporting
+                    .finish(ctx, Mutation::$mutation, id, repo, $number, result)
+                    .await
+                    .map(drop)
+                    .map_err(|failure| failure.error)
+            }};
+        }
+        match &operation.kind {
+            OperationKind::Fetch => report!(Fetch, None, git.fetch(ctx, id, repo)),
+            OperationKind::Pull => report!(Pull, None, git.pull(ctx, id, repo)),
+            OperationKind::Push => report!(Push, None, git.push(ctx, id, repo)),
+            OperationKind::Sync => report!(SyncBranch, None, git.sync_branch(ctx, id, repo)),
+            OperationKind::SwitchBaseAndPull { base_branch } => report!(
+                SwitchBaseAndPull,
+                None,
+                git.switch_base_and_pull(ctx, id, repo, base_branch.as_deref())
+            ),
+            OperationKind::Checkout { number } => report!(
+                CheckoutPr,
+                Some(*number),
+                git.checkout_pr(ctx, id, repo, *number)
+            ),
+            OperationKind::Clone { remote_url } => {
+                report!(Clone, None, git.clone_repository(ctx, id, repo, remote_url))
+            }
+        }
+    }
+
+    async fn close_remote_caches(&self) {
+        self.git.close().await;
     }
 }
 

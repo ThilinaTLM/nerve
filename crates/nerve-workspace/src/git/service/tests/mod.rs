@@ -4,6 +4,8 @@ use nerve_contracts::{GitChangeArea, GitFileDiffGetResult};
 
 use super::*;
 
+mod github;
+
 struct One(Project);
 
 impl Projects for One {
