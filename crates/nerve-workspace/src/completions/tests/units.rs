@@ -1,6 +1,7 @@
 use nerve_contracts::{CompletionItem, CompletionKind};
 
 use super::*;
+use crate::completions::source_state::{public_state, remote_failure};
 use crate::completions::context::CompletionContextReader;
 use crate::completions::document::blank_item;
 use crate::completions::is_unsafe_query;
@@ -120,3 +121,75 @@ fn context_is_bounded_project_relative_and_cached() {
     assert_eq!(history.reads.load(Ordering::SeqCst), 1);
     assert!(reader.read(&scope(Some("foreign"))).is_err());
 }
+
+#[tokio::test]
+async fn usage_is_cut_by_bytes_and_keeps_the_newest_selection() {
+    let home = tempfile::tempdir().unwrap();
+    let clock = Arc::new(AtomicU64::new(1000));
+    let time = clock.clone();
+    let now: Arc<dyn Fn() -> u64 + Send + Sync> = Arc::new(move || time.load(Ordering::SeqCst));
+    let store = UsageStore::new(home.path().to_owned(), now);
+    for index in 0..200 {
+        clock.fetch_add(1, Ordering::SeqCst);
+        let id = format!("{index:03}{}", "é\"".repeat(1000));
+        store.record("p", &id).await;
+    }
+    let path = home.path().join("cache/completion-usage.json");
+    let written = std::fs::read_to_string(path).unwrap();
+    assert!(written.len() <= 256 * 1024);
+    let scores = store.scores("p").await;
+    assert!(scores.len() < 200);
+    assert!(scores.keys().any(|id| id.starts_with("199")));
+    assert!(!scores.keys().any(|id| id.starts_with("000")));
+}
+
+#[tokio::test]
+async fn an_unusable_home_never_fails_a_selection() {
+    let home = tempfile::tempdir().unwrap();
+    let file = home.path().join("not-a-folder");
+    std::fs::write(&file, "x").unwrap();
+    let now: Arc<dyn Fn() -> u64 + Send + Sync> = Arc::new(|| 1);
+    let store = UsageStore::new(file, now);
+    store.record("p", "id").await;
+    assert_eq!(store.scores("p").await["id"], 1.0);
+}
+
+#[test]
+fn every_source_names_its_group_and_explains_only_what_failed() {
+    use nerve_contracts::CompletionSourceStateStatus as Status;
+    for source in [
+        "files",
+        "pull_requests",
+        "issues",
+        "skills",
+        "tools",
+        "profiles",
+        "subagents",
+        "launches",
+        "launch_definitions",
+    ] {
+        let state = public_state(source, Status::Loading, true, None, None, None);
+        assert_eq!(state.groups.unwrap().len(), 1, "{source}");
+        assert!(state.reason.is_none());
+    }
+    let state = public_state("files", Status::Unavailable, false, None, None, None);
+    assert_eq!(state.reason.as_deref(), Some("Files couldn’t be loaded. Try again."));
+    assert!(state.action.is_none());
+    let state = public_state("issues", Status::Stale, false, None, None, None);
+    assert!(state.reason.is_none());
+
+    let (reason, action) = remote_failure(Some("GH_AUTH_REQUIRED"), false);
+    assert_eq!(reason, "GitHub CLI isn’t signed in.");
+    assert!(action.is_some());
+    let (reason, action) = remote_failure(Some("GH_RATE_LIMITED"), true);
+    assert_eq!(
+        reason,
+        "GitHub’s rate limit was reached. Try again later — showing cached results."
+    );
+    assert!(action.is_none());
+    assert_eq!(
+        remote_failure(Some("secret detail"), false).0,
+        "GitHub data couldn’t be loaded."
+    );
+}
+

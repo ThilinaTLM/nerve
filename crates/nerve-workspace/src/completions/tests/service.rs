@@ -259,3 +259,27 @@ async fn disposed_projects_and_a_closed_service() {
     f.service.close().await;
     assert!(f.service.search(params("a", None)).await.is_err());
 }
+
+#[tokio::test]
+async fn a_failed_load_names_no_detail_and_the_next_query_recovers() {
+    let files = Arc::new(source("files", &["main.rs"]));
+    *files.fail.lock().unwrap() = true;
+    let f = fixture(vec![files.clone()]);
+    let failed = f.service.search(params("main", None)).await.unwrap();
+    assert!(failed.items.is_empty());
+    let state = &failed.sources[0];
+    assert_eq!(state.status, Status::Unavailable);
+    assert!(!state.reason.as_deref().unwrap_or_default().contains("secret"));
+
+    *files.fail.lock().unwrap() = false;
+    f.clock.fetch_add(31_000, Ordering::SeqCst);
+    for _ in 0..1000 {
+        let found = f.service.search(params("main", None)).await.unwrap();
+        if !found.items.is_empty() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    }
+    panic!("the source did not recover");
+}
+

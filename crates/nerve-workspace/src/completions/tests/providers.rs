@@ -249,3 +249,18 @@ async fn remote_failures_keep_healthy_repositories_and_name_the_cause() {
         Some("GitHub is unreachable — showing cached results.")
     );
 }
+
+#[tokio::test]
+async fn only_running_children_of_the_conversation_are_offered() {
+    let (_world, f) = world();
+    let agents = f.service.search(params("agent:", Some("c"))).await.unwrap();
+    let states: Vec<_> = agents
+        .items
+        .iter()
+        .filter_map(|item| item.status.as_deref())
+        .collect();
+    assert_eq!(states, ["running"]);
+    let unscoped = f.service.search(params("agent:", None)).await.unwrap();
+    assert!(unscoped.items.iter().all(|item| item.status.is_none()));
+}
+
