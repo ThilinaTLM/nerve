@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 use crate::sidecar::{HostFuture, SidecarHost};
 use crate::test_support::{fake_service, real_sidecar};
 
@@ -34,5 +35,43 @@ async fn the_recording_reaches_the_service_through_the_sidecar() {
         .unwrap();
     assert_eq!(response.status, 418);
     assert_eq!(response.body, r#"{"ok":true}"#);
+    sidecar.shutdown().await;
+}
+
+/// The transport's abort cases of `chatgpt-transcription-engine.test.ts`. Its request
+/// fields are built in `nerve-workspace`, which also reads the credentials.
+#[tokio::test]
+async fn a_cancelled_recording_is_not_sent_or_is_aborted_without_a_retry() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/transcribe", listener.local_addr().unwrap());
+    let (_bundle, config) = real_sidecar();
+    let sidecar = Sidecar::start(config, Arc::new(Host));
+    let request = || Transcription {
+        url: url.clone(),
+        access_token: "token".into(),
+        account_id: "account".into(),
+        fields: Vec::new(),
+        file_name: "a.wav".into(),
+        mime_type: "audio/wav".into(),
+        audio: b"x".to_vec(),
+    };
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    assert!(transcribe(&sidecar, request(), cancelled).await.is_err());
+    let none = tokio::time::timeout(Duration::from_millis(200), listener.accept());
+    assert!(none.await.is_err());
+
+    // The service takes the request and never answers.
+    let cancel = CancellationToken::new();
+    let send = transcribe(&sidecar, request(), cancel.clone());
+    let abort = async {
+        let (socket, _) = listener.accept().await.unwrap();
+        cancel.cancel();
+        socket
+    };
+    let (answer, _socket) = tokio::join!(send, abort);
+    assert!(answer.is_err());
+    let again = tokio::time::timeout(Duration::from_millis(200), listener.accept());
+    assert!(again.await.is_err());
     sidecar.shutdown().await;
 }
