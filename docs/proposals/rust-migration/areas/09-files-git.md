@@ -410,7 +410,7 @@ Taken while implementing; they stand unless changed here.
 ## Status
 
 - Written: N0, S1–S7 and W1–W10. All 54 `filesystem.*`, `git.*` and `github.*` operations, `project.openEditor`/`openTerminal`, the file, preview and icon routes and the status of editors and terminals are registered. The server composes them in `nerve-server/src/files_git/`.
-- `nerve-workspace` passed `cargo check`; `nerve-server` passed it in a scratch copy with one other area's broken line stubbed.
+- `nerve-workspace` and `nerve-server` passed `cargo check`. The calls into `files_git` from `services.rs`, `wiring.rs`, `lib.rs`, `effects.rs`, `ws/hub.rs` and `Cargo.toml` were still uncommitted, mixed with other areas' wiring.
 - The TypeScript native addon can no longer be built from this branch. `packages/native` scripts, `scripts/impact`, their tests and `.github/workflows/ci.yml` still name `crates/nerve-native`.
 
 ## To verify
