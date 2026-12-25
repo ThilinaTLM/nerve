@@ -170,6 +170,10 @@ impl PermissionSource {
         Self { inner }
     }
 
+    pub(super) fn built_in_rule_sets(&self) -> Vec<PermissionRuleSet> {
+        self.inner.deps.engine.built_in_rule_sets()
+    }
+
     pub(crate) fn files(&self) -> &Files {
         &self.inner.deps.files
     }
@@ -259,7 +263,7 @@ impl PermissionSource {
     }
 
     /// Rule-set files on disk; an unreadable folder is an error.
-    async fn rule_set_paths(&self) -> std::io::Result<Vec<PathBuf>> {
+    pub(super) async fn rule_set_paths(&self) -> std::io::Result<Vec<PathBuf>> {
         let mut entries = match tokio::fs::read_dir(rule_set_dir(&self.inner.home)).await {
             Ok(entries) => entries,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),

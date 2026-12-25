@@ -73,6 +73,54 @@ async fn write(path: &Path, bytes: Vec<u8>) -> Result<()> {
     Ok(())
 }
 
+/// One read-modify-write of the user's or a conversation's overlay. The user's stays trusted
+/// when Nerve writes it.
+pub(super) async fn change_overlay(
+    trust: &TrustStore,
+    scope: &str,
+    path: &Path,
+    mutate: impl FnOnce(&mut Value) -> Result<()> + Send,
+) -> Result<()> {
+    // Serializes read-modify-write cycles. The file's own lock belongs to the write.
+    let turn = path.with_extension("rules");
+    let change = async {
+        if scope == "user" {
+            return trust
+                .trusted_write(
+                    TrustedResourceKind::Permissions,
+                    None,
+                    path,
+                    // The rules come from the bytes the trust check saw, so rules that
+                    // appear meanwhile are never approved with this edit.
+                    async |source| -> Result<Option<Vec<u8>>> {
+                        let source = source.ok_or(()).map_err(invalid)?;
+                        let mut document =
+                            nerve_compat::json::parse(&String::from_utf8_lossy(&source))
+                                .map_err(invalid)?;
+                        schema::decode::<PermissionOverlayDocument>(&document).map_err(invalid)?;
+                        mutate(&mut document)?;
+                        let output = encode(&document)?;
+                        write(path, output.clone()).await?;
+                        Ok(Some(output))
+                    },
+                )
+                .await;
+        }
+        let mut document = match tokio::fs::read(path).await {
+            Ok(bytes) => {
+                nerve_compat::json::parse(&String::from_utf8_lossy(&bytes)).map_err(invalid)?
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                json!({"schemaVersion": 2, "overlays": []})
+            }
+            Err(error) => return Err(error.into()),
+        };
+        mutate(&mut document)?;
+        write(path, encode(&document)?).await
+    };
+    with_path_lock(&turn, change).await
+}
+
 impl PermissionSource {
     /// Saves the rule and publishes the file before returning.
     pub async fn add_rule(&self, input: NewRule) -> Result<()> {
@@ -88,69 +136,27 @@ impl PermissionSource {
             _ => return Err(ConfigError::msg("Unknown permission scope")),
         };
         let rule_set_id = input.rule_set_id.clone();
-        // Serializes read-modify-write cycles. The file's own lock belongs to the write.
-        let turn = path.with_extension("rules");
-        match input.scope.as_str() {
-            "project" => {
-                let project = self.project_of(&input.conversation_id).await?;
-                files
-                    .migrations
-                    .transact(
-                        &project,
-                        types::permissions().as_ref(),
-                        move |mut document| {
-                            Box::pin(async move {
-                                add(&mut document, &rule_set_id, &rule)?;
-                                Ok(((), Mutation::Write(document)))
-                            })
-                                as BoxFuture<'static, Result<((), Mutation)>>
-                        },
-                        true,
-                    )
-                    .await?;
-            }
-            "user" => {
-                let user = async {
-                    files
-                        .trust
-                        .trusted_write(
-                            TrustedResourceKind::Permissions,
-                            None,
-                            &path,
-                            // The rules come from the bytes the trust check saw, so rules
-                            // that appear meanwhile are never approved with this edit.
-                            async |source| -> Result<Option<Vec<u8>>> {
-                                let source = source.ok_or(()).map_err(invalid)?;
-                                let mut document =
-                                    nerve_compat::json::parse(&String::from_utf8_lossy(&source))
-                                        .map_err(invalid)?;
-                                schema::decode::<PermissionOverlayDocument>(&document)
-                                    .map_err(invalid)?;
-                                add(&mut document, &rule_set_id, &rule)?;
-                                let output = encode(&document)?;
-                                write(&path, output.clone()).await?;
-                                Ok(Some(output))
-                            },
-                        )
-                        .await
-                };
-                with_path_lock(&turn, user).await?;
-            }
-            _ => {
-                let own = async {
-                    let mut document = match tokio::fs::read(&path).await {
-                        Ok(bytes) => nerve_compat::json::parse(&String::from_utf8_lossy(&bytes))
-                            .map_err(invalid)?,
-                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                            json!({"schemaVersion": 2, "overlays": []})
-                        }
-                        Err(error) => return Err(error.into()),
-                    };
-                    add(&mut document, &rule_set_id, &rule)?;
-                    write(&path, encode(&document)?).await
-                };
-                with_path_lock(&turn, own).await?;
-            }
+        if input.scope == "project" {
+            let project = self.project_of(&input.conversation_id).await?;
+            files
+                .migrations
+                .transact(
+                    &project,
+                    types::permissions().as_ref(),
+                    move |mut document| {
+                        Box::pin(async move {
+                            add(&mut document, &rule_set_id, &rule)?;
+                            Ok(((), Mutation::Write(document)))
+                        }) as BoxFuture<'static, Result<((), Mutation)>>
+                    },
+                    true,
+                )
+                .await?;
+        } else {
+            change_overlay(&files.trust, &input.scope, &path, move |document| {
+                add(document, &rule_set_id, &rule)
+            })
+            .await?;
         }
         self.reload(Some(&[path])).await;
         Ok(())

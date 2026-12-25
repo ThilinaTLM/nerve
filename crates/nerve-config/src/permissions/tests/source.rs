@@ -3,7 +3,7 @@ use nerve_contracts::ToolRisk;
 
 use super::*;
 use crate::agent::testing::{Fixture, fixture};
-use crate::permissions::NewRule;
+use crate::permissions::{NewRule, RuleTarget};
 use crate::ports::{
     BuiltinToolsInput, ComposedPolicy, ConversationRef, PortResult, ToolFacts, ToolSpec,
 };
@@ -172,6 +172,22 @@ async fn an_untrusted_user_overlay_blocks_and_an_invalid_one_keeps_the_loaded_ve
     std::fs::write(&path, r#"{"schemaVersion":2,"overlays":[]}"#).unwrap();
     let blocked = source.prepare(request()).await.unwrap();
     assert!(matches!(blocked.check(), Decision::Blocked(_)));
+
+    let target = RuleTarget {
+        scope: "user".into(),
+        project_id: None,
+        rule_set_id: "autonomous".into(),
+    };
+    let rule = json!({"id": "ask", "enabled": true, "priority": 0,
+        "enforcement": "overridable", "when": {}, "decision": "allow"});
+    let saved = source.save_rule(&target, None, &rule).await.unwrap();
+    assert_eq!(
+        saved["userOverlays"]["overlays"][0]["rules"][0]["id"],
+        "ask"
+    );
+    assert!(source.save_rule(&target, None, &rule).await.is_err());
+    let deleted = source.delete_rule(&target, "ask".into()).await.unwrap();
+    assert_eq!(deleted["userOverlays"]["overlays"], json!([]));
 
     std::fs::write(&path, "{broken").unwrap();
     let reports = source.check(None).await;
