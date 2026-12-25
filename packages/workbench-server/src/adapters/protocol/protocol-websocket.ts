@@ -79,18 +79,31 @@ export function installProtocolWebSocketUpgrade(
 ): Set<LocalProtocolSession> {
   const sessions = new Set<LocalProtocolSession>();
   server.on("upgrade", (request, socket, head) => {
-    const url = new URL(
-      request.url ?? "/",
-      `http://${state.host}:${state.port}`,
-    );
-    if (
-      url.pathname !== "/ws/workbench" &&
-      url.pathname !== "/ws/conversations"
-    ) {
+    // Node drops its own listener on upgrade: a reset while authenticating
+    // would otherwise end the process.
+    socket.on("error", () => socket.destroy());
+    const refuseHost = () => {
+      socket.write("HTTP/1.1 421 Misdirected Request\r\n\r\n");
       socket.destroy();
+    };
+    // Nothing catches a throw from this listener, and both the request target
+    // and the Host header can be unparsable.
+    let url: URL;
+    let gateRequest: ReturnType<typeof gateRequestFromUpgrade>;
+    try {
+      url = new URL(request.url ?? "/", `http://${state.host}:${state.port}`);
+      if (
+        url.pathname !== "/ws/workbench" &&
+        url.pathname !== "/ws/conversations"
+      ) {
+        socket.destroy();
+        return;
+      }
+      gateRequest = gateRequestFromUpgrade(request);
+    } catch {
+      refuseHost();
       return;
     }
-    const gateRequest = gateRequestFromUpgrade(request);
     if (
       !isRequestHostAllowed(
         isAllowedHost,
@@ -98,8 +111,7 @@ export function installProtocolWebSocketUpgrade(
         access.tunnelHost,
       )
     ) {
-      socket.write("HTTP/1.1 421 Misdirected Request\r\n\r\n");
-      socket.destroy();
+      refuseHost();
       return;
     }
     void access.gate
