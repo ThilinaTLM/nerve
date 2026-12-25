@@ -3,7 +3,7 @@
 use crate::change::Change;
 use crate::context::{ProjectionOptions, clearing_policy, estimate_path_usage};
 use crate::engine::Engine;
-use crate::error::{Error, Result};
+use crate::error::{Error, ErrorKind, Result};
 use crate::event::Event;
 use crate::ports::{ContextPatch, ConversationRef, PreviewInput, ProfileApply};
 use crate::store::{self, events::HistoryPage};
@@ -273,15 +273,29 @@ impl Engine {
 
     /// A page of the selected path for a client, newest first.
     pub async fn history_page(&self, id: &str, page: HistoryPage) -> Result<Vec<Event>> {
-        let id = id.to_owned();
-        self.read_db(move |db| store::events::history_page(db, &id, &page))
-            .await
+        let key = id.to_owned();
+        let read = self
+            .read_db(move |db| store::events::history_page(db, &key, &page))
+            .await;
+        self.reported_read(id, read)
     }
 
     pub async fn events_since(&self, id: &str, sequence: u64) -> Result<Vec<Event>> {
-        let id = id.to_owned();
-        self.read_db(move |db| store::events::since_page(db, &id, sequence))
-            .await
+        let key = id.to_owned();
+        let read = self
+            .read_db(move |db| store::events::since_page(db, &key, sequence))
+            .await;
+        self.reported_read(id, read)
+    }
+
+    /// Rows that no longer decode raise the conversation's activity.
+    fn reported_read<T>(&self, id: &str, read: Result<T>) -> Result<T> {
+        if let Err(error) = &read
+            && error.kind == ErrorKind::Internal
+        {
+            self.report_failure(id, "events.read", error);
+        }
+        read
     }
 
     pub async fn tree(&self, id: &str) -> Result<Vec<EventTreeNode>> {

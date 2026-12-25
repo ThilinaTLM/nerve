@@ -20,6 +20,8 @@ mod random;
 mod run;
 #[path = "status.rs"]
 mod status;
+#[path = "storage.rs"]
+mod storage;
 #[path = "tasks.rs"]
 mod tasks;
 #[path = "tool_calls.rs"]

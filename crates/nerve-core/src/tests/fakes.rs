@@ -140,6 +140,8 @@ pub struct Knobs {
     /// Whether the catalog's projection left the result as it was.
     pub fast_path: bool,
     pub resolve_error: Option<String>,
+    /// Saving prompt context fails with this.
+    pub context_error: Option<String>,
     /// The conversation whose model requests never get an answer.
     pub mute: Option<String>,
     /// The sub-agents configuration initialized, with what was applied.
@@ -192,6 +194,7 @@ impl Default for Knobs {
             projection_error: None,
             fast_path: true,
             resolve_error: None,
+            context_error: None,
             mute: None,
             initialized: Vec::new(),
             reattached: Vec::new(),
@@ -398,7 +401,10 @@ impl Configuration for Fakes {
         Ok(())
     }
     async fn configure_context(&self, _id: &str, _patch: &ContextPatch) -> PortResult<()> {
-        Ok(())
+        match self.knobs().context_error.clone() {
+            Some(error) => Err(PortError::new(error)),
+            None => Ok(()),
+        }
     }
     async fn profile_preview(&self, _id: &str, _profile: &str) -> PortResult<Value> {
         Ok(self.knobs().preview.clone())
