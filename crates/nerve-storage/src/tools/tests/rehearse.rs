@@ -114,3 +114,71 @@ fn a_failed_sign_in_removal_deletes_the_copy() {
     assert!(failed.is_err());
     assert!(!root.path().join("data/storage-7").exists());
 }
+
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn the_baseline_holds_sha256sum_lines_and_only_complete_files_appear() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempdir().unwrap();
+    let root = fs::canonicalize(root.path()).unwrap();
+    let (home, projects) = (root.join("home"), root.join("projects"));
+    let output = root.join("baseline.sha");
+    fs::create_dir_all(home.join("data")).unwrap();
+    fs::create_dir(&projects).unwrap();
+    let paths = [
+        home.join("data/nerve.sqlite"),
+        home.join("manifest.json"),
+        projects.join("config.json"),
+    ];
+    // Larger than one read, and empty.
+    let contents = [b"0123456789abcdef".repeat(8192), Vec::new(), b"{}".to_vec()];
+    for (path, bytes) in paths.iter().zip(&contents) {
+        fs::write(path, bytes).unwrap();
+    }
+    fs::write(&output, "old baseline").unwrap();
+    fs::set_permissions(&output, fs::Permissions::from_mode(0o644)).unwrap();
+    write_baseline(&home, &projects, &output).unwrap();
+    let expected: String = paths
+        .iter()
+        .zip(&contents)
+        .map(|(path, bytes)| format!("{}  {}\n", sha256(bytes), path.display()))
+        .collect();
+    assert_eq!(fs::read_to_string(&output).unwrap(), expected);
+    assert_eq!(
+        fs::metadata(&output).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+
+    std::os::unix::fs::symlink(&paths[0], projects.join("unsafe")).unwrap();
+    let error = write_baseline(&home, &projects, &output).unwrap_err();
+    assert!(error.to_string().contains("linked or special"), "{error}");
+    assert_eq!(fs::read_to_string(&output).unwrap(), expected);
+    let mut names: Vec<_> = fs::read_dir(&root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["baseline.sha", "home", "projects"]);
+}
+
+#[test]
+fn redirection_keeps_the_other_fields_and_both_spellings() {
+    let mut document = serde_json::json!(
+        {"id": "project", "dir": "/real/repo", "directory": "/real/repo", "other": 1}
+    );
+    redirect(&mut document, Path::new("/isolated")).unwrap();
+    assert_eq!(
+        document,
+        serde_json::json!(
+            {"id": "project", "dir": "/isolated/repo", "directory": "/isolated/repo", "other": 1}
+        )
+    );
+    assert!(redirect(&mut serde_json::json!({}), Path::new("/isolated")).is_err());
+}
