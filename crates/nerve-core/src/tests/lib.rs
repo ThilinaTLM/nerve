@@ -24,6 +24,8 @@ mod lifecycle;
 mod manage;
 #[path = "planning.rs"]
 mod planning;
+#[path = "preparation.rs"]
+mod preparation;
 #[path = "random.rs"]
 mod random;
 #[path = "run.rs"]

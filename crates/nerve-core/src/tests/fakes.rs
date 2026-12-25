@@ -36,6 +36,10 @@ fn config(conversation_id: &str, working_directory: &str) -> ConversationConfig 
     .unwrap()
 }
 
+fn thinking(level: Option<&str>) -> ThinkingLevel {
+    serde_json::from_value(json!(level.unwrap_or("off"))).unwrap()
+}
+
 /// A response with the given content blocks.
 pub fn response(content: Value) -> Value {
     let calls = content
@@ -140,6 +144,18 @@ pub struct Knobs {
     /// Whether the catalog's projection left the result as it was.
     pub fast_path: bool,
     pub resolve_error: Option<String>,
+    /// What requests are captured with instead of the defaults.
+    pub system_prompt: Option<&'static str>,
+    pub reasoning: Option<&'static str>,
+    /// This many model resolutions change the configuration while they run.
+    pub stale_resolves: u32,
+    /// The next request emits "old", ignores cancellation and keeps its sink in
+    /// [`Fakes::hung`].
+    pub hang_next: bool,
+    pub prompt_previews: Vec<PreviewInput>,
+    pub compaction_captures: usize,
+    pub retry_captures: usize,
+    pub resolutions: usize,
     /// Held dispatches ignore cancellation.
     pub stubborn: bool,
     /// Admission and result projection wait for [`Fakes::finish_executions`].
@@ -226,6 +242,14 @@ impl Default for Knobs {
             projection_error: None,
             fast_path: true,
             resolve_error: None,
+            system_prompt: None,
+            reasoning: None,
+            stale_resolves: 0,
+            hang_next: false,
+            prompt_previews: Vec::new(),
+            compaction_captures: 0,
+            retry_captures: 0,
+            resolutions: 0,
             stubborn: false,
             hold_admission: false,
             hold_projection: false,
@@ -283,6 +307,7 @@ pub struct Fakes {
     running: Mutex<Option<Box<dyn Fn() + Send>>>,
     /// Sees every change as it is published; it must not call back into the engine.
     observer: Mutex<Option<Box<dyn Fn(&Change) + Send>>>,
+    pub hung: Mutex<Option<(StreamSink, CancellationToken)>>,
     pub responses: Mutex<VecDeque<Value>>,
     pub requests: Mutex<Vec<ModelRequest>>,
     pub changes: Mutex<Vec<Change>>,
@@ -399,12 +424,19 @@ impl Configuration for Fakes {
             knobs.captures += 1;
             (knobs.generation, format!("capture{}", knobs.captures))
         };
+        let (prompt, reasoning_level) = {
+            let knobs = self.knobs();
+            (
+                knobs.system_prompt.unwrap_or("system"),
+                thinking(knobs.reasoning),
+            )
+        };
         Ok(RequestCapture {
             id,
             model: model(),
-            reasoning_level: ThinkingLevel::Off,
+            reasoning_level,
             agent_profile: "coding".into(),
-            system_prompt: "system".into(),
+            system_prompt: prompt.into(),
             tools,
             is_current: self.current(generation),
         })
@@ -412,8 +444,9 @@ impl Configuration for Fakes {
     fn release(&self, capture_id: &str) {
         self.knobs().released.push(capture_id.into());
     }
-    async fn capture_preview(&self, _input: PreviewInput) -> PortResult<Value> {
-        Ok(Value::Null)
+    async fn capture_preview(&self, input: PreviewInput) -> PortResult<Value> {
+        self.knobs().prompt_previews.push(input);
+        Ok(json!({ "status": "available" }))
     }
     async fn capture_compaction(&self, _id: &str) -> PortResult<CompactionCapture> {
         let (settings, clearing, generation) = {
@@ -435,9 +468,14 @@ impl Configuration for Fakes {
                 warming = serde_json::from_value(json!(mode)).unwrap();
             }
         }
+        let reasoning_level = {
+            let mut knobs = self.knobs();
+            knobs.compaction_captures += 1;
+            thinking(knobs.reasoning)
+        };
         Ok(CompactionCapture {
             model: chosen,
-            reasoning_level: ThinkingLevel::Off,
+            reasoning_level,
             settings,
             cache_warming: warming,
             tool_output_clearing: serde_json::from_value(json!(clearing)).unwrap(),
@@ -445,7 +483,9 @@ impl Configuration for Fakes {
         })
     }
     async fn capture_retry(&self, _id: &str) -> PortResult<RetryPreferences> {
-        Ok(self.knobs().retry)
+        let mut knobs = self.knobs();
+        knobs.retry_captures += 1;
+        Ok(knobs.retry)
     }
     async fn resolve_config(&self, context: ContextRow) -> PortResult<ConversationConfig> {
         Ok(config(&context.conversation_id, &context.working_directory))
@@ -628,6 +668,14 @@ impl Permissions for Fakes {
 #[async_trait]
 impl Models for Fakes {
     async fn resolve(&self, _selection: &ModelSelection) -> PortResult<ResolvedModel> {
+        {
+            let mut knobs = self.knobs();
+            knobs.resolutions += 1;
+            if knobs.stale_resolves > 0 {
+                knobs.stale_resolves -= 1;
+                knobs.generation += 1;
+            }
+        }
         Ok(ResolvedModel {
             model: json!({
                 "contextWindow": self.knobs().context_window,
@@ -640,12 +688,21 @@ impl Models for Fakes {
         &self,
         request: ModelRequest,
         mut sink: StreamSink,
-        _cancel: CancellationToken,
+        cancel: CancellationToken,
     ) -> PortResult<Completion> {
         let muted = self.knobs().mute.is_some() && request.session_id == self.knobs().mute;
         self.requests.lock().unwrap().push(request);
         if muted {
             std::future::pending::<()>().await;
+        }
+        if std::mem::take(&mut self.knobs().hang_next) {
+            sink(StreamEvent::TextDelta {
+                content_index: 0,
+                delta: "old".into(),
+            });
+            *self.hung.lock().unwrap() = Some((sink, cancel));
+            std::future::pending::<()>().await;
+            unreachable!();
         }
         let early = self.knobs().stream_first.pop_front();
         if let Some(delta) = early {
