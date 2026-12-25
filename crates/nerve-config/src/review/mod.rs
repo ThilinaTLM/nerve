@@ -27,7 +27,7 @@ use crate::permissions::files::{FileContent, Identity, Parsed, parse, rule_set_d
 use crate::ports::PolicyEngine;
 use crate::project::types;
 use crate::schema;
-use crate::skills::discovery::{load_groups, review_skill, skill_roots};
+use crate::skills::discovery::{load_groups, review_skill, skill_roots_in};
 use crate::trust::{bytes_digest, state_of, to_trusted_digest};
 
 /// What is reviewed.
@@ -434,7 +434,11 @@ impl ReviewService {
     async fn skill(&self, target: &ReviewTarget) -> Result<Resolved> {
         let files = self.agents.files();
         let directory = self.directory(target)?;
-        let roots = skill_roots(directory.as_deref(), &files.paths.home);
+        let roots = skill_roots_in(
+            directory.as_deref(),
+            &files.paths.home,
+            &files.paths.user_home,
+        );
         let project = target.project_id.clone();
         let (trust, name) = (files.trust.clone(), target.id.clone());
         let found = tokio::task::spawn_blocking(move || {

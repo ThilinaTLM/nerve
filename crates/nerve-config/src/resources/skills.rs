@@ -11,12 +11,13 @@ use serde_json::{Value, json};
 use super::findings::{Approval, warning};
 use super::{ResourceContext, ResourceProvider};
 use crate::error::{ConfigError, Result};
-use crate::skills::discovery::{deduplicate, load_groups, review_skill, skill_roots};
+use crate::skills::discovery::{deduplicate, load_groups, review_skill, skill_roots_in};
 use crate::skills::{Level, Skill};
 use crate::trust::TrustStore;
 
 pub struct SkillResources {
     pub home: std::path::PathBuf,
+    pub user_home: std::path::PathBuf,
     /// Skills that ship with Nerve or a browser CLI.
     pub builtin: Arc<dyn Fn() -> Vec<Skill> + Send + Sync>,
     pub trust: TrustStore,
@@ -34,11 +35,12 @@ fn shadowed(by: &str) -> Value {
 /// Blocking file work.
 fn scan(
     home: &std::path::Path,
+    user_home: &std::path::Path,
     trust: &TrustStore,
     builtin: &[Skill],
     context: &ResourceContext,
 ) -> Result<Vec<Value>> {
-    let roots = skill_roots(context.project_directory.as_deref(), home);
+    let roots = skill_roots_in(context.project_directory.as_deref(), home, user_home);
     let (project, user) = load_groups(&roots);
     let scope = context.scope();
     // Precedence: project files, then user files, then built-ins; the first name wins.
@@ -157,9 +159,10 @@ impl ResourceProvider for SkillResources {
     }
 
     async fn list(&self, context: &ResourceContext) -> Result<Vec<Value>> {
-        let (home, trust) = (self.home.clone(), self.trust.clone());
+        let (home, user_home) = (self.home.clone(), self.user_home.clone());
+        let trust = self.trust.clone();
         let (builtin, context) = ((self.builtin)(), context.clone());
-        tokio::task::spawn_blocking(move || scan(&home, &trust, &builtin, &context))
+        tokio::task::spawn_blocking(move || scan(&home, &user_home, &trust, &builtin, &context))
             .await
             .map_err(|error| ConfigError::msg(error.to_string()))?
     }

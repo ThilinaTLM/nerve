@@ -24,6 +24,8 @@ fn is_conversation_id(value: &str) -> bool {
 #[derive(Debug, Clone)]
 pub struct ConfigPaths {
     pub home: PathBuf,
+    /// The operating system user's home, where `.agents/skills` is.
+    pub user_home: PathBuf,
 }
 
 /// `<project>/.nerve/config`.
@@ -33,7 +35,10 @@ pub fn project_config_dir(project_directory: &Path) -> PathBuf {
 
 impl ConfigPaths {
     pub fn new(home: impl Into<PathBuf>) -> Self {
-        Self { home: home.into() }
+        Self {
+            home: home.into(),
+            user_home: nerve_storage::paths::user_home(),
+        }
     }
 
     pub fn user_config_dir(&self) -> PathBuf {

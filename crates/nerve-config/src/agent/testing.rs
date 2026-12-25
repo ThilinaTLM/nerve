@@ -129,7 +129,10 @@ pub(crate) async fn fixture() -> Fixture {
         project: project.clone(),
     });
     let files = Files {
-        paths: ConfigPaths::new(&home),
+        paths: ConfigPaths {
+            user_home: root.join("user"),
+            ..ConfigPaths::new(&home)
+        },
         projects: fake.clone(),
         migrations: ProjectMigration::new(&home, Some(trust.clone())),
         trust: trust.clone(),

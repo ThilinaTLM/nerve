@@ -19,7 +19,7 @@ use crate::prompt::{
 use crate::skills::Skill;
 use crate::skills::builtin::resolve_skill_placeholders;
 use crate::skills::cli::CliSkillCatalog;
-use crate::skills::discovery::{Catalogs, SkillSelection, effective_skills, skill_roots};
+use crate::skills::discovery::{Catalogs, SkillSelection, effective_skills, skill_roots_in};
 
 /// The skills that come with Nerve and the browser CLIs.
 #[derive(Clone)]
@@ -209,7 +209,8 @@ impl TurnBuilder {
             enabled_agent_browser: names(settings, "agentBrowser", true),
             enabled_browser_valet: names(settings, "browserValet", true),
         };
-        let roots = skill_roots(Some(&input.project_dir), &self.home);
+        let user_home = &self.agents.files().paths.user_home;
+        let roots = skill_roots_in(Some(&input.project_dir), &self.home, user_home);
         let trust = self.agents.files().trust.clone();
         let project = input.project_id.clone();
         let sources = self.skills.clone();
