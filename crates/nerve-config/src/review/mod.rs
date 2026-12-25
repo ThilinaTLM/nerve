@@ -229,6 +229,9 @@ impl ReviewService {
 
     fn directory(&self, target: &ReviewTarget) -> Result<Option<PathBuf>> {
         match &target.project_id {
+            Some(id) if id.is_empty() => Err(ConfigError::msg(
+                "A project item needs the project it belongs to.",
+            )),
             Some(id) => Ok(Some(self.agents.files().project(id)?.directory)),
             None => Ok(None),
         }
