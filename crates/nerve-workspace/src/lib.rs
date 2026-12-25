@@ -12,6 +12,7 @@ pub mod launches;
 pub mod packs;
 pub mod ports;
 pub mod process_host;
+pub mod usage;
 pub mod voice;
 
 pub use error::ServiceError;
