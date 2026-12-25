@@ -4,6 +4,7 @@
 //! large contexts never pass through the JSON parser. The frame's last member `att` says
 //! where each one belongs; the JSON holds `null` there.
 
+use nerve_compat::json::WholeNumber as _;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
@@ -156,7 +157,7 @@ pub fn decode(json: &[u8], attachments: &[u8]) -> Result<(Value, Vec<Binary>), F
     let mut binaries = Vec::new();
     for entry in att.as_ref().and_then(Value::as_array).into_iter().flatten() {
         let length = entry["len"]
-            .as_u64()
+            .whole_u64()
             .ok_or_else(|| malformed("attachment length"))?;
         let end = usize::try_from(length)
             .ok()
@@ -172,7 +173,7 @@ pub fn decode(json: &[u8], attachments: &[u8]) -> Result<(Value, Vec<Binary>), F
             .map(|step| match step {
                 Value::String(key) => Ok(Step::Key(key.clone())),
                 _ => step
-                    .as_u64()
+                    .whole_u64()
                     .map(|index| Step::Index(index as usize))
                     .ok_or_else(|| malformed("attachment path")),
             })

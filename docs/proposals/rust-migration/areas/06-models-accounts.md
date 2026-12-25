@@ -657,10 +657,6 @@ No question is open. Decisions taken for this area:
 
 Packages 1 to 14 are written and `nerve-server` wires them: adapters, operations, auth routes, `AccountEffects`, model calls of extensions, ChatGPT dictation, `storage copy-secrets` and `oauth-status`. Images use `nerve-media` directly. Image preparation, usage parsers and cache, account health, levels, platform uses, the scripted and dev bench providers and `home_copy` were compared with the reference by reading; no difference in behaviour was found beyond the dev bench gate and the usage shutdown, both fixed.
 
-Not done:
-
-- `AccountHost::extension_of_kind` (`nerve-server/src/adapters/extensions/accounts.rs`) finds the extension that lists the kind; the reference takes the extension whose id prefixes the kind, the longest first, so that a kind an extension no longer declares is still named.
-
 To verify (stage 2):
 
 - Clippy, and run the tests of `nerve-pi` and `js/pi-sidecar`: the cases added from the reference are type-checked only (last run before them: 86 passed, 1 ignored).
@@ -683,7 +679,6 @@ Every case of the reference's test files of this area has a counterpart in `nerv
 | `credential-vault`: serialized operations, a failing one does not block | The account lock is a `tokio` mutex guard; only the waiting is tested |
 | `github-device-flow`: the example is valid manifest data | Manifest schema of area 08 |
 | `platforms`: platform consent (two cases) | `nerve-extensions` (`catalog/consent.rs`), area 08 |
-| `platforms`: extension of a kind by id prefix | The server adapter; see "Not done" |
 | `integration-health`: `extensionAccountTester` (two cases) | The server's `AccountTests` adapter |
 | `chatgpt-transcription-engine`: request fields; cancel while credentials are read | `nerve-workspace` voice builds the request and reads the credentials |
 | `auth.test.ts` (HTTP): stored token and mutual exclusion | `credentials/tests/store.rs` |

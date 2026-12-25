@@ -3,7 +3,8 @@
 {
   include: ["../12/_setup.json5"],
   provider: [
-    { when: { lastUser: "look at the picture" }, respond: { toolCalls: [{ id: "call_image", name: "read", args: { path: "wide.png" } }] } },
+    // Paced beyond the preview interval, so both sides send every argument preview.
+    { when: { lastUser: "look at the picture" }, respond: { delayMs: 200, toolCalls: [{ id: "call_image", name: "read", args: { path: "wide.png" } }] } },
     { when: { toolResultFor: "call_image" }, respond: { thinking: ["A line."], text: ["It is wide."], usage: { input: 900, output: 12, cached: 30 } } },
     { when: {}, respond: { text: ["Noted."] } },
   ],

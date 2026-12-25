@@ -1,6 +1,7 @@
 //! Owns the sidecar process: handshake, requests in both directions, ping, restart and
 //! shutdown.
 
+use nerve_compat::json::WholeNumber as _;
 use super::frame::{self, Binary};
 use super::protocol::{ErrorCode, Hello, PROTOCOL_VERSION, StreamEvent, WireError};
 use serde_json::{Value, json};
@@ -244,7 +245,7 @@ impl Connection {
         let guard = self.pending.lock().unwrap();
         guard
             .as_ref()?
-            .get(&params["login"].as_u64()?)?
+            .get(&params["login"].whole_u64()?)?
             .login
             .clone()
     }
@@ -528,7 +529,7 @@ fn dispatch(
     done: &mpsc::UnboundedSender<u64>,
     handlers: &mut JoinSet<()>,
 ) {
-    let Some(id) = frame["id"].as_u64() else {
+    let Some(id) = frame["id"].whole_u64() else {
         return;
     };
     match frame["k"].as_str() {

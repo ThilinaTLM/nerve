@@ -123,6 +123,9 @@ struct Flow {
     name: String,
     is_account: bool,
     cancel: CancellationToken,
+    /// Fires only when the flow is cancelled or broken, not when it ends by itself,
+    /// which may happen while a pasted redirect still waits for its answer.
+    aborted: CancellationToken,
     pending: Option<Pending>,
     relay: Option<(String, RelayTarget)>,
     ended_at: Option<Instant>,
@@ -257,6 +260,7 @@ impl SignInService {
             is_account: account.is_some(),
             cancel: cancel.clone(),
             pending: None,
+            aborted: CancellationToken::new(),
             relay: None,
             ended_at: None,
         };
@@ -272,6 +276,7 @@ impl SignInService {
                 tokio::select! {
                     () = ended.cancelled() => {}
                     () = tokio::time::sleep(ACCOUNT_TIMEOUT) => {
+                        service.abort(&flow_id).await;
                         service.fail(&flow_id, "Sign-in timed out.").await;
                     }
                 }
@@ -339,6 +344,12 @@ impl SignInService {
         self.publish(state, flow_id).await;
     }
 
+    async fn abort(&self, flow_id: &str) {
+        if let Some(flow) = self.inner.state.lock().await.flows.get(flow_id) {
+            flow.aborted.cancel();
+        }
+    }
+
     async fn succeed(&self, flow_id: &str) -> Option<Value> {
         let mut state = self.inner.state.lock().await;
         let flow = state.flows.get(flow_id).filter(|flow| flow.active())?;
@@ -380,6 +391,7 @@ impl SignInService {
         let flow = state.flows.get(flow_id).ok_or_else(not_found)?;
         if flow.active() {
             flow.cancel.cancel();
+            flow.aborted.cancel();
             self.end(&mut state, flow_id, "cancelled", None).await;
             state.release(flow_id);
         }
@@ -415,7 +427,7 @@ impl SignInService {
                     if id != interaction_id {
                         return Err(mismatch());
                     }
-                    let cancel = flow.cancel.clone();
+                    let cancel = flow.aborted.clone();
                     drop(state);
                     deliver(&target, &value, cancel).await?;
                     return self.get(flow_id).await;
@@ -524,6 +536,9 @@ impl SignInInteraction {
         if let Err(cause) = show(&mut state, &self.flow_id, event) {
             self.failure.lock().unwrap().get_or_insert(cause);
             self.cancel.cancel();
+            if let Some(flow) = state.flows.get(&self.flow_id) {
+                flow.aborted.cancel();
+            }
             return;
         }
         if state.flows.get(&self.flow_id).is_some_and(Flow::active) {

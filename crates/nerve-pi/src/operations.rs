@@ -83,6 +83,9 @@ impl From<EnvelopeError> for OperationError {
     }
 }
 
+/// What the reference answers, as its validator prints it.
+const ONE_KEY: &str = "[\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"Provide exactly one of apiKey or encryptedApiKey.\"\n  }\n]";
+
 fn param<T: DeserializeOwned>(params: &Value, name: &str) -> Result<T, OperationError> {
     let value = params.get(name).cloned().unwrap_or(Value::Null);
     serde_json::from_value(value)
@@ -431,6 +434,11 @@ impl Operations {
     pub async fn set_provider_key(&self, body: &Value) -> Result<Value, OperationError> {
         let provider: String = param(body, "provider")?;
         let sealed: Option<SecretEnvelope> = param(body, "encryptedApiKey")?;
+        // The request schema's refinement: exactly one of the two.
+        let plain = body["apiKey"].as_str().is_some_and(|key| !key.is_empty());
+        if plain == sealed.is_some() {
+            return Err(internal(ONE_KEY));
+        }
         let key: Option<String> = match sealed {
             Some(sealed) => Some(self.key.decrypt(&sealed)?),
             None => param(body, "apiKey")?,

@@ -151,9 +151,9 @@ async fn an_explanation_streams_thinking_and_text_apart_and_returns_the_text() {
         .await
         .unwrap();
     assert_eq!(answer.text, "## Result\n\nA settings screen.");
-    let updates = updates.lock().unwrap();
-    assert_eq!(updates.0, "Inspecting image details.");
-    assert_eq!(updates.1, "## Result\n\nA settings screen.");
+    let (first, last) = updates.lock().unwrap().clone();
+    assert_eq!(first, "Inspecting image details.");
+    assert_eq!(last, "## Result\n\nA settings screen.");
     let sent = requests.lock().unwrap().remove(0);
     assert!(sent.contains("data:image/png;base64,"), "{sent}");
     sidecar.shutdown().await;

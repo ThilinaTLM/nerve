@@ -8,6 +8,7 @@
 //! know, and the order of `headers` and `compat` reaches the provider request. Entries must
 //! have the contract defaults applied (area 04 parses the file).
 
+use nerve_compat::json::WholeNumber as _;
 use crate::ports::{HeaderSecrets, SecretError};
 use serde_json::{Map, Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -293,8 +294,8 @@ impl ListedModel {
                     .collect(),
                 None => vec!["text".to_owned()],
             },
-            context_window: model["contextWindow"].as_u64().unwrap_or(0),
-            max_output_tokens: model["maxTokens"].as_u64().unwrap_or(0),
+            context_window: model["contextWindow"].whole_u64().unwrap_or(0),
+            max_output_tokens: model["maxTokens"].whole_u64().unwrap_or(0),
             faux,
         }
     }

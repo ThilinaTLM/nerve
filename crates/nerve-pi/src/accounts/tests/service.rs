@@ -801,7 +801,7 @@ async fn only_testable_kinds_are_checked_and_a_change_drops_the_result() {
     let health = IntegrationHealth::new(accounts.clone(), tests.clone(), Arc::new(|| START));
     let result = health.check("atlassian", &id).await.unwrap();
     assert_eq!(result["status"], "ok");
-    assert_eq!(*tests.0.lock().unwrap(), [id.clone()]);
+    assert_eq!(*tests.0.lock().unwrap(), std::slice::from_ref(&id));
     assert_eq!(health.list().await.unwrap(), vec![result]);
     let untestable = health.check("tavily", &other).await.unwrap_err();
     assert!(code(untestable).1.contains("cannot be tested"));

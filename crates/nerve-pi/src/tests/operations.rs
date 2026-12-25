@@ -412,7 +412,8 @@ async fn catalog_and_key_changes_report_their_causes() {
     log.take();
     let body = json!({ "provider": "local" });
     let empty = operations.set_provider_key(&body);
-    assert_eq!(empty.await.unwrap_err().message, "Missing API key.");
+    let refused = empty.await.unwrap_err().message;
+    assert!(refused.contains("Provide exactly one of apiKey or encryptedApiKey."));
     let keys = operations.provider_keys().await.unwrap();
     let keys = keys["keys"].as_array().unwrap();
     let local = keys.iter().find(|key| key["provider"] == "local").unwrap();

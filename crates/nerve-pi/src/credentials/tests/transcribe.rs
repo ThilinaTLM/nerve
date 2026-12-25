@@ -1,5 +1,6 @@
 use super::*;
 use std::time::Duration;
+use tokio::io::AsyncReadExt;
 use crate::sidecar::{HostFuture, SidecarHost};
 use crate::test_support::{fake_service, real_sidecar};
 
@@ -71,7 +72,12 @@ async fn a_cancelled_recording_is_not_sent_or_is_aborted_without_a_retry() {
     };
     let (answer, _socket) = tokio::join!(send, abort);
     assert!(answer.is_err());
-    let again = tokio::time::timeout(Duration::from_millis(200), listener.accept());
-    assert!(again.await.is_err());
+    // undici may open a fresh connection after an abort; it must not carry a request.
+    let again = tokio::time::timeout(Duration::from_millis(200), async {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut byte = [0];
+        socket.read(&mut byte).await.unwrap_or(0)
+    });
+    assert!(!matches!(again.await, Ok(read) if read > 0));
     sidecar.shutdown().await;
 }
