@@ -251,3 +251,7 @@ impl TitleSettingsSource for Titles {
         self.queued(&request).await.map_err(PortError::new)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/titles.rs"]
+mod tests;
