@@ -409,3 +409,335 @@ async fn a_job_may_drop_the_last_handle() {
     release.send(()).unwrap();
     result.await.unwrap();
 }
+
+/// A database as the first released core left it: one project and one trust row.
+fn released_v1(path: &std::path::Path) -> Connection {
+    let connection = Connection::open(path).unwrap();
+    connection.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+    connection
+        .execute_batch(
+            "CREATE TABLE schema_migrations (
+      version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL
+    ) STRICT",
+        )
+        .unwrap();
+    connection.execute_batch(MIGRATIONS[0].sql).unwrap();
+    record(&connection, 0, "original");
+    connection
+        .execute_batch(
+            "INSERT INTO project VALUES ('p','Project','/project','now','now');
+             INSERT INTO trusted_resource VALUES ('trust','subagent_profile','p','/profiles.json','Review','digest','trusted','now','now');",
+        )
+        .unwrap();
+    connection
+}
+
+fn record(connection: &Connection, index: usize, applied_at: &str) {
+    let step = &MIGRATIONS[index];
+    connection
+        .execute(
+            "INSERT INTO schema_migrations VALUES (?, ?, ?, ?)",
+            (step.version, step.name, checksum(step.sql), applied_at),
+        )
+        .unwrap();
+}
+
+fn lines(connection: &Connection, sql: &str) -> Vec<String> {
+    connection
+        .prepare(sql)
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+fn schema(connection: &Connection) -> Vec<String> {
+    lines(
+        connection,
+        "SELECT type || ' ' || name || ' ' || tbl_name || ' ' || coalesce(sql, '') FROM sqlite_schema ORDER BY type, name",
+    )
+}
+
+fn number(connection: &Connection, sql: &str) -> i64 {
+    connection.query_row(sql, [], |row| row.get(0)).unwrap()
+}
+
+#[test]
+fn an_empty_released_core_becomes_the_fresh_schema_and_keeps_trust() {
+    let (directory, path) = temporary();
+    let mut upgraded = released_v1(&path);
+    let v1 = "SELECT name || checksum || applied_at FROM schema_migrations WHERE version=1";
+    let original = lines(&upgraded, v1);
+    migrations::migrate(&mut upgraded).unwrap();
+    let mut fresh = Connection::open(directory.path().join("fresh.sqlite")).unwrap();
+    migrations::migrate(&mut fresh).unwrap();
+
+    assert_eq!(schema(&upgraded), schema(&fresh));
+    assert_eq!(lines(&upgraded, v1), original);
+    assert_eq!(
+        lines(
+            &upgraded,
+            "SELECT name FROM pragma_table_info('conversation_reference')"
+        ),
+        [
+            "conversation_id",
+            "provider",
+            "resource_key",
+            "kind",
+            "relationship",
+            "source_event_id",
+            "created_at"
+        ]
+    );
+    assert_eq!(
+        lines(
+            &upgraded,
+            "SELECT concat_ws('|', id, kind, project_id, resource_key, name, content_digest, status, coalesce(grants, 'null'), created_at, updated_at) FROM trusted_resource"
+        ),
+        ["trust|agent_profile|p|/profiles.json|Review|sha256:digest|trusted|null|now|now"]
+    );
+    assert_eq!(number(&upgraded, "PRAGMA foreign_keys"), 1);
+    migrations::migrate(&mut upgraded).unwrap();
+    upgraded
+        .execute_batch("DELETE FROM project WHERE id='p'")
+        .unwrap();
+    assert_eq!(
+        number(&upgraded, "SELECT count(*) FROM trusted_resource"),
+        0
+    );
+}
+
+#[test]
+fn a_populated_core_is_left_alone_even_with_custom_schema() {
+    let (_directory, path) = temporary();
+    let mut connection = released_v1(&path);
+    connection
+        .execute_batch(
+            "INSERT INTO conversation (id,project_id,title,status,status_event_sequence,paused,next_input_sequence,created_at,updated_at)
+               VALUES ('c','p','Conversation','idle',0,0,1,'now','now');
+             INSERT INTO conversation_config VALUES ('c','{\"provider\":\"test\",\"modelId\":\"model\"}','high','system','instructions','planning','planning','/project');
+             CREATE INDEX custom_config_mode ON conversation_config(mode);
+             CREATE TABLE audit (value TEXT) STRICT;
+             CREATE TRIGGER config_audit AFTER UPDATE OF mode ON conversation_config BEGIN INSERT INTO audit VALUES (NEW.mode); END;
+             CREATE VIEW profile_view AS SELECT mode FROM conversation_config;",
+        )
+        .unwrap();
+    let before = schema(&connection);
+    let error = migrations::migrate(&mut connection).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Home migration 0002 must verify agent exports")
+    );
+    assert_eq!(schema(&connection), before);
+    assert_eq!(
+        number(&connection, "SELECT count(*) FROM schema_migrations"),
+        1
+    );
+    assert_eq!(number(&connection, "PRAGMA foreign_keys"), 1);
+}
+
+#[test]
+fn a_failed_upgrade_rolls_back_and_restores_enforcement() {
+    let (_directory, path) = temporary();
+    let mut connection = released_v1(&path);
+    connection
+        .execute_batch("UPDATE schema_migrations SET checksum='tampered'")
+        .unwrap();
+    let error = migrations::migrate(&mut connection).unwrap_err();
+    assert!(
+        error.to_string().contains("checksum mismatch: 1"),
+        "{error}"
+    );
+    assert_eq!(number(&connection, "PRAGMA foreign_keys"), 1);
+
+    connection
+        .execute(
+            "UPDATE schema_migrations SET checksum=?",
+            [checksum(MIGRATIONS[0].sql)],
+        )
+        .unwrap();
+    connection
+        .execute_batch(
+            "PRAGMA foreign_keys=OFF; UPDATE trusted_resource SET project_id='missing'; PRAGMA foreign_keys=ON",
+        )
+        .unwrap();
+    let before = schema(&connection);
+    let error = migrations::migrate(&mut connection).unwrap_err();
+    assert!(
+        error.to_string().contains("foreign key check failed"),
+        "{error}"
+    );
+    assert_eq!(schema(&connection), before);
+    assert_eq!(
+        lines(&connection, "SELECT kind FROM trusted_resource"),
+        ["subagent_profile"]
+    );
+    assert_eq!(
+        number(&connection, "SELECT count(*) FROM schema_migrations"),
+        1
+    );
+    assert_eq!(number(&connection, "PRAGMA foreign_keys"), 1);
+}
+
+#[test]
+fn version_3_removes_command_preparation_and_keeps_queued_prompts() {
+    let (directory, path) = temporary();
+    let mut fresh = Connection::open(directory.path().join("fresh.sqlite")).unwrap();
+    migrations::migrate(&mut fresh).unwrap();
+    let columns = "SELECT name FROM pragma_table_info('input_queue')";
+    assert_eq!(
+        number(&fresh, "SELECT max(version) FROM schema_migrations"),
+        MIGRATIONS.len() as i64
+    );
+    let released = lines(&fresh, columns);
+    assert!(
+        !released
+            .iter()
+            .any(|c| c == "command_preparation" || c == "prepared_text")
+    );
+
+    // A version 2 database: the columns are there and version 3 is not recorded.
+    let mut upgraded = Connection::open(&path).unwrap();
+    migrations::migrate(&mut upgraded).unwrap();
+    upgraded
+        .execute_batch(
+            "ALTER TABLE input_queue ADD COLUMN command_preparation TEXT CHECK(command_preparation IS NULL OR json_valid(command_preparation));
+             ALTER TABLE input_queue ADD COLUMN prepared_text TEXT;
+             DELETE FROM schema_migrations WHERE version=3;
+             INSERT INTO project VALUES ('p','Project','/project','now','now');",
+        )
+        .unwrap();
+    let required = lines(
+        &upgraded,
+        "SELECT name FROM pragma_table_info('conversation') WHERE \"notnull\"=1 AND dflt_value IS NULL",
+    );
+    let value = |name: &str| match name {
+        "id" => "c",
+        "project_id" => "p",
+        "title" => "Conversation",
+        "status" => "idle",
+        "status_event_sequence" | "paused" => "0",
+        "next_input_sequence" => "2",
+        "created_at" | "updated_at" => "now",
+        "model" => r#"{"provider":"test","modelId":"model"}"#,
+        "reasoning_level" => "off",
+        "permission_rule_set_id" => "baseline",
+        "agent_profile" => "coding",
+        "working_directory" => "/project",
+        _ => "x",
+    };
+    upgraded
+        .execute(
+            &format!(
+                "INSERT INTO conversation ({}) VALUES ({})",
+                required.join(","),
+                vec!["?"; required.len()].join(",")
+            ),
+            rusqlite::params_from_iter(required.iter().map(|name| value(name))),
+        )
+        .unwrap();
+    upgraded
+        .execute_batch(
+            "INSERT INTO input_queue
+             (input_id,conversation_id,acceptance_sequence,source,content,delivery_target,command_preparation,prepared_text,wake_when_idle,accepted_at)
+             VALUES ('i','c',1,'user','\"hello\"','next_turn','{\"blocks\":[]}','prepared',1,'now')",
+        )
+        .unwrap();
+    migrations::migrate(&mut upgraded).unwrap();
+    assert_eq!(lines(&upgraded, columns), released);
+    assert_eq!(
+        lines(&upgraded, "SELECT content FROM input_queue"),
+        ["\"hello\""]
+    );
+    assert!(
+        !upgraded
+            .prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .exists([])
+            .unwrap()
+    );
+    upgraded
+        .execute_batch("UPDATE schema_migrations SET checksum='x' WHERE version=3")
+        .unwrap();
+    let error = migrations::migrate(&mut upgraded).unwrap_err();
+    assert!(
+        error.to_string().contains("checksum mismatch: 3"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_trust_rebuild_prefixes_digests_drops_skills_and_frees_the_kinds() {
+    let (_directory, path) = temporary();
+    let mut connection = released_v1(&path);
+    connection
+        .execute_batch("DELETE FROM trusted_resource; PRAGMA foreign_keys=OFF")
+        .unwrap();
+    // As released with 0.41.1: versions 1 to 3.
+    for index in 1..3 {
+        connection.execute_batch(MIGRATIONS[index].sql).unwrap();
+        record(&connection, index, "then");
+    }
+    connection.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+    let raw = "a".repeat(64);
+    let prefixed = format!("sha256:{raw}");
+    for (id, kind, project, resource, name, digest) in [
+        ("1", "prompt_suggestion", None, "/s.md", Some("s"), &raw),
+        (
+            "2",
+            "project_permissions",
+            Some("p"),
+            "/perm",
+            None,
+            &prefixed,
+        ),
+        ("3", "project_capabilities", Some("p"), "/agent", None, &raw),
+        ("4", "agent_profile", Some("p"), "/prof", Some("prof"), &raw),
+        ("5", "skill", Some("p"), "/skill", Some("skill"), &raw),
+    ] {
+        connection
+            .execute(
+                "INSERT INTO trusted_resource VALUES (?, ?, ?, ?, ?, ?, 'trusted', 'now', 'now')",
+                (id, kind, project, resource, name, digest),
+            )
+            .unwrap();
+    }
+    migrations::migrate(&mut connection).unwrap();
+    assert_eq!(
+        lines(
+            &connection,
+            "SELECT id || ' ' || content_digest || ' ' || coalesce(grants, 'null') FROM trusted_resource ORDER BY id"
+        ),
+        ["1", "2", "3", "4"].map(|id| format!("{id} {prefixed} null"))
+    );
+    assert!(
+        connection
+            .execute_batch("UPDATE trusted_resource SET grants='{'")
+            .is_err()
+    );
+    assert!(
+        connection
+            .execute_batch("UPDATE trusted_resource SET status='x'")
+            .is_err()
+    );
+    // A new kind needs no rebuild.
+    connection
+        .execute_batch("UPDATE trusted_resource SET kind='future' WHERE id='1'")
+        .unwrap();
+}
+
+#[test]
+fn the_failure_of_a_job_wins_over_a_failing_rollback() {
+    let (_directory, path) = temporary();
+    let db = Db::open(&path, fatal().0).unwrap();
+    let failed: Result<(), DbError> = db.blocking_call(|session| {
+        session.transaction(|session| {
+            session.conn().execute_batch("COMMIT")?;
+            Err(DbError::Schema("boom".into()))
+        })
+    });
+    assert_eq!(failed.unwrap_err().to_string(), "boom");
+    db.close();
+}
