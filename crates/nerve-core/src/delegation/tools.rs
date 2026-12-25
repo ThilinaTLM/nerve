@@ -419,7 +419,10 @@ impl Engine {
             detail.insert("state".into(), info.state.into());
             if let Some(percent) = info.context.percent {
                 // Rounded already; a whole number, as JavaScript prints it.
-                detail.insert("contextPercent".into(), (percent.clamp(0.0, 100.0) as u64).into());
+                detail.insert(
+                    "contextPercent".into(),
+                    (percent.clamp(0.0, 100.0) as u64).into(),
+                );
             }
             if let Some(at) = &info.last_activity_at {
                 detail.insert("lastActivityAt".into(), at.clone().into());

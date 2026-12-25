@@ -8,6 +8,8 @@ mod extras;
 mod fakes;
 #[path = "manage.rs"]
 mod manage;
+#[path = "planning.rs"]
+mod planning;
 #[path = "random.rs"]
 mod random;
 #[path = "run.rs"]
