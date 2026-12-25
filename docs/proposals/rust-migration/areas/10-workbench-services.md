@@ -459,3 +459,15 @@ No open questions for the user. Orphan processes after a crash stay as today and
 - The `ChatGpt` implementation (sidecar and accounts) is `nerve-server`'s. The `nerve-media` `speech` feature is always on.
 - The usage cache is `<dataDir>/cache/usage`, passed in by the caller. Maintenance state is memory only, as before. The default scratch note title is "Untitled note".
 - Prompt suggestion frontmatter is parsed and written with `saphyr`; the YAML is not byte-identical to the JavaScript `yaml` library's. `enable-js` runs as a `nerve-sandbox` predicate.
+- Subscription usage is `nerve_pi::usage::UsageService`; this crate has no usage module.
+- `nerve-server/src/workbench/` builds and registers launches, completions, prompt suggestions, packs, speech, dictation and `maintenance.*`, and serves `/api/launches/{id}/logs`, `/api/speech/synthesize` and `/api/transcription/audio`. Completion causes are raised by the notices the producers publish through `workbench::Causes`, and by `Effects` for settings, sign-ins, agent configuration, deleted conversations and deleted projects. Script runs get `launches` through the extension runtime's run ports.
+- `POST` requests run detached from their client (`http/detach.rs`), so a client that leaves does not cancel a dictation; a speech stream ends when its body is dropped.
+
+### To verify
+
+- Nothing in `nerve-server/src/workbench/` has run: operations against the reference, the three routes (status codes and envelopes), and launches started by a script.
+- `@` completions use their own `PathIndexes` (`Workbench::path_indexes`); file search and the monitor should share it, so that changes are applied by path and not by a rebuild.
+- The shutdown order: completions close before the git services, the reference closes them after git operations and before the monitor.
+- The shell of a script's `launches` comes from the run's resolved settings; the start of a run reads the database and the shell synchronously.
+- Unported reference tests: process host (`shell-process`, `port-inspector`, `process.adapter`), prompt suggestion builtins, enablement and migrations; completions and the launch agent port have a representative subset.
+- Prompt suggestions are not registered as a resource of the configuration review (the reference's `promptSuggestionProvider`).
