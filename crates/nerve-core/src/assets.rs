@@ -252,11 +252,17 @@ impl Engine {
         let path = self.asset_path(&asset.logical_path)?;
         let data_dir = self.data_dir().to_owned();
         self.blocking(move || {
+            if matches!(fs::symlink_metadata(&path), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+            {
+                return Err(Error::not_found("Asset not found."));
+            }
             check_chain(&data_dir, parent(&path))?;
             if !fs::symlink_metadata(&path)?.is_file() {
                 return Err(Error::internal("Invalid asset file"));
             }
-            if let Some(expected) = &asset.digest
+            // A background command keeps appending to its output file.
+            if asset.category != AssetCategory::BashOutput
+                && let Some(expected) = &asset.digest
                 && &measure(&path)?.0 != expected
             {
                 return Err(Error::internal("Asset digest mismatch"));

@@ -140,6 +140,15 @@ pub struct Knobs {
     /// Whether the catalog's projection left the result as it was.
     pub fast_path: bool,
     pub resolve_error: Option<String>,
+    /// Every conversation the configuration was initialized for.
+    pub creations: Vec<String>,
+    /// Initialization and project cleanup wait for [`Fakes::finish_executions`].
+    pub hold_initialization: bool,
+    pub hold_cleanup: bool,
+    pub initialization_error: Option<String>,
+    /// Title answers wait in [`Fakes::held_titles`].
+    pub hold_titles: bool,
+    pub title_model: Option<String>,
     pub remote_reads: usize,
     /// Saving prompt context fails with this.
     pub context_error: Option<String>,
@@ -195,6 +204,12 @@ impl Default for Knobs {
             projection_error: None,
             fast_path: true,
             resolve_error: None,
+            creations: Vec::new(),
+            hold_initialization: false,
+            hold_cleanup: false,
+            initialization_error: None,
+            hold_titles: false,
+            title_model: None,
             remote_reads: 0,
             context_error: None,
             mute: None,
@@ -238,6 +253,7 @@ pub struct Fakes {
     pub approval: Mutex<Vec<String>>,
     /// Cache warming is off until set.
     pub warm: std::sync::atomic::AtomicBool,
+    pub held_titles: Mutex<Vec<tokio::sync::oneshot::Sender<String>>>,
     /// The answer of the title model; titles are off without one.
     pub title: Mutex<Option<String>>,
     /// Wakes model requests that wait for a response.
@@ -390,6 +406,21 @@ impl Configuration for Fakes {
         id: &str,
         input: &CreateConversation,
     ) -> PortResult<()> {
+        let (hold, error) = {
+            let mut knobs = self.knobs();
+            knobs.creations.push(id.into());
+            (
+                knobs.hold_initialization,
+                knobs.initialization_error.clone(),
+            )
+        };
+        if hold {
+            let mut finish = self.finish.0.subscribe();
+            let _ = finish.changed().await;
+        }
+        if let Some(error) = error {
+            return Err(PortError::new(error));
+        }
         if input.parent_conversation_id.is_some() {
             self.knobs().initialized.push((
                 id.into(),
@@ -773,7 +804,15 @@ impl GitRemotes for Fakes {
 #[async_trait]
 impl ProjectCleanup for Fakes {
     async fn project_deleted(&self, project_id: &str) {
-        self.knobs().deleted_projects.push(project_id.into());
+        let hold = {
+            let mut knobs = self.knobs();
+            knobs.deleted_projects.push(project_id.into());
+            knobs.hold_cleanup
+        };
+        if hold {
+            let mut finish = self.finish.0.subscribe();
+            let _ = finish.changed().await;
+        }
     }
 }
 
@@ -791,13 +830,26 @@ impl CoreEffects for Fakes {
 #[async_trait]
 impl TitleSettingsSource for Fakes {
     fn title_settings(&self) -> TitleSettings {
+        let mut chosen = model();
+        if let Some(model_id) = self.knobs().title_model.clone() {
+            chosen.model_id = model_id;
+        }
         TitleSettings {
             enabled: self.title.lock().unwrap().is_some(),
-            model: Some(model()),
+            model: Some(chosen),
         }
     }
     async fn generate_title(&self, request: TitleRequest) -> PortResult<String> {
-        self.knobs().title_requests.push(request);
+        let hold = {
+            let mut knobs = self.knobs();
+            knobs.title_requests.push(request);
+            knobs.hold_titles
+        };
+        if hold {
+            let (sender, answer) = tokio::sync::oneshot::channel();
+            self.held_titles.lock().unwrap().push(sender);
+            return answer.await.map_err(|_| PortError::new("dropped"));
+        }
         Ok(self.title.lock().unwrap().clone().unwrap_or_default())
     }
 }
