@@ -7,6 +7,7 @@ pub mod activity;
 pub mod completions;
 pub mod desktop;
 pub mod error;
+pub mod files;
 pub mod git;
 pub mod github;
 pub mod handlers;

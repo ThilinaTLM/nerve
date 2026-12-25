@@ -1,6 +1,7 @@
 //! The protocol operations of this crate's services. Params arrive checked
 //! against their contract; the registry detaches everything that is not a read.
 
+pub mod files;
 pub mod git;
 
 use nerve_contracts::ApiError;
