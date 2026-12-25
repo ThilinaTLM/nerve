@@ -481,3 +481,7 @@ fn file_name(file: &artifacts::FileRef) -> String {
         name.to_string_lossy().into_owned()
     })
 }
+
+#[cfg(test)]
+#[path = "tests/context.rs"]
+mod tests;
