@@ -215,7 +215,8 @@ impl Engine {
         }
     }
 
-    pub(crate) fn report_failure(&self, conversation_id: &str, operation: &str, error: &Error) {
+    /// Raises the activity of a conversation that cannot be read.
+    pub fn report_failure(&self, conversation_id: &str, operation: &str, error: &Error) {
         tracing::warn!(conversation_id, operation, %error, "conversation read failed");
         self.ports()
             .effects

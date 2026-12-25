@@ -18,6 +18,8 @@ mod planning;
 mod random;
 #[path = "run.rs"]
 mod run;
+#[path = "status.rs"]
+mod status;
 #[path = "tasks.rs"]
 mod tasks;
 #[path = "tool_calls.rs"]
