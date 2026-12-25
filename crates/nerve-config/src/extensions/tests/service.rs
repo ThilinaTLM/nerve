@@ -25,6 +25,10 @@ impl ExtensionCatalog for Catalog {
             definition("tracker", json!({"account": text(any.clone())})),
             definition("diagram", json!({"server": text(any)})),
             definition("private", json!({"token": text(json!(["user"]))})),
+            definition(
+                "kroki",
+                json!({"server": {"type": "string", "label": "Server", "format": "url"}}),
+            ),
         ]
     }
     fn generation(&self) -> u64 {
@@ -294,4 +298,73 @@ async fn newer_entries_are_read_only_and_unknown_ones_survive_saves() {
     let mut codes: Vec<_> = resolution.diagnostics.iter().map(|d| d.code).collect();
     codes.sort_unstable();
     assert_eq!(codes, ["newer-version", "unknown-extension"]);
+}
+
+#[tokio::test]
+async fn invalid_entries_name_their_fields_and_urls_are_normalized() {
+    let env = env().await;
+    let user = Target::User;
+    let bad = json!({"settings": {"server": "ftp://nope", "extra": 1}});
+    let SaveOutcome::Invalid(issues) = env.save(&user, "kroki", bad).await else {
+        panic!("saved");
+    };
+    let mut fields: Vec<_> = issues.iter().map(|issue| issue.field.clone()).collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["extra", "server"]);
+    let good = json!({"settings": {"server": "https://kroki.internal"}});
+    env.save(&user, "kroki", good).await;
+    let server = &env.stored(&user).await["extensions"]["kroki"]["settings"]["server"];
+    assert_eq!(server, "https://kroki.internal/");
+}
+
+#[tokio::test]
+async fn a_corrupted_project_file_falls_back_to_the_user_with_a_diagnostic() {
+    let env = env().await;
+    let entry = json!({"search": {"version": 1, "settings": {"account": "mine"}}});
+    env.put(&Target::User, entry.clone()).await;
+    let path = env.put(&project(), entry).await;
+    std::fs::write(&path, "{broken").unwrap();
+    env.settings.reload(&project()).await.unwrap();
+    let broken = env.resolve(&lead(), UpTo::Project).await;
+    assert_eq!(value(&broken, "search", "account"), "mine");
+    assert!(
+        broken
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "file-unavailable")
+    );
+}
+
+#[tokio::test]
+async fn a_project_can_re_enable_what_the_user_turned_off_and_reset_follows_again() {
+    let env = env().await;
+    let off = env
+        .save(&Target::User, "search", json!({"enabled": false}))
+        .await;
+    assert!(matches!(off, SaveOutcome::Saved(_)));
+    let on = env
+        .save(&project(), "search", json!({"enabled": true}))
+        .await;
+    assert!(matches!(on, SaveOutcome::Saved(_)));
+    let layer = |r: &Resolution| r.extensions["search"].enabled_source.to_json()["layer"].clone();
+    let resolved = env.resolve(&lead(), UpTo::Project).await;
+    assert!(resolved.extensions["search"].enabled);
+    assert_eq!(layer(&resolved), "project");
+    let expected = env.expected(&project()).await;
+    let cleared = env.settings.reset(&project(), expected, "search", None);
+    assert!(matches!(cleared.await.unwrap(), SaveOutcome::Saved(_)));
+    let resolved = env.resolve(&lead(), UpTo::Project).await;
+    assert!(!resolved.extensions["search"].enabled);
+    assert_eq!(layer(&resolved), "user");
+}
+
+#[test]
+fn a_required_entry_locks_its_enablement_and_its_settings() {
+    let applied = json!({"name": "planning", "extensions": {"requirements": {
+        "tracker": {"version": 1, "enabled": true, "settings": {"account": "x"}},
+    }}});
+    assert_eq!(
+        ExtensionSettings::locked_fields(Some(&applied), "tracker"),
+        ["enabled", "account"]
+    );
 }
