@@ -218,10 +218,7 @@ fn manifest_icons(directory: &str, json: &Map<String, Value>, declared: &mut Dec
             _ => 0.0,
         };
         for path in resolve_web_path(directory, src, None) {
-            declared.add(
-                Some(path),
-                size_bonus(size) + penalty - index as f64 * 0.01,
-            );
+            declared.add(Some(path), size_bonus(size) + penalty - index as f64 * 0.01);
         }
     };
     // Web app manifests use an array; browser extensions map sizes to paths.
@@ -273,7 +270,9 @@ fn html_icons(directory: &str, name: &str, source: &str, declared: &mut Declared
         return;
     };
     for tag in links.find_iter(source).map(|found| found.as_str()) {
-        let rel = html_attribute(tag, "rel").unwrap_or_default().to_lowercase();
+        let rel = html_attribute(tag, "rel")
+            .unwrap_or_default()
+            .to_lowercase();
         let rel: Vec<&str> = rel.split_whitespace().collect();
         if rel.contains(&"mask-icon") {
             continue;

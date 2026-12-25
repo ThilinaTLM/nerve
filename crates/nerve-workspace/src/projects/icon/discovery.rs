@@ -409,7 +409,10 @@ fn directory_score(path: &str) -> f64 {
     if any(BRAND_DIRECTORIES) {
         score += 10.0;
     }
-    if segments.iter().any(|segment| segment.ends_with(".appiconset")) {
+    if segments
+        .iter()
+        .any(|segment| segment.ends_with(".appiconset"))
+    {
         score += 10.0;
     }
     if any(ICON_DIRECTORIES) {
@@ -454,7 +457,11 @@ fn rank(root: &Path, ignored: &HashSet<String>) -> Vec<IconCandidate> {
         if declared.stems.contains(&image.stem) {
             score += DECLARED_SCORE;
         }
-        if counts.get(image.directory.as_str()).is_some_and(|c| *c >= 6) && name.extras > 0 {
+        if counts
+            .get(image.directory.as_str())
+            .is_some_and(|c| *c >= 6)
+            && name.extras > 0
+        {
             score -= 10.0;
         }
         scores.insert(image.path.clone(), score);

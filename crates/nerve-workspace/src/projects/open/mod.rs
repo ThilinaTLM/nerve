@@ -116,16 +116,17 @@ async fn launch_target(directory: PathBuf, raw: Option<&str>) -> Result<PathBuf,
     let root = canonical(directory).await?;
     let relative = match raw {
         None => String::new(),
-        Some(raw) => parse_project_relative(
-            nerve_compat::text::trim(raw),
-            ProjectPathOptions::default(),
-        )
-        .map_err(|error| match error {
-            ProjectPathError::Empty | ProjectPathError::Nul | ProjectPathError::Absolute => {
-                invalid("Project launch path must be relative.")
-            }
-            _ => invalid("Project launch path contains an invalid segment."),
-        })?,
+        Some(raw) => {
+            parse_project_relative(nerve_compat::text::trim(raw), ProjectPathOptions::default())
+                .map_err(|error| match error {
+                    ProjectPathError::Empty
+                    | ProjectPathError::Nul
+                    | ProjectPathError::Absolute => {
+                        invalid("Project launch path must be relative.")
+                    }
+                    _ => invalid("Project launch path contains an invalid segment."),
+                })?
+        }
     };
     let lexical = if relative.is_empty() {
         root.clone()

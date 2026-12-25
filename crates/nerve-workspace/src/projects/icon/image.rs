@@ -113,11 +113,8 @@ fn svg_dimensions(source: &str) -> Option<(f64, f64)> {
             return Some((width, height));
         }
     }
-    let width = capture(
-        regex!(r#"(?i)\bwidth\s*=\s*["']([0-9.]+)(?:px)?["']"#),
-        tag,
-    )
-    .and_then(leading_number)?;
+    let width = capture(regex!(r#"(?i)\bwidth\s*=\s*["']([0-9.]+)(?:px)?["']"#), tag)
+        .and_then(leading_number)?;
     let height = capture(
         regex!(r#"(?i)\bheight\s*=\s*["']([0-9.]+)(?:px)?["']"#),
         tag,

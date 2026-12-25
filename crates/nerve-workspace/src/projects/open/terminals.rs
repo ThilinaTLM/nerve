@@ -3,12 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use nerve_contracts::{
-    OpenProjectInTerminalRequest, OpenProjectInTerminalResponse,
-};
-use nerve_contracts::{
-    ExternalTerminalStatus, ExternalTerminalStatusSource as Source,
-};
+use nerve_contracts::{ExternalTerminalStatus, ExternalTerminalStatusSource as Source};
+use nerve_contracts::{OpenProjectInTerminalRequest, OpenProjectInTerminalResponse};
 
 use super::{find, launch_target, project, start};
 use crate::ServiceError;

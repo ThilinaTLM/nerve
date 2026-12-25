@@ -4,11 +4,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use nerve_contracts::{
-    OpenProjectInEditorRequest, OpenProjectInEditorResponse, ProjectEditor,
-};
-use nerve_contracts::{
     ExternalEditorStatus, ExternalEditorStatusSource as Source, ExternalEditorStatuses,
 };
+use nerve_contracts::{OpenProjectInEditorRequest, OpenProjectInEditorResponse, ProjectEditor};
 
 use super::{find, launch_target, project, start};
 use crate::ServiceError;
