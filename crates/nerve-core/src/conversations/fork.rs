@@ -411,3 +411,7 @@ impl Engine {
         .await
     }
 }
+
+#[cfg(test)]
+#[path = "tests/fork.rs"]
+mod tests;

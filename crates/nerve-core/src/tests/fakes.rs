@@ -140,6 +140,7 @@ pub struct Knobs {
     /// Whether the catalog's projection left the result as it was.
     pub fast_path: bool,
     pub resolve_error: Option<String>,
+    pub copied_configurations: Vec<(String, String)>,
     /// Every conversation the configuration was initialized for.
     pub creations: Vec<String>,
     /// Initialization and project cleanup wait for [`Fakes::finish_executions`].
@@ -204,6 +205,7 @@ impl Default for Knobs {
             projection_error: None,
             fast_path: true,
             resolve_error: None,
+            copied_configurations: Vec::new(),
             creations: Vec::new(),
             hold_initialization: false,
             hold_cleanup: false,
@@ -430,7 +432,10 @@ impl Configuration for Fakes {
         }
         Ok(())
     }
-    async fn copy_conversation_configuration(&self, _from: &str, _to: &str) -> PortResult<()> {
+    async fn copy_conversation_configuration(&self, from: &str, to: &str) -> PortResult<()> {
+        self.knobs()
+            .copied_configurations
+            .push((from.into(), to.into()));
         Ok(())
     }
     async fn configure_context(&self, _id: &str, _patch: &ContextPatch) -> PortResult<()> {

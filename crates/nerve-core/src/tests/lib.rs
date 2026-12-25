@@ -12,6 +12,8 @@ mod delegation;
 mod extras;
 #[path = "fakes.rs"]
 pub(crate) mod fakes;
+#[path = "fork.rs"]
+mod fork;
 #[path = "manage.rs"]
 mod manage;
 #[path = "planning.rs"]
