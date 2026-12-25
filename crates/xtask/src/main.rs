@@ -10,6 +10,7 @@ mod dev;
 #[cfg(feature = "compare")]
 mod fake_provider;
 mod inventory;
+mod js;
 mod run;
 mod test;
 
@@ -17,6 +18,7 @@ const USAGE: &str = "usage: xtask <command>
   dev [--slot N] [app args]
   check [rust] [desktop] [web]
   clean-agents [--below GB] [--stale-hours N] [--dry-run]
+  js [build|check|test] [--out DIR]
   test [--full | <package>...]
   inventory [--reference DIR] [--out DIR]
   compare <scenario>... | --all | --list | --coverage
@@ -31,6 +33,7 @@ fn main() -> ExitCode {
         Some("check") => finish(check::run_check(&args.collect::<Vec<_>>())),
         Some("clean-agents") => finish(clean_agents::run_clean(&args.collect::<Vec<_>>())),
         Some("test") => finish(test::run_tests(&args.collect::<Vec<_>>())),
+        Some("js") => finish(js::run_js(&args.collect::<Vec<_>>())),
         Some("inventory") => inventory::run(args),
         #[cfg(feature = "compare")]
         Some("compare") => compare::run(args.collect()),

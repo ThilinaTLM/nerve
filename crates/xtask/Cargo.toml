@@ -17,7 +17,6 @@ compare = [
   "dep:reqwest",
   "dep:rusqlite",
   "dep:serde",
-  "dep:serde_json",
   "dep:sha2",
   "dep:tokio",
   "dep:tokio-tungstenite",
@@ -31,7 +30,7 @@ regex = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
+serde_json = { workspace = true }
 sha2 = { workspace = true, optional = true }
 tokio = { workspace = true, features = [
   "fs",
