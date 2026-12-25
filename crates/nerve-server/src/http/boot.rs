@@ -255,3 +255,7 @@ fn starting_reply(controls: &dyn Controls) -> Response {
         &json!({ "error": "starting", "lifecycle": controls.lifecycle().get() }),
     )
 }
+
+#[cfg(test)]
+#[path = "tests/boot.rs"]
+mod tests;

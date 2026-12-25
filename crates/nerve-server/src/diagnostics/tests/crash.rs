@@ -18,3 +18,16 @@ fn writes_a_report_the_old_schema_reads_and_prunes_it_by_age() {
     prune(home.path(), 0).unwrap();
     assert!(!directory(home.path()).exists());
 }
+
+#[test]
+fn prunes_old_regular_reports_only_and_tolerates_no_directory() {
+    let home = tempfile::tempdir().unwrap();
+    prune(home.path(), 14).unwrap();
+    let crashes = directory(home.path());
+    std::fs::create_dir_all(crashes.join("nested.json")).unwrap();
+    std::fs::write(crashes.join("old.json"), "{}").unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    prune(home.path(), 0).unwrap();
+    assert!(!crashes.join("old.json").exists());
+    assert!(crashes.join("nested.json").is_dir());
+}

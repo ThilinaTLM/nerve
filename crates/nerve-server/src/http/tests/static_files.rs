@@ -83,3 +83,37 @@ async fn a_symlink_out_of_the_directory_is_not_followed() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn serves_nested_files_with_a_policy_that_talks_only_to_its_origin() {
+    let (_dir, files) = client(&[("index.html", "safe index"), ("assets/app.js", "safe asset")]);
+    let response = files.serve("/assets/app.js", false).await;
+    let csp = header_of(&response, header::CONTENT_SECURITY_POLICY)
+        .unwrap()
+        .to_owned();
+    assert_eq!(text(response).await, "safe asset");
+    assert!(csp.contains("img-src 'self' data: blob: https:"), "{csp}");
+    assert!(csp.contains("script-src 'self' 'unsafe-inline'"));
+    assert!(!csp.contains("'unsafe-eval'"));
+    assert!(csp.contains("connect-src 'self' ws: wss:;"));
+}
+
+#[tokio::test]
+async fn refuses_a_sibling_directory_that_shares_the_prefix() {
+    let root = tempfile::tempdir().unwrap();
+    let (web, sibling) = (root.path().join("web"), root.path().join("web-evil"));
+    std::fs::create_dir_all(&web).unwrap();
+    std::fs::create_dir_all(&sibling).unwrap();
+    std::fs::write(web.join("index.html"), "safe index").unwrap();
+    std::fs::write(sibling.join("secret.txt"), "outside secret").unwrap();
+    let files = StaticFiles::new(Some(web.clone()), "127.0.0.1:1".to_owned());
+    let traversal = files.serve("/../web-evil/secret.txt", false).await;
+    assert_ne!(text(traversal).await, "outside secret");
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&sibling, web.join("linked")).unwrap();
+        let linked = files.serve("/linked/secret.txt", false).await;
+        assert_eq!(linked.status(), StatusCode::NOT_FOUND);
+    }
+}

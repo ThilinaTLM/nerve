@@ -138,3 +138,51 @@ async fn throttles_wrong_credentials_but_not_expired_ones_or_the_local_token() {
             .is_ok()
     );
 }
+
+#[tokio::test]
+async fn refuses_opaque_and_cross_site_traffic_before_cookie_or_bearer() {
+    let gate = gate();
+    for credential in [
+        ("authorization", "Bearer nt_local"),
+        ("cookie", "nerve_token=nt_local"),
+    ] {
+        let mut refused: Vec<Vec<(&'static str, &str)>> = vec![
+            vec![("origin", "null")],
+            vec![("origin", "null"), ("sec-fetch-site", "same-origin")],
+        ];
+        for dest in ["script", "image", "document", "empty"] {
+            refused.push(vec![
+                ("sec-fetch-site", "cross-site"),
+                ("sec-fetch-dest", dest),
+            ]);
+        }
+        // Another page is judged by its own credential, and has none.
+        refused.push(vec![("origin", "https://untrusted.test")]);
+        for mut headers in refused {
+            headers.push(credential);
+            let outcome = call(&gate, Method::GET, "127.0.0.1", &headers, false).await;
+            assert!(outcome.is_err(), "{headers:?}");
+        }
+        for mut headers in [
+            vec![],
+            vec![
+                ("sec-fetch-site", "same-origin"),
+                ("origin", "http://localhost:1"),
+            ],
+            vec![("sec-fetch-site", "none"), ("sec-fetch-dest", "document")],
+        ] {
+            headers.push(credential);
+            let outcome = call(&gate, Method::GET, "127.0.0.1", &headers, false).await;
+            assert!(outcome.is_ok(), "{headers:?}");
+        }
+    }
+    let anonymous = call(&gate, Method::GET, "127.0.0.1", &[], false).await;
+    assert_eq!(anonymous.unwrap_err().0, 401);
+}
+
+#[test]
+fn compares_tokens_by_value() {
+    assert!(tokens_equal("nt_a", "nt_a"));
+    assert!(!tokens_equal("nt_a", "nt_b"));
+    assert!(!tokens_equal("nt_a", "nt_aa"));
+}

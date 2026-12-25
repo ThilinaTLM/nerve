@@ -31,3 +31,15 @@ fn writes_http_dates() {
         Some("Thu, 01 Jan 2026 00:00:00 GMT")
     );
 }
+
+#[test]
+fn device_cookies_expire_with_the_device_and_are_secure_over_https() {
+    let expires = http_date(1_893_456_000_000).unwrap();
+    assert!(expires.starts_with("Tue, 01 Jan 2030"), "{expires}");
+    let plain = session("nd_x", &expires, false);
+    assert!(plain.starts_with("nerve_session="), "{plain}");
+    assert!(plain.contains(&expires) && !plain.contains("Secure"));
+    let secure = session("nd_x", &expires, true);
+    assert!(secure.starts_with("__Host-nerve_session="), "{secure}");
+    assert!(secure.contains("; Secure"));
+}

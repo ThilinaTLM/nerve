@@ -39,3 +39,70 @@ fn offers_certified_networks_best_first_and_skips_bridges() {
         Some("http://192.168.1.20:3747")
     );
 }
+
+const REFERENCE: [(&str, &str); 6] = [
+    ("tailscale0", "100.101.2.3"),
+    ("docker0", "172.17.0.1"),
+    ("wlan0", "192.168.1.20"),
+    ("eth0", "10.0.0.5"),
+    ("wg0", "10.8.0.2"),
+    ("lo0", "127.0.0.1"),
+];
+
+fn offered(bound: &str, certified: &[&str]) -> Vec<ShareOrigin> {
+    let interfaces: Vec<_> = REFERENCE[..5]
+        .iter()
+        .map(|(name, address)| interface(name, address))
+        .collect();
+    let certified: Vec<String> = certified.iter().map(|host| (*host).to_owned()).collect();
+    let listening = Listening {
+        bound,
+        http_port: 3747,
+        https_port: 3748,
+        certified: &certified,
+    };
+    origins(&listening, &interfaces)
+}
+
+fn all() -> Vec<&'static str> {
+    let mut hosts: Vec<_> = REFERENCE.iter().map(|(_, address)| *address).collect();
+    hosts.push("localhost");
+    hosts
+}
+
+#[test]
+fn lists_one_origin_per_reachable_network_local_first() {
+    let listed: Vec<_> = offered("0.0.0.0", &all())
+        .into_iter()
+        .map(|o| (o.label, o.origin, o.setup_origin.unwrap()))
+        .collect();
+    let expected = [
+        ("Local network (wlan0)", "192.168.1.20"),
+        ("Local network (eth0)", "10.0.0.5"),
+        ("Tailscale", "100.101.2.3"),
+        ("VPN", "10.8.0.2"),
+    ]
+    .map(|(label, address)| {
+        (
+            label.to_owned(),
+            format!("https://{address}:3748"),
+            format!("http://{address}:3747"),
+        )
+    });
+    assert_eq!(listed, expected);
+}
+
+#[test]
+fn omits_addresses_the_certificate_does_not_cover() {
+    let listed = offered("0.0.0.0", &["192.168.1.20", "localhost", "127.0.0.1"]);
+    let labels: Vec<_> = listed.iter().map(|o| o.label.as_str()).collect();
+    assert_eq!(labels, ["Local network"]);
+}
+
+#[test]
+fn a_specific_bind_offers_only_that_address_and_loopback_none() {
+    let listed = offered("100.101.2.3", &all());
+    let origins: Vec<_> = listed.iter().map(|o| o.origin.as_str()).collect();
+    assert_eq!(origins, ["https://100.101.2.3:3748"]);
+    assert!(offered("127.0.0.1", &all()).is_empty());
+}
