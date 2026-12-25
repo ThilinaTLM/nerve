@@ -22,6 +22,8 @@ mod fork;
 mod lifecycle;
 #[path = "manage.rs"]
 mod manage;
+#[path = "plan_review.rs"]
+mod plan_review;
 #[path = "planning.rs"]
 mod planning;
 #[path = "preparation.rs"]

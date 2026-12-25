@@ -299,7 +299,7 @@ async fn answers_are_trimmed_and_missing_ones_skipped() {
 
 // plan_present
 
-fn ready(name: &str) -> Value {
+pub(super) fn ready(name: &str) -> Value {
     json!({ "status": "ready", "preview": {
         "targetProfile": { "name": name, "digest": "0".repeat(64) },
         "expectedRevision": 0,
@@ -307,7 +307,7 @@ fn ready(name: &str) -> Value {
     } })
 }
 
-fn applied() -> Value {
+pub(super) fn applied() -> Value {
     json!({
         "status": "applied",
         "source": {
@@ -324,7 +324,7 @@ fn applied() -> Value {
     })
 }
 
-fn approval() -> Value {
+pub(super) fn approval() -> Value {
     json!({ "kind": "plan_review", "decision": "approve", "confirmation": {
         "targetProfile": { "name": "implementation", "digest": "0".repeat(64) },
         "expectedRevision": 0,
@@ -337,7 +337,7 @@ fn approval() -> Value {
     } })
 }
 
-async fn presented(harness: &Harness) -> (String, Value) {
+pub(super) async fn presented(harness: &Harness) -> (String, Value) {
     {
         let mut knobs = harness.fakes.knobs();
         knobs.preview = ready("implementation");
