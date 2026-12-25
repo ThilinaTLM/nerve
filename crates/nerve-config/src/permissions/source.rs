@@ -170,7 +170,7 @@ impl PermissionSource {
         Self { inner }
     }
 
-    pub(super) fn built_in_rule_sets(&self) -> Vec<PermissionRuleSet> {
+    pub(crate) fn built_in_rule_sets(&self) -> Vec<PermissionRuleSet> {
         self.inner.deps.engine.built_in_rule_sets()
     }
 
@@ -972,4 +972,4 @@ impl ChildPermission for PermissionSource {
 
 #[cfg(test)]
 #[path = "tests/source.rs"]
-mod tests;
+pub(crate) mod tests;

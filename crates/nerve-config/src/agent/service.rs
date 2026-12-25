@@ -4,6 +4,7 @@
 //! `conversation-context.ts`.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use futures::future::BoxFuture;
@@ -342,7 +343,12 @@ impl AgentService {
     }
 
     /// With `keep`, an invalid file never replaces a valid loaded document.
-    pub async fn reload(&self, target: &Target, keep: bool) -> Result<crate::store::KeptReload> {
+    pub async fn reload(
+        &self,
+        target: &Target,
+        keep: bool,
+        accept: Option<Arc<crate::store::Accept>>,
+    ) -> Result<crate::store::KeptReload> {
         if let Some(project) = project_of(target) {
             self.forget_capabilities(project);
         }
@@ -351,7 +357,7 @@ impl AgentService {
         let result = if keep {
             self.inner
                 .agents
-                .reload_keeping_loaded(target, None)
+                .reload_keeping_loaded(target, accept)
                 .await?
         } else {
             crate::store::KeptReload {
@@ -368,9 +374,13 @@ impl AgentService {
     }
 
     /// Diagnostics of the agent file as it is on disk; activates nothing.
-    pub async fn inspect(&self, target: &Target) -> Result<Vec<Value>> {
+    pub async fn inspect(
+        &self,
+        target: &Target,
+        accept: Option<Arc<crate::store::Accept>>,
+    ) -> Result<Vec<Value>> {
         use crate::store::Documents;
-        let issues = self.inner.agents.inspect(target, None).await?;
+        let issues = self.inner.agents.inspect(target, accept).await?;
         let path = self.inner.agents.documents().path(target)?;
         Ok(super::documents::issue_diagnostics(
             target, "agent", &path, &issues, None,
@@ -1249,23 +1259,55 @@ impl AgentService {
         self.inner.creation.ensure_loaded(target).await
     }
 
-    pub async fn reload_creation(&self, target: &Target, keep: bool) -> Result<Health> {
+    pub async fn reload_creation(
+        &self,
+        target: &Target,
+        keep: bool,
+    ) -> Result<crate::store::KeptReload> {
         self.invalidate_resources();
         self.load_creation(target).await?;
-        let health = if keep {
+        let result = if keep {
             self.inner
                 .creation
                 .reload_keeping_loaded(target, None)
                 .await?
-                .health
         } else {
-            self.inner.creation.reload(target).await?
+            crate::store::KeptReload {
+                health: self.inner.creation.reload(target).await?,
+                rejected: Vec::new(),
+                concerns: Vec::new(),
+            }
         };
         emit(
             &self.inner.listeners,
             &ServiceEvent::Changed(Domain::ConversationDefaults, target.clone()),
         );
-        Ok(health)
+        Ok(result)
+    }
+
+    /// Diagnostics of the creation preferences as they are on disk; activates nothing.
+    pub async fn inspect_creation(&self, target: &Target) -> Result<Vec<Value>> {
+        use crate::store::Documents;
+        self.load_creation(target).await?;
+        let issues = self.inner.creation.inspect(target, None).await?;
+        let path = self.inner.creation.documents().path(target)?;
+        Ok(super::documents::issue_diagnostics(
+            target,
+            "conversation-defaults",
+            &path,
+            &issues,
+            None,
+        ))
+    }
+
+    pub(crate) fn creation_path(&self, target: &Target) -> Result<PathBuf> {
+        use crate::store::Documents;
+        self.inner.creation.documents().path(target)
+    }
+
+    pub(crate) fn agent_path(&self, target: &Target) -> Result<PathBuf> {
+        use crate::store::Documents;
+        self.inner.agents.documents().path(target)
     }
 
     fn builtin_creation() -> Map<String, Value> {

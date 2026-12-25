@@ -27,6 +27,8 @@ pub struct DocumentIssue {
     /// `invalid-value`, `io-error`, `publication-failed` or `legacy-conversion-required`.
     pub code: String,
     pub pointer: String,
+    /// What a check beyond the schema says; parse failures are told apart by `code`.
+    pub message: Option<String>,
 }
 
 impl DocumentIssue {
@@ -34,6 +36,7 @@ impl DocumentIssue {
         Self {
             code: code.to_owned(),
             pointer: pointer.into(),
+            message: None,
         }
     }
 }

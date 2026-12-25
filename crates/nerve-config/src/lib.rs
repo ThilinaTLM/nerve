@@ -19,6 +19,7 @@ pub mod permissions;
 pub mod ports;
 pub mod project;
 pub mod prompt;
+pub mod resources;
 pub mod schema;
 pub mod skills;
 pub mod store;

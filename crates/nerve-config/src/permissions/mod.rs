@@ -11,3 +11,6 @@ pub use editor::RuleTarget;
 pub use files::{FileReport, Identity, rule_set_dir};
 pub use source::*;
 pub use write::{NewRule, trust_shipped_user_overlay};
+
+#[cfg(test)]
+pub(crate) use source::tests;

@@ -117,14 +117,18 @@ pub fn issue_diagnostics(
     issues
         .iter()
         .map(|issue| {
-            diagnostic(
+            let mut found = diagnostic(
                 target,
                 document,
                 &path,
                 &issue.code,
                 &issue.pointer,
                 schema_version,
-            )
+            );
+            if let Some(message) = &issue.message {
+                found["message"] = message.clone().into();
+            }
+            found
         })
         .collect()
 }

@@ -96,7 +96,7 @@ impl ConversationFacts for Fakes {
     }
 }
 
-async fn started() -> (Fixture, PermissionSource) {
+pub(crate) async fn started() -> (Fixture, PermissionSource) {
     let f = fixture().await;
     let document = f.document("coding").await;
     f.service
