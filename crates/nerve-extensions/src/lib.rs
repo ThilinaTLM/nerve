@@ -1,5 +1,8 @@
 //! Extensions, MCP and `quick_script`: what a model can reach beyond the built-in tools.
 //!
 //! What the crate needs from other areas is in traits; `nerve-server` holds the adapters.
+//!
+//! No lock here is held across an `await` or while waiting for another crate.
 
+pub mod quick;
 pub mod script;
