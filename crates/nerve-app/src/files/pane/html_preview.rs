@@ -30,6 +30,8 @@ impl FilePane {
         };
         let name = self.file_name().to_string();
         let target = self.hub.read(cx).daemon.clone();
+        // The page may be served elsewhere than the daemon it uses.
+        let origin = nerve_client::daemon_origin(&target).unwrap_or_default();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
@@ -43,7 +45,7 @@ impl FilePane {
                         return Err("Invalid HTML preview capability response.".into());
                     }
                     this.html_preview = Some(reply.id);
-                    crate::viewer::present_link(&name, &reply.url)
+                    crate::viewer::present_link(&name, &format!("{origin}{}", reply.url))
                 });
                 if let Err(e) = shown {
                     log::error!("previewing {name}: {e}");
