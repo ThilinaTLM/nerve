@@ -169,3 +169,34 @@ async fn a_request_capture_advertises_enabled_tools_and_goes_stale() {
     assert!(captures.compaction("c1").await.is_ok());
     assert!(captures.retry("c1").await.unwrap().is_object());
 }
+
+fn delegation_tools() -> Vec<ToolSpec> {
+    ["ask_user", "subagent_prompt", "subagent_stop"]
+        .map(tool)
+        .into()
+}
+
+fn profile_property(tools: &[ToolSpec]) -> Option<&Value> {
+    let prompt = tools.iter().find(|t| t.name == "subagent_prompt").unwrap();
+    prompt
+        .parameters
+        .pointer("/properties/assignments/items/properties/profile")
+}
+
+#[test]
+fn delegation_tools_follow_the_usable_profiles_and_existing_children() {
+    let none = crate::capture::tools::with_agent_profiles(delegation_tools(), &[], false);
+    let names: Vec<&str> = none.iter().map(|t| &*t.name).collect();
+    assert_eq!(names, ["ask_user"]);
+
+    let usable = ["research".to_owned()];
+    let some = crate::capture::tools::with_agent_profiles(delegation_tools(), &usable, false);
+    assert_eq!(
+        profile_property(&some).unwrap()["enum"],
+        json!(["research"])
+    );
+
+    let existing = crate::capture::tools::with_agent_profiles(delegation_tools(), &[], true);
+    assert_eq!(existing.len(), delegation_tools().len());
+    assert_eq!(profile_property(&existing), None);
+}

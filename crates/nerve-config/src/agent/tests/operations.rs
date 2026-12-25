@@ -96,3 +96,82 @@ async fn a_project_document_says_whether_its_bytes_are_trusted() {
     let user = f.service.get_scope(&Target::User).await.unwrap();
     assert_eq!(user.get("trustState"), None);
 }
+
+#[tokio::test]
+async fn profiles_are_edited_as_complete_copies_and_only_the_local_shadow_is_deleted() {
+    let f = crate::agent::testing::fixture().await;
+    let service = &f.service;
+    let (user, project) = (Target::User, Target::Project("p".into()));
+    let definition = |instructions: &str| {
+        json!({"schemaVersion": 1, "name": "coding", "whenToUse": "Coding",
+            "usableBy": "both", "instructions": instructions})
+    };
+    let read = async |scope: &Target| service.read_profile(scope, "coding", false).await.unwrap();
+    let save = async |scope: &Target, digest: &str, instructions: &str| {
+        service
+            .save_profile(scope, "coding", digest, definition(instructions))
+            .await
+            .unwrap()
+    };
+    let initial = read(&user).await;
+    assert_eq!(initial["profile"]["source"], "builtin", "{initial}");
+    assert_eq!(initial["localDigest"], "missing");
+    let user_copy = save(&user, "missing", "User instructions").await;
+    assert_eq!(user_copy["status"], "saved");
+    let inherited = read(&project).await;
+    assert_eq!(inherited["profile"]["source"], "user");
+    assert_eq!(inherited["profile"]["local"], false);
+    assert_eq!(inherited["localDigest"], "missing");
+    let copy = save(&project, "missing", "Project instructions").await;
+    let local = read(&project).await;
+    assert_eq!(local["profile"]["source"], "project");
+    assert_eq!(local["profile"]["local"], true);
+    let stale = save(&project, "missing", "Again").await;
+    assert_eq!(stale["status"], "conflict");
+    let user_digest = user_copy["digest"].as_str().unwrap();
+    let refused = service
+        .delete_profile(&project, "coding", user_digest)
+        .await
+        .unwrap();
+    assert_eq!(refused["status"], "conflict");
+    let digest = copy["digest"].as_str().unwrap();
+    let deleted = service
+        .delete_profile(&project, "coding", digest)
+        .await
+        .unwrap();
+    assert_eq!(deleted["status"], "saved");
+    let revealed = read(&project).await;
+    assert_eq!(revealed["profile"]["source"], "user");
+    assert_eq!(
+        revealed["profile"]["definition"]["instructions"],
+        "User instructions"
+    );
+}
+
+#[tokio::test]
+async fn a_conflict_reloads_the_scope_and_ordinary_reads_do_not_poll() {
+    let f = crate::agent::testing::fixture().await;
+    let project = Target::Project("p".into());
+    let status = async || f.service.get_scope(&project).await.unwrap()["status"].clone();
+    assert_eq!(status().await, "available");
+    crate::agent::testing::put(&f.project_agent(), &json!("broken"));
+    assert_eq!(status().await, "available");
+    let mutation = json!({"expectedRevision": 0, "expectedDigest": "missing",
+        "changes": {}, "resets": []});
+    let saved = f.service.save_scope(&project, &mutation).await.unwrap();
+    assert_eq!(saved["status"], "conflict", "{saved}");
+    assert_eq!(status().await, "unavailable");
+    let path = f.project_agent();
+    assert!(
+        f.service
+            .health()
+            .iter()
+            .any(|issue| issue["path"] == path.to_string_lossy().as_ref())
+    );
+    crate::agent::testing::put(
+        &path,
+        &json!({"version": 2, "schemaVersion": 1, "revision": 0, "overrides": {}}),
+    );
+    f.service.reload(&project, false, None).await.unwrap();
+    assert_eq!(status().await, "available");
+}

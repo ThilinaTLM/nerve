@@ -286,3 +286,19 @@ async fn untrusted_and_malformed_definitions_shadow_and_cannot_be_launched() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_forks_documents_are_byte_identical_and_resolve_like_the_source() {
+    let f = fixture().await;
+    let creation = Creation::new(f.service.clone(), None, Arc::new(AnyRules));
+    creation.initialize("c1", &request(None)).await.unwrap();
+    creation.copy_documents("c1", "c2").await.unwrap();
+    let read = |id: &str| std::fs::read(f.agent_path(id)).unwrap();
+    assert_eq!(read("c1"), read("c2"));
+    let settings = async |id: &str| {
+        let view = f.service.effective(id).await.unwrap();
+        view.settings().unwrap().clone()
+    };
+    assert_eq!(settings("c2").await, settings("c1").await);
+    assert!(creation.copy_documents("missing", "c3").await.is_err());
+}
