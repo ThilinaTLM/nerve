@@ -14,6 +14,8 @@ mod fix;
 mod inventory;
 mod js;
 mod lab;
+mod licenses;
+mod pack;
 mod plan;
 mod policies;
 mod run;
@@ -29,6 +31,8 @@ const USAGE: &str = "usage: xtask <command>
   ci-plan [--base REV]
   clean-agents [--below GB] [--stale-hours N] [--dry-run]
   js [build|check|test] [--out DIR]
+  pack server|gpui|web|launchers [--triple T --bin FILE] [--out DIR]
+  verify-packages [DIR]
   test [--full | --base REV | <package>...]
   inventory [--reference DIR] [--out DIR]
   compare <scenario>... | --all | --list | --coverage
@@ -48,6 +52,8 @@ fn main() -> ExitCode {
         Some("ci-plan") => finish(plan::run_ci_plan(&args.collect::<Vec<_>>())),
         Some("test") => finish(test::run_tests(&args.collect::<Vec<_>>())),
         Some("js") => finish(js::run_js(&args.collect::<Vec<_>>())),
+        Some("verify-packages") => finish(pack::run_verify(&args.collect::<Vec<_>>())),
+        Some("pack") => finish(pack::run_pack(&args.collect::<Vec<_>>())),
         Some("inventory") => inventory::run(args),
         #[cfg(feature = "compare")]
         Some("compare") => compare::run(args.collect()),
