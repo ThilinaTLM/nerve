@@ -140,6 +140,8 @@ pub struct Knobs {
     /// Whether the catalog's projection left the result as it was.
     pub fast_path: bool,
     pub resolve_error: Option<String>,
+    /// Text streamed by the next requests before their answer arrives.
+    pub stream_first: VecDeque<String>,
     /// Cache warming: overrides of the mode, the capture's model, the plan and the limits.
     pub warm_mode: Option<&'static str>,
     pub warm_model: Option<String>,
@@ -214,6 +216,7 @@ impl Default for Knobs {
             projection_error: None,
             fast_path: true,
             resolve_error: None,
+            stream_first: VecDeque::new(),
             warm_mode: None,
             warm_model: None,
             warm_plan: None,
@@ -262,6 +265,8 @@ pub struct Fakes {
     /// Ends held executions.
     pub finish: Arc<Finish>,
     running: Mutex<Option<Box<dyn Fn() + Send>>>,
+    /// Sees every change as it is published; it must not call back into the engine.
+    observer: Mutex<Option<Box<dyn Fn(&Change) + Send>>>,
     pub responses: Mutex<VecDeque<Value>>,
     pub requests: Mutex<Vec<ModelRequest>>,
     pub changes: Mutex<Vec<Change>>,
@@ -300,6 +305,10 @@ impl Fakes {
     /// Runs when a running row is published.
     pub fn on_running(&self, hook: impl Fn() + Send + 'static) {
         *self.running.lock().unwrap() = Some(Box::new(hook));
+    }
+
+    pub fn observe(&self, hook: impl Fn(&Change) + Send + 'static) {
+        *self.observer.lock().unwrap() = Some(Box::new(hook));
     }
 
     pub fn finish_executions(&self) {
@@ -343,6 +352,9 @@ impl ChangeSink for Fakes {
             && let Some(hook) = self.running.lock().unwrap().as_ref()
         {
             hook();
+        }
+        if let Some(hook) = self.observer.lock().unwrap().as_ref() {
+            hook(&change);
         }
         self.changes.lock().unwrap().push(change);
     }
@@ -609,6 +621,13 @@ impl Models for Fakes {
         self.requests.lock().unwrap().push(request);
         if muted {
             std::future::pending::<()>().await;
+        }
+        let early = self.knobs().stream_first.pop_front();
+        if let Some(delta) = early {
+            sink(StreamEvent::TextDelta {
+                content_index: 0,
+                delta,
+            });
         }
         // A request without a scripted answer stays open until one arrives.
         let message = loop {

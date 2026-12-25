@@ -4,6 +4,10 @@ mod admission;
 mod commands;
 #[path = "compaction.rs"]
 mod compaction;
+#[path = "compaction_lifecycle.rs"]
+mod compaction_lifecycle;
+#[path = "compaction_operations.rs"]
+mod compaction_operations;
 #[path = "conversations.rs"]
 mod conversations;
 #[path = "delegation.rs"]
