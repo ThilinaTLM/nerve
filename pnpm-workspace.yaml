@@ -1,5 +1,6 @@
 packages:
   - "packages/*"
+  - "js/*"
 overrides:
   js-yaml: 4.3.2
   svgo: 4.1.0

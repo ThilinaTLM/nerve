@@ -95,6 +95,45 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  js/compat-bundle:
+    devDependencies:
+      diff:
+        specifier: 8.0.4
+        version: 8.0.4
+      minimatch:
+        specifier: 11.0.10
+        version: 11.0.10
+      node-html-markdown:
+        specifier: 2.0.0
+        version: 2.0.0
+      shell-quote:
+        specifier: 1.12.0
+        version: 1.12.0
+      typebox:
+        specifier: 1.3.7
+        version: 1.3.7
+
+  js/launcher: {}
+
+  js/pi-sidecar:
+    dependencies:
+      '@earendil-works/pi-ai':
+        specifier: 1.11.0
+        version: 1.11.0(@smithy/signature-v4@5.7.3)(google-auth-library@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: 24.10.1
+        version: 24.10.1
+      esbuild:
+        specifier: 0.28.1
+        version: 0.28.1
+      tsx:
+        specifier: 4.22.4
+        version: 4.22.4
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/contracts:
     dependencies:
       '@nervekit/extension-api':
@@ -7581,6 +7620,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   typanion@3.14.0:
     resolution: {integrity: sha512-ZW/lVMRabETuYCd9O9ZvMhAh8GslSqaUjxmK/JLPCh6l73CvLBiuXswj/+7LdnWOgYsQ130FqLzFz5aGT4I3Ug==}
