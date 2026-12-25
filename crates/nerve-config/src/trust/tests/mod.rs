@@ -115,3 +115,39 @@ async fn a_nerve_edit_keeps_trust_only_of_what_was_trusted() {
     commit.commit(&path, b"five").await.unwrap();
     assert_eq!(state("five"), TrustState::Declined);
 }
+
+#[tokio::test]
+async fn a_file_recreated_or_removed_through_nerve() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_db, store) = trust_store(dir.path()).await;
+    let path = dir.path().join("permissions.json");
+    let key = path.to_string_lossy().into_owned();
+    let row = || store.find(Kind::Permissions, None, &key).unwrap();
+    // A file that exists without a decision gets none.
+    std::fs::write(&path, "old").unwrap();
+    edit(&store, &path, "new").await;
+    assert!(row().is_none());
+    // A trusted file deleted outside Nerve: bytes someone else puts there while Nerve
+    // writes are not approved, and recreating it through Nerve is.
+    store
+        .decide(decision(&key, "deleted", "trusted"), None)
+        .await
+        .unwrap();
+    std::fs::remove_file(&path).unwrap();
+    store
+        .trusted_write(Kind::Permissions, None, &path, async |_| {
+            std::fs::write(&path, "theirs").unwrap();
+            Ok::<_, ConfigError>(Some(b"ours".to_vec()))
+        })
+        .await
+        .unwrap();
+    assert_eq!(row().unwrap().content_digest, bytes_digest(b"deleted"));
+    std::fs::remove_file(&path).unwrap();
+    edit(&store, &path, "new").await;
+    assert_eq!(row().unwrap().content_digest, bytes_digest(b"new"));
+    store
+        .revoke(Kind::Permissions, None, vec![key.clone()])
+        .await
+        .unwrap();
+    assert!(row().is_none());
+}
