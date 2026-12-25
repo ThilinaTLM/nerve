@@ -85,7 +85,12 @@ async fn follows_one_activity_through_cancel_failure_and_retry() {
 async fn keeps_notices_and_the_newest_finished_and_interrupts_on_dispose() {
     let (activities, _) = setup();
     activities
-        .report_notice("n", "conversation.unreadable", "1", Vec::new())
+        .report_notice(Notice {
+            id: "n".to_owned(),
+            kind: "conversation.unreadable".to_owned(),
+            title: "1".to_owned(),
+            ..Default::default()
+        })
         .expect("notice");
     for index in 0..FINISHED_LIMIT + 2 {
         let handle = activities

@@ -10,7 +10,7 @@ use nerve_contracts::{
     MaintenanceOperationStatus, UnreadableConversation,
 };
 
-use super::{Activities, ActivityActions, ActivityHandle, ActivityStart, Progress};
+use super::{Activities, ActivityActions, ActivityHandle, ActivityStart, Notice, Progress};
 use crate::ServiceError;
 
 type Cancel = Arc<dyn Fn(&str) -> Result<(), ServiceError> + Send + Sync>;
@@ -242,7 +242,13 @@ impl UnreadableConversations {
         let title = format!("{count} conversation{plural} couldn't be loaded");
         if let Err(error) =
             self.activities
-                .report_notice(&id, "conversation.unreadable", &title, conversations)
+                .report_notice(Notice {
+                    id,
+                    kind: "conversation.unreadable".to_owned(),
+                    title,
+                    unreadable_conversations: Some(conversations),
+                    ..Default::default()
+                })
         {
             tracing::warn!("{error}");
         }

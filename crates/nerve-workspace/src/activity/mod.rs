@@ -98,6 +98,17 @@ struct Inner {
 #[derive(Clone)]
 pub struct Activities(Arc<Inner>);
 
+/// Something the user should know about, shown until its producer removes it.
+#[derive(Debug, Default)]
+pub struct Notice {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub message: Option<String>,
+    pub settings_page: Option<String>,
+    pub unreadable_conversations: Option<Vec<UnreadableConversation>>,
+}
+
 /// The producer's side of one activity.
 #[derive(Clone)]
 pub struct ActivityHandle {
@@ -224,13 +235,8 @@ impl Activities {
     }
 
     /// A notice stays until its producer removes it.
-    pub fn report_notice(
-        &self,
-        id: &str,
-        kind: &str,
-        title: &str,
-        conversations: Vec<UnreadableConversation>,
-    ) -> Result<(), ServiceError> {
+    pub fn report_notice(&self, notice: Notice) -> Result<(), ServiceError> {
+        let id = notice.id.as_str();
         let mut state = self.lock();
         if state.closed {
             return Ok(());
@@ -244,19 +250,28 @@ impl Activities {
             let activity = &state.entries[at].activity;
             (activity.revision, activity.started_at.clone())
         });
-        let activity: Activity = serde_json::from_value(json!({
+        let mut value = json!({
             "id": id,
-            "kind": kind,
-            "title": title,
-            "unreadableConversations": conversations,
+            "kind": notice.kind,
+            "title": notice.title,
             "notice": true,
             "status": "failed",
             "revision": revision + 1,
             "startedAt": started,
             "updatedAt": now,
             "actions": { "cancel": false, "retry": false },
-        }))
-        .map_err(|error| ServiceError::internal(error.to_string()))?;
+        });
+        if let Some(message) = notice.message {
+            value["message"] = json!(message);
+        }
+        if let Some(page) = notice.settings_page {
+            value["settingsPage"] = json!(page);
+        }
+        if let Some(conversations) = notice.unreadable_conversations {
+            value["unreadableConversations"] = json!(conversations);
+        }
+        let activity: Activity = serde_json::from_value(value)
+            .map_err(|error| ServiceError::internal(error.to_string()))?;
         state.notices.insert(id.to_owned());
         self.emit(&activity, false);
         let entry = Entry {
