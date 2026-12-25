@@ -653,6 +653,7 @@ impl AgentService {
             conversation: Some(&conversation["overrides"]),
             applied_profile: Some(&conversation["appliedProfile"]),
             frozen_defaults: conversation.get("frozenDefaults"),
+            launch: None,
         })
     }
 
@@ -877,6 +878,7 @@ impl AgentService {
                 conversation: None,
                 applied_profile: Some(&document["appliedProfile"]),
                 frozen_defaults: document.get("frozenDefaults"),
+                launch: None,
             });
         }
         let project_scope = matches!(target, Target::Project(_));

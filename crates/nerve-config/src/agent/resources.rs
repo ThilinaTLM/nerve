@@ -6,7 +6,9 @@ use indexmap::IndexMap;
 use nerve_contracts::{ModelSelection, ThinkingLevel};
 use serde_json::{Value, json};
 
-use super::resolve::{ProfileLayers, ResolveError, ResolveOptions, Resolved, resolve};
+use super::resolve::{
+    ProfileLayers, ResolveError, ResolveOptions, Resolved, freeze_child_preferences, resolve,
+};
 use super::settings::{entries, lead_settings, put};
 use crate::error::{ConfigError, Result};
 use crate::fence::Fence;
@@ -48,6 +50,8 @@ pub struct Layers<'a> {
     pub conversation: Option<&'a Value>,
     pub applied_profile: Option<&'a Value>,
     pub frozen_defaults: Option<&'a Value>,
+    /// The choices a parent launches a child with.
+    pub launch: Option<&'a Value>,
 }
 
 /// `appliedProfile` as the resolver takes it.
@@ -123,7 +127,7 @@ impl Snapshot {
             conversation: layers.conversation,
             applied_profile: applied.as_ref(),
             frozen_defaults: layers.frozen_defaults,
-            launch: None,
+            launch: layers.launch,
             eligible_skills: Some(&self.values.eligible_skills),
             eligible_mcp_servers: Some(&self.values.eligible_mcp_servers),
             clamp_thinking: Some(&clamp),
@@ -134,6 +138,11 @@ impl Snapshot {
 
     pub fn resolve(&self, layers: Layers<'_>) -> Result<Resolved> {
         self.with_options(layers, |options| resolve(&options))
+    }
+
+    /// The preferences a new child keeps for its whole life.
+    pub fn freeze_child(&self, layers: Layers<'_>) -> Result<Value> {
+        self.with_options(layers, |options| freeze_child_preferences(&options))
     }
 
     /// Resolution below a conversation: recommendations, never requirements or choices.

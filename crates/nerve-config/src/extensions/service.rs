@@ -596,8 +596,12 @@ impl ExtensionSettings {
     }
 
     /// Entries holding every non-default value of a resolution, for freezing.
-    pub fn freeze_entries(&self, resolution: &Resolution) -> Map<String, Value> {
-        let definitions = self.definitions(None);
+    pub fn freeze_entries(
+        &self,
+        resolution: &Resolution,
+        project_id: Option<&str>,
+    ) -> Map<String, Value> {
+        let definitions = self.definitions(project_id);
         let mut entries = Map::new();
         for (id, resolved) in &resolution.extensions {
             let Some(definition) = definitions.iter().find(|d| d.id == *id) else {

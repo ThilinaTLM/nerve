@@ -1,5 +1,6 @@
 //! Agent configuration: the resolver, sparse documents, profiles and the service.
 
+pub mod creation;
 pub mod documents;
 pub mod normalize;
 pub mod profiles;

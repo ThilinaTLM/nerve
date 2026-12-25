@@ -252,7 +252,7 @@ async fn a_child_resolves_from_its_frozen_file_alone_written_once() {
     env.save(&Target::User, "search", entry).await;
     let frozen = env
         .settings
-        .freeze_entries(&env.resolve(&lead(), UpTo::Conversation).await);
+        .freeze_entries(&env.resolve(&lead(), UpTo::Conversation).await, Some("p"));
     let child = conversation("child1", true);
     env.settings
         .freeze_for_child(&child, frozen.clone())

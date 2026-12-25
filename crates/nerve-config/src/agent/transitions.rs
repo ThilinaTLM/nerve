@@ -338,13 +338,13 @@ fn check_choices(choices: &Value) -> Result<()> {
 }
 
 fn resolve(defaults: &Defaults, overrides: &Value, applied: &Value) -> Result<Resolved> {
-    Ok(defaults.snapshot.resolve(Layers {
+    defaults.snapshot.resolve(Layers {
         user: Some(&defaults.user),
         project: Some(&defaults.project),
         conversation: Some(overrides),
         applied_profile: Some(applied),
         ..Layers::default()
-    })?)
+    })
 }
 
 fn preview_of(
