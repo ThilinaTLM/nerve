@@ -702,3 +702,7 @@ async fn respond(
         )),
     }
 }
+
+#[cfg(test)]
+#[path = "tests/http.rs"]
+mod tests;
