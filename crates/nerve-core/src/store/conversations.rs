@@ -279,7 +279,11 @@ fn map_summary(row: &Row<'_>) -> rusqlite::Result<Value> {
     }))
 }
 
-fn complete(db: &Connection, mut summaries: Vec<Value>) -> Result<Vec<ConversationSummary>> {
+fn complete(
+    db: &Connection,
+    mut summaries: Vec<Value>,
+    failures: &mut Vec<(String, String)>,
+) -> Result<Vec<ConversationSummary>> {
     let ids: Vec<String> = summaries
         .iter()
         .filter_map(|summary| summary["id"].as_str().map(str::to_owned))
@@ -287,16 +291,24 @@ fn complete(db: &Connection, mut summaries: Vec<Value>) -> Result<Vec<Conversati
     let mut found = references::load(db, &ids)?;
     let mut complete = Vec::with_capacity(summaries.len());
     for summary in &mut summaries {
-        let id = summary["id"].as_str().unwrap_or_default();
-        summary["references"] = serde_json::to_value(found.remove(id).unwrap_or_default())?;
-        complete.push(super::decode(summary.take())?);
+        let id = summary["id"].as_str().unwrap_or_default().to_owned();
+        summary["references"] = serde_json::to_value(found.remove(&id).unwrap_or_default())?;
+        match super::decode(summary.take()) {
+            Ok(summary) => complete.push(summary),
+            Err(error) => failures.push((id, error.message)),
+        }
     }
     Ok(complete)
 }
 
 pub fn summary(db: &Connection, id: &str) -> Result<Option<ConversationSummary>> {
     let found = rows(db, &summary_query("id = ?"), [id], map_summary)?;
-    Ok(complete(db, found)?.pop())
+    let mut failures = Vec::new();
+    let summary = complete(db, found, &mut failures)?.pop();
+    match failures.pop() {
+        Some((_, message)) => Err(Error::internal(message)),
+        None => Ok(summary),
+    }
 }
 
 /// The summaries, and the id and error of every row that does not parse.
@@ -318,5 +330,6 @@ pub fn list(db: &Connection, project_id: &str, parent: Option<&str>) -> Result<L
             Err(error) => failures.push((row.get::<_, String>("id")?, error.to_string())),
         }
     }
-    Ok((complete(db, summaries)?, failures))
+    let summaries = complete(db, summaries, &mut failures)?;
+    Ok((summaries, failures))
 }

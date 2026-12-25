@@ -286,6 +286,11 @@ impl Unit<'_> {
 }
 
 impl Engine {
+    /// A notice from outside the engine, such as the end of a launch.
+    pub async fn deliver_notice(&self, notice: Notice) -> Result<()> {
+        self.unit(move |unit| unit.enqueue_notice(notice)).await
+    }
+
     pub async fn submit_input(&self, input: InputSubmitParams) -> Result<Submitted> {
         if self.is_creating(&input.conversation_id) {
             return Err(Error::conflict(
