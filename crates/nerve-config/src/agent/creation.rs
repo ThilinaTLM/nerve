@@ -41,11 +41,13 @@ pub struct CreationRequest {
     pub application: Option<Value>,
 }
 
-struct Resolution {
-    applied: Value,
-    resolved: Resolved,
-    frozen: Option<Value>,
-    fence: Fence,
+/// What a creation would start from.
+pub struct Resolution {
+    /// The `appliedProfile` snapshot.
+    pub applied: Value,
+    pub resolved: Resolved,
+    pub(crate) frozen: Option<Value>,
+    pub fence: Fence,
 }
 
 /// The model of a resolution that can be run.
@@ -326,6 +328,22 @@ impl Creation {
         let choices = overrides_of(request)?;
         self.resolve(&request.project_id, name, None, Some(&choices), digest)
             .await
+    }
+
+    /// The configuration of a lead that is not created yet, for previews.
+    pub async fn draft(
+        &self,
+        project_id: &str,
+        agent_profile: Option<(&str, &str)>,
+        overrides: &Value,
+    ) -> Result<Resolution> {
+        let request = CreationRequest {
+            project_id: project_id.to_owned(),
+            agent_profile: agent_profile.map(|(name, digest)| (name.into(), digest.into())),
+            overrides: overrides.clone(),
+            ..CreationRequest::default()
+        };
+        self.resolve_request(&request).await
     }
 
     /// Writes the documents of a new conversation. Repeating it changes nothing.

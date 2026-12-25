@@ -8,12 +8,14 @@
 //! the trust mirror ([`trust`]) and the generation counters ([`fence`]).
 
 pub mod agent;
+pub mod capture;
 pub mod error;
 pub mod extensions;
 pub mod fence;
 pub mod home;
 mod ids;
 pub mod paths;
+pub mod permissions;
 pub mod ports;
 pub mod project;
 pub mod prompt;

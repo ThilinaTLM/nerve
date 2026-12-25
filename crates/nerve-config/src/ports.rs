@@ -173,6 +173,8 @@ pub struct ScriptScan {
 pub trait ScriptScanner: Send + Sync {
     /// Also reports the owning extension of each call's namespace.
     async fn scan(&self, args: &Value, project_dir: &Path) -> PortResult<ScriptScan>;
+    /// The extension that contributes the namespace of a `quick_script` operation.
+    async fn extension_of(&self, namespace: &str, project_dir: &Path) -> Option<String>;
 }
 
 #[derive(Debug, Clone)]
