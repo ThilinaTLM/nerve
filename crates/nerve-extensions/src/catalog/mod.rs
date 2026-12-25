@@ -8,7 +8,7 @@ mod errors;
 mod installed;
 mod reserved;
 
-use crate::host::{Extension, builtins};
+use crate::host::{Extension, ToolData, builtins};
 use async_trait::async_trait;
 pub use installed::{Credentials, hash_content};
 use installed::{Installed, diagnostic};
@@ -453,6 +453,53 @@ fn validate_alone(extension: &Extension) -> Option<String> {
         }
         if let Err(error) = crate::host::tool_definition(extension, tool) {
             return Some(error);
+        }
+        if let Some(problem) = view_problem(tool) {
+            return Some(format!("Tool {}: view {problem}.", tool.name));
+        }
+    }
+    None
+}
+
+/// A tool's view names its own arguments, unique section ids, and streams only into text.
+fn view_problem(tool: &ToolData) -> Option<String> {
+    let view = tool.view.as_ref().filter(|view| view.is_object())?;
+    let sections = view["sections"].as_array().map_or(&[][..], Vec::as_slice);
+    if sections.is_empty() {
+        return Some("declares no sections".into());
+    }
+    let meta = view["meta"].as_array().map_or(&[][..], Vec::as_slice);
+    let named = view["header"]["argument"].as_str().into_iter();
+    for argument in named.chain(meta.iter().filter_map(Value::as_str)) {
+        if tool.parameters["properties"].get(argument).is_none() {
+            return Some(format!("names unknown argument '{argument}'"));
+        }
+    }
+    if meta.len() > 3 {
+        return Some("lists more than 3 meta arguments".into());
+    }
+    let identifier = |id: &str| {
+        id.len() <= 32
+            && id.starts_with(|c: char| c.is_ascii_lowercase())
+            && id
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+    };
+    let mut ids = HashSet::new();
+    for section in sections {
+        let id = section["id"].as_str().unwrap_or_default();
+        if !identifier(id) {
+            return Some(format!("section id '{id}' is not a lower-case identifier"));
+        }
+        if !ids.insert(id) {
+            return Some(format!("repeats section '{id}'"));
+        }
+        let live = !matches!(
+            &section["live"],
+            Value::Null | Value::Bool(false)
+        );
+        if live && !matches!(section["type"].as_str(), Some("text" | "markdown")) {
+            return Some(format!("section '{id}' is live but not text or markdown"));
         }
     }
     None

@@ -90,3 +90,34 @@ async fn an_installed_extension_runs_only_after_consent() {
     assert!(composed.extensions.iter().any(|e| e.id == "acme"));
     assert_eq!(catalog.generation(), 1);
 }
+
+#[test]
+fn a_view_names_its_own_arguments_unique_sections_and_streams_only_into_text() {
+    let tool = |view: Value| ToolData {
+        parameters: json!({ "properties": { "query": {} } }),
+        view: Some(view),
+        ..ToolData::default()
+    };
+    let fine = json!({
+        "header": { "argument": "query" },
+        "sections": [{ "id": "a", "type": "text", "live": "stream" }],
+    });
+    assert_eq!(view_problem(&tool(fine)), None);
+    for (view, expected) in [
+        (
+            json!({ "header": { "argument": "nope" }, "sections": [{ "id": "a" }] }),
+            "unknown argument 'nope'",
+        ),
+        (
+            json!({ "sections": [{ "id": "a" }, { "id": "a" }] }),
+            "repeats section 'a'",
+        ),
+        (
+            json!({ "sections": [{ "id": "a", "type": "links", "live": "stream" }] }),
+            "live but not text or markdown",
+        ),
+    ] {
+        let problem = view_problem(&tool(view)).unwrap_or_default();
+        assert!(problem.contains(expected), "{problem}");
+    }
+}

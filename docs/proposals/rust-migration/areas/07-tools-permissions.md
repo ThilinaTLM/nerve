@@ -743,3 +743,6 @@ Written, at most type-checked, and not run.
 - Image generation (`nerve-extensions/src/imagegen`): not run against the ChatGPT backend; `sizes_the_backend_takes` not run.
 - Scripts: `launches.start` uses the configured shell path.
 - Windows and macOS.
+- The tests added after the second review (adapters, broker, `ctx.http`, `ctx.authorize`/`ctx.models`, script output and result rewrite, icons) are type-checked only.
+- A direct tool of an extension with code of its own can declare an operation check (the broker accepts the extension id as a namespace).
+- Parity, not changed: an extension may set `Host` on `ctx.http`, and MCP HTTP requests forward configured headers across redirects, as the reference does.
