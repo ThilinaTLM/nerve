@@ -10,23 +10,25 @@ description = "Scoped settings, agent profiles, trust, permission configuration,
 async-trait = { workspace = true }
 futures = { workspace = true }
 getrandom = { workspace = true }
+ignore = { workspace = true }
 indexmap = { workspace = true }
 rusqlite = { workspace = true }
 nerve-compat = { workspace = true }
 nerve-contracts = { workspace = true }
 nerve-storage = { path = "../nerve-storage" }
+saphyr = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip", "raw_value"] }
 sysinfo = { workspace = true, features = ["system"] }
 url = { workspace = true }
 sha2 = { workspace = true }
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [lints]

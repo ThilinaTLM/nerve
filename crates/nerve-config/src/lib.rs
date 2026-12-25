@@ -16,7 +16,9 @@ mod ids;
 pub mod paths;
 pub mod ports;
 pub mod project;
+pub mod prompt;
 pub mod schema;
+pub mod skills;
 pub mod store;
 pub mod trust;
 
