@@ -498,3 +498,142 @@ async fn context_edits_stay_with_the_conversation_and_survive_a_profile_change()
     let refused = f.service.configure_context("broken", &repair).await;
     assert!(refused.is_err());
 }
+
+fn overrides(value: Value) -> Value {
+    json!({"schemaVersion": 1, "revision": 0, "overrides": value})
+}
+
+#[tokio::test]
+async fn inherited_baselines_exclude_the_edited_scope_and_requirements() {
+    let f = fixture().await;
+    put(&f.user_agent(), &overrides(json!({"model": model("m")})));
+    let mut document = lead_document();
+    document["appliedProfile"] = json!({
+        "name": "coding", "source": "builtin", "sourceDigest": "a".repeat(64),
+        "instructions": "", "recommendations": {"retry": {"enabled": false}},
+        "requirements": {"permissionRuleSetId": "locked"},
+    });
+    document["overrides"] = json!({"model": model("m")});
+    put(&f.agent_path("lead"), &document);
+    let project = Target::Project("p".into());
+    let read = f.service.get_scope(&project).await.unwrap();
+    assert_eq!(read["inherited"]["model"], model("m"), "{read}");
+    let target = f.service.target("lead").await.unwrap();
+    let read = f.service.get_scope(&target).await.unwrap();
+    assert_eq!(read["inherited"]["retry"]["enabled"], false, "{read}");
+    assert_ne!(read["inherited"]["permissionRuleSetId"], "locked");
+    assert_eq!(read["overrides"], json!({"model": model("m")}));
+    let changes = json!({"defaultAgentProfile": "planning", "scopedModels": [model("m")]});
+    let change = mutation(0, "missing", changes.clone(), &[]);
+    f.service
+        .save_creation(&Target::User, &change)
+        .await
+        .unwrap();
+    let creation = f.service.get_creation(&project).await.unwrap();
+    assert_eq!(creation["inherited"], changes, "{creation}");
+    let creation = f.service.get_creation(&Target::User).await.unwrap();
+    assert_eq!(
+        creation["inherited"],
+        json!({"defaultAgentProfile": "coding", "scopedModels": []})
+    );
+}
+
+#[tokio::test]
+async fn saving_removes_values_that_only_repeat_the_lower_layers() {
+    let f = fixture().await;
+    let redundant = json!({"model": model("m"), "tools": {"web_search": {"enabled": true}}});
+    put(&f.user_agent(), &overrides(redundant.clone()));
+    let user = Target::User;
+    let (_, digest) = layer(&f, &user).await;
+    let change = mutation(0, &digest, json!({}), &[]);
+    let saved = f.service.save(&user, &change).await.unwrap();
+    assert_eq!(
+        saved.value.document["overrides"],
+        json!({"model": model("m")})
+    );
+    put(&f.project_agent(), &overrides(redundant));
+    let project = Target::Project("p".into());
+    let (_, digest) = layer(&f, &project).await;
+    let change = mutation(0, &digest, json!({}), &[]);
+    let saved = f.service.save(&project, &change).await.unwrap();
+    assert_eq!(saved.value.document["overrides"], json!({}));
+}
+
+#[tokio::test]
+async fn tool_settings_equal_to_the_inherited_ones_are_not_stored() {
+    let (f, target) = lead().await;
+    let python = |path: &str| {
+        json!({"tools": {"python_exec":
+        {"enabled": true, "settings": {"interpreterPath": path}}}})
+    };
+    put(&f.user_agent(), &overrides(python("x")));
+    let project = Target::Project("p".into());
+    let change = mutation(0, "missing", python("x"), &[]);
+    let first = f.service.save(&project, &change).await.unwrap();
+    assert_eq!(first.value.document["overrides"], json!({}));
+    let (_, digest) = layer(&f, &target).await;
+    let change = mutation(0, &digest, python("x"), &[]);
+    let saved = f.service.save(&target, &change).await.unwrap();
+    assert_eq!(saved.value.document["overrides"], json!({}));
+    let user = Target::User;
+    let (_, digest) = layer(&f, &user).await;
+    let z = json!({"tools": {"python_exec": {"settings": {"interpreterPath": "z"}}}});
+    f.service
+        .save(&user, &mutation(0, &digest, z, &[]))
+        .await
+        .unwrap();
+    assert_eq!(
+        settings(&f, "lead").await["tools"]["python_exec"],
+        json!({"enabled": true, "settings": {"interpreterPath": "z"}})
+    );
+    let change = mutation(first.value.revision, &first.value.digest, python("y"), &[]);
+    let changed = f.service.save(&project, &change).await.unwrap();
+    assert_eq!(
+        changed.value.document["overrides"],
+        json!({"tools": {"python_exec": {"settings": {"interpreterPath": "y"}}}})
+    );
+}
+
+#[tokio::test]
+async fn an_equal_level_becomes_inherited_before_the_new_model_is_checked() {
+    let (f, _) = lead().await;
+    put(
+        &f.user_agent(),
+        &overrides(json!({"model": model("m"), "reasoningLevel": "high"})),
+    );
+    let project = Target::Project("p".into());
+    let changes = json!({"model": model("low"), "reasoningLevel": "high"});
+    let change = mutation(0, "missing", changes, &[]);
+    let saved = f.service.save(&project, &change).await.unwrap();
+    assert_eq!(
+        saved.value.document["overrides"],
+        json!({"model": model("low")})
+    );
+    let view = f.service.effective("lead").await.unwrap();
+    let Effective::Available { resolution, .. } = view else {
+        panic!("unavailable");
+    };
+    assert_eq!(resolution.settings["reasoningLevel"], "low");
+    assert!(resolution.provenance["/reasoningLevel"].adjusted);
+}
+
+#[tokio::test]
+async fn creation_saves_are_announced_but_loads_and_conflicts_are_not() {
+    let f = fixture().await;
+    let signals = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = signals.clone();
+    f.service.subscribe(std::sync::Arc::new(move |event| {
+        if let ServiceEvent::Changed(Domain::ConversationDefaults, target) = event {
+            seen.lock().unwrap().push(target.clone());
+        }
+    }));
+    let user = Target::User;
+    f.service.load_creation(&user).await.unwrap();
+    assert!(signals.lock().unwrap().is_empty());
+    let change = mutation(0, "missing", json!({"scopedModels": [model("m")]}), &[]);
+    f.service.save_creation(&user, &change).await.unwrap();
+    assert_eq!(*signals.lock().unwrap(), [Target::User]);
+    let stale = mutation(0, "missing", json!({"scopedModels": [model("low")]}), &[]);
+    assert!(f.service.save_creation(&user, &stale).await.is_err());
+    assert_eq!(*signals.lock().unwrap(), [Target::User]);
+}

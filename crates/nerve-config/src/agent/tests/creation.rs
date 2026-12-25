@@ -128,3 +128,61 @@ async fn children_cannot_execute_restricted_tools() {
         assert_eq!(decision, "deny", "{tool}");
     }
 }
+
+#[tokio::test]
+async fn project_defaults_take_drafts_and_follow_preferences_profiles_and_reloads() {
+    let f = fixture().await;
+    let creation = Creation::new(f.service.clone(), None, Arc::new(AnyRules));
+    let user_file = f.user_agent();
+    let document = |model: &str| {
+        json!({"schemaVersion": 1, "revision": 1,
+            "overrides": {"model": {"provider": "x", "modelId": model}}})
+    };
+    crate::agent::testing::put(&user_file, &document("m"));
+    let defaults = async |overrides: Value| {
+        creation
+            .resolve_project("p", None, &overrides)
+            .await
+            .unwrap()
+    };
+    let first = defaults(json!({})).await;
+    assert_eq!(first["status"], "available", "{first}");
+    assert_eq!(first["resolution"]["settings"]["model"]["modelId"], "m");
+    assert_eq!(first["appliedProfile"]["name"], "coding");
+    let low = json!({"model": {"provider": "x", "modelId": "low"}});
+    let draft = defaults(low).await;
+    assert_eq!(draft["resolution"]["settings"]["model"]["modelId"], "low");
+    assert_eq!(defaults(json!({})).await, first);
+
+    let planning = json!({"schemaVersion": 1, "name": "planning", "whenToUse": "Coding",
+        "usableBy": "lead", "instructions": "Plan"});
+    f.service
+        .save_profile(&Target::User, "planning", "missing", planning.clone())
+        .await
+        .unwrap();
+    let project = Target::Project("p".into());
+    let preference = json!({"expectedRevision": 0, "expectedDigest": "missing",
+        "changes": {"defaultAgentProfile": "planning"}, "resets": []});
+    f.service
+        .save_creation(&project, &preference)
+        .await
+        .unwrap();
+    let changed = defaults(json!({})).await;
+    assert_eq!(changed["appliedProfile"]["name"], "planning", "{changed}");
+    crate::agent::testing::put(&user_file, &document("low"));
+    f.service.reload(&Target::User, false, None).await.unwrap();
+    let reloaded = defaults(json!({})).await;
+    assert_eq!(
+        reloaded["resolution"]["settings"]["model"]["modelId"],
+        "low"
+    );
+
+    crate::agent::testing::put(&user_file, &json!("not json"));
+    f.service.reload(&Target::User, false, None).await.unwrap();
+    let unavailable = defaults(json!({})).await;
+    assert_eq!(unavailable["status"], "unavailable", "{unavailable}");
+    assert!(!unavailable["diagnostics"].as_array().unwrap().is_empty());
+    crate::agent::testing::put(&user_file, &document("m"));
+    f.service.reload(&Target::User, false, None).await.unwrap();
+    assert_eq!(defaults(json!({})).await["status"], "available");
+}
