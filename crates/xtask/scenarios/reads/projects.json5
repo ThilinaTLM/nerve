@@ -4,8 +4,23 @@
   steps: [
     { rpc: { method: "project.list", params: {} } },
     { rpc: { method: "project.get", params: { projectId: "proj_compare" } } },
-    { rpc: { method: "conversation.list", params: { projectId: "proj_compare" } } },
-    { rpc: { method: "project.configuration.health", params: { projectId: "proj_compare" } } },
-    { rpc: { method: "scratchNote.list", params: { projectId: "proj_compare" } } },
+    {
+      rpc: {
+        method: "conversation.list",
+        params: { projectId: "proj_compare" },
+      },
+    },
+    {
+      rpc: {
+        method: "project.configuration.health",
+        params: { projectId: "proj_compare" },
+      },
+    },
+    {
+      rpc: {
+        method: "scratchNote.list",
+        params: { projectId: "proj_compare" },
+      },
+    },
   ],
 }

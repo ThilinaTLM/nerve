@@ -5,7 +5,15 @@
   provider: [
     {
       when: { lastUser: "write a file" },
-      respond: { toolCalls: [{ id: "call_write", name: "write", args: { path: "out.txt", content: "hello\n" } }] },
+      respond: {
+        toolCalls: [
+          {
+            id: "call_write",
+            name: "write",
+            args: { path: "out.txt", content: "hello\n" },
+          },
+        ],
+      },
     },
     { when: { toolResultFor: "call_write" }, respond: { text: ["Written."] } },
   ],
@@ -14,7 +22,12 @@
     {
       rpc: {
         method: "input.submit",
-        params: { conversationId: "conv_compare", inputId: "input_one", text: "write a file", source: "user" },
+        params: {
+          conversationId: "conv_compare",
+          inputId: "input_one",
+          text: "write a file",
+          source: "user",
+        },
       },
     },
     {
@@ -26,7 +39,12 @@
     { server: "kill" },
     { server: "start" },
     { subscribe: { stream: "conv/conv_compare" } },
-    { rpc: { method: "conversation.getSnapshot", params: { conversationId: "conv_compare" } } },
+    {
+      rpc: {
+        method: "conversation.getSnapshot",
+        params: { conversationId: "conv_compare" },
+      },
+    },
     {
       rpc: {
         method: "interaction.resolve",
@@ -41,6 +59,11 @@
     { wait: { db: "SELECT * FROM conversation WHERE status = 'idle'" } },
     { server: "stop" },
     { server: "start" },
-    { rpc: { method: "conversation.getHistory", params: { conversationId: "conv_compare", limit: 500 } } },
+    {
+      rpc: {
+        method: "conversation.getHistory",
+        params: { conversationId: "conv_compare", limit: 500 },
+      },
+    },
   ],
 }

@@ -129,8 +129,8 @@ fn test() -> Result<(), String> {
         test.args(["--filter", package, "run", "test"]);
         run(test)?;
     }
-    // The migrator against homes of released versions.
-    run(crate::run::cargo(["test", "-p", "nerve-storage"]))
+    // The migrator is tested with the home it migrates: `xtask test nerve-storage`.
+    Ok(())
 }
 
 #[cfg(test)]

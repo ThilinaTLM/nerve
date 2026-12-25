@@ -2,9 +2,29 @@
 {
   include: ["_home.json5"],
   steps: [
-    { rpc: { method: "conversation.previewSystemPrompt", params: { conversationId: "conv_compare" } } },
-    { rpc: { method: "conversation.previewSystemPrompt", params: { projectId: "proj_compare", overrides: {} } } },
-    { rpc: { method: "agentConfiguration.getEffective", params: { conversationId: "conv_compare" } } },
-    { rpc: { method: "agentConfiguration.resolveProject", params: { projectId: "proj_compare" } } },
+    {
+      rpc: {
+        method: "conversation.previewSystemPrompt",
+        params: { conversationId: "conv_compare" },
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.previewSystemPrompt",
+        params: { projectId: "proj_compare", overrides: {} },
+      },
+    },
+    {
+      rpc: {
+        method: "agentConfiguration.getEffective",
+        params: { conversationId: "conv_compare" },
+      },
+    },
+    {
+      rpc: {
+        method: "agentConfiguration.resolveProject",
+        params: { projectId: "proj_compare" },
+      },
+    },
   ],
 }

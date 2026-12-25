@@ -8,7 +8,9 @@
       respond: {
         status: 429,
         headers: { "retry-after": "1" },
-        body: { error: { message: "Rate limit reached", type: "rate_limit_error" } },
+        body: {
+          error: { message: "Rate limit reached", type: "rate_limit_error" },
+        },
       },
     },
     { when: { lastUser: "hello" }, respond: { text: ["Hello."] } },
@@ -18,11 +20,21 @@
     {
       rpc: {
         method: "input.submit",
-        params: { conversationId: "conv_compare", inputId: "input_one", text: "hello", source: "user" },
+        params: {
+          conversationId: "conv_compare",
+          inputId: "input_one",
+          text: "hello",
+          source: "user",
+        },
       },
     },
     { wait: { providerRequests: 2 }, timeout: "60s" },
     { wait: { db: "SELECT * FROM conversation WHERE status = 'idle'" } },
-    { rpc: { method: "conversation.getHistory", params: { conversationId: "conv_compare", limit: 500 } } },
+    {
+      rpc: {
+        method: "conversation.getHistory",
+        params: { conversationId: "conv_compare", limit: 500 },
+      },
+    },
   ],
 }

@@ -2,27 +2,141 @@
 {
   include: ["_home.json5"],
   steps: [
-    { rpc: { method: "github.status.get", params: { projectId: "proj_compare" } }, expect: "any" },
-    { rpc: { method: "github.issue.list", params: { projectId: "proj_compare" } }, expect: "any" },
-    { rpc: { method: "github.pr.list", params: { projectId: "proj_compare" } }, expect: "any" },
-    { rpc: { method: "github.pr.cached.list", params: { projectId: "proj_compare" } }, expect: "any" },
-    { rpc: { method: "github.pr.core.get", params: { projectId: "proj_compare", number: 1 } }, expect: "any" },
-    { rpc: { method: "github.pr.initial.get", params: { projectId: "proj_compare", number: 1 } }, expect: "any" },
-    { rpc: { method: "github.pr.conversation.get", params: { projectId: "proj_compare", number: 1 } }, expect: "any" },
-    { rpc: { method: "github.pr.overview.get", params: { projectId: "proj_compare", number: 1 } }, expect: "any" },
-    { rpc: { method: "github.pr.commits.get", params: { projectId: "proj_compare", number: 1 } }, expect: "any" },
-    { rpc: { method: "github.pr.checks.get", params: { projectId: "proj_compare", number: 1 } }, expect: "any" },
-    { rpc: { method: "github.pr.files.get", params: { projectId: "proj_compare", number: 1 } }, expect: "any" },
-    { rpc: { method: "github.pr.snapshot.get", params: { projectId: "proj_compare", repo: "." } }, expect: "any" },
-    { rpc: { method: "github.pr.refresh", params: { projectId: "proj_compare", repo: "." } }, expect: "any" },
-    { rpc: { method: "github.pr.expect", params: { projectId: "proj_compare", repo: ".", branch: "main" } }, expect: "any" },
-    { rpc: { method: "github.pr.watch.sync", params: { projectId: "proj_compare", repo: ".", visible: true } }, expect: "any" },
-    { rpc: { method: "github.pr.watch.clear", params: { projectId: "proj_compare", repo: "." } }, expect: "any" },
-    { rpc: { method: "github.pr.file.diff.get", params: { projectId: "proj_compare", number: 1, path: "README.md", status: "modified", expectedBaseRefOid: "0000000000000000000000000000000000000000", expectedHeadRefOid: "0000000000000000000000000000000000000000" } }, expect: "any" },
+    {
+      rpc: {
+        method: "github.status.get",
+        params: { projectId: "proj_compare" },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.issue.list",
+        params: { projectId: "proj_compare" },
+      },
+      expect: "any",
+    },
+    {
+      rpc: { method: "github.pr.list", params: { projectId: "proj_compare" } },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.cached.list",
+        params: { projectId: "proj_compare" },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.core.get",
+        params: { projectId: "proj_compare", number: 1 },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.initial.get",
+        params: { projectId: "proj_compare", number: 1 },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.conversation.get",
+        params: { projectId: "proj_compare", number: 1 },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.overview.get",
+        params: { projectId: "proj_compare", number: 1 },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.commits.get",
+        params: { projectId: "proj_compare", number: 1 },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.checks.get",
+        params: { projectId: "proj_compare", number: 1 },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.files.get",
+        params: { projectId: "proj_compare", number: 1 },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.snapshot.get",
+        params: { projectId: "proj_compare", repo: "." },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.refresh",
+        params: { projectId: "proj_compare", repo: "." },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.expect",
+        params: { projectId: "proj_compare", repo: ".", branch: "main" },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.watch.sync",
+        params: { projectId: "proj_compare", repo: ".", visible: true },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.watch.clear",
+        params: { projectId: "proj_compare", repo: "." },
+      },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "github.pr.file.diff.get",
+        params: {
+          projectId: "proj_compare",
+          number: 1,
+          path: "README.md",
+          status: "modified",
+          expectedBaseRefOid: "0000000000000000000000000000000000000000",
+          expectedHeadRefOid: "0000000000000000000000000000000000000000",
+        },
+      },
+      expect: "any",
+    },
   ],
   normalize: [
     // Failed refreshes of the watched repository run in the background.
-    { at: "replies/*/reply/ok/revision", rule: "ignore", reason: "Counts background refreshes" },
-    { at: "events/notice:workbench:github.pr.changed", rule: "drop", reason: "Arrives only if a background refresh finished" },
+    {
+      at: "replies/*/reply/ok/revision",
+      rule: "ignore",
+      reason: "Counts background refreshes",
+    },
+    {
+      at: "events/notice:workbench:github.pr.changed",
+      rule: "drop",
+      reason: "Arrives only if a background refresh finished",
+    },
   ],
 }

@@ -13,7 +13,8 @@
   "jsdoc": false,
   "ignorePatterns": [
     "pnpm-lock.yaml",
-    "crates/nerve-tools/assets/**",
+    "crates/*/assets/**",
+    "js/migrator/dist/**",
     "crates/nerve-tools/compat/vendor/**",
     "crates/nerve-tools/tests/golden/*.json",
     "data/**",

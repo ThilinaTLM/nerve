@@ -43,7 +43,10 @@ tokio = { workspace = true, features = [
   "sync",
   "time",
 ], optional = true }
-tokio-tungstenite = { workspace = true, features = ["connect", "handshake"], optional = true }
+tokio-tungstenite = { workspace = true, features = [
+  "connect",
+  "handshake",
+], optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true, optional = true }

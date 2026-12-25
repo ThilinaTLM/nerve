@@ -18,7 +18,12 @@
   provider: [
     {
       when: { lastUser: "read the notes" },
-      respond: { thinking: ["Let me look."], toolCalls: [{ id: "call_read", name: "read", args: { path: "notes.txt" } }] },
+      respond: {
+        thinking: ["Let me look."],
+        toolCalls: [
+          { id: "call_read", name: "read", args: { path: "notes.txt" } },
+        ],
+      },
     },
     { when: { toolResultFor: "call_read" }, respond: { text: ["Two lines."] } },
   ],
@@ -27,11 +32,21 @@
     {
       rpc: {
         method: "input.submit",
-        params: { conversationId: "conv_compare", inputId: "input_one", text: "read the notes", source: "user" },
+        params: {
+          conversationId: "conv_compare",
+          inputId: "input_one",
+          text: "read the notes",
+          source: "user",
+        },
       },
     },
     { wait: { providerRequests: 2 } },
     { wait: { db: "SELECT * FROM conversation WHERE status = 'idle'" } },
-    { rpc: { method: "conversation.getHistory", params: { conversationId: "conv_compare", limit: 500 } } },
+    {
+      rpc: {
+        method: "conversation.getHistory",
+        params: { conversationId: "conv_compare", limit: 500 },
+      },
+    },
   ],
 }

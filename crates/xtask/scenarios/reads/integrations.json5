@@ -2,10 +2,24 @@
 {
   include: ["_home.json5"],
   steps: [
-    { rpc: { method: "extensions.get", params: { target: { scope: "user" } } }, expect: "any" },
-    { rpc: { method: "extensions.ui.contributions", params: { projectId: "proj_compare" } } },
+    {
+      rpc: { method: "extensions.get", params: { target: { scope: "user" } } },
+      expect: "any",
+    },
+    {
+      rpc: {
+        method: "extensions.ui.contributions",
+        params: { projectId: "proj_compare" },
+      },
+    },
     { rpc: { method: "extensions.ui.themes", params: {} } },
-    { rpc: { method: "mcp.servers.list", params: { target: { scope: "user" } } }, expect: "any" },
+    {
+      rpc: {
+        method: "mcp.servers.list",
+        params: { target: { scope: "user" } },
+      },
+      expect: "any",
+    },
     { rpc: { method: "speech.status", params: {} } },
     { rpc: { method: "transcription.status", params: {} } },
     { rpc: { method: "packs.list", params: {} } },
@@ -15,7 +29,15 @@
   ],
   normalize: [
     // Logs and the database differ by a few bytes from run to run.
-    { at: "replies/*/reply/ok/totalBytes", rule: "ignore", reason: "Log sizes vary" },
-    { at: "replies/*/reply/ok/categories/*/bytes", rule: "ignore", reason: "Log sizes vary" },
+    {
+      at: "replies/*/reply/ok/totalBytes",
+      rule: "ignore",
+      reason: "Log sizes vary",
+    },
+    {
+      at: "replies/*/reply/ok/categories/*/bytes",
+      rule: "ignore",
+      reason: "Log sizes vary",
+    },
   ],
 }

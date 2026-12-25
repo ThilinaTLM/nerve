@@ -2,18 +2,74 @@
 {
   include: ["_home.json5"],
   steps: [
-    { rpc: { method: "conversation.getSnapshot", params: { conversationId: "conv_compare" } } },
-    { rpc: { method: "conversation.getHistory", params: { conversationId: "conv_compare", limit: 500 } } },
-    { rpc: { method: "conversation.getHistory", params: { conversationId: "conv_compare", limit: 3 } } },
-    { rpc: { method: "conversation.getTree", params: { conversationId: "conv_compare" } } },
-    { rpc: { method: "conversation.getUsage", params: { conversationId: "conv_compare" } } },
-    { rpc: { method: "conversation.getEventsSince", params: { conversationId: "conv_compare", sequence: 0 } } },
-    { wait: { db: "SELECT json_extract(payload, '$.toolCallId') AS id FROM conversation_event WHERE event_type = 'tool_call_response' ORDER BY sequence LIMIT 1" }, bind: { call: "$" } },
-    { rpc: { method: "toolCall.getDetails", params: { conversationId: "conv_compare", toolCallId: "${call.id}" } } },
+    {
+      rpc: {
+        method: "conversation.getSnapshot",
+        params: { conversationId: "conv_compare" },
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.getHistory",
+        params: { conversationId: "conv_compare", limit: 500 },
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.getHistory",
+        params: { conversationId: "conv_compare", limit: 3 },
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.getTree",
+        params: { conversationId: "conv_compare" },
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.getUsage",
+        params: { conversationId: "conv_compare" },
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.getEventsSince",
+        params: { conversationId: "conv_compare", sequence: 0 },
+      },
+    },
+    {
+      wait: {
+        db: "SELECT json_extract(payload, '$.toolCallId') AS id FROM conversation_event WHERE event_type = 'tool_call_response' ORDER BY sequence LIMIT 1",
+      },
+      bind: { call: "$" },
+    },
+    {
+      rpc: {
+        method: "toolCall.getDetails",
+        params: { conversationId: "conv_compare", toolCallId: "${call.id}" },
+      },
+    },
     { wait: { db: "SELECT * FROM async_bash" }, bind: { bash: "$" } },
-    { rpc: { method: "asyncBash.logs", params: { conversationId: "conv_auto", bashId: "${bash.id}" } } },
-    { rpc: { method: "conversation.getSnapshot", params: { conversationId: "conv_auto" } } },
-    { rpc: { method: "conversation.getSnapshot", params: { conversationId: "conv_missing" } }, expect: "any" },
+    {
+      rpc: {
+        method: "asyncBash.logs",
+        params: { conversationId: "conv_auto", bashId: "${bash.id}" },
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.getSnapshot",
+        params: { conversationId: "conv_auto" },
+      },
+    },
+    {
+      rpc: {
+        method: "conversation.getSnapshot",
+        params: { conversationId: "conv_missing" },
+      },
+      expect: "any",
+    },
     { rpc: { method: "activity.list", params: {} } },
     { rpc: { method: "backgroundJobs.list", params: {} } },
   ],

@@ -7,18 +7,28 @@
       respond: {
         thinking: ["Let me look."],
         text: ["I will ", "read it."],
-        toolCalls: [{ id: "call_read", name: "read", args: { path: "notes.txt" } }],
+        toolCalls: [
+          { id: "call_read", name: "read", args: { path: "notes.txt" } },
+        ],
         gate: "mid",
       },
     },
-    { when: { toolResultFor: "call_read" }, respond: { text: ["Two ", "lines."] } },
+    {
+      when: { toolResultFor: "call_read" },
+      respond: { text: ["Two ", "lines."] },
+    },
   ],
   steps: [
     { subscribe: { stream: "conv/conv_compare" } },
     {
       rpc: {
         method: "input.submit",
-        params: { conversationId: "conv_compare", inputId: "input_one", text: "read the notes", source: "user" },
+        params: {
+          conversationId: "conv_compare",
+          inputId: "input_one",
+          text: "read the notes",
+          source: "user",
+        },
       },
     },
     { wait: { gate: "mid" } },
@@ -27,6 +37,11 @@
     { wait: { providerRequests: 2 } },
     { wait: { db: "SELECT * FROM conversation WHERE status = 'idle'" } },
     { subscribe: { stream: "conv/conv_compare" } },
-    { rpc: { method: "conversation.getSnapshot", params: { conversationId: "conv_compare" } } },
+    {
+      rpc: {
+        method: "conversation.getSnapshot",
+        params: { conversationId: "conv_compare" },
+      },
+    },
   ],
 }

@@ -7,16 +7,34 @@
     as: "project",
     do: [
       {
-        rpc: { method: "conversation.list", params: { projectId: "${project.id}" } },
+        rpc: {
+          method: "conversation.list",
+          params: { projectId: "${project.id}" },
+        },
         bind: { conversations: "$" },
       },
       {
         forEach: "${conversations}",
         as: "conversation",
         do: [
-          { rpc: { method: "conversation.getSnapshot", params: { conversationId: "${conversation.id}" } } },
-          { rpc: { method: "conversation.getHistory", params: { conversationId: "${conversation.id}", limit: 500 } } },
-          { rpc: { method: "conversation.getTree", params: { conversationId: "${conversation.id}" } } },
+          {
+            rpc: {
+              method: "conversation.getSnapshot",
+              params: { conversationId: "${conversation.id}" },
+            },
+          },
+          {
+            rpc: {
+              method: "conversation.getHistory",
+              params: { conversationId: "${conversation.id}", limit: 500 },
+            },
+          },
+          {
+            rpc: {
+              method: "conversation.getTree",
+              params: { conversationId: "${conversation.id}" },
+            },
+          },
         ],
       },
     ],

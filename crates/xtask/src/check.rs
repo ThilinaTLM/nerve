@@ -78,11 +78,16 @@ pub fn run_check(args: &[String]) -> Result<(), String> {
             "web" => web()?,
             "js" => crate::js::run_js(&["check".to_owned()])?,
             "packages" => packages()?,
-            "website" => pnpm(&["--filter", "@nervekit/website...", "run", "check"])?,
+            "website" => website()?,
             _ => crate::policies::run_policies()?,
         }
     }
     Ok(())
+}
+
+fn website() -> Result<(), String> {
+    pnpm(&["--filter", "@nervekit/website^...", "run", "build"])?;
+    pnpm(&["--filter", "@nervekit/website", "run", "check"])
 }
 
 fn pnpm(args: &[&str]) -> Result<(), String> {
@@ -91,19 +96,17 @@ fn pnpm(args: &[&str]) -> Result<(), String> {
     run(pnpm)
 }
 
-/// The JavaScript packages that stay: their declarations first, then types.
+/// The JavaScript packages that stay. Their builds type check; `check` scripts
+/// are not run after them, because extension-sdk's removes what its build made.
 fn packages() -> Result<(), String> {
-    for script in ["build", "check"] {
-        pnpm(&[
-            "--filter",
-            "@nervekit/extension-sdk...",
-            "--filter",
-            "@nervekit/extension-api",
-            "run",
-            script,
-        ])?;
-    }
-    Ok(())
+    pnpm(&[
+        "--filter",
+        "@nervekit/extension-sdk...",
+        "--filter",
+        "@nervekit/extension-api",
+        "run",
+        "build",
+    ])
 }
 
 /// Format of every crate and Clippy of the default members.

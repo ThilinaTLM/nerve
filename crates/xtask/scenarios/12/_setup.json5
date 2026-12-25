@@ -20,12 +20,23 @@
         params: { provider: "fake", modelId: "fake-model", name: "Fake model" },
       },
     },
-    { http: { method: "PUT", path: "/api/provider-keys", body: { provider: "fake", apiKey: "fake-key" } }, expect: 200 },
+    {
+      http: {
+        method: "PUT",
+        path: "/api/provider-keys",
+        body: { provider: "fake", apiKey: "fake-key" },
+      },
+      expect: 200,
+    },
     { fs: { write: "${project}/notes.txt", content: "one\ntwo\n" } },
     {
       rpc: {
         method: "project.create",
-        params: { id: "proj_compare", name: "Compare", directory: "${project}" },
+        params: {
+          id: "proj_compare",
+          name: "Compare",
+          directory: "${project}",
+        },
       },
     },
     {
