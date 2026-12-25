@@ -6,6 +6,7 @@ mod coalescer;
 mod error;
 pub mod metadata_cache;
 pub mod operations;
+pub mod pr_sync;
 mod paths;
 mod project_cache;
 pub mod read;
