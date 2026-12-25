@@ -1,10 +1,13 @@
 //! The tools that run inside the server.
 
 mod atomic;
+pub mod cwd;
 pub mod edit;
 mod files;
 pub mod ls;
 pub mod path;
+pub mod process;
+pub mod python;
 mod queue;
 pub mod read;
 pub mod search;

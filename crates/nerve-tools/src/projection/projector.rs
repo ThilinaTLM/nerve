@@ -7,7 +7,7 @@ use nerve_contracts::{
 use serde_json::Value;
 
 use super::candidates::sanitize_url;
-use super::measure::measure_blocks;
+use super::measure::{measure_blocks, measure_text};
 use super::strategies::{self, End, Projection};
 use super::values::{content_blocks, fallback_text, first_string, get, js_string, recovers};
 use super::{Block, Candidate, Context, DenialSource, Policy, ProjectedResult, Status, profiles};
@@ -82,6 +82,13 @@ pub(super) fn project_candidate(
             continuation: (!continuation.is_empty()).then_some(continuation),
         },
     }
+}
+
+/// Whether text is shown whole in the model view of `profile`.
+pub fn fits_inline(profile: AgentResultProfileId, text: &str) -> bool {
+    let measured = measure_text(text);
+    let budget = profiles::inline(profile);
+    measured.bytes <= budget.max_bytes && measured.lines <= budget.max_lines
 }
 
 fn interrupted(context: &Context) -> bool {

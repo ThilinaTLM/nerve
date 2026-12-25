@@ -69,6 +69,19 @@ pub fn resolve_tool_path(cwd: &Path, input: &str) -> PathBuf {
     resolve(cwd, &path)
 }
 
+/// External path syntax (a `file://` URL, a Git Bash or WSL drive) as a native path, without
+/// the clean-up and `~` of tool path arguments.
+pub fn resolve_native_path(base: &Path, input: &str) -> PathBuf {
+    let mut path = nerve_compat::text::trim(input).to_owned();
+    if let Some(native) = from_file_url(&path) {
+        path = native;
+    }
+    if cfg!(windows) {
+        path = windows_drive(&path).unwrap_or(path);
+    }
+    resolve(base, &path)
+}
+
 /// `/c/x` and `/mnt/c/x` of Git Bash and WSL name the drive `C:`.
 fn windows_drive(path: &str) -> Option<String> {
     let rest = path.strip_prefix('/')?;

@@ -22,7 +22,7 @@ pub use process_output::{
     Page, ProcessOutput, ProcessOutputError, ProcessTextInput, ProjectedText, RecoveryText,
     process_footer, process_output, process_text,
 };
-pub use projector::project;
+pub use projector::{fits_inline, project};
 pub use user::user_projection;
 
 /// A block of a model-visible result.
