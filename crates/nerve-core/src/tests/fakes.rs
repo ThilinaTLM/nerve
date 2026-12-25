@@ -140,6 +140,7 @@ pub struct Knobs {
     /// Whether the catalog's projection left the result as it was.
     pub fast_path: bool,
     pub resolve_error: Option<String>,
+    pub remote_reads: usize,
     /// Saving prompt context fails with this.
     pub context_error: Option<String>,
     /// The conversation whose model requests never get an answer.
@@ -194,6 +195,7 @@ impl Default for Knobs {
             projection_error: None,
             fast_path: true,
             resolve_error: None,
+            remote_reads: 0,
             context_error: None,
             mute: None,
             initialized: Vec::new(),
@@ -762,7 +764,9 @@ impl Processes for Fakes {
 #[async_trait]
 impl GitRemotes for Fakes {
     async fn remotes(&self, _project_id: &str) -> Vec<String> {
-        self.knobs().remotes.clone()
+        let mut knobs = self.knobs();
+        knobs.remote_reads += 1;
+        knobs.remotes.clone()
     }
 }
 

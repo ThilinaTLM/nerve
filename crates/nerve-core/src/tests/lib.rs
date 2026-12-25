@@ -9,7 +9,7 @@ mod delegation;
 #[path = "extras.rs"]
 mod extras;
 #[path = "fakes.rs"]
-mod fakes;
+pub(crate) mod fakes;
 #[path = "manage.rs"]
 mod manage;
 #[path = "planning.rs"]

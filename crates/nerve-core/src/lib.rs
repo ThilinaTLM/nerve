@@ -45,4 +45,4 @@ pub use store::events::HistoryPage;
 
 #[cfg(test)]
 #[path = "tests/lib.rs"]
-mod tests;
+pub(crate) mod tests;
