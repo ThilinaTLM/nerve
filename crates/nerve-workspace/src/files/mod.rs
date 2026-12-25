@@ -31,7 +31,7 @@ pub fn project_directory(
     projects
         .get(project_id)
         .map(|project| PathBuf::from(project.directory))
-        .ok_or_else(|| ServiceError::new(404, "PROJECT_NOT_FOUND", "Project not found"))
+        .ok_or_else(|| ServiceError::internal(format!("Project not found: {project_id}")))
 }
 
 /// A file system failure with the message Node gives it.

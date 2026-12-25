@@ -20,6 +20,7 @@ pub mod packs;
 pub mod ports;
 pub mod preview;
 pub mod process_host;
+pub mod projects;
 pub mod storage;
 pub mod suggestions;
 pub mod voice;

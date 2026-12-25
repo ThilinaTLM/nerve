@@ -3,6 +3,7 @@
 
 pub mod files;
 pub mod git;
+pub mod projects;
 
 use nerve_contracts::ApiError;
 use serde::Serialize;
