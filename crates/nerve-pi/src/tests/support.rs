@@ -61,6 +61,18 @@ fn parse(request: &[u8]) -> Option<Hit> {
 pub(crate) async fn fake_service(
     answer: impl Fn(&Hit) -> (u16, Value) + Send + Sync + 'static,
 ) -> String {
+    fake_server("application/json", move |hit| {
+        let (status, body) = answer(hit);
+        (status, body.to_string())
+    })
+    .await
+}
+
+/// [`fake_service`] with any kind of body.
+pub(crate) async fn fake_server(
+    content_type: &'static str,
+    answer: impl Fn(&Hit) -> (u16, String) + Send + Sync + 'static,
+) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
@@ -77,9 +89,8 @@ pub(crate) async fn fake_service(
                 }
             };
             let (status, body) = answer(&hit);
-            let body = body.to_string();
             let response = format!(
-                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+                "HTTP/1.1 {status} X\r\ncontent-type: {content_type}\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
                 body.len()
             );
             let _ = socket.write_all(response.as_bytes()).await;

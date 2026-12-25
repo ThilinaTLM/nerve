@@ -121,6 +121,77 @@ async fn headers_and_connection_settings_come_from_the_provider() {
     assert_eq!(error.to_string(), "Model header credential unavailable");
 }
 
+/// The cases of `harness/test/models/resolution.test.ts`. The complete catalog listing is
+/// compared as a whole in `catalog_differential.rs`.
+fn declared(provider: &str, model_id: &str, reasoning: bool, levels: &[&str]) -> Value {
+    json!({
+        "provider": provider, "modelId": model_id, "name": model_id,
+        "api": "openai-completions", "baseUrl": "http://localhost.invalid/v1",
+        "reasoning": reasoning, "supportedThinkingLevels": levels,
+    })
+}
+
+#[test]
+fn advanced_model_configuration_is_preserved() {
+    let mut tiered = declared("test-pi-json", "tiered", false, &["off"]);
+    tiered["cost"] = json!({ "input": 1, "output": 2, "cacheRead": 0.1, "cacheWrite": 0.2,
+        "tiers": [{ "inputTokensAbove": 272_000, "input": 2, "output": 3, "cacheRead": 0.2,
+            "cacheWrite": 0.4 }] });
+    tiered["samplingParams"] = json!({ "temperature": 0.4, "top_k": 20 });
+    let model = snapshot()
+        .resolve("test-pi-json", "tiered", &[tiered])
+        .unwrap();
+    assert_eq!(
+        model["samplingParams"],
+        json!({ "temperature": 0.4, "top_k": 20 })
+    );
+    assert_eq!(model["cost"]["tiers"][0]["inputTokensAbove"], 272_000);
+}
+
+#[test]
+fn declared_reasoning_levels_constrain_the_model_the_list_and_every_clamp() {
+    let definition = declared("declared-levels", "low", true, &["off", "low"]);
+    let custom = [definition];
+    let snapshot = snapshot();
+    let model = snapshot.resolve("declared-levels", "low", &custom).unwrap();
+    assert_eq!(supported_thinking_levels(&model), ["off", "low"]);
+    let listed = snapshot.list(&custom);
+    let entry = listed.iter().find(|entry| entry.provider == "declared-levels");
+    assert_eq!(entry.unwrap().supported_thinking_levels, ["off", "low"]);
+    for level in ["medium", "high", "xhigh", "max"] {
+        assert_eq!(clamp_thinking_level(&model, level), "low");
+    }
+    assert_eq!(clamp_thinking_level(&model, "off"), "off");
+}
+
+#[test]
+fn a_custom_declaration_shadows_a_builtin_model_without_changing_it() {
+    let snapshot = snapshot();
+    let original = snapshot.resolve("openai", "first", &[]).unwrap();
+    let custom = [declared("openai", "first", true, &["off", "low"])];
+    let listed: Vec<_> = snapshot
+        .list(&custom)
+        .into_iter()
+        .filter(|entry| entry.provider == "openai" && entry.model_id == "first")
+        .collect();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].supported_thinking_levels, ["off", "low"]);
+    let shadowed = snapshot.resolve("openai", "first", &custom).unwrap();
+    assert_eq!(clamp_thinking_level(&shadowed, "high"), "low");
+    assert_eq!(snapshot.resolve("openai", "first", &[]).unwrap(), original);
+}
+
+#[test]
+fn a_model_without_reasoning_advertises_no_declared_level() {
+    let custom = [declared("declared-non-reasoning", "off", false, &["off", "high"])];
+    let snapshot = snapshot();
+    let model = snapshot
+        .resolve("declared-non-reasoning", "off", &custom)
+        .unwrap();
+    assert_eq!(supported_thinking_levels(&model), ["off"]);
+    assert_eq!(clamp_thinking_level(&model, "high"), "off");
+}
+
 #[test]
 fn publishing_and_credential_changes_raise_the_generation() {
     let catalog = Catalog::default();
