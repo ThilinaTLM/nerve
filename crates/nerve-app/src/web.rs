@@ -45,7 +45,15 @@ pub fn run(origin: String, webgpu: bool) {
             LocalStorage::init_browser(&origin, cx);
             start::init(None, cx);
             let window = WindowOptions::default();
-            start::open(DaemonTarget::Server(origin.into()), None, window, cx);
+            // A page takes no folders from the system.
+            let requests = futures::channel::mpsc::unbounded().1;
+            start::open(
+                DaemonTarget::Server(origin.into()),
+                None,
+                requests,
+                window,
+                cx,
+            );
             follow_history(cx);
         });
 }

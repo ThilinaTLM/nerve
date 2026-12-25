@@ -41,6 +41,11 @@ pub(crate) struct DaemonFile {
     pub data_dir: String,
     #[serde(default)]
     pub version: String,
+    #[serde(default)]
+    pub host: String,
+    /// Present when mobile HTTPS listens.
+    #[serde(default)]
+    pub mobile_https: Option<serde_json::Value>,
 }
 
 #[cfg(not(target_family = "wasm"))]

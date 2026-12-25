@@ -16,8 +16,9 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use futures::channel::mpsc;
 
+use crate::version::{VERSION, accepts_version};
 use crate::daemon_state::DaemonState;
-use crate::discovery::DaemonTarget;
+use crate::discovery::{DaemonFile, DaemonTarget};
 use crate::supervisor::Supervisor;
 
 const HEALTH_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -27,12 +28,87 @@ const SHUTDOWN_ON_STDIN_CLOSE_ENV: &str = "NERVE_SHUTDOWN_ON_STDIN_CLOSE";
 /// How to start a daemon when the home has none.
 #[derive(Clone, Debug)]
 pub struct DaemonLaunch {
-    /// `packages/workbench-server/dist/main.js` (or a bundled `daemon.js`).
-    pub server_main: PathBuf,
-    /// The Node.js executable.
+    /// The server binary, or a `.js` entry of the Node server.
+    pub server: PathBuf,
+    /// The Node.js executable that runs a `.js` entry. A server binary gets
+    /// `NERVE_NODE` from the environment.
     pub node: OsString,
+    /// Listener flags (`--host`, `--port`, `--allow-remote`, …).
+    pub args: Vec<String>,
     /// Extra environment for the daemon, e.g. a dev slot's ports.
     pub env: Vec<(String, String)>,
+    /// How long it may take to answer (the home's `startupTimeoutMs`);
+    /// `NERVE_DAEMON_STARTUP_TIMEOUT_MS` wins over it.
+    pub startup_timeout: Option<Duration>,
+    /// Ask the login shell for `PATH` first (macOS).
+    pub login_path: bool,
+}
+
+impl DaemonLaunch {
+    fn runs_with_node(&self) -> bool {
+        self.server
+            .extension()
+            .is_some_and(|e| e == "js" || e == "mjs" || e == "cjs")
+    }
+
+    fn setting(&self, key: &str) -> Option<String> {
+        self.env
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.clone())
+            .or_else(|| std::env::var(key).ok())
+    }
+
+    fn flag(&self, name: &str) -> Option<&str> {
+        let at = self.args.iter().position(|a| a == name)?;
+        self.args.get(at + 1).map(String::as_str)
+    }
+
+    /// Whether other computers are to reach the daemon.
+    fn wants_lan(&self) -> bool {
+        let host = self
+            .flag("--host")
+            .map(str::to_string)
+            .or_else(|| self.setting("NERVE_HOST"));
+        self.args.iter().any(|a| a == "--allow-remote")
+            || self.setting("NERVE_ALLOW_REMOTE").as_deref() == Some("1")
+            || host.is_some_and(|host| !host.is_empty() && !is_loopback_host(&host))
+    }
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Why a daemon that already runs cannot serve this launch.
+fn check_existing(daemon: &DaemonFile, launch: &DaemonLaunch) -> Result<()> {
+    if !accepts_version(&daemon.version) {
+        bail!(
+            "A Nerve daemon from version {} is already running for this home, but this app is \
+             version {VERSION}. Quit the other Nerve first, then try again.",
+            daemon.version
+        );
+    }
+    let url = format!("http://{}:{}", daemon.host, daemon.port);
+    if launch.wants_lan() && is_loopback_host(&daemon.host) {
+        bail!(
+            "A Nerve daemon is already running at {url}, but it is bound to {} and cannot accept \
+             LAN clients. Stop the existing daemon through its owner, then restart your desktop \
+             with LAN access enabled.",
+            daemon.host
+        );
+    }
+    if launch.args.iter().any(|a| a == "--mobile-https") && daemon.mobile_https.is_none() {
+        bail!(
+            "A Nerve daemon is already running at {url}, but mobile HTTPS is not enabled. Stop \
+             the existing daemon, then run with --mobile-https again."
+        );
+    }
+    Ok(())
 }
 
 /// The outcome of [`ensure_daemon`].
@@ -50,16 +126,17 @@ pub enum Daemon {
 /// Uses the home's healthy daemon, or starts and supervises one.
 pub fn ensure_daemon(target: &DaemonTarget, launch: &DaemonLaunch) -> Result<Daemon> {
     if is_healthy(target)? {
+        check_existing(&target.read_daemon_file()?, launch)?;
         log::info!(
             "using the running daemon for {}",
             target.local_home().display()
         );
         return Ok(Daemon::Existing);
     }
-    if !launch.server_main.exists() {
+    if !launch.server.exists() {
         bail!(
-            "the Nerve workbench server build was not found at {}; run `pnpm --filter @nervekit/workbench-server... build`, or start a daemon and pass --attach",
-            launch.server_main.display()
+            "the Nerve server was not found at {}; build it, or start a daemon and pass --attach",
+            launch.server.display()
         );
     }
     let (supervisor, states) = Supervisor::start(target.clone(), launch.clone())?;
@@ -193,7 +270,6 @@ pub(crate) fn spawn(
         .envs(launch.env.iter().map(|(k, v)| (k, v)))
         .env("NERVE_HOME", target.local_home())
         .env(SHUTDOWN_ON_STDIN_CLOSE_ENV, "1")
-        .env("NODE_OPTIONS", node_options())
         .env_remove("NERVE_DAEMON_TOKEN")
         // A perf client's trace file is its own: the daemon would pass it on
         // to the clients it launches, which would then write into it too.
@@ -201,6 +277,9 @@ pub(crate) fn spawn(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if launch.runs_with_node() {
+        command.env("NODE_OPTIONS", node_options());
+    }
     if contained.systemd_unit.is_some() {
         command.env("NERVE_LINUX_DELEGATED_CGROUP", "1");
     }
@@ -211,7 +290,7 @@ pub(crate) fn spawn(
         "started daemon {} for {} ({})",
         child.id(),
         target.local_home().display(),
-        launch.server_main.display()
+        launch.server.display()
     );
     Ok(Spawned {
         child,
@@ -239,20 +318,20 @@ struct ContainedLaunch {
 /// Electron shell, so it can contain the processes it starts. A daemon started
 /// from inside a Nerve-managed process tree keeps that tree's containment.
 fn contained_launch(launch: &DaemonLaunch, generation: u32) -> ContainedLaunch {
-    let direct: Vec<OsString> = vec![launch.server_main.clone().into_os_string()];
-    let env = |key: &str| {
-        launch
-            .env
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
-            .or_else(|| std::env::var(key).ok())
+    let (program, direct): (OsString, Vec<OsString>) = if launch.runs_with_node() {
+        let script = std::iter::once(launch.server.clone().into_os_string());
+        let args = launch.args.iter().map(OsString::from);
+        (launch.node.clone(), script.chain(args).collect())
+    } else {
+        let args = launch.args.iter().map(OsString::from).collect();
+        (launch.server.clone().into_os_string(), args)
     };
+    let env = |key: &str| launch.setting(key);
     let uncontained = env("NERVE_ALLOW_UNCONTAINED_PROCESSES").as_deref() == Some("1")
         || env("NERVE_CGROUP_ROOT").is_some_and(|v| !v.is_empty());
     if !cfg!(target_os = "linux") || uncontained {
         return ContainedLaunch {
-            program: launch.node.clone(),
+            program,
             args: direct,
             systemd_unit: None,
         };
@@ -270,7 +349,7 @@ fn contained_launch(launch: &DaemonLaunch, generation: u32) -> ContainedLaunch {
     .iter()
     .map(OsString::from)
     .collect();
-    args.push(launch.node.clone());
+    args.push(program);
     args.extend(direct);
     ContainedLaunch {
         program: "systemd-run".into(),
@@ -314,3 +393,7 @@ pub fn checkout_server_main(start: &Path) -> Option<PathBuf> {
         .find(|dir| dir.join("pnpm-workspace.yaml").exists())
         .map(|repo| repo.join("packages/workbench-server/dist/main.js"))
 }
+
+#[cfg(test)]
+#[path = "tests/daemon.rs"]
+mod tests;

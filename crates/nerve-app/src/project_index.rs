@@ -28,6 +28,8 @@ pub struct ProjectIndex {
     memory: ProjectMemory,
     /// The user's home directory, for `~` paths.
     home: Option<String>,
+    /// The server has listed the projects.
+    loaded: bool,
 }
 
 impl ProjectIndex {
@@ -38,6 +40,7 @@ impl ProjectIndex {
             lists: HashMap::new(),
             memory: ProjectMemory::load(cx),
             home: std::env::var("HOME").ok(),
+            loaded: false,
         }
     }
 
@@ -55,6 +58,11 @@ impl ProjectIndex {
         self.projects
             .iter()
             .find(|p| project_key(&p.directory) == key)
+    }
+
+    /// Whether the server's projects have arrived.
+    pub fn is_loaded(&self) -> bool {
+        self.loaded
     }
 
     pub fn selected(&self) -> Option<&str> {
@@ -133,6 +141,7 @@ impl ProjectIndex {
     pub fn set_projects(&mut self, projects: Vec<Project>, cx: &mut Context<Self>) {
         let mut changed = assign(&mut self.projects, projects);
         changed |= self.select_existing();
+        changed |= !std::mem::replace(&mut self.loaded, true);
         if changed {
             cx.notify();
         }

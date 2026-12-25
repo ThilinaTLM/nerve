@@ -98,12 +98,13 @@ pub fn restart_backoff(attempt: u32) -> Duration {
     Duration::from_millis(RESTART_BACKOFF_MS[ix])
 }
 
-fn readiness_timeout() -> Duration {
+fn readiness_timeout(configured: Option<Duration>) -> Duration {
     std::env::var("NERVE_DAEMON_STARTUP_TIMEOUT_MS")
         .ok()
         .and_then(|v| v.trim().parse::<u64>().ok())
         .filter(|ms| *ms > 0)
         .map(Duration::from_millis)
+        .or(configured)
         .unwrap_or(DEFAULT_READINESS_TIMEOUT)
 }
 
@@ -154,6 +155,16 @@ pub(crate) fn is_home_owned_elsewhere(output: &str) -> bool {
     HOME_OWNED_ELSEWHERE_CODES
         .iter()
         .any(|code| output.contains(code))
+}
+
+/// The start of a message about a home the server cannot open (contracts'
+/// `HomeAdmissionError`), then the kind and `]`.
+const ADMISSION: &str = "[NERVE_HOME_ADMISSION:";
+
+/// The daemon's refusal of its home, from the marker to the end of the line.
+fn admission_refusal(output: &str) -> Option<&str> {
+    let start = output.find(ADMISSION)?;
+    output[start..].lines().next()
 }
 
 /// A running daemon process.
@@ -228,6 +239,12 @@ impl Run {
     }
 
     fn run(mut self) {
+        // Here, off the app's thread: a login shell can take seconds.
+        if self.launch.login_path
+            && let Some(path) = crate::login_path::login_shell_path()
+        {
+            self.launch.env.push(("PATH".into(), path));
+        }
         let mut attempts = 0;
         loop {
             self.generation += 1;
@@ -321,14 +338,21 @@ impl Run {
                     "The Nerve daemon exited before it became ready{}.",
                     format_exit(status)
                 );
-                if is_home_owned_elsewhere(&process.output.tail()) {
+                let output = process.output.tail();
+                if is_home_owned_elsewhere(&output) {
                     return self.wait_for_owner();
                 }
                 let report = self.process_report("startupExit", &reason, process, Some(status));
+                // A home that cannot be admitted stays so: no retries.
+                if let Some(refusal) = admission_refusal(&output) {
+                    let mut outcome = Outcome::new(refusal.to_string(), report);
+                    outcome.give_up = true;
+                    return Some(outcome);
+                }
                 return Some(Outcome::new(reason, report));
             }
             Wait::TimedOut => {
-                let timeout = readiness_timeout();
+                let timeout = readiness_timeout(self.launch.startup_timeout);
                 let reason = format!(
                     "The Nerve daemon did not become ready within {}s.",
                     timeout.as_secs()
@@ -389,7 +413,7 @@ impl Run {
             "another process owns {}",
             self.target.local_home().display()
         );
-        let deadline = Instant::now() + readiness_timeout();
+        let deadline = Instant::now() + readiness_timeout(self.launch.startup_timeout);
         while Instant::now() < deadline {
             if is_healthy(&self.target).unwrap_or(false) {
                 self.report(DaemonState::Adopted);
@@ -449,7 +473,7 @@ impl Run {
     }
 
     fn wait_ready(&self, process: &mut Process) -> Wait {
-        let deadline = Instant::now() + readiness_timeout();
+        let deadline = Instant::now() + readiness_timeout(self.launch.startup_timeout);
         loop {
             if let Some(status) = process.exited() {
                 return Wait::Exited(status);

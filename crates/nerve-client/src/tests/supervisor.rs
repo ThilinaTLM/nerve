@@ -97,3 +97,14 @@ fn crash_report_context_keeps_the_client_tag() {
     assert!(report["context"]["checks"].is_array());
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn a_refused_home_is_named_by_its_marker() {
+    let output =
+        "[stderr] starting\n[stderr] [nerve] [NERVE_HOME_ADMISSION:too_old] old home\n[stderr] bye";
+    assert_eq!(
+        admission_refusal(output),
+        Some("[NERVE_HOME_ADMISSION:too_old] old home")
+    );
+    assert_eq!(admission_refusal("[stderr] other"), None);
+}

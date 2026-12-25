@@ -3,16 +3,20 @@
 //! unreachable, restarting or stopped, like the web's
 //! `ServerReconnectOverlay`.
 
+use std::path::Path;
+
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled,
     div, relative, rems, svg,
 };
+use nerve_ui::components::CopyButton;
 use nerve_ui::prelude::*;
 
 use crate::backend::Health;
 use crate::hub::Hub;
 use crate::shell::startup_failure::{StartupFailure, leave};
+use crate::startup_failure::FailureKind;
 
 /// Where the card shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -149,16 +153,35 @@ fn failure_actions(hub: &Entity<Hub>, health: &Health, cx: &App) -> AnyElement {
     let Health::Failed { report, .. } = health else {
         return h_flex().gap_2().pt_1().child(leave()).into_any_element();
     };
-    let logs = hub.read(cx).daemon.home().map(|home| home.join("logs"));
+    let Health::Failed { reason, .. } = health else {
+        unreachable!("matched above");
+    };
+    let home = hub.read(cx).daemon.home().map(Path::to_path_buf);
+    let logs = home.as_ref().map(|home| home.join("logs"));
+    // A refused home stays refused: what helps is the folder, not a retry.
+    let refused = FailureKind::of_refusal(reason).is_some();
+    let diagnostics = failure_diagnostics(reason, report.as_deref(), logs.as_deref());
     h_flex()
+        .flex_wrap()
+        .justify_center()
         .gap_2()
         .pt_1()
-        .child({
-            let hub = hub.clone();
-            Button::new("backend-retry", "Try again")
-                .icon(IconName::RotateCcw)
-                .style(ButtonStyle::Filled)
-                .on_click(move |_, _, cx| hub.read(cx).connection.read(cx).restart_daemon())
+        .when(!refused, |el| {
+            el.child({
+                let hub = hub.clone();
+                Button::new("backend-retry", "Try again")
+                    .icon(IconName::RotateCcw)
+                    .style(ButtonStyle::Filled)
+                    .on_click(move |_, _, cx| hub.read(cx).connection.read(cx).restart_daemon())
+            })
+        })
+        .child(CopyButton::new("backend-copy", diagnostics).label("Copy diagnostics"))
+        .when_some(home.filter(|_| refused), |el, home| {
+            el.child(
+                Button::new("backend-home", "Open folder")
+                    .style(ButtonStyle::Outlined)
+                    .on_click(move |_, _, cx| cx.open_with_system(&home)),
+            )
         })
         .when_some(report.clone(), |el, report| {
             el.child(
@@ -176,4 +199,21 @@ fn failure_actions(hub: &Entity<Hub>, health: &Health, cx: &App) -> AnyElement {
         })
         .child(leave())
         .into_any_element()
+}
+
+/// What "Copy diagnostics" puts on the clipboard.
+fn failure_diagnostics(reason: &str, report: Option<&Path>, logs: Option<&Path>) -> String {
+    let mut text = reason.to_string();
+    if let Some(report) = report {
+        text.push_str(&format!("\nCrash report: {}", report.display()));
+    }
+    if let Some(logs) = logs {
+        text.push_str(&format!("\nLogs: {}", logs.display()));
+    }
+    // The report holds the daemon's last output.
+    if let Some(body) = report.and_then(|r| std::fs::read_to_string(r).ok()) {
+        text.push_str("\n\n");
+        text.push_str(&body);
+    }
+    text
 }

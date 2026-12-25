@@ -5,6 +5,7 @@ pub(crate) mod folder_dialog;
 mod go_to_file;
 pub mod panel;
 pub(crate) mod quit_guard;
+pub mod startup_error;
 pub(crate) mod startup_failure;
 mod status_bar;
 pub(crate) mod title_bar;

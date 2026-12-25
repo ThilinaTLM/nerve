@@ -37,16 +37,32 @@ impl FailureKind {
         };
         if failure.code == ROLLED_BACK {
             Self::RolledBack
-        } else if let Some((_, admission)) = failure.message.split_once(ADMISSION) {
-            if admission.starts_with("too_old]") {
-                Self::HomeTooOld
-            } else {
-                Self::HomeDamaged
-            }
+        } else if let Some(kind) = Self::of_refusal(&failure.message) {
+            kind
         } else if failure.discardable.as_ref().is_none_or(Vec::is_empty) {
             Self::Generic
         } else {
             Self::Discardable
+        }
+    }
+
+    /// The kind of a message that refuses the home.
+    pub fn of_refusal(message: &str) -> Option<Self> {
+        let (_, admission) = message.split_once(ADMISSION)?;
+        Some(if admission.starts_with("too_old]") {
+            Self::HomeTooOld
+        } else {
+            Self::HomeDamaged
+        })
+    }
+
+    /// What a refused home says, with no lifecycle to add to it.
+    pub fn refusal_summary(self) -> &'static str {
+        match self {
+            Self::HomeTooOld => {
+                "To keep your conversation history, run Nerve 0.34.1 once, then reopen this version."
+            }
+            _ => "The home metadata is damaged or unrecognized.",
         }
     }
 
@@ -198,7 +214,7 @@ pub fn wrong_version(server: &str) -> String {
     if capabilities().local_files {
         format!(
             "A Nerve daemon from version {server} is already running for this home, but this app \
-             is version {VERSION}. Quit the other Nerve, then open this one again."
+             is version {VERSION}. Quit the other Nerve first, then open this one again."
         )
     } else {
         format!(

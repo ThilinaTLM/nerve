@@ -7,15 +7,41 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-pub struct Store(PathBuf);
+pub struct Store {
+    path: PathBuf,
+    /// The home whose admission the first write waits for.
+    home: Option<PathBuf>,
+}
 
 impl Store {
     pub fn for_home(home: &Path) -> Self {
-        Self(storage_path(home))
+        match std::env::var_os("NERVE_GPUI_STORAGE") {
+            Some(path) => Self {
+                path: path.into(),
+                home: None,
+            },
+            None => Self {
+                path: storage_path(home),
+                home: Some(home.to_path_buf()),
+            },
+        }
+    }
+
+    /// Whether writing is safe: the daemon refuses a fresh home that holds
+    /// anything it did not make, so the file waits for the home's manifest.
+    pub fn ready(&mut self) -> bool {
+        if self
+            .home
+            .as_ref()
+            .is_some_and(|h| h.join("manifest.json").exists())
+        {
+            self.home = None;
+        }
+        self.home.is_none()
     }
 
     pub fn read(&mut self) -> Map<String, Value> {
-        std::fs::read(&self.0).map_or_else(|_| Map::new(), |bytes| parse(&bytes))
+        std::fs::read(&self.path).map_or_else(|_| Map::new(), |bytes| parse(&bytes))
     }
 
     pub fn write(
@@ -24,7 +50,7 @@ impl Store {
         _changed: &BTreeSet<String>,
     ) -> Result<(), String> {
         let bytes = serde_json::to_vec_pretty(values).map_err(|e| e.to_string())?;
-        write_atomic(&self.0, &bytes).map_err(|e| format!("{}: {e}", self.0.display()))
+        write_atomic(&self.path, &bytes).map_err(|e| format!("{}: {e}", self.path.display()))
     }
 
     // One app uses the file, so nothing below is shared with another.
@@ -55,9 +81,7 @@ pub(super) fn parse(bytes: &[u8]) -> Map<String, Value> {
 
 /// The storage file for a Nerve home.
 fn storage_path(home: &Path) -> PathBuf {
-    std::env::var_os("NERVE_GPUI_STORAGE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join("gpui").join("local-storage.json"))
+    home.join("gpui").join("local-storage.json")
 }
 
 /// Writes `bytes` to `path` through a temporary file, so a crash mid-write

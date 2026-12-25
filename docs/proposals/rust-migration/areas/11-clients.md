@@ -306,6 +306,12 @@ Decided while writing the code:
 - "Browse" needs nothing new: the folder prompt is already the native dialog when the daemon is local.
 - The editor menu keeps its Cut, Copy and Paste entries and gains "Find selection", "Replace", "Highlight occurrences" (remembered in `editor.prefs`) and the fold entries. Whether a block is folded is read from the painted rows, since the editor engine does not say.
 - The reading mark is on file tabs only, as in the web app.
+- `local-storage.json` is held back until the home has its `manifest.json`: that is when the daemon admitted it, also for an `--attach` or adopted daemon.
+- Without `--server`, the desktop starts a `nerve-server` beside its own binary, else the checkout's Node server. A `.js` server still runs under `NERVE_NODE` with the heap option, until the old server goes.
+- A daemon that cannot be used or started shows its own window, with no retry. A home the server refuses is not restarted; its screen offers the folder and the diagnostics.
+- The single-instance lock and socket are per home and per `NERVE_GPUI_STORAGE`, so test drivers with their own storage get their own window.
+- A folder a launch asks for is confirmed like a dropped one.
+- Panics are written to the desktop log even while application logging is off.
 
 ## To verify
 
@@ -317,3 +323,5 @@ Written without a wasm build, test run or browser:
 - Editor menu: "Fold block" and "Unfold block" enable correctly with the block's last line on and off screen; occurrence highlights follow the selection and survive a theme change.
 - Read aloud on a Markdown preview marks its tab, and the mark leaves when reading ends.
 - A folder dropped on the title bar opens it; files dropped elsewhere still attach.
+- 11.9: a fresh home starts; a second launch opens its folder in the first window (Linux, macOS, Windows); each listener flag reaches an owned daemon; a running daemon of another version, or without LAN or mobile HTTPS, is refused with its message.
+- 11.9: macOS login-shell `PATH`, `open` with a folder and a Dock reopen.

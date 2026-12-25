@@ -3,8 +3,10 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
+use futures::StreamExt as _;
+use futures::channel::mpsc;
 use gpui::{
-    App, Bounds, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions, px, size,
+    App, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions, px, size,
 };
 use gpui_platform::application;
 use nerve_client::DaemonTarget;
@@ -12,6 +14,7 @@ use nerve_ui::{Assets, ThemeId};
 
 use crate::actions::Quit;
 use crate::local_storage::LocalStorage;
+use crate::shell::startup_error::StartupError;
 use crate::{desktop_identity, dev, files, markdown, shell, start};
 
 pub struct Options {
@@ -19,6 +22,11 @@ pub struct Options {
     /// Becomes the stored theme.
     pub theme: Option<ThemeId>,
     pub size: (f32, f32),
+    /// Where the system's "open" events go, into `requests`.
+    pub open: mpsc::UnboundedSender<Vec<PathBuf>>,
+    /// Folders to open, from this launch and later ones; an empty list only
+    /// asks for the window.
+    pub requests: mpsc::UnboundedReceiver<Vec<PathBuf>>,
 }
 
 /// Opens the developer window an environment variable asks for instead of the
@@ -88,8 +96,19 @@ fn prepare(cx: &mut App) {
 pub fn run(options: Options, daemon: Option<crate::OwnedDaemon>) {
     desktop_identity::register_desktop_entry();
     let target = DaemonTarget::new(options.home.clone());
-    application().with_assets(Assets).run(move |cx: &mut App| {
-        prepare(cx);
+    let app = application().with_assets(Assets);
+    // macOS hands folders and re-launches to the running app.
+    let open = options.open.clone();
+    app.on_open_urls(move |urls| {
+        let paths = urls.iter().filter_map(|url| file_path(url)).collect();
+        let _ = open.unbounded_send(paths);
+    });
+    let reopen = options.open.clone();
+    app.on_reopen(move |_| {
+        let _ = reopen.unbounded_send(Vec::new());
+    });
+    app.run(move |cx: &mut App| {
+        setup(cx);
         LocalStorage::init(&options.home, cx);
         start::init(options.theme, cx);
         cx.on_action(|_: &Quit, cx| shell::workspace::request_quit(cx));
@@ -98,38 +117,101 @@ pub fn run(options: Options, daemon: Option<crate::OwnedDaemon>) {
             async {}
         })
         .detach();
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
+        let window = window_options(&options, cx);
+        start::open(target, daemon, options.requests, window, cx);
+        cx.activate(true);
+    });
+}
+
+/// Shows why the app could not use or start a daemon, instead of the
+/// workspace.
+pub fn run_startup_failure(options: Options, message: String) {
+    desktop_identity::register_desktop_entry();
+    application().with_assets(Assets).run(move |cx: &mut App| {
+        setup(cx);
+        LocalStorage::init(&options.home, cx);
+        start::init(options.theme, cx);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        let window = window_options(&options, cx);
+        let home = options.home.clone();
+        let opened = cx.open_window(window, move |_, cx| {
+            cx.new(|_| StartupError::new(home, message))
+        });
+        // A later launch only raises the window: there is nothing to open in.
+        let mut requests = options.requests;
+        cx.spawn(async move |cx| {
+            let Ok(window) = opened.await else { return };
+            while requests.next().await.is_some() {
+                let _ = window.update(cx, |_, window, cx| {
+                    cx.activate(true);
+                    window.activate_window();
+                });
             }
         })
         .detach();
-
-        let bounds = Bounds::centered(None, size(px(options.size.0), px(options.size.1)), cx);
-        let window = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(TitlebarOptions {
-                // A dev window must not pass for the real one.
-                title: Some(
-                    shell::title_bar::dev_slot(&options.home)
-                        .map_or_else(|| "Nerve".into(), |slot| format!("Nerve (dev {slot})"))
-                        .into(),
-                ),
-                appears_transparent: true,
-                traffic_light_position: Some(shell::title_bar::initial_traffic_light_position(px(
-                    nerve_ui::style::DEFAULT_REM_SIZE,
-                ))),
-            }),
-            // Our own title bar and, on Linux, frame (shadow, rounded
-            // corners); macOS keeps its traffic lights over the
-            // transparent title bar, Windows its system frame.
-            window_decorations: Some(WindowDecorations::Client),
-            app_id: Some(desktop_identity::APP_ID.into()),
-            icon: desktop_identity::window_icon(),
-            window_min_size: Some(size(px(720.), px(480.))),
-            ..Default::default()
-        };
-        start::open(target, daemon, window, cx);
         cx.activate(true);
     });
+}
+
+/// What both windows share before they open.
+fn setup(cx: &mut App) {
+    prepare(cx);
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
+    })
+    .detach();
+}
+
+fn window_options(options: &Options, cx: &mut App) -> WindowOptions {
+    let bounds = Bounds::centered(None, size(px(options.size.0), px(options.size.1)), cx);
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(TitlebarOptions {
+            // A dev window must not pass for the real one.
+            title: Some(
+                shell::title_bar::dev_slot(&options.home)
+                    .map_or_else(|| "Nerve".into(), |slot| format!("Nerve (dev {slot})"))
+                    .into(),
+            ),
+            appears_transparent: true,
+            traffic_light_position: Some(shell::title_bar::initial_traffic_light_position(px(
+                nerve_ui::style::DEFAULT_REM_SIZE,
+            ))),
+        }),
+        // Our own title bar and, on Linux, frame (shadow, rounded
+        // corners); macOS keeps its traffic lights over the
+        // transparent title bar, Windows its system frame.
+        window_decorations: Some(WindowDecorations::Client),
+        app_id: Some(desktop_identity::APP_ID.into()),
+        icon: desktop_identity::window_icon(),
+        window_min_size: Some(size(px(720.), px(480.))),
+        ..Default::default()
+    }
+}
+
+/// The path of a `file:` URL.
+fn file_path(url: &str) -> Option<PathBuf> {
+    let path = url.strip_prefix("file://")?;
+    let path = path.strip_prefix("localhost").unwrap_or(path);
+    let mut bytes = Vec::with_capacity(path.len());
+    let mut rest = path.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        let escaped = (first == b'%')
+            .then(|| after.get(..2))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok());
+        match escaped {
+            Some(byte) => {
+                bytes.push(byte);
+                rest = &after[2..];
+            }
+            None => {
+                bytes.push(first);
+                rest = after;
+            }
+        }
+    }
+    String::from_utf8(bytes).ok().map(PathBuf::from)
 }

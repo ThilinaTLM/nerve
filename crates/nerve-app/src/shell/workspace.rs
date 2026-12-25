@@ -2,6 +2,7 @@
 //! status bar (docs/design-system.md §1).
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
@@ -64,6 +65,7 @@ use crate::views::transcript::TranscriptView;
 mod alerts;
 mod keys;
 mod links;
+mod open_requests;
 pub mod phone;
 mod tab_menu;
 
@@ -205,6 +207,8 @@ pub struct Workspace {
     tab_strip: Entity<Region<Self>>,
     /// What read aloud reads, for the tab's mark.
     reading_source: Option<Source>,
+    /// Folders asked for before the projects arrived.
+    open_requests: Vec<PathBuf>,
     phone: phone::Phone,
 }
 
@@ -383,11 +387,13 @@ impl Workspace {
             title_bar: Region::new("TitleBar", Self::title_bar, cx),
             tab_strip: Region::new("TabStrip", Self::tab_bar, cx),
             reading_source: None,
+            open_requests: Vec::new(),
             phone: phone::Phone::default(),
         };
         this.watch_links(cx);
         this.watch_user(window, cx);
         this.watch_reading(cx);
+        this.watch_open_requests(window, cx);
         this
     }
 

@@ -176,7 +176,9 @@ impl Health {
             Health::Upgrading { .. } => "Upgrading Nerve",
             Health::Reconnecting { .. } => "Reconnecting to Nerve",
             Health::Restarting { .. } => "Restarting Nerve",
-            Health::Failed { .. } => "Nerve stopped",
+            Health::Failed { reason, .. } => {
+                FailureKind::of_refusal(reason).map_or("Nerve stopped", FailureKind::title)
+            }
             Health::StartupFailed(lifecycle) => FailureKind::of(lifecycle).title(),
             Health::WrongVersion { .. } => "Different versions of Nerve",
         }
@@ -191,7 +193,14 @@ impl Health {
             Health::Restarting { attempt, reason } => {
                 format!("{reason} Attempt {attempt} of {MAX_RESTART_ATTEMPTS}.")
             }
-            Health::Failed { reason, .. } => reason.clone(),
+            Health::Failed { reason, .. } => match FailureKind::of_refusal(reason) {
+                Some(kind) => format!(
+                    "{}\n{}",
+                    kind.refusal_summary(),
+                    kind.next_step(true).unwrap_or_default()
+                ),
+                None => reason.clone(),
+            },
             Health::StartupFailed(lifecycle) => FailureKind::of(lifecycle).summary(lifecycle),
             Health::WrongVersion { server } => crate::startup_failure::wrong_version(server),
         }

@@ -7,7 +7,7 @@
 //! writes only what it changed. A store that cannot be read starts empty, and
 //! a value that no longer deserialises reads as missing and is replaced on the
 //! next write. Writes are batched, and flushed when the app quits or the page
-//! is hidden.
+//! is hidden. On the desktop they wait until the daemon admitted the home.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -155,6 +155,9 @@ impl LocalStorage {
             return;
         }
         let this = cx.global_mut::<Self>();
+        if !this.store.ready() {
+            return;
+        }
         let changed = std::mem::take(&mut this.changed);
         if let Err(e) = this.store.write(&mut this.values, &changed) {
             log::warn!("saving local storage: {e}");
