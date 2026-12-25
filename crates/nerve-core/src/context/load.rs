@@ -44,7 +44,7 @@ impl Engine {
     }
 
     /// By response: the readable file that holds the call's full output.
-    pub(crate) async fn load_output_paths(
+    async fn load_output_paths(
         &self,
         path: &[Event],
         options: &mut ProjectionOptions,

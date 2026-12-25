@@ -110,9 +110,6 @@ impl Engine {
             Err(Halt::Cancelled) => ("cancelled", None),
             Err(Halt::Failed(message)) => ("failed", Some(message)),
         };
-        if shutdown() {
-            return Ok(());
-        }
         let key = id.to_owned();
         self.unit(move |unit| {
             // Stop and force push record the outcome themselves before they abort.
@@ -392,11 +389,7 @@ impl Engine {
         // Not again for the same model right after a compaction.
         let just_compacted = compacted_model.as_ref() == Some(&prepared.model);
         if !just_compacted {
-            let mut estimate = options.clone();
-            self.load_output_paths(&path, &mut estimate)
-                .await
-                .map_err(Halt::from)?;
-            let tokens = estimate_path_usage(&path, &estimate).map_err(Halt::from)?;
+            let tokens = estimate_path_usage(&path, &options).map_err(Halt::from)?;
             if crate::compaction::should_compact(
                 tokens,
                 &prepared.resolved.model,
