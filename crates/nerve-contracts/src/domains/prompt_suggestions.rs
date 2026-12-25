@@ -198,7 +198,7 @@ pub struct PromptSuggestionProjectFileTrustParams {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "domains::suggestion_scope")]
 pub struct PromptSuggestionEnabledUpdateParams {
     #[contract(len(min = 1))]
     #[serde(rename = "definitionKey")]
@@ -216,7 +216,7 @@ pub struct PromptSuggestionEnabledUpdateParams {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "domains::create_suggestion")]
 pub struct PromptSuggestionCreateParams {
     pub scope: Layer,
     #[contract(starts_with = "proj_")]

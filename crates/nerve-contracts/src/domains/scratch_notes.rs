@@ -44,7 +44,7 @@ pub struct ScratchNotesResponse {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(custom)]
+#[contract(check = "domains::scratch_note_update")]
 pub struct UpdateScratchNoteRequest {
     #[contract(trim, len(min = 1, max = 200))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]

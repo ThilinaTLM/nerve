@@ -71,7 +71,7 @@ pub struct GithubPrListParams {
     pub project_id: ::std::string::String,
     #[serde(default = "crate::defaults::d63")]
     pub repo: ::std::string::String,
-    #[contract(custom)]
+    #[contract(check = "domains::pr_filters")]
     #[serde(default = "crate::defaults::d68")]
     pub filters: GithubPrListFilters,
 }

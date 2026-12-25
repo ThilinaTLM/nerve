@@ -190,7 +190,7 @@ pub struct ApplicationLogQueryResponse {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(custom)]
+#[contract(check = "domains::application_log_query")]
 pub struct ApplicationLogQuery {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub level: ::std::option::Option<ApplicationLogLevel>,

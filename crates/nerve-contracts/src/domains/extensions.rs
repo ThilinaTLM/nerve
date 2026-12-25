@@ -947,7 +947,7 @@ pub struct AccountOAuth2Provider {
     #[contract(
         len(max = 200),
         regex = r#"^\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$"#,
-        custom
+        check = "domains::redirect_segments"
     )]
     #[serde(
         rename = "redirectPath",

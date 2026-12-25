@@ -37,7 +37,7 @@ string_enum!(LaunchLogsParamsMode {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "domains::launch_log_query")]
 pub struct LaunchLogsParams {
     #[contract(starts_with = "launch_")]
     #[serde(rename = "launchId")]

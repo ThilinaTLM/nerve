@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub struct LaunchFolder {
     #[contract(starts_with = "launchfolder_")]
     pub id: ::std::string::String,
-    #[contract(custom, len(min = 1))]
+    #[contract(check = "domains::folder_label", len(min = 1))]
     pub label: ::std::string::String,
     #[contract(starts_with = "launchfolder_")]
     #[serde(rename = "parentFolderId")]
@@ -41,7 +41,7 @@ pub struct LaunchDefinition {
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub label: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "domains::launch_command")]
     pub command: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -100,7 +100,7 @@ pub struct CreateLaunchDefinitionRequest {
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub label: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "domains::launch_command")]
     pub command: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -147,7 +147,7 @@ pub struct PersistedLaunchDefinition {
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub label: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "domains::launch_command")]
     pub command: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -172,7 +172,7 @@ pub struct PersistedLaunchDefinition {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "domains::launch_definition_file")]
 pub struct LaunchDefinitionFile {
     pub version: crate::lit::Int<2>,
     pub folders: ::std::vec::Vec<LaunchFolder>,
@@ -208,7 +208,7 @@ pub struct LaunchDefinitionV1FileDefinitionsItem {
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub label: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "domains::launch_command")]
     pub command: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -240,7 +240,7 @@ pub struct UpdateLaunchDefinitionRequest {
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub label: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "domains::launch_command")]
     pub command: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]

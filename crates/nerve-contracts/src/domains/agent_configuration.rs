@@ -399,20 +399,20 @@ pub struct LeadSettingsOverridesSkillsDefaults {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct LeadSettingsOverridesSkills {
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
         default,
@@ -916,20 +916,20 @@ pub struct AppliedProfileRecommendationsTools {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct AppliedProfileRecommendationsSkills {
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
         default,
@@ -1275,20 +1275,20 @@ pub struct AppliedProfileRequirementsTools {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct AppliedProfileRequirementsSkills {
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
         default,
@@ -2081,20 +2081,20 @@ pub struct ProfileDefinitionRecommendationsTools {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ProfileDefinitionRecommendationsSkills {
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
         default,
@@ -2440,20 +2440,20 @@ pub struct ProfileDefinitionRequirementsTools {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ProfileDefinitionRequirementsSkills {
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
         default,
@@ -3553,20 +3553,20 @@ pub struct AgentPreferencesOverridesSkillsDefaults {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct AgentPreferencesOverridesSkills {
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
         default,
@@ -3952,20 +3952,20 @@ pub struct ChildSettingsOverridesSkillsDefaults {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct ChildSettingsOverridesSkills {
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
         default,
@@ -4197,14 +4197,14 @@ pub struct CompleteChildSettingsSkillsDefaults {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract)]
 #[contract(strict)]
 pub struct CompleteChildSettingsSkills {
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     pub file: crate::Record<bool>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     pub nerve: crate::Record<bool>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(rename = "agentBrowser")]
     pub agent_browser: crate::Record<bool>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
         default,
@@ -4685,20 +4685,20 @@ pub struct LeadConversationAgentOverridesSkillsDefaults {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Contract, Default)]
 #[contract(strict)]
 pub struct LeadConversationAgentOverridesSkills {
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub file: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub nerve: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "agentBrowser",
         default,
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub agent_browser: ::std::option::Option<crate::Record<bool>>,
-    #[contract(custom)]
+    #[contract(check = "domains::skill_overrides")]
     #[serde(
         rename = "browserValet",
         default,

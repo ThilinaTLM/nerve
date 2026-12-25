@@ -36,7 +36,7 @@ pub struct ScratchNoteCreateResult {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "domains::scratch_note_update")]
 pub struct ScratchNoteUpdateParams {
     #[contract(starts_with = "proj_")]
     #[serde(rename = "projectId")]

@@ -108,7 +108,7 @@ pub struct StorageUsageResponse {
 #[derive(
     Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract, Default,
 )]
-#[contract(custom)]
+#[contract(check = "domains::cleanup_request")]
 pub struct StorageCleanupRequest {
     #[contract(int, range(gt = 0, max = 3650))]
     #[serde(
@@ -554,7 +554,7 @@ string_enum!(HomeMigrationProgressPhase {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "domains::migration_progress")]
 pub struct HomeMigrationProgress {
     pub phase: HomeMigrationProgressPhase,
     #[contract(len(min = 1))]

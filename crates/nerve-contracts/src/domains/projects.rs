@@ -38,7 +38,7 @@ pub struct ProjectConfigurationIssue {
     pub label: ::std::string::String,
     #[serde(rename = "resetDescription")]
     pub reset_description: ::std::string::String,
-    #[contract(custom)]
+    #[contract(check = "domains::absolute_path")]
     pub path: ::std::string::String,
     pub classification: ProjectConfigurationIssueClassification,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]

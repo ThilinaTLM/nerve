@@ -530,7 +530,7 @@ string_enum!(HtmlPreviewResourceCategory {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 pub struct HtmlPreviewApproval {
-    #[contract(custom, len(max = 2048))]
+    #[contract(len(max = 2048), check = "domains::http_origin")]
     pub origin: ::std::string::String,
     pub category: HtmlPreviewResourceCategory,
 }

@@ -30,7 +30,7 @@ pub struct LaunchDefinitionCreateParams {
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub label: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "domains::launch_command")]
     pub command: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
@@ -73,7 +73,7 @@ pub struct LaunchDefinitionUpdateParams {
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub label: ::std::option::Option<::std::string::String>,
-    #[contract(custom)]
+    #[contract(check = "domains::launch_command")]
     pub command: ::std::string::String,
     #[contract(len(min = 1))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]

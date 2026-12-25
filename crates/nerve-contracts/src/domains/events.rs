@@ -524,7 +524,7 @@ pub struct ConversationConfigNotice {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "domains::suggestion_scope")]
 pub struct PromptSuggestionsEnabledUpdatedNotice {
     #[contract(len(min = 1))]
     #[serde(rename = "definitionKey")]

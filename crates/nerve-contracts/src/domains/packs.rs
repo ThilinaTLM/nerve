@@ -220,8 +220,19 @@ pub struct PackFile {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(strict, custom)]
+#[contract(strict, check = "domains::pack_variant")]
 pub struct PackVariant {
+    #[contract(
+        literal_first = "any",
+        values(
+            "linux-x64",
+            "linux-arm64",
+            "darwin-x64",
+            "darwin-arm64",
+            "win32-x64",
+            "win32-arm64"
+        )
+    )]
     pub platform: PackVariantPlatform,
     #[contract(items(min = 1))]
     pub files: ::std::vec::Vec<PackFile>,
@@ -319,7 +330,7 @@ pub struct PackDefinition {
     pub source: ::std::string::String,
     #[contract(each(regex = "^[a-z0-9][a-z0-9.-]*$", len(min = 1, max = 64)))]
     pub requires: ::std::vec::Vec<::std::string::String>,
-    #[contract(items(min = 1), each(custom))]
+    #[contract(items(min = 1))]
     pub variants: ::std::vec::Vec<PackVariant>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub speech: ::std::option::Option<PackDefinitionSpeech>,

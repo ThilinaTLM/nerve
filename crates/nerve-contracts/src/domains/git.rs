@@ -859,13 +859,14 @@ pub struct GitOperationStartParamsVariant3 {
     #[serde(default = "crate::defaults::d41")]
     pub repo: ::std::string::String,
     pub kind: GitOperationStartParamsVariant3Kind,
-    #[contract(custom, len(min = 1, max = 4096))]
+    #[contract(check = "domains::clone_remote", len(min = 1, max = 4096))]
     #[serde(rename = "remoteUrl")]
     pub remote_url: ::std::string::String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
 #[serde(untagged)]
+#[contract(tagged = "kind")]
 pub enum GitOperationStartParams {
     Variant0(GitOperationStartParamsVariant0),
     Variant1(GitOperationStartParamsVariant1),
@@ -1170,7 +1171,7 @@ string_enum!(GithubPrListFiltersSort {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "domains::pr_filters")]
 pub struct GithubPrListFilters {
     #[serde(default = "crate::defaults::d64")]
     pub author: GithubPrListFiltersAuthor,
@@ -1187,7 +1188,11 @@ pub struct GithubPrListFilters {
     #[contract(trim, len(min = 1, max = 255))]
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub head: ::std::option::Option<::std::string::String>,
-    #[contract(items(max = 20), custom, each(trim, len(min = 1, max = 100)))]
+    #[contract(
+        items(max = 20),
+        check = "domains::unique_strings",
+        each(trim, len(min = 1, max = 100))
+    )]
     #[serde(default)]
     pub labels: ::std::vec::Vec<::std::string::String>,
     #[serde(default = "crate::defaults::d67")]
@@ -1381,7 +1386,7 @@ pub struct GithubPrHeadsResponse {
 pub struct GithubPrListRequest {
     #[serde(default = "crate::defaults::d83")]
     pub repo: ::std::string::String,
-    #[contract(custom)]
+    #[contract(check = "domains::pr_filters")]
     #[serde(default = "crate::defaults::d84")]
     pub filters: GithubPrListFilters,
 }

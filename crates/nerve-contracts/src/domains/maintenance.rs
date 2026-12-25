@@ -83,7 +83,7 @@ pub enum MaintenanceResult {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "domains::maintenance_operation")]
 pub struct MaintenanceOperation {
     #[contract(len(min = 1))]
     pub id: ::std::string::String,

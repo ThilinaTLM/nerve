@@ -484,7 +484,7 @@ pub enum RespondOAuthFlowRequest {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Contract)]
-#[contract(custom)]
+#[contract(check = "domains::provider_key")]
 pub struct SetProviderApiKeyRequest {
     #[contract(len(min = 1))]
     pub provider: ::std::string::String,
